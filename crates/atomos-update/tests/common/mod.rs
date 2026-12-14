@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A running machine in a test's directory, as the updater finds one: the
+//! kernel's block devices under `sys/class/block`, the disk and its
+//! partitions as files under `dev`, udev's links to each slot's partitions,
+//! the verified root `atomos-init` made over the slot it runs from, the
+//! version it runs and
+//! the root hash it was started with, the ESP at `efi`, and what the build
+//! told the updater -- and an update for it, signed by its administrator,
+//! handed over by a stand-in for the fetcher.
+
+#![expect(
+    dead_code,
+    reason = "every test binary compiles all of this and none uses all of it"
+)]
+
+pub(crate) mod published;
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::os::unix::fs::FileExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use atomos_image::disk;
+use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_update::fetch::Request;
+use atomos_update::machine::SlotName;
+use atomos_update::manifest::{Held, Manifest};
+use atomos_update::source::{Handed, Handing as Pieces, Source};
+use atomos_vault::administrator::{Day, PrivateKey};
+
+/// The version the machine runs.
+pub(crate) const RUNNING: &str = "20261201T0800Z";
+
+/// The version the update brings.
+pub(crate) const NEWER: &str = "20261213T1200Z";
+
+/// The version slot B held before, where a test says it held one.
+pub(crate) const BEFORE: &str = "20261101T0800Z";
+
+/// The disk's own identifier.
+pub(crate) fn disk_guid() -> Guid {
+    Guid::from_bytes(*b"the machine disk")
+}
+
+/// Sectors of each slot's system partition: small, as the writer reads a
+/// slot's size from its partition.
+pub(crate) const SYSTEM_SECTORS: u64 = 256;
+
+/// Sectors of each slot's verity partition.
+pub(crate) const VERITY_SECTORS: u64 = 64;
+
+/// The root hash of the system that runs.
+pub(crate) const RUNNING_ROOT: [u8; 32] = [0x11; 32];
+
+/// The day the tests judge signatures on.
+pub(crate) fn today() -> Day {
+    "2026-12-13".parse().expect("a day")
+}
+
+/// A machine in a test's directory.
+pub(crate) struct Machine {
+    pub(crate) directory: tempfile::TempDir,
+    pub(crate) key: PrivateKey,
+}
+
+/// Where each partition starts, in sectors: the ESP, system A, verity A,
+/// system B, verity B.
+fn placed() -> [(u64, u64); 5] {
+    let esp = (2048, 2048);
+    let a = esp.0 + esp.1;
+    let a_verity = a + SYSTEM_SECTORS;
+    let b = a_verity + VERITY_SECTORS;
+    let b_verity = b + SYSTEM_SECTORS;
+    [
+        esp,
+        (a, SYSTEM_SECTORS),
+        (a_verity, VERITY_SECTORS),
+        (b, SYSTEM_SECTORS),
+        (b_verity, VERITY_SECTORS),
+    ]
+}
+
+/// A minimal PE image whose one section is a `.cmdline` of `line`: what the
+/// writer reads a UKI's root hash from.
+pub(crate) fn uki(line: &str) -> Vec<u8> {
+    let mut image = vec![0u8; 0x80];
+    image[..2].copy_from_slice(b"MZ");
+    image[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
+    image[0x40..0x44].copy_from_slice(b"PE\0\0");
+    image[0x46..0x48].copy_from_slice(&1u16.to_le_bytes());
+    let entry = 0x58;
+    image.resize(entry + 40, 0);
+    image[entry..entry + 8].copy_from_slice(b".cmdline");
+    let length = u32::try_from(line.len()).expect("short");
+    image[entry + 8..entry + 12].copy_from_slice(&length.to_le_bytes());
+    image[entry + 16..entry + 20].copy_from_slice(&length.to_le_bytes());
+    let at = u32::try_from(image.len()).expect("short");
+    image[entry + 20..entry + 24].copy_from_slice(&at.to_le_bytes());
+    image.extend_from_slice(line.as_bytes());
+    image
+}
+
+/// An update's three parts and its manifest.
+#[derive(Clone)]
+pub(crate) struct Update {
+    pub(crate) system: Vec<u8>,
+    pub(crate) verity: Vec<u8>,
+    pub(crate) uki: Vec<u8>,
+    pub(crate) manifest: Manifest,
+}
+
+impl Update {
+    /// The update to `version`: a system, its verity partition, and a UKI
+    /// whose command line names its root hash.
+    pub(crate) fn of(version: &str) -> Self {
+        let system: Vec<u8> = (0..60_000u32).map(|n| (n % 251) as u8).collect();
+        let verity: Vec<u8> = (0..20_000u32).map(|n| (n % 239) as u8).collect();
+        let root_hash = [0x5a; 32];
+        let uki = uki(&format!(
+            "roothash={} systemd.verity_root_options=superblock=false",
+            hex::encode(root_hash)
+        ));
+        let held = |bytes: &[u8]| Held {
+            bytes: bytes.len() as u64,
+            sha256: atomos_cryptography::digest::sha256(bytes),
+        };
+        let manifest = Manifest {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+            version: version.to_owned(),
+            root_hash,
+            system: held(&system),
+            verity: held(&verity),
+            uki: held(&uki),
+            expires: "2027-01-12".parse().expect("a day"),
+        };
+        Self {
+            system,
+            verity,
+            uki,
+            manifest,
+        }
+    }
+
+    /// The files the update address serves for it, by the names the writer
+    /// asks for, the manifest signed by `key`.
+    pub(crate) fn served(&self, key: &PrivateKey) -> BTreeMap<String, Vec<u8>> {
+        let version = &self.manifest.version;
+        BTreeMap::from([
+            (
+                "manifest".to_owned(),
+                self.manifest.signed(key).expect("signed").into_bytes(),
+            ),
+            (format!("{version}.root.raw"), self.system.clone()),
+            (format!("{version}.root-verity.raw"), self.verity.clone()),
+            (format!("{version}.efi"), self.uki.clone()),
+        ])
+    }
+}
+
+/// A stand-in for the fetcher, on the socket's far side: the files it hands
+/// over by name, in pieces as the fetcher hands them ([`Pieces`]), and what
+/// it was asked, in order -- each question with what `seen` saw of the
+/// machine when it came. A file it does not have it hands nothing of, as
+/// the fetcher hands nothing of a file the server answers 404 for; one it
+/// is to cut short, its first bytes and no last piece, as a fetcher whose
+/// connection was cut.
+pub(crate) struct Handing<'a> {
+    pub(crate) files: BTreeMap<String, Vec<u8>>,
+    pub(crate) asked: Mutex<Vec<(String, String)>>,
+    pub(crate) seen: Box<dyn Fn() -> String + 'a>,
+    /// A file to cut short, and after how many of its bytes.
+    pub(crate) cut: Option<(String, usize)>,
+    /// After how many questions the socket is gone, where it goes: each
+    /// later one refused as it is opened, as the fetcher's socket is where
+    /// nothing listens.
+    pub(crate) gone_after: Option<usize>,
+}
+
+impl<'a> Handing<'a> {
+    /// Handing over `files`.
+    pub(crate) fn of(files: BTreeMap<String, Vec<u8>>) -> Self {
+        Self {
+            files,
+            asked: Mutex::new(Vec::new()),
+            seen: Box::new(String::new),
+            cut: None,
+            gone_after: None,
+        }
+    }
+
+    /// Handing over `files`, and noting what `seen` sees at each question.
+    pub(crate) fn seeing(files: BTreeMap<String, Vec<u8>>, seen: impl Fn() -> String + 'a) -> Self {
+        Self {
+            files,
+            asked: Mutex::new(Vec::new()),
+            seen: Box::new(seen),
+            cut: None,
+            gone_after: None,
+        }
+    }
+
+    /// Handing over `files`, the one named `name` cut short after `after`
+    /// of its bytes.
+    pub(crate) fn cutting(files: BTreeMap<String, Vec<u8>>, name: &str, after: usize) -> Self {
+        Self {
+            cut: Some((name.to_owned(), after)),
+            ..Self::of(files)
+        }
+    }
+
+    /// The names asked for, in order.
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.asked
+            .lock()
+            .expect("the log")
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+}
+
+impl Source for Handing<'_> {
+    fn open(&self, request: &Request) -> std::io::Result<Box<dyn std::io::Read>> {
+        let name = request.file();
+        let mut asked = self.asked.lock().expect("the log");
+        if self.gone_after.is_some_and(|after| asked.len() >= after) {
+            return Err(std::io::ErrorKind::ConnectionRefused.into());
+        }
+        asked.push((name.clone(), (self.seen)()));
+        drop(asked);
+        let mut handed = Vec::new();
+        if let Some(bytes) = self.files.get(&name) {
+            let mut pieces = Pieces::onto(&mut handed);
+            match &self.cut {
+                Some((cut, after)) if *cut == name => {
+                    pieces.write_all(&bytes[..*after]).expect("in memory");
+                }
+                _ => {
+                    pieces.write_all(bytes).expect("in memory");
+                    pieces.finished().expect("in memory");
+                }
+            }
+        }
+        Ok(Box::new(Handed::from(std::io::Cursor::new(handed))))
+    }
+}
+
+impl Machine {
+    /// A machine running [`RUNNING`] from slot A of `vda`, slot B holding
+    /// what a slot holds before anything is written into it -- and the
+    /// UKI of `b` on the ESP, where a version is given -- its administrator
+    /// `nick` with a key of the test's own.
+    pub(crate) fn new(b: Option<&str>) -> Self {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-update-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let key = PrivateKey::generate().expect("a key");
+        let machine = Self { directory, key };
+        machine.lay_out(b);
+        machine
+    }
+
+    /// Its root.
+    pub(crate) fn root(&self) -> &Path {
+        self.directory.path()
+    }
+
+    /// `relative` under its root.
+    pub(crate) fn path(&self, relative: &str) -> PathBuf {
+        self.root().join(relative)
+    }
+
+    /// `contents` written at `relative`, its directories made.
+    pub(crate) fn write(&self, relative: &str, contents: impl AsRef<[u8]>) {
+        let path = self.path(relative);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("its directory");
+        std::fs::write(path, contents).expect("written");
+    }
+
+    /// The machine as the updater finds it.
+    pub(crate) fn updater(&self) -> atomos_update::machine::Machine {
+        atomos_update::machine::Machine::under(self.root())
+    }
+
+    /// The disk: its table, each slot's partitions named and identified as
+    /// the disk was laid out with them.
+    fn lay_out(&self, b: Option<&str>) {
+        let placed = placed();
+        let last = placed[4].0 + placed[4].1;
+        let sectors = last + 2048;
+        let slots = [placed[1], placed[2], placed[3], placed[4]];
+        let mut partitions = vec![Partition {
+            kind: Kind::EfiSystem,
+            guid: Guid::from_bytes(*b"the machine  ESP"),
+            first: placed[0].0,
+            sectors: placed[0].1,
+            name: "EFI System".to_owned(),
+        }];
+        partitions.extend(disk::slot_partitions(disk_guid(), slots));
+        let table = gpt::write(&Table {
+            guid: disk_guid(),
+            sectors,
+            partitions,
+        })
+        .expect("a table");
+        std::fs::create_dir_all(self.path("dev")).expect("dev");
+        let disk = std::fs::File::create(self.path("dev/vda")).expect("the disk");
+        disk.set_len(sectors * 512).expect("its size");
+        disk.write_all_at(&table.front, 0).expect("written");
+        disk.write_all_at(&table.back, (sectors - 33) * 512)
+            .expect("written");
+        self.kernel_s_view();
+        self.told(b);
+    }
+
+    /// udev's links to each slot's partitions, as `atomos-update slot-of`
+    /// names them: relative, as udev makes them.
+    pub(crate) fn linked(&self) {
+        std::fs::create_dir_all(self.path("dev/disk/atomos")).expect("made");
+        for (number, link) in (2..).zip(SlotName::ALL.into_iter().flat_map(SlotName::links)) {
+            let at = self.path(&format!("dev/disk/atomos/{link}"));
+            let _ = std::fs::remove_file(&at);
+            // From `dev/disk/atomos`, two directories up: `dev`.
+            let target = std::path::Path::new("..")
+                .join("..")
+                .join(format!("vda{number}"));
+            std::os::unix::fs::symlink(target, at).expect("linked");
+        }
+    }
+
+    /// The kernel's view of the disk and its partitions, under `sys`, each
+    /// partition a file under `dev` holding what a slot held before.
+    fn kernel_s_view(&self) {
+        self.write("sys/class/block/vda/dev", "254:0\n");
+        self.write("sys/class/block/vda/queue/logical_block_size", "512\n");
+        for (number, (_, sectors)) in (1..).zip(placed()) {
+            let name = format!("vda{number}");
+            for under in [
+                format!("sys/class/block/{name}"),
+                format!("sys/class/block/vda/{name}"),
+            ] {
+                self.write(&format!("{under}/dev"), format!("254:{number}\n"));
+                self.write(&format!("{under}/partition"), format!("{number}\n"));
+            }
+            // What a slot held before: bytes the writer writes over.
+            self.write(
+                &format!("dev/{name}"),
+                vec![0xee; usize::try_from(sectors * 512).expect("small")],
+            );
+        }
+    }
+
+    /// The verified root, as the kernel shows it: the device-mapper's
+    /// device `root`, reading the partitions `beneath`.
+    pub(crate) fn runs_from(&self, beneath: &[&str]) {
+        let _ = std::fs::remove_dir_all(self.path("sys/class/block/dm-0"));
+        self.write("sys/class/block/dm-0/dev", "253:0\n");
+        self.write("sys/class/block/dm-0/dm/name", "root\n");
+        std::fs::create_dir_all(self.path("sys/class/block/dm-0/slaves")).expect("made");
+        for partition in beneath {
+            std::fs::create_dir(self.path(&format!("sys/class/block/dm-0/slaves/{partition}")))
+                .expect("made");
+        }
+    }
+
+    /// What `atomos-init` and the build told the machine: the slot it runs
+    /// from, its version, its settings, its administrators, and the UKI of
+    /// each version a slot holds.
+    fn told(&self, b: Option<&str>) {
+        self.linked();
+        self.runs_from(&["vda2", "vda3"]);
+        self.write(
+            "etc/os-release",
+            format!("NAME=\"atomos\"\nIMAGE_VERSION={RUNNING}\n"),
+        );
+        self.write(
+            atomos_update::settings::FILE,
+            "# Written by atomos.\nproject office\nmachine gw\nfrom https://images.example.net/office/\n",
+        );
+        self.write(
+            atomos_update::administrators::FILE,
+            format!(
+                "# Written by atomos.\nnick 2026-12-01 2027-12-01 {}\n",
+                self.key.public().expect("public")
+            ),
+        );
+        self.write(
+            &format!("efi/{}", disk::boot_image(RUNNING)),
+            uki(&format!(
+                "quiet roothash={} systemd.verity_root_options=superblock=false",
+                hex::encode(RUNNING_ROOT)
+            )),
+        );
+        if let Some(version) = b {
+            self.write(
+                &format!("efi/{}", disk::boot_image(version)),
+                b"MZ, the version before's UKI",
+            );
+        }
+    }
+
+    /// What slot B holds.
+    pub(crate) fn slot_b(&self) -> (Vec<u8>, Vec<u8>) {
+        (
+            std::fs::read(self.path("dev/vda4")).expect("system B"),
+            std::fs::read(self.path("dev/vda5")).expect("verity B"),
+        )
+    }
+
+    /// Every file on the ESP with its bytes, hashed together: what a
+    /// failure leaves as it was.
+    pub(crate) fn esp_hashed(&self) -> String {
+        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut pending = vec![self.path("efi")];
+        let mut files = Vec::new();
+        while let Some(directory) = pending.pop() {
+            for entry in std::fs::read_dir(&directory).expect("listed") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    files.push(path);
+                }
+            }
+        }
+        files.sort();
+        for file in files {
+            hasher.update(
+                file.strip_prefix(self.root())
+                    .expect("below")
+                    .as_os_str()
+                    .as_encoded_bytes(),
+            );
+            hasher.update(&std::fs::read(&file).expect("read"));
+        }
+        hex::encode(hasher.finish())
+    }
+
+    /// What slot A holds: what no update touches.
+    pub(crate) fn slot_a(&self) -> (Vec<u8>, Vec<u8>) {
+        (
+            std::fs::read(self.path("dev/vda2")).expect("system A"),
+            std::fs::read(self.path("dev/vda3")).expect("verity A"),
+        )
+    }
+}

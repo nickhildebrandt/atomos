@@ -188,6 +188,7 @@ struct Building {
     vault: Option<&'static str>,
     reference: bool,
     seen: Seen,
+    version: Option<&'static str>,
 }
 
 impl Building {
@@ -204,6 +205,7 @@ impl Building {
             vault: None,
             reference: false,
             seen: Seen::default(),
+            version: None,
         }
     }
 }
@@ -284,6 +286,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         Delivery {
             init: &program,
             pools: config.is_persistent().then_some(program.as_slice()),
+            update: config.published.is_some().then_some(program.as_slice()),
             vault: asked.vault.map(|vault| deliver::Vaulted {
                 keyring: &program,
                 dyndns: None,
@@ -292,6 +295,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             members: Some(&members),
             variables: &[site()],
             commit: Some("0123456789abcdef0123456789abcdef01234567"),
+            version: asked.version,
             progress: &watching,
             signer: common::db_signer(),
             policy: common::policy_key(),
@@ -674,10 +678,19 @@ fn without_a_rescue_shell(work: &Path) {
         &cache,
         Building {
             components: &["main"],
+            // A version asked for, rather than the build's minute.
+            version: Some("20261214T0900Z"),
             ..Building::of(served.root(), lock)
         },
     );
     let built = finished(&outcome);
+    assert_eq!(
+        (
+            built.manifest.version.as_str(),
+            built.system.version.as_str()
+        ),
+        ("20261214T0900Z", "20261214T0900Z")
+    );
     assert_eq!(
         said_ids(built),
         ["unbuilt-live-installer", "no-rescue-shell"]

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A disk read and written by position, for what is changed in place on one
-//! that holds another system (decision 0061): the partition table, the slots
+//! Trials of a disk read and written by position ([`Medium`], atomos-init's,
+//! which the shared ESP is written through): what is changed in place on one
+//! that holds another system (decision 0061), the partition table, the slots
 //! and the shared ESP.
 //!
-//! Three kinds of it, beside a file or a device itself: one whose writes
-//! are kept in memory over what the disk holds ([`Pretend`]), so that a
-//! whole installation is tried before a byte of it is written and refused
-//! where it would not fit; and one that keeps what every write wrote over
+//! Two kinds, over a file or a device itself: one whose writes are kept in
+//! memory over what the disk holds ([`Pretend`]), so that a whole
+//! installation is tried before a byte of it is written and refused where it
+//! would not fit; and one that keeps what every write wrote over
 //! ([`Journal`]), so that an installation that fails halfway puts the disk
 //! back as it was.
 
@@ -16,32 +17,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 
-/// A disk read and written by position.
-pub trait Medium {
-    /// `bytes` filled from what the disk holds at byte `at`.
-    ///
-    /// # Errors
-    ///
-    /// What the disk said.
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()>;
-
-    /// `bytes` written onto the disk at byte `at`.
-    ///
-    /// # Errors
-    ///
-    /// What the disk said.
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()>;
-}
-
-impl Medium for File {
-    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
-        self.read_exact_at(bytes, at)
-    }
-
-    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
-        self.write_all_at(bytes, at)
-    }
-}
+use atomos_init::esp::medium::Medium;
 
 /// How much of a disk [`Pretend`] keeps at a time.
 const PAGE: u64 = 4096;
@@ -121,6 +97,11 @@ impl Medium for Pretend<'_> {
             page[within..within + length].copy_from_slice(&bytes[offset..offset + length]);
             self.pages.borrow_mut().insert(number, page);
         }
+        Ok(())
+    }
+
+    /// Nothing to settle: nothing reaches the disk.
+    fn settled(&self) -> std::io::Result<()> {
         Ok(())
     }
 }
@@ -228,6 +209,10 @@ impl Medium for Journal<'_> {
         });
         self.under.store(bytes, at)
     }
+
+    fn settled(&self) -> std::io::Result<()> {
+        self.under.settled()
+    }
 }
 
 #[cfg(test)]
@@ -265,6 +250,8 @@ mod tests {
         let mut far = [0u8; 3];
         pretend.load(&mut far, 1 << 30).expect("read");
         assert_eq!(&far, b"far");
+        // Settled, and still nothing on the disk.
+        pretend.settled().expect("nothing to settle");
         let mut untouched = [0u8; 100];
         disk.read_exact_at(&mut untouched, 4050).expect("read");
         assert_ne!(untouched, [0xAA; 100]);

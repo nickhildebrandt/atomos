@@ -1889,7 +1889,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // Read back here too: the ESP as the guest left it, and the other
     // system's filesystem as it was.
     let file = std::fs::File::open(&disk).expect("the disk");
-    let esp = atomos_image::esp::Shared::open(&file, THEIR_ESP.0 * 512, THEIR_ESP.1 * 512)
+    let esp = atomos_init::esp::shared::Shared::open(&file, THEIR_ESP.0 * 512, THEIR_ESP.1 * 512)
         .expect("FAT32");
     let read = |path: &str| esp.file(path).expect("read");
     assert_eq!(read("EFI/OTHER/NEW.TXT"), Some(b"written\n".to_vec()));

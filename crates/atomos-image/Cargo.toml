@@ -12,6 +12,11 @@ description = "squashfs, initramfs and UKI encoders"
 # SHA-256 for a verity partition's hash tree, a GPT's GUIDs and a PCR's
 # measurement, and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# The ESP written in place, its long names and the medium it goes through:
+# atomos-init's, which repairs a shared ESP before it is mounted, and which
+# the installer writes another system's with (§5, as atomos-pools reads a
+# partition table by PID 1's reader).
+atomos-init = { workspace = true }
 # Deflate, for a VMDK's grains: the crate the base image's layers are already
 # unpacked with (Q-085), on Debian's zlib, linked dynamically (decision 0039).
 flate2 = { workspace = true }

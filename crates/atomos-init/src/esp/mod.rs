@@ -13,6 +13,19 @@
 //!
 //! The ID is no secret -- it is in the journal's own file names -- so a FAT
 //! file costs nothing, and it is open on a machine whose pool is encrypted.
+//!
+//! And the ESP read and written in place, FAT32 by atomos's own code
+//! ([`shared`], with the [`long_names`] it reads and writes and the
+//! [`medium`] it goes through): what `atomos install --beside` puts on
+//! another system's ESP, and what PID 1 repairs before the volume is
+//! mounted -- one file under two names, which the kernel's driver leaves
+//! when a power cut stops a rename (decision 0067). Here, the lowest crate
+//! both sides reach, as a partition table's reader is for `atomos-pools`
+//! (§5).
+
+pub mod long_names;
+pub mod medium;
+pub mod shared;
 
 /// The variable systemd-stub sets, as efivarfs names it: the GUID of the
 /// partition the UKI was loaded from, under systemd's vendor GUID.
@@ -339,6 +352,161 @@ pub fn load_order(dependencies: &str, module: &str) -> Option<Vec<String>> {
     Some(order)
 }
 
+/// Where the versions' UKIs lie on the ESP, and where an update stages one
+/// before it puts it in place (decision 0067).
+pub const BOOT_IMAGES: &str = "EFI/Linux";
+
+/// What systemd-boot says it started this boot, as [`forgotten`] reads it:
+/// the version of the entry it chose (`LoaderEntrySelected`), and the file
+/// whose tries it counts, by its name (`LoaderBootCountPath`) -- none where
+/// the entry it started counts none.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Started {
+    /// The version of the entry started, in capitals, as
+    /// [`crate::slot::version`] reads it.
+    pub version: Option<String>,
+    /// The name of the file whose tries are counted, as
+    /// [`crate::slot::counted_file`] reads it.
+    pub counted: Option<String>,
+}
+
+/// The version a staged UKI's name says, `<version>.new` as an update
+/// writes it -- letters and digits, `.new` in small letters: nothing for
+/// any other name.
+#[must_use]
+pub fn staged_version(name: &str) -> Option<&str> {
+    name.strip_suffix(".new").filter(|version| {
+        !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
+
+/// Whether `name` is named as a staged UKI is, `.new` in any case, but under
+/// no version's name ([`staged_version`]): an alias a cut power left, the
+/// pieces of its long name lost -- `20261~1.NEW`.
+#[must_use]
+pub fn stray(name: &str) -> bool {
+    extension(name).as_deref() == Some("new") && staged_version(name).is_none()
+}
+
+/// A name in [`BOOT_IMAGES`], as an update and systemd-boot write them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Named {
+    /// A version's UKI, the boots it has left -- all of them, uncounted.
+    Uki(u64),
+    /// An update's staged UKI, `<version>.new` -- or the alias a cut power
+    /// left it, in any case.
+    Staged,
+    /// A UKI the update renamed aside, `<version>.doubled`.
+    Aside,
+}
+
+/// What `name` is of [`Named`], in any case: nothing for a name that is
+/// not atomos's.
+fn named(name: &str) -> Option<Named> {
+    let lower = name.to_ascii_lowercase();
+    if let Some(named) = lower
+        .strip_prefix("atomos_")
+        .and_then(|rest| rest.strip_suffix(".efi"))
+    {
+        return match named.split_once('+') {
+            None => Some(Named::Uki(u64::MAX)),
+            Some((_, counts)) => counts
+                .split('-')
+                .next()
+                .and_then(|left| left.parse().ok())
+                .map(Named::Uki),
+        };
+    }
+    match extension(name).as_deref() {
+        Some("new") => Some(Named::Staged),
+        Some("doubled") => Some(Named::Aside),
+        _ => None,
+    }
+}
+
+/// What follows the last dot of `name`, in small letters, where something
+/// precedes it.
+fn extension(name: &str) -> Option<String> {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+}
+
+/// Of a set of names in [`BOOT_IMAGES`] whose entries point at one chain --
+/// what a rename a cut power stopped leaves on FAT: the update's of a staged
+/// UKI (`<version>.new`) or of one it renames aside (`<version>.doubled`),
+/// or systemd-boot's and `systemd-bless-boot`'s of a UKI's count -- those to
+/// forget, so that one is left, `started` saying what systemd-boot started:
+///
+/// - the file systemd-boot counts this boot's try in, where it is one of
+///   them: `systemd-bless-boot` marks it;
+/// - otherwise a version's UKI that counts nothing, where that version was
+///   started counting nothing: the one it started, a mark of good cut
+///   short taken as made;
+/// - otherwise the version's UKI with the fewest boots left: a count cut
+///   short is counted as the lower, and a version marked bad stays bad;
+/// - with no UKI among them, the staged name, which the update takes away
+///   whole -- and with none, a name aside.
+///
+/// What is kept never starts more often than either name would have. A
+/// set holding a name that is not atomos's is left as it is: it is not
+/// atomos's to repair.
+#[must_use]
+pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
+    let Some(names) = sharing
+        .iter()
+        .map(|name| Some((name, named(name)?)))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return Vec::new();
+    };
+    let of_started = |name: &str| {
+        let lower = name.to_ascii_lowercase();
+        started
+            .version
+            .as_ref()
+            .is_some_and(|version| lower == format!("atomos_{}.efi", version.to_ascii_lowercase()))
+    };
+    let counted = names.iter().find(|(name, _)| {
+        started
+            .counted
+            .as_ref()
+            .is_some_and(|counted| counted.eq_ignore_ascii_case(name))
+    });
+    let blessed = names.iter().find(|(name, named)| {
+        started.counted.is_none() && *named == Named::Uki(u64::MAX) && of_started(name)
+    });
+    let fewest = names
+        .iter()
+        .filter_map(|(name, named)| match named {
+            Named::Uki(left) => Some((*left, *name)),
+            Named::Staged | Named::Aside => None,
+        })
+        .min_by_key(|(left, _)| *left)
+        .map(|(_, name)| name);
+    let first = |kind: Named| {
+        names
+            .iter()
+            .find(|(_, named)| *named == kind)
+            .map(|(name, _)| *name)
+    };
+    let Some(kept) = counted
+        .or(blessed)
+        .map(|(name, _)| *name)
+        .or(fewest)
+        .or_else(|| first(Named::Staged))
+        .or_else(|| first(Named::Aside))
+    else {
+        return Vec::new();
+    };
+    sharing
+        .iter()
+        .filter(|name| *name != kept)
+        .cloned()
+        .collect()
+}
+
 /// A module's name as the kernel compares them: a dash and an underscore are
 /// the same character.
 fn name(module: &str) -> String {
@@ -354,11 +522,161 @@ fn name_of_file(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Entries, aliases, entries, fresh_machine_id, guid, holds_storage, load_order, machine_id,
-        matches, partition_guid, partition_number,
+        Entries, Started, aliases, entries, forgotten, fresh_machine_id, guid, holds_storage,
+        load_order, machine_id, matches, partition_guid, partition_number, staged_version, stray,
     };
 
+    /// `names` as the directory lists them.
+    fn set(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_staged_name_is_a_version_s_or_a_stray_alias() {
+        assert_eq!(staged_version("20261213T1200Z.new"), Some("20261213T1200Z"));
+        for none in [
+            "20261~1.NEW",
+            "20261~1.new",
+            ".new",
+            "1.NEW",
+            "1.doubled",
+            "a-b.new",
+        ] {
+            assert_eq!(staged_version(none), None, "{none}");
+        }
+        for stray_one in ["20261~1.NEW", "20261~1.new", "1.NEW"] {
+            assert!(stray(stray_one), "{stray_one}");
+        }
+        for not in ["20261213T1200Z.new", "atomos_1.efi", "1.doubled", ".new"] {
+            assert!(!stray(not), "{not}");
+        }
+    }
+
+    #[test]
+    fn of_names_on_one_chain_the_one_that_starts_least_often_is_kept() {
+        let none = Started::default();
+        // An update's staged UKI and the name it was put in place under.
+        assert_eq!(
+            forgotten(
+                &set(&["20261213T1200Z.new", "atomos_20261213T1200Z+3-0.efi"]),
+                &none
+            ),
+            ["20261213T1200Z.new"]
+        );
+        // systemd-boot's count, the lower kept; a UKI marked good, tried
+        // once more where nothing says it started; one marked bad, bad; in
+        // any case.
+        assert_eq!(
+            forgotten(&set(&["ATOMOS_1+3-0.EFI", "atomos_1+2-1.efi"]), &none),
+            ["ATOMOS_1+3-0.EFI"]
+        );
+        assert_eq!(
+            forgotten(&set(&["atomos_1.efi", "atomos_1+2-1.efi"]), &none),
+            ["atomos_1.efi"]
+        );
+        assert_eq!(
+            forgotten(&set(&["atomos_1+0-3.efi", "atomos_1+2-1.efi"]), &none),
+            ["atomos_1+2-1.efi"]
+        );
+        // The file systemd-boot counts this try in, which is marked next.
+        let counting = Started {
+            version: Some("1".to_owned()),
+            counted: Some("ATOMOS_1+2-1.EFI".to_owned()),
+        };
+        assert_eq!(
+            forgotten(&set(&["atomos_1+3-0.efi", "atomos_1+2-1.efi"]), &counting),
+            ["atomos_1+3-0.efi"]
+        );
+        // A mark of good cut short, the version started counting nothing:
+        // the name it started is kept, and nothing is on trial.
+        let blessed = Started {
+            version: Some("1".to_owned()),
+            counted: None,
+        };
+        assert_eq!(
+            forgotten(&set(&["atomos_1+2-1.efi", "atomos_1.efi"]), &blessed),
+            ["atomos_1+2-1.efi"]
+        );
+        // Another version started: the fewest boots left, as with nothing.
+        let other = Started {
+            version: Some("2".to_owned()),
+            counted: None,
+        };
+        assert_eq!(
+            forgotten(&set(&["atomos_1+2-1.efi", "atomos_1.efi"]), &other),
+            ["atomos_1.efi"]
+        );
+        // A UKI renamed aside and its staged copy, a rename cut short: the
+        // staged one kept, which the update takes away whole. One aside and
+        // its UKI: the UKI. Two aside: the first.
+        assert_eq!(
+            forgotten(&set(&["1.doubled", "1.new"]), &none),
+            ["1.doubled"]
+        );
+        assert_eq!(
+            forgotten(&set(&["1.DOUBLED", "atomos_1+3-0.efi"]), &none),
+            ["1.DOUBLED"]
+        );
+        assert_eq!(
+            forgotten(&set(&["1.doubled", "2.doubled"]), &none),
+            ["2.doubled"]
+        );
+        // A staged name whose long name a cut power left deleted: its
+        // alias, in any case.
+        assert_eq!(
+            forgotten(&set(&["20261~1.NEW", "atomos_1+3-0.efi"]), &none),
+            ["20261~1.NEW"]
+        );
+        // No names at all: nothing.
+        assert_eq!(forgotten(&[], &none), Vec::<String>::new());
+        // Not atomos's: left as it is.
+        for odd in [
+            ["atomos_1.efi", "BOOTX64.EFI"],
+            ["atomos_1+x-0.efi", "1.new"],
+            ["a.ne", "atomos_1.efi"],
+            [".new", "atomos_1.efi"],
+            [".doubled", "atomos_1.efi"],
+            // A name of characters FAT's long names carry, no panic.
+            ["\u{e9}\u{e9}.n", "atomos_1.efi"],
+        ] {
+            assert_eq!(forgotten(&set(&odd), &none), Vec::<String>::new());
+        }
+    }
+
+    /// A name in `EFI/Linux/` of every kind [`forgotten`] tells apart, and
+    /// some of none.
+    fn a_name() -> impl proptest::strategy::Strategy<Value = String> {
+        proptest::prop_oneof![
+            "(atomos|ATOMOS)_[0-9]{1,2}(\\+[0-9]-[0-9])?\\.(efi|EFI)",
+            "[0-9]{1,2}\\.(new|NEW|doubled|DOUBLED)",
+            "[0-9]{1,6}~[0-9]\\.NEW",
+            "[A-Za-z0-9_.+~-]{0,12}",
+        ]
+    }
+
     proptest::proptest! {
+        #[test]
+        fn of_a_set_on_one_chain_one_name_is_kept_or_none_is_forgotten(
+            names in proptest::collection::btree_set(a_name(), 2..5),
+            version in proptest::option::of("[0-9]{1,2}"),
+            counted in proptest::option::of(a_name()),
+        ) {
+            let sharing: Vec<String> = names.into_iter().collect();
+            let started = Started { version, counted };
+            let forgot = forgotten(&sharing, &started);
+            // Nothing a set does not hold, and one of it kept -- or, a
+            // name of it not atomos's, nothing forgotten.
+            proptest::prop_assert!(forgot.iter().all(|name| sharing.contains(name)));
+            proptest::prop_assert!(
+                forgot.is_empty() || forgot.len() == sharing.len() - 1,
+                "{sharing:?} {forgot:?}"
+            );
+            // The file systemd-boot counts this try in is never forgotten.
+            if let Some(counted) = &started.counted {
+                proptest::prop_assert!(!forgot.iter().any(|name| name == counted));
+            }
+        }
+
         #[test]
         fn whatever_the_firmware_or_a_disk_holds_is_read_without_a_panic(
             bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..2048),

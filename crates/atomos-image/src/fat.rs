@@ -32,7 +32,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use crate::long_names;
+use atomos_init::esp::long_names;
 
 /// What a sector is, everywhere firmware is concerned.
 const SECTOR: u32 = 512;

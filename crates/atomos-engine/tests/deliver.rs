@@ -478,16 +478,16 @@ fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
 }
 
 #[test]
-fn an_update_is_taken_from_a_medium_in_a_test_alone_where_it_hands_one() {
-    // Decision 0061: no image that ships takes an update from a medium, as
-    // nothing checks a version's signature yet (Q-406); a test image the
-    // test hands one mounts it where an administrator would put the files,
-    // and applies them once it is there.
+fn a_machine_that_takes_updates_trusts_the_world_s_address_for_them_in_a_test_alone() {
+    // Decision 0067: in a test, the update address is the world's, certified
+    // by its authority, which the fetcher is told of -- and the writer is
+    // started soon after the machine is. Neither where the test says
+    // nothing of updates.
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
     let layer = |update| {
         let parts = deliver::TestParts::default();
         let tested = if update {
-            deliver::tested_handed_an_update(&shipped, b"a daemon", parts)
+            deliver::tested_taking_updates(&shipped, b"a daemon", parts)
         } else {
             deliver::tested(&shipped, b"a daemon", parts)
         }
@@ -495,25 +495,36 @@ fn an_update_is_taken_from_a_medium_in_a_test_alone_where_it_hands_one() {
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
-    let handed = layer(true);
-    let mount = laid_at(&handed, "/etc/systemd/system/var-lib-atomos-update.mount");
-    assert!(
-        mount.contains(&format!("\nWhere={}\n", deliver::UPDATE_FROM)),
-        "{mount}"
+    let taking = layer(true);
+    let trusts = laid_at(
+        &taking,
+        "/etc/systemd/system/atomos-update-fetch@.service.d/95-atomos-test-world.conf",
     );
     assert!(
-        mount.contains(&format!(
-            "\nWhat=/dev/disk/by-partlabel/{}\n",
-            deliver::UPDATE_MEDIUM
-        )),
-        "{mount}"
+        trusts.ends_with(
+            "[Service]\nEnvironment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n"
+        ),
+        "{trusts}"
     );
+    let soon = laid_at(
+        &taking,
+        "/etc/systemd/system/atomos-update.timer.d/95-atomos-test.conf",
+    );
+    assert!(soon.ends_with("[Timer]\nOnBootSec=\nOnBootSec=20s\nRandomizedDelaySec=0\n"));
+    for unit in ["atomos-update.service", "atomos-update-write@.service"] {
+        assert!(
+            laid_at(
+                &taking,
+                &format!("/etc/systemd/system/{unit}.d/95-atomos-test.conf")
+            )
+            .ends_with("[Service]\nStandardError=journal+console\n"),
+            "{unit}"
+        );
+    }
+    let authority = laid_at(&taking, "/usr/lib/atomos/test-world/authority.pem");
     assert!(
-        laid_at(
-            &handed,
-            "/etc/systemd/system/atomos-update.service.d/atomos-test.conf"
-        )
-        .contains("After=var-lib-atomos-update.mount")
+        authority.starts_with("-----BEGIN CERTIFICATE-----"),
+        "{authority}"
     );
     let named = |entries: &[(String, Vec<u8>)]| {
         entries
@@ -521,10 +532,12 @@ fn an_update_is_taken_from_a_medium_in_a_test_alone_where_it_hands_one() {
             .filter(|(name, _)| name.contains("atomos-update"))
             .count()
     };
-    // The mount, the links to it and from it, and the order: with the
-    // directories they are in.
-    assert_eq!(named(&handed), 6);
-    assert_eq!(named(&layer(false)), 0, "no medium where none is handed");
+    assert!(named(&taking) >= 2);
+    assert_eq!(
+        named(&layer(false)),
+        0,
+        "nothing where the test takes no update"
+    );
 }
 
 #[test]
@@ -830,6 +843,9 @@ fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_nee
         ("kernel/drivers/md/dm-verity.ko.xz", "verity"),
         ("kernel/drivers/md/dm-mod.ko.xz", "device-mapper"),
         ("kernel/drivers/nvme/host/nvme.ko.xz", "nvme"),
+        ("kernel/crypto/algif_hash.ko.xz", "hash"),
+        ("kernel/crypto/af_alg.ko.xz", "algorithms"),
+        ("kernel/fs/efivarfs/efivarfs.ko.xz", "variables"),
         ("kernel/sound/core/snd.ko.xz", "sound"),
     ] {
         image
@@ -842,6 +858,9 @@ fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_nee
             b"kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz\n\
               kernel/drivers/md/dm-mod.ko.xz:\n\
               kernel/drivers/nvme/host/nvme.ko.xz:\n\
+              kernel/crypto/algif_hash.ko.xz: kernel/crypto/af_alg.ko.xz\n\
+              kernel/crypto/af_alg.ko.xz:\n\
+              kernel/fs/efivarfs/efivarfs.ko.xz:\n\
               kernel/sound/core/snd.ko.xz:\n\
               a line that names no module\n",
             0o644,
@@ -875,6 +894,15 @@ fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_nee
         carried("kernel/drivers/nvme/host/nvme.ko.xz").as_deref(),
         Some("nvme")
     );
+    // The kernel's hash, which the slot is told by, and the EFI variables,
+    // which say the version.
+    for (module, bytes) in [
+        ("kernel/crypto/algif_hash.ko.xz", "hash"),
+        ("kernel/crypto/af_alg.ko.xz", "algorithms"),
+        ("kernel/fs/efivarfs/efivarfs.ko.xz", "variables"),
+    ] {
+        assert_eq!(carried(module).as_deref(), Some(bytes), "{module}");
+    }
     assert_eq!(
         carried("kernel/sound/core/snd.ko.xz"),
         None,

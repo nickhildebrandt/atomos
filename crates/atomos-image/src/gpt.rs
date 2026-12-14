@@ -621,6 +621,9 @@ pub struct Found {
 /// A partition a found table holds, as its entry says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
+    /// Its number, as the kernel numbers a partition: its entry's place in
+    /// the array, counted from one.
+    pub number: u32,
     /// Its type.
     pub kind: Guid,
     /// Its own identifier.
@@ -714,8 +717,9 @@ impl Found {
             .as_chunks::<ENTRY>()
             .0
             .iter()
-            .filter(|entry| entry[..16] != [0; 16])
-            .map(|entry| {
+            .zip(1..)
+            .filter(|(entry, _)| entry[..16] != [0; 16])
+            .map(|(entry, number)| {
                 let field =
                     |at: usize| u64::from_le_bytes(entry[at..at + 8].try_into().unwrap_or([0; 8]));
                 let units: Vec<u16> = entry[56..]
@@ -730,6 +734,7 @@ impl Found {
                 let mut guid = [0; 16];
                 guid.copy_from_slice(&entry[16..32]);
                 Held {
+                    number,
                     kind: Guid(kind),
                     guid: Guid(guid),
                     first: field(32),
@@ -792,12 +797,22 @@ impl Found {
         for (entry, new) in free.zip(written.as_chunks::<ENTRY>().0) {
             entry.copy_from_slice(new);
         }
+        Ok(Self {
+            entries,
+            ..self.clone()
+        }
+        .written())
+    }
+
+    /// The table as it is written: the front of the disk and its end.
+    #[must_use]
+    pub fn written(&self) -> Written {
         let mut front = self.mbr.clone();
-        front.extend_from_slice(&self.primary_header(&entries));
-        front.extend_from_slice(&entries);
-        let mut back = entries.clone();
-        back.extend_from_slice(&self.backup_header(&entries));
-        Ok(Written { front, back })
+        front.extend_from_slice(&self.primary_header(&self.entries));
+        front.extend_from_slice(&self.entries);
+        let mut back = self.entries.clone();
+        back.extend_from_slice(&self.backup_header(&self.entries));
+        Written { front, back }
     }
 
     /// The primary header, over `entries`.

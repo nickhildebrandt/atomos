@@ -78,7 +78,8 @@ use acceptance::router::{
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
 use acceptance::slots::{
-    after_the_last, installed_beside_another_system, read_at, updated, with_its_system_spoiled,
+    Update, after_the_last, held_with_the_updater, installed_beside_another_system, read_at,
+    updated, with_its_system_spoiled,
 };
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
@@ -2269,77 +2270,66 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
 
 #[test]
 fn an_update_into_the_other_slot_starts_and_is_marked_good() {
-    // Decision 0061, stage 3: a machine on a disk, an update on a medium
-    // beside it, which the test image mounts where an administrator would put
-    // one. The machine writes it into slot B and restarts; systemd-boot
-    // starts the newer version, its boots counted, and once the boot is
-    // complete with no unit failed it is marked good -- and the medium, left
-    // in, applies nothing again.
+    // Decisions 0061 and 0067, stage 3: a newer version fetched, written,
+    // started by systemd-boot after the restart, marked good, kept.
     let at = workspace("slot-update");
-    let update = updated(&at, |_| {});
-    let machine = Machine::boot_disk_beside(
-        &enrolled_firmware(&at.join("first/keys"), &at),
-        Disk::of(&update.disk),
-        &[Beside::Virtio(&update.medium)],
-        &at,
-        MEMORY,
+    let update = updated(&at, Update::AsReleased);
+    let machine = update.started(&at);
+    let line = |version: &str| format!("atomos-init: the version is {version}");
+    let (before, started) = (line(&update.before), line(&update.after));
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        let said = plain(said);
+        said.contains(&started) || said.matches(&before).count() > 1
+    }));
+    let (first, after) = (said.find(&before), said.find(&started));
+    let again = format!(
+        "restarted into {} again, not {}",
+        update.before, update.after
     );
-    let started = format!("atomos-init: the version is {}", update.after);
-    let said = plain(&machine.until(&[&started], Timeout::Scenario.duration()));
-    assert!(
-        said.contains(&format!("atomos-init: the version is {}", update.before)),
-        "the version before did not start first:
-{}",
-        tail(&said)
-    );
+    assert!(after.is_some(), "{again}:\n{}", tail(&said));
+    assert!(first.is_some() && first < after, "{}", tail(&said));
+    let wrote = format!("{}, signed by tester, is written into", update.after);
+    assert!(said.contains(&wrote), "{}", tail(&said));
     let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
         after_the_last(&plain(said), &started).contains("TESTD summary")
     });
     let booted = after_the_last(&plain(&said), &started).to_owned();
-    for claim in ["updates:slot", "updates:blessed", "target:root/slot"] {
-        assert!(
-            reported(&booted)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} did not hold on the version after:
-{}",
-            tail(&booted)
-        );
-    }
+    held_with_the_updater(
+        &booted,
+        &[
+            "updates:slot",
+            "updates:blessed",
+            "updates:unpinned",
+            "target:root/slot",
+        ],
+    );
     assert!(
         !booted.contains("reboot: Restarting system"),
         "{}",
         tail(&booted)
     );
+    assert_eq!(update.systems_fetched(), 1);
 }
 
 #[test]
 fn an_update_that_never_starts_falls_back_to_the_version_before() {
-    // Decision 0061, stage 3: the update's system spoiled past its parity.
-    // Each start of it stops in the init, and the test restarts the machine,
-    // as a watchdog or a person would; after its third, systemd-boot sorts
-    // it last and starts the version before, which is still good.
+    // Decisions 0061 and 0067, stage 3: a signed update spoiled past its
+    // parity; each start fails, and PID 1 starts the machine again itself
+    // after a minute -- as a machine does, the rescue shell a test image
+    // asks for not started on trial: after three, the version before, kept.
     let at = workspace("slot-fallback");
-    let update = updated(&at, |system| {
-        for byte in system.iter_mut() {
-            *byte ^= 0xff;
-        }
-    });
-    let machine = Machine::boot_disk_beside(
-        &enrolled_firmware(&at.join("first/keys"), &at),
-        Disk::of(&update.disk),
-        &[Beside::Virtio(&update.medium)],
-        &at,
-        MEMORY,
-    );
+    let update = updated(&at, Update::SignedSpoiled);
+    let machine = update.started(&at);
+    let stopped = "This version is on trial: the machine starts again in a minute";
     for tries in 1..=3 {
-        let said = machine.waiting_for(Timeout::Scenario.duration(), |said| {
-            plain(said).matches("A rescue shell was asked for").count() >= tries
-        });
-        assert!(said.contains("is corrupted"), "{}", tail(&plain(&said)));
-        machine.reset().expect("restarted");
+        let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+            let said = plain(said);
+            said.matches(stopped).count() >= tries
+                && after_the_last(&said, stopped).contains("reboot: Restarting system")
+        }));
+        let shelled = said.contains("starting the rescue shell");
+        assert!(said.contains("is corrupted") && !shelled, "{}", tail(&said));
     }
-    let stopped = "A rescue shell was asked for";
     let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
         after_the_last(&plain(said), stopped).contains("TESTD summary")
     });
@@ -2356,6 +2346,21 @@ fn an_update_that_never_starts_falls_back_to_the_version_before() {
         "{}",
         tail(&booted)
     );
+    assert_eq!(update.systems_fetched(), 1, "written again after its tries");
+}
+
+#[test]
+fn an_update_changed_after_it_was_signed_is_refused_and_nothing_changes() {
+    // Decision 0067, stage 3: the update's system changed after it was
+    // released, its manifest as an administrator signed it. The writer
+    // finds a part that is not the manifest's as it writes it, clears the
+    // slot and notes the version: the machine says so, does not restart --
+    // the version before started once -- and every claim holds on it.
+    let at = workspace("slot-tampered");
+    let update = updated(&at, Update::Tampered);
+    let machine = update.started(&at);
+    let said = update.refused(&machine, "changed after it was signed");
+    held_with_the_updater(&said, &["updates:slot"]);
 }
 
 #[test]

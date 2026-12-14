@@ -390,9 +390,12 @@ which PID 1, linking the C library alone, cannot carry, and [decision
 0068](docs/decisions/0068-every-program-names-its-commit.md), which made
 what every program says of the commit it was built from a leaf every
 program may reach, and the reading of that commit from Git's own files,
-which no program may carry, a build dependency of its own), decision
-0070, which gave the workspace's own tasks -- the manual built and checked --
-a program of their own that is never shipped, and [decision
+which no program may carry, a build dependency of its own), Q-406, whose answer
+made the updater a program of atomos's own, on the target, with the network
+in one process and the disk in another --
+[decision 0067](docs/decisions/0067-atomos-writes-its-own-updates.md) --
+decision 0070, which gave the workspace's own tasks -- the manual built and
+checked -- a program of their own that is never shipped, and [decision
 0074](docs/decisions/0074-the-cryptography-crate.md), which made the one
 place atomos's own code chooses cryptography a leaf every crate but PID 1
 may reach, and [decision
@@ -424,8 +427,9 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and fetching what Debian's archive signs about itself: the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
-| `atomos-init` | PID 1 inside the built image |
+| `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
+| `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -456,12 +460,28 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-pools`, `atomos-testd`, `atomos-vault`,
+- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-testd`, `atomos-vault`,
   `atomos-keyring` and `atomos-dyndns` depend on nothing from the build side. They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, and on `atomos-journal`. It runs on the target,
   as the units that create and import a pool ask it.
+- `atomos-image` depends on `atomos-init`, whose code reads and writes an
+  ESP in place -- FAT32, its long names, the disk it goes through: PID 1
+  repairs the ESP it booted from with it before it mounts the volume, and
+  `atomos install --beside` writes another system's ESP with it. The lower
+  crate holds what both need, as `atomos-pools` reads a partition table by
+  PID 1's reader; `atomos-init` never depends on the image crate but in its
+  tests.
+- `atomos-update` depends on `atomos-image` -- the reader of a partition
+  table udev's `slot-of` reads the boot disk's with, the slots' names, and
+  the reader of a UKI's command line, pure functions with no process and no
+  file system -- on `atomos-https`, which it fetches over, on
+  `atomos-vault`, whose reader of keys and signatures checks an update's
+  manifest, on `atomos-cryptography`, whose SHA-256 checks its parts, on
+  `atomos-init`, whose reader of systemd-boot's variables PID 1 reads the
+  entry it started with, and on `atomos-journal`. It runs on the target,
+  as the units of the `updates` module ask it (decision 0067).
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile. It is a file format,
   and both sides of the machine's life read it: whoever may read the settings
@@ -586,8 +606,8 @@ optimised instead of speed. The settings live in `.cargo/config.toml` and the
 release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
-`atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns` and
-`atomos-pools` are separate files beside the `atomos` binary, found by it and never through a
+`atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
+`atomos-pools` and `atomos-update` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.

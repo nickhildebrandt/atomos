@@ -101,6 +101,55 @@ mod raw {
         checked(libc::c_int::try_from(returned).unwrap_or(-1))
     }
 
+    /// A socket of the kernel's crypto API, `AF_ALG`, bound to the hash
+    /// `name`, and the one it accepts to take data on: `socket(2)`,
+    /// `bind(2)` and `accept(2)`.
+    pub(super) fn hasher(name: &str) -> io::Result<OwnedFd> {
+        use std::os::fd::FromRawFd as _;
+        // SAFETY: socket(2) takes no pointer; a descriptor it returns is
+        // owned here from the moment it is checked.
+        let socket = unsafe { libc::socket(libc::AF_ALG, libc::SOCK_SEQPACKET, 0) };
+        checked(socket)?;
+        // SAFETY: just returned by socket(2), checked, and owned by nothing else.
+        let socket = unsafe { OwnedFd::from_raw_fd(socket) };
+        // SAFETY: an all-zero sockaddr_alg is a valid value of the type.
+        let mut address: libc::sockaddr_alg = unsafe { std::mem::zeroed() };
+        address.salg_family = libc::sa_family_t::try_from(libc::AF_ALG).unwrap_or(0);
+        for (to, from) in address.salg_type.iter_mut().zip(b"hash") {
+            *to = *from;
+        }
+        let name = name.as_bytes();
+        if name.len() >= address.salg_name.len() {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        for (to, from) in address.salg_name.iter_mut().zip(name) {
+            *to = *from;
+        }
+        let length = libc::socklen_t::try_from(std::mem::size_of::<libc::sockaddr_alg>())
+            .unwrap_or(libc::socklen_t::MAX);
+        // SAFETY: a pointer to a sockaddr_alg that lives on this frame for the
+        // call, and its size; bind(2) only reads it.
+        checked(unsafe {
+            libc::bind(
+                socket.as_raw_fd(),
+                std::ptr::from_ref(&address).cast(),
+                length,
+            )
+        })?;
+        // SAFETY: a descriptor borrowed for the call; no address is asked
+        // back, so both pointers are null, as accept(2) allows.
+        let accepted = unsafe {
+            libc::accept(
+                socket.as_raw_fd(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        checked(accepted)?;
+        // SAFETY: just returned by accept(2), checked, and owned by nothing else.
+        Ok(unsafe { OwnedFd::from_raw_fd(accepted) })
+    }
+
     /// `ioctl(2)` with a request the kernel reads and answers in place: the
     /// device-mapper's.
     pub(super) fn ioctl_request(
@@ -178,6 +227,21 @@ mod raw {
             checked(unsafe { libc::dup2(fd.as_raw_fd(), stream) })?;
         }
         Ok(())
+    }
+
+    /// `reboot(2)`, to start the machine again, what was written synced
+    /// first: the firmware starts systemd-boot, which counts a try of the
+    /// entry on trial off and starts the next.
+    pub(super) fn restart() -> ! {
+        // SAFETY: no arguments; sync(2) only flushes the kernel's buffers.
+        unsafe { libc::sync() };
+        // SAFETY: a constant the kernel recognises, with no arguments to get
+        // wrong.
+        unsafe { libc::reboot(libc::RB_AUTOBOOT) };
+        // As for a halt the kernel refused: PID 1 may not end.
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(3600));
+        }
     }
 
     /// `reboot(2)`, to halt: the processor stops and the screen keeps what
@@ -341,6 +405,27 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
 }
 
+/// The SHA-256 of `bytes`, as the kernel takes it: its crypto API's hash
+/// socket (`algif_hash`), the one SHA-256 PID 1 has -- it links the C
+/// library alone (decision 0039), and the kernel's is the digest dm-verity
+/// holds the system to besides.
+///
+/// # Errors
+///
+/// Whatever the kernel said: no such hash, or a socket it would not make.
+pub(crate) fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
+    use std::io::{Read as _, Write as _};
+    let mut socket = std::fs::File::from(raw::hasher("sha256")?);
+    // One write, told nothing more follows, is hashed whole and finished.
+    // Were the kernel to take part of it, the rest would start a hash of
+    // its own: a digest that names no slot, never one that names the wrong
+    // one.
+    socket.write_all(bytes)?;
+    let mut digest = [0u8; 32];
+    socket.read_exact(&mut digest)?;
+    Ok(digest)
+}
+
 /// `DM_DEV_CREATE`: a device of the device-mapper, by its name.
 pub(crate) const DM_DEV_CREATE: IoctlRequest = 0xC138_FD03;
 
@@ -406,6 +491,11 @@ pub(crate) fn halt() -> ! {
     raw::halt()
 }
 
+/// Start the machine again.
+pub(crate) fn restart() -> ! {
+    raw::restart()
+}
+
 #[cfg(test)]
 mod tests {
     //! The preconditions every `unsafe` above rests on, each pinned by a test
@@ -419,6 +509,29 @@ mod tests {
     use std::path::Path;
 
     use super::raw;
+
+    #[test]
+    fn the_kernel_s_sha256_is_sha256_of_all_it_is_written() {
+        // FIPS 180-2's examples: one block, and a million bytes -- more than
+        // the kernel hashes in one step -- in one write.
+        let abc = hex::decode("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            .expect("hexadecimal");
+        assert_eq!(super::sha256(b"abc").expect("hashed").to_vec(), abc);
+        let million =
+            hex::decode("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
+                .expect("hexadecimal");
+        assert_eq!(
+            super::sha256(&vec![b'a'; 1_000_000])
+                .expect("hashed")
+                .to_vec(),
+            million
+        );
+        // A hash the kernel has not, refused before anything is sent.
+        let refused = raw::hasher("no such hash").expect_err("unknown");
+        assert!(refused.raw_os_error().is_some(), "{refused}");
+        let long = raw::hasher(&"x".repeat(64)).expect_err("too long a name");
+        assert_eq!(long.kind(), std::io::ErrorKind::InvalidInput);
+    }
 
     #[test]
     fn a_string_with_a_nul_in_it_never_reaches_a_syscall() {

@@ -10,8 +10,9 @@
 //! boots are counted (decision 0061) -- and what systemd-boot, the firmware
 //! and every FAT reader since Windows 95 read. Both of atomos's FAT writers
 //! write long names through this, the one that writes a volume whole
-//! ([`crate::fat`]) and the one that writes into another system's
-//! ([`crate::esp`]); the second reads them back too.
+//! (`atomos_image::fat`) and the one that writes into another system's
+//! ([`super::shared`]); the second reads them back too, as the reader of
+//! a disk image does (`atomos_image::read`).
 //!
 //! The names written are of a narrow set, ASCII letters, digits and `. _ + -`:
 //! what a version, a boot counter and a directory of the Boot Loader
@@ -20,7 +21,7 @@
 
 /// What marks an entry as a piece of a long name: read-only, hidden, system
 /// and volume label at once, which no file is.
-pub(crate) const PIECE: u8 = 0x0F;
+pub const PIECE: u8 = 0x0F;
 
 /// What the sequence number of a name's last piece, the first in the
 /// directory, carries beside it.
@@ -41,7 +42,8 @@ const PLACES: [usize; PER_PIECE] = [1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 3
 /// one as it is written: a stem of one to eight of `A-Z`, `0-9` and the
 /// underscore, and an extension of up to three of them. Nothing for any
 /// other, which takes a long name.
-pub(crate) fn short(name: &str) -> Option<[u8; 11]> {
+#[must_use]
+pub fn short(name: &str) -> Option<[u8; 11]> {
     let (stem, extension) = name.split_once('.').unwrap_or((name, ""));
     let fits = |text: &str, most: usize| {
         text.len() <= most
@@ -60,7 +62,8 @@ pub(crate) fn short(name: &str) -> Option<[u8; 11]> {
 
 /// Whether `name` is one written as a long name: one to 255 of ASCII
 /// letters, digits and `. _ + -`, neither beginning nor ending with a dot.
-pub(crate) fn usable(name: &str) -> bool {
+#[must_use]
+pub fn usable(name: &str) -> bool {
     (1..=LONGEST).contains(&name.len())
         && !name.starts_with('.')
         && !name.ends_with('.')
@@ -71,7 +74,8 @@ pub(crate) fn usable(name: &str) -> bool {
 
 /// How many entries `name` takes in a directory: its own, and where it is no
 /// eight-and-three name a piece for every thirteen of its characters.
-pub(crate) fn entries(name: &str) -> usize {
+#[must_use]
+pub fn entries(name: &str) -> usize {
     if short(name).is_some() {
         1
     } else {
@@ -83,7 +87,7 @@ pub(crate) fn entries(name: &str) -> usize {
 /// names are: the first six of its stem's letters, digits and underscores
 /// in upper case, a tilde and the lowest number that makes it one nobody
 /// has, and the first three of its extension's likewise.
-pub(crate) fn alias(name: &str, taken: impl Fn(&[u8; 11]) -> bool) -> [u8; 11] {
+pub fn alias(name: &str, taken: impl Fn(&[u8; 11]) -> bool) -> [u8; 11] {
     let kept = |text: &str| -> Vec<u8> {
         text.bytes()
             .filter(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
@@ -122,7 +126,7 @@ pub(crate) fn checksum(alias: &[u8; 11]) -> u8 {
 
 /// The pieces that carry `name` for the entry `alias` names, in the order
 /// they lie before it: the last piece first.
-pub(crate) fn pieces(name: &str, alias: &[u8; 11]) -> Vec<[u8; 32]> {
+pub fn pieces(name: &str, alias: &[u8; 11]) -> Vec<[u8; 32]> {
     let mut characters: Vec<u16> = name.bytes().map(u16::from).collect();
     // A name that does not fill its last piece ends with a nought, and what
     // is left after that is all ones.
@@ -158,7 +162,7 @@ pub(crate) fn pieces(name: &str, alias: &[u8; 11]) -> Vec<[u8; 32]> {
 /// A long name being read back from the pieces before an entry, in the
 /// order a directory holds them.
 #[derive(Debug, Default)]
-pub(crate) struct Reading {
+pub struct Reading {
     /// The characters so far, by their place in the name.
     characters: Vec<u16>,
     /// The checksum the pieces carry.
@@ -171,7 +175,7 @@ pub(crate) struct Reading {
 
 impl Reading {
     /// Take `entry`, a piece of a long name.
-    pub(crate) fn piece(&mut self, entry: &[u8; 32]) {
+    pub fn piece(&mut self, entry: &[u8; 32]) {
         let number = entry[0] & !LAST;
         if entry[0] & LAST != 0 {
             *self = Self {
@@ -195,7 +199,7 @@ impl Reading {
     /// The long name of the entry whose alias is `alias`, which follows the
     /// pieces: none where the pieces are not whole, not in order, or not its.
     /// The reading starts again either way.
-    pub(crate) fn of(&mut self, alias: &[u8; 11]) -> Option<String> {
+    pub fn of(&mut self, alias: &[u8; 11]) -> Option<String> {
         let read = std::mem::take(self);
         if !read.whole || read.next != 0 || read.sum != checksum(alias) {
             return None;

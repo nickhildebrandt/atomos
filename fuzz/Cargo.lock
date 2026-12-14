@@ -159,6 +159,7 @@ dependencies = [
  "atomos-settings",
  "atomos-template",
  "atomos-testd",
+ "atomos-update",
  "atomos-vault",
  "flate2",
 ]
@@ -176,6 +177,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-init",
  "flate2",
  "hex",
  "thiserror",
@@ -318,6 +320,23 @@ dependencies = [
  "openssl",
  "rustix",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-update"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-image",
+ "atomos-init",
+ "atomos-journal",
+ "atomos-vault",
+ "atomos-version",
+ "hex",
+ "rustix",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]

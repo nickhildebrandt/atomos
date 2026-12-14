@@ -60,6 +60,10 @@ tracing = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# Where atomos-init finds what a build carries for a boot on trial
+# (decision 0067), held equal to where the build writes it -- the same
+# direction as the keyring's below.
+atomos-init = { workspace = true }
 # The places the keyring answers at and reads from, held equal to the ones a
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.

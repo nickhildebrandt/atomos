@@ -48,9 +48,10 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use atomos_image::disk::{self, Beside, Owner, Present};
-use atomos_image::esp::Shared;
 use atomos_image::gpt::{self, Found, Held, Kind};
-use atomos_image::medium::{Journal, Medium, Pretend};
+use atomos_image::medium::{Journal, Pretend};
+use atomos_init::esp::medium::Medium;
+use atomos_init::esp::shared::Shared;
 use atomos_output::{Output, Summary};
 
 use super::direct::{self, Direct};
@@ -324,7 +325,7 @@ struct Files<'a> {
 /// atomos owns the fallback path, after `EFI/atomos/previous.efi` is given
 /// back, which what the fallback path holds is to become: the room the
 /// version before the one there held is the new version's.
-fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_image::esp::Error> {
+fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_init::esp::shared::Error> {
     if files.fallback {
         esp.removed(PREVIOUS_ON_THE_ESP)?;
     }
@@ -345,7 +346,10 @@ fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_image::e
 /// `EFI/atomos/`, and the fallback path's last -- what was there before
 /// becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
 /// that given back.
-fn committed(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_image::esp::Error> {
+fn committed(
+    esp: &mut Shared<'_>,
+    files: &Files<'_>,
+) -> Result<(), atomos_init::esp::shared::Error> {
     esp.renamed(STAGED_SETTINGS, super::SETTINGS_ON_THE_ESP, None)?;
     if files.id.is_some() {
         esp.renamed(STAGED_ID, super::ID_ON_THE_ESP, None)?;
@@ -419,13 +423,19 @@ fn written(
         let mut volume = Shared::open(&journals.1, esp.1, bytes)?;
         staged(&mut volume, files)?;
         done.push("atomos's files on the ESP, under names of their own");
-        let table = plan.found.with(&plan.partitions(system))?;
-        journals.0.store(&table.front, 0)?;
+        let table = plan.found.with(&plan.partitions())?;
+        // The backup first, on the disk, then the table at the front: cut
+        // short before the front is whole, the front is the table as it was
+        // and every reader takes it; cut short in it, the front fails its
+        // checksum and every reader takes the backup, which holds the slots.
         journals
             .0
             .store(&table.back, (plan.sectors - BACK) * SECTOR)?;
-        done.push("the slots' four entries in the partition table and its backup");
-        table_read_back(disk, plan, system)?;
+        journals.0.settled()?;
+        journals.0.store(&table.front, 0)?;
+        journals.0.settled()?;
+        done.push("the slots' four entries in the partition table's backup and the table");
+        table_read_back(disk, plan)?;
         committed(&mut volume, files)?;
         done.push("atomos's files put in place, the fallback path's last");
         esp_read_back(esp, plan, files)
@@ -491,11 +501,11 @@ fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> 
 
 /// The table read back from `disk`: every entry it held before as it was,
 /// and the four added.
-fn table_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> Result<()> {
+fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<()> {
     let mut front = vec![0u8; FRONT];
     disk.load(&mut front, 0)?;
     let now = gpt::read(&front)?.held();
-    let added = plan.partitions(system);
+    let added = plan.partitions();
     if now[..plan.held.len()] != plan.held[..] || now.len() != plan.held.len() + added.len() {
         anyhow::bail!("the partition table read back is not the one written");
     }
@@ -665,13 +675,10 @@ impl Plan {
         })
     }
 
-    /// The partitions the slots are, the system's in slot A.
-    fn partitions(&self, system: disk::System<'_>) -> Vec<gpt::Partition> {
-        disk::slot_partitions(
-            self.found.guid(),
-            Some((system.held, system.version)),
-            self.beside.slots,
-        )
+    /// The partitions the slots are: named and identified for where they
+    /// lie, once and for good -- the system goes into slot A's.
+    fn partitions(&self) -> Vec<gpt::Partition> {
+        disk::slot_partitions(self.found.guid(), self.beside.slots)
     }
 
     /// What will be written, said before anything is.
@@ -770,10 +777,10 @@ pub(crate) mod tests {
     use std::os::unix::fs::FileExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_image::esp::Shared;
     use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
-    use atomos_image::medium::Medium;
     use atomos_image::uki::{Section, open};
+    use atomos_init::esp::medium::Medium;
+    use atomos_init::esp::shared::Shared;
     use atomos_output::Output;
 
     use super::{
@@ -982,24 +989,31 @@ pub(crate) mod tests {
             [
                 "EFI system partition",
                 "Basic data partition",
-                "atomos_20261209T0130Z",
-                "atomos_20261209T0130Z_verity",
-                "_empty",
-                "_empty"
+                "atomos-a",
+                "atomos-a-verity",
+                "atomos-b",
+                "atomos-b-verity"
             ]
         );
-        let (data, hash) = written.verity.partition_uuids();
         assert_eq!(
             held[2].guid,
-            Guid::from_uuid(data),
-            "named by its root hash"
+            atomos_image::disk::slot_partitions(
+                gpt::read(&front).expect("a table").guid(),
+                [(1, 1); 4]
+            )[0]
+            .guid,
+            "identified by the disk's own and its name"
         );
-        assert_eq!(held[3].guid, Guid::from_uuid(hash));
         assert_eq!(held[2].first, 2_101_248, "on the first free mebibyte");
         let mut slot = vec![0u8; image.len()];
         file.read_exact_at(&mut slot, held[2].first * 512)
             .expect("read");
         assert_eq!(slot, image);
+        // Its verity partition, whose top block the slot is found by.
+        let mut verity = vec![0u8; written.partition.len()];
+        file.read_exact_at(&mut verity, held[3].first * 512)
+            .expect("read");
+        assert!(verity == written.partition, "slot A's verity partition");
         atomos_s_files_and_no_others(&file, uki, windows);
         let mut said = atomos_output::Summary::new(format!("To be written on {}", disk.display()));
         said.row([
@@ -1132,7 +1146,7 @@ pub(crate) mod tests {
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
         };
-        let table = table_read_back(&file, &plan, system).expect_err("nothing added yet");
+        let table = table_read_back(&file, &plan).expect_err("nothing added yet");
         assert!(
             table.to_string().contains("partition table read back"),
             "{table}"
@@ -1156,7 +1170,7 @@ pub(crate) mod tests {
             spools(directory.path()),
         )
         .expect("written");
-        table_read_back(&file, &plan, system).expect("read back");
+        table_read_back(&file, &plan).expect("read back");
         slots_read_back(&file, &plan, system).expect("read back");
         esp_read_back(esp, &plan, &files).expect("read back");
         let another = Files {
@@ -1551,6 +1565,10 @@ pub(crate) mod tests {
                 return Err(std::io::Error::other("a write that failed"));
             }
             self.file.store(bytes, at)
+        }
+
+        fn settled(&self) -> std::io::Result<()> {
+            self.file.settled()
         }
     }
 

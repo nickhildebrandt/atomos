@@ -152,6 +152,7 @@ dependencies = [
  "atomos-engine",
  "atomos-https",
  "atomos-image",
+ "atomos-init",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
@@ -163,6 +164,7 @@ dependencies = [
  "atomos-settings",
  "atomos-testkit",
  "atomos-tui",
+ "atomos-update",
  "atomos-vault",
  "atomos-version",
  "clap",
@@ -234,6 +236,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-epoch",
  "atomos-image",
+ "atomos-init",
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
@@ -280,6 +283,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-init",
  "atomos-pools",
  "flate2",
  "hex",
@@ -372,6 +376,8 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
+ "atomos-update",
+ "atomos-vault",
  "hex",
  "liblzma",
  "openssl",
@@ -548,6 +554,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-engine",
  "atomos-image",
+ "atomos-init",
  "atomos-journal",
  "atomos-modules",
  "atomos-oci",
@@ -566,6 +573,26 @@ dependencies = [
  "secrecy",
  "thiserror",
  "zeroize",
+]
+
+[[package]]
+name = "atomos-update"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-image",
+ "atomos-init",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-vault",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "rustix",
+ "tempfile",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]

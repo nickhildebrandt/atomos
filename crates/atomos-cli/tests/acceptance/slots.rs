@@ -1,30 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The two slots of a machine on a disk, stage 3 (decision 0061): a system
-//! in its slot with bits of it flipped; an update written into the other
-//! slot from a medium, the version it brings started and marked good -- or,
-//! where it never starts, the version before started again -- and a machine
-//! installed beside another system, whose partitions stay as they were.
+//! The two slots of a machine on a disk, stage 3 (decisions 0061 and 0067):
+//! a system in its slot with bits of it flipped; an update the machine
+//! fetches from its project's update address and writes into the other
+//! slot, the version it brings started and marked good -- or, where it never
+//! starts, the version before started again, and where it was changed after
+//! it was signed, nothing written at all -- and a machine installed beside
+//! another system, whose partitions stay as they were.
 //!
-//! What a test boots is built here: two builds of one machine, the first on
-//! a disk with its system in slot A, the second as the three files of an
-//! update (`atomos_image::disk::Update`) on a disk beside it whose partition
-//! is named for one. The test images alone mount it where a machine takes an
-//! update from, and apply it (`atomos_engine::deliver::tested_handed_an_update`):
-//! the test stands for the administrator who puts the files there, as no
-//! image that ships takes an update from a medium.
+//! What a test boots is built here: two builds of one machine of a project
+//! that takes its updates from an address, its administrator the acceptance
+//! tests' own. The first is on a disk with its system in slot A; the second
+//! is released (`atomos release`) into a directory the test serves over
+//! HTTPS, under a certificate of the test world's, at an address QEMU's
+//! network forwards to it. The test images alone trust the world's
+//! authority, and ask at once (`atomos_engine::deliver::tested_taking_updates`).
 
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_testkit::qemu::{Card, Disk, MEMORY, Machine, plain};
+use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
+use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, built, every_machine_keyed, machine_keys, output, shipped, signed_as_built,
-    the_keys_of,
+    Starting, around, built_as, enrolled_firmware, every_machine_keyed, machine_keys, output,
+    shipped, signed_as_built, the_keys_of,
 };
-use super::vaulted::atomos_typed;
+use super::kiosk::Secure;
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
 use super::vm::as_a_project;
 
 /// A virtual machine of nothing else, written as a disk and as its UKI,
@@ -38,32 +44,134 @@ const BESIDE: &str = include_str!("../../data/machines/beside.atomos.yaml");
 /// root hash and other partitions.
 const AFTER: &str = "description: the version after\n";
 
+/// Where a machine that takes updates in a test finds its project's update
+/// address: an address of QEMU's own network, which it forwards to the
+/// test's server.
+const UPDATE_ADDRESS: &str = "10.0.2.100";
+
+/// What a machine that takes updates is wired with: a card on QEMU's
+/// network, in the slot its network names.
+const WIRED: &str = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    port: \
+                     pci-0000:00:10.0\n    tagged: false\n";
+
 /// A sector, as the medium's table counts them.
 const SECTOR: u64 = 512;
 
 /// Where a medium's partition and the other system's start: a mebibyte in.
 const FIRST: u64 = 2048;
 
-/// A machine on a disk and an update for it on a medium beside it.
+/// A machine on a disk, and an update for it served at its project's
+/// update address.
 pub(crate) struct Updated {
     /// The disk, its system in slot A.
     pub(crate) disk: PathBuf,
-    /// The medium, the update on it.
-    pub(crate) medium: PathBuf,
+    /// The update address, served for as long as this is kept.
+    pub(crate) served: Secure,
     /// The version on the disk.
     pub(crate) before: String,
     /// The version the update brings.
     pub(crate) after: String,
 }
 
-/// The test image of `configuration`, built into `at` -- handed an update
-/// on a medium where `update` says so -- signed with the build's db key, and
-/// the version its record names.
-fn version_built(at: &Path, configuration: &str, update: bool) -> (Vec<u8>, String) {
+impl Updated {
+    /// The machine's one card's network: QEMU's, the update address
+    /// forwarded to the test's server.
+    fn netdev(&self) -> String {
+        format!(
+            "user,ipv6=off,guestfwd=tcp:{UPDATE_ADDRESS}:443-tcp:127.0.0.1:{}",
+            self.served.port()
+        )
+    }
+
+    /// The machine started from its disk in `at`, its one card on
+    /// [`Updated::netdev`], in the slot [`WIRED`] names, by firmware that
+    /// enrols the project's db key.
+    pub(crate) fn started(&self, at: &Path) -> Machine {
+        let netdev = self.netdev();
+        let card = Card {
+            mac: "52:54:00:00:06:01",
+            netdev: &netdev,
+            slot: Some(0x10),
+        };
+        Machine::boot_disk_wired(
+            &enrolled_firmware(&at.join("first/keys"), at),
+            Disk::of(&self.disk),
+            at,
+            MEMORY,
+            &[card],
+        )
+    }
+
+    /// How many times the machine fetched its update's system whole: once
+    /// for each time it wrote it.
+    pub(crate) fn systems_fetched(&self) -> usize {
+        self.served
+            .fetched(&format!("flipped/{}.root.raw", self.after))
+    }
+
+    /// What `machine` said once its boot was reported, where it said
+    /// `refusal` of the update and never restarted for it: the version
+    /// before started once, and no other.
+    pub(crate) fn refused(&self, machine: &Machine, refusal: &str) -> String {
+        let refused = plain(&machine.until(&["was signed"], Timeout::Scenario.duration()));
+        assert!(refused.contains(refusal), "{}", tail(&refused));
+        let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+            plain(said).contains("TESTD summary")
+        }));
+        let started = format!("atomos-init: the version is {}", self.before);
+        assert_eq!(said.matches(&started).count(), 1, "{}", tail(&said));
+        assert_eq!(said.matches("atomos-init: the version is").count(), 1);
+        said
+    }
+}
+
+/// The update a test serves.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Update {
+    /// As `atomos release` released it.
+    AsReleased,
+    /// Its system spoiled past its parity, and the manifest signed over it
+    /// again: what an administrator released and never starts.
+    SignedSpoiled,
+    /// Its system changed after it was released, the manifest as it was.
+    Tampered,
+}
+
+/// The project in `at` taking its updates from [`UPDATE_ADDRESS`], the
+/// acceptance tests' administrator admitted to it.
+fn taking_updates(at: &Path) {
+    atomos_typed(
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            at.as_os_str(),
+            "tester".as_ref(),
+        ],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    let file = at.join(atomos_config::project::FILE);
+    let project = format!(
+        "{}update:\n  from: https://{UPDATE_ADDRESS}/\n",
+        std::fs::read_to_string(&file).expect("the project")
+    );
+    std::fs::write(&file, project).expect("the project, taking updates");
+}
+
+/// The test image of `configuration`, built into `at` -- of a project that
+/// takes its updates from an address where `update` says so -- signed with
+/// the build's db key, and the version its record names.
+fn version_built(
+    at: &Path,
+    configuration: &str,
+    (update, version): (bool, &str),
+) -> (Vec<u8>, String) {
     let project = as_a_project(at, configuration);
-    built(at, &project.display().to_string(), false, None);
+    if update {
+        taking_updates(at);
+    }
+    built_as(at, &project.display().to_string(), version);
     let fitting = if update {
-        atomos_engine::deliver::tested_handed_an_update
+        atomos_engine::deliver::tested_taking_updates
     } else {
         atomos_engine::deliver::tested
     };
@@ -82,11 +190,25 @@ fn version_built(at: &Path, configuration: &str, update: bool) -> (Vec<u8>, Stri
     (fitted, version)
 }
 
+/// Two versions, the earlier first, each asked of its build rather than
+/// taken from the build's minute: two builds that land in one minute are
+/// one version otherwise, and an update of it is no update. The minutes
+/// before this one, so that neither is later than the clock the machine
+/// keeps.
+fn versions() -> [String; 2] {
+    let minutes_ago = |back: u64| {
+        atomos_engine::moment::versioned(
+            std::time::SystemTime::now() - std::time::Duration::from_secs(60 * back),
+        )
+    };
+    [minutes_ago(2), minutes_ago(1)]
+}
+
 /// The test image of [`SLOTTED`], built into `at`, and a disk around it
 /// whose slot A holds the system with `spoiled` done to it: the UKI's
 /// command line, signed as it shipped, names the system as built.
 pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> PathBuf {
-    let (fitted, _) = version_built(at, SLOTTED, false);
+    let (fitted, _) = version_built(at, SLOTTED, (false, &versions()[0]));
     let beside = at.join("spoiled");
     std::fs::create_dir_all(&beside).expect("a directory for the spoiled system");
     let uki = beside.join("image.efi");
@@ -105,81 +227,101 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
 
 /// Two builds of one machine in `at`, by one project's keys -- the first's,
 /// in `first/keys`, whose db key the firmware enrols: the first on a disk,
-/// its system in slot A; the second an update on a medium -- its system with
-/// `spoiled` done to it, the UKI that starts it signed as it shipped.
-pub(crate) fn updated(at: &Path, spoiled: impl Fn(&mut [u8])) -> Updated {
+/// its system in slot A; the second released into the directory the test
+/// serves at the project's update address, and served as `served` says.
+pub(crate) fn updated(at: &Path, served: Update) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
-    let (fitted, before) = version_built(&first, SLOTTED, true);
+    let [earlier, later] = versions();
+    let (fitted, before) = version_built(&first, &format!("{SLOTTED}{WIRED}"), (true, &earlier));
     the_keys_of(&first, &second);
-    let (update, after) = version_built(&second, &format!("{SLOTTED}{AFTER}"), true);
-    assert!(
-        after > before,
-        "the update is no newer than what it updates, {after} after {before}: the two builds \
-         were packed in the same minute"
+    let (_, after) = version_built(&second, &format!("{SLOTTED}{WIRED}{AFTER}"), (true, &later));
+    assert_eq!(
+        (&before, &after),
+        (&earlier, &later),
+        "the versions asked for"
     );
     let disk = at.join("disk.qcow2");
     around(&disk, &fitted, b"", Starting::Built(&output(&first, "efi")));
 
-    let cmdline = String::from_utf8_lossy(
-        atomos_image::uki::carried(&update, atomos_image::uki::Section::Cmdline)
-            .expect("a command line"),
-    )
-    .into_owned();
-    let verity = std::fs::read(output(&second, "root-verity.raw")).expect("the verity partition");
-    let held = atomos_image::verity::named(&cmdline, &verity)
-        .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}"));
-    let mut system = std::fs::read(output(&second, "root.raw")).expect("the system");
-    spoiled(&mut system);
-    let names = atomos_image::disk::Update::of(&after, &held);
-    let medium = at.join("medium.raw");
-    a_medium(
-        &medium,
+    let published = at.join("published");
+    let machine = second.join("flipped.atomos.yaml");
+    let (image, keys) = (output(&second, "efi"), second.join("keys"));
+    let said = atomos_typed(
         &[
-            (&names.system, &system),
-            (&names.verity, &verity),
-            (&names.uki, &update),
+            "release".as_ref(),
+            machine.as_os_str(),
+            "--image".as_ref(),
+            image.as_os_str(),
+            "--to".as_ref(),
+            published.as_os_str(),
+            "--keys".as_ref(),
+            keys.as_os_str(),
         ],
+        &[PASSPHRASE],
     );
+    assert!(said.contains("Released flipped"), "{said}");
+    let system_at = published.join(format!("flipped/{after}.root.raw"));
+    if served != Update::AsReleased {
+        let mut system = std::fs::read(&system_at).expect("the released system");
+        for byte in &mut system {
+            *byte ^= 0xff;
+        }
+        std::fs::write(&system_at, &system).expect("the system spoiled");
+    }
+    if served == Update::SignedSpoiled {
+        let manifest_at = published.join("flipped/manifest");
+        let signed = atomos_update::manifest::read(&std::fs::read(&manifest_at).expect("it"))
+            .expect("the released manifest");
+        let mut manifest = signed.manifest;
+        let system = std::fs::read(&system_at).expect("the spoiled system");
+        manifest.system.sha256 = atomos_cryptography::digest::sha256(&system);
+        let key = atomos_vault::administrator::PrivateKey::read(
+            &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
+            &secrecy::SecretBox::new(Box::from(PASSPHRASE)),
+        )
+        .expect("opened");
+        std::fs::write(&manifest_at, manifest.signed(&key).expect("signed again"))
+            .expect("the manifest signed over the spoiled system");
+    }
+    let world =
+        atomos_engine::world::signed(std::time::SystemTime::now(), &[UPDATE_ADDRESS.to_owned()])
+            .expect("the world's certificate for the update address");
     Updated {
         disk,
-        medium,
+        served: Secure::with_identity(&published, at, &world.clock),
         before,
         after,
     }
 }
 
-/// A medium at `at` holding `files` on a FAT32 filesystem, in a partition
-/// named as a test image looks for one with an update.
-fn a_medium(at: &Path, files: &[(&str, &[u8])]) {
-    let held: u64 = files.iter().map(|(_, bytes)| bytes.len() as u64).sum();
-    let volume = (held + (64 << 20)).div_ceil(FIRST * SECTOR) * FIRST;
-    let sectors = FIRST + volume + FIRST;
-    let file = std::fs::File::create(at).expect("a medium");
-    file.set_len(sectors * SECTOR).expect("its size");
-    let table = gpt::write(&Table {
-        guid: Guid::from_bytes(*b"an update medium"),
-        sectors,
-        partitions: vec![Partition {
-            kind: Kind::LinuxData,
-            guid: Guid::from_bytes(*b"the update on it"),
-            first: FIRST,
-            sectors: volume,
-            name: atomos_engine::deliver::UPDATE_MEDIUM.to_owned(),
-        }],
-    })
-    .expect("a table");
-    file.write_all_at(&table.front, 0).expect("written");
-    file.write_all_at(&table.back, (sectors - 33) * SECTOR)
-        .expect("written");
-    let files: Vec<atomos_image::fat::File<'_>> = files
-        .iter()
-        .map(|(path, contents)| atomos_image::fat::File { path, contents })
-        .collect();
-    let written = atomos_image::fat::write(&files, u32::try_from(volume).expect("under 2 TiB"))
-        .expect("a FAT32 filesystem");
-    for piece in &written.pieces {
-        file.write_all_at(&piece.bytes, FIRST * SECTOR + piece.at)
-            .expect("written");
+/// The updater's claims held, as what the machine `said` reports -- its
+/// fetcher's and its writer's confinement, and that the writer reaches no
+/// manager -- and each of `claims` besides.
+pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
+    held(
+        said,
+        &[
+            "updates:fetcher",
+            "updates:writer",
+            "updates:writer_unreached",
+            "updates:writer_alone",
+            "updates:writer_dev_read_only",
+            "updates:units",
+        ],
+    );
+    held(said, claims);
+}
+
+/// Each of `claims` held, as what the machine `said` reports.
+fn held(said: &str, claims: &[&str]) {
+    for claim in claims {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} did not hold:\n{}",
+            tail(said)
+        );
     }
 }
 

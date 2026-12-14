@@ -101,9 +101,9 @@ How it is built (the builder's, within those):
 - **What it holds:** the command line in `/usr/lib/atomos/atomos`, with
   `/usr/bin/atomos` a link to it, and the programs atomos puts into images
   (`atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-  `atomos-pools`) beside it, where it has always looked for them (Q-042):
-  no code changes for it, and `current_exe` names the file the link points
-  to. Those five are files for images, not programs for this machine, and
+  `atomos-pools`, `atomos-update`) beside it, where it has always looked
+  for them (Q-042): no code changes for it, and `current_exe` names the
+  file the link points to. Those six are files for images, not programs for this machine, and
   are installed 0644: their libraries -- `libdbus-1-3` is the keyring's --
   are then none of the package's dependencies, which are the command line's
   alone. Its manual pages, one a command, made from the parser

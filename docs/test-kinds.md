@@ -48,6 +48,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | no -- test machinery, reads what its own runs write | no -- test machinery |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
+| atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the commit is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The ESP as PID 1 reads and repairs it before it is mounted (decision
+//! 0067), and as `atomos install --beside` writes another system's: a FAT32
+//! volume -- its boot sector, its tables, its directories and their long
+//! names -- the sets of names a cut power left on one chain, and what of
+//! each is forgotten (§7: every parser boundary). The input is the front of
+//! a small volume, the rest of it noughts; what is written lies over it.
+//! Whatever a disk holds, each reading and each repair ends in an answer or
+//! an error -- never a panic, which in PID 1 is a machine that stops before
+//! it can say why, nor a read without bound.
+
+use std::cell::RefCell;
+
+use atomos_init::esp::medium::Medium;
+use atomos_init::esp::shared::Shared;
+use atomos_init::esp::{self, Started, long_names};
+
+/// How large the volume is taken to be: the seeds' size.
+const VOLUME: u64 = 1 << 20;
+
+/// The input at the volume's front, noughts past it, and what is written
+/// laid over both, in the order it was.
+struct Sparse<'d> {
+    front: &'d [u8],
+    written: RefCell<Vec<(u64, Vec<u8>)>>,
+}
+
+/// Of `from`, lying at `from_at`, what overlaps `into` at `at`, copied.
+fn laid(into: &mut [u8], at: u64, from: &[u8], from_at: u64) {
+    let start = at.max(from_at);
+    let end = at
+        .saturating_add(into.len() as u64)
+        .min(from_at.saturating_add(from.len() as u64));
+    if start < end {
+        let (into_at, from_start) = ((start - at) as usize, (start - from_at) as usize);
+        let length = (end - start) as usize;
+        into[into_at..into_at + length].copy_from_slice(&from[from_start..from_start + length]);
+    }
+}
+
+impl Medium for Sparse<'_> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+        bytes.fill(0);
+        laid(bytes, at, self.front, 0);
+        for (from_at, from) in self.written.borrow().iter() {
+            laid(bytes, at, from, *from_at);
+        }
+        Ok(())
+    }
+
+    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        self.written.borrow_mut().push((at, bytes.to_vec()));
+        Ok(())
+    }
+
+    fn settled(&self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// One run: the volume opened, read, repaired as at a start, and written.
+fn exercise(data: &[u8]) {
+    let disk = Sparse {
+        front: data,
+        written: RefCell::new(Vec::new()),
+    };
+    let Ok(mut volume) = Shared::open(&disk, 0, VOLUME) else {
+        return;
+    };
+    let _ = (volume.cluster(), volume.in_use(), volume.clusters());
+    for path in [
+        "loader/machine-id",
+        "loader/loader.conf",
+        "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
+        "EFI/Linux/20261213T1200Z.new",
+    ] {
+        let _ = volume.file(path);
+    }
+    let Ok(sharing) = volume.sharing(esp::BOOT_IMAGES) else {
+        return;
+    };
+    let started = [
+        Started::default(),
+        Started {
+            version: Some("20261213T1200Z".to_owned()),
+            counted: Some("atomos_20261213T1200Z+3-0.efi".to_owned()),
+        },
+    ];
+    for set in &sharing {
+        for name in set {
+            let _ = (long_names::short(name), long_names::usable(name));
+            let _ = long_names::entries(name);
+            let alias = long_names::alias(name, |_| false);
+            let _ = long_names::pieces(name, &alias);
+        }
+        for started in &started {
+            for name in esp::forgotten(set, started) {
+                let _ = volume.forgotten(&format!("{}/{name}", esp::BOOT_IMAGES));
+            }
+        }
+    }
+    // Read again after the repair, and written as an update writes.
+    let _ = volume.sharing(esp::BOOT_IMAGES);
+    let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");
+    let _ = volume.renamed(
+        "EFI/Linux/STAGED.NEW",
+        "EFI/Linux/atomos_20261214T0000Z+3-0.efi",
+        None,
+    );
+    let _ = volume.removed("EFI/Linux/atomos_20261201T0800Z.efi");
+    let _ = volume.sharing(esp::BOOT_IMAGES);
+}
+
+/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
+#[cfg(fuzzing)]
+fn main() {
+    afl::fuzz!(|data: &[u8]| {
+        exercise(data);
+    });
+}
+
+/// Without it, one input from stdin: how a crash gets reproduced.
+#[cfg(not(fuzzing))]
+fn main() {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() {
+        eprintln!("repair_esp: could not read the input from stdin");
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

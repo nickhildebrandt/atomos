@@ -259,7 +259,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
         .open(&path)
         .expect("the disk");
     let mut shared =
-        atomos_image::esp::Shared::open(&file, esp * 512, sectors * 512).expect("their ESP");
+        atomos_init::esp::shared::Shared::open(&file, esp * 512, sectors * 512).expect("their ESP");
     let ours = uki();
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)

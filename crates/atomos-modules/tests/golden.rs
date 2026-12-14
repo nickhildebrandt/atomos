@@ -79,6 +79,58 @@ fn updates_writes_its_goldens() {
 }
 
 #[test]
+fn updates_writes_the_updater_for_a_machine_that_takes_its_updates_from_an_address() {
+    // A machine whose project says where its updates come from (decision
+    // 0067): the names the build's units and the program share, and what it is told --
+    // each file read back by the program's own readers.
+    let mut config = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER";
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        from: "https://images.example.net/office/".to_owned(),
+        at: atomos_config::error::Location { line: 9, column: 9 },
+        administrators: vec![atomos_vault::administrator::Administrator {
+            name: "nick".to_owned(),
+            key: atomos_vault::administrator::PublicKey::read(key).expect("a key"),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        }],
+    });
+    let built = built_assembled(config);
+    built.golden("updates", "updates/takes-updates");
+    assert!(built.installs("ca-certificates"));
+    let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
+    assert_eq!(
+        settings.url("manifest"),
+        "https://images.example.net/office/gw/manifest"
+    );
+    let listed = atomos_update::administrators::read(&built.text("/etc/atomos/administrators"))
+        .expect("read");
+    assert_eq!(listed[0].name, "nick");
+    assert_eq!(listed[0].key.to_string(), key);
+    // Where the units the build writes beside the program say it listens,
+    // and what they call it: the program's own names.
+    assert_eq!(
+        atomos_config::schema::update::FETCHING_AT,
+        format!("/{}", atomos_update::source::SOCKET)
+    );
+    assert_eq!(
+        atomos_config::schema::update::SLOTS.to_vec(),
+        atomos_update::machine::SlotName::ALL.map(atomos_update::machine::SlotName::word)
+    );
+    assert_eq!(
+        atomos_config::schema::update::SLOT_LINKS,
+        atomos_update::machine::LINKS
+    );
+    // The verified root it tells the running slot by, as atomos-init
+    // names it.
+    assert_eq!(
+        atomos_update::machine::VERIFIED_ROOT,
+        atomos_init::verity::NAME
+    );
+}
+
+#[test]
 fn identity_writes_its_goldens() {
     built("name: gw\ndescription: The office's gateway\n").golden("identity", "identity/described");
 }

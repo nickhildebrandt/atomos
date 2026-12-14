@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Whose signatures a manifest carries, held to the administrators who may
+//! sign one (decision 0067): the one place the scheme atomos signs with is
+//! checked, so that a scheme changed -- a second signature required beside
+//! the first -- is a [`Verifier`] more, and nothing the writer does around
+//! it moves.
+//!
+//! A verifier is given the manifest's statement and every signature after
+//! it, and answers the administrator who signed, or why none did. It
+//! requires exactly its scheme's set -- each signature it needs, none it
+//! does not -- so that a manifest signed for another scheme is refused
+//! rather than read in part.
+
+use atomos_vault::administrator::{Administrator, Day};
+
+use crate::judged::Refusal;
+use crate::manifest::{NAMESPACE, Signature};
+
+/// What holds a manifest's signatures to the administrators who may sign.
+pub trait Verifier {
+    /// The administrator whose key made `signatures` over `statement`, for
+    /// an update: every signature the scheme requires and no other, each
+    /// over `statement`, by one administrator's key, on a day it signs on.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Schemes`] for a set of signatures that is not this
+    /// scheme's, [`Refusal::Tampered`] for one not over `statement` or not
+    /// for an update, [`Refusal::Signer`] for a key no administrator holds
+    /// or one that does not sign `today`.
+    fn signer(
+        &self,
+        statement: &[u8],
+        signatures: &[Signature],
+        today: Day,
+    ) -> Result<&Administrator, Refusal>;
+}
+
+/// One Ed25519 signature, OpenSSH's, by the key of one of the
+/// administrators the image lists: what atomos signs with today.
+#[derive(Debug, Clone, Copy)]
+pub struct Ed25519<'a> {
+    /// Who may sign.
+    pub administrators: &'a [Administrator],
+}
+
+impl Verifier for Ed25519<'_> {
+    fn signer(
+        &self,
+        statement: &[u8],
+        signatures: &[Signature],
+        today: Day,
+    ) -> Result<&Administrator, Refusal> {
+        let [Signature::Ed25519(signature)] = signatures else {
+            return Err(Refusal::Schemes {
+                signed: schemes(signatures),
+                required: "ed25519".to_owned(),
+            });
+        };
+        signature
+            .verify(NAMESPACE, statement)
+            .map_err(Refusal::Tampered)?;
+        let administrator = self
+            .administrators
+            .iter()
+            .find(|administrator| &administrator.key == signature.signer())
+            .ok_or_else(|| {
+                Refusal::Signer(atomos_vault::administrator::Error::Signer {
+                    fingerprint: signature.signer().fingerprint(),
+                })
+            })?;
+        administrator.signs_on(today).map_err(Refusal::Signer)?;
+        Ok(administrator)
+    }
+}
+
+/// The schemes of `signatures`, in their order, as a refusal says them.
+fn schemes(signatures: &[Signature]) -> String {
+    let named: Vec<&str> = signatures.iter().map(Signature::scheme).collect();
+    named.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_vault::administrator::{Administrator, PrivateKey};
+
+    use super::{Ed25519, Verifier};
+    use crate::judged::Refusal;
+    use crate::manifest::{Held, Manifest, read};
+
+    fn manifest() -> Manifest {
+        let held = Held {
+            bytes: 4096,
+            sha256: [7; 32],
+        };
+        Manifest {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+            version: "20261213T1200Z".to_owned(),
+            root_hash: [9; 32],
+            system: held,
+            verity: held,
+            uki: held,
+            expires: "2027-01-12".parse().expect("a day"),
+        }
+    }
+
+    #[test]
+    fn ed25519_requires_its_one_signature_and_no_other() {
+        let key = PrivateKey::generate().expect("a key");
+        let administrators = [Administrator {
+            name: "nick".to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        }];
+        let verifier = Ed25519 {
+            administrators: &administrators,
+        };
+        let statement = manifest().statement();
+        let signed = read(manifest().signed(&key).expect("signed").as_bytes()).expect("read");
+        let today = "2026-12-13".parse().expect("a day");
+        let administrator = verifier
+            .signer(statement.as_bytes(), &signed.signatures, today)
+            .expect("nick's");
+        assert_eq!(administrator.name, "nick");
+        // None, or the one twice: not the scheme's set.
+        let twice = [signed.signatures[0].clone(), signed.signatures[0].clone()];
+        for (signatures, said) in [(&[][..], ""), (&twice[..], "ed25519, ed25519")] {
+            let refused = verifier
+                .signer(statement.as_bytes(), signatures, today)
+                .expect_err("not the scheme's set");
+            assert!(
+                matches!(&refused, Refusal::Schemes { signed, .. } if signed == said),
+                "{refused:?}"
+            );
+        }
+        let refused = verifier
+            .signer(statement.as_bytes(), &[], today)
+            .expect_err("unsigned");
+        assert_eq!(
+            refused.to_string(),
+            "the manifest is signed as \"\", and an update is taken signed as \"ed25519\": \
+             nothing is written"
+        );
+    }
+}

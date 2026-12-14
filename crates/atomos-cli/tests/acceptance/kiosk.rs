@@ -178,12 +178,20 @@ fn never_on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &st
     }
 }
 
-/// A directory's files served over TLS, with a certificate made for the
-/// occasion that nothing the guest trusts has signed: `openssl s_server`, for
-/// as long as this is not dropped.
+/// A directory's files served over TLS by `openssl s_server`, for as long as
+/// this is not dropped: with a certificate made for the occasion that
+/// nothing the guest trusts has signed ([`Secure::start`]), or under an
+/// identity a test hands it ([`Secure::with_identity`]) -- a project's
+/// update address, certified by the test world's authority (decision
+/// 0067). A file below the directory is served as it is when it is asked
+/// for, and counted ([`Secure::fetched`]); anything else is answered with
+/// OpenSSL's line saying so, under a status of 200, as `s_server` answers
+/// every request.
 pub(crate) struct Secure {
     server: std::process::Child,
     port: u16,
+    /// What the server said, a line `FILE:<path>` for each file it opened.
+    said: PathBuf,
 }
 
 impl Secure {
@@ -212,33 +220,64 @@ impl Secure {
             "a certificate: {}",
             String::from_utf8_lossy(&made.stderr)
         );
+        Self::serving(directory, beside, &key, &certificate)
+    }
+
+    /// Serve `directory` under `identity` -- a certificate and its key,
+    /// PEM -- kept in `beside` rather than among what is served.
+    pub(crate) fn with_identity(directory: &Path, beside: &Path, identity: &str) -> Self {
+        let both = beside.join("secure-identity.pem");
+        std::fs::write(&both, identity).expect("the identity written");
+        Self::serving(directory, beside, &both, &both)
+    }
+
+    /// `openssl s_server` serving `directory` with `key` and `certificate`,
+    /// what it says kept in `beside`.
+    fn serving(directory: &Path, beside: &Path, key: &Path, certificate: &Path) -> Self {
+        let said = beside.join("secure-said");
         // On a port proven its own before the page that goes there is
         // shown (`atomos_testkit::listening`).
         let (server, port) = listening::started(
             Transport::Tcp,
             |port| {
                 Command::new("openssl")
-                    .args(["s_server", "-quiet", "-WWW", "-accept"])
+                    .args(["s_server", "-WWW", "-accept"])
                     .arg(format!("127.0.0.1:{port}"))
                     .arg("-cert")
-                    .arg(&certificate)
+                    .arg(certificate)
                     .arg("-key")
-                    .arg(&key)
+                    .arg(key)
                     .current_dir(directory)
+                    .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
+                    .stderr(std::fs::File::create(&said).expect("its log"))
                     .spawn()
                     .expect("openssl runs")
             },
             std::process::Child::id,
         )
         .expect("openssl s_server listens on a port of its own");
-        Self { server, port }
+        Self { server, port, said }
     }
 
     /// Its origin, as the guest reaches it.
     pub(crate) fn origin(&self) -> String {
         format!("https://10.0.2.2:{}", self.port)
+    }
+
+    /// The port it is served at on the host's loopback.
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// How many times the file at `path` below the directory was opened to
+    /// be served.
+    pub(crate) fn fetched(&self, path: &str) -> usize {
+        std::fs::read_to_string(&self.said).map_or(0, |said| {
+            said.lines()
+                .filter(|line| line.strip_prefix("FILE:") == Some(path))
+                .count()
+        })
     }
 }
 

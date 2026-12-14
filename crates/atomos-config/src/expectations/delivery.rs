@@ -99,15 +99,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// What every claim of the root's reads the signed command line with, in
 /// `bash`: `word <prefix>`, the value of the first word that starts with it,
-/// and `option <name>`, one of `systemd.verity_root_options=`.
+/// and `option <name>`, one of `systemd.verity_root_options=`; `device`, the
+/// device-mapper's device `root`; and `data` and `hash`, the partitions
+/// beneath it by the kernel's names, the system's first, as they lie.
 pub(super) const THE_COMMAND_LINE: &str = "line=$(cat /proc/cmdline); \
      word() { for w in $line; do case $w in \"$1\"*) printf '%s' \"${w#\"$1\"}\"; \
      return 0;; esac; done; return 1; }; \
      option() { word systemd.verity_root_options= | tr , '\\n' | sed -n \"s/^$1=//p\"; }; \
-     data=$(word systemd.verity_root_data=PARTUUID=); \
-     hash=$(word systemd.verity_root_hash=PARTUUID=); \
      device=; for block in /sys/block/dm-*; do \
-     [ \"$(cat \"$block/dm/name\" 2>/dev/null)\" = root ] && device=${block##*/}; done; ";
+     [ \"$(cat \"$block/dm/name\" 2>/dev/null)\" = root ] && device=${block##*/}; done; \
+     data=; hash=; [ -n \"$device\" ] && for beneath in $(for p in /sys/block/$device/slaves/*; \
+     do printf '%s %s\\n' \"$(cat \"$p/partition\")\" \"${p##*/}\"; done | sort -n | cut -d' ' -f2); \
+     do if [ -z \"$data\" ]; then data=$beneath; else hash=$beneath; fi; done; ";
 
 /// The command line, bound over by a copy of itself with `word`'s value
 /// changed to `to`, and back (Q-230): the kernel's own line is never
@@ -147,15 +150,16 @@ fn of_the_root(id: &str, breaker: Breaker, origin: &Origin, script: &str) -> Exp
 ///   on it the one `/` shows -- mounted a second time, read-only, its
 ///   `os-release` the same bytes.
 /// - `hash`: the root hash on the signed command line is that of the tree on
-///   the verity partition it names -- the salt and the top block, as format 1
-///   hashes them. Every block the kernel reads is held to the root hash it
-///   was given, so a root that reads is one held to this hash.
-/// - `parity`: the parity is in use -- the command line names it on the
-///   verity partition, at two roots, and the kernel keeps the buffers
-///   dm-verity makes only for a table with forward error correction.
-/// - `slot`: the device stands on exactly the two partitions the command
-///   line names, which the firmware's UKI carried: the slot it booted is
-///   the one its entry names.
+///   the verity partition the device stands on -- the salt and the top
+///   block, as format 1 hashes them, and as `atomos-init` found the slot
+///   by. Every block the kernel reads is held to the root hash it was
+///   given, so a root that reads is one held to this hash.
+/// - `parity`: the parity is in use -- the command line places it, at two
+///   roots, and the kernel keeps the buffers dm-verity makes only for a
+///   table with forward error correction.
+/// - `slot`: the device stands on one slot's two partitions, by the names
+///   they were laid out with -- `atomos-a` and `atomos-a-verity`, or B's --
+///   which no update changes (decision 0067).
 fn root(origin: &Origin) -> Vec<Expectation> {
     vec![
         of_the_root(
@@ -178,8 +182,9 @@ fn root(origin: &Origin) -> Vec<Expectation> {
             "root=$(word roothash=) && salt=$(option salt) && \
              offset=$(option hash-offset) && size=$(option hash-block-size) && \
              top=$({ printf '%b' \"$(printf '%s' \"$salt\" | sed 's/../\\\\x&/g')\"; \
-             dd if=/dev/disk/by-partuuid/$hash bs=$size skip=$((offset / size)) count=1 \
-             status=none; } | sha256sum) && [ -n \"$root\" ] && [ \"${top%% *}\" = \"$root\" ]",
+             dd if=/dev/$hash bs=$size skip=$((offset / size)) count=1 \
+             status=none; } | sha256sum) && [ -n \"$hash\" ] && [ -n \"$root\" ] && \
+             [ \"${top%% *}\" = \"$root\" ]",
         ),
         of_the_root(
             "parity",
@@ -189,21 +194,28 @@ fn root(origin: &Origin) -> Vec<Expectation> {
                  changes under the root mounted from it",
             ),
             origin,
-            "[ \"$(option fec-device)\" = \"PARTUUID=$hash\" ] && \
+            "[ -n \"$(option fec-offset)\" ] && \
              [ \"$(option fec-roots)\" = 2 ] && [ -e /sys/kernel/slab/dm_verity_fec_buffers ]",
         ),
         of_the_root(
             "slot",
-            the_command_line_saying(
-                "systemd.verity_root_data=PARTUUID=",
-                "00000000-0000-0000-0000-000000000000",
-            ),
+            Breaker::Commands {
+                breaks: format!(
+                    "{THE_COMMAND_LINE}sed 's/^PARTNAME=.*/PARTNAME=other/' \
+                     /sys/class/block/$data/uevent > /run/atomos-broken-uevent && \
+                     printf %s \"$data\" > /run/atomos-broken-at && \
+                     mount --bind /run/atomos-broken-uevent /sys/class/block/$data/uevent"
+                ),
+                mends: "umount \"/sys/class/block/$(cat /run/atomos-broken-at)/uevent\" && \
+                        rm /run/atomos-broken-uevent /run/atomos-broken-at"
+                    .to_owned(),
+            },
             origin,
-            "[ -n \"$device\" ] && \
-             have=$(ls /sys/block/$device/slaves | sort | tr '\\n' ' ') && \
-             want=$(for uuid in $data $hash; do \
-             basename \"$(readlink -f /dev/disk/by-partuuid/$uuid)\"; done | sort | tr '\\n' ' ') && \
-             [ -n \"$have\" ] && [ \"$have\" = \"$want\" ]",
+            "[ -n \"$data\" ] && [ -n \"$hash\" ] && \
+             [ \"$(ls /sys/block/$device/slaves | wc -l)\" = 2 ] && \
+             name=$(sed -n 's/^PARTNAME=//p' /sys/class/block/$data/uevent) && \
+             case \"$name\" in atomos-a|atomos-b) ;; *) false;; esac && \
+             grep -qx \"PARTNAME=$name-verity\" /sys/class/block/$hash/uevent",
         ),
     ]
 }

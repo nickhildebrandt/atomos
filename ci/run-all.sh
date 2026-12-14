@@ -574,7 +574,10 @@ check_dependency_direction() {
         # And what carries a disk `atomos install` writes, read by the check
         # of a pool's members' own reading of sysfs (Q-370).
         # And `atomos scan`'s feeds, matching and report (round 16, M4.3).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-version atomos-cryptography atomos-scan"
+        # And the manifest `atomos release` signs, as the machine reads it
+        # (decision 0067). And another system's ESP, written in place by the
+        # FAT32 code PID 1 repairs it with (§5).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-init atomos-version atomos-cryptography atomos-scan"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build.
@@ -590,7 +593,11 @@ check_dependency_direction() {
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography"
         "atomos-cache:"
         "atomos-oci: atomos-https atomos-cryptography"
-        "atomos-image: atomos-cryptography"
+        # The ESP read and written in place, its long names and the disk it
+        # goes through: atomos-init's, the lower crate, which PID 1 repairs
+        # the ESP with before mounting it, as atomos-pools reads a partition
+        # table by PID 1's reader (§5).
+        "atomos-image: atomos-cryptography atomos-init"
         # The machine the harness boots on, and what a program is linked
         # against, read by atomos-image; and a failure to accept a
         # connection, waited out as atomos-journal decides it, in what it
@@ -603,6 +610,12 @@ check_dependency_direction() {
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, and nothing from the build side.
         "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography"
+        # The updater (decision 0067): the slots of a table by the image
+        # crate's pure reader, which udev's slot-of reads the boot disk with,
+        # the HTTPS client it fetches over, the vault's reader of keys and
+        # signatures, the policy's SHA-256, and PID 1's reader of
+        # systemd-boot's variables; nothing from the build side.
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init"
         # The TLS checker's handshake (Q-249): the basics in the policy's
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
@@ -3870,7 +3883,7 @@ check_one_way_of_speaking() {
     # rather than a person, and are the named exception; so is the one line
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools)/'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update)/'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -5087,10 +5100,10 @@ check_documented_transcripts() {
 # leave the tree elsewhere if the stage were stopped between.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
-    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer)
+    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update)
     if ! cargo_step "building the programs that say their version" cargo \
          cargo build --quiet -p atomos-cli -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-installer; then
+         -p atomos-pools -p atomos-installer -p atomos-update; then
         return
     fi
     local commit
@@ -5499,6 +5512,9 @@ oracle_tests() {
         "atomos-modules:systemd-analyze:systemd_analyze_scores"
         # And the keyring, whose unit the build writes confined.
         "atomos-engine:systemd-analyze:systemd_analyze_scores"
+        # And what PID 1 lays over emergency and rescue mode on trial, read
+        # by systemd over Debian's own units.
+        "atomos-engine:systemd-analyze:systemd_verifies_what_is_laid_over_"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.
@@ -5584,6 +5600,7 @@ oracle_tests() {
         # as the claim asks it, of a stand-in systemd-bless-boot and an ESP of
         # the test's own.
         "atomos-config:bash timeout sh head wc sed ls tr:the_blessed_claim_"
+        "atomos-config:bash tail tr sed grep:the_unpinned_claim_"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         # The provider of a domain the prober stands for (Q-135): its zone server
@@ -5625,6 +5642,10 @@ oracle_tests() {
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
         # What a program needs to start, held to readelf (decision 0039).
         "atomos-image:readelf:readelf_and_the_reader_agree"
+        # Another system's ESP, mkfs.fat's, written in place by atomos-init's
+        # FAT32 code: fsck.fat finds it whole and mtools reads every file
+        # back (decision 0061).
+        "atomos-init:/usr/sbin/mkfs.fat /usr/sbin/fsck.fat mtype mdir:an_esp_mkfs_fat_made_"
         # The tar reader, held to what Python's tarfile and GNU tar write, as
         # tarfile reads it (Q-205).
         "atomos-oci:python3:tarfile_and_this_reader_agree"
@@ -6142,7 +6163,7 @@ CORE_PATHS=(
     # formats the hypervisors write, and what the firmware and the kernel
     # leave on a booted machine for the early init to read.
     "crates/atomos-image/src/read.rs"
-    "crates/atomos-init/src/esp.rs"
+    "crates/atomos-init/src/esp/mod.rs"
     # A reader of what comes from outside (M0.17): the archive's package
     # indexes, after the release file that names them is verified.
     "crates/atomos-engine/src/index.rs"
@@ -6670,7 +6691,8 @@ stage_effect() {
     # some time before is a daemon that answers the claims as it did then.
     # And atomos-keyring, which an image whose vault opens at boot carries, and
     # atomos-dyndns, which one that keeps its domain carries beside it, and
-    # atomos-pools, which one with a pool creates it with. And atomos itself,
+    # atomos-pools, which one with a pool creates it with, and atomos-update,
+    # which one that takes its updates writes them with. And atomos itself,
     # which a guest runs to write an image onto a disk as root, where a loop
     # device is its own (§5d rule 33). Built as a release ships them, with
     # ci/release-flags.sh: the release step takes these very bytes.
@@ -6678,9 +6700,9 @@ stage_effect() {
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     mapfile -t release_config < <(release_build_config "$REPO_ROOT")
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools and atomos, the way they ship" cargo \
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update and atomos, the way they ship" cargo \
          cargo build --quiet "${release_config[@]}" -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-cli --release; then
+         -p atomos-pools -p atomos-update -p atomos-cli --release; then
         return
     fi
 

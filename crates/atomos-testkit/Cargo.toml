@@ -36,6 +36,9 @@ thiserror = { workspace = true }
 # indexes they name read, a package's files read, and its static busybox
 # taken out -- for the parts the acceptance tests boot.
 atomos-engine = { workspace = true }
+# Another system's ESP read back after `atomos install --beside`, by the
+# FAT32 code that wrote it.
+atomos-init = { workspace = true }
 # The apt module, which says what to ask Debian's archive about a release.
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.

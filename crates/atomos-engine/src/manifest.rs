@@ -300,7 +300,7 @@ impl Archive {
 pub fn version(record: &str) -> Option<String> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
     let version = record["version"].as_str()?;
-    atomos_image::disk::version_of(&atomos_image::disk::system_name(version)).map(str::to_owned)
+    atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the

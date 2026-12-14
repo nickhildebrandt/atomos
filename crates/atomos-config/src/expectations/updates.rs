@@ -5,10 +5,10 @@
 //! machine, and whether the version it booted is the one that stays.
 //!
 //! - `updates:slot`: the version the machine says it runs, `IMAGE_VERSION`
-//!   in `/etc/os-release`, is the name of the slot's partition the command
-//!   line reads the system from, and systemd is told that partition is the
-//!   disk the root was laid over (`/run/systemd/volatile-root`) -- the two
-//!   an update reads to leave the running slot alone and find the other.
+//!   in `/etc/os-release`, is the name of the UKI systemd-boot says it
+//!   started (`LoaderEntrySelected`), and systemd is told the slot's system
+//!   partition the verified root reads is the disk the root was laid over
+//!   (`/run/systemd/volatile-root`).
 //! - `updates:blessed`: the version booted is marked good. A version an
 //!   update wrote starts with its boots counted in its UKI's name;
 //!   `systemd-bless-boot` takes the count off once the boot completed with
@@ -17,10 +17,119 @@
 //!   version's UKI lies on the ESP the machine started from, under its own
 //!   name: what systemd-boot starts, and an update keeps. A claim that does
 //!   not hold says which of these it found otherwise.
+//! - `updates:fetcher`, for a machine that takes its updates from an
+//!   address (decision 0067): the fetcher, which alone of the updater's
+//!   parts reaches the network, runs as a user of its own, without a device,
+//!   a capability or a way to gain one.
+//! - `updates:writer`: the writer, which alone writes the disk, reaches no
+//!   network -- a namespace of its own with nothing in it, and Unix sockets
+//!   alone, the fetcher's -- and no device but its slot's two partitions.
+//!   Claimed of slot A's instance, as every instance is the template's.
+//! - `updates:writer_unreached`: what runs in the writer's sandbox, as
+//!   root, cannot ask systemd anything -- `/run` holds no socket but the
+//!   fetcher's, none of systemd's or of the bus, and `systemctl` reaches no
+//!   manager. Asked of what reaches, not of what is
+//!   configured: an instance of the writer started with its commands
+//!   replaced by the asking, its confinement the template's
+//!   (decision 0067).
+//! - `updates:writer_alone`: nor can it signal any process of the
+//!   machine's -- PID 1, which stops, starts and reboots on signals, or
+//!   another root process: it is PID 1 of a PID namespace of its own, and
+//!   a signal to every process it may signal reaches none. Asked the same
+//!   way.
+//! - `updates:writer_dev_read_only`: nor write `/dev`, where udev's links
+//!   are -- the slots' among them, which every instance of the writer is
+//!   allowed its partitions by. Asked the same way.
+//! - `updates:units`: every unit of the updater's is loaded, and so is
+//!   every unit each requires or wants -- one the image does not carry
+//!   fails each start of the unit that requires it -- and chrony says it
+//!   set the clock, as the writer asks it before a manifest's day is
+//!   judged. Broken by a drop-in requiring a unit there is none of.
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
+use crate::schema::update::{
+    FALLBACK, FALLBACK_TIMER, FETCHER, SLOT_LINKS, SOCKET, STARTER, TIMER, WRITER,
+};
+
+/// What the fetcher's unit is confined by, as `systemctl show` says it.
+const FETCHER_CONFINED: &[&str] = &[
+    "DynamicUser=yes",
+    "PrivateDevices=yes",
+    "DevicePolicy=closed",
+    "CapabilityBoundingSet=",
+    "NoNewPrivileges=yes",
+];
+
+/// And the writer's, beside its slot's devices.
+const WRITER_CONFINED: &[&str] = &[
+    "PrivateNetwork=yes",
+    "RestrictAddressFamilies=AF_UNIX",
+    "DevicePolicy=closed",
+];
+
+/// What the writer's sandbox is asked, in it: that `/run` holds no socket
+/// but the fetcher's, and that `systemctl` reaches no manager.
+const UNREACHED: &str = "[ -S /run/atomos-update/fetch ] && \
+     [ -z \"$(find /run -type s ! -path /run/atomos-update/fetch)\" ] && \
+     ! /usr/bin/systemctl list-units --no-legend >/dev/null 2>&1";
+
+/// What the writer's sandbox is asked, in it: that it is PID 1 of a PID
+/// namespace of its own, and that a signal to every process it may signal
+/// -- `kill(-1)`, which spares PID 1, itself there -- reaches none.
+const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
+
+/// And that `/dev` is read-only to it.
+const DEV_READ_ONLY: &str = "[ ! -w /dev ] && [ ! -w /dev/disk ]";
+
+/// What `updates:units` asks: each of the updater's units, and each unit
+/// one of them requires or wants, loaded -- the first that is not said --
+/// and the writer's question of the clock answered, chrony asked a while at
+/// most.
+fn resolved() -> String {
+    let units: Vec<String> = [TIMER, STARTER, SOCKET, FALLBACK_TIMER, FALLBACK]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(["a", "b"].map(|slot| WRITER.replace("@.", &format!("@{slot}."))))
+        .collect();
+    format!(
+        "for unit in {}; do \
+         for needed in \"$unit\" $(systemctl show -P Requires \"$unit\") \
+         $(systemctl show -P Wants \"$unit\"); do \
+         state=$(systemctl show -P LoadState \"$needed\"); \
+         [ \"$state\" = loaded ] || {{ echo \"$unit needs $needed, which is $state\"; exit 1; }}; \
+         done; done; \
+         /usr/bin/chronyc -n waitsync 12 0 0 10 >/dev/null || \
+         {{ echo 'chrony did not set the clock within two minutes'; exit 1; }}",
+        units.join(" ")
+    )
+}
+
+/// The claim `updates:units` ([`resolved`]), under a timeout the daemon
+/// waits out: broken by a drop-in on the starter requiring a unit there is
+/// none of.
+fn units(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: super::dropped_in(
+            STARTER,
+            super::Section::Unit,
+            "Requires=atomos-update-nothing.service\n",
+        ),
+        id: "updates:units".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "timeout".to_owned(),
+                "150".to_owned(),
+                "bash".to_owned(),
+                "-c".to_owned(),
+                resolved(),
+            ],
+        },
+    }
+}
 
 /// The claims, for every machine: each is on a disk.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -28,7 +137,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         || Origin::defaulted("target"),
         |target| Origin::declared("target", target.defined.line()),
     );
-    vec![
+    let mut claims = vec![
         Expectation {
             breaker: Breaker::Commands {
                 breaks: "mv /run/systemd/volatile-root /run/atomos-broken-volatile-root".to_owned(),
@@ -38,11 +147,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin.clone(),
             check: bash(
-                ". /etc/os-release && [ -n \"$IMAGE_VERSION\" ] && \
-                 slot=$(basename \"$(readlink -f /dev/disk/by-partuuid/$data)\") && \
-                 grep -qx \"PARTNAME=atomos_$IMAGE_VERSION\" /sys/class/block/$slot/uevent && \
+                ". /etc/os-release && [ -n \"$IMAGE_VERSION\" ] && [ -n \"$data\" ] && \
+                 entry=$(tail -c +5 /sys/firmware/efi/efivars/\
+                 LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f | tr -d '\\000') && \
+                 case \"$entry\" in \"atomos_$IMAGE_VERSION.efi\"|\"atomos_$IMAGE_VERSION+\"*.efi) ;; \
+                 *) false;; esac && \
                  [ \"$(readlink /run/systemd/volatile-root)\" = \
-                 \"/dev/block/$(cat /sys/class/block/$slot/dev)\" ]",
+                 \"/dev/block/$(cat /sys/class/block/$data/dev)\" ]",
             ),
         },
         Expectation {
@@ -56,12 +167,188 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
             id: "updates:blessed".to_owned(),
             level: Level::Three,
-            origin,
+            origin: origin.clone(),
             check: Check::CommandSucceeds {
                 argv: blessed(&ON_THE_MACHINE),
             },
         },
-    ]
+        pinned_to_nothing(origin),
+    ];
+    if let Some(published) = &config.published {
+        let origin = Origin::declared("update.from", published.at.line);
+        let instance = FETCHER.replace("@.", "@claim.");
+        claims.push(confined(
+            "updates:fetcher",
+            (&instance, FETCHER),
+            FETCHER_CONFINED,
+            "PrivateDevices=no\n",
+            origin.clone(),
+        ));
+        let instance = WRITER.replace("@.", "@a.");
+        let devices = [
+            format!("DeviceAllow={SLOT_LINKS}/a rw"),
+            format!("DeviceAllow={SLOT_LINKS}/a-verity rw"),
+        ];
+        let lines: Vec<&str> = WRITER_CONFINED
+            .iter()
+            .copied()
+            .chain(devices.iter().map(String::as_str))
+            .collect();
+        claims.push(confined(
+            "updates:writer",
+            (&instance, WRITER),
+            &lines,
+            "PrivateNetwork=no\n",
+            origin.clone(),
+        ));
+        for (id, instance, script, undone) in [
+            (
+                "updates:writer_unreached",
+                "claim",
+                UNREACHED,
+                "TemporaryFileSystem=\n",
+            ),
+            ("updates:writer_alone", "alone", ALONE, "PrivatePIDs=no\n"),
+            (
+                "updates:writer_dev_read_only",
+                "dev",
+                DEV_READ_ONLY,
+                "ReadOnlyPaths=\n",
+            ),
+        ] {
+            claims.push(in_the_sandbox(
+                id,
+                (instance, script),
+                undone,
+                origin.clone(),
+            ));
+        }
+        claims.push(units(origin));
+    }
+    claims
+}
+
+/// The claim `id` that `script` holds in the writer's sandbox: an instance
+/// of the writer, `instance` -- each claim's its own -- started with its
+/// commands replaced by `script`, a drop-in of the claim's own taken away
+/// again, passes where its start succeeds. Broken by a drop-in that takes
+/// back what the template is confined by, `undone`.
+fn in_the_sandbox(
+    id: &str,
+    (instance, script): (&str, &str),
+    undone: &str,
+    origin: Origin,
+) -> Expectation {
+    let instance = WRITER.replace("@.", &format!("@{instance}."));
+    // The drop-in written as a breaker's is, on the claim's own instance.
+    let asked = format!(
+        "ExecCondition=\nExecStart=\nExecStartPost=\nExecStart=/bin/sh -c {}\n",
+        // A dollar doubled, as systemd reads one it is not to expand.
+        super::quoted(&script.replace('$', "$$"))
+    );
+    let (dropped, taken) = super::drop_in(&instance, &[(super::Section::Service, &asked)]);
+    Expectation {
+        breaker: super::dropped_in(WRITER, super::Section::Service, undone),
+        id: id.to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "bash".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{dropped} && systemctl start {instance}; reached=$?; {taken}; exit $reached"
+                ),
+            ],
+        },
+    }
+}
+
+/// The claim `id` that the unit `unit` -- an instance of `file` where it is
+/// a template's -- is confined by each of `lines`, as `systemctl show` says
+/// it: broken by a drop-in whose service section takes it back, `undone`.
+fn confined(
+    id: &str,
+    (unit, file): (&str, &str),
+    lines: &[&str],
+    undone: &str,
+    origin: Origin,
+) -> Expectation {
+    let mut properties: Vec<&str> = Vec::new();
+    for name in lines
+        .iter()
+        .filter_map(|line| line.split_once('=').map(|(name, _)| name))
+    {
+        if !properties.contains(&name) {
+            properties.push(name);
+        }
+    }
+    let expected = lines.join("\n") + "\n";
+    Expectation {
+        breaker: super::dropped_in(file, super::Section::Service, undone),
+        id: id.to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "bash".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "[ \"$(systemctl show --all --property={} {unit} | sort)\" = \"$(printf '{}' | \
+                     sort)\" ]",
+                    properties.join(","),
+                    expected.replace('\n', "\\n")
+                ),
+            ],
+        },
+    }
+}
+
+/// Where the firmware's variables are on a machine: efivarfs.
+const EFIVARS: &str = "/sys/firmware/efi/efivars";
+
+/// What `updates:unpinned` asks, the firmware's variables under `efivars`
+/// and the ESP at `esp`: that nothing tells systemd-boot to start an entry
+/// by its name rather than the newest version by itself -- no
+/// `LoaderEntryOneShot` nor `LoaderEntryDefault` but one empty or naming
+/// every version, and no `default` in its `loader.conf` but such a one. A
+/// pin left from long ago would keep every version written from being
+/// started, or kept; the writer refuses to write while there is one, and
+/// this says so on the first version already. What it found, said.
+fn unpinned(efivars: &str, esp: &str) -> String {
+    format!(
+        "for name in LoaderEntryOneShot LoaderEntryDefault; do \
+         file={efivars}/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f; \
+         [ -e \"$file\" ] || continue; \
+         entry=$(tail -c +5 \"$file\" | tr -d '\\000'); \
+         case \"$entry\" in ''|'*'|'atomos_*') ;; \
+         *) echo \"$name names $entry, which the boot loader starts rather than the newest \
+         version\"; exit 1;; esac; done; \
+         entry=$(sed -n 's/^[[:space:]]*default[[:space:]]*//p' {esp}/loader/loader.conf \
+         2>/dev/null | tail -n 1); \
+         case \"$entry\" in '*'|'atomos_*') ;; \
+         '') ! grep -qs '^[[:space:]]*default' {esp}/loader/loader.conf || \
+         {{ echo 'loader.conf names an empty default'; exit 1; }};; \
+         *) echo \"loader.conf names $entry as the default, which the boot loader starts \
+         rather than the newest version\"; exit 1;; esac"
+    )
+}
+
+/// The claim `updates:unpinned` ([`unpinned`]), on the machine's own: broken
+/// by a `loader.conf` that pins the entry chosen last.
+fn pinned_to_nothing(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: "[ ! -e /efi/loader/loader.conf ] && mkdir -p /efi/loader && \
+                     echo 'default @saved' > /efi/loader/loader.conf"
+                .to_owned(),
+            mends: "rm /efi/loader/loader.conf".to_owned(),
+        },
+        id: "updates:unpinned".to_owned(),
+        level: Level::Two,
+        origin,
+        check: bash(&unpinned(EFIVARS, "/efi")),
+    }
 }
 
 /// Where the claim `updates:blessed` asks what it asks, and how long it
@@ -69,7 +356,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// stand-ins of a test's in its tests.
 struct Asked<'a> {
     /// What the machine says it runs: `IMAGE_VERSION`, which `atomos-init`
-    /// writes from the slot's name.
+    /// writes from the name of the UKI systemd-boot started.
     os_release: &'a str,
     /// The program that says whether the boot is counted, and how.
     bless_boot: &'a str,
@@ -104,7 +391,7 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION, which atomos-init writes from the \
-         slot's name\"; exit 1; }}; \
+         name of the UKI it started\"; exit 1; }}; \
          uki={esp}/EFI/Linux/atomos_$IMAGE_VERSION.efi; \
          deadline=$((SECONDS + {seconds})); \
          while :; do \
@@ -149,7 +436,9 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
+    use super::super::{Breaker, Check};
     use super::{Asked, ON_THE_MACHINE, blessed};
+    use crate::schema::update::Published;
 
     /// The version the machine in these tests says it runs.
     const VERSION: &str = "20261213T0900Z";
@@ -287,5 +576,267 @@ mod tests {
             said.contains("Failed to read LoaderBootCountPath"),
             "{said}"
         );
+    }
+
+    /// What `updates:unpinned` says, asked of `variables` -- each by its
+    /// name, with what it holds -- and of a `loader.conf` holding `conf`:
+    /// whether it holds, and what it said.
+    fn pinned(variables: &[(&str, &str)], conf: Option<&str>) -> (bool, String) {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let (efivars, esp) = (temporary.path().join("vars"), temporary.path().join("esp"));
+        std::fs::create_dir_all(&efivars).expect("made");
+        std::fs::create_dir_all(esp.join("loader")).expect("made");
+        for (name, entry) in variables {
+            let mut held = vec![7, 0, 0, 0];
+            for unit in entry.encode_utf16().chain([0]) {
+                held.extend_from_slice(&unit.to_le_bytes());
+            }
+            std::fs::write(
+                efivars.join(format!("{name}-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")),
+                held,
+            )
+            .expect("written");
+        }
+        if let Some(conf) = conf {
+            std::fs::write(esp.join("loader/loader.conf"), conf).expect("written");
+        }
+        let text = |path: &Path| path.display().to_string();
+        let out = Command::new("bash")
+            .args(["-c", &super::unpinned(&text(&efivars), &text(&esp))])
+            .output()
+            .expect("bash runs");
+        let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
+        said.push_str(&String::from_utf8_lossy(&out.stderr));
+        (out.status.success(), said)
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, tail, tr, sed and grep, and the mechanism stage runs it"]
+    fn the_unpinned_claim_fails_where_the_boot_loader_is_told_to_start_an_entry() {
+        // Nothing named, or the newest version by itself: holds.
+        for (variables, conf) in [
+            (&[][..], None),
+            (&[("LoaderEntryDefault", "")][..], Some("timeout 3\n")),
+            (
+                &[("LoaderEntryDefault", "atomos_*")][..],
+                Some("default atomos_*\n"),
+            ),
+            (&[("LoaderEntryOneShot", "*")][..], Some("default *\n")),
+        ] {
+            assert_eq!(
+                pinned(variables, conf),
+                (true, String::new()),
+                "{variables:?} {conf:?}"
+            );
+        }
+        // A version's entry, or anything else, named: fails, and says what.
+        for (variables, conf, says) in [
+            (
+                &[("LoaderEntryDefault", "atomos_20261201T0800Z.efi")][..],
+                None,
+                "LoaderEntryDefault names atomos_20261201T0800Z.efi",
+            ),
+            (
+                &[("LoaderEntryOneShot", "windows.conf")][..],
+                None,
+                "LoaderEntryOneShot names windows.conf",
+            ),
+            (
+                &[][..],
+                Some("default @saved\n"),
+                "names @saved as the default",
+            ),
+            (&[][..], Some("default\n"), "names an empty default"),
+        ] {
+            let (held, said) = pinned(variables, conf);
+            assert!(!held, "{variables:?} {conf:?} held");
+            assert!(said.contains(says), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_machine_that_takes_updates_claims_its_fetcher_and_writer_confined() {
+        let mut config = crate::read("gw.yaml", "name: gw\n").expect("parses");
+        let ids = |config: &crate::schema::Config| -> Vec<String> {
+            super::derive(config)
+                .into_iter()
+                .map(|claim| claim.id)
+                .collect()
+        };
+        assert_eq!(
+            ids(&config),
+            ["updates:slot", "updates:blessed", "updates:unpinned"]
+        );
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: crate::error::Location { line: 7, column: 3 },
+            administrators: Vec::new(),
+        });
+        let claims = super::derive(&config);
+        let fetcher = &claims[3];
+        assert_eq!(fetcher.id, "updates:fetcher");
+        assert_eq!(fetcher.origin.field, "update.from");
+        assert_eq!(fetcher.origin.line, Some(7));
+        let Check::CommandSucceeds { argv } = &fetcher.check else {
+            panic!("{:?}", fetcher.check);
+        };
+        assert_eq!(
+            argv[2],
+            "[ \"$(systemctl show --all \
+             --property=DynamicUser,PrivateDevices,DevicePolicy,CapabilityBoundingSet,\
+             NoNewPrivileges atomos-update-fetch@claim.service | sort)\" = \"$(printf \
+             'DynamicUser=yes\\nPrivateDevices=yes\\nDevicePolicy=closed\\nCapabilityBoundingSet=\\n\
+             NoNewPrivileges=yes\\n' | sort)\" ]"
+        );
+        let writer = &claims[4];
+        assert_eq!(writer.id, "updates:writer");
+        let Breaker::Commands { breaks, mends } = &writer.breaker else {
+            panic!("{:?}", writer.breaker);
+        };
+        // Its drop-in, written as every breaker's is, takes the namespace
+        // back.
+        assert!(
+            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-write@.service.d' && "),
+            "{breaks}"
+        );
+        assert!(breaks.contains("PrivateNetwork=no\n' > "), "{breaks}");
+        assert_eq!(
+            mends,
+            "rm '/run/systemd/system/atomos-update-write@.service.d'/atomos-broken.conf && \
+             systemctl daemon-reload"
+        );
+        let Check::CommandSucceeds { argv } = &writer.check else {
+            panic!("{:?}", writer.check);
+        };
+        assert!(
+            argv[2].contains(
+                "--property=PrivateNetwork,RestrictAddressFamilies,DevicePolicy,DeviceAllow \
+                 atomos-update-write@a.service | sort"
+            ),
+            "{}",
+            argv[2]
+        );
+        assert!(
+            argv[2].contains(
+                "DeviceAllow=/dev/disk/atomos/a rw\\nDeviceAllow=/dev/disk/atomos/a-verity rw\\n"
+            ),
+            "{}",
+            argv[2]
+        );
+        // What reaches, asked in the writer's own sandbox: started with its
+        // commands replaced, and the drop-in taken away whatever came of it.
+        let unreached = &claims[5];
+        assert_eq!(unreached.id, "updates:writer_unreached");
+        let Check::CommandSucceeds { argv } = &unreached.check else {
+            panic!("{:?}", unreached.check);
+        };
+        let script = &argv[2];
+        assert!(
+            script.starts_with(
+                "mkdir -p '/run/systemd/system/atomos-update-write@claim.service.d' && printf %s "
+            ),
+            "{script}"
+        );
+        assert!(
+            script.contains("ExecCondition=\nExecStart=\nExecStartPost=\n"),
+            "{script}"
+        );
+        // Each dollar doubled, as systemd reads one it is not to expand.
+        assert!(script.contains("\"$$(find /run -type s "), "{script}");
+        assert!(
+            script.ends_with(
+                "systemctl start atomos-update-write@claim.service; reached=$?; rm \
+                 '/run/systemd/system/atomos-update-write@claim.service.d'/atomos-broken.conf && \
+                 systemctl daemon-reload; exit $reached"
+            ),
+            "{script}"
+        );
+        let Breaker::Commands { breaks, .. } = &unreached.breaker else {
+            panic!("{:?}", unreached.breaker);
+        };
+        assert!(breaks.contains("TemporaryFileSystem=\n"), "{breaks}");
+        assert!(
+            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-write@.service.d'"),
+            "{breaks}"
+        );
+    }
+
+    #[test]
+    fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
+        let mut config = crate::read("gw.yaml", "name: gw\n").expect("parses");
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: crate::error::Location { line: 7, column: 3 },
+            administrators: Vec::new(),
+        });
+        let claims = super::derive(&config);
+        // Alone in its PID namespace, and /dev read-only: each asked in an
+        // instance of its own, each broken by taking back what holds it.
+        for (claim, id, instance, asked, undone) in [
+            (
+                &claims[6],
+                "updates:writer_alone",
+                "alone",
+                "[ $$$$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null",
+                "PrivatePIDs=no\n",
+            ),
+            (
+                &claims[7],
+                "updates:writer_dev_read_only",
+                "dev",
+                "[ ! -w /dev ] && [ ! -w /dev/disk ]",
+                "ReadOnlyPaths=\n",
+            ),
+        ] {
+            assert_eq!(claim.id, id);
+            let Check::CommandSucceeds { argv } = &claim.check else {
+                panic!("{:?}", claim.check);
+            };
+            assert!(
+                argv[2].contains(&format!("atomos-update-write@{instance}.service.d")),
+                "{}",
+                argv[2]
+            );
+            assert!(argv[2].contains(asked), "{}", argv[2]);
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                panic!("{:?}", claim.breaker);
+            };
+            assert!(breaks.contains(undone), "{breaks}");
+        }
+        // Every unit of the updater's, and what each needs, loaded; and
+        // the writer's question of the clock answered, under a timeout the
+        // daemon waits out.
+        let units = &claims[8];
+        assert_eq!(units.id, "updates:units");
+        let Check::CommandSucceeds { argv } = &units.check else {
+            panic!("{:?}", units.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "150", "bash", "-c"]);
+        assert!(
+            argv[4].starts_with(
+                "for unit in atomos-update.timer atomos-update.service \
+                 atomos-update-fetch.socket atomos-update-fallback.timer \
+                 atomos-update-fallback.service atomos-update-write@a.service \
+                 atomos-update-write@b.service; do "
+            ),
+            "{}",
+            argv[4]
+        );
+        assert!(
+            argv[4].contains("chronyc -n waitsync 12 0 0 10"),
+            "{}",
+            argv[4]
+        );
+        let Breaker::Commands { breaks, .. } = &units.breaker else {
+            panic!("{:?}", units.breaker);
+        };
+        assert!(
+            breaks.contains("atomos-update.service.d")
+                && breaks.contains("Requires=atomos-update-nothing.service"),
+            "{breaks}"
+        );
+        assert_eq!(claims.len(), 9);
     }
 }

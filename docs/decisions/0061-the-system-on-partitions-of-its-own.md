@@ -45,21 +45,23 @@ initramfs and the command line.
 | Partition | Type (Discoverable Partitions Specification) | Size | Name |
 | --- | --- | --- | --- |
 | ESP | EFI System, FAT32 | 1 GiB | `EFI System` |
-| System A | Root (x86-64), `4f68bce3-…` | 8 GiB | `atomos` |
-| Verity A | Root verity (x86-64), `2c7357ed-…` | 256 MiB | `atomos_verity` |
-| System B | Root (x86-64) | 8 GiB | `_empty` |
-| Verity B | Root verity (x86-64) | 256 MiB | `_empty` |
+| System A | Root (x86-64), `4f68bce3-…` | 8 GiB | `atomos-a` |
+| Verity A | Root verity (x86-64), `2c7357ed-…` | 256 MiB | `atomos-a-verity` |
+| System B | Root (x86-64) | 8 GiB | `atomos-b` |
+| Verity B | Root verity (x86-64) | 256 MiB | `atomos-b-verity` |
 | Each pool's member | atomos's pool member type (M19.5, Q-370) | the rest | `<pool>:<n>`, empty until the machine creates the pool |
 
 Every boot disk carries identical copies, written by atomos -- copies, not a
-RAID. A slot that holds a system carries the UUIDs the specification derives
-from its root hash: the image's partition the hash's first sixteen bytes,
-the verity partition's its last sixteen, as a UUID is written. So the root
-hash on the command line names the two partitions it starts from, on
-whichever disk they are, and `systemd-dissect` and
-`systemd-veritysetup-generator` find them the same way. An empty slot is
-named `_empty`, which is what `systemd-sysupdate` writes the next version
-into.
+RAID. **Changed by [decision 0067](0067-atomos-writes-its-own-updates.md):**
+each slot's partitions are named for where they lie and identified by a
+GUID derived from the disk's own and that name, once, when the disk is laid
+out -- no update writes the table. The root hash on the command line names
+no partition: `atomos-init` finds the slot whose verity partition's top
+block hashes with the salt to it, on whichever disk it is. (This text first
+gave a slot holding a system the UUIDs the specification derives from its
+root hash, and an empty one the name `_empty`; renaming them with every
+update would give the writer the whole disk, which decision 0067 refuses
+it.)
 
 `atomos_image::disk` holds the constants -- `ESP`, `SYSTEM`, `VERITY` and
 `BOOT_DISK`, the least a boot disk is without a pool: **17.5 GiB**
@@ -129,12 +131,15 @@ command line is the whole truth and the superblock on the disk is believed
 for nothing:
 
 ```
-roothash=<64 hex> systemd.verity_root_data=PARTUUID=<first half>
-systemd.verity_root_hash=PARTUUID=<second half>
+roothash=<64 hex>
 systemd.verity_root_options=superblock=false,format=1,hash=sha256,
   data-block-size=4096,hash-block-size=4096,data-blocks=<n>,hash-offset=4096,
-  salt=<64 hex>,fec-device=PARTUUID=<second half>,fec-offset=<bytes>,fec-roots=2
+  salt=<64 hex>,fec-offset=<bytes>,fec-roots=2
 ```
+
+The parity lies on the verity partition, after the tree. The partitions are
+the slot's whose top block -- the hash block at `hash-offset` -- hashes with
+the salt to the root hash (decision 0067).
 
 (one line, the options without spaces). `atomos-init` is PID 1 in the
 initramfs, not systemd: it reads these words and sets the device up itself
@@ -144,9 +149,10 @@ so a later switch to systemd in the initramfs keeps the command line.
 
 ### A/B, updates and rollback
 
-`systemd-sysupdate` writes a new version into the `_empty` slot -- or the
-older one -- and names its partitions with the version, `atomos_<version>`
-and `atomos_<version>_verity`, from transfer definitions the build writes;
+An update writes a new version into the slot the machine does not run
+from, leaving the partitions' names and identifiers as they are
+(`systemd-sysupdate` at first, which named them for the version; atomos's
+own writer since [decision 0067](0067-atomos-writes-its-own-updates.md));
 the new UKI, carrying the new root hash, goes onto the ESP under
 systemd-boot's boot counting (`+3-0` in its name). A new version that does
 not reach `boot-complete.target` three times is counted down and the boot
@@ -249,7 +255,7 @@ Part 3, the installer beside other systems, 2026-12-13: `atomos install
 system under its root hash's UUIDs, slot B `_empty` -- adding their four
 entries to the table it finds, every entry it held kept byte for byte
 (`atomos_image::gpt::read`, `Found::with`), and atomos's files onto the ESP
-it shares, FAT32 written in place (`atomos_image::esp`): the UKI as
+it shares, FAT32 written in place (`atomos_init::esp::shared`): the UKI as
 `EFI/atomos/atomos.efi`, the settings, the machine ID where there is none;
 the fallback path only where a UKI of atomos's is there already, which is
 kept as `EFI/atomos/previous.efi`. A configuration with a pool is refused
@@ -262,12 +268,13 @@ system's, are still to come.
 Part 3, updates and boot counting, 2026-12-13:
 
 - **Versions.** A build's version is the moment its system was packed, UTC
-  to the minute, `20261209T0130Z` (Q-325): in its record (`version`), in
-  the names of slot A's partitions, `atomos_<version>` and
-  `atomos_<version>_verity`, and in its UKI's on the ESP,
-  `EFI/Linux/atomos_<version>.efi` -- never in the UKI's or the system's
+  to the minute, `20261209T0130Z` (Q-325): in its record (`version`), and
+  in its UKI's name on the ESP, `EFI/Linux/atomos_<version>.efi`, which
+  systemd-boot says it started (`LoaderEntrySelected`) -- since decision
+  0067 no longer in the slot's partitions' names -- never in the UKI's or
+  the system's
   bytes, which stay the same for the same inputs. FAT32 holds such a name as
-  a long name beside an alias of its own (`atomos_image::long_names`),
+  a long name beside an alias of its own (`atomos_init::esp::long_names`),
   written by the build's ESP writer and by `--beside`'s in place, and read
   back by both and by `atomos test`'s reader.
 - **systemd-boot at the fallback path**, Debian's `systemd-bootx64.efi`,
@@ -283,20 +290,16 @@ Part 3, updates and boot counting, 2026-12-13:
   asks for the root's disk finds the slot's under the overlay. The ESP is
   mounted at `/efi` on every machine booted from a disk; `systemd.gpt_auto=0`
   keeps the partitions of a disk shared with another system unmounted.
-- **Updates** (`modules/updates`): `systemd-sysupdate`'s three transfers --
-  the system and its verity partition into the other slot, named for the
-  version and given the UUIDs its root hash names, the UKI under
-  `EFI/Linux/` with three tries -- the running version protected, two kept.
-  The source is interim, behind one seam until [Q-406](../QUESTIONS.md) is
-  answered: the files in `/var/lib/atomos/update` (`atomos_image::disk::Update`
-  names them), root's alone, put there by an administrator, who starts
-  `atomos-update.service`; it applies them and restarts. No source is
-  trusted for a version check until Q-406 is answered -- nothing checks an
-  update's signer or the TPM's minimum yet (Q-383), and Secure Boot and
-  dm-verity accept any version a build signed -- so no source anyone
-  without root could fill is offered: no medium mounted when it appears.
-  The stage-3 tests hand the update on a disk that their test images alone
-  mount there (`deliver::tested_handed_an_update`).
+- **Updates** (`modules/updates`): at first `systemd-sysupdate`'s three
+  transfers from a directory on the machine, behind one seam until
+  [Q-406](../QUESTIONS.md) was answered; since
+  [decision 0067](0067-atomos-writes-its-own-updates.md), `atomos-update`:
+  a fetcher with the network and no device, a writer with the free slot and
+  the ESP and no network, which holds the manifest to an administrator's
+  signature before a byte is written and each part to its hash as it writes
+  it, names the slot and puts the UKI in place last. The stage-3 tests serve
+  an update `atomos release` wrote over HTTPS, at an address their test
+  images alone trust (`deliver::tested_taking_updates`).
 - **Boot counting**: `systemd-bless-boot` and `systemd-boot-check-no-failures`,
   required by `boot-complete.target`; a version whose three tries end
   before it is started last, and the one before starts again. The claims
@@ -304,12 +307,14 @@ Part 3, updates and boot counting, 2026-12-13:
   aside; the stage-3 tests of an update that starts and is marked good, of
   one that never starts and falls back, and of an installation beside
   another system whose partition stays the same bytes -- compiled here,
-  booted on the laptop.
+  booted on the laptop -- and, since decision 0067, of an update changed
+after it was signed, refused with nothing changed.
 
-Still to come: the lasting source and its trust (Q-406), the version
+Still to come: the version
 command, room made at the end of a partition of atomos's own, a boot entry
 where the fallback path is another system's, the TPM-anchored minimum
-version (M9.19), and updates and rollbacks in the ageing tests (M0.25).
+version (M9.19) and the rest of what [decision 0067](0067-atomos-writes-its-own-updates.md)
+leaves for later, and updates and rollbacks in the ageing tests (M0.25).
 Roadmap M9.1, M8.15, M8.16.
 
 ## Alternatives

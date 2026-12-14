@@ -1117,6 +1117,21 @@ fn dropped_in_sections(
     sections: &[(Section, &str)],
     then: Option<(&str, &str)>,
 ) -> Breaker {
+    let (breaks, mends) = drop_in(unit, sections);
+    match then {
+        None => Breaker::Commands { breaks, mends },
+        Some((broken, mended)) => Breaker::Commands {
+            breaks: format!("{breaks} && {broken}"),
+            mends: format!("{mends} && {mended}"),
+        },
+    }
+}
+
+/// The commands that lay a drop-in over `unit`, with lines in each of
+/// `sections`, and that take it away again: what [`dropped_in`] breaks and
+/// mends with, and what a claim asked inside a unit's own confinement
+/// starts an instance of it with.
+fn drop_in(unit: &str, sections: &[(Section, &str)]) -> (String, String) {
     let written: String = sections
         .iter()
         .map(|(section, lines)| {
@@ -1129,21 +1144,14 @@ fn dropped_in_sections(
         .collect::<Vec<_>>()
         .join("\n");
     let directory = quoted(&format!("/run/systemd/system/{unit}.d"));
-    let (breaks, mends) = (
+    (
         format!(
             "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
              daemon-reload",
             quoted(&written)
         ),
         format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
-    );
-    match then {
-        None => Breaker::Commands { breaks, mends },
-        Some((broken, mended)) => Breaker::Commands {
-            breaks: format!("{breaks} && {broken}"),
-            mends: format!("{mends} && {mended}"),
-        },
-    }
+    )
 }
 
 /// `units` -- each quoted, between spaces -- started again, systemd's count

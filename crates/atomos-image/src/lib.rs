@@ -5,7 +5,8 @@
 //! will measure into PCR 11 ([`pcr`]) -- and the one
 //! reader, [`read`], that finds the UKI again in whatever a build wrote. A
 //! disk that holds another system is the one written in place: its table
-//! read and added to ([`gpt::read`]) and its ESP shared ([`esp`]).
+//! read and added to ([`gpt::read`]) and its ESP shared, by atomos-init's
+//! FAT32 code ([`atomos_init::esp::shared`]).
 //!
 //! squashfs is written here rather than shelled out to `mksquashfs`, and its
 //! compressor is libzstd, linked, behind a trait. See `docs/decisions/0005`,
@@ -18,11 +19,9 @@ pub mod authenticode;
 pub mod btrfs;
 pub mod disk;
 pub mod elf;
-pub mod esp;
 pub mod fat;
 pub mod gpt;
 pub mod initramfs;
-mod long_names;
 pub mod medium;
 pub mod pcr;
 pub mod qcow2;

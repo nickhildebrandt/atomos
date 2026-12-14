@@ -32,6 +32,7 @@ mod material;
 mod peers;
 mod placing;
 mod reading;
+mod release;
 mod scan;
 mod slot;
 mod testing;
@@ -122,6 +123,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             keyring,
             dyndns,
             pools,
+            update,
             from_record,
             locked,
             new_pcr_policy_key,
@@ -153,6 +155,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
                         keyring: keyring.as_ref(),
                         dyndns: dyndns.as_ref(),
                         pools: pools.as_ref(),
+                        update: update.as_ref(),
                         cache: cache.as_ref(),
                         cache_size: *cache_size,
                         keys: keys.as_ref(),
@@ -194,6 +197,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         }
         Command::Lock { what } => return lock::command(what, cli.yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
+        Command::Release(arguments) => release::command(arguments, cli.yes, output),
     };
     ran.map(|()| ExitCode::SUCCESS)
 }
@@ -455,6 +459,7 @@ fn tested(
         keyring,
         dyndns,
         pools,
+        update,
         keys,
         settings,
         peer,
@@ -479,6 +484,7 @@ fn tested(
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
             pools: pools.as_ref(),
+            update: update.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -710,6 +716,8 @@ struct Where<'a> {
     dyndns: Option<&'a PathBuf>,
     /// The program that looks at a pool's disks.
     pools: Option<&'a PathBuf>,
+    /// The program that writes a newer version into the free slot.
+    update: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -818,6 +826,10 @@ const DYNDNS: &str = "atomos-dyndns";
 /// What a release calls the program that looks at a pool's disks before the
 /// machine creates it (Q-370).
 const POOLS: &str = "atomos-pools";
+
+/// And the one that writes a newer version into the machine's free slot
+/// (decision 0067).
+const UPDATE: &str = "atomos-update";
 
 #[cfg(test)]
 mod tests {

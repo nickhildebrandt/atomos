@@ -363,6 +363,7 @@ fn raise(
         keyring,
         dyndns,
         pools,
+        update,
         cache,
         cache_size,
     } = what;
@@ -392,6 +393,7 @@ fn raise(
                 keyring: keyring.as_ref(),
                 dyndns: dyndns.as_ref(),
                 pools: pools.as_ref(),
+                update: update.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -830,6 +832,7 @@ mod tests {
             keyring: None,
             dyndns: None,
             pools: None,
+            update: None,
             cache: Some(at.join("cache")),
             cache_size: None,
         };
@@ -871,6 +874,7 @@ mod tests {
             keyring: None,
             dyndns: None,
             pools: None,
+            update: None,
             cache: Some(at.join("file")),
             cache_size: None,
         };

@@ -582,6 +582,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "links",
         "derived from the project's links as it is assembled, never written",
     ),
+    (
+        "published",
+        "taken from the project's update block as it is assembled, never written; a variant \
+         is a machine of no project's update address",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's

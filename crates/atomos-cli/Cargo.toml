@@ -28,6 +28,7 @@ assets = [
     ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-update", "usr/lib/atomos/", "644"],
     { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
     ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
     ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],
@@ -68,6 +69,10 @@ atomos-engine = { workspace = true }
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
 atomos-image = { workspace = true }
+# Another system's ESP, written in place by `atomos install --beside`, and
+# the disk it goes through: atomos-init's, which PID 1 repairs the volume
+# with (§5).
+atomos-init = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
@@ -84,6 +89,8 @@ atomos-qemu = { workspace = true }
 atomos-scan = { workspace = true }
 atomos-settings = { workspace = true }
 atomos-tui = { workspace = true }
+# The manifest `atomos release` signs, as the machine reads it (decision 0067).
+atomos-update = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

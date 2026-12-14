@@ -34,6 +34,7 @@ pub mod storage;
 pub(crate) mod system;
 pub mod time;
 pub mod units;
+pub mod update;
 mod users;
 pub mod variables;
 pub mod vault;
@@ -273,6 +274,13 @@ pub struct Config<N = Network> {
     /// (Q-274): never in a file, derived as the project is assembled.
     #[serde(skip)]
     pub links: Vec<crate::project::LinkEnd>,
+
+    /// Where the machine takes a newer version of itself from, and whose
+    /// signature it takes one under (decision 0067): never in a machine's
+    /// file, taken from the project's `update` and `administrators` as it is
+    /// assembled.
+    #[serde(skip)]
+    pub published: Option<update::Published>,
 }
 
 impl<N> Config<N> {

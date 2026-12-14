@@ -3,15 +3,30 @@
 //! An ESP another system made, written in place (decision 0061): atomos's
 //! files put on it, and every other file on it read back as it was.
 
-mod common;
-
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
+use std::process::Command;
 
-use atomos_image::esp::{Error, Shared};
 use atomos_image::fat;
+use atomos_init::esp::shared::{Error, Shared};
 
-use common::ran;
+/// What `program` wrote to its standard output, run with `arguments` --
+/// mtools told not to second-guess the geometry of a volume it is pointed
+/// into; the test fails, saying what it said, where it refused.
+fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
+    let produced = Command::new(program)
+        .args(arguments)
+        .env("MTOOLS_SKIP_CHECK", "1")
+        .output()
+        .unwrap_or_else(|error| panic!("{program} could not be run: {error}"));
+    assert!(
+        produced.status.success(),
+        "{program} {arguments:?}: {}{}",
+        String::from_utf8_lossy(&produced.stdout),
+        String::from_utf8_lossy(&produced.stderr)
+    );
+    produced.stdout
+}
 
 /// Where the volume starts in the file that stands for the disk: a
 /// mebibyte in, as a partition does.
@@ -491,6 +506,43 @@ fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refuse
 }
 
 #[test]
+fn a_directory_longer_than_fat_lets_one_be_is_refused_before_it_is_read() {
+    // `EFI/BOOT`'s chain run on through free clusters, past FAT's 65,536
+    // entries: refused as damaged, and never read into memory -- PID 1
+    // reads the ESP before it is mounted.
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let entry = entry_of(&file, b"BOOT       ");
+    let mut boot_entry = [0u8; 32];
+    file.read_exact_at(&mut boot_entry, entry).expect("read");
+    let first = u32::from(u16::from_le_bytes([boot_entry[26], boot_entry[27]]));
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    let table_at = AT + u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+    let at_most = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let long = u32::try_from((1 << 21) / at_most.cluster()).expect("small") + 1;
+    let free: Vec<u32> = (200_000..200_000 + long).collect();
+    let mut number = first;
+    for next in &free {
+        file.write_all_at(&next.to_le_bytes(), table_at + u64::from(number) * 4)
+            .expect("chained");
+        number = *next;
+    }
+    file.write_all_at(
+        &0x0FFF_FFFFu32.to_le_bytes(),
+        table_at + u64::from(number) * 4,
+    )
+    .expect("ended");
+    let error = Shared::open(&file, AT, BYTES)
+        .expect("FAT32")
+        .file("EFI/BOOT/BOOTX64.EFI")
+        .expect_err("too long");
+    assert!(
+        error.to_string().contains("longer than FAT lets one be"),
+        "{error}"
+    );
+}
+
+#[test]
 #[ignore = "an oracle: needs mkfs.fat, fsck.fat and mtools, and the mechanism stage runs it"]
 fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_whole() {
     // An ESP as another system's installer makes one -- mkfs.fat's, with a
@@ -590,6 +642,164 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
     );
 }
 
+/// The first cluster of the volume at the start of `image` that holds
+/// `contents` at its start, as the boot sector numbers clusters.
+fn cluster_holding(image: &[u8], contents: &[u8]) -> u32 {
+    let sector = u64::from(u16::from_le_bytes([image[11], image[12]]));
+    let per_cluster = u64::from(image[13]);
+    let reserved = u64::from(u16::from_le_bytes([image[14], image[15]]));
+    let tables = u64::from(image[16]);
+    let table = u64::from(u32::from_le_bytes(
+        image[36..40].try_into().expect("four bytes"),
+    ));
+    let data = (reserved + tables * table) * sector;
+    let cluster = per_cluster * sector;
+    let at = image
+        .windows(contents.len())
+        .position(|window| window == contents)
+        .expect("the contents are there") as u64;
+    u32::try_from((at - data) / cluster + 2).expect("a cluster")
+}
+
+/// The entry at `at` in `file` pointed at the chain from cluster `first`,
+/// `size` bytes long, as the kernel's FAT driver writes a renamed file's new
+/// name: the first cluster's high half at 20, its low half at 26.
+fn pointed(file: &File, at: usize, first: u32, size: u32) {
+    let at = at as u64;
+    let mut entry = [0u8; 32];
+    file.read_exact_at(&mut entry, at).expect("read");
+    let first = first.to_le_bytes();
+    entry[20..22].copy_from_slice(&first[2..]);
+    entry[26..28].copy_from_slice(&first[..2]);
+    entry[28..32].copy_from_slice(&size.to_le_bytes());
+    file.write_all_at(&entry, at).expect("written");
+}
+
+/// A file made at `path`, its eight-and-three entry `short`, and pointed at
+/// the chain `(first, size)`: another name of a file the volume holds.
+fn named_too(file: &File, path: &str, short: &[u8; 11], (first, size): (u32, u32)) {
+    Shared::open(file, 0, BYTES)
+        .expect("FAT32")
+        .put(path, b"")
+        .expect("its name made");
+    let mut head = vec![0u8; 64 << 20];
+    file.read_exact_at(&mut head, 0).expect("read");
+    let at = head
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .position(|entry| &entry[..11] == short)
+        .expect("its entry")
+        * 32;
+    pointed(file, at, first, size);
+}
+
+#[test]
+fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept() {
+    // A UKI staged, and put in place by the kernel's FAT driver -- the new
+    // name's entries written, then the staged name's to be taken away --
+    // cut between the two: both names point at one chain. The staged one
+    // is forgotten, its long name's pieces with it, and nothing given back:
+    // the UKI reads whole, and fsck.fat finds the volume clean.
+    let directory = tempfile::tempdir().expect("a directory");
+    let image = directory.path().join("esp.img");
+    let path = image.to_string_lossy().into_owned();
+    let file = File::create(&image).expect("made");
+    file.set_len(BYTES).expect("sized");
+    drop(file);
+    ran("/usr/sbin/mkfs.fat", &["-F", "32", "-n", "ESP", &path]);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&image)
+        .expect("opened");
+    let (staged, placed) = (
+        "EFI/Linux/20261213T1200Z.new",
+        "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
+    );
+    let uki: Vec<u8> = (0..20_000u32)
+        .map(|byte| byte.to_le_bytes()[0] ^ 0x5A)
+        .collect();
+    {
+        let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+        esp.put("EFI/Linux/atomos_20261201T0800Z.efi", b"the running one")
+            .expect("put");
+        esp.put(staged, &uki).expect("staged");
+        esp.put(placed, b"").expect("its name made");
+        assert_eq!(
+            esp.sharing("EFI/Linux").expect("listed"),
+            Vec::<Vec<String>>::new()
+        );
+    }
+    // The new name's entry pointed at the staged file's chain, its length
+    // set, as the driver writes it.
+    let bytes = std::fs::read(&image).expect("read");
+    let first = cluster_holding(&bytes, &uki);
+    let size = u32::try_from(uki.len()).expect("small");
+    let entries: Vec<usize> = bytes
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry[11] == 0x20 || entry[11] == 0)
+        .filter(|(_, entry)| entry[0] != 0 && entry[0] != 0xE5)
+        .filter(|(_, entry)| {
+            entry[28..32] == [0, 0, 0, 0] && entry[20..22] == [0, 0] && entry[26..28] == [0, 0]
+        })
+        .filter(|(_, entry)| entry[..6].eq_ignore_ascii_case(b"ATOMOS"))
+        .map(|(index, _)| index * 32)
+        .collect();
+    assert_eq!(entries.len(), 1, "the new name's one entry");
+    pointed(&file, entries[0], first, size);
+    // And a third name on the chain, eight-and-three with no extension:
+    // listed as it is written.
+    named_too(&file, "EFI/Linux/DOUBLE", b"DOUBLE     ", (first, size));
+    let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+    assert_eq!(
+        esp.sharing("EFI/Linux").expect("listed"),
+        [[
+            "20261213T1200Z.new",
+            "atomos_20261213T1200Z+3-0.efi",
+            "DOUBLE"
+        ]]
+    );
+    let in_use = esp.in_use();
+    assert!(esp.forgotten(staged).expect("forgotten"));
+    assert_eq!(
+        esp.sharing("EFI/Linux").expect("listed"),
+        [["atomos_20261213T1200Z+3-0.efi", "DOUBLE"]]
+    );
+    assert!(esp.forgotten("EFI/Linux/DOUBLE").expect("forgotten"));
+    assert_eq!(esp.in_use(), in_use, "nothing given back");
+    assert_eq!(esp.file(placed).expect("read"), Some(uki.clone()));
+    assert_eq!(esp.file(staged).expect("read"), None);
+    assert_eq!(
+        esp.sharing("EFI/Linux").expect("listed"),
+        Vec::<Vec<String>>::new()
+    );
+    // Again, nothing: what was forgotten is not there.
+    assert!(!esp.forgotten(staged).expect("not there"));
+    // An eight-and-three name no other entry shares, in any case: its
+    // clusters given back. And a directory that is none.
+    esp.put("EFI/Linux/A.NEW", b"a").expect("put");
+    assert!(esp.forgotten("EFI/Linux/a.new").expect("forgotten"));
+    assert_eq!(esp.in_use(), in_use, "its cluster given back");
+    assert!(matches!(
+        esp.sharing("EFI/Linux/atomos_20261201T0800Z.efi"),
+        Err(Error::NotADirectory { .. })
+    ));
+    drop(file);
+    let said =
+        String::from_utf8_lossy(&ran("/usr/sbin/fsck.fat", &["-n", "-v", &path])).into_owned();
+    assert!(
+        !said.contains("rphan")
+            && !said.contains("share")
+            && !said.contains("Free cluster summary"),
+        "{said}"
+    );
+    assert_eq!(ran("mtype", &["-i", &path, &format!("::/{placed}")]), uki);
+}
+
 #[test]
 fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_one_is_left() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -620,4 +830,107 @@ fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_on
     let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
     let error = esp.put("EFI/C.BIN", b"c").expect_err("no cluster");
     assert!(error.to_string().contains("names no cluster"), "{error}");
+}
+
+/// A disk held in memory: what lies where, noughts elsewhere, each write
+/// laid over what was, in order.
+struct InMemory(std::cell::RefCell<Vec<(u64, Vec<u8>)>>);
+
+impl atomos_init::esp::medium::Medium for InMemory {
+    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+        bytes.fill(0);
+        let end = at.saturating_add(bytes.len() as u64);
+        for (from, piece) in self.0.borrow().iter() {
+            let (start, stop) = (at.max(*from), end.min(from + piece.len() as u64));
+            if start < stop {
+                let into = usize::try_from(start - at).expect("in range");
+                let out = usize::try_from(start - from).expect("in range");
+                let length = usize::try_from(stop - start).expect("in range");
+                bytes[into..into + length].copy_from_slice(&piece[out..out + length]);
+            }
+        }
+        Ok(())
+    }
+
+    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        self.0.borrow_mut().push((at, bytes.to_vec()));
+        Ok(())
+    }
+
+    fn settled(&self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The smallest FAT32 volume atomos's writer makes, holding a version's
+/// UKI, its staged copy and another system's loader: what lies where.
+fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
+    let uki = vec![0xA5; 9_000];
+    let volume = fat::write(
+        &[
+            fat::File {
+                path: "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
+                contents: &uki,
+            },
+            fat::File {
+                path: "EFI/Linux/20261213T1200Z.new",
+                contents: &uki,
+            },
+            fat::File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: b"another system's",
+            },
+        ],
+        600_000,
+    )
+    .expect("a volume");
+    let pieces = volume
+        .pieces
+        .iter()
+        .map(|piece| (piece.at, piece.bytes.to_vec()))
+        .collect();
+    (volume.bytes, pieces)
+}
+
+proptest::proptest! {
+    // Fewer than the tier's count: each case writes a volume of its own, and
+    // the fuzz target repair_esp runs the long search.
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn a_damaged_esp_is_read_and_repaired_without_a_panic(
+        flips in proptest::collection::vec(
+            (
+                proptest::sample::select(&[0usize, 1, 2, 3][..]),
+                0usize..4096,
+                proptest::num::u8::ANY,
+            ),
+            1..48,
+        ),
+    ) {
+        // Bytes of the boot sector, the tables and the directories changed
+        // as a failing disk or another tool may leave them: each reading
+        // and each repair at a start ends in an answer or an error.
+        let (bytes, mut pieces) = a_small_esp();
+        let metadata = pieces.len().min(4);
+        for (piece, at, value) in flips {
+            let piece = &mut pieces[piece % metadata].1;
+            let at = at % piece.len();
+            piece[at] = value;
+        }
+        let disk = InMemory(std::cell::RefCell::new(pieces));
+        let Ok(mut volume) = Shared::open(&disk, 0, bytes) else {
+            return Ok(());
+        };
+        let _ = volume.file("EFI/Linux/atomos_20261213T1200Z+3-0.efi");
+        let Ok(sharing) = volume.sharing(atomos_init::esp::BOOT_IMAGES) else {
+            return Ok(());
+        };
+        for set in &sharing {
+            for name in atomos_init::esp::forgotten(set, &atomos_init::esp::Started::default()) {
+                let _ = volume.forgotten(&format!("{}/{name}", atomos_init::esp::BOOT_IMAGES));
+            }
+        }
+        let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");
+    }
 }

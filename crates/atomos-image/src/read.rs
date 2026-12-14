@@ -914,7 +914,7 @@ impl<'a> Fat<'a> {
     fn listed(&mut self, cluster: u32) -> Result<Vec<Listed>, Unreadable> {
         let clusters = self.chain(cluster, DIRECTORY_LARGEST.div_ceil(self.cluster))?;
         let entries = self.contents(&clusters, clusters.len() as u64 * self.cluster)?;
-        let mut reading = crate::long_names::Reading::default();
+        let mut reading = atomos_init::esp::long_names::Reading::default();
         let mut listed = Vec::new();
         for entry in entries
             .as_chunks::<32>()
@@ -922,7 +922,7 @@ impl<'a> Fat<'a> {
             .iter()
             .take_while(|entry| entry[0] != 0)
         {
-            if entry[11] == crate::long_names::PIECE {
+            if entry[11] == atomos_init::esp::long_names::PIECE {
                 reading.piece(entry);
                 continue;
             }
@@ -1103,9 +1103,9 @@ impl Listed {
     /// Whether it is named `name`, as FAT matches a name: its eleven
     /// characters as an eight-and-three `name` is written -- `Linux` is
     /// `LINUX`, which atomos's writer of another system's ESP writes with no
-    /// long name ([`crate::esp`]) -- or its long name, in any case.
+    /// long name ([`atomos_init::esp::shared`]) -- or its long name, in any case.
     fn named(&self, name: &str) -> bool {
-        crate::long_names::short(&name.to_ascii_uppercase())
+        atomos_init::esp::long_names::short(&name.to_ascii_uppercase())
             .is_some_and(|short| self.short.eq_ignore_ascii_case(&short))
             || self
                 .long

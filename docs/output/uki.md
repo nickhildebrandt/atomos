@@ -184,12 +184,12 @@ extended, once PCR 12 is extended once, or once PCR 7 changes
 The system image lies on a partition of its own, its slot, read through
 dm-verity ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
 Q-403). The UKI names it by the root hash of its hash tree, in
-`systemd-veritysetup-generator`'s and `veritytab(5)`'s words:
-`roothash=`, `systemd.verity_root_data=` and `systemd.verity_root_hash=` --
-each partition by the UUID the root hash derives -- and
-`systemd.verity_root_options=` with every parameter, the salt, the block
-counts and the parity's place among them, so that nothing on the disk is
-believed that the signature does not cover. A test image keeps these words:
+`veritytab(5)`'s words: `roothash=`, and `systemd.verity_root_options=`
+with every parameter, the salt, the block counts and the parity's place
+among them, so that nothing on the disk is believed that the signature does
+not cover. It names no partition: `atomos-init` finds the slot whose verity
+partition's top block hashes to the root hash, wherever an update wrote it
+([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)). A test image keeps these words:
 what a test boots is the system that ships.
 
 ## The size limit

@@ -96,8 +96,11 @@ pub const DISK_DRIVERS: &str = "modules/disks";
 /// The kernel's modules a disk is found and the verified root read with,
 /// by where they sit below the kernel's module directory: every storage
 /// controller a machine boots from -- SATA, `NVMe`, SCSI disks, USB storage
-/// and its host controllers, virtio, SD and eMMC -- and dm-verity. What each
-/// needs comes with it, as `modules.dep` says.
+/// and its host controllers, virtio, SD and eMMC -- dm-verity, the kernel's
+/// hash for programs, which `atomos-init` tells the slot holding the system
+/// by its verity partition's top block with, and the EFI variables, which
+/// say the entry systemd-boot started and so the version. What each needs
+/// comes with it, as `modules.dep` says.
 const FOR_THE_DISKS: &[&str] = &[
     "kernel/drivers/ata/",
     "kernel/drivers/nvme/host/",
@@ -109,6 +112,9 @@ const FOR_THE_DISKS: &[&str] = &[
     "kernel/drivers/virtio/",
     "kernel/drivers/mmc/",
     "kernel/drivers/md/dm-verity.",
+    "kernel/crypto/af_alg.",
+    "kernel/crypto/algif_hash.",
+    "kernel/fs/efivarfs/",
 ];
 
 /// Where the rescue shell is in the archive: where `atomos-init` looks.
@@ -740,57 +746,31 @@ pub struct TestParts<'a> {
     pub aired: &'a [Aired<'a>],
 }
 
-/// Where an image takes an update from, root's alone: what the `updates`
-/// module's service applies.
-pub const UPDATE_FROM: &str = "/var/lib/atomos/update";
+/// Where the fetcher of a machine that takes updates -- which a test
+/// serves from an address of the world's, certified by its authority -- is
+/// told that authority.
+const UPDATE_TRUSTS: &str =
+    "/etc/systemd/system/atomos-update-fetch@.service.d/95-atomos-test-world.conf";
 
-/// The service of the `updates` module that applies one.
-pub const UPDATE_SERVICE: &str = "atomos-update.service";
+/// Where the timer that starts the updater's writer is told to start it
+/// soon after the machine does, rather than a quarter of an hour on.
+const UPDATE_SOON: &str = "/etc/systemd/system/atomos-update.timer.d/95-atomos-test.conf";
 
-/// What the partition of a disk a test hands its machine an update on is
-/// named.
-pub const UPDATE_MEDIUM: &str = "atomos-update";
+/// Where the unit that starts the writer, and each of the writer's
+/// instances, are told to say what they do on the console as well, which
+/// the harness reads: a serial line it cannot log in on.
+const UPDATE_SAID: [&str; 2] = [
+    "/etc/systemd/system/atomos-update.service.d/95-atomos-test.conf",
+    "/etc/systemd/system/atomos-update-write@.service.d/95-atomos-test.conf",
+];
 
-/// What a test image that is handed an update carries for it
-/// ([`tested_handed_an_update`]): the medium mounted at [`UPDATE_FROM`],
-/// read-only, when its device appears, and the update applied once it is.
-fn handed_an_update() -> [(String, u32, Content); 4] {
-    let mount = "var-lib-atomos-update.mount";
-    let units = "/etc/systemd/system";
-    let text = format!(
-        "# Written by atomos for a test: the update the test hands the machine.\n\
-         [Unit]\n\
-         Description=The update on the disk the test hands the machine\n\
-         \n\
-         [Mount]\n\
-         What=/dev/disk/by-partlabel/{UPDATE_MEDIUM}\n\
-         Where={UPDATE_FROM}\n\
-         Options=ro,nosuid,nodev,noexec\n"
-    );
-    let after = format!("[Unit]\nAfter={mount}\n");
-    [
-        (
-            format!("{units}/{mount}"),
-            0o644,
-            Content::File(text.into_bytes()),
-        ),
-        (
-            format!("{units}/dev-disk-by\\x2dpartlabel-atomos\\x2dupdate.device.wants/{mount}"),
-            0o777,
-            Content::Symlink(format!("../{mount}")),
-        ),
-        (
-            format!("{units}/{mount}.wants/{UPDATE_SERVICE}"),
-            0o777,
-            Content::Symlink(format!("../{UPDATE_SERVICE}")),
-        ),
-        (
-            format!("{units}/{UPDATE_SERVICE}.d/atomos-test.conf"),
-            0o644,
-            Content::File(after.into_bytes()),
-        ),
-    ]
-}
+/// What the timer is told in a test: once, twenty seconds after the start,
+/// and no later -- the writer itself waits for the boot to complete.
+const UPDATE_SOON_TEXT: &str = "# Written by atomos for a test: the update asked for at once.\n\
+                                [Timer]\n\
+                                OnBootSec=\n\
+                                OnBootSec=20s\n\
+                                RandomizedDelaySec=0\n";
 
 /// A WLAN the image joins, as the test stands for its access point: a
 /// simulated radio of the test's own, in a network namespace of its own,
@@ -1116,7 +1096,7 @@ const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
 /// # Errors
 ///
 /// [`Error::World`] where OpenSSL could not make the world's authority.
-fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
+fn trusting_the_world(world: &str, update: bool) -> Result<Vec<(String, String)>, Error> {
     let authority = crate::world::authority()?;
     let mut out = vec![
         (
@@ -1152,7 +1132,22 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
             trusting("the world that serves the pages the claims ask"),
         ));
     }
-    if keeps || !read.pages.is_empty() {
+    if update {
+        out.push((
+            UPDATE_TRUSTS.to_owned(),
+            trusting("the address the machine takes its updates from"),
+        ));
+        out.push((UPDATE_SOON.to_owned(), UPDATE_SOON_TEXT.to_owned()));
+        for said in UPDATE_SAID {
+            out.push((
+                said.to_owned(),
+                "# Written by atomos for a test: what the updater says, on the console too.\n\
+                 [Service]\nStandardError=journal+console\n"
+                    .to_owned(),
+            ));
+        }
+    }
+    if keeps || !read.pages.is_empty() || update {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),
@@ -1322,7 +1317,7 @@ fn test_layer(
             Content::File(devices.into_bytes()),
         )?;
     }
-    for (path, content) in trusting_the_world(testable.world)? {
+    for (path, content) in trusting_the_world(testable.world, update)? {
         layer.add(
             &format!("{TEST_LAYER}{path}"),
             0o644,
@@ -1340,11 +1335,6 @@ fn test_layer(
     }
     for (path, mode, content) in radios(aired) {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
-    }
-    if update {
-        for (path, mode, content) in handed_an_update() {
-            layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
-        }
     }
     Ok(layer)
 }
@@ -1372,17 +1362,15 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
     fitted(shipped, testd, parts, false)
 }
 
-/// The image a test boots, as [`tested`] makes it, handed an update as an
-/// administrator would put one into [`UPDATE_FROM`]: on a disk beside it
-/// whose partition is named [`UPDATE_MEDIUM`], mounted there when it appears
-/// and applied at once (decision 0061). A test image's alone: an image that
-/// ships takes an update from no medium, as nothing yet checks a version's
-/// signature or the TPM's minimum (Q-383, Q-406).
+/// The image a test boots, as [`tested`] makes it, of a machine that takes
+/// its updates from an address (decision 0067): its fetcher told the
+/// world's authority, which certifies the address the test serves its
+/// updates at, and its writer started twenty seconds after the machine is.
 ///
 /// # Errors
 ///
 /// As [`tested`].
-pub fn tested_handed_an_update(
+pub fn tested_taking_updates(
     shipped: &[u8],
     testd: &[u8],
     parts: TestParts<'_>,
@@ -1390,7 +1378,7 @@ pub fn tested_handed_an_update(
     fitted(shipped, testd, parts, true)
 }
 
-/// [`tested`], handed an update where `update` says so.
+/// [`tested`], taking its updates in a test where `update` says so.
 fn fitted(
     shipped: &[u8],
     testd: &[u8],

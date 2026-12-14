@@ -2646,4 +2646,19 @@ mod tests {
         written_sorted.sort_unstable();
         assert_eq!(claimed, written_sorted);
     }
+
+    #[test]
+    fn the_updater_s_root_services_are_confined_by_this_baseline_and_no_capability() {
+        // The build writes the updater's units itself -- the writer is
+        // root's, which this module offers none of -- with this baseline in
+        // its own words: held to it here, line by line, so that a directive
+        // added to one is added to both.
+        let mut baseline: Vec<String> = BASELINE
+            .iter()
+            .map(|(directive, value)| format!("{directive}={value}"))
+            .collect();
+        baseline.insert(0, "CapabilityBoundingSet=".to_owned());
+        let confined: Vec<&str> = atomos_engine::build::UPDATE_CONFINED.lines().collect();
+        assert_eq!(confined, baseline);
+    }
 }

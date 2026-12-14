@@ -480,6 +480,16 @@ fn every_command_runs_to_its_end_without_a_person() {
             "--bill-of-materials",
             "gw.cdx.json",
         ],
+        // Ends at the configuration, a machine of no project: a release is
+        // of a machine of a project, refused before any key is asked for.
+        &[
+            "release",
+            "gw.atomos.yaml",
+            "--image",
+            "gw.efi",
+            "--to",
+            "published",
+        ],
     ];
     let covered: Vec<String> = commands
         .iter()

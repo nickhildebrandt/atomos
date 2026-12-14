@@ -237,7 +237,7 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    installation is.
 4. **Written, in an order a failure can be undone from**: slot A's system
    and verity partition, read back; atomos's files on the shared ESP
-   (`atomos_image::esp::Shared`, FAT32 written in place, long names beside
+   (`atomos_init::esp::shared::Shared`, FAT32 written in place, long names beside
    aliases of their own) under eight-and-three names of their own that
    nothing starts -- the UKI as `EFI/Linux/UKI.NEW`, systemd-boot as
    `EFI/atomos/ATOMOS.NEW`, `SETTINGS.NEW`, `MACHINE.NEW` where the ESP

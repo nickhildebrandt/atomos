@@ -190,6 +190,14 @@ pub(crate) mod tests {
     /// The least of a PE image a stub of systemd's is: its headers, with
     /// room for a section and the certificate table a signature hangs from.
     pub(crate) fn an_image() -> Vec<u8> {
+        // Its command line names a system in a slot, as every UKI a build
+        // writes does (decision 0063): [`a_system`]'s.
+        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
+        an_image_saying(&format!("quiet {}", held.verity.cmdline()))
+    }
+
+    /// [`an_image`], its command line `cmdline`.
+    pub(crate) fn an_image_saying(cmdline: &str) -> Vec<u8> {
         use atomos_image::uki::{Section, open};
         let mut stub = vec![0u8; 1024];
         stub[0..2].copy_from_slice(b"MZ");
@@ -201,11 +209,8 @@ pub(crate) mod tests {
         stub[188..192].copy_from_slice(&512u32.to_le_bytes());
         stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
         stub[260..264].copy_from_slice(&16u32.to_le_bytes());
-        // Its command line names a system in a slot, as every UKI a build
-        // writes does (decision 0063): [`a_system`]'s.
-        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
         let (mut uki, last) = open(&stub, &[], Section::Cmdline).expect("opened");
-        uki.extend_from_slice(format!("quiet {}", held.verity.cmdline()).as_bytes());
+        uki.extend_from_slice(cmdline.as_bytes());
         last.close(uki).expect("closed")
     }
 

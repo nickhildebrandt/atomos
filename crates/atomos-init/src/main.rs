@@ -10,7 +10,9 @@
 //! and the host ID that follow from it -- move the
 //! pseudo-filesystems across, and hand the machine to the real init.
 //!
-//! **If any of that fails, the machine stops.** There is no shell. A root
+//! **If any of that fails, the machine stops** -- or, where the version is on
+//! trial, starts again after a minute, until systemd-boot starts the version
+//! before (decision 0067). There is no shell. A root
 //! shell that appears by itself on a physical console is a back door, not a
 //! convenience — anyone holding the machine gets root without holding a
 //! credential. The rescue shell is reachable only by putting `atomos.rescue` on
@@ -18,7 +20,8 @@
 //! that was already open (master prompt section 17). Until the new root is
 //! entered it is the initramfs's busybox (Q-094), because the image may be what
 //! failed; after, the initramfs lies under the new root out of reach, and it is
-//! the image's own.
+//! the image's own. A version on trial starts again rather than offer it:
+//! falling back needs no person, and a shell would wait for one.
 //!
 //! Carries `deny` rather than `forbid` because it holds the one syscall module
 //! the project allows `unsafe` in — `forbid` cannot be lifted from inside the
@@ -58,6 +61,9 @@ fn main() {
     // command line at all -- so `atomos.rescue` did nothing, silently, which
     // is the shape of defect this whole file is written against.
     let proc = mount_pseudo("proc", "/proc", "proc", sys::Pseudo::Inert);
+    if proc.is_ok() {
+        restarts_after_a_panic();
+    }
     let rescue = proc.is_ok() && wants_rescue();
 
     let booted = proc
@@ -68,12 +74,63 @@ fn main() {
         // Everything after this point is about the person standing in front of
         // the machine, who has no journal to read and no shell to get one
         // from.
-        report(&problem, rescue);
+        // On trial first: a version on trial falls back by itself, no
+        // person there -- a shell, which waits for one, would hold it where
+        // it stopped. `atomos.rescue` is a test image's (the command line is
+        // signed into the UKI), so a test takes the path a machine does.
+        let trial = on_trial();
+        report(&problem, rescue, trial);
+        if trial {
+            std::thread::sleep(RESTART_AFTER);
+            sys::restart();
+        }
         if rescue {
             start_rescue_shell();
         }
         sys::halt();
     }
+}
+
+/// The kernel told to start the machine again ten seconds after it panics,
+/// as the image's own `kernel.panic` says (Q-296; `atomos-modules`'
+/// hardening), from PID 1's first moment rather than once
+/// `systemd-sysctl` reads it: a kernel that panics in the initramfs, or
+/// this program ending -- a Rust panic aborts it, and PID 1 ending is the
+/// kernel's panic -- starts the machine again rather than stay where it
+/// stopped, and a version on trial counts the try off (decision 0067). Not
+/// on the command line, which Q-267 keeps to `ia32_emulation=0`. Said where
+/// it cannot be.
+fn restarts_after_a_panic() {
+    if let Err(why) = std::fs::write("/proc/sys/kernel/panic", "10") {
+        say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the kernel is not told to start the machine again after a panic, \
+                 and stays where it stops until systemd-sysctl tells it: {why}\n"
+            ),
+        );
+    }
+}
+
+/// How long a version on trial that cannot start says why before the
+/// machine starts again.
+const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Whether the entry systemd-boot started counts its tries: a version an
+/// update wrote, on trial (decision 0067). One that cannot start is started
+/// again by itself, a try counted off each time, until systemd-boot starts
+/// the version before -- no person needed. Not known -- the firmware's
+/// variables unreadable -- is not on trial: the machine stops, as for a
+/// version that is not.
+fn on_trial() -> bool {
+    machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
+        .ok()
+        .and_then(|modules| {
+            machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
+                .ok()
+                .flatten()
+        })
+        .is_some()
 }
 
 /// Whether `atomos.rescue` is on the command line.
@@ -152,8 +209,12 @@ impl Failure {
 /// build makes carries busybox (Q-094), but one made without it -- the archive
 /// unreachable -- does not, and telling somebody to ask for a shell there sends
 /// them to reboot for nothing.
-fn report(problem: &Failure, rescue: bool) {
-    let ending = if rescue {
+fn report(problem: &Failure, rescue: bool, trial: bool) {
+    let ending = if trial && rescue {
+        "This version is on trial: the machine starts again in a minute, a try of it\n         counted off, and once its tries ran out it starts the version before. The\n         rescue shell asked for on the kernel command line is not started on trial."
+    } else if trial {
+        "This version is on trial: the machine starts again in a minute, a try of it\n         counted off, and once its tries ran out it starts the version before."
+    } else if rescue {
         "A rescue shell was asked for on the kernel command line and follows."
     } else if SHELLS.iter().any(|shell| Path::new(shell).exists()) {
         "The machine will stop. There is no shell here on purpose; boot with\n         atomos.rescue on the kernel command line if you need one."
@@ -231,7 +292,7 @@ fn run() -> Result<(), Failure> {
         .map_err(|problem| Failure::new("reading its own parameters", problem))?;
 
     load_drivers()?;
-    let slot = mount_root(&cmdline, options.upper_size)?;
+    let (slot, entry) = mount_root(&cmdline, options.upper_size)?;
     lay_over_a_test()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
@@ -248,7 +309,12 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
-    told_of_the_slot(&slot, run.is_ok());
+    told_of_the_slot(&slot, entry.as_deref(), run.is_ok());
+    // Before systemd reads the units: on a boot that is counted, none stops
+    // the machine (decision 0067).
+    if run.is_ok() && on_trial() {
+        told_it_is_on_trial();
+    }
     // Before systemd reads it and before the initramfs is freed: the image's
     // signed PCR policy (decision 0065).
     if run.is_ok() {
@@ -329,8 +395,12 @@ fn find_module(name: &str) -> Option<PathBuf> {
 /// signed command line says (decisions 0061 and 0063): the line alone
 /// decides it, and one that names no verified root starts nothing.
 ///
-/// The slot's partition the system was read from.
-fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Failure> {
+/// The slot's partition the system was read from, and the entry systemd-boot
+/// says it started, as efivarfs gives it.
+fn mount_root(
+    cmdline: &str,
+    upper_size: boot::UpperSize,
+) -> Result<(PathBuf, Option<Vec<u8>>), Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
@@ -338,7 +408,7 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Fai
 
     let root = atomos_init::verity::system(cmdline)
         .map_err(|problem| Failure::new("finding the system", problem))?;
-    let (device, slot) = verified_root(&root)?;
+    let (device, slot, entry) = verified_root(&root)?;
     sys::mount_readonly(&device.to_string_lossy(), Path::new(LOWER), "squashfs")
         .map_err(|error| Failure::new("mounting the root filesystem", error))?;
 
@@ -365,24 +435,25 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Fai
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
-    Ok(slot)
+    Ok((slot, entry))
 }
 
 /// What the running machine is told of the slot it booted from, `slot` the
-/// partition the system was read from (decision 0061): its version in
-/// `/etc/os-release`, and the partition as `/run/systemd/volatile-root`
-/// where `run` says [`run_mounted`] mounted `/run` -- which systemd then
-/// keeps ([`atomos_init::slot`]). Never a reason to stop the boot: a machine
-/// that cannot say its version, or where its root came from, runs and cannot
-/// be updated, and says so.
-fn told_of_the_slot(slot: &Path, run: bool) {
+/// partition the system was read from and `entry` the entry systemd-boot
+/// says it started (decision 0061): its version in `/etc/os-release`, and
+/// the partition as `/run/systemd/volatile-root` where `run` says
+/// [`run_mounted`] mounted `/run` -- which systemd then keeps
+/// ([`atomos_init::slot`]). Never a reason to stop the boot: a machine that
+/// cannot say its version, or where its root came from, runs and cannot be
+/// updated, and says so.
+fn told_of_the_slot(slot: &Path, entry: Option<&[u8]>, run: bool) {
     let block = slot.file_name().map_or_else(PathBuf::new, |name| {
         Path::new("/sys/class/block").join(name)
     });
-    match told_its_version(&block) {
+    match told_its_version(entry) {
         Ok(version) => say(
             Priority::Info,
-            &format!("atomos-init: the version is {version}, the name of its slot\n"),
+            &format!("atomos-init: the version is {version}, the name of the UKI it started\n"),
         ),
         Err(why) => say(
             Priority::Warning,
@@ -412,6 +483,78 @@ fn told_of_the_slot(slot: &Path, run: bool) {
     }
 }
 
+/// On a boot systemd-boot counts, each unit of atomos's that stops the
+/// machine when it fails given the image's [`atomos_init::slot::ON_TRIAL`]
+/// as a drop-in for this boot, so that it starts the machine again instead
+/// -- a try counted off each time, until systemd-boot starts the version
+/// before, no person needed (decision 0067) -- and said. Never a reason to
+/// stop the boot: a unit not given it stops the machine as it would
+/// otherwise, which is said.
+fn told_it_is_on_trial() {
+    match laid_over(Path::new(MERGED)) {
+        Ok(units) if units.is_empty() => {}
+        Ok(units) => say(
+            Priority::Info,
+            &format!(
+                "atomos-init: the version is on trial, so {} start the machine again rather than \
+                 stop it where they fail\n",
+                units.join(", ")
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the version is on trial, and a unit that stops the machine where \
+                 it fails may still: {why}\n"
+            ),
+        ),
+    }
+}
+
+/// [`told_it_is_on_trial`] under `root`: the units given the drop-in.
+fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
+    use atomos_init::slot::{
+        ON_TRIAL, ON_TRIAL_NAMED, RESCUE_UNITS, RESCUED_ON_TRIAL, RUNTIME_UNITS, UNITS,
+        stops_the_machine,
+    };
+    let drop_in = match std::fs::read(root.join(ON_TRIAL)) {
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        read => read?,
+    };
+    let mut laid = Vec::new();
+    for entry in std::fs::read_dir(root.join(UNITS))? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".service") || !entry.file_type()?.is_file() {
+            continue;
+        }
+        if !stops_the_machine(&std::fs::read_to_string(entry.path())?) {
+            continue;
+        }
+        let directory = root.join(RUNTIME_UNITS).join(format!("{name}.d"));
+        std::fs::create_dir_all(&directory)?;
+        std::fs::write(directory.join(ON_TRIAL_NAMED), &drop_in)?;
+        laid.push(name);
+    }
+    // Emergency and rescue mode, where the image carries what is laid over
+    // them -- one built before it was does not.
+    let rescued = match std::fs::read(root.join(RESCUED_ON_TRIAL)) {
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => None,
+        read => Some(read?),
+    };
+    for name in rescued.iter().flat_map(|_| RESCUE_UNITS) {
+        let directory = root.join(RUNTIME_UNITS).join(format!("{name}.d"));
+        std::fs::create_dir_all(&directory)?;
+        std::fs::write(
+            directory.join(ON_TRIAL_NAMED),
+            rescued.as_deref().unwrap_or_default(),
+        )?;
+        laid.push(name.to_owned());
+    }
+    laid.sort();
+    Ok(laid)
+}
+
 /// The image's signed PCR policy, which systemd's stub laid into the
 /// initramfs, handed to systemd in the new root ([`atomos_init::policy`]).
 /// Never a reason to stop the boot: nothing sealed to the policy opens
@@ -437,17 +580,16 @@ fn handed_the_policy() {
     }
 }
 
-/// The version of the slot whose partition the kernel shows at `block`,
-/// written into the new root's `/etc/os-release` -- in place of the link to
-/// the image's, which would otherwise be written through.
-fn told_its_version(block: &Path) -> Result<String, Untold> {
+/// The version of the entry systemd-boot says it started, `entry`, written
+/// into the new root's `/etc/os-release` -- in place of the link to the
+/// image's, which would otherwise be written through.
+fn told_its_version(entry: Option<&[u8]>) -> Result<String, Untold> {
     let merged = Path::new(MERGED);
     let read =
         |path: PathBuf| std::fs::read_to_string(&path).map_err(|why| Untold::Unread { path, why });
-    let uevent = read(block.join("uevent"))?;
-    let version = atomos_init::slot::version(&uevent)
-        .ok_or(Untold::Unnamed)?
-        .to_owned();
+    let version = entry
+        .and_then(atomos_init::slot::version)
+        .ok_or(Untold::Unnamed)?;
     let image = read(merged.join("usr/lib/os-release"))?;
     let path = merged.join("etc/os-release");
     let _ = std::fs::remove_file(&path);
@@ -490,10 +632,13 @@ fn told_its_disk(block: &Path) -> Result<String, Untold> {
 /// The system in its slot, as a device the kernel verifies every block of
 /// against the root hash on the signed command line, its parity repairing
 /// what it can (decision 0061): the drivers for the disk and for dm-verity
-/// loaded from the initramfs, both partitions found by the GUIDs the root
-/// hash names, and the table loaded with every number the line gives. The
-/// device, and the slot's partition it reads.
-fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf), Failure> {
+/// loaded from the initramfs, the slot found by its verity partition's top
+/// block, which the kernel hashes to the root hash, and the table loaded
+/// with every number the line gives. The device, the slot's partition it
+/// reads, and the entry systemd-boot says it started.
+fn verified_root(
+    root: &atomos_init::verity::Root,
+) -> Result<(PathBuf, PathBuf, Option<Vec<u8>>), Failure> {
     let drivers = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
         .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
     for module in atomos_init::verity::MODULES {
@@ -501,14 +646,13 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
             .load(module)
             .map_err(|error| Failure::new(format!("loading the {module} driver"), error))?;
     }
-    let mut found = [root.data, root.hash].into_iter().map(|wanted| {
-        machine_id::find(&drivers, wanted)
-            .map_err(|error| Failure::new("finding the system's slot", error))
-    });
-    let (Some(data), Some(hash)) = (found.next(), found.next()) else {
-        return Err(Failure::new("finding the system's slot", "no partitions"));
-    };
-    let (data, hash) = (data?, hash?);
+    let (data, hash) = machine_id::slot_holding(&drivers, root)
+        .map_err(|error| Failure::new("finding the system's slot", error))?;
+    // Never a reason to stop: a machine that cannot say its version runs,
+    // and says so once it is told of its slot.
+    let entry = machine_id::variable(&drivers, atomos_init::slot::LOADER_ENTRY_SELECTED)
+        .ok()
+        .flatten();
     let table = root.table(&data.to_string_lossy(), &hash.to_string_lossy());
     let name = atomos_init::verity::NAME;
     for (kind, mut request, doing) in [
@@ -540,7 +684,7 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
     );
     let device =
         mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))?;
-    Ok((device, data))
+    Ok((device, data, entry))
 }
 
 /// The device the device-mapper made under `name`, as `/dev` shows it.
@@ -715,7 +859,73 @@ fn hand_over() -> Result<(), Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{identity, lay};
+    use super::{identity, laid_over, lay};
+
+    #[test]
+    fn on_trial_each_unit_that_stops_the_machine_is_given_the_drop_in_and_no_other() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-on-trial-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        // An image that carries no drop-in: nothing laid.
+        std::fs::create_dir_all(root.join("etc/systemd/system/x.service.d")).expect("made");
+        assert_eq!(laid_over(root).expect("laid"), Vec::<String>::new());
+        let units = root.join(atomos_init::slot::UNITS);
+        for (name, text) in [
+            (
+                "atomos-keyring.service",
+                "Description=x\nFailureAction=halt\n",
+            ),
+            ("atomos-early-key.service", "FailureAction=poweroff-force\n"),
+            ("ssh.service", "Description=x\n"),
+            ("halting.timer", "FailureAction=halt\n"),
+        ] {
+            std::fs::write(units.join(name), text).expect("written");
+        }
+        std::os::unix::fs::symlink("ssh.service", units.join("linked.service")).expect("linked");
+        let on_trial = root.join(atomos_init::slot::ON_TRIAL);
+        std::fs::create_dir_all(on_trial.parent().expect("a directory")).expect("made");
+        std::fs::write(&on_trial, "FailureAction=reboot\n").expect("written");
+        // An image that carries nothing for emergency and rescue mode.
+        assert_eq!(
+            laid_over(root).expect("laid"),
+            ["atomos-early-key.service", "atomos-keyring.service"]
+        );
+        std::fs::write(
+            root.join(atomos_init::slot::RESCUED_ON_TRIAL),
+            "RuntimeMaxSec=15min\n",
+        )
+        .expect("written");
+        assert_eq!(
+            laid_over(root).expect("laid"),
+            [
+                "atomos-early-key.service",
+                "atomos-keyring.service",
+                "emergency.service",
+                "rescue.service"
+            ]
+        );
+        let laid = |unit: &str| {
+            std::fs::read_to_string(
+                root.join(atomos_init::slot::RUNTIME_UNITS)
+                    .join(format!("{unit}.d"))
+                    .join(atomos_init::slot::ON_TRIAL_NAMED),
+            )
+        };
+        assert_eq!(
+            laid("atomos-keyring.service").expect("laid"),
+            "FailureAction=reboot\n"
+        );
+        assert!(laid("ssh.service").is_err());
+        // Emergency and rescue mode start the machine again too.
+        for unit in atomos_init::slot::RESCUE_UNITS {
+            assert_eq!(laid(unit).expect("laid"), "RuntimeMaxSec=15min\n");
+        }
+        // No directory of units: said.
+        std::fs::remove_dir_all(&units).expect("removed");
+        assert!(laid_over(root).is_err());
+    }
 
     #[test]
     fn the_first_line_names_this_init_its_version_and_its_commit() {

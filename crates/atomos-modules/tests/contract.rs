@@ -247,11 +247,14 @@ const ROWS: &[Row] = &[
         id: "updates",
         claims: Claimed::Ids(&["updates:"]),
         oracle: Not(
-            "systemd-sysupdate and systemd-boot read what it writes on the running machine \
-             alone, which the scenarios update and start again",
+            "systemd, systemd-boot and atomos-update read what it writes on the running \
+             machine alone, which the scenarios update and start again",
         ),
         scenario: Tests(&["an_update_into_the_other_slot_starts_and_is_marked_good"]),
-        faults: Tests(&["an_update_that_never_starts_falls_back_to_the_version_before"]),
+        faults: Tests(&[
+            "an_update_that_never_starts_falls_back_to_the_version_before",
+            "an_update_changed_after_it_was_signed_is_refused_and_nothing_changes",
+        ]),
     },
     Row {
         id: "sleep",

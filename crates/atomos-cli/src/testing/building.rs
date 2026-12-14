@@ -683,6 +683,7 @@ mod tests {
             keyring: Some(&other),
             dyndns: Some(&other),
             pools: Some(&other),
+            update: Some(&other),
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
@@ -699,8 +700,14 @@ mod tests {
         assert_eq!(prober.output, Some(&named));
         assert_eq!((prober.init, prober.cache_size), (Some(&init), Some(7)));
         assert_eq!(
-            (prober.keyring, prober.dyndns, prober.pools, prober.settings),
-            (None, None, None, None)
+            (
+                prober.keyring,
+                prober.dyndns,
+                prober.pools,
+                prober.update,
+                prober.settings
+            ),
+            (None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

@@ -39,7 +39,7 @@ use crate::vault::{self, Asking};
 /// # Errors
 ///
 /// A file that does not read, or a project that is not one.
-fn read(project: &Path) -> Result<atomos_config::project::Project> {
+pub(crate) fn read(project: &Path) -> Result<atomos_config::project::Project> {
     let display = project.display().to_string();
     let source = crate::reading::hand_written(project)?;
     let (_, rendered) = crate::reading::resolved(project, &display, &source)?;

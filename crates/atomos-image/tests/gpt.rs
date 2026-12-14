@@ -518,6 +518,17 @@ fn a_table_read_takes_partitions_beside_those_it_held_which_stay_byte_for_byte()
 }
 
 #[test]
+fn each_partition_held_is_numbered_as_the_kernel_numbers_it() {
+    let mut three = two();
+    three.partitions.push(third("third"));
+    let written = gpt::write(&three).expect("a table");
+    let found = gpt::read(&written.front).expect("read");
+    let numbers: Vec<u32> = found.held().iter().map(|held| held.number).collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    assert_eq!(found.written(), written, "written back as it was read");
+}
+
+#[test]
 fn a_partition_added_over_another_outside_the_table_or_past_its_entries_is_refused() {
     let found = gpt::read(&gpt::write(&two()).expect("a table").front).expect("read");
     let over = Partition {

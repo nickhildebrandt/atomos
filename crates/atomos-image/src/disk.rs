@@ -7,10 +7,10 @@
 //! | Partition | Type | Size |
 //! | --- | --- | --- |
 //! | ESP | EFI System, FAT32 | [`ESP`]: systemd-boot, the UKIs of both slots and the ESP's atomos files |
-//! | System A | Root (x86-64) | [`SYSTEM`]: the system image, read-only, compressed, named [`system_name`] |
-//! | Verity A | Root verity (x86-64) | [`VERITY`]: its hash tree and parity, named [`verity_name`] |
-//! | System B | Root (x86-64) | [`SYSTEM`], `_empty` until an update writes it |
-//! | Verity B | Root verity (x86-64) | [`VERITY`], `_empty` likewise |
+//! | System A | Root (x86-64) | [`SYSTEM`]: the system image, read-only, compressed, `atomos-a` |
+//! | Verity A | Root verity (x86-64) | [`VERITY`]: its hash tree and parity, `atomos-a-verity` |
+//! | System B | Root (x86-64) | [`SYSTEM`], `atomos-b`, empty until an update writes it |
+//! | Verity B | Root verity (x86-64) | [`VERITY`], `atomos-b-verity` likewise |
 //! | A pool's member | [`Kind::PoolMember`], named [`member`]'s | What the configuration says for a virtual machine; the rest of the disk for an installed one |
 //!
 //! A pool's members come last, in the order the configuration declares the
@@ -23,17 +23,17 @@
 //! update wrote (decision 0061).
 //!
 //! **A version is its build's moment** (Q-325), UTC to the minute, written
-//! `20261209T0130Z`: the names of a slot's partitions and of its UKI carry it,
-//! never the bytes of the system or the UKI, which stay the same for the same
-//! inputs (§13).
+//! `20261209T0130Z`: the name of its UKI carries it, never the bytes of the
+//! system or the UKI, which stay the same for the same inputs (§13).
 //!
-//! The types are the Discoverable Partitions Specification's, and so are the
-//! UUIDs of a slot that holds a system: the image's the first half of its
-//! root hash, the verity partition's the second ([`crate::verity`]). So the
-//! root hash on the signed UKI's command line names the two partitions it
-//! starts from, on any disk; the empty slot's are derived from the disk's.
-//! An empty slot carries the name `_empty`, which is what
-//! `systemd-sysupdate` looks for to write the next version into.
+//! The types are the Discoverable Partitions Specification's. Each slot's
+//! partitions are named for where they lie ([`SLOT_NAMES`]) and identified
+//! by a GUID derived from the disk's own and that name
+//! ([`slot_partitions`]), once: no update writes the table (decision 0067).
+//! The root hash on the signed UKI's command line names no partition; the
+//! slot holding its system is the one whose verity partition's top block
+//! the root hash is the digest of ([`crate::verity::Verity::tops`]), on any
+//! disk.
 //!
 //! **The sizes are fixed** -- a requirement of the system, never a parameter
 //! -- so that every disk of every machine has room for the largest system
@@ -91,24 +91,22 @@ pub const VERITY: u64 = 256 << 20;
 pub const BOOT_DISK: u64 =
     (ALIGNMENT + (ESP + 2 * (SYSTEM + VERITY)) / SECTOR + ALIGNMENT) * SECTOR;
 
-/// What an empty slot is called, so that an update finds it.
-pub const EMPTY: &str = "_empty";
+/// The names of the slots' partitions in the table, in the order they lie
+/// on the disk: slot A's system and verity partition, then slot B's. Set
+/// once, when the disk is laid out or atomos installed beside another
+/// system, and never changed: a slot is known by where it lies, and the
+/// system it holds by its verity partition's top block, which the root
+/// hash is the digest of (decision 0067).
+pub const SLOT_NAMES: [&str; 4] = ["atomos-a", "atomos-a-verity", "atomos-b", "atomos-b-verity"];
 
-/// What every name of a slot and of a version's UKI begins with.
+/// What every name of a version's UKI begins with.
 const NAMED: &str = "atomos_";
 
-/// What a slot's partition holding the system of `version` is called:
-/// `atomos_20261209T0130Z`.
+/// What `version` is called where it is named: `atomos_20261209T0130Z`,
+/// the stem of its UKI's name on the ESP.
 #[must_use]
-pub fn system_name(version: &str) -> String {
+pub fn version_name(version: &str) -> String {
     format!("{NAMED}{version}")
-}
-
-/// What the verity partition of that slot is called:
-/// `atomos_20261209T0130Z_verity`.
-#[must_use]
-pub fn verity_name(version: &str) -> String {
-    format!("{NAMED}{version}_verity")
 }
 
 /// Where on the ESP the UKI of `version` lies, as the Boot Loader
@@ -124,40 +122,8 @@ pub fn boot_image(version: &str) -> String {
 /// Where the UKIs of the versions lie on the ESP.
 pub const BOOT_IMAGES: &str = "EFI/Linux";
 
-/// The names of the three files an update to the system of `version`, held
-/// as `held` says, is read from (decision 0061): what `systemd-sysupdate`'s
-/// transfers match -- the version, and each partition's UUID, which the
-/// root hash names -- in the directory an update is taken from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Update {
-    /// The system: `atomos_20261209T0130Z_<UUID>.root.raw`.
-    pub system: String,
-    /// Its verity partition: `atomos_20261209T0130Z_<UUID>.root-verity.raw`.
-    pub verity: String,
-    /// The UKI that starts it: `atomos_20261209T0130Z.efi`.
-    pub uki: String,
-}
-
-impl Update {
-    /// The files of an update to the system of `version`, held as `held`
-    /// says.
-    #[must_use]
-    pub fn of(version: &str, held: &Verity) -> Self {
-        let (data, hash) = held.partition_uuids();
-        Self {
-            system: format!("{NAMED}{version}_{}.root.raw", crate::verity::uuid(&data)),
-            verity: format!(
-                "{NAMED}{version}_{}.root-verity.raw",
-                crate::verity::uuid(&hash)
-            ),
-            uki: format!("{NAMED}{version}.efi"),
-        }
-    }
-}
-
-/// The version a slot's partition named `name` holds: what follows
-/// [`system_name`]'s beginning, letters and digits as a moment is written.
-/// Nothing for `_empty`, a verity partition's name, or a name of anybody
+/// The version `name` names: what follows [`version_name`]'s beginning,
+/// letters and digits as a moment is written. Nothing for a name of anybody
 /// else's.
 #[must_use]
 pub fn version_of(name: &str) -> Option<&str> {
@@ -341,8 +307,8 @@ pub struct System<'a> {
     pub image: &'a [u8],
     /// Its verity partition: superblock, tree and parity.
     pub verity: &'a [u8],
-    /// What the verity partition holds the image to: its root hash names the
-    /// two partitions.
+    /// What the verity partition holds the image to: its root hash, which
+    /// the UKI's command line names and `atomos-init` finds the slot by.
     pub held: Verity,
     /// The version, its build's moment (Q-325): `20261209T0130Z`.
     pub version: &'a str,
@@ -540,11 +506,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         sectors: placed.esp.1,
         name: "EFI System".to_owned(),
     }];
-    partitions.extend(slot_partitions(
-        layout.guid,
-        layout.system.map(|system| (system.held, system.version)),
-        placed.slots,
-    ));
+    partitions.extend(slot_partitions(layout.guid, placed.slots));
     for (partition, (first, sectors)) in layout.data.iter().zip(&placed.data) {
         partitions.push(Partition {
             kind: Kind::PoolMember,
@@ -567,51 +529,60 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     })
 }
 
-/// The four partitions of the two slots, at `placed`: A named for the
-/// version of the system it holds ([`system_name`], [`verity_name`]), its
-/// UUIDs the root hash's (the Discoverable Partitions Specification's rule),
-/// or `_empty` with the empty slot's; B `_empty` -- the empty slots'
-/// identifiers derived from the disk's, `disk`.
+/// The four partitions of the two slots, at `placed`, as [`SLOT_NAMES`]
+/// names them: their identifiers derived from the disk's, `disk`, and the
+/// same whatever version either slot holds -- an update writes a slot's
+/// partitions and never the table.
 #[must_use]
-pub fn slot_partitions(
-    disk: Guid,
-    held: Option<(Verity, &str)>,
-    placed: [(u64, u64); 4],
-) -> Vec<Partition> {
-    let empty = |role: &str| derived(disk, role);
-    let (a, a_verity, a_name, a_verity_name) = match held {
-        Some((held, version)) => {
-            let (data, hash) = held.partition_uuids();
-            (
-                Guid::from_uuid(data),
-                Guid::from_uuid(hash),
-                system_name(version),
-                verity_name(version),
-            )
-        }
-        None => (
-            empty("system a"),
-            empty("verity a"),
-            EMPTY.to_owned(),
-            EMPTY.to_owned(),
-        ),
-    };
-    [
-        (Kind::Root, a, a_name),
-        (Kind::RootVerity, a_verity, a_verity_name),
-        (Kind::Root, empty("system b"), EMPTY.to_owned()),
-        (Kind::RootVerity, empty("verity b"), EMPTY.to_owned()),
-    ]
-    .into_iter()
-    .zip(placed)
-    .map(|((kind, guid, name), (first, sectors))| Partition {
-        kind,
-        guid,
-        first,
-        sectors,
-        name,
-    })
-    .collect()
+pub fn slot_partitions(disk: Guid, placed: [(u64, u64); 4]) -> Vec<Partition> {
+    [Kind::Root, Kind::RootVerity, Kind::Root, Kind::RootVerity]
+        .into_iter()
+        .zip(SLOT_NAMES)
+        .zip(placed)
+        .map(|((kind, name), (first, sectors))| Partition {
+            kind,
+            guid: derived(disk, name),
+            first,
+            sectors,
+            name: name.to_owned(),
+        })
+        .collect()
+}
+
+/// One of a disk's two slots, as the table found on it holds them: the
+/// system's partition, and the verity partition right after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Slot {
+    /// The partition of the root's type.
+    pub system: gpt::Held,
+    /// Its verity partition.
+    pub verity: gpt::Held,
+}
+
+/// The two slots of the table `found`, in the order they lie on the disk --
+/// A, then B -- each a partition of the root's type and one of its verity's
+/// that begins where it ends, as every disk atomos writes lays them out and
+/// `install --beside` places them. Nothing for a table that does not hold
+/// exactly two.
+#[must_use]
+pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {
+    let held = found.held();
+    let mut slots: Vec<Slot> = held
+        .iter()
+        .filter(|system| system.kind == Kind::Root.guid())
+        .filter_map(|system| {
+            let verity = held.iter().find(|verity| {
+                verity.kind == Kind::RootVerity.guid()
+                    && verity.first == system.first + system.sectors
+            })?;
+            Some(Slot {
+                system: system.clone(),
+                verity: verity.clone(),
+            })
+        })
+        .collect();
+    slots.sort_by_key(|slot| slot.system.first);
+    slots.try_into().ok()
 }
 
 /// An identifier derived from the disk's and what it is for: the same for

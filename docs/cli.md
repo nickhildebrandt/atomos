@@ -393,7 +393,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  251                                                                                │
+│ Expectations  252                                                                                │
 │ Build steps   31                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        f9988e152d8e  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        748e847a63db  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        bdd38e32518f  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   382fa8b7469c  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     3d5516d878a6  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        fa99cc182a52  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   9c30999d39d4  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     e87e6fc3c72d  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1071,6 +1071,14 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 | `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
+| `--update` | The program that writes a newer version into the machine's free slot, for a machine whose project says where it takes one from ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
+
+A build's version is the minute it is made (Q-325), unless
+`ATOMOS_BUILD_VERSION` names another: a moment to the minute, written as a
+version is, `20261214T0517Z`; anything else is refused before the build
+starts. It is for two builds that must be two versions however fast they
+are -- an update and the version it updates, in a test of the update. The
+record still says when the build was made.
 
 **What it needs:** a network, once, for Debian's packages -- the root's,
 laid first from Debian's essential and required packages (Q-375), and those
@@ -1162,13 +1170,13 @@ networked package test passed on each, with no AppArmor or SELinux denial.
 RHEL 9 and Arch are what their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring`,
-`atomos-dyndns` and `atomos-pools` with it. They are this project's own programs, so they cannot
+`atomos-dyndns`, `atomos-pools` and `atomos-update` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--testd`, `--keyring`, `--dyndns` or `--pools`. Each is asked for
+and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--pools` or `--update`. Each is asked for
 only by a configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -1251,7 +1259,7 @@ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--keyring`, `--dyndns`, `--pools` | The programs the images carry, as `build`'s |
+| `--init`, `--keyring`, `--dyndns`, `--pools`, `--update` | The programs the images carry, as `build`'s |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -1725,7 +1733,7 @@ that is removed.
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--keyring`, `--dyndns`, `--pools`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--keyring`, `--dyndns`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
@@ -1905,6 +1913,46 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
 
 What it builds is kept beside the cache (`atomos-install/`), not in the
 working directory: what is installed is the disks.
+
+## `atomos release [config] --image <uki> --to <directory>`
+
+Publishes a finished build of a machine as its update
+([decision 0067](decisions/0067-atomos-writes-its-own-updates.md)): its
+system, its verity partition and its UKI, under a manifest signed with your
+administrator key, in a directory of the machine's name under `--to` -- what
+the project's update address, `update.from`, serves as it is. A machine whose
+project says where its updates come from fetches the manifest from there,
+checks the signature against the administrators its build listed, writes
+each part into its free slot as the manifest holds it, and restarts into the
+new version ([updates](modules/updates.md)).
+
+```
+$ atomos release office/gw.atomos.yaml --image build/gw.efi --to published
+Verify the build at build/gw.efi · 2 steps
+ ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
+note: office/atomos.project.keys/gw/secure-boot-db.crt is not there: the signatures of the UKI and the boot loader are not checked, as the build signed nothing without the db key
+ ✓ [2/2] Hold its UKI to office/atomos.project.keys/gw/secure-boot-db.crt                      0.0 s
+note: Released gw 20261213T1200Z into published/gw, signed by nick
+```
+
+The build is held to its record first, as for
+[`atomos install`](#atomos-install-config---settings-file): what is published
+is what was built. The key has to be one the project's file admits, on a day
+it signs on -- a machine takes no other's signature, and is better refused
+here than there. The three parts are copied first, under names no machine
+asks for, and synced; the manifest holds each to what its copy holds, and
+expires thirty days on -- a machine refuses it after, and says so, so a
+project that releases less often releases its newest build again. Then the
+parts are put in place, named for the version (`<version>.root.raw`,
+`<version>.root-verity.raw`, `<version>.efi`), and the manifest, `manifest`,
+after them, each synced before the next: a machine that asks meanwhile finds
+the version before, or this one whole.
+
+| Option | Meaning |
+| --- | --- |
+| `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record, its system and its verity partition beside it, as `atomos build` wrote them |
+| `--to <directory>` | The directory the project's update address serves |
+| `--keys <dir>` | The keys directory the db certificate is in, where it is not the machine's |
 
 ## How it speaks
 

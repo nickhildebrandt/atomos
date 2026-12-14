@@ -20,7 +20,7 @@ fn of_the_root(source: &str) -> Vec<Expectation> {
 fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
     // Decisions 0061 and 0063: every machine reads its system from its slot
     // through dm-verity -- that it does, the root hash the signed command
-    // line's, the parity in use, the slot the command line names.
+    // line's, the parity in use, a slot by the names it was laid out with.
     for source in ["name: gw\n", "name: runner\ntarget: vm\n"] {
         let claims = of_the_root(source);
         let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
@@ -48,23 +48,31 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
             );
         }
         // What can be broken on a running machine is: the command line
-        // read, bound over by a copy that names another root or another
-        // slot; what the kernel set up at the start is not.
-        for (id, word) in [
-            ("target:root/hash", "roothash="),
-            ("target:root/slot", "systemd.verity_root_data=PARTUUID="),
-        ] {
+        // read, bound over by a copy that names another root; the slot's
+        // name as the kernel shows it, bound over by a copy naming another;
+        // what the kernel set up at the start is not.
+        let breaker = |id: &str| {
             let claim = claims.iter().find(|claim| claim.id == id).expect("claimed");
             let Breaker::Commands { breaks, mends } = &claim.breaker else {
                 panic!("{id}: broken by commands");
             };
-            assert!(breaks.starts_with(&format!("sed 's/{word}")), "{breaks}");
-            assert!(breaks.ends_with("mount --bind /run/atomos-broken-cmdline /proc/cmdline"));
-            assert_eq!(
-                mends,
-                "umount /proc/cmdline && rm /run/atomos-broken-cmdline"
-            );
-        }
+            (breaks.clone(), mends.clone())
+        };
+        let (breaks, mends) = breaker("target:root/hash");
+        assert!(breaks.starts_with("sed 's/roothash="), "{breaks}");
+        assert!(breaks.ends_with("mount --bind /run/atomos-broken-cmdline /proc/cmdline"));
+        assert_eq!(
+            mends,
+            "umount /proc/cmdline && rm /run/atomos-broken-cmdline"
+        );
+        let (breaks, mends) = breaker("target:root/slot");
+        assert!(breaks.starts_with("line=$(cat /proc/cmdline)"), "{breaks}");
+        assert!(
+            breaks
+                .ends_with("mount --bind /run/atomos-broken-uevent /sys/class/block/$data/uevent"),
+            "{breaks}"
+        );
+        assert!(mends.starts_with("umount "), "{mends}");
         for id in ["target:root/verified", "target:root/parity"] {
             let claim = claims.iter().find(|claim| claim.id == id).expect("claimed");
             assert!(
@@ -82,8 +90,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
     // Every script as bash reads it, and each breaker's copy of a command
     // line as the build writes one: the word changed, and nothing else.
     let line = "atomos.upper_size=50% roothash=ab12 \
-                systemd.verity_root_data=PARTUUID=1111 \
-                systemd.verity_root_hash=PARTUUID=2222 quiet";
+                systemd.verity_root_options=superblock=false,fec-roots=2 quiet";
     for claim in of_the_root("name: gw\n") {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{}: a command", claim.id);
@@ -98,9 +105,19 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             claim.id,
             argv[2]
         );
-        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
             continue;
         };
+        for script in [breaks, mends] {
+            let read = Command::new("bash")
+                .args(["-n", "-c", script])
+                .status()
+                .expect("bash runs");
+            assert!(read.success(), "{}: {script}", claim.id);
+        }
+        if !breaks.starts_with("sed '") {
+            continue;
+        }
         let substitution = breaks
             .strip_prefix("sed '")
             .and_then(|rest| rest.split_once("' /proc/cmdline"))

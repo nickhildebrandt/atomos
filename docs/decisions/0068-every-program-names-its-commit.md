@@ -45,8 +45,8 @@ built from, forty hexadecimal digits, `-dirty` after them where the tree
 could not be shown to be that commit, and the day the commit was made, at
 UTC; or `(unknown)` where the build could neither read nor be told the
 commit. `atomos --version` and `-V` say it through clap; `atomos-testd`,
-`atomos-keyring`, `atomos-dyndns`, `atomos-pools` and `atomos-installer`
-say it to `--version`, their one argument; `atomos-init`, which takes no
+`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-installer` and
+`atomos-update` say it to `--version`, their one argument; `atomos-init`, which takes no
 argument -- PID 1's are the kernel's, and it never exits -- says it as the
 first line it writes to the journal, so that a boot's log names the atomos
 that made its initramfs.

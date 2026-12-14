@@ -30,6 +30,7 @@ atomos-template = { path = "../crates/atomos-template" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`):
 # the test daemon's library, which holds that alone.
 atomos-testd = { path = "../crates/atomos-testd" }
+atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
@@ -98,6 +99,10 @@ path = "targets/read_mountinfo.rs"
 [[bin]]
 name = "read_esp"
 path = "targets/read_esp.rs"
+
+[[bin]]
+name = "repair_esp"
+path = "targets/repair_esp.rs"
 
 [[bin]]
 name = "read_partition_table"
@@ -182,6 +187,10 @@ path = "targets/read_project.rs"
 [[bin]]
 name = "read_variables"
 path = "targets/read_variables.rs"
+
+[[bin]]
+name = "read_update_manifest"
+path = "targets/read_update_manifest.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

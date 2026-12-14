@@ -17,7 +17,7 @@ use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 
 use anyhow::{Context as _, Result};
-use atomos_image::medium::Medium;
+use atomos_init::esp::medium::Medium;
 
 /// What a direct read or write is counted in: a sector, the disks this
 /// writes having sectors of 512 bytes.
@@ -118,13 +118,17 @@ impl Medium for Direct<'_> {
         }
         Ok(())
     }
+
+    fn settled(&self) -> std::io::Result<()> {
+        self.file.sync_data()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::FileExt as _;
 
-    use atomos_image::medium::Medium;
+    use atomos_init::esp::medium::Medium;
 
     use super::{Direct, STRETCH, aligned, past_the_cache};
 

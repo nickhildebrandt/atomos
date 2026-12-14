@@ -124,6 +124,12 @@ pub enum Command {
         #[arg(long)]
         pools: Option<PathBuf>,
 
+        /// The program that writes a newer version into the machine's free
+        /// slot, for a machine whose project says where it takes one from.
+        /// Defaults to `atomos-update` beside this program.
+        #[arg(long)]
+        update: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -281,6 +287,12 @@ pub enum Command {
         #[arg(long)]
         pools: Option<PathBuf>,
 
+        /// The program that writes a newer version into the machine's free
+        /// slot, for a machine whose project says where it takes one from.
+        /// Defaults to `atomos-update` beside this program.
+        #[arg(long)]
+        update: Option<PathBuf>,
+
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
         /// the root's among them, from the cache or from
@@ -337,6 +349,13 @@ pub enum Command {
     /// was given -- a Debian package it could not assess, or feeds older
     /// than a day; 1 where it could not be made; 2 for a usage error.
     Scan(ScanArguments),
+    /// Publish a finished build of a machine as its update (decision 0067).
+    ///
+    /// Its system, its verity partition and its UKI, under a manifest signed
+    /// with your administrator key, in a directory of the machine's name
+    /// under `--to`: what the project's update address serves. The build is
+    /// held to its record first, as for `atomos install`.
+    Release(ReleaseArguments),
 
     /// Keep the project's lock list: every package its images install,
     /// pinned, and the state of Debian's archive they were resolved against.
@@ -700,6 +719,27 @@ pub struct InitArguments {
     pub recovery_key_file: Option<PathBuf>,
 }
 
+/// What `atomos release` is told.
+#[derive(Debug, clap::Args)]
+pub struct ReleaseArguments {
+    /// The machine, as `atomos build` takes it.
+    pub config: Option<PathBuf>,
+
+    /// The finished build's UKI, `<machine>.efi`, its record and its
+    /// system beside it.
+    #[arg(long)]
+    pub image: PathBuf,
+
+    /// The directory the project's update address serves.
+    #[arg(long)]
+    pub to: PathBuf,
+
+    /// The keys directory the db certificate is in, where it is not the
+    /// machine's.
+    #[arg(long)]
+    pub keys: Option<PathBuf>,
+}
+
 /// What `atomos test` is told.
 #[derive(Debug, clap::Args)]
 pub struct TestArguments {
@@ -779,6 +819,12 @@ pub struct TestArguments {
     /// this program.
     #[arg(long)]
     pub pools: Option<PathBuf>,
+
+    /// The program that writes a newer version into the machine's free
+    /// slot, for a machine whose project says where it takes one from.
+    /// Defaults to `atomos-update` beside this program.
+    #[arg(long)]
+    pub update: Option<PathBuf>,
 
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
@@ -882,6 +928,12 @@ pub enum Pins {
         /// this program.
         #[arg(long)]
         pools: Option<PathBuf>,
+
+        /// The program that writes a newer version into the machine's free
+        /// slot, for a machine whose project says where it takes one from.
+        /// Defaults to `atomos-update` beside this program.
+        #[arg(long)]
+        update: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

@@ -104,8 +104,22 @@ pub(crate) fn built_answering(
     (test, settings): (bool, Option<&Path>),
     typed: &[&str],
 ) -> Vec<u8> {
+    built_by(atomos_build(at, configuration, settings), at, test, typed)
+}
+
+/// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
+/// build's minute: two builds a test needs as two versions -- an update and
+/// the version it updates -- are, however fast both are.
+pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8> {
+    let mut build = atomos_build(at, configuration, None);
+    build.env("ATOMOS_BUILD_VERSION", version);
+    built_by(build, at, false, &[])
+}
+
+/// What `build`, an `atomos build` into `at`, made: with `typed` on its
+/// standard input, held to its record, and `test` as [`built`] says.
+fn built_by(mut build: Command, at: &Path, test: bool, typed: &[&str]) -> Vec<u8> {
     use std::io::Write as _;
-    let mut build = atomos_build(at, configuration, settings);
     let out = if typed.is_empty() {
         build.output().expect("atomos runs")
     } else {
@@ -398,6 +412,13 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     }
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nstorage:")) {
         build.arg("--pools").arg(shipped("atomos-pools"));
+    }
+    // A machine of a project that takes its updates from an address
+    // (decision 0067).
+    if std::fs::read_to_string(source.with_file_name(atomos_config::project::FILE))
+        .is_ok_and(|text| text.contains("\nupdate:"))
+    {
+        build.arg("--update").arg(shipped("atomos-update"));
     }
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);

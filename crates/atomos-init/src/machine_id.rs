@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_init::esp;
+use atomos_init::slot;
 
 use crate::sys;
 
@@ -128,6 +129,35 @@ pub(crate) enum Error {
         PATIENCE.as_secs()
     )]
     NoPartition,
+    /// No disk showed a slot holding the system in time.
+    #[error(
+        "no disk shows a slot whose verity partition's top block hashes to the root hash within \
+         {} s: the system the command line names is on no disk here",
+        PATIENCE.as_secs()
+    )]
+    NoSlot,
+    /// The system on another disk than the one the machine started from.
+    #[error(
+        "the system the command line names is on a disk the machine did not start from -- an \
+         installation medium of the same build, or another machine's disk -- and on none it did \
+         within {} s: it is not started from there",
+        PATIENCE.as_secs()
+    )]
+    NotOnTheBootedDisk,
+    /// The system on two disks whose ESPs both carry the GUID the firmware
+    /// names.
+    #[error(
+        "the system the command line names is on two disks whose ESPs both carry the GUID of \
+         the one the machine started from -- two copies of one image: which it started from is \
+         not known, and neither is started, as an update would write the other"
+    )]
+    TwoDisks,
+    /// The kernel's hash could not be asked.
+    #[error("hashing a slot's top block with the kernel's SHA-256: {why}")]
+    Unhashed {
+        /// What the system said.
+        why: std::io::Error,
+    },
     /// A module could not be loaded.
     #[error("loading {file}: {why}")]
     Unloaded {
@@ -344,6 +374,17 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     for module in esp::FAT_MODULES {
         modules.load(module)?;
     }
+    let started = esp::Started {
+        version: variable(&modules, slot::LOADER_ENTRY_SELECTED)
+            .ok()
+            .flatten()
+            .and_then(|entry| slot::version(&entry)),
+        counted: variable(&modules, slot::LOADER_BOOT_COUNT_PATH)
+            .ok()
+            .flatten()
+            .and_then(|path| slot::counted_file(&path)),
+    };
+    repaired(&partition, &started);
     let mounted = Path::new(esp::MOUNTED_AT);
     std::fs::create_dir_all(mounted).map_err(|why| Error::Unmade {
         path: mounted.to_owned(),
@@ -374,6 +415,133 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     } else {
         Kept::Read { id, partition }
     })
+}
+
+/// The ESP at `partition`, before anything mounts it, rid of the names a cut
+/// power left on one chain in [`esp::BOOT_IMAGES`] -- a rename of a UKI's
+/// stopped between its two writes -- one of each set kept as `started` has
+/// it ([`esp::forgotten`]): what was forgotten said, and what could not be,
+/// each set on its own, and what could not be looked at. Never a reason to
+/// stop: the kernel's FAT driver taking either name away the usual way
+/// would give back clusters the other still names, and the next UKI written
+/// there would be written over (decision 0067).
+fn repaired(partition: &Path, started: &esp::Started) {
+    use atomos_journal::Priority::{Info, Warning};
+    match repairs(partition, started) {
+        Ok(done) => {
+            for name in done.forgot {
+                crate::say(
+                    Info,
+                    &format!(
+                        "atomos-init: {}/{name} on {} named the clusters of another UKI's, as a \
+                         power cut while it was renamed leaves it, and is forgotten\n",
+                        esp::BOOT_IMAGES,
+                        partition.display()
+                    ),
+                );
+            }
+            for name in done.strays {
+                crate::say(
+                    Info,
+                    &format!(
+                        "atomos-init: {}/{name} on {} was an update's staged UKI whose long name a \
+                         power cut left half-written, alone on its clusters, and is taken away\n",
+                        esp::BOOT_IMAGES,
+                        partition.display()
+                    ),
+                );
+            }
+            for (name, why) in done.left {
+                crate::say(
+                    Warning,
+                    &format!(
+                        "atomos-init: {}/{name} on {} names the clusters of another UKI's, and \
+                         could not be forgotten, so both are left: {}\n",
+                        esp::BOOT_IMAGES,
+                        partition.display(),
+                        atomos_journal::said(&why)
+                    ),
+                );
+            }
+        }
+        Err(why) => crate::say(
+            Warning,
+            &format!(
+                "atomos-init: {} could not be looked at for names a power cut left on one \
+                 chain, and is mounted as it is: {}\n",
+                partition.display(),
+                atomos_journal::said(&why)
+            ),
+        ),
+    }
+}
+
+/// What [`repairs`] did: the names it forgot, the stray staged UKIs it
+/// took away ([`esp::stray`]), and those it could not, with why.
+#[derive(Debug, Default)]
+struct Repaired {
+    forgot: Vec<String>,
+    strays: Vec<String>,
+    left: Vec<(String, atomos_init::esp::shared::Error)>,
+}
+
+/// What [`repaired`] forgot on the ESP at `partition`, synced, as `started`
+/// has it; a name that could not be forgotten does not keep the next set
+/// from being repaired.
+fn repairs(
+    partition: &Path,
+    started: &esp::Started,
+) -> Result<Repaired, atomos_init::esp::shared::Error> {
+    use atomos_init::esp::shared::{Error, Shared};
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(partition)
+        .map_err(Error::Io)?;
+    let bytes = file.seek(SeekFrom::End(0)).map_err(Error::Io)?;
+    let mut volume = Shared::open(&file, 0, bytes)?;
+    let sharing = match volume.sharing(esp::BOOT_IMAGES) {
+        Err(Error::NotADirectory { .. }) => Vec::new(),
+        sharing => sharing?,
+    };
+    let mut done = each_forgotten(&mut volume, &sharing, started);
+    // A staged UKI under its alias alone, on clusters no other name holds:
+    // the update cannot tell that through the kernel's driver, and writes
+    // nothing while one is there -- taken away, its clusters given back.
+    let strays: Vec<String> = volume
+        .names(esp::BOOT_IMAGES)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| esp::stray(name) && !sharing.iter().flatten().any(|shared| shared == name))
+        .collect();
+    for name in strays {
+        match volume.forgotten(&format!("{}/{name}", esp::BOOT_IMAGES)) {
+            Ok(_) => done.strays.push(name),
+            Err(why) => done.left.push((name, why)),
+        }
+    }
+    if !done.forgot.is_empty() || !done.strays.is_empty() {
+        file.sync_all().map_err(Error::Io)?;
+    }
+    Ok(done)
+}
+
+/// Of each of `sharing`'s sets on `volume`, the names [`esp::forgotten`]
+/// gives forgotten: each on its own, one that could not be not keeping the
+/// next from it.
+fn each_forgotten(
+    volume: &mut atomos_init::esp::shared::Shared<'_>,
+    sharing: &[Vec<String>],
+    started: &esp::Started,
+) -> Repaired {
+    let mut done = Repaired::default();
+    for name in sharing.iter().flat_map(|set| esp::forgotten(set, started)) {
+        match volume.forgotten(&format!("{}/{name}", esp::BOOT_IMAGES)) {
+            Ok(_) => done.forgot.push(name),
+            Err(why) => done.left.push((name, why)),
+        }
+    }
+    done
 }
 
 /// The ID kept under its earlier name on the ESP mounted at `esp`, moved to
@@ -444,6 +612,14 @@ fn read_or_make(file: &Path) -> Result<(String, bool), Error> {
 /// The partition GUID the firmware's variable names, or nothing on a machine
 /// that did not boot from a disk -- or not through EFI at all.
 fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, Error> {
+    variable(modules, esp::LOADER_DEVICE_PART_UUID)?
+        .map(|variable| esp::partition_guid(&variable).ok_or(Error::Unguided))
+        .transpose()
+}
+
+/// The EFI variable `name`, as efivarfs gives it -- or nothing on a machine
+/// that has none, or that did not boot through EFI at all.
+pub(crate) fn variable(modules: &Modules, name: &str) -> Result<Option<Vec<u8>>, Error> {
     let efivars = Path::new(esp::EFIVARS);
     if !efivars.exists() {
         return Ok(None);
@@ -451,16 +627,141 @@ fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, Error> {
     modules.load(esp::EFIVARS_MODULE)?;
     sys::mount("efivarfs", efivars, "efivarfs", "")
         .map_err(|why| Error::VariablesUnmounted { why })?;
-    let variable = std::fs::read(efivars.join(esp::LOADER_DEVICE_PART_UUID));
+    let variable = std::fs::read(efivars.join(name));
     // systemd mounts them again itself, with the options it chooses.
     let unmounted = sys::unmount(efivars);
-    let wanted = match variable {
-        Ok(variable) => Some(esp::partition_guid(&variable).ok_or(Error::Unguided)?),
+    let read = match variable {
+        Ok(variable) => Some(variable),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(why) => return Err(Error::VariableUnread { why }),
     };
     unmounted.map_err(|why| Error::VariablesStillMounted { why })?;
-    Ok(wanted)
+    Ok(read)
+}
+
+/// The slot holding the system `root` names, as the devices of its system
+/// partition and its verity partition: the drivers for whatever stores data
+/// loaded until the disk the machine started from -- the one holding the
+/// ESP systemd-boot names (`LoaderDevicePartUUID`) -- shows a slot whose
+/// verity partition's top block hashes with the salt to the root hash, or
+/// the patience is spent. The same build on another disk -- the medium it
+/// was installed from, left in -- is never it: the system an update writes
+/// beside is the one on the disk the machine started from (decision 0067).
+/// Two on disks whose ESPs both carry the GUID the firmware names are
+/// neither; where the firmware names no disk, the first slot that holds it
+/// on any, said ([`atomos_init::verity::holding`]).
+pub(crate) fn slot_holding(
+    modules: &Modules,
+    root: &atomos_init::verity::Root,
+) -> Result<(PathBuf, PathBuf), Error> {
+    use atomos_init::verity::Holding;
+    // A variable that does not read is one that names no disk.
+    let booted = booted_from(modules).ok().flatten();
+    let deadline = Instant::now() + PATIENCE;
+    let mut loaded = BTreeSet::new();
+    loop {
+        for modalias in modaliases() {
+            if !esp::holds_storage(&modalias) {
+                continue;
+            }
+            for module in modules.for_device(&modalias) {
+                if loaded.insert(module.clone()) {
+                    modules.load(&module)?;
+                }
+            }
+        }
+        let mut found = Vec::new();
+        for disk in disks() {
+            let Some((entries, size)) = entries_on(&disk) else {
+                continue;
+            };
+            let started_from =
+                booted.is_some_and(|esp| esp::partition_number(&entries, size, esp).is_some());
+            // A size no usize holds is none an entry has: no slot.
+            let size = usize::try_from(size).unwrap_or_default();
+            for (system, verity) in atomos_init::verity::slots(&entries, size) {
+                let (Some(system), Some(verity)) = (node(&disk, system), node(&disk, verity))
+                else {
+                    continue;
+                };
+                if tops(root, &verity)? {
+                    found.push((started_from, (system, verity)));
+                }
+            }
+        }
+        let elsewhere = match atomos_init::verity::holding(found, booted.is_some()) {
+            Holding::Found(slot) => return Ok(slot),
+            Holding::Unnamed(slot) => {
+                crate::say(
+                    atomos_journal::Priority::Warning,
+                    &format!(
+                        "atomos-init: the firmware does not say which disk the machine started \
+                         from, and the system is on several: {} is started, as each holds what \
+                         the root hash verifies; the machine has no ESP of its own mounted, and \
+                         is not updated\n",
+                        slot.0.display()
+                    ),
+                );
+                return Ok(slot);
+            }
+            Holding::Twice => return Err(Error::TwoDisks),
+            Holding::Elsewhere => true,
+            Holding::Waiting => false,
+        };
+        if Instant::now() > deadline {
+            return Err(if elsewhere {
+                Error::NotOnTheBootedDisk
+            } else {
+                Error::NoSlot
+            });
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Whether the verity partition at `verity` is the one `root` was built
+/// with: its top block, hashed with the salt by the kernel, the root hash.
+/// A partition that cannot be read is no slot of it.
+fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> {
+    let mut top = vec![0u8; usize::try_from(atomos_init::verity::BLOCK).unwrap_or(4096)];
+    let read = std::fs::File::open(verity).and_then(|mut device| {
+        device.seek(SeekFrom::Start(root.hash_offset))?;
+        device.read_exact(&mut top)
+    });
+    if read.is_err() {
+        return Ok(false);
+    }
+    let digest = sys::sha256(&root.top(&top)).map_err(|why| Error::Unhashed { why })?;
+    Ok(root.tops(&digest))
+}
+
+/// The disks the kernel shows, by name: not its loop, RAM and compressed
+/// RAM devices, nor the device-mapper's.
+fn disks() -> Vec<String> {
+    let Ok(listed) = std::fs::read_dir("/sys/block") else {
+        return Vec::new();
+    };
+    listed
+        .flatten()
+        .map(|disk| disk.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            !["loop", "ram", "zram", "dm-"]
+                .iter()
+                .any(|kind| name.starts_with(kind))
+        })
+        .collect()
+}
+
+/// The device of the partition numbered `number` of `disk`: a directory of
+/// the disk's own, with its number in it -- `vda1`, `nvme0n1p1`,
+/// `mmcblk0p1` -- whatever the naming.
+fn node(disk: &str, number: u32) -> Option<PathBuf> {
+    let children = std::fs::read_dir(Path::new("/sys/block").join(disk)).ok()?;
+    children.flatten().find_map(|child| {
+        std::fs::read_to_string(child.path().join("partition"))
+            .is_ok_and(|partition| partition.trim() == number.to_string())
+            .then(|| Path::new("/dev").join(child.file_name()))
+    })
 }
 
 /// The partition with this GUID: the drivers for whatever stores data loaded
@@ -509,37 +810,15 @@ fn modaliases() -> Vec<String> {
 
 /// The partition with this GUID on any disk the kernel shows, as its device.
 fn partition_with(wanted: [u8; 16]) -> Option<PathBuf> {
-    let disks = std::fs::read_dir("/sys/block").ok()?;
-    for disk in disks.flatten() {
-        let name = disk.file_name().to_string_lossy().into_owned();
-        if ["loop", "ram", "zram"]
-            .iter()
-            .any(|kind| name.starts_with(kind))
-        {
-            continue;
-        }
-        let Some(number) = number_on(&name, wanted) else {
-            continue;
-        };
-        // The partition is a directory of the disk's own, with its number in
-        // it -- `vda1`, `nvme0n1p1`, `mmcblk0p1` -- whatever the naming.
-        let Ok(children) = std::fs::read_dir(disk.path()) else {
-            continue;
-        };
-        for child in children.flatten() {
-            let is_it = std::fs::read_to_string(child.path().join("partition"))
-                .is_ok_and(|partition| partition.trim() == number.to_string());
-            if is_it {
-                return Some(Path::new("/dev").join(child.file_name()));
-            }
-        }
-    }
-    None
+    disks().into_iter().find_map(|disk| {
+        let (entries, size) = entries_on(&disk)?;
+        node(&disk, esp::partition_number(&entries, size, wanted)?)
+    })
 }
 
-/// The number of the partition with this GUID in the disk's GPT, read off the
-/// disk itself.
-fn number_on(disk: &str, wanted: [u8; 16]) -> Option<u32> {
+/// The entries of the disk's GPT, read off the disk itself, and how long
+/// each is.
+fn entries_on(disk: &str) -> Option<(Vec<u8>, u32)> {
     let block: u64 = std::fs::read_to_string(format!("/sys/block/{disk}/queue/logical_block_size"))
         .ok()?
         .trim()
@@ -553,7 +832,7 @@ fn number_on(disk: &str, wanted: [u8; 16]) -> Option<u32> {
     let mut table = vec![0u8; usize::try_from(entries.length()).ok()?];
     device.seek(SeekFrom::Start(entries.at)).ok()?;
     device.read_exact(&mut table).ok()?;
-    esp::partition_number(&table, entries.size, wanted)
+    Some((table, entries.size))
 }
 
 /// The image's kernel modules: where they are, and what `depmod` said of them.
@@ -610,7 +889,195 @@ impl Modules {
 
 #[cfg(test)]
 mod tests {
-    use super::{esp, moved_on};
+    use std::fs::File;
+    use std::os::unix::fs::FileExt as _;
+    use std::path::Path;
+
+    use atomos_init::esp::medium::Medium;
+    use atomos_init::esp::shared::Shared;
+
+    use super::{each_forgotten, esp, moved_on, repairs};
+
+    /// The size of the ESP the tests make.
+    const BYTES: u64 = 1 << 30;
+
+    /// An ESP at `path` made by atomos's own writer, holding the machine's
+    /// ID, open to read and write.
+    fn an_esp(path: &Path) -> File {
+        let volume = atomos_image::fat::write(
+            &[atomos_image::fat::File {
+                path: esp::ID_FILE,
+                contents: b"0123456789abcdef0123456789abcdef\n",
+            }],
+            u32::try_from(BYTES / 512).expect("sectors"),
+        )
+        .expect("a volume");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .expect("opened");
+        for piece in &volume.pieces {
+            file.write_all_at(&piece.bytes, piece.at).expect("written");
+        }
+        file
+    }
+
+    /// The entry of the first file `wanted` is pointed at the chain of the
+    /// file `bytes` long, its length set, as a rename cut short leaves it;
+    /// where `alone`, the pieces of its long name are given back, as a cut
+    /// power can leave them: the name it has now, as a directory lists it.
+    fn on_the_uki_s_chain(
+        file: &File,
+        wanted: &dyn Fn(&[u8; 32]) -> bool,
+        bytes: u32,
+        alone: bool,
+    ) -> String {
+        let mut head = vec![0u8; 64 << 20];
+        file.read_exact_at(&mut head, 0).expect("read");
+        let entries = head.as_chunks::<32>().0;
+        let uki = entries
+            .iter()
+            .position(|entry| entry[28..32] == bytes.to_le_bytes() && entry[11] != 0x0F)
+            .expect("the UKI");
+        let at = entries.iter().position(wanted).expect("there");
+        let mut entry = entries[at];
+        entry[20..22].copy_from_slice(&entries[uki][20..22]);
+        entry[26..32].copy_from_slice(&entries[uki][26..32]);
+        file.write_all_at(&entry, at as u64 * 32).expect("written");
+        if alone {
+            for piece in (0..at)
+                .rev()
+                .take_while(|piece| entries[*piece][11] == 0x0F)
+            {
+                file.write_all_at(&[0xE5], piece as u64 * 32)
+                    .expect("given back");
+            }
+        }
+        let text = |part: &[u8]| String::from_utf8_lossy(part).trim_end().to_owned();
+        format!("{}.{}", text(&entry[..8]), text(&entry[8..11]))
+    }
+
+    #[test]
+    fn names_a_cut_power_left_on_one_chain_are_one_before_the_esp_is_mounted() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-repaired-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("esp.img");
+        let none = esp::Started::default();
+        // Not a volume yet: said, and nothing written.
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(BYTES))
+            .expect("sized");
+        assert!(repairs(&path, &none).is_err());
+        let file = an_esp(&path);
+        // No directory of UKIs: nothing to repair.
+        let done = repairs(&path, &none).expect("looked at");
+        assert!(done.forgot.is_empty() && done.left.is_empty());
+        let (first, second) = (vec![0xA5; 9_000], vec![0x5A; 9_100]);
+        let placed = ["EFI/Linux/atomos_1+3-0.efi", "EFI/Linux/atomos_2+3-0.efi"];
+        let staged = ["EFI/Linux/1.NEW", "EFI/Linux/20261213T1200Z.new"];
+        {
+            let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+            esp.put(placed[0], &first).expect("put");
+            esp.put(placed[1], &second).expect("put");
+            esp.put(staged[0], b"").expect("put");
+            esp.put(staged[1], b"").expect("put");
+        }
+        // Each staged name on its UKI's chain; the second's long name's
+        // pieces given back, its alias left alone.
+        let short =
+            on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"1       NEW", 9_000, false);
+        let alias = on_the_uki_s_chain(
+            &file,
+            &|entry| entry[8..11] == *b"NEW" && entry[11] != 0x0F && entry[0] != b'1',
+            9_100,
+            true,
+        );
+        assert!(alias.contains('~'), "{alias}");
+        let done = repairs(&path, &none).expect("repaired");
+        assert_eq!(done.forgot, [short, alias]);
+        assert!(done.left.is_empty());
+        let esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+        assert_eq!(esp.file(placed[0]).expect("read"), Some(first));
+        assert_eq!(esp.file(placed[1]).expect("read"), Some(second));
+        assert_eq!(esp.file(staged[0]).expect("read"), None);
+        // Again: nothing.
+        let done = repairs(&path, &none).expect("looked at");
+        assert!(done.forgot.is_empty() && done.strays.is_empty() && done.left.is_empty());
+        // A staged UKI alone on its clusters under its alias, its long name
+        // lost: taken away, its clusters given back.
+        let in_use = |file: &File| Shared::open(file, 0, BYTES).expect("FAT32").in_use();
+        let before = in_use(&file);
+        Shared::open(&file, 0, BYTES)
+            .expect("FAT32")
+            .put("EFI/Linux/20261214T0000Z.new", &[7; 5_000])
+            .expect("put");
+        let stray = on_the_uki_s_chain(
+            &file,
+            &|entry| entry[8..11] == *b"NEW" && entry[11] != 0x0F && entry[0] != 0xE5,
+            5_000,
+            true,
+        );
+        let done = repairs(&path, &none).expect("repaired");
+        assert_eq!(done.strays, [stray]);
+        assert!(done.forgot.is_empty() && done.left.is_empty());
+        assert_eq!(in_use(&file), before);
+    }
+
+    /// A disk that is read and never written: every write refused.
+    struct Unwritable<'f>(&'f File);
+
+    impl Medium for Unwritable<'_> {
+        fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+            self.0.load(bytes, at)
+        }
+
+        fn store(&self, _: &[u8], _: u64) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+
+        fn settled(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_forgotten_is_said_and_keeps_no_other_set_from_it() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-unforgotten-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("esp.img");
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(BYTES))
+            .expect("sized");
+        let file = an_esp(&path);
+        {
+            let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+            esp.put("EFI/Linux/atomos_1+3-0.efi", &[1; 9_000])
+                .expect("put");
+            esp.put("EFI/Linux/atomos_2+3-0.efi", &[2; 9_100])
+                .expect("put");
+            esp.put("EFI/Linux/1.NEW", b"").expect("put");
+            esp.put("EFI/Linux/2.NEW", b"").expect("put");
+        }
+        on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"1       NEW", 9_000, false);
+        on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"2       NEW", 9_100, false);
+        let disk = Unwritable(&file);
+        let mut volume = Shared::open(&disk, 0, BYTES).expect("FAT32");
+        let sharing = volume.sharing(esp::BOOT_IMAGES).expect("listed");
+        assert_eq!(sharing.len(), 2);
+        let done = each_forgotten(&mut volume, &sharing, &esp::Started::default());
+        assert_eq!(done.forgot, Vec::<String>::new());
+        let left: Vec<&str> = done.left.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(left, ["1.NEW", "2.NEW"], "each set tried");
+        assert!(matches!(
+            done.left[0].1,
+            atomos_init::esp::shared::Error::Io(_)
+        ));
+    }
 
     #[test]
     fn an_id_under_its_earlier_name_is_moved_and_one_under_its_name_kept() {

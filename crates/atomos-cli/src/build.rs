@@ -34,13 +34,27 @@ fn pools_program(
         .transpose()
 }
 
+/// `atomos-update`, for a machine whose project says where it takes a newer
+/// version of itself from (decision 0067): nothing for one that takes none.
+fn update_program(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<Vec<u8>>> {
+    config
+        .published
+        .is_some()
+        .then(|| crate::shipped_program(named, crate::UPDATE))
+        .transpose()
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
 struct Ready {
     display: String,
     read: Read,
-    init: Vec<u8>,
+    /// The init, and `atomos-update` where the machine takes updates.
+    booted: Booted,
     /// What the machine's pools take (Q-370).
     pools: Pooled,
     /// The keyring and the vault it opens, for a vault that opens at boot.
@@ -73,6 +87,14 @@ struct Signing {
     /// The machine's own key the UKI's PCR policy is signed with (decision
     /// 0065).
     policy: atomos_engine::pcr_policy::PolicyKey,
+}
+
+/// The programs a build puts into the image beside the system: the init
+/// that becomes PID 1, and `atomos-update`, for a machine that takes its
+/// updates from an address (decision 0067).
+struct Booted {
+    init: Vec<u8>,
+    update: Option<Vec<u8>>,
 }
 
 /// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
@@ -415,10 +437,11 @@ fn ready(
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     let members = members_key(config, own.as_ref(), place, route)?;
-    let (init, pools, vaulted, named, servers) =
+    let (init, (pools, update), vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
             let init = crate::init_binary(asked.init)?;
             let pools = pools_program(config, asked.pools)?;
+            let update = update_program(config, asked.update)?;
             testable(wanted)?;
             let vaulted = opens
                 .zip(programs)
@@ -430,7 +453,7 @@ fn ready(
             // the keys or from beside the configuration, before minutes of
             // building (Q-158).
             let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
-            Ok::<_, anyhow::Error>((init, pools, vaulted, named, servers))
+            Ok::<_, anyhow::Error>((init, (pools, update), vaulted, named, servers))
         })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
@@ -453,7 +476,7 @@ fn ready(
     Ok(Ready {
         display,
         read,
-        init,
+        booted: Booted { init, update },
         pools: Pooled {
             program: pools,
             members,
@@ -573,6 +596,31 @@ fn keep_material(
         .with_context(|| format!("keeping the material in {}", kept_in.display()))
 }
 
+/// The variable a build's version is asked for by, where not its minute:
+/// for two builds that must be two versions however fast they are -- an
+/// update and the version it updates, in a test of the update.
+const VERSION_ASKED: &str = "ATOMOS_BUILD_VERSION";
+
+/// The version `variable` asks a build for, as [`VERSION_ASKED`] holds it:
+/// a moment to the minute, written as a version is, `20261214T0517Z`; none
+/// where it is not set.
+///
+/// # Errors
+///
+/// Where it is set to anything else, which no build is made with.
+fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>> {
+    let Some(variable) = variable else {
+        return Ok(None);
+    };
+    let text = variable.to_string_lossy();
+    anyhow::ensure!(
+        atomos_engine::moment::of_version(&text).is_some(),
+        "{VERSION_ASKED}={text}: a version is a moment to the minute, written as \
+         20261214T0517Z"
+    );
+    Ok(Some(text.into_owned()))
+}
+
 /// Build the image a configuration describes.
 pub(crate) fn build(
     place: &Place,
@@ -586,7 +634,7 @@ pub(crate) fn build(
     let Ready {
         display,
         read,
-        init,
+        booted,
         pools,
         vaulted,
         derived,
@@ -613,6 +661,7 @@ pub(crate) fn build(
     let placing_step = route.add("Move outputs into place");
     route.plan();
 
+    let version = version_asked(std::env::var_os(VERSION_ASKED))?;
     let leg = Leg::from(&route, first);
     let mut placing = placing::Placing::default();
     let ends = leg.ending(output, &display);
@@ -622,12 +671,14 @@ pub(crate) fn build(
         &store,
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         atomos_engine::build::Delivery {
-            init: &init,
+            init: &booted.init,
             pools: pools.program.as_deref(),
+            update: booted.update.as_deref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             members: pools.members.as_ref(),
             variables: &read.variables.how,
             commit: atomos_version::COMMIT,
+            version: version.as_deref(),
             progress: &leg,
             signer: &keys.db,
             policy: &keys.policy,
@@ -1168,8 +1219,27 @@ mod tests {
 
     use super::{
         Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, why_ran,
+        sized, testable, version_asked, why_ran,
     };
+
+    #[test]
+    fn a_version_asked_for_is_a_minute_written_as_one_or_refused() {
+        assert_eq!(version_asked(None).expect("none asked"), None);
+        assert_eq!(
+            version_asked(Some("20261214T0517Z".into())).expect("asked"),
+            Some("20261214T0517Z".to_owned())
+        );
+        for wrong in ["20261214T0517", "2026-12-14", "20261214T2517Z", ""] {
+            let refused = format!(
+                "{:#}",
+                version_asked(Some(wrong.into())).expect_err("refused")
+            );
+            assert!(
+                refused.contains(&format!("ATOMOS_BUILD_VERSION={wrong}: a version is")),
+                "{refused}"
+            );
+        }
+    }
 
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
@@ -1357,6 +1427,34 @@ mod tests {
         let bare = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
         assert_eq!(
             super::pools_program(&bare, Some(&missing)).expect("none"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_machine_that_takes_updates_is_built_with_atomos_update_and_one_without_is_not() {
+        let bare = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        let mut published = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        published.published = Some(atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            from: "https://a.example/".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+        });
+        let program = std::path::PathBuf::from("/bin/true");
+        assert_eq!(
+            super::update_program(&published, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
+        );
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-update");
+        let said = super::update_program(&published, Some(&missing)).expect_err("missing");
+        assert!(
+            format!("{said:#}").contains("/nonexistent/atomos-update"),
+            "{said:#}"
+        );
+        assert_eq!(
+            super::update_program(&bare, Some(&missing)).expect("none"),
             None
         );
     }

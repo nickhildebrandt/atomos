@@ -1,0 +1,47 @@
+[package]
+name = "atomos-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it"
+
+[dependencies]
+# The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
+atomos-cryptography = { workspace = true }
+# The manifest fetched over HTTPS, as atomos-dyndns asks its provider:
+# OpenSSL with the machine's own trust store (Q-237).
+atomos-https = { workspace = true }
+# The slot's partitions found and named in the disk's table, and the names
+# of a version's partitions and UKI: written once, for the build, the
+# installer and this (§5d rule 28).
+atomos-image = { workspace = true }
+# What systemd-boot's variables say, read as PID 1 reads them.
+atomos-init = { workspace = true }
+atomos-journal = { workspace = true }
+# An administrator's key and the OpenSSH signature it makes, checked as every
+# signature of an administrator is (decisions 0057 and 0060).
+atomos-vault = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# The manifest's hashes, written as hexadecimal (decision 0053).
+hex = { workspace = true }
+# A partition's pages dropped before it is read back, and the ESP's room,
+# without unsafe code (§3).
+rustix = { workspace = true, features = ["fs"] }
+thiserror = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# Its readers held to any input (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+== /etc/atomos/administrators  file, 0644, 0:0
+# Written by atomos: updates: whose signature the machine takes an update under.
+# Changes here are replaced on the next build; change the configuration instead.
+nick 2026-12-12 2027-12-12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER
+== /etc/atomos/update  file, 0644, 0:0
+# Written by atomos: updates: where the machine takes its updates from.
+# Changes here are replaced on the next build; change the configuration instead.
+project office
+machine gw
+from https://images.example.net/office/
+== /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0

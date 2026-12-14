@@ -99,6 +99,13 @@ atomos-oci = { workspace = true }
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); and a server an oracle starts, on a port proven its own.
 atomos-testkit = { workspace = true }
+# The program the updates module writes for, whose own readers read the
+# settings and the administrators the module writes, and whose socket and
+# generator the module's units name.
+atomos-update = { workspace = true }
+# The administrators a machine that takes updates is told of, as the
+# project's file admits them.
+atomos-vault = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

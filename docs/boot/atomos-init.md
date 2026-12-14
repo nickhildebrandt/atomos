@@ -61,23 +61,42 @@ finds this, and runs it. What it does is short and in one order:
 Decision 0061 puts the system image on a partition of its own, slot A, and
 its hash tree and parity on the verity partition after it; the UKI's signed
 command line carries the root hash and every parameter, in the words
-`systemd-veritysetup-generator(8)` reads -- `roothash=`,
-`systemd.verity_root_data=PARTUUID=…`, `systemd.verity_root_hash=PARTUUID=…`,
-`systemd.verity_root_options=` -- which atomos-init reads itself, as no
-systemd runs in the initramfs (`atomos_init::verity`). A line that names a
-root hash and says the rest wrong, or with an option atomos does not write,
-stops the boot: a root is never believed in part, and the superblock on the
-disk is never read.
+`veritytab(5)` uses -- `roothash=` and `systemd.verity_root_options=` --
+and names no partition: a version lies in whichever slot an update wrote it
+into ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)).
+atomos-init reads the words itself, as no systemd runs in the initramfs
+(`atomos_init::verity`). A line that names a root hash and says the rest
+wrong, or with an option atomos does not write, stops the boot: a root is
+never believed in part, and the superblock on the disk is never read.
 
 1. **The drivers**, from a tree of the kernel's own modules the initramfs
    carries below `/modules/disks` with their `modules.dep` and
    `modules.alias` -- every storage controller a machine boots from, and
-   dm-verity with what it needs (`dm-mod`, `dm-bufio`, `reed_solomon`): the
-   build's `deliver::DISK_DRIVERS`. Loaded as the ESP's are: a driver for
-   each device on the buses a disk can be behind, round after round, until
-   the partition is there or fifteen seconds are spent.
-2. **The two partitions**, by the GUIDs the root hash names, read off each
-   disk's own partition table.
+   dm-verity with what it needs (`dm-mod`, `dm-bufio`, `reed_solomon`), the
+   kernel's hash for programs (`af_alg`, `algif_hash`) and the EFI variables
+   (`efivarfs`): the build's `deliver::DISK_DRIVERS`. Loaded as the ESP's
+   are: a driver for each device on the buses a disk can be behind, round
+   after round, until the slot is there or fifteen seconds are spent.
+2. **The slot**: of each disk's own partition table, each root partition
+   and the verity partition that begins where it ends; the one whose verity
+   partition's top block -- the block at `hash-offset` -- hashed with the
+   salt by the kernel's SHA-256 is the root hash. PID 1 links the C library
+   alone, so the digest is the kernel's (`AF_ALG`). The match is the proof:
+   the root hash is by definition that digest, where a superblock's UUID
+   or a partition's name is a label anybody can copy. Of the disk the
+   machine started from alone -- the one holding the ESP systemd-boot
+   names, `LoaderDevicePartUUID` -- where the firmware says which: the
+   medium it was installed from, the same build, left in, is never taken
+   for it (`while: finding the system's slot`, after fifteen seconds), and
+   the update a running machine writes goes beside the slot on that disk
+   (decision 0067). Two disks whose ESPs both carry the GUID the firmware
+   names -- two copies of one image, a medium and the disk it was written
+   to -- start neither (`while: finding the system's slot`), as an update
+   would write the other. Where the firmware names none, the first slot
+   that matches on any disk, in the order the kernel lists them, and that
+   said: each holds what the root hash verifies, so a machine whose disks
+   mirror each other starts -- with no ESP of its own mounted, and so not
+   updated.
 3. **The device**, made through the device-mapper's control device --
    created read-only, its table loaded, made live: format 1, SHA-256, 4 KiB
    blocks, the tree after the superblock's block, and the parity on the
@@ -94,13 +113,40 @@ line that names none -- which no build makes -- stops the boot, saying so
 (`while: finding the system`): every machine reads its system from its slot
 (decision 0063).
 
+## The ESP, repaired before it is mounted
+
+A rename on FAT is two writes -- the new name's entries, then the old ones
+marked deleted -- so a power cut between them leaves two names on one chain
+of clusters; taking either away through the kernel's FAT driver gives back
+clusters the other still names. Before the ESP is first mounted, the init
+opens it as the partition it is, with the FAT editor `atomos install
+--beside` writes with (`atomos_init::esp::shared`), and of each set of names in
+`EFI/Linux/` whose entries point at one chain forgets all of atomos's but
+one: its entry and its long name's pieces taken away, the clusters kept.
+Kept is the file systemd-boot counts this boot in (`LoaderBootCountPath`);
+else, where the version it started (`LoaderEntrySelected`) counted
+nothing, that version's uncounted UKI -- a mark of good cut short; else the
+UKI with the fewest tries left; else an update's staged copy, in any case
+and under its alias too; else a UKI renamed aside (`.doubled`). A set
+holding a name that is not atomos's is left as it is. A staged copy left
+under its alias alone on its clusters -- its long name cut short as it was
+written -- is taken away, its clusters given back: the update writes
+nothing while one is there. Run at every start,
+it finds nothing on a clean ESP and writes nothing; what it forgets is
+said, a name it cannot forget is said and keeps no other set from being
+repaired, and an ESP it cannot read is mounted as it is, said. A
+directory longer than FAT lets one be, or a file longer than its chain, is
+refused before it is read.
+
 ## The slot it booted from
 
 A machine started from a slot is told two things of it before systemd starts
 (`atomos_init::slot`), as [updates](../modules/updates.md) need them:
 
-- **Its version**: the slot's partition is named `atomos_<version>` (Q-325),
-  which the kernel shows as its `PARTNAME`. The image's own `os-release`,
+- **Its version**: the UKI systemd-boot started is named
+  `atomos_<version>.efi` (Q-325), with the boots it counts where it is on
+  trial, and systemd-boot says which it started in its EFI variable
+  `LoaderEntrySelected`. The image's own `os-release`,
   with `IMAGE_ID=atomos` and `IMAGE_VERSION=<version>` in place of anything
   it said of either, is written to `/etc/os-release` in the writable layer:
   what `hostnamectl` shows, and what an update protects (`%A`).
@@ -284,7 +330,7 @@ A value that is there and wrong is **refused**, not defaulted. Falling back
 would give a machine that boots with a setting nobody chose, and the only sign
 would be a line in a log.
 
-## If it fails, the machine stops
+## If it fails, the machine stops -- or, on trial, starts again
 
 There is no shell. A root shell that appears by itself on a physical console is
 a back door, not a convenience: anyone holding the machine gets root without
@@ -308,6 +354,35 @@ The machine will stop. There is no shell here on purpose; boot with
 
 That is the ending on every image a build makes, whose initramfs carries a
 shell. One without a shell ends after "on purpose".
+
+**A version on trial starts again instead** (decision 0067): where the entry
+systemd-boot started counts its tries (`LoaderBootCountPath`) -- a version
+an update wrote, not yet marked good -- the message ends with that, and a
+minute later the machine starts again, a try counted off, until
+systemd-boot starts the version before. A machine that takes updates falls
+back with no person at it. On such a boot the init also lays the image's
+`/usr/lib/atomos/on-trial.conf` (`FailureAction=reboot`) over every unit
+under `/etc/systemd/system` that would halt or power off the machine where
+it fails -- the vault's, the early key's -- as a drop-in under `/run`,
+before systemd reads the units: they start the machine again instead, and
+the init says which. It lays one more over `emergency.service` and
+`rescue.service`: where systemd sends the boot to emergency or rescue
+mode, the machine starts again when the shell there ends, and fifteen minutes
+after where it does not. A test image's `atomos.rescue` is not followed
+on trial: the machine falls back without a person, as any does.
+
+**A panic starts the machine again too**, on every boot: right after
+`/proc` is mounted the init sets `kernel.panic` to ten seconds, the value
+the image's own sysctl sets once `systemd-sysctl` runs (Q-296). A kernel
+that panics in the initramfs, and PID 1 ending -- a Rust panic aborts the
+init, and a rescue shell left ends it -- start the machine again rather
+than stay where they stopped. Not `panic=` on the command line, which
+Q-267 keeps to `ia32_emulation=0`.
+
+```
+This version is on trial: the machine starts again in a minute, a try of it
+         counted off, and once its tries ran out it starts the version before.
+```
 
 The rescue shell exists and is reachable only by putting `atomos.rescue` on the
 kernel command line — a decision someone made, rather than a door that was

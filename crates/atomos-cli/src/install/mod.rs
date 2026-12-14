@@ -23,7 +23,7 @@ use crate::{Wanted, Where, build, reading, vault};
 
 mod beside;
 mod direct;
-mod finished;
+pub(crate) mod finished;
 
 /// Where the disks are named by their serials.
 const BY_ID: &str = "/dev/disk/by-id";
@@ -71,6 +71,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         keyring,
         dyndns,
         pools,
+        update,
         cache,
         keys,
         beside,
@@ -105,6 +106,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         keyring: keyring.as_ref(),
         dyndns: dyndns.as_ref(),
         pools: pools.as_ref(),
+        update: update.as_ref(),
         cache: cache.as_ref(),
         keys: keys.as_ref(),
         settings: Some(settings),
@@ -869,6 +871,7 @@ mod tests {
             keyring: None,
             dyndns: None,
             pools: None,
+            update: None,
             cache: Some(at.join("cache")),
             keys: None,
             beside: None,
@@ -949,6 +952,7 @@ mod tests {
             keyring: None,
             dyndns: None,
             pools: None,
+            update: None,
             cache: Some(at.join("cache")),
             keys: None,
             beside: Some(at.join("missing.raw")),
@@ -1014,6 +1018,7 @@ mod tests {
                     keyring: None,
                     dyndns: None,
                     pools: None,
+                    update: None,
                     cache: Some(at.join("cache")),
                     keys: Some(keys.clone()),
                     beside,

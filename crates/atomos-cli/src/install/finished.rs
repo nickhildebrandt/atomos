@@ -53,7 +53,7 @@ pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<()> 
 ///
 /// No record beside it, one of another machine, a file it does not name by
 /// that SHA-256, or a UKI the db key did not sign.
-pub(super) fn verified(
+pub(crate) fn verified(
     place: &reading::Place,
     uki: &Path,
     keys: Option<&PathBuf>,

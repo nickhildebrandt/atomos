@@ -132,42 +132,39 @@ impl Verity {
         hex::encode(self.root)
     }
 
-    /// The partition UUIDs the image and its verity partition carry, as the
-    /// Discoverable Partitions Specification derives them from the root hash:
-    /// the image's its first sixteen bytes, the verity partition's its last
-    /// sixteen -- in the order a UUID is written. So a root hash names the two
-    /// partitions it belongs to, on whichever disk they are.
-    #[must_use]
-    pub fn partition_uuids(&self) -> ([u8; 16], [u8; 16]) {
-        let mut data = [0; 16];
-        let mut hash = [0; 16];
-        data.copy_from_slice(&self.root[..16]);
-        hash.copy_from_slice(&self.root[DIGEST - 16..]);
-        (data, hash)
-    }
-
     /// The words of the kernel command line that say how the system is read:
-    /// the root hash and the partitions, by their UUIDs, with every parameter
-    /// in `veritytab(5)`'s words, as systemd-veritysetup-generator(8) reads
-    /// them -- so that the signed command line is the whole truth about the
-    /// system it starts, and the superblock on the disk is believed for
-    /// nothing.
+    /// the root hash, with every parameter in `veritytab(5)`'s words -- so
+    /// that the signed command line is the whole truth about the system it
+    /// starts, and the superblock on the disk is believed for nothing.
+    ///
+    /// No partition: a version lies in whichever slot an update wrote it
+    /// into, and the slots' identifiers are the disk's, set once when it is
+    /// installed. `atomos-init` finds the slot whose verity partition's top
+    /// block hashes to the root hash ([`Verity::tops`]): the one the root
+    /// hash is the digest of.
     #[must_use]
     pub fn cmdline(&self) -> String {
-        let (data, hash) = self.partition_uuids();
-        let hash_partition = format!("PARTUUID={}", uuid(&hash));
         format!(
-            "roothash={} systemd.verity_root_data=PARTUUID={} systemd.verity_root_hash={hash_partition} \
-             systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
+            "roothash={} systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
              data-block-size={BLOCK},hash-block-size={BLOCK},data-blocks={},hash-offset={},\
-             salt={},fec-device={hash_partition},fec-offset={},fec-roots={ROOTS}",
+             salt={},fec-offset={},fec-roots={ROOTS}",
             self.root_hash(),
-            uuid(&data),
             self.data_blocks,
             self.hash_offset(),
             hex::encode(self.salt),
             self.parity_offset(),
         )
+    }
+}
+
+impl Verity {
+    /// Whether `top`, the block at [`Verity::hash_offset`] of a verity
+    /// partition, is this tree's top block: whether the salt and it hash to
+    /// the root hash -- which is how a slot holding this system is told from
+    /// the other, whatever their partitions are named.
+    #[must_use]
+    pub fn tops(&self, top: &[u8]) -> bool {
+        top.len() == BLOCK && digest(&self.salt, top) == self.root
     }
 }
 
@@ -496,19 +493,6 @@ fn modulo(power: usize) -> usize {
     power % 255
 }
 
-/// Sixteen bytes as a UUID is written: `8-4-4-4-12`.
-pub(crate) fn uuid(bytes: &[u8; 16]) -> String {
-    let text = hex::encode(bytes);
-    format!(
-        "{}-{}-{}-{}-{}",
-        &text[..8],
-        &text[8..12],
-        &text[12..16],
-        &text[16..20],
-        &text[20..]
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::{BLOCK, Error, Field, Mismatch, ROOTS, verify, write};
@@ -609,26 +593,27 @@ mod tests {
     }
 
     #[test]
-    fn the_command_line_names_the_partitions_the_root_hash_derives() {
+    fn the_command_line_names_the_root_and_no_partition_and_the_top_block_is_known_by_it() {
         let written = write(&image(2), [0xab; 32], [0; 16]).expect("whole blocks");
         let line = written.verity.cmdline();
         let root = written.verity.root_hash();
         assert!(line.starts_with(&format!("roothash={root} ")), "{line}");
-        let data = format!(
-            "systemd.verity_root_data=PARTUUID={}-{}-{}-{}-{} ",
-            &root[..8],
-            &root[8..12],
-            &root[12..16],
-            &root[16..20],
-            &root[20..32]
-        );
-        assert!(line.contains(&data), "{line}");
+        assert!(!line.contains("PARTUUID"), "{line}");
         assert!(
             line.contains(&format!("salt={}", "ab".repeat(32))),
             "{line}"
         );
         assert!(line.contains("fec-roots=2"), "{line}");
         assert!(!line.contains('\n'), "{line}");
+        // The top block, read where the tree begins, is this tree's; the
+        // superblock, or another tree's top block, is not.
+        let at = usize::try_from(written.verity.hash_offset()).expect("small");
+        let top = &written.partition[at..at + BLOCK];
+        assert!(written.verity.tops(top));
+        assert!(!written.verity.tops(&written.partition[..BLOCK]));
+        assert!(!written.verity.tops(&top[..BLOCK - 1]));
+        let other = write(&image(3), [0xab; 32], [0; 16]).expect("whole blocks");
+        assert!(!other.verity.tops(top));
     }
 
     #[test]

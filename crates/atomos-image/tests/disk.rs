@@ -329,7 +329,7 @@ fn a_full_slot_s_hash_tree_and_parity_fit_its_verity_partition() {
 }
 
 #[test]
-fn slot_a_holds_the_system_where_the_table_says_named_by_its_root_hash() {
+fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where_it_lies() {
     let image: Vec<u8> = (0..3 * 4096u32)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
@@ -363,19 +363,10 @@ fn slot_a_holds_the_system_where_the_table_says_named_by_its_root_hash() {
     assert_eq!(at(placed.slots[1].0), Some(written.partition.as_slice()));
     assert_eq!(at(placed.slots[2].0), None, "slot B is empty");
 
-    // The backup table's entries, in the disk's last 33 sectors: slot A's
-    // partitions carry the root hash's halves as their UUIDs -- stored as a
-    // table stores a GUID, its first three groups little-endian -- and B
-    // the empty slot's name.
+    // The backup table's entries, in the disk's last 33 sectors: each
+    // slot's partitions named for where they lie, whatever they hold.
     let back = extents.last().expect("the backup table");
     let entry = |n: usize| &back.bytes[n * 128..(n + 1) * 128];
-    let stored = |hex: &str| {
-        let mut bytes: Vec<u8> = hex::decode(hex).expect("hexadecimal");
-        bytes[..4].reverse();
-        bytes[4..6].reverse();
-        bytes[6..8].reverse();
-        bytes
-    };
     let name = |n: usize| {
         let units: Vec<u16> = entry(n)[56..]
             .chunks(2)
@@ -384,56 +375,88 @@ fn slot_a_holds_the_system_where_the_table_says_named_by_its_root_hash() {
             .collect();
         String::from_utf16(&units).expect("a name")
     };
-    let root = written.verity.root_hash();
-    assert_eq!(entry(1)[16..32], stored(&root[..32]));
-    assert_eq!(entry(2)[16..32], stored(&root[32..]));
-    assert_eq!(
-        (name(1), name(2), name(3), name(4)),
-        (
-            "atomos_20261209T0130Z".to_owned(),
-            "atomos_20261209T0130Z_verity".to_owned(),
-            "_empty".to_owned(),
-            "_empty".to_owned()
-        )
-    );
+    assert_eq!([1, 2, 3, 4].map(name), disk::SLOT_NAMES);
 }
 
 #[test]
-fn an_update_s_files_are_named_for_its_version_and_the_partitions_its_root_hash_names() {
-    let image = vec![3; 2 * atomos_image::verity::BLOCK];
-    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
-    let update = disk::Update::of("20261210T0800Z", &held.verity);
-    let line = held.verity.cmdline();
-    let uuid = |name: &str, ending: &str| {
-        name.strip_prefix("atomos_20261210T0800Z_")
-            .and_then(|rest| rest.strip_suffix(ending))
-            .map(str::to_owned)
-            .expect("the version, then the UUID")
+fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
+    let image: Vec<u8> = (0..3 * 4096u32)
+        .map(|n| u8::try_from(n % 251).expect("a byte"))
+        .collect();
+    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let uki = vec![0xAB; 4096];
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        beside: &[],
+        system: Some(disk::System {
+            image: &image,
+            verity: &written.partition,
+            held: written.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
+        }),
+        data: two_pools(),
+        whole: None,
     };
-    assert!(
-        line.contains(&format!(
-            "systemd.verity_root_data=PARTUUID={}",
-            uuid(&update.system, ".root.raw")
-        )),
-        "{line}"
+    let laid = disk::lay_out(&layout).expect("laid out");
+    let placed = disk::place(&layout.data);
+    let extents = laid.extents();
+    // What an update reads the two slots back as: each named for where it
+    // lies, its identifiers the disk's -- the same whatever it holds, so
+    // that a version is found by its verity partition's top block alone.
+    let front = extents.first().expect("the table at the front");
+    let found = atomos_image::gpt::read(&front.bytes[..34 * 512]).expect("a table");
+    let [a, b] = disk::slots(&found).expect("two slots");
+    assert_eq!((a.system.number, a.verity.number), (2, 3));
+    assert_eq!((b.system.number, b.verity.number), (4, 5));
+    let names = [&a.system, &a.verity, &b.system, &b.verity].map(|held| held.name.clone());
+    assert_eq!(names, disk::SLOT_NAMES);
+    let placed_slots = disk::place(&layout.data).slots;
+    let partitions = disk::slot_partitions(guid(0), placed_slots);
+    assert_eq!(
+        [&a.system, &a.verity, &b.system, &b.verity].map(|held| held.guid),
+        [0, 1, 2, 3].map(|index| partitions[index].guid)
     );
+    let others = disk::slot_partitions(guid(5), placed_slots);
+    assert_ne!(partitions[0].guid, others[0].guid, "another disk's");
+    assert_ne!(partitions[0].guid, partitions[2].guid, "each its own");
+    // Slot A's verity partition's top block is the system's.
+    let at = usize::try_from(written.verity.hash_offset()).expect("small");
     assert!(
-        line.contains(&format!(
-            "systemd.verity_root_hash=PARTUUID={}",
-            uuid(&update.verity, ".root-verity.raw")
-        )),
-        "{line}"
+        written
+            .verity
+            .tops(&written.partition[at..at + verity::BLOCK])
     );
-    assert_eq!(update.uki, "atomos_20261210T0800Z.efi");
+    // A table without slot B is no disk of two slots.
+    let held = found.held();
+    let one = atomos_image::gpt::write(&atomos_image::gpt::Table {
+        guid: guid(0),
+        sectors: placed.sectors,
+        partitions: held[..3]
+            .iter()
+            .zip([Kind::EfiSystem, Kind::Root, Kind::RootVerity])
+            .map(|(held, kind)| atomos_image::gpt::Partition {
+                kind,
+                guid: held.guid,
+                first: held.first,
+                sectors: held.sectors,
+                name: held.name.clone(),
+            })
+            .collect(),
+    })
+    .expect("a table of one slot");
+    let one = atomos_image::gpt::read(&one.front).expect("read");
+    assert_eq!(disk::slots(&one), None);
 }
 
 #[test]
-fn a_version_names_its_slot_and_its_boot_image_and_is_read_back_from_the_slot() {
+fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     // Q-325: the build's moment, in the names alone.
-    assert_eq!(disk::system_name("20261209T0130Z"), "atomos_20261209T0130Z");
     assert_eq!(
-        disk::verity_name("20261209T0130Z"),
-        "atomos_20261209T0130Z_verity"
+        disk::version_name("20261209T0130Z"),
+        "atomos_20261209T0130Z"
     );
     assert_eq!(
         disk::boot_image("20261209T0130Z"),
@@ -444,7 +467,7 @@ fn a_version_names_its_slot_and_its_boot_image_and_is_read_back_from_the_slot() 
         Some("20261209T0130Z")
     );
     for none in [
-        "_empty",
+        "atomos-a",
         "atomos_",
         "atomos_20261209T0130Z_verity",
         "Microsoft basic data",
@@ -456,7 +479,7 @@ fn a_version_names_its_slot_and_its_boot_image_and_is_read_back_from_the_slot() 
 #[test]
 fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
     // One a test lays out around a UKI that reads no system -- the
-    // prober's: no boot loader, and both slots empty.
+    // prober's: no boot loader, and both slots named and empty.
     let uki = vec![0xAB; 4096];
     let layout = Layout {
         guid: guid(0),
@@ -471,13 +494,13 @@ fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
     let extents = laid.extents();
     assert!(extents.iter().any(|extent| extent.bytes == uki.as_slice()));
     let back = extents.last().expect("the backup table");
-    for n in 1..=4 {
+    for (n, name) in (1..=4).zip(disk::SLOT_NAMES) {
         let units: Vec<u16> = back.bytes[n * 128 + 56..(n + 1) * 128]
             .chunks(2)
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .take_while(|unit| *unit != 0)
             .collect();
-        assert_eq!(String::from_utf16(&units).expect("a name"), disk::EMPTY);
+        assert_eq!(String::from_utf16(&units).expect("a name"), name);
     }
 }
 
@@ -564,7 +587,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         ],
     ))
     .expect("text");
-    partx_reads_the_slots_where_they_are(&listed, &placed, &verity.verity.root_hash());
+    partx_reads_the_slots_where_they_are(&listed, &placed);
 
     // The backup header in the disk's last sector, the two pointing at each
     // other: where a tool looks when the front of the disk is damaged.
@@ -613,19 +636,9 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 
 /// What `partx` says of a disk with a system in slot A: the ESP, the two
 /// slots and the pools, where the arithmetic said, of the Discoverable
-/// Partitions Specification's types, slot A's UUIDs the root hash's halves
-/// and slot B empty.
-fn partx_reads_the_slots_where_they_are(listed: &str, placed: &disk::Placed, root: &str) {
-    let uuid = |hex: &str| {
-        format!(
-            "{}-{}-{}-{}-{}",
-            &hex[..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..32]
-        )
-    };
+/// Partitions Specification's types, each slot's partitions named for where
+/// they lie and identified by the disk's own GUID and their names.
+fn partx_reads_the_slots_where_they_are(listed: &str, placed: &disk::Placed) {
     let (system_type, verity_type) = (
         "4f68bce3-e8cd-4db1-96e7-fbcaf984b709",
         "2c7357ed-ebd2-46d9-aec1-23d437ec2bf5",
@@ -648,20 +661,24 @@ fn partx_reads_the_slots_where_they_are(listed: &str, placed: &disk::Placed, roo
         assert_eq!(line[0], first.to_string(), "partx read:\n{listed}");
         assert_eq!(line[1], sectors.to_string(), "partx read:\n{listed}");
     }
-    assert_eq!(
-        (lines[1][2], lines[1][3], lines[1][4]),
-        (system_type, uuid(root).as_str(), "atomos_20261209T0130Z")
-    );
-    assert_eq!(
-        (lines[2][2], lines[2][3], lines[2][4]),
-        (
-            verity_type,
-            uuid(&root[32..]).as_str(),
-            "atomos_20261209T0130Z_verity"
-        )
-    );
-    assert_eq!((lines[3][2], lines[3][4]), (system_type, "_empty"));
-    assert_eq!((lines[4][2], lines[4][4]), (verity_type, "_empty"));
+    let identified = disk::slot_partitions(guid(0), placed.slots);
+    for (n, (kind, name)) in [
+        (system_type, "atomos-a"),
+        (verity_type, "atomos-a-verity"),
+        (system_type, "atomos-b"),
+        (verity_type, "atomos-b-verity"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let line = &lines[n + 1];
+        assert_eq!((line[2], line[4]), (kind, name), "partx read:\n{listed}");
+        assert_eq!(
+            line[3],
+            identified[n].guid.written(),
+            "partx read:\n{listed}"
+        );
+    }
 }
 
 #[test]

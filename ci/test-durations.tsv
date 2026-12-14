@@ -83,6 +83,7 @@ crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	a window: a lis
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	the claim: a page that does not answer is given up on within it
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	a window: QEMU is quiet within it
+crates/atomos-update/src/source.rs	Duration::from_millis(50)	the fetcher's idle bound under test, which a fetcher that holds its connection and says nothing outlasts
 crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 12)	a moment the day of which is the claim: noon of 2026-12-12
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
 crates/atomos-vault/tests/authority.rs	Duration::from_mins(30)	a time computed with: when a certificate is made

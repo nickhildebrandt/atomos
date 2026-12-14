@@ -62,11 +62,21 @@ pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
 
 /// As a version is written in the names of its slot and its UKI (Q-325):
 /// the moment to the minute, `20261209T0130Z` -- ISO 8601's basic form,
-/// which sorts as it is written and is a version `systemd-sysupdate` and
+/// which sorts as it is written and is a version `atomos-update` and
 /// systemd-boot compare as one.
-pub(crate) fn versioned(moment: SystemTime) -> String {
+#[must_use]
+pub fn versioned(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, _) = parts(moment);
     format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}Z")
+}
+
+/// A version as [`versioned`] writes one, `20261209T0130Z`: the moment it
+/// names, to the minute. None for anything else -- another length, a minute
+/// the hour does not have.
+#[must_use]
+pub fn of_version(text: &str) -> Option<SystemTime> {
+    let minute = text.strip_suffix('Z').filter(|minute| minute.len() == 13)?;
+    of_stamp(&format!("{minute}00Z"))
 }
 
 /// As snapshot.debian.org names an import of an archive:
@@ -193,7 +203,28 @@ fn civil(days: u64) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{UNIX_EPOCH, of_day, of_recorded, of_release, of_stamp, recorded, stamped};
+    use super::{
+        UNIX_EPOCH, of_day, of_recorded, of_release, of_stamp, of_version, recorded, stamped,
+        versioned,
+    };
+
+    #[test]
+    fn a_version_is_read_back_as_the_minute_it_names_and_no_other_text_is() {
+        let moment = of_version("20261214T0517Z").expect("a moment");
+        assert_eq!(versioned(moment), "20261214T0517Z");
+        assert_eq!(recorded(moment), "2026-12-14T05:17:00Z");
+        for wrong in [
+            "20261214T0517",
+            "20261214T051700Z",
+            "20261214T2417Z",
+            "20261214T0560Z",
+            "2026121xT0517Z",
+            "20261214T0517ZZ",
+            "",
+        ] {
+            assert_eq!(of_version(wrong), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn an_import_of_snapshot_debian_org_is_named_by_its_moment_and_read_back() {

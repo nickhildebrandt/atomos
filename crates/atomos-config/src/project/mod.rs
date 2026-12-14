@@ -88,6 +88,10 @@ pub struct Project {
     /// for it, and every use of it.
     #[serde(default)]
     pub recovery: Option<crate::schema::recovery::Recovery>,
+    /// Where its machines take a newer version of themselves from (decision
+    /// 0067).
+    #[serde(default)]
+    pub update: Option<crate::schema::update::Update>,
 }
 
 /// A place machines are at.
@@ -388,6 +392,9 @@ impl Project {
             crate::schema::recovery::validate(path, recovery, &self.administrators)?;
         }
         crate::coherence::acknowledge::validate(path, &self.acknowledge)?;
+        if let Some(update) = &self.update {
+            crate::schema::update::validate(path, update, &self.administrators)?;
+        }
         self.check_tests(path)
     }
 
@@ -1001,6 +1008,10 @@ fn assemble_one(
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
+        published: project
+            .update
+            .as_ref()
+            .map(|update| published(project, project_path, update)),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1023,6 +1034,25 @@ fn assemble_one(
     }
     config.from_the_project = owned;
     Ok(config)
+}
+
+/// What a machine of `project`, read from `project_path`, is told of its
+/// updates: the project, its update address, and the administrators it
+/// admits.
+fn published(
+    project: &Project,
+    project_path: &str,
+    update: &crate::schema::update::Update,
+) -> crate::schema::update::Published {
+    crate::schema::update::Published {
+        project: project.name.value.clone(),
+        from: crate::schema::update::directory(&update.from.value),
+        at: at(&update.from),
+        administrators: crate::schema::administrators::admitted(
+            project_path,
+            &project.administrators,
+        ),
+    }
 }
 
 /// A machine's backup, with the target its `to` names in the project, if one
@@ -1235,6 +1265,9 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         owned.push(FromTheProject { at, field, written });
     };
     take(at(&config.name), "name", "machines.name");
+    if let Some(published) = &config.published {
+        take(published.at, "update.from", "update.from");
+    }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
     }
