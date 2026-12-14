@@ -1,0 +1,11 @@
+# gw -- a gateway whose description names its release and the commit its
+# configuration was taken from: one variable a value written here, the
+# other a command's output, run where this file is.
+
+variables:
+  release:
+    value: 2.4.1
+  revision:
+    command: [/usr/bin/git, rev-parse, --short=12, HEAD]
+
+description: "gateway {{ release }} ({{ revision }})"

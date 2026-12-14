@@ -289,6 +289,7 @@ mod tests {
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
         let task = |what| Task::Manual { what };
+        manual::rendered_for(&source, &target.path().join("manual/diagrams"));
         run(
             &task(ManualTask::Build { into: None }),
             (&source, target.path()),

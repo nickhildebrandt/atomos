@@ -336,31 +336,35 @@ and the configuration is rendered with the values (§14b). So `validate` runs th
 same commands a build would, and a configuration whose variables cannot be
 resolved fails here rather than halfway through a build. Each one is in the
 summary with its value and where it came from, because a command's output is an
-input and somebody will ask where a version number came from:
+input and somebody will ask where a version number came from. The gateway of
+[docs/listings/variables](listings/variables/gw.atomos.yaml) takes its release
+from a value and its revision from Git: the commit of this repository, shown as
+`[..]`, which is another at every commit.
 
 ```
-$ atomos validate gw.atomos.yaml
-Validate ./gw.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                              0.0 s
- ✓ [2/6] Check schema and coherence                                                            0.0 s
- ✓ [3/6] Check build inputs on this machine                                                    0.0 s
- ✓ [4/6] Check secret references against the vault                                             0.0 s
- ✓ [5/6] Gather the files and values the build reads                                           0.0 s
- ✓ [6/6] Derive build plan                                                                     0.0 s
+$ atomos validate docs/listings/variables/gw.atomos.yaml
+Validate docs/listings/variables/gw.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                             [..] s
+ ✓ [2/6] Check schema and coherence                                                           [..] s
+ ✓ [3/6] Check build inputs on this machine                                                   [..] s
+ ✓ [4/6] Check secret references against the vault                                            [..] s
+ ✓ [5/6] Gather the files and values the build reads                                          [..] s
+ ✓ [6/6] Derive build plan                                                                    [..] s
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
-│ File          ./gw.atomos.yaml                                                                   │
+│ File          docs/listings/variables/gw.atomos.yaml                                             │
 │ Name          gw                                                                                 │
-│ Description   gateway 2.4.1 (88c6e7ca)                                                           │
+│ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  134                                                                                │
+│ Expectations  135                                                                                │
 │ Build steps   17                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
-│ release   2.4.1     from a literal                                                               │
-│ revision  88c6e7ca  from /usr/bin/git rev-parse --short HEAD                                     │
+│ release   2.4.1         from a literal                                                           │
+│ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                              because its name in the project, line 3             │
-│ timezone     UTC                             because the project names no site for it            │
+│ host name    gw                              because its name in the project, line 11            │
+│ timezone     UTC                             because its site's `timezone`, line 8 of the        │
+│                                              project file                                        │
 │ resolver     whatever the network hands out  because it is on no network of its own making       │
 │ forwarding   off                             because it is on no network of its own making       │
 │ persistence  none: a stateless image         because an installation, which is the default       │
@@ -388,12 +392,12 @@ Validate ./gw.atomos.yaml · 6 steps
 ```
 $ atomos validate examples/office/gw01.atomos.yaml
 Validate examples/office/gw01.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                              0.0 s
- ✓ [2/6] Check schema and coherence                                                            0.0 s
- ✓ [3/6] Check build inputs on this machine                                                    0.0 s
- ✓ [4/6] Check secret references against the vault                                             0.0 s
- ✓ [5/6] Gather the files and values the build reads                                           0.0 s
- ✓ [6/6] Derive build plan                                                                     0.0 s
+ ✓ [1/6] Read configuration and resolve variables                                             [..] s
+ ✓ [2/6] Check schema and coherence                                                           [..] s
+ ✓ [3/6] Check build inputs on this machine                                                   [..] s
+ ✓ [4/6] Check secret references against the vault                                            [..] s
+ ✓ [5/6] Gather the files and values the build reads                                          [..] s
+ ✓ [6/6] Derive build plan                                                                    [..] s
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
 │ File          examples/office/gw01.atomos.yaml                                                   │
 │ Name          gw01                                                                               │
@@ -507,13 +511,19 @@ $ atomos validate examples/office/gw01.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        3f666f5d08b1  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        [..]          5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        ae7e71c31541  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   ed29325b4363  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     d509c2339e23  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        [..]          2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   [..]          2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
+
+Each step's key, the second column, is shown as `[..]`: it changes with
+every change to the module or the files the step reads, and a key copied
+into this page would only be true of the commit it was copied on. Run the
+command to see the keys of your tree; the documentation check holds every
+other column to what it prints (§8).
 
 A step whose limit is an hour or more is listed under *Long limits*, with
 or without `--plan`, with the reason its module gives: such a limit is
@@ -666,23 +676,26 @@ contradicts itself, and says what it binds.
 ```
 $ atomos settings check gw01.settings.yaml
 Check gw01.settings.yaml · 1 step
- ✓ [1/1] Read settings and check them for contradictions                                       0.0 s
+ ✓ [1/1] Read settings and check them for contradictions                                       [..] s
 ┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
 │ File      gw01.settings.yaml                                                                     │
 │ Hostname  gw01                                                                                   │
-│ Vault     opened by the TPM, sealed to the boot measurements                                     │
 │ Layout    0e5c1d2b9a7f4e63                                                                       │
+├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
+│ uplink  lacp (802.3ad)  a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03                                     │
 ├─ Networks ───────────────────────────────────────────────────────────────────────────────────────┤
-│ wan      a4:bb:6d:00:1f:01  untagged, and the socket answers to this name                        │
+│ wan      uplink             untagged, and the bond's device has this name                        │
 │ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
 │ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
-├─ Storage ────────────────────────────────────────────────────────────────────────────────────────┤
+├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-What it says is what the file *means* rather than what it says — the file is
-right there to read. The row worth the whole command is the third network's: a
+It is run on [the settings file](settings.md)'s example, and the
+documentation check holds it to what that prints (§8); the time it took is
+shown as `[..]`. What it says is what the file *means* rather than what it
+says — the file is right there to read. The row worth the whole command is the third network's: a
 tagged network names the socket it sits on top of, which is what a VLAN's parent
 is and the thing somebody is usually checking.
 
@@ -2027,14 +2040,17 @@ never as the only carrier of meaning, and not at all with `NO_COLOR` set.
 `atomos --version`, or `-V`, says the exact atomos it is: the workspace's
 version, and in brackets the commit it was built from and the day that
 commit was made, at UTC ([decision
-0068](decisions/0068-every-program-names-its-commit.md)). From a build of
-this repository with a change staged:
+0068](decisions/0068-every-program-names-its-commit.md)):
 
-```text
-atomos 0.1.0 (7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf-dirty 2026-12-13)
+```
+$ atomos --version
+atomos [..] ([..] [..])
 ```
 
-`-dirty` after the commit says the tree it was built from was not that
+The three are shown as `[..]`, as each is true of one build alone: the
+version, as `0.1.0`; the commit, its full 40-digit hash; the day, as
+`2026-12-13`. The documentation check runs it and holds it to that shape
+(§8). `-dirty` right after the hash says the tree it was built from was not that
 commit, or could not be shown to be it -- a change staged or not, a file
 removed, a file added that the repository does not ignore, a conflict --
 and `(unknown)` in place of both that the build could neither read the
@@ -2093,12 +2109,16 @@ on the machine that will use the resolver, where the answer means something.
 
 ### When it fails
 
+A gateway whose locale has no codeset,
+[docs/listings/refused/codeset](listings/refused/codeset/gw.atomos.yaml):
+
 ```
-$ atomos validate gw.yaml
-Validate gw.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables                                              0.0 s
-   [2/6] Check schema and coherence                                               failed after 0.0 s
-error: gw.yaml:6:11: locale: missing the codeset
+$ atomos validate docs/listings/refused/codeset/gw.atomos.yaml
+? failed
+Validate docs/listings/refused/codeset/gw.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                             [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: missing the codeset
          expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
          found:    "de_DE"
          a codeset is required, and it must be UTF-8
@@ -2109,10 +2129,16 @@ there. Then the error: file, line and column; the field by the name you wrote
 it under; what was expected against what was found; and what to do. That shape is required of every
 error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
 
-A key misspelling is answered with the set of keys that would have worked:
+A key misspelling is answered with the set of keys that would have worked
+([docs/listings/refused/misspelled](listings/refused/misspelled/gw.atomos.yaml)):
 
 ```
-error: gw.yaml:6:3: unknown field `keybord`, expected one of hostname, timezone, keyboard, locale, country
+$ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
+? failed
+Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                             [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, backup, postgres, services, vault, pools, mounts, journal, time, target, acknowledge, outputs
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

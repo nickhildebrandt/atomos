@@ -99,12 +99,12 @@ Check what you wrote:
 ```console
 $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables [..]
- ✓ [2/6] Check schema and coherence [..]
- ✓ [3/6] Check build inputs on this machine [..]
- ✓ [4/6] Check secret references against the vault [..]
- ✓ [5/6] Gather the files and values the build reads [..]
- ✓ [6/6] Derive build plan [..]
+ ✓ [1/6] Read configuration and resolve variables [..] s
+ ✓ [2/6] Check schema and coherence [..] s
+ ✓ [3/6] Check build inputs on this machine [..] s
+ ✓ [4/6] Check secret references against the vault [..] s
+ ✓ [5/6] Gather the files and values the build reads [..] s
+ ✓ [6/6] Derive build plan [..] s
 ┌─ Configuration valid ─[..]
 │ File          ./first-image.atomos.yaml [..]
 │ Name          first-image [..]
@@ -151,8 +151,8 @@ Then check again:
 $ atomos validate
 ? failed
 Validate ./first-image.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables [..]
-   [2/6] Check schema and coherence [..]failed after [..]
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
 error: ./first-image.atomos.yaml:12:11: unknown variant `qcow3`, expected one of uki, live_installer, qcow2, vmdk, vhd, raw
 ```
 

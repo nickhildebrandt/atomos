@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Rate limits and floods (manual/src/concepts/rate-limits-and-floods.md):
+// where a packet coming in meets each filter, in the order Linux 6.12 runs
+// them. A dashed box is decided and not built yet.
+
+digraph "Where a packet coming in meets the filters" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    interface [label="Network interface"];
+    xdp [label="XDP\nper port, per MAC address, in total\n(planned)", style=dashed];
+    taps [label="Packet sockets\nthe DHCP server reads here"];
+    ingress [label="tc and nftables ingress"];
+    conntrack [label="Connection tracking"];
+    firewall [label="Firewall\na ceiling per client, then everything else refused", class="accent"];
+    cookies [label="SYN cookies"];
+    socket [label="The service's socket"];
+    dropped [label="Dropped", class="refused"];
+
+    interface -> xdp;
+    xdp -> taps;
+    taps -> ingress;
+    ingress -> conntrack;
+    conntrack -> firewall;
+    firewall -> cookies [label="TCP"];
+    cookies -> socket;
+    firewall -> socket [label="UDP"];
+    xdp -> dropped [label="over a limit"];
+    conntrack -> dropped [label="invalid"];
+    firewall -> dropped [label="over its ceiling,\nor not allowed"];
+    cookies -> dropped [label="no valid cookie"];
+}

@@ -22,7 +22,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_testkit::timeout::Timeout;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
-use snapbox::IntoData as _;
+
+use super::transcript::{Shown, shown};
 
 /// The manual's sources, by the path ci/affected.py reads to run these
 /// tests again when one of them changes.
@@ -98,28 +99,6 @@ impl Block {
     pub(crate) fn shown(&self) -> Vec<Shown> {
         shown(&self.text)
     }
-}
-
-/// One command of a transcript and what the page says it does.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Shown {
-    /// The words typed after `$ `.
-    pub(crate) command: Vec<String>,
-    /// The status it exits with.
-    pub(crate) status: Status,
-    /// What it prints, as the page shows it.
-    pub(crate) output: String,
-}
-
-/// The status a page says a command exits with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Status {
-    /// No `? ` line: it succeeds.
-    Succeeds,
-    /// `? failed`: any status but success.
-    Fails,
-    /// `? <n>`: that status.
-    Exits(i32),
 }
 
 /// Every page of the manual's sources, in order.
@@ -235,34 +214,6 @@ pub(crate) fn front_matter(text: &str) -> (Option<String>, &str) {
         .find_map(|line| line.strip_prefix(LISTING))
         .map(|listing| listing.trim().to_owned());
     (listing, &rest[end + "\n---\n".len()..])
-}
-
-/// The commands of a block, each with its status and output.
-#[must_use]
-pub(crate) fn shown(block: &str) -> Vec<Shown> {
-    let mut found: Vec<Shown> = Vec::new();
-    for line in block.lines() {
-        if let Some(command) = line.strip_prefix("$ ") {
-            found.push(Shown {
-                command: command.split_whitespace().map(str::to_owned).collect(),
-                status: Status::Succeeds,
-                output: String::new(),
-            });
-            continue;
-        }
-        let Some(last) = found.last_mut() else {
-            continue;
-        };
-        if last.output.is_empty()
-            && let Some(status) = line.strip_prefix("? ")
-        {
-            last.status = status.trim().parse().map_or(Status::Fails, Status::Exits);
-            continue;
-        }
-        last.output.push_str(line);
-        last.output.push('\n');
-    }
-    found
 }
 
 /// What is wrong with a listing's name: one that is not a path of plain
@@ -403,77 +354,4 @@ pub(crate) fn reader(
         .env_remove("XDG_CACHE_HOME")
         .env_remove("XDG_CONFIG_HOME")
         .stderr_to_stdout()
-}
-
-/// The last lines `stream` held, indented under its name, for a message
-/// that says why a command's exit was not the page's: the last
-/// [`SAID_LINES`] of them where there are more, and nothing where it printed
-/// nothing.
-pub(crate) fn said_on(stream: &str, bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    let lines: Vec<&str> = text.lines().collect();
-    if lines.is_empty() {
-        return String::new();
-    }
-    let skipped = lines.len().saturating_sub(SAID_LINES);
-    let mut said = if skipped == 0 {
-        format!("\n  on {stream}:")
-    } else {
-        format!(
-            "\n  on {stream}, its last {SAID_LINES} lines of {}:",
-            lines.len()
-        )
-    };
-    for line in &lines[skipped..] {
-        said.push_str("\n    ");
-        said.push_str(line);
-    }
-    said
-}
-
-/// How many of a stream's last lines [`said_on`] shows.
-pub(crate) const SAID_LINES: usize = 40;
-
-/// What is wrong with what a command did, held to what the page shows: its
-/// status and its output, `[..]` and `...` as snapbox reads them. Where its
-/// status is not the page's, what it said comes below, as [`said_on`] shows it.
-#[must_use]
-pub(crate) fn held(at: &str, shown: &Shown, ran: &std::process::Output) -> Vec<String> {
-    let mut wrong = Vec::new();
-    let code = ran.status.code();
-    let status_holds = match shown.status {
-        Status::Succeeds => ran.status.success(),
-        Status::Fails => !ran.status.success(),
-        Status::Exits(wanted) => code == Some(wanted),
-    };
-    if !status_holds {
-        // What it said, below the line: an exit alone does not say why, and
-        // stage 3's workspace keeps no record of a command a page runs.
-        // reader() sends standard error to its output, so the second is
-        // there only for a caller that keeps them apart.
-        wrong.push(format!(
-            "{at}: `{}` exits with {code:?}, and the page says {}{}{}",
-            shown.command.join(" "),
-            match shown.status {
-                Status::Succeeds => "it succeeds".to_owned(),
-                Status::Fails => "it fails".to_owned(),
-                Status::Exits(wanted) => format!("{wanted}"),
-            },
-            said_on("its output", &ran.stdout),
-            said_on("standard error", &ran.stderr),
-        ));
-    }
-    let said = String::from_utf8_lossy(&ran.stdout).into_owned();
-    if let Err(difference) = snapbox::Assert::new().try_eq(
-        Some(&at),
-        said.into_data(),
-        shown.output.clone().into_data(),
-    ) {
-        wrong.push(format!(
-            "{at}: `{}` says something else than the page shows:\n{}",
-            shown.command.join(" "),
-            atomos_journal::said(&difference)
-        ));
-    }
-    wrong
 }

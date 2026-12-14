@@ -15,9 +15,11 @@
 //! - **A transcript** (`console`) shows a command and its output as trycmd
 //!   writes one: `$ ` before each command, `? failed` or `? <status>` after
 //!   it where it does not succeed, then what it prints -- standard output
-//!   and standard error together, as a terminal shows them. `[..]` stands
-//!   for what changes from run to run within a line, `...` on a line of its
-//!   own for lines left out. Each is run here, in a project made as its
+//!   and standard error together, as a terminal shows them -- read by
+//!   `common::transcript`, the reader of the documentation's transcripts
+//!   too, and held by `atomos_testkit::transcript`'s one rule: `[..]`
+//!   stands for one field of a line, `...` on a line of its own for lines
+//!   left out. Each is run here, in a project made as its
 //!   reader makes one -- `atomos init`, then the listing the page or the
 //!   comment above the block names -- and what the program says is held to
 //!   what the page shows.
@@ -39,9 +41,9 @@ use atomos_config::project;
 use atomos_testkit::timeout::Timeout;
 
 use common::manual::{
-    Block, LANGUAGES, MANUAL, SAID_LINES, STAGE_3, Shown, Status, blocks, blocks_of, held,
-    listing_fault, pages, prepared, reader, said_on, shown,
+    Block, LANGUAGES, MANUAL, STAGE_3, blocks, blocks_of, listing_fault, pages, prepared, reader,
 };
+use common::transcript::{SAID_LINES, Shown, Status, held, said_on, shown};
 
 /// The programs a transcript run in stage 3 may run: atomos, and how its
 /// reader makes and enters the project's directory.
@@ -454,7 +456,7 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
     assert!(found[1].starts_with("test/page.md:6: `atomos validate` says something else"));
     let refused = run(&page(
         "refused/first-image-mistake",
-        "$ atomos validate\n...\nerror: [..]\n",
+        "$ atomos validate\n...\n",
     ));
     assert_eq!(refused.len(), 1, "{refused:#?}");
     assert_eq!(
@@ -477,6 +479,31 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
     assert_eq!(
         passed[0].lines().next(),
         Some("test/page.md:6: `atomos validate` exits with Some(0), and the page says it fails")
+    );
+}
+
+#[test]
+fn a_field_on_a_page_is_one_field_and_never_the_rest_of_a_line() {
+    let page = |block: &str| {
+        read_as_a_page(&format!(
+            "---\nlisting: get-started/first-image\n---\n# A\n\n```console\n{block}```\n"
+        ))
+        .remove(0)
+    };
+    assert_eq!(
+        run(&page("$ atomos validate\nValidate [..] · 6 steps\n...\n")),
+        Vec::<String>::new()
+    );
+    // What a wide `[..]` passed: a line of several words, as one.
+    let wide = run(&page("$ atomos validate\n[..]\n...\n"));
+    assert_eq!(wide.len(), 1, "{wide:#?}");
+    assert!(
+        wide[0].starts_with(
+            "test/page.md:6: `atomos validate` says something else than the page shows: its \
+             line 1, `[..]`, is not printed where it stands"
+        ),
+        "{}",
+        wide[0]
     );
 }
 

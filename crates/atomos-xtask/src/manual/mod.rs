@@ -15,6 +15,7 @@ mod book;
 mod commands;
 mod configuration;
 mod contrast;
+mod diagrams;
 mod links;
 mod pages;
 pub(crate) mod terminology;
@@ -24,6 +25,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_output::{Output, Summary};
+
+#[cfg(test)]
+pub(crate) use diagrams::tests::{RECIPED, rendered_for};
 
 /// The manual's sources: `book.toml`, `src/`, the theme, the listings.
 pub(crate) const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
@@ -195,7 +199,9 @@ pub(crate) fn check(
         book::build(&copy, &second, target)?;
         faults(differences(&tree(&first)?, &tree(&second)?))
     })?;
-    route.run(written, || copied_generated(source, &grammar, &generated))?;
+    route.run(written, || {
+        copied_generated(source, &grammar, target, &generated)
+    })?;
     let links = route.run(linked, || {
         let (found, counted) = links::broken(&contents(tree(&first)?));
         faults(found).map(|()| counted)
@@ -228,11 +234,26 @@ pub(crate) fn check(
 pub(crate) const GENERATED: &str = "generated";
 
 /// The pages the build generates for the manual in `source`, from
-/// `grammar`, written as Markdown under `into`, which is emptied first.
-fn copied_generated(source: &Path, grammar: &clap::Command, into: &Path) -> Result<(), Error> {
+/// `grammar` and the diagrams rendered beneath `target`, written as
+/// Markdown under `into`, which is emptied first: each diagram's words are
+/// prose of the manual's as its pages are.
+fn copied_generated(
+    source: &Path,
+    grammar: &clap::Command,
+    target: &Path,
+    into: &Path,
+) -> Result<(), Error> {
     emptied(into)?;
     for (path, page) in commands::pages(grammar) {
         write(&into.join(path), page.content.as_bytes())?;
+    }
+    let rendered = target.join(diagrams::RENDERED);
+    for name in diagrams::sources(source)? {
+        let drawing = diagrams::diagram(source, &rendered, &name).map_err(Error::Faults)?;
+        write(
+            &into.join(format!("{}/{name}.md", diagrams::SOURCES)),
+            diagrams::worded(&drawing).as_bytes(),
+        )?;
     }
     let glossary = format!("# Glossary\n{}", terminology::glossary(&terms(source)?));
     write(&into.join("reference/glossary.md"), glossary.as_bytes())

@@ -13,6 +13,7 @@ installed**, lives on its disk, and survives every update: an update replaces
 the UKI, never the machine's bindings.
 
 ```yaml
+# gw01.settings.yaml
 hostname: gw01
 
 bonds:

@@ -70,6 +70,7 @@ names already.
 ## Consequences
 
 - `docs/cli.md` stays the builders' until the backfill rewrites it for the
-  manual; its transcripts stay checked by `verify_transcript` until then.
+  manual; its transcripts stay checked until then, by `tests/documented.rs`
+  since [0087](0087-the-documentation-explains-the-principles.md).
 - A new option needs its help text to be a sentence a user can read: it is
   printed in three places now.

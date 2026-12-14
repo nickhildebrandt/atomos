@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Updates and boot assessment
+// (manual/src/concepts/updates-and-boot-assessment.md): how a machine
+// writes a new version into its free system slot, tries it, and keeps it or
+// falls back to the version it ran before.
+
+digraph "How a machine writes an update, tries it, and keeps or leaves it" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    subgraph cluster_write {
+        label="While the running version serves";
+        release [label="atomos release\nsystem, verity, boot image, signed manifest"];
+        fetch [label="Fetch the manifest\nover HTTPS"];
+        check [label="Check the manifest\nan administrator's signature, newer, not expired"];
+        write [label="Write the free system slot\nevery part held to its SHA-256"];
+        entry [label="Add its boot entry\nwith three tries"];
+    }
+
+    subgraph cluster_try {
+        label="On the next start";
+        boot [label="systemd-boot starts it\nand counts one try"];
+        complete [label="boot-complete.target\nno unit failed", class="accent"];
+        kept [label="Marked good\nit stays", class="accent"];
+        failed [label="Restarted\nno good mark within 15 minutes, or a failure", class="refused"];
+        previous [label="The previous version starts\nthis one is never written again", class="refused"];
+    }
+
+    refused [label="Nothing written", class="refused"];
+
+    release -> fetch;
+    fetch -> check;
+    check -> write [label="holds"];
+    check -> refused [label="does not hold"];
+    write -> entry;
+    entry -> boot [label="reboot"];
+    boot -> complete [label="comes up"];
+    complete -> kept [label="systemd-bless-boot"];
+    boot -> failed [label="does not"];
+    failed -> boot [label="tries left"];
+    failed -> previous [label="none left"];
+}

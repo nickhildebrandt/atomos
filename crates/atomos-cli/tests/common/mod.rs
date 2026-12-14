@@ -4,6 +4,7 @@
 
 pub(crate) mod manual;
 pub(crate) mod summary;
+pub(crate) mod transcript;
 
 use std::io::Write as _;
 use std::path::Path;

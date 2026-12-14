@@ -5,7 +5,7 @@
 //! as a library, with nothing run beside it (§3).
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -15,7 +15,7 @@ use mdbook_driver::config::Config;
 use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
-use super::{Error, commands, configuration, pages, read, terminology, terms, write};
+use super::{Error, commands, configuration, diagrams, pages, read, terminology, terms, write};
 
 /// The chapter the command reference is put under, one page a command.
 const COMMANDS: &str = "reference/commands.md";
@@ -37,11 +37,15 @@ struct Found {
     generated: usize,
 }
 
-/// atomos's preprocessor: every page's front matter read, held to its
-/// type's shape and taken out; the generated reference put in.
+/// atomos's preprocessor: every page's diagrams drawn in, its front matter
+/// read, held to its type's shape and taken out; the generated reference
+/// put in.
 struct Atomos {
-    /// The manual's root, where `listings/` and the terminology are.
+    /// The manual's root, where `listings/`, `diagrams/` and the
+    /// terminology are.
     root: PathBuf,
+    /// Where `ci/manual-diagrams.sh` rendered the diagrams.
+    rendered: PathBuf,
     /// What it found, read again after the build.
     found: Rc<RefCell<Found>>,
 }
@@ -53,13 +57,23 @@ impl Preprocessor for Atomos {
 
     fn run(&self, _: &PreprocessorContext, mut book: Book) -> mdbook_driver::errors::Result<Book> {
         let terms = terms(&self.root)?;
+        let sources = diagrams::sources(&self.root)?;
         let mut found = self.found.borrow_mut();
         let grammar = atomos_cli::command();
+        let mut used = BTreeSet::new();
         book.for_each_chapter_mut(|chapter| {
             let Some(source) = chapter.source_path.clone() else {
                 return;
             };
             found.written += 1;
+            let (drawn, faults) = diagrams::inline(
+                &source.display().to_string(),
+                &chapter.content,
+                (&self.root, &self.rendered),
+                &mut used,
+            );
+            chapter.content = drawn;
+            found.faults.extend(faults);
             match pages::page(&source, &chapter.content, &self.root) {
                 Ok(page) => chapter.content = page,
                 Err(faults) => found.faults.extend(faults),
@@ -84,6 +98,18 @@ impl Preprocessor for Atomos {
                     BookItem::Chapter(made)
                 }));
         });
+        found.faults.extend(
+            sources
+                .iter()
+                .filter(|name| !used.contains(*name))
+                .map(|name| {
+                    format!(
+                        "{}/{name}.dot: no page shows it; a diagram is drawn for the page that \
+                         explains it, or it goes",
+                        diagrams::SOURCES
+                    )
+                }),
+        );
         if found.faults.is_empty() {
             Ok(book)
         } else {
@@ -100,7 +126,9 @@ pub(super) const MARK: &str = ".atomos-manual-build";
 const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this directory and \
                       builds the manual into it again.\n";
 
-/// The manual built from `root` into `into`: how many pages it has.
+/// The manual built from `root` into `into`: how many pages it has. Its
+/// diagrams are drawn as `ci/manual-diagrams.sh` rendered them beneath
+/// `target`.
 ///
 /// `into` is read from the working directory, as every path a person
 /// names is; mdBook would read it from the book's root, and empties it
@@ -127,6 +155,7 @@ pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Er
     let found = Rc::new(RefCell::new(Found::default()));
     book.with_preprocessor(Atomos {
         root: root.to_owned(),
+        rendered: target.join(diagrams::RENDERED),
         found: Rc::clone(&found),
     });
     let built = book.build();
@@ -284,6 +313,46 @@ mod tests {
     /// A target directory no destination of a test is within.
     fn nowhere() -> &'static Path {
         Path::new("/nowhere-the-test-made")
+    }
+
+    #[test]
+    fn a_diagram_is_drawn_into_the_page_that_shows_it_and_one_no_page_shows_is_refused() {
+        let directory = book(
+            TOML,
+            &[
+                ("SUMMARY.md", "# Summary\n\n[The manual](index.md)\n"),
+                (
+                    "index.md",
+                    "---\ntype: overview\n---\n\n# The manual\n\n{{#diagram shown}}\n",
+                ),
+            ],
+        );
+        let root = directory.path();
+        std::fs::create_dir(root.join("diagrams")).expect("made");
+        std::fs::write(root.join("diagrams/shown.dot"), "digraph shown {}\n").expect("written");
+        std::fs::write(root.join(super::diagrams::RECIPE), crate::manual::RECIPED)
+            .expect("written");
+        let out = tempfile::tempdir().expect("a directory of the test's own");
+        crate::manual::rendered_for(root, &out.path().join("manual/diagrams"));
+        let into = out.path().join("html");
+        build(root, &into, out.path()).expect("it builds");
+        let index = std::fs::read_to_string(into.join("index.html")).expect("built");
+        assert!(
+            index.contains("<figure class=\"diagram\" id=\"diagram-shown\">"),
+            "{index}"
+        );
+        std::fs::write(root.join("diagrams/unshown.dot"), "digraph unshown {}\n").expect("written");
+        crate::manual::rendered_for(root, &out.path().join("manual/diagrams"));
+        let Err(Error::Faults(found)) = build(root, &into, out.path()) else {
+            panic!("refused");
+        };
+        assert_eq!(
+            found,
+            [
+                "diagrams/unshown.dot: no page shows it; a diagram is drawn for the page that \
+              explains it, or it goes"
+            ]
+        );
     }
 
     #[test]
@@ -449,6 +518,7 @@ mod tests {
         let found = Rc::new(RefCell::new(Found::default()));
         let atomos = Atomos {
             root: directory.path().to_owned(),
+            rendered: directory.path().join("rendered"),
             found: Rc::clone(&found),
         };
         let mut made = Chapter::new("Made", "made elsewhere".into(), "made.md", Vec::new());

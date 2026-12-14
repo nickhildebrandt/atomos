@@ -32,7 +32,8 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # on and lintian runs in (decision 0069); ci/package-check.sh reads the
 # package's members with xz. acl's setfacl gives the user vhost-net below.
 # acl and xz-utils are not among what a minimal Debian 13 installs. mandoc
-# and groff read the manual pages atomos writes (decision 0071).
+# and groff read the manual pages atomos writes (decision 0071); Graphviz
+# draws the manual's diagrams (decision 0087, ci/manual-diagrams.sh).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
@@ -41,7 +42,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \
     chromium restic swtpm tpm2-tools systemd-boot-efi \
-    cargo-mutants dpkg-dev mmdebstrap mandoc groff xz-utils acl
+    cargo-mutants dpkg-dev mmdebstrap mandoc groff graphviz xz-utils acl
 
 # cargo-deb, which makes the release's Debian package, is not one of
 # Debian's: the version ci/release-package.sh is held to, from crates.io with

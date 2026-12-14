@@ -68,6 +68,8 @@
   - [Closed by default](concepts/closed-by-default.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
   - [Trust and keys](concepts/trust-and-keys.md)
+  - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
+  - [Rate limits and floods](concepts/rate-limits-and-floods.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [Security model and hardening](concepts/security-model.md)
   - [How atomos compares](concepts/atomos-compared.md)

@@ -1,0 +1,4 @@
+# gw -- a gateway whose locale has no codeset.
+
+keyboard: de
+locale: de_DE

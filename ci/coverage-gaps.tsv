@@ -5,7 +5,7 @@
 crates/atomos-cli/src/build.rs	181
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	102
-crates/atomos-cli/src/machine.rs	28
+crates/atomos-cli/src/machine.rs	20
 crates/atomos-cli/src/main.rs	70
 crates/atomos-cli/src/material.rs	9
 crates/atomos-cli/src/peers.rs	1

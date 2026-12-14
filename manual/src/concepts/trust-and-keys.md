@@ -1,9 +1,117 @@
 ---
 type: explanation
 area: secrets
-status: planned
 ---
 
 # Trust and keys
 
-Administrators, the vault, the recovery key, Secure Boot, the TPM and measured boot.
+A machine needs secrets: a password for its uplink, a key for a tunnel, the
+host key its SSH server answers with. atomos keeps them in one sealed file per
+project, the vault, and lets each machine open only what it uses, only on the
+hardware it was installed on, and only while it runs the image that was signed
+for it. This page explains the chain that makes this so: who opens the vault,
+how a secret reaches a machine, and what the firmware and the TPM add.
+
+## The chain at a glance
+
+Each step opens the next, and each step's key is held by something different:
+a person, the build, the firmware, the TPM, a service of atomos's own.
+
+{{#diagram trust-and-keys}}
+
+## The vault
+
+The vault, `atomos.project.vault`, lives beside the project file and goes into
+the project's Git repository with it. It is one file: a line for each secret,
+the secret's name readable and its value sealed, and a final seal over the
+whole file, so that a line taken out, added or swapped for another is noticed
+when the file is opened.
+
+The values are sealed with AES-256-GCM-SIV (RFC 8452), an authenticated cipher
+that stays safe when the same random nonce comes up twice. One random key, the
+file key, seals every value. The file key is in turn sealed once for each
+administrator, as `age` seals a file for an SSH key: the administrator's
+Ed25519 key is mapped to an X25519 key (RFC 7748), a key agreement with a key
+made for this seal alone gives a shared secret, and HKDF-SHA-256 (RFC 5869)
+derives the key that wraps the file key. So adding an administrator seals the
+file key once more, and removing one seals the vault under a new file key.
+
+The recovery key is one more such recipient. atomos prints it once, when it
+makes the project; it opens the vault and admits a new administrator when no
+administrator is left. Keep it offline, apart from every administrator's
+machine.
+
+## The machine's vault
+
+A machine does not carry the project's vault. When `atomos build` builds an
+image, it seals the secrets that machine's configuration refers to, and only
+those, into a vault of the machine's own, which the image carries. A stolen
+image gives away what one machine uses, sealed; never the project's other
+secrets.
+
+Where a person types the key that opens a vault, atomos stretches it with
+Argon2id (RFC 9106) at 128 MiB of memory and three passes, so that every guess
+costs an attacker the same.
+
+## Secure Boot and measured boot
+
+A machine starts one signed file, the unified kernel image, which holds the
+kernel, its command line and the initial file system. The firmware checks its
+signature against the machine's Secure Boot keys before it runs a byte of it;
+the command line carries the root hash that verity checks every block of the
+system against. A changed system, a changed command line or an unsigned kernel
+does not start.
+
+The TPM 2.0 adds memory to that check. Each step of the start measures the
+next into the TPM's platform configuration registers (PCRs), which can only be
+extended, never set:
+
+- **PCR 7** holds the Secure Boot state and the keys the firmware trusts.
+- **PCR 11** holds the unified kernel image the machine started.
+- **PCR 12** holds any command line added to it, and has to be empty.
+
+A secret sealed to the TPM opens only while those registers hold the values
+the seal names. atomos does not seal to one exact image, which would make every
+update unseal and seal again; it seals to a policy, signed with a key of the
+machine's own, that names the PCR 11 values of every image signed for that
+machine (TPM 2.0 `PolicyAuthorize`). As soon as the machine leaves its early
+start, PCR 11 is extended again, and the seal no longer opens: a service that
+runs later cannot ask the TPM for the key.
+
+## While the machine runs
+
+`atomos-keyring`, a service of atomos's own, opens the machine's vault and
+holds it. It has no capabilities and talks to nothing but local sockets. It
+hands each service the secrets that service names, one credential each, as
+systemd's `LoadCredential=` passes them, and nothing else.
+
+What a machine makes for itself, such as its SSH host key, it keeps in a
+runtime vault on its pool, sealed under a key derived from the machine's
+vault with HKDF. A vault that does not open stops the machine and says why: a
+machine that starts without its secrets would serve without them.
+
+## What this protects, and what it does not
+
+- **Every administrator can read every secret**, and the Git history keeps
+  every older value. Removing an administrator stops future reads; it does not
+  take back what they could read. Change the secrets they knew.
+- **A vault file replaced whole by an older copy still opens.** The seal over
+  the file notices a line changed, not the whole file rolled back; Git's
+  history is the record of which copy is current.
+- **Every image signed for a machine opens its seals**, an older one too,
+  until atomos keeps the lowest version a machine accepts in the TPM itself.
+- **The TPM alone does not protect a machine stolen whole**: it starts, and
+  opens its vault, wherever it is plugged in. Where a machine is not physically
+  secured, a PIN at start closes that gap; it is planned.
+- **Not built yet**: the installer that seals the machine's key to the TPM,
+  and the unit that opens it before the system starts. Until then,
+  `atomos validate` warns that the vault is not opened at boot
+  (`unbuilt-vault-at-boot`).
+
+## Related
+
+- [Keep a secret](../get-started/keep-a-secret.md)
+- [Manage administrators and the recovery key](../guides/users/manage-administrators.md)
+- [Manage Secure Boot keys and the TPM policy](../guides/secrets/manage-secure-boot-keys.md)
+- [Image-based and stateless](image-based-and-stateless.md)
+- [Updates and boot assessment](updates-and-boot-assessment.md)

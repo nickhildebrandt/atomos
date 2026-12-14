@@ -5107,7 +5107,8 @@ stage_docbuild() {
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
 }
 
-# §8a: the manual built twice, the second time from a copy of its sources
+# §8a: the manual's diagrams drawn by Graphviz (decision 0087); then the
+# manual built twice, the second time from a copy of its sources
 # elsewhere, and the same to the byte and the mode; every page in its shape,
 # every link in it followed, every command and option of the grammar with its
 # page and its manual page; the pages the build generates read by Vale; then
@@ -5121,6 +5122,20 @@ check_manual() {
     if ! target="$(cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
         | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"; then
         fail "the manual: cargo metadata names no target directory (§8a)"
+        return
+    fi
+    # The diagrams, drawn by Graphviz where the task reads them: a program
+    # of its own, which the CI scripting runs and the task never does (§3,
+    # decision 0087). Without Graphviz the manual cannot be built whole, and
+    # that is a failure, not a skip.
+    if ! command -v dot >/dev/null 2>&1; then
+        fail "the manual's diagrams: Graphviz is not installed (§8a, decision 0087)"
+        action "apt install graphviz, as ci/host-setup.sh does"
+        return
+    fi
+    if ! nice -n 19 "$REPO_ROOT/ci/manual-diagrams.sh" "$target"; then
+        fail "the manual's diagrams do not draw (§8a, decision 0087)"
+        action "each source Graphviz refused or warned about is named above; mend it in manual/diagrams/"
         return
     fi
     cargo_step "the manual, checked" cargo \
@@ -5141,50 +5156,20 @@ check_manual() {
 # §8: an example that goes stale fails the build.
 #
 # The YAML blocks are checked by running them through the check step. This does
-# the other half: a block that shows a command and its output is run, and every
-# line it shows has to still be in what comes out. A number in a transcript
-# drifts as silently as prose does -- the expectation count in docs/cli.md sat
-# at 21 while the real one was 79 -- and unlike prose it looks like evidence.
+# the other half: a block that shows a command and its output is run, and what
+# it shows has to be what comes out. A number in a transcript drifts as
+# silently as prose does -- the expectation count in docs/cli.md sat at 21
+# while the real one was 79 -- and unlike prose it looks like evidence.
 #
-# Only commands whose arguments exist are run. A transcript that demonstrates
-# an error on a file the repository does not contain is showing a shape, not a
-# result, and running it would fail for the wrong reason.
+# atomos-cli's tests/documented.rs runs them: each transcript of a page
+# outside manual/ whose commands read nothing but files, read by the reader of
+# the manual's transcripts and held by the one rule both follow,
+# atomos_testkit::transcript (decision 0087). One that builds, boots or
+# writes is named in its output, never a silent count; one that is to be run
+# and cannot be -- a file it names is nowhere -- fails.
 check_documented_transcripts() {
-    transcripts_shown=0
-    # Built every time, which costs nothing when it is up to date: a binary
-    # left from an earlier checkout would be compared with the prose instead
-    # of the code that is being committed, and could pass a transcript the
-    # code no longer prints.
-    if ! cargo_step "building the cli for the transcripts" cargo \
-         cargo build --quiet -p atomos-cli; then
-        return
-    fi
-
-    local checked=0
-    while IFS= read -r doc; do
-        local block="" command="" in_block=0
-        local line
-        while IFS= read -r line; do
-            if [ "$in_block" -eq 1 ] && [[ "$line" == '```'* ]]; then
-                verify_transcript "$doc" "$command" "$block" && checked=$((checked + 1))
-                in_block=0; command=""; block=""
-                continue
-            fi
-            if [ "$in_block" -eq 1 ]; then
-                block+="$line"$'\n'
-                continue
-            fi
-            case "$line" in
-                '$ atomos '*) in_block=1; command="${line#$ }"; block="" ;;
-            esac
-        done <"$doc"
-    # The manual's own are run by crates/atomos-cli/tests/manual.rs, each in
-    # a project made as its reader makes one (check_manual).
-    done < <(tracked_files '*.md' ':(exclude)manual/')
-    note "$checked documented transcript(s) still say what the tool says"
-    if [ "$transcripts_shown" -gt 0 ]; then
-        note "$transcripts_shown more show a command that builds, which this does not run"
-    fi
+    cargo_test_step --nothing-fails "the documentation's transcripts" "no transcript was run" \
+        cargo test --quiet -p atomos-cli --test documented
 }
 
 # Decision 0068: every atomos program says the exact version and commit it
@@ -5297,60 +5282,6 @@ check_version_identity() {
     else
         note "git status writing the index again builds nothing again"
     fi
-}
-
-# Run one transcript's command and check every line it claims.
-verify_transcript() {
-    local doc="$1" command="$2" block="$3"
-    local arguments=(); read -r -a arguments <<<"${command#atomos }"
-
-    # Only commands that produce nothing are run. `atomos build` pulls a base
-    # image and writes a filesystem, and a documentation check that did that
-    # would reach the network and leave an image in the working tree every
-    # time somebody checked the prose. The numbers such a transcript shows are
-    # kept to ones a person can check by running it.
-    case "${arguments[0]}" in
-        validate) ;;
-        *) transcripts_shown=$((transcripts_shown + 1)); return 1 ;;
-    esac
-
-    # Every argument that looks like a path has to be there, or this is a
-    # transcript about a shape rather than about a result.
-    local argument
-    for argument in "${arguments[@]}"; do
-        case "$argument" in
-            -*) continue ;;
-            */*|*.yaml) [ -e "$REPO_ROOT/$argument" ] || return 1 ;;
-        esac
-    done
-
-    local actual
-    actual="$("$REPO_ROOT/target/debug/atomos" "${arguments[@]}" 2>&1)"
-    # In order, not only present: a transcript whose lines the tool now prints
-    # in another order shows a report nobody gets.
-    local -a said=()
-    mapfile -t said <<<"$actual"
-    local line at=0 found index
-    while IFS= read -r line; do
-        [ -z "${line// }" ] && continue
-        case "$line" in *...*) continue ;; esac
-        found=-1
-        for ((index = at; index < ${#said[@]}; index++)); do
-            if [[ "${said[index]}" == *"$line"* ]]; then found=$index; break; fi
-        done
-        if [ "$found" -lt 0 ]; then
-            if grep -qF -- "$line" <<<"$actual"; then
-                fail "$(rel "$doc") shows a line \`$command\` prints, in another place (§8)"
-            else
-                fail "$(rel "$doc") shows a line \`$command\` no longer prints (§8)"
-            fi
-            note "  shown:  $line"
-            action "run it and paste what it says now; a transcript that has drifted looks like evidence"
-            return 0
-        fi
-        at=$((found + 1))
-    done <<<"$block"
-    return 0
 }
 
 check_documented_examples() {

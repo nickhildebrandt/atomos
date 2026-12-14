@@ -259,3 +259,61 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 .hljs-strong {
     font-weight: bold;
 }
+
+/* Diagrams (decision 0087): Graphviz's drawing, inline, so that it is in
+   the palette of whichever theme the reader picks. The build draws black as
+   the text's colour and leaves the canvas out; the two classes a source may
+   give stand out in colours the palette already holds to WCAG 2.2 AA. The
+   labels are set in a face of Helvetica's widths, which Graphviz measured
+   them in. */
+.content figure.diagram {
+    margin: 1.5em 0;
+    color: var(--fg);
+}
+
+.content figure.diagram svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-inline: auto;
+    font-family: Helvetica, Arial, "Liberation Sans", "Nimbus Sans", sans-serif;
+}
+
+.content figure.diagram text {
+    fill: var(--fg);
+}
+
+.content figure.diagram .accent > polygon,
+.content figure.diagram .accent > ellipse {
+    stroke: var(--links);
+    fill: var(--quote-bg);
+}
+
+.content figure.diagram .accent > path {
+    stroke: var(--links);
+}
+
+.content figure.diagram .edge.accent > polygon {
+    fill: var(--links);
+}
+
+.content figure.diagram .refused > polygon,
+.content figure.diagram .refused > ellipse,
+.content figure.diagram .refused > path {
+    stroke: var(--blockquote-caution-color);
+}
+
+.content figure.diagram .edge.refused > polygon {
+    fill: var(--blockquote-caution-color);
+}
+
+.content figure.diagram figcaption {
+    margin-block-start: 0.5em;
+    text-align: center;
+    font-style: italic;
+}
+
+.content figure.diagram details {
+    margin-block-start: 0.5em;
+    font-size: 0.9em;
+}

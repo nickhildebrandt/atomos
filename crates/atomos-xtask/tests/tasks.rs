@@ -17,8 +17,10 @@ fn the_manual_is_built_where_asked_from_the_working_directory() {
     let directory = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    let ran = Command::new(XTASK)
+    let program = laid_out(directory.path());
+    let ran = Command::new(&program)
         .args(["manual", "build", "--into", "html"])
+        .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
         .expect("it runs");
@@ -59,14 +61,34 @@ fn the_manual_is_never_built_over_its_own_sources() {
 /// The program, where cargo would have laid it out in a target directory
 /// of the test's own -- `<target>/debug/atomos-xtask` beside cargo's lock
 /// -- and no `CACHEDIR.TAG` anywhere, as in a target directory that
-/// was there before cargo first built into it.
+/// was there before cargo first built into it; with a drawing of each of
+/// the manual's diagrams where `ci/manual-diagrams.sh` would have rendered
+/// it, as a test runs no Graphviz.
 fn laid_out(directory: &Path) -> std::path::PathBuf {
     let program = directory.join("target/debug/atomos-xtask");
     std::fs::create_dir_all(program.parent().expect("its directory")).expect("made");
     std::fs::hard_link(XTASK, &program).expect("linked");
     std::fs::write(program.with_file_name(".cargo-lock"), "").expect("written");
+    let rendered = directory.join("target/manual/diagrams");
+    std::fs::create_dir_all(&rendered).expect("made");
+    // Named as ci/manual-diagrams.sh names it: by the recipe's SHA-256, a
+    // line feed and the source.
+    let recipe = std::fs::read(Path::new(MANUAL).join("diagrams.recipe")).expect("the recipe");
+    let recipe = hex::encode(atomos_cryptography::digest::sha256(&recipe));
+    for entry in std::fs::read_dir(Path::new(MANUAL).join("diagrams")).expect("listed") {
+        let mut keyed = format!("{recipe}\n").into_bytes();
+        keyed.extend(std::fs::read(entry.expect("listed").path()).expect("read"));
+        let digest = hex::encode(atomos_cryptography::digest::sha256(&keyed));
+        std::fs::write(rendered.join(format!("{digest}.svg")), DRAWING).expect("written");
+    }
     program
 }
+
+/// A drawing as Graphviz renders one: its caption, and a node.
+const DRAWING: &str = "<svg width=\"62pt\" height=\"44pt\" viewBox=\"0.00 0.00 62.00 44.00\">\
+    <g id=\"graph0\" class=\"graph\"><title>A drawing</title><g id=\"node1\" \
+    class=\"node\"><title>a</title><polygon fill=\"none\" stroke=\"black\" \
+    points=\"54,-36 0,-36 0,0 54,0 54,-36\"/><text x=\"27\" y=\"-13.8\">a</text></g></g></svg>";
 
 #[test]
 fn the_manual_is_built_into_a_target_directory_without_a_tag() {
@@ -129,7 +151,7 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
     );
     assert!(!mine.join("manual").exists(), "nothing was built");
     assert!(
-        !directory.path().join("target/manual").exists(),
+        !directory.path().join("target/manual/html").exists(),
         "nothing was built"
     );
 }

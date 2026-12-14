@@ -1,0 +1,12 @@
+# misspelled -- a project of docs/cli.md's `atomos validate` when it fails:
+# its one machine's file misspells a key, and validating it is refused.
+
+name: misspelled
+
+sites:
+  - name: office
+    timezone: UTC
+
+machines:
+  - name: gw
+    instances: one

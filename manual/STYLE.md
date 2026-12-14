@@ -79,16 +79,24 @@ A transcript is a `console` block in trycmd's format:
 ```console
 $ atomos validate
 ? failed
-error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, [..]
+...
+   [2/6] Check schema and coherence                                               failed after [..] s
+error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, expected one of uki, live_installer, qcow2, vmdk, vhd, raw
 ```
 ````
 
 - `$ ` before each command; `atomos` is the only program a run transcript
   runs.
 - `? failed`, or `? 2`, on the line after a command that does not succeed.
-- What it prints, standard error included, as a terminal shows it. `[..]`
-  stands for what changes within a line, and `...` on a line of its own for
-  lines left out.
+- What it prints, standard error included, as a terminal shows it, every
+  line whole and in order, to the end. `...` on a line of its own stands for
+  lines left out. `[..]` stands for one field of a line -- a value without
+  white space: a time, a digest, the rest of a box's border -- and the white
+  space beside it for any run of white space, so a column keeps its width;
+  every other character is held as it is. A line of several words that
+  changes is shown as it is or left out, never as one `[..]`. The rule is
+  the documentation's too, in one implementation,
+  `atomos_testkit::transcript` (CONTRIBUTING §8).
 - It runs where its reader is: in a project `atomos init` made, with the
   files of the listing the page's `listing:` names -- or the one a
   `<!-- listing: ... -->` comment just above the block names -- written over
@@ -103,9 +111,52 @@ error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, [..]
 - A block is fenced `console`, `yaml` or `text`, and nothing else: every
   other block would be checked by nothing.
 
+## Diagrams
+
+A principle is often clearest drawn (decision 0087). A diagram is a Graphviz
+source, `diagrams/<name>.dot`, and a page shows it on a line of its own:
+
+```markdown
+{{#diagram trust-and-keys}}
+```
+
+The build puts a figure there: the drawing, inline, its caption, and the
+diagram in words, which a screen reader reads and Vale checks. A source:
+
+- **Names its graph with the caption**, a sentence of what it shows:
+  `digraph "Where a packet coming in meets the filters" {`. A graph with no
+  name is refused.
+- **Sets no colour and no font.** The drawing is in the theme's colours, light
+  or dark as the reader picks. A node, an edge or a cluster that stands out
+  says why with a class: `class="accent"` for the subject of the diagram,
+  `class="refused"` for what is dropped, refused or fails. Nothing else is
+  coloured.
+- **Names its nodes with letters, digits and `_`**, and draws edges between
+  nodes, not ports: the words read each edge as from its tail to its head.
+- **Puts the words on the labels**: a cluster's label and each node's and edge's
+  are the text equivalent, so each says what it is in the manual's
+  vocabulary. A step decided and not built is `style=dashed` and says it
+  is planned. The words write each cluster with what is in it, and each edge
+  with its label, in parentheses.
+- **Is shown by one page**, the one that explains it; a source no page shows
+  fails the build. The directive begins its line and stands outside a code
+  block; one in a code block is shown as it is, as above.
+- **Says in its labels what a class says in colour.** The words add "(the
+  subject)" or "(refused)" for each class, but a label such as "Dropped"
+  or "Nothing written" says it to everyone who sees the drawing.
+
+Graphviz runs in the CI scripting, never in the task:
+`ci/manual-diagrams.sh` draws every source into the target directory, by
+the recipe `diagrams.recipe` -- Debian 13's Graphviz, its plugins and its
+arguments -- each named by the SHA-256 of the recipe and the source
+together, and the task reads the drawing of the source as it is. A source
+Graphviz warns about fails. Drawing needs Debian 13's Graphviz, 2.42.4-3;
+another version is refused.
+
 ## Building and checking
 
 ```console,ignore
+ci/manual-diagrams.sh             # the diagrams, from the repository's root
 cargo xtask manual build          # into target/manual/html
 cargo xtask manual check          # everything stage 2 asks
 vale --config .vale.ini src       # the prose, from manual/

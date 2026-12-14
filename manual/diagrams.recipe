@@ -1,0 +1,21 @@
+# How the manual's diagrams are drawn (decision 0087, CONTRIBUTING §8a).
+#
+# ci/manual-diagrams.sh draws by this file and nothing else, and
+# `cargo xtask manual` names each drawing by this file and its source
+# together: a change to either is a drawing made anew, never an old one
+# taken for it. One line a setting, its name and then its value.
+#
+# graphviz   Debian 13's Graphviz, by its package version: another is
+#            refused, as its layout may differ.
+# packages   The packages dot is made of, each to be at that version.
+# plugins    The plugins Graphviz is given, and no other: its core renderer
+#            and its dot layout, never its Pango plugin, so that it measures
+#            each label by its own tables of the type's widths and not by
+#            whatever fonts the machine has.
+# arguments  What dot is told, besides where it reads and writes: SVG, and
+#            every label measured in Helvetica, which the theme sets in a
+#            face of the same widths.
+graphviz 2.42.4-3
+packages graphviz libgvc6 libcgraph6 libcdt5 libpathplan4
+plugins libgvplugin_core.so.6 libgvplugin_dot_layout.so.6
+arguments -Tsvg -Gfontname=Helvetica -Nfontname=Helvetica -Efontname=Helvetica

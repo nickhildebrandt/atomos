@@ -1839,6 +1839,36 @@ the brain; §8a binds the manual.
   network, site and domain the pages' machines are on once; a project's file
   starts with `# atomos.project.yaml`. A pitfall is fenced
   `yaml refused <field>` and has to be refused at that field.
+- **Every transcript is run** where its command reads and writes nothing
+  but files the repository holds or a page shows: a block of the brain
+  that begins with `$ atomos validate`, `$ atomos settings check` or
+  `$ atomos --version` is run by `atomos-cli`'s `tests/documented.rs`, from
+  the repository's root, in the `docbuild` stage. One to be run whose file
+  is nowhere fails; one that builds, boots or writes is named in the test's
+  output, never a silent count. A file a transcript names by a path is the
+  repository's, beneath `docs/` or `examples/`, the two places the test is
+  run again for: the projects the brain's transcripts run on are in
+  `docs/listings/<project>/`, a mistake's under `docs/listings/refused/`. A
+  file it names by its name alone is the fenced block of a page whose first
+  line names it, `# <file>`, and no other page's.
+- **A transcript is written as trycmd writes one, and read by one rule**,
+  the manual's and the brain's alike: `$ ` before each command, `? failed`
+  or `? <status>` after one that does not succeed, then what it prints,
+  every line whole and in order, to the end. `...` on a line of its own
+  leaves lines out. **What the reader can do nothing with and what moves
+  with every change** -- a cache key's prefix, a digest, a time, a
+  version, a commit -- is shown as `[..]`, which stands for one field of
+  the line: a value without white space, the white space beside it any run
+  of it, so that a column keeps its width. Every other character is held as
+  it is: `[..]  2 min` does not pass `12 min`, and `error: [..]` does not
+  pass an error of several words. The page says once what it stands for.
+  The rule has one implementation, `atomos_testkit::transcript`, and one
+  reader of a transcript, `atomos-cli`'s `tests/common/transcript.rs`, for
+  `tests/documented.rs` and `tests/manual.rs` both (decision 0087).
+  **What tells the reader something** -- a count of claims or of steps, a
+  decision and its reason -- is shown as it is and held to the tool: a
+  changed count is a changed product, and the page changes with it. Never
+  paste a value that is true of one commit only.
 - **Every module parameter appears in the documentation and has at least one
   example.** Being mentioned in a table is not the same as being shown.
 - **CI enforces this.** A module without a documentation page breaks the build.
@@ -1917,6 +1947,30 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   stated openly, in an explanation page every feature adds or extends, its
   diagrams generated in the docs build from text in the sources, never
   pasted as pictures nobody can make again.
+- **A diagram is a Graphviz source**, `manual/diagrams/<name>.dot`
+  ([`manual/STYLE.md`](manual/STYLE.md#diagrams) says how to write one).
+  - *The source:* one page shows it, the page that explains it, with the
+    line `{{#diagram <name>}}` at the start of a line and outside a code
+    block. The graph's name is the caption. It sets no colour and no font.
+    Where something stands out it has a class, `accent` or `refused`, which
+    the words say as well as the colour. Its labels are its text
+    equivalent.
+  - *Drawing it:* run `ci/manual-diagrams.sh` before
+    `cargo xtask manual build` or `check`. The script draws every source
+    into the target directory, and the task draws that drawing inline into
+    the page, in the theme's colours, with its caption and the diagram in
+    words. Graphviz is run by the CI scripting and never by the task (§3).
+  - *The recipe:* `manual/diagrams.recipe` pins Debian 13's Graphviz
+    (2.42.4-3) and its packages, its plugins (the core renderer and the dot
+    layout alone, so that labels are measured by Graphviz's own tables and
+    not by a machine's fonts) and its arguments. Each drawing is named by
+    the SHA-256 of the recipe and the source together, so a change to
+    either draws anew. A diagram can therefore be drawn only on Debian 13
+    with that Graphviz: another version is refused.
+  - *What fails the build:* a source Graphviz refuses or warns about; a
+    drawing with a link, a picture, a script, a colour, a font or a class
+    of its own; one with no caption; a directive that names no source; and
+    a source no page shows.
 - **The same sources give the same manual**, to the byte and the mode,
   wherever they are.
 - **A build empties only what is its own**: `--into` is read from the
@@ -1924,14 +1978,17 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   files no build made outside a cache directory, is refused.
 
 **Enforcement:** the `docs` stage (stage 1) runs the pinned Vale on
-`manual/src` and fails on every warning. The `docbuild` stage (stage 2) runs
-`cargo xtask manual check` -- the vocabulary current, every command, argument
-and option with its page and manual page, every page's front matter and
-shape, a directive mdBook left unresolved, two builds from two copies of the
-sources compared to the byte and the mode, every link and anchor of the
-built pages and their style sheets followed and a request to a third party
-refused, the theme's contrast and its highlighting -- then Vale on the pages
-the build generates, and the manual's examples (`atomos-cli`'s
+`manual/src` and fails on every warning. The `docbuild` stage (stage 2)
+draws the diagrams with `ci/manual-diagrams.sh`, then runs
+`cargo xtask manual check` -- the vocabulary current, every diagram drawn
+as its source is now and held to what a diagram of the manual may draw,
+every command, argument and option with its page and manual page, every
+page's front matter and shape, a directive mdBook left unresolved, two
+builds from two copies of the sources compared to the byte and the mode,
+every link and anchor of the built pages and their style sheets followed
+and a request to a third party refused, the theme's contrast and its
+highlighting -- then Vale on the pages the build generates, the diagrams'
+words among them, and the manual's examples (`atomos-cli`'s
 `tests/manual.rs`). Stage 3 follows the pages (`tests/qemu.rs`). The
 mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
 stage holds every crate excepted from the licence policy fenced in to

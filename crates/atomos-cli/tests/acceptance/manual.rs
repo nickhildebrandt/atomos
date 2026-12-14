@@ -25,7 +25,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
 use super::building::shipped;
-use crate::common::manual::{PASSPHRASE, blocks, held, overlaid, pages, reader};
+use crate::common::manual::{PASSPHRASE, blocks, overlaid, pages, reader};
+use crate::common::transcript::held;
 
 /// The programs a release puts beside `atomos` (decision 0069): what an
 /// installed atomos finds there.

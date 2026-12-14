@@ -1,9 +1,11 @@
 # 0087 -- The documentation explains the principles, with diagrams made in its build
 
 **Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-453), a standing rule; the diagram tooling not built (roadmap M14.23) ·
+(Q-453), a standing rule; the diagram tooling built 2026-12-14 (roadmap
+M14.23) ·
 **Amends:** CONTRIBUTING §8a; [0070](0070-the-manual-built-by-mdbook-as-a-library.md)
-(the build gains a diagram renderer) · **Research:** atomos-coordination
+(the build gains a diagram renderer); [0072](0072-snapbox-for-the-manuals-transcripts.md)
+(a transcript's output held by one rule of atomos's own, the brain's too) · **Research:** atomos-coordination
 `research/user-documentation.md` §5.4 · **Paragraphs:** §8, §8a
 
 ## Context
@@ -49,6 +51,35 @@ commit.
 
 - Each feature costs an explanation page more; the concepts' row of the
   roadmap (M14.19) grows with the principles named here.
-- The docs build runs Graphviz, a program of its own, which needs a
-  sanctioned exception to §3 fenced to `atomos-xtask`, recorded with its
-  block (M14.23), as the manual pages' `mandoc` oracle is.
+- The docs build runs Graphviz, a program of its own. **It needs no
+  exception to §3** (built 2026-12-14, M14.23): the CI scripting runs it,
+  `ci/manual-diagrams.sh`, as it runs Vale, and `cargo xtask manual` only
+  reads what it drew -- each drawing named by the SHA-256 of its source and
+  of `manual/diagrams.recipe`, the Graphviz, plugins and arguments it is
+  drawn by, under the target directory, so a stale one is never read -- and
+  runs nothing. The
+  exception this paragraph first foresaw is not asked for.
+- **Deterministic across machines, not only for one version**: Graphviz is
+  held to Debian 13's version, its packages by their Debian version, and given its core renderer and its dot layout
+  alone. Without its Pango plugin it measures each label by its own tables
+  of Helvetica's widths instead of the fonts a machine has installed, which
+  otherwise move every node; the theme sets the labels in a face of the same
+  widths.
+- **The text equivalent is generated, not written**: the build reads the
+  drawing's clusters, nodes and edges and writes the diagram in words beside
+  it, so the two cannot disagree; Vale reads them as the manual's prose.
+- **One rule for every transcript** (built 2026-12-14, amending 0072): the
+  generated pages show what moves with every change as `[..]`, and snapbox
+  reads `[..]` as any characters to the end of a line -- `error: [..]`
+  passed any error, and `[..]  2 min` would pass a line whose count is
+  another. `[..]` is one field now, the white space beside it any run of
+  it, in one implementation, `atomos_testkit::transcript`, by which the
+  manual's transcripts (`tests/manual.rs`) and the brain's
+  (`tests/documented.rs`, which replaces `ci/run-all.sh`'s
+  `verify_transcript`) are both held -- whole, in order, `...` alone
+  leaving lines out, where `verify_transcript` had found each line
+  anywhere after the last and skipped a transcript whose file was not
+  there. The brain's transcripts run on projects of `docs/listings/`; the
+  ones that showed a file no page held had drifted -- a count of claims
+  and of steps, a key the schema had since gained, a box of the summary
+  -- and run now.
