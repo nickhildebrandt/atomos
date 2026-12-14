@@ -14,6 +14,8 @@ use std::net::{Ipv4Addr, TcpStream, ToSocketAddrs as _};
 use std::str::FromStr;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+
 use crate::tsig::{self, Key, Unbelieved};
 use crate::wire::{self, CLASS_ANY, CLASS_IN, Malformed, TYPE_A, TYPE_SOA};
 
@@ -101,11 +103,10 @@ impl Server {
             .map_err(unreachable)?
             .find(std::net::SocketAddr::is_ipv4)
             .ok_or_else(|| unreachable(std::io::Error::other("it has no IPv4 address")))?;
-        let mut stream = TcpStream::connect_timeout(&address, PATIENCE).map_err(unreachable)?;
-        stream
-            .set_read_timeout(Some(PATIENCE))
-            .and_then(|()| stream.set_write_timeout(Some(PATIENCE)))
-            .map_err(unreachable)?;
+        let mut stream = Uninterrupted::new(
+            TcpStream::connect_timeout(&address, PATIENCE).map_err(unreachable)?,
+            PATIENCE,
+        );
         let length = u16::try_from(message.len())
             .map_err(|_| Malformed("a message longer than TCP's length prefix"))?;
         stream

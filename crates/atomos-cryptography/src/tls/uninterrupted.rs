@@ -1,0 +1,645 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A socket read and written within a bound and never ended sooner by a
+//! signal: [`Uninterrupted`], what every socket of atomos's that is given a
+//! timeout is read through (CONTRIBUTING.md §5d rule 38) -- the stream a TLS
+//! connection is made over above all, which is why it is here.
+//!
+//! **The flaw this ends.** A socket given a timeout (`SO_RCVTIMEO`,
+//! `SO_SNDTIMEO`, which `set_read_timeout` and `set_write_timeout` set) is
+//! never restarted after a signal: a read on it that a signal interrupts
+//! fails as interrupted (`EINTR`), whether the signal has a handler or not
+//! -- a stop and a continue do it to a process with none (signal(7),
+//! "Interruption of system calls and library functions by stop signals").
+//! The standard library's `read_exact`, `read_line`, `read_to_end`,
+//! `io::copy` and `write_all` make such a read again. OpenSSL does not: its
+//! BIO over a Rust stream takes an interrupted read for a failed one and
+//! ends the handshake or the connection, and takes a timeout's `WouldBlock`
+//! for "ask again", which ends a blocking handshake half-way. Neither does
+//! `ureq`'s transport, nor a loop of bare `read`s or `recv`s that ends on
+//! any error. Measured here: with the process stopped and continued by
+//! another, 180 of 200 parallel reads on sockets with a timeout failed as
+//! interrupted; a test HTTPS server lost 57 of 180 handshakes under
+//! parallel load (2026-12-14). On a machine that is a pull, a fetch or a
+//! claim failed by `Ctrl-Z` and `fg`, a debugger, or a cgroup's freezer.
+//!
+//! **What [`Uninterrupted`] does.** It holds a bound, how long one read or
+//! one write may wait for the peer: an idle bound, as a socket's own
+//! timeout is, so that a long transfer that keeps moving is never cut off.
+//! Each read and write is given the bound from when it is asked, and made
+//! again where a signal interrupts it, given only what is left of that
+//! bound -- so that no number of signals stretches one wait past it. A
+//! `WouldBlock`, which is how the kernel says its timeout passed, is asked
+//! again while time is left (the kernel counts in its own ticks); once none
+//! is, the read or write fails as `TimedOut`, which OpenSSL, `ureq` and the
+//! standard library all take as final. A `TimedOut` from the kernel is
+//! `ETIMEDOUT`, a connection that died -- keepalive or retransmission gave
+//! up -- and is handed on, never asked again: asked again, it would read as
+//! a clean end. Everything else is handed on as it came. A datagram
+//! socket's receive is bounded and made again the same way by
+//! [`Uninterrupted::received`].
+//!
+//! An exchange that must end by a time, however its bytes trickle in,
+//! is given a deadline besides ([`Uninterrupted::set_deadline`]): no read
+//! or write waits past it, so that a peer sending a byte just inside each
+//! bound cannot hold one exchange for longer than its whole time.
+//!
+//! **One user at a time.** A socket's timeout is the socket's, not a
+//! handle's: every handle to it -- a borrow, a `try_clone` -- sees what was
+//! last set. Each read or write sets what is left of its bound, and puts
+//! the socket's timeout back to the bound itself when it is done -- none,
+//! where it has none -- so that a remainder as short as a microsecond is
+//! never left for another read to inherit. Two threads must not read, or
+//! write, one socket through it at once: each would set the timeout the
+//! other waits by.
+//!
+//! **What it does not cover.** A socket set non-blocking with a bound given
+//! would be asked again until the bound passes; none of atomos's is, and
+//! one with no bound has its `WouldBlock` handed on. A listener's `accept`
+//! needs nothing: the standard library makes an interrupted one again, and
+//! a listener is given no timeout.
+//!
+//! **The breaker.** `atomos-https`'s `tests/interrupted.rs`, a binary of its
+//! own: a shell of the test's own stops the test's process and lets it
+//! continue while a thread of it waits to read. A TLS server's and a
+//! client's handshake over a bare socket with a timeout fail; atomos's HTTPS
+//! client and a [`super::Server`] over an [`Uninterrupted`] one are made,
+//! one at a time and many at once.
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpStream, UdpSocket};
+use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::time::{Duration, Instant};
+
+/// A socket whose reads and writes the kernel bounds in time.
+pub trait Socket {
+    /// The longest a read may wait, as `SO_RCVTIMEO` says it; none, for as
+    /// long as it takes.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel refuses the option.
+    fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()>;
+
+    /// The longest a write may wait, as `SO_SNDTIMEO` says it.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel refuses the option.
+    fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()>;
+}
+
+/// [`Socket`] for each of the standard library's sockets, by its own
+/// methods of the same names.
+macro_rules! socket {
+    ($($kind:ty),+) => {$(
+        impl Socket for $kind {
+            fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+                Self::set_read_timeout(self, within)
+            }
+
+            fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+                Self::set_write_timeout(self, within)
+            }
+        }
+    )+};
+}
+
+socket!(TcpStream, UnixStream, UdpSocket, UnixDatagram);
+
+/// A socket borrowed: what a datagram socket shared by threads, or a stream
+/// read and written by two, is bounded through.
+impl<S: Socket + ?Sized> Socket for &S {
+    fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+        (**self).set_read_timeout(within)
+    }
+
+    fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+        (**self).set_write_timeout(within)
+    }
+}
+
+/// A socket each read and write of which waits for the peer no longer than
+/// its bound, nor past its deadline, a signal that interrupts one never
+/// ending it.
+#[derive(Debug)]
+pub struct Uninterrupted<S> {
+    socket: S,
+    within: Option<Duration>,
+    deadline: Option<Instant>,
+}
+
+/// Which way a read, a receive or a write waits: what it is said as where
+/// its bound passed, and how the socket is given what is left of it.
+struct Direction<S> {
+    /// What did not happen in time, as an error says it.
+    unmet: &'static str,
+    /// The socket given what is left of the bound.
+    bounded: fn(&S, Option<Duration>) -> std::io::Result<()>,
+}
+
+impl<S: Socket> Uninterrupted<S> {
+    /// `socket`, each of its reads and writes waiting no longer than
+    /// `within`.
+    #[must_use]
+    pub fn new(socket: S, within: Duration) -> Self {
+        Self {
+            socket,
+            within: Some(within),
+            deadline: None,
+        }
+    }
+
+    /// `socket`, its reads and writes given no bound of their own -- as long
+    /// as they take, until a deadline says otherwise; a signal still never
+    /// ends one.
+    #[must_use]
+    pub fn unbounded(socket: S) -> Self {
+        Self {
+            socket,
+            within: None,
+            deadline: None,
+        }
+    }
+
+    /// The time no read or write from now on waits past, whatever its
+    /// bound; none, for the bound alone.
+    pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.deadline = deadline;
+    }
+
+    /// The socket under it, for what is no read or write: an address, a
+    /// shutdown, a look that must not wait.
+    #[must_use]
+    pub fn get_ref(&self) -> &S {
+        &self.socket
+    }
+
+    /// `receive` -- a datagram socket's `recv` or `recv_from` -- made within
+    /// the bound, and again where a signal interrupts it, as a read is.
+    ///
+    /// # Errors
+    ///
+    /// `TimedOut` where nothing arrived within the bound; whatever else
+    /// `receive` failed with.
+    pub fn received<T>(
+        &mut self,
+        receive: impl FnMut(&mut S) -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
+        self.retried(&Self::READ, receive)
+    }
+
+    /// A read's, or a receive's, way.
+    const READ: Direction<S> = Direction {
+        unmet: "nothing arrived",
+        bounded: S::set_read_timeout,
+    };
+
+    /// A write's way.
+    const WRITE: Direction<S> = Direction {
+        unmet: "nothing could be sent",
+        bounded: S::set_write_timeout,
+    };
+
+    /// The time an attempt begun at `started` must end by, and how long
+    /// that gives it: the nearer of its bound and the deadline.
+    fn ends(&self, started: Instant) -> Option<(Instant, Duration)> {
+        let bounded = self.within.map(|within| started + within);
+        let at = match (bounded, self.deadline) {
+            (Some(bounded), Some(deadline)) => bounded.min(deadline),
+            (at, None) | (None, at) => at?,
+        };
+        Some((at, at.saturating_duration_since(started)))
+    }
+
+    /// `attempt` made, the socket first given what is left of the bound,
+    /// and made again for as long as it comes back interrupted, or timed
+    /// out by the socket's own timeout before the bound passed; the
+    /// socket's timeout put back to the bound itself once it is done.
+    fn retried<T>(
+        &mut self,
+        way: &Direction<S>,
+        mut attempt: impl FnMut(&mut S) -> std::io::Result<T>,
+    ) -> std::io::Result<T> {
+        let ends = self.ends(Instant::now());
+        // The first attempt is given the whole of what it has, as it was
+        // reckoned: where that is the bound, the socket is left as it is.
+        let mut left = ends.map(|(_, allowed)| allowed);
+        // Whether the socket was last given here something other than its
+        // bound: a remainder, to be put back.
+        let mut remainder = false;
+        loop {
+            if left.is_some_and(|left| left.is_zero()) {
+                self.rest(way, remainder);
+                let allowed = ends.map_or(Duration::ZERO, |(_, allowed)| allowed);
+                return Err(std::io::Error::new(
+                    ErrorKind::TimedOut,
+                    format!("{} within {allowed:?}", way.unmet),
+                ));
+            }
+            (way.bounded)(&self.socket, left)?;
+            remainder = left != self.within;
+            match attempt(&mut self.socket) {
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == ErrorKind::WouldBlock && left.is_some() => {}
+                done => {
+                    self.rest(way, remainder);
+                    return done;
+                }
+            }
+            left = ends.map(|(at, _)| at.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    /// The socket's timeout put back to the bound itself where the last it
+    /// was set to here was a `remainder` of it: what another read through
+    /// the socket waits by is never a remainder this one left.
+    ///
+    /// A failure to put it back is not said: what was read or written stands
+    /// -- an error in its place would lose it -- and the next read or write
+    /// sets the timeout again before it waits. It is the option the kernel
+    /// took a moment before, on the same socket.
+    fn rest(&self, way: &Direction<S>, remainder: bool) {
+        if remainder {
+            let _ = (way.bounded)(&self.socket, self.within);
+        }
+    }
+}
+
+impl<S: Socket + Read> Read for Uninterrupted<S> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.retried(&Self::READ, |socket| socket.read(buffer))
+    }
+}
+
+impl<S: Socket + Write> Write for Uninterrupted<S> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.retried(&Self::WRITE, |socket| socket.write(bytes))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.retried(&Self::WRITE, Write::flush)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::io::{ErrorKind, Read as _, Write as _};
+    use std::time::Duration;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Socket, Uninterrupted};
+
+    /// A socket that answers each read, write or receive with the next of
+    /// `answers`, noting each timeout it is given.
+    #[derive(Debug, Default)]
+    struct Scripted {
+        answers: VecDeque<std::io::Result<usize>>,
+        given: std::cell::RefCell<Vec<(&'static str, Option<Duration>)>>,
+        refused: bool,
+        pause: Duration,
+    }
+
+    impl Scripted {
+        fn answering(answers: impl IntoIterator<Item = std::io::Result<usize>>) -> Self {
+            Self {
+                answers: answers.into_iter().collect(),
+                ..Self::default()
+            }
+        }
+
+        fn next(&mut self) -> std::io::Result<usize> {
+            std::thread::sleep(self.pause);
+            self.answers.pop_front().expect("an answer left")
+        }
+
+        fn given(&self, side: &'static str, within: Option<Duration>) -> std::io::Result<()> {
+            if self.refused {
+                return Err(std::io::Error::from(ErrorKind::InvalidInput));
+            }
+            self.given.borrow_mut().push((side, within));
+            Ok(())
+        }
+
+        fn taken(&self) -> Vec<(&'static str, Option<Duration>)> {
+            self.given.borrow().clone()
+        }
+    }
+
+    impl Socket for Scripted {
+        fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+            self.given("read", within)
+        }
+
+        fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+            self.given("write", within)
+        }
+    }
+
+    impl std::io::Read for Scripted {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            self.next()
+        }
+    }
+
+    impl std::io::Write for Scripted {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            self.next()
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.next().map(drop)
+        }
+    }
+
+    fn kind(kind: ErrorKind) -> std::io::Result<usize> {
+        Err(std::io::Error::from(kind))
+    }
+
+    #[test]
+    fn a_read_interrupted_or_out_of_the_kernels_time_early_is_made_again() {
+        let mut socket = Uninterrupted::new(
+            Scripted::answering([
+                kind(ErrorKind::Interrupted),
+                kind(ErrorKind::WouldBlock),
+                kind(ErrorKind::Interrupted),
+                Ok(3),
+                Ok(0),
+            ]),
+            Timeout::Answer.duration(),
+        );
+        assert_eq!(socket.read(&mut [0; 8]).expect("read on"), 3);
+        assert_eq!(socket.read(&mut [0; 8]).expect("the end"), 0);
+        let given = socket.get_ref().taken();
+        let whole = Some(Timeout::Answer.duration());
+        assert_eq!(
+            given.len(),
+            6,
+            "one timeout for each attempt, and the bound put back: {given:?}"
+        );
+        assert!(given.iter().all(|(side, _)| *side == "read"), "{given:?}");
+        // The first read's first attempt is given the whole bound, the
+        // others what is left of it, which only shrinks; then the socket is
+        // given its bound back, never a remainder.
+        assert_eq!(given[0].1, whole);
+        let mut last = Timeout::Answer.duration();
+        for (_, within) in &given[1..4] {
+            let within = within.expect("a timeout, never none");
+            assert!(within <= last, "what is left only shrinks: {within:?}");
+            last = within;
+        }
+        assert!(last < Timeout::Answer.duration(), "{given:?}");
+        assert_eq!(given[4].1, whole, "the bound put back: {given:?}");
+        // The second read, made at its first attempt, leaves the bound as
+        // it gave it.
+        assert_eq!(given[5].1, whole, "a read of its own: {given:?}");
+    }
+
+    #[test]
+    fn a_dead_connection_a_reset_and_an_end_are_handed_on_at_once() {
+        // ETIMEDOUT is a connection keepalive or retransmission gave up
+        // on: asked again, it would read as a clean end.
+        let mut socket = Uninterrupted::new(
+            Scripted::answering([
+                kind(ErrorKind::TimedOut),
+                kind(ErrorKind::ConnectionReset),
+                Ok(0),
+            ]),
+            Timeout::Answer.duration(),
+        );
+        let dead = socket.read(&mut [0; 8]).expect_err("handed on");
+        assert_eq!(dead.kind(), ErrorKind::TimedOut);
+        let reset = socket.read(&mut [0; 8]).expect_err("handed on");
+        assert_eq!(reset.kind(), ErrorKind::ConnectionReset);
+        assert_eq!(socket.read(&mut [0; 8]).expect("the end"), 0);
+        assert_eq!(socket.get_ref().taken().len(), 3, "each asked once");
+    }
+
+    #[test]
+    fn a_write_a_flush_and_a_receive_are_made_again_in_the_same_way() {
+        let mut socket = Uninterrupted::new(
+            Scripted::answering([
+                kind(ErrorKind::Interrupted),
+                Ok(5),
+                kind(ErrorKind::Interrupted),
+                Ok(0),
+                kind(ErrorKind::BrokenPipe),
+                kind(ErrorKind::Interrupted),
+                Ok(7),
+            ]),
+            Timeout::Answer.duration(),
+        );
+        assert_eq!(socket.write(b"hello").expect("written on"), 5);
+        socket.flush().expect("flushed on");
+        let broken = socket.write(b"x").expect_err("handed on");
+        assert_eq!(broken.kind(), ErrorKind::BrokenPipe);
+        let received = socket.received(Scripted::next).expect("received on");
+        assert_eq!(received, 7);
+        let sides: Vec<_> = socket
+            .get_ref()
+            .taken()
+            .into_iter()
+            .map(|(side, _)| side)
+            .collect();
+        // Each that was made again gives the socket its bound back.
+        assert_eq!(
+            sides,
+            [
+                "write", "write", "write", "write", "write", "write", "write", "read", "read",
+                "read"
+            ]
+        );
+    }
+
+    #[test]
+    fn once_the_bound_has_passed_a_read_a_write_and_a_receive_time_out() {
+        // The kernel's timeout said once the bound has passed by this
+        // clock too: not asked again -- the script has nothing more.
+        let mut late = Scripted::answering([kind(ErrorKind::WouldBlock)]);
+        late.pause = Duration::from_millis(40);
+        let mut socket = Uninterrupted::new(late, Duration::from_millis(30));
+        let read = socket.read(&mut [0; 1]).expect_err("timed out");
+        assert_eq!(read.kind(), ErrorKind::TimedOut);
+        assert_eq!(read.to_string(), "nothing arrived within 30ms");
+        assert_eq!(socket.get_ref().answers.len(), 0, "asked once");
+        let bound = Some(Duration::from_millis(30));
+        assert_eq!(
+            socket.get_ref().taken(),
+            [("read", bound)],
+            "given its bound, which is what it rests at"
+        );
+
+        let mut socket = Uninterrupted::new(Scripted::default(), Duration::ZERO);
+        let written = socket.write(b"x").expect_err("timed out");
+        assert_eq!(written.kind(), ErrorKind::TimedOut);
+        assert_eq!(written.to_string(), "nothing could be sent within 0ns");
+        let received = socket.received(Scripted::next).expect_err("timed out");
+        assert_eq!(received.to_string(), "nothing arrived within 0ns");
+        assert!(socket.get_ref().taken().is_empty(), "never asked");
+    }
+
+    #[test]
+    fn with_no_bound_a_signal_is_still_waited_out_and_a_would_block_handed_on() {
+        let mut socket = Uninterrupted::unbounded(Scripted::answering([
+            kind(ErrorKind::Interrupted),
+            Ok(2),
+            kind(ErrorKind::WouldBlock),
+        ]));
+        assert_eq!(socket.read(&mut [0; 8]).expect("read on"), 2);
+        let blocked = socket.read(&mut [0; 8]).expect_err("handed on");
+        assert_eq!(blocked.kind(), ErrorKind::WouldBlock);
+        assert_eq!(
+            socket.get_ref().taken(),
+            [("read", None), ("read", None), ("read", None)]
+        );
+    }
+
+    #[test]
+    fn a_deadline_ends_an_exchange_whose_every_read_is_within_its_bound() {
+        // A peer that sends a byte every 20 ms, well within each read's
+        // bound: the deadline, 50 ms on, ends the exchange all the same.
+        let mut dripping = Scripted::answering((0..1000).map(|_| Ok(1)));
+        dripping.pause = Duration::from_millis(20);
+        let mut socket = Uninterrupted::new(dripping, Timeout::Answer.duration());
+        let started = std::time::Instant::now();
+        let deadline = started + Duration::from_millis(50);
+        socket.set_deadline(Some(deadline));
+        let mut read = 0;
+        let ended = loop {
+            match socket.read(&mut [0; 1]) {
+                Ok(amount) => read += amount,
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(ended.kind(), ErrorKind::TimedOut);
+        assert!(
+            ended.to_string().starts_with("nothing arrived within "),
+            "{ended}"
+        );
+        assert!(read <= 3, "{read} bytes read before the deadline");
+        let given = socket.get_ref().taken();
+        // No read was given more than was left to the deadline when it
+        // began; each read gave the socket its bound back.
+        for pair in given.chunks(2) {
+            let [(_, given), (_, back)] = pair else {
+                panic!("a timeout and its bound back: {given:?}");
+            };
+            assert!(
+                given.expect("a timeout") <= Duration::from_millis(50),
+                "{given:?}"
+            );
+            assert_eq!(*back, Some(Timeout::Answer.duration()));
+        }
+        // Without it, the bound is the only limit again.
+        socket.set_deadline(None);
+        assert_eq!(socket.read(&mut [0; 1]).expect("read on"), 1);
+        assert_eq!(
+            socket.get_ref().taken().last(),
+            Some(&("read", Some(Timeout::Answer.duration())))
+        );
+    }
+
+    #[test]
+    fn a_socket_read_by_a_deadline_alone_is_left_with_no_timeout() {
+        let (mine, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        (&mine).write_all(b"z").expect("written");
+        let mut reading = Uninterrupted::unbounded(&theirs);
+        reading.set_deadline(Some(std::time::Instant::now() + Timeout::Answer.duration()));
+        let mut heard = [0_u8; 1];
+        reading.read_exact(&mut heard).expect("read");
+        assert_eq!(&heard, b"z");
+        // Given what was left of the deadline while it read; no remainder
+        // left on the socket for a bare read through another handle.
+        assert_eq!(theirs.read_timeout().expect("read back"), None);
+    }
+
+    #[test]
+    fn a_timeout_the_kernel_refuses_is_said_and_nothing_is_read() {
+        let mut refusing = Scripted::answering([Ok(1)]);
+        refusing.refused = true;
+        let mut socket = Uninterrupted::new(refusing, Timeout::Answer.duration());
+        let refused = socket.read(&mut [0; 1]).expect_err("refused");
+        assert_eq!(refused.kind(), ErrorKind::InvalidInput);
+        assert_eq!(socket.get_ref().answers.len(), 1, "never read");
+    }
+
+    /// That `timeout`, read back from a socket, is a bound no longer than
+    /// `within`.
+    fn bounded(timeout: std::io::Result<Option<Duration>>, within: Duration) {
+        let timeout = timeout.expect("read back").expect("a timeout");
+        assert!(timeout <= within, "{timeout:?}");
+    }
+
+    #[test]
+    fn the_standard_librarys_streams_are_given_what_is_left_of_the_bound() {
+        let within = Timeout::Answer.duration();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+            .expect("connected");
+        let (accepted, _) = listener.accept().expect("accepted");
+        let mut served = Uninterrupted::new(accepted, within);
+        client.write_all(b"asked").expect("asked");
+        let mut asked = [0_u8; 5];
+        served.read_exact(&mut asked).expect("heard");
+        assert_eq!(&asked, b"asked");
+        served.write_all(b"told").expect("told");
+        served.flush().expect("flushed");
+        bounded(served.get_ref().read_timeout(), within);
+        bounded(served.get_ref().write_timeout(), within);
+        let mut told = [0_u8; 4];
+        client.read_exact(&mut told).expect("heard back");
+        assert_eq!(&told, b"told");
+
+        // Owned on one end, borrowed on the other, as a stream two threads
+        // share is.
+        let (mine, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let mut mine = Uninterrupted::new(mine, within);
+        mine.write_all(b"x").expect("written");
+        let mut heard = [0_u8; 1];
+        Uninterrupted::new(&theirs, within)
+            .read_exact(&mut heard)
+            .expect("read");
+        assert_eq!(&heard, b"x");
+        bounded(mine.get_ref().write_timeout(), within);
+        bounded(theirs.read_timeout(), within);
+        Uninterrupted::new(&theirs, within)
+            .write_all(b"y")
+            .expect("written back");
+        mine.read_exact(&mut heard).expect("read back");
+        assert_eq!(&heard, b"y");
+        bounded(theirs.write_timeout(), within);
+    }
+
+    #[test]
+    fn the_standard_librarys_datagram_sockets_are_bounded_and_received_from() {
+        let within = Timeout::Answer.duration();
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        udp.send_to(b"u", udp.local_addr().expect("its address"))
+            .expect("sent");
+        let mut frame = [0_u8; 1];
+        let length = Uninterrupted::new(&udp, within)
+            .received(|socket| socket.recv(&mut frame))
+            .expect("received");
+        assert_eq!(&frame[..length], b"u");
+        bounded(udp.read_timeout(), within);
+        Socket::set_write_timeout(&udp, Some(within)).expect("a write timeout");
+        bounded(udp.write_timeout(), within);
+
+        let (one, other) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        one.send(b"d").expect("sent");
+        Socket::set_write_timeout(&one, Some(within)).expect("a write timeout");
+        bounded(one.write_timeout(), within);
+        let mut other = Uninterrupted::new(other, Duration::from_millis(20));
+        let length = other
+            .received(|socket| socket.recv(&mut frame))
+            .expect("received");
+        assert_eq!(&frame[..length], b"d");
+        let nothing = other
+            .received(|socket| socket.recv(&mut frame))
+            .expect_err("nothing more");
+        assert_eq!(nothing.kind(), ErrorKind::TimedOut);
+        assert_eq!(nothing.to_string(), "nothing arrived within 20ms");
+    }
+}

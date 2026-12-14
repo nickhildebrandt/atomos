@@ -408,8 +408,7 @@ fn agent() -> ureq::Agent {
     atomos_https::agent(
         ureq::Agent::config_builder()
             .timeout_global(Some(PATIENCE))
-            .https_only(true)
-            .build(),
+            .https_only(true),
     )
 }
 

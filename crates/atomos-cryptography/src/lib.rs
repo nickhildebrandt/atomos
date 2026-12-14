@@ -10,8 +10,10 @@
 //! atomos dictates. Every other module here is what a crate asks for in its
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], a [`tls`]
-//! client -- or the TLS server a test stands up for one to ask. A change of
-//! the standard is a change of this crate.
+//! client -- or the TLS server a test stands up for one to ask -- and the
+//! socket TLS is made over, which no signal interrupts
+//! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
+//! read through). A change of the standard is a change of this crate.
 //!
 //! The implementations are OpenSSL's, Debian's (Q-204, decision 0040). This
 //! crate is the one that links it but for the crates and files

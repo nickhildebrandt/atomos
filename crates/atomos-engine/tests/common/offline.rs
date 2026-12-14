@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use atomos_config::schema::Config;
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
@@ -175,8 +176,10 @@ impl Drop for Served {
 /// Answer one request: the file it names under `root`, or 404. The path of
 /// a file served whole.
 fn answer(mut connection: TcpStream, root: &Path) -> std::io::Result<Option<String>> {
-    connection.set_read_timeout(Some(Timeout::Answer.duration()))?;
-    let mut reader = BufReader::new(connection.try_clone()?);
+    let mut reader = BufReader::new(Uninterrupted::new(
+        connection.try_clone()?,
+        Timeout::Answer.duration(),
+    ));
     let mut request = String::new();
     reader.read_line(&mut request)?;
     loop {

@@ -8,7 +8,10 @@
 //! server's hello, read for the group a handshake agreed ([`hello`]), which
 //! the test daemon's TLS checker asks. And a [`Server`] as the policy's
 //! server profile says one speaks ([`crate::policy::TLS_SERVER`]), which a
-//! test stands up for those clients to ask.
+//! test stands up for those clients to ask. And the socket a connection is
+//! made over, read within a bound that no signal ends sooner,
+//! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
+//! failed one, needs under it (CONTRIBUTING.md §5d rule 38).
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -18,6 +21,7 @@
 pub mod hello;
 mod server;
 pub mod trust;
+mod uninterrupted;
 
 use std::fmt;
 use std::io::{Read, Write};
@@ -28,6 +32,7 @@ use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslV
 use crate::policy::{self, TlsVersion};
 
 pub use server::Server;
+pub use uninterrupted::{Socket, Uninterrupted};
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
 /// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision
@@ -300,7 +305,7 @@ pub(crate) mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Client, Error, trust};
+    use super::{Client, Error, Uninterrupted, trust};
 
     // A TLS server for a test to ask, from OpenSSL's own command: a root and
     // a server certificate it signs, made by `openssl req` and `openssl
@@ -528,13 +533,11 @@ pub(crate) mod tests {
             .expect("a directory of the test's own")
     }
 
-    /// A connection to the loopback's `port`, given ten seconds a step.
-    pub(crate) fn connected(port: u16) -> TcpStream {
+    /// A connection to the loopback's `port`, read and written within
+    /// [`Timeout::Answer`].
+    pub(crate) fn connected(port: u16) -> Uninterrupted<TcpStream> {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
-        stream
+        Uninterrupted::new(stream, Timeout::Answer.duration())
     }
 
     /// A client of the roots in `root`, or the machine's store where it is
@@ -666,10 +669,14 @@ pub(crate) mod tests {
             .expect("a connection");
         assert_eq!(format!("{stream:?}"), "Stream { .. }");
         stream.flush().expect("flushed");
-        stream
-            .get_mut()
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("the stream under it reached");
+        let under = stream.get_mut().get_ref();
+        assert_eq!(
+            under
+                .peer_addr()
+                .expect("the stream under it reached")
+                .port(),
+            server.port()
+        );
         // A stream that is no server's is said as OpenSSL's refusal.
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();

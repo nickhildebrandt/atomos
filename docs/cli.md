@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        9f16e276bc08  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        8ff101ae4449  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        b3c3628a44b6  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   b90cb4cc951f  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     737b2af62c4c  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        d6a302d9192f  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   99f84866ae35  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     02dffb111767  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 

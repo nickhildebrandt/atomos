@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
@@ -267,12 +268,11 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     // What the keyring answers a request as written, not as `hand_over`
     // writes one.
     let answered = |socket: &Path, request: &[u8]| {
-        let mut stream = UnixStream::connect(socket).expect("connected");
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
+        let stream = UnixStream::connect(socket).expect("connected");
+        let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
         stream.write_all(request).expect("written");
         stream
+            .get_ref()
             .shutdown(std::net::Shutdown::Write)
             .expect("all written");
         let mut answer = String::new();
@@ -541,11 +541,12 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     // A unit that hands nothing over, and does not say it is done, is
     // refused once the keyring's patience is spent.
     let silent = UnixStream::connect(&socket).expect("connected");
-    silent
-        .set_read_timeout(Some(Timeout::Answer.duration()))
-        .expect("a timeout");
     let mut answer = String::new();
-    std::io::Read::read_to_string(&mut &silent, &mut answer).expect("answered");
+    std::io::Read::read_to_string(
+        &mut Uninterrupted::new(silent, Timeout::Answer.duration()),
+        &mut answer,
+    )
+    .expect("answered");
     assert!(
         answer.starts_with("refused: keeper.service handed nothing over: "),
         "{answer}"

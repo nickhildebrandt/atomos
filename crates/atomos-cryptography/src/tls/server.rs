@@ -138,13 +138,13 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion};
 
-    use super::super::{Client, Error, hello, unmet};
+    use super::super::{Client, Error, Uninterrupted, hello, unmet};
     use super::Server;
 
     /// A stream whose every byte read is kept: what the server sent, from
     /// its hello on, for [`hello::read`] to say the group it agreed.
     struct Recorded {
-        stream: TcpStream,
+        stream: Uninterrupted<TcpStream>,
         heard: Vec<u8>,
     }
 
@@ -178,10 +178,9 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let serving = std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
-            accepted
-                .set_read_timeout(Some(Timeout::Answer.duration()))
-                .expect("a timeout");
-            let mut tls = server.accept(accepted).map_err(|error| error.to_string())?;
+            let mut tls = server
+                .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+                .map_err(|error| error.to_string())?;
             let mut asked = [0_u8; 64];
             let _ = tls.read(&mut asked);
             tls.write_all(answer).map_err(|error| error.to_string())?;
@@ -192,12 +191,9 @@ mod tests {
     }
 
     /// A connection to the loopback's `port`, given its time a step.
-    fn connected(port: u16) -> TcpStream {
+    fn connected(port: u16) -> Uninterrupted<TcpStream> {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
-        stream
+        Uninterrupted::new(stream, Timeout::Answer.duration())
     }
 
     /// OpenSSL's own client, `configure`d, asking a [`Server`]: the group

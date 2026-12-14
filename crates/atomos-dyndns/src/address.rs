@@ -9,10 +9,12 @@
 //! added or taken away, which is how a PPPoE session's new address is noticed
 //! the moment it is there rather than at the next poll.
 
+use std::io::ErrorKind;
 use std::net::Ipv4Addr;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
+use atomos_cryptography::tls::{Socket, Uninterrupted};
 use rustix::net::netlink::SocketAddrNetlink;
 use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
 
@@ -74,10 +76,35 @@ const INET: u8 = 2;
 const ADDRESS: u16 = 1;
 const LOCAL: u16 = 2;
 
+/// A route netlink socket, which the standard library has no type for:
+/// its timeouts set through rustix, for [`Uninterrupted`] to read it within
+/// a bound that no signal ends sooner -- the unit frozen and thawed
+/// (CONTRIBUTING.md §5d rule 38).
+#[derive(Debug)]
+struct Netlink(OwnedFd);
+
+impl Socket for Netlink {
+    fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+        Ok(rustix::net::sockopt::set_socket_timeout(
+            &self.0,
+            rustix::net::sockopt::Timeout::Recv,
+            within,
+        )?)
+    }
+
+    fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
+        Ok(rustix::net::sockopt::set_socket_timeout(
+            &self.0,
+            rustix::net::sockopt::Timeout::Send,
+            within,
+        )?)
+    }
+}
+
 /// The kernel's announcements of IPv4 addresses, as they come.
 #[derive(Debug)]
 pub struct Watch {
-    socket: OwnedFd,
+    socket: Netlink,
 }
 
 impl Watch {
@@ -90,7 +117,9 @@ impl Watch {
     pub fn new() -> std::io::Result<Self> {
         let socket = rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None)?;
         rustix::net::bind(&socket, &SocketAddrNetlink::new(0, IPV4_ADDRESSES))?;
-        Ok(Self { socket })
+        Ok(Self {
+            socket: Netlink(socket),
+        })
     }
 
     /// Wait until an address is added or taken away anywhere, or `patience`
@@ -105,20 +134,23 @@ impl Watch {
     /// answered as any announcement is: by asking again.
     pub fn wait(&self, patience: Duration) -> std::io::Result<()> {
         use rustix::io::Errno;
-        rustix::net::sockopt::set_socket_timeout(
-            &self.socket,
-            rustix::net::sockopt::Timeout::Recv,
-            Some(patience),
-        )?;
         let mut buffer = vec![0u8; 16 * 1024];
-        match rustix::net::recv(&self.socket, &mut buffer, RecvFlags::empty()) {
-            Ok(_) | Err(Errno::AGAIN | Errno::NOBUFS | Errno::INTR) => {}
-            Err(error) => return Err(error.into()),
+        // A signal -- the unit frozen and thawed -- is no announcement: the
+        // rest of the patience is waited, as the asked source's sleep waits
+        // it (2026-12-14; before, it ended the wait, which cost one more
+        // look at the interface and nothing else). Announcements made
+        // meanwhile wait in the socket, and end it at once.
+        let heard = Uninterrupted::new(&self.socket, patience).received(|socket| {
+            Ok(rustix::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+        });
+        match heard {
+            Err(error) if !waited_out(&error) => return Err(error),
+            _ => {}
         }
         // Bounded: announcements that never stop coming are asked about now
         // and again after the next, rather than read for ever.
         for _ in 0..64 {
-            match rustix::net::recv(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
+            match rustix::net::recv(&self.socket.0, &mut buffer, RecvFlags::DONTWAIT) {
                 Ok(_) | Err(Errno::NOBUFS | Errno::INTR) => {}
                 Err(Errno::AGAIN) => return Ok(()),
                 Err(error) => return Err(error.into()),
@@ -126,6 +158,14 @@ impl Watch {
         }
         Ok(())
     }
+}
+
+/// Whether a wait for an announcement ended as one does: nothing came
+/// within the patience, or announcements were lost (`ENOBUFS`), which says
+/// something changed.
+fn waited_out(error: &std::io::Error) -> bool {
+    error.kind() == ErrorKind::TimedOut
+        || error.raw_os_error() == Some(rustix::io::Errno::NOBUFS.raw_os_error())
 }
 
 /// The IPv4 addresses the interface `name` has now: none where it is not
@@ -162,15 +202,13 @@ pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
         SendFlags::empty(),
         &SocketAddrNetlink::new(0, 0),
     )?;
-    rustix::net::sockopt::set_socket_timeout(
-        &socket,
-        rustix::net::sockopt::Timeout::Recv,
-        Some(Duration::from_secs(5)),
-    )?;
+    let mut socket = Uninterrupted::new(Netlink(socket), Duration::from_secs(5));
     let mut found = Vec::new();
     let mut buffer = vec![0u8; 32 * 1024];
     loop {
-        let (received, _) = rustix::net::recv(&socket, &mut buffer, RecvFlags::empty())?;
+        let received = socket.received(|socket| {
+            Ok(rustix::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+        })?;
         match addresses(&buffer[..received], index, &mut found) {
             Ok(true) => return Ok(found),
             Ok(false) => {}
@@ -282,7 +320,48 @@ pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ipv4Addr, addresses, private};
+    use std::io::ErrorKind;
+
+    use atomos_cryptography::tls::Socket as _;
+    use atomos_testkit::timeout::Timeout;
+    use rustix::net::sockopt::{self, Timeout as Direction};
+    use rustix::net::{AddressFamily, SocketType};
+
+    use super::{Ipv4Addr, Netlink, addresses, private, waited_out};
+
+    #[test]
+    fn a_netlink_socket_is_given_its_timeouts_through_rustix() {
+        let socket = Netlink(
+            rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None).expect("a socket"),
+        );
+        let within = Timeout::Answer.duration();
+        socket.set_read_timeout(Some(within)).expect("set");
+        socket.set_write_timeout(Some(within)).expect("set");
+        assert_eq!(
+            sockopt::socket_timeout(&socket.0, Direction::Recv).expect("read back"),
+            Some(within)
+        );
+        assert_eq!(
+            sockopt::socket_timeout(&socket.0, Direction::Send).expect("read back"),
+            Some(within)
+        );
+        socket.set_read_timeout(None).expect("unset");
+        assert_eq!(
+            sockopt::socket_timeout(&socket.0, Direction::Recv).expect("read back"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_wait_ends_as_one_does_where_nothing_came_or_announcements_were_lost() {
+        assert!(waited_out(&std::io::Error::from(ErrorKind::TimedOut)));
+        assert!(waited_out(&std::io::Error::from_raw_os_error(
+            rustix::io::Errno::NOBUFS.raw_os_error()
+        )));
+        assert!(!waited_out(&std::io::Error::from(
+            ErrorKind::ConnectionReset
+        )));
+    }
 
     /// A netlink read: one `RTM_NEWADDR` for interface 3 on a point-to-point
     /// link -- the other end's address, then this end's -- one for

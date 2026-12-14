@@ -125,7 +125,7 @@ fn configured(https_only: bool) -> ureq::Agent {
 }
 
 /// This crate's patience, and HTTPS alone where `https_only` says so.
-fn config(https_only: bool) -> ureq::config::Config {
+fn config(https_only: bool) -> atomos_https::Configuration {
     ureq::Agent::config_builder()
         .https_only(https_only)
         .timeout_resolve(Some(RESOLVE))
@@ -134,7 +134,6 @@ fn config(https_only: bool) -> ureq::config::Config {
         .timeout_recv_response(Some(ANSWER))
         .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
         .http_status_as_error(false)
-        .build()
 }
 
 /// The machine's resolver, asked once for each host and port for as long as
@@ -804,6 +803,7 @@ mod tests {
         use std::sync::{Arc, Mutex};
         use std::thread::JoinHandle;
 
+        use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
         use openssl::ssl::{SslAcceptor, SslMethod};
 
@@ -862,8 +862,9 @@ mod tests {
                                 .take_while(|_| !stop.load(Ordering::SeqCst)),
                             "the registry",
                             |stream| {
-                                let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
-                                let Ok(mut tls) = acceptor.accept(stream) else {
+                                let Ok(mut tls) = acceptor
+                                    .accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
+                                else {
                                     return;
                                 };
                                 let Some(request) = heard_from(&mut tls) else {
@@ -1244,8 +1245,8 @@ mod tests {
             let port = listener.local_addr().expect("its address").port();
             let serving = std::thread::spawn(move || {
                 for stream in listener.incoming().take(2) {
-                    let mut stream = stream.expect("a connection");
-                    let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
+                    let stream = stream.expect("a connection");
+                    let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
                     let _ = heard_from(&mut stream);
                     let _ = stream.write_all(
                         b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",

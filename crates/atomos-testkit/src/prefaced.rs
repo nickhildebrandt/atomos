@@ -17,6 +17,8 @@ use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_cryptography::tls::Uninterrupted;
+
 use crate::timeout::Timeout;
 
 /// A relay to a server, each client sent a preface first, until this is
@@ -73,27 +75,27 @@ impl Drop for Prefaced {
 }
 
 /// `client` relayed to the loopback's `upstream` port to its end, sent
-/// `preface` first.
+/// `preface` first -- or until a side has been silent for longer than a
+/// server of the test's own answers in, [`Timeout::Answer`], when it has
+/// gone and the relay is given up.
 fn relay(mut client: TcpStream, upstream: u16, preface: &[u8]) -> std::io::Result<()> {
     let server = TcpStream::connect(("127.0.0.1", upstream))?;
-    for stream in [&client, &server] {
-        // A side silent longer than a server of the test's own answers in
-        // has gone: its connection is given up.
-        stream.set_read_timeout(Some(Timeout::Answer.duration()))?;
-    }
     client.write_all(preface)?;
     let back = std::thread::spawn({
         let (from, to) = (server.try_clone()?, client.try_clone()?);
-        move || passed(from, to)
+        move || passed(Uninterrupted::new(from, Timeout::Answer.duration()), to)
     });
-    passed(client, server);
+    passed(
+        Uninterrupted::new(client, Timeout::Answer.duration()),
+        server,
+    );
     let _ = back.join();
     Ok(())
 }
 
 /// What `from` says passed on to `to` until it says no more, or `to` takes
 /// no more, and `to` told so.
-fn passed(mut from: TcpStream, mut to: TcpStream) {
+fn passed(mut from: Uninterrupted<TcpStream>, mut to: TcpStream) {
     let _ = std::io::copy(&mut from, &mut to);
     let _ = to.shutdown(Shutdown::Write);
 }

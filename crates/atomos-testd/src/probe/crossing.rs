@@ -319,16 +319,15 @@ mod tests {
         use std::time::{Duration, Instant};
         let started = Instant::now();
         let asking = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
-        asking
-            .set_read_timeout(Some(Duration::from_millis(200)))
-            .expect("a timeout");
+        let mut waiting =
+            atomos_cryptography::tls::Uninterrupted::new(&asking, Duration::from_millis(200));
         let mut answer = [0_u8; 16];
         while started.elapsed() < Duration::from_secs(5) {
             if heard.try_recv().is_ok() {
                 return None;
             }
             asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
-            if let Ok((length, _)) = asking.recv_from(&mut answer) {
+            if let Ok((length, _)) = waiting.received(|socket| socket.recv_from(&mut answer)) {
                 return std::net::TcpStream::connect(("127.0.0.1", tcp))
                     .ok()
                     .map(|_| answer[..length].to_vec());

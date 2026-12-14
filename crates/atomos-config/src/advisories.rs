@@ -29,6 +29,8 @@ use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+
 use crate::schema::Config;
 
 /// Something worth saying that is not a reason to stop.
@@ -147,11 +149,13 @@ const PORT: u16 = 53;
 /// truncated reply over it — so a resolver that refuses one is a resolver
 /// worth asking about.
 fn answers(at: SocketAddr) -> bool {
-    let Ok(mut stream) = TcpStream::connect_timeout(&at, PATIENCE) else {
+    let Ok(stream) = TcpStream::connect_timeout(&at, PATIENCE) else {
         return false;
     };
-    let _ = stream.set_read_timeout(Some(PATIENCE));
-    let _ = stream.set_write_timeout(Some(PATIENCE));
+    // A signal -- `Ctrl-Z` and `fg` on the build -- is no resolver missing.
+    // A timeout the kernel refused, which was ignored before and left the
+    // exchange unbounded, is now said at the first write: no answer.
+    let mut stream = Uninterrupted::new(stream, PATIENCE);
 
     // Two bytes of length and a header is enough: what is being asked is
     // whether a resolver is there, not what it thinks. Asking and hearing are

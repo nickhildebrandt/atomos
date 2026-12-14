@@ -195,14 +195,13 @@ impl Keeper {
     /// How every request to a publisher is made: HTTPS alone, a redirect
     /// followed to HTTPS alone, every wait bounded, the status read here.
     #[must_use]
-    pub fn config() -> ureq::config::Config {
+    pub fn config() -> atomos_https::Configuration {
         ureq::Agent::config_builder()
             .https_only(true)
             .timeout_connect(Some(CONNECT))
             .timeout_global(Some(ARRIVE))
             .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
             .http_status_as_error(false)
-            .build()
     }
 
     /// The agent a scan fetches with: [`Keeper::config`], over the one

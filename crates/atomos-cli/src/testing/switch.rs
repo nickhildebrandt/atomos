@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+
 /// How long a port waits for a frame before it looks whether it is to stop.
 const LOOKING: Duration = Duration::from_millis(100);
 
@@ -107,7 +109,6 @@ impl Switch {
             let _ = std::fs::remove_file(&ours);
             let _ = std::fs::remove_file(&card);
             let socket = UnixDatagram::bind(&ours)?;
-            socket.set_read_timeout(Some(LOOKING))?;
             netdevs.push(netdev(&card, &ours));
             paths.extend([ours, card.clone()]);
             sockets.push(socket);
@@ -124,8 +125,11 @@ impl Switch {
                 let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
                 std::thread::spawn(move || {
                     let mut frame = [0_u8; LONGEST];
+                    // Looked for at least every LOOKING, for the stop; a
+                    // signal never ends a wait sooner.
+                    let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
                     while !stop.load(Ordering::Relaxed) {
-                        let Ok(length) = shared.sockets[port].recv(&mut frame) else {
+                        let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) else {
                             continue;
                         };
                         for to in shared.onward(port, &frame[..length]) {
@@ -183,6 +187,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::timeout::Timeout;
 
     use super::Switch;
@@ -208,13 +213,14 @@ mod tests {
             self.socket.send_to(frame, &self.switch).expect("sent");
         }
 
-        /// The next frame that arrives within `patience`, or none.
+        /// The next frame that arrives within `patience` -- a stop and a
+        /// continue of the test's process never cutting the wait short --
+        /// or none.
         fn within(&self, patience: Duration) -> Option<Vec<u8>> {
-            self.socket
-                .set_read_timeout(Some(patience))
-                .expect("a timeout");
             let mut frame = [0_u8; 2048];
-            let length = self.socket.recv(&mut frame).ok()?;
+            let length = Uninterrupted::new(&self.socket, patience)
+                .received(|socket| socket.recv(&mut frame))
+                .ok()?;
             Some(frame[..length].to_vec())
         }
 

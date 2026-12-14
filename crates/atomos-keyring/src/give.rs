@@ -22,6 +22,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_vault::Vault;
 use secrecy::{ExposeSecret as _, SecretBox};
@@ -63,18 +64,16 @@ pub struct Giver {
 pub const ROOT: u32 = 0;
 
 /// Answers whoever connects to `listener` for as long as it is there, each
-/// in turn: the credential, or nothing.
+/// in turn: the credential, or nothing -- each write waiting no longer than
+/// `PATIENCE`, which no signal ends sooner.
 ///
-/// A connection that could not be accepted, or not given its time limit, is
-/// waited out and said as [`atomos_journal::accepting`] has it.
+/// A connection that could not be accepted is waited out and said as
+/// [`atomos_journal::accepting`] has it.
 pub fn serve(listener: &UnixListener, giver: &Giver) {
     serve_from(
-        listener.incoming().map(|stream| {
-            stream.and_then(|stream| {
-                stream.set_write_timeout(Some(PATIENCE))?;
-                Ok(stream)
-            })
-        }),
+        listener
+            .incoming()
+            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
         |mut stream| match give(&mut stream, giver) {
             Ok(said) => say!(Priority::Info, "{said}"),
             // Closed with nothing written: the unit's credential is empty,
@@ -194,8 +193,8 @@ enum Error {
 }
 
 /// Gives the unit on the other end of `stream` its credential, and says so.
-fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, Error> {
-    let peer = crate::peer::of(stream)?;
+fn give(stream: &mut Uninterrupted<UnixStream>, giver: &Giver) -> Result<String, Error> {
+    let peer = crate::peer::of(stream.get_ref())?;
     let pid = peer.process;
     if peer.user != giver.user {
         return Err(Error::Stranger {
@@ -205,6 +204,7 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, Error> {
         });
     }
     let address = stream
+        .get_ref()
         .peer_addr()
         .map_err(|why| Error::Unaddressed { why })?;
     let (unit, credential) = address

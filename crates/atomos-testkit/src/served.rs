@@ -22,6 +22,10 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+
+use crate::timeout::Timeout;
+
 /// Where a guest on QEMU's user network finds the host.
 const THE_HOST: &str = "10.0.2.2";
 
@@ -154,11 +158,13 @@ fn content_type(name: &str) -> &'static str {
     }
 }
 
-/// Answer one request. The name of the file, for a `GET` of one answered to
-/// the end.
+/// Answer one request, its head read within [`Timeout::Answer`]. The name
+/// of the file, for a `GET` of one answered to the end.
 fn answer(mut connection: TcpStream, directory: &Path) -> std::io::Result<Option<String>> {
-    connection.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let mut reader = BufReader::new(connection.try_clone()?);
+    let mut reader = BufReader::new(Uninterrupted::new(
+        connection.try_clone()?,
+        Timeout::Answer.duration(),
+    ));
     let mut request = String::new();
     reader.read_line(&mut request)?;
     // The headers say nothing this server needs.
