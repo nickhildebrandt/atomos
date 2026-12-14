@@ -188,11 +188,19 @@ Start the image in QEMU and ask it every claim it carries:
 
 <!-- stage 3: a test starts the image in QEMU, which only stage 3 does; stage 3 follows the page and starts it -->
 ```console,ignore
-$ atomos test first-image.qcow2
+$ atomos test first-image.qcow2 --keys atomos.project.keys/first-image
 ...
 ```
 
-`atomos test` starts the machine with its own Secure Boot keys enrolled and a
+`--keys` names the directory the build kept the machine's keys in,
+`atomos.project.keys/first-image/`. An image file does not say which project
+it came from, so `atomos test` needs to be told where its keys are. The test
+reads the certificate of the machine's Secure Boot key there, never the key
+itself, and enrols it in the virtual machine's firmware, so that the machine
+starts under Secure Boot, as it does in use. Without `--keys`, `atomos test`
+refuses the image before it starts anything.
+
+`atomos test` starts the machine with its Secure Boot certificate enrolled and a
 software TPM, waits for it to boot, and then asks each claim from inside the
 machine and from a second machine beside it. After every claim holds, it
 breaks each claim on purpose and checks that the test notices, so that a
