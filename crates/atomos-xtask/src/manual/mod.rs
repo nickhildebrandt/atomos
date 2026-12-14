@@ -48,12 +48,18 @@ pub(crate) enum Error {
     /// mdBook refused to load or to build the book, with what it said.
     #[error("mdBook: {0}")]
     Book(String),
-    /// No target directory above this program: it was not built by cargo.
+    /// This program is in no target directory cargo built it into, or not
+    /// in the one `CARGO_TARGET_DIR` names.
     #[error(
-        "this program is in no target directory cargo tagged with CACHEDIR.TAG: run the tasks \
-         as `cargo xtask`"
+        "{} is in no target directory cargo built it into: {why}; run the tasks as `cargo xtask`",
+        program.display()
     )]
-    Target,
+    Target {
+        /// This program, as the system names it.
+        program: PathBuf,
+        /// Why it is in none.
+        why: String,
+    },
     /// A destination the build would empty that is not its own to empty.
     #[error("the manual is not built into {}: {why}", path.display())]
     Destination {
@@ -90,12 +96,18 @@ fn write(path: &Path, contents: &[u8]) -> Result<(), Error> {
 }
 
 /// `cargo xtask manual build`: the HTML of the manual in `source`, into
-/// `into`.
-pub(crate) fn build(source: &Path, into: &Path, output: &Output) -> Result<(), Error> {
+/// `into`, emptied first where it is the build's own or within `target`,
+/// cargo's target directory.
+pub(crate) fn build(
+    source: &Path,
+    into: &Path,
+    target: &Path,
+    output: &Output,
+) -> Result<(), Error> {
     let route = output.route("Build the manual");
     let step = route.add(format!("Build the pages into {}", into.display()));
     route.plan();
-    let built = route.run(step, || book::build(source, into))?;
+    let built = route.run(step, || book::build(source, into, target))?;
     let mut summary = Summary::new("Manual built");
     summary.row(["Pages", &built.to_string()]);
     summary.row(["Into", &into.display().to_string()]);
@@ -127,8 +139,14 @@ pub(crate) fn vocabulary(source: &Path, output: &Output) -> Result<(), Error> {
 /// `cargo xtask manual check`: every rule of the manual in `source` that
 /// a build can hold, as stage 2 runs it, its two builds made in `scratch`:
 /// the second from a copy of the sources at another path, so that nothing
-/// of where they are reaches what is built.
-pub(crate) fn check(source: &Path, scratch: &Path, output: &Output) -> Result<(), Error> {
+/// of where they are reaches what is built. `scratch` is within `target`,
+/// cargo's target directory, where a build may empty what it finds.
+pub(crate) fn check(
+    source: &Path,
+    scratch: &Path,
+    target: &Path,
+    output: &Output,
+) -> Result<(), Error> {
     let (first, second) = (scratch.join("first"), scratch.join("second"));
     let copy = scratch.join("sources");
     let generated = scratch.join(GENERATED);
@@ -171,10 +189,10 @@ pub(crate) fn check(source: &Path, scratch: &Path, output: &Output) -> Result<()
             &atomos_cli::man::pages(&grammar, env!("CARGO_PKG_VERSION"), "1970-01-01"),
         ))
     })?;
-    let pages = route.run(built, || book::build(source, &first))?;
+    let pages = route.run(built, || book::build(source, &first, target))?;
     route.run(again, || {
         copied(source, &copy)?;
-        book::build(&copy, &second)?;
+        book::build(&copy, &second, target)?;
         faults(differences(&tree(&first)?, &tree(&second)?))
     })?;
     route.run(written, || copied_generated(source, &grammar, &generated))?;
@@ -497,7 +515,7 @@ mod tests {
         ));
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         assert!(matches!(
-            check(source.path(), scratch.path(), &output),
+            check(source.path(), scratch.path(), scratch.path(), &output),
             Err(Error::Faults(_))
         ));
     }
@@ -511,8 +529,12 @@ mod tests {
         )
         .expect("written");
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let Err(Error::Faults(stale)) = check(source.path(), scratch.path(), &Output::new(false))
-        else {
+        let Err(Error::Faults(stale)) = check(
+            source.path(),
+            scratch.path(),
+            scratch.path(),
+            &Output::new(false),
+        ) else {
             panic!("refused");
         };
         assert_eq!(stale.len(), 2, "{stale:?}");

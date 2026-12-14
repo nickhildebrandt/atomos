@@ -8,8 +8,9 @@
 //! `manual/` and checked, its command reference rendered from the command
 //! line's own grammar. Nothing here is shipped, and nothing here runs
 //! another program (§3): the manual is built by mdBook as a library. Its
-//! output goes into the target directory this program was built into,
-//! where it is not told otherwise.
+//! output goes into the target directory cargo built this program into,
+//! where it is not told otherwise, and a build empties nothing outside it
+//! that it did not make.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -88,25 +89,58 @@ fn main() -> ExitCode {
 }
 
 /// The target directory this program was built into, where its output goes
-/// where it is not told otherwise: wherever cargo's configuration put it.
+/// where it is not told otherwise: the one cargo states.
 fn located() -> Result<PathBuf, manual::Error> {
-    std::env::current_exe()
-        .ok()
-        .as_deref()
-        .and_then(target_of)
-        .ok_or(manual::Error::Target)
+    // Linux names the running program from /proc/self/exe; an empty path,
+    // were it not, is refused below as no program cargo built.
+    let program = std::env::current_exe().unwrap_or_default();
+    let stated = std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map(PathBuf::from);
+    target_of(&program, stated.as_deref())
 }
 
-/// The target directory holding `program`: the nearest directory above it
-/// with cargo's `CACHEDIR.TAG`, which cargo writes at the top of every
-/// target directory it builds into -- `CARGO_TARGET_DIR`, `build.target-dir`
-/// or the workspace's own `target/` alike.
-fn target_of(program: &Path) -> Option<PathBuf> {
-    program
-        .ancestors()
-        .skip(1)
-        .find(|directory| directory.join("CACHEDIR.TAG").is_file())
-        .map(Path::to_owned)
+/// The lock cargo keeps in every directory it builds programs into.
+const LOCK: &str = ".cargo-lock";
+
+/// The target directory cargo built `program` into: the one
+/// `CARGO_TARGET_DIR` names where it is `stated` -- cargo builds there over
+/// any configuration, and stage 2 sets it from `cargo metadata` -- with the
+/// program in it; otherwise the directory above the profile directory the
+/// program is in (`debug`, `release`), as cargo lays out every target
+/// directory. That is the target directory itself, or for a build with
+/// `--target` its directory for that platform: within it either way, never
+/// above it.
+///
+/// A program is cargo's where cargo's lock, `.cargo-lock`, is beside it:
+/// cargo takes it in every directory it builds programs into, at every
+/// build, and keeps it there -- with a separate `build.build-dir` too. Its
+/// dep-info file is no sign, as cargo leaves none beside a program it built
+/// for the tests; nor is `CACHEDIR.TAG`, which cargo writes only into a
+/// target directory it creates itself, never into one that was there.
+fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::Error> {
+    let refused = |why| manual::Error::Target {
+        program: program.to_owned(),
+        why,
+    };
+    let (Some(laid_out), true) = (
+        program.ancestors().nth(2),
+        program.with_file_name(LOCK).is_file(),
+    ) else {
+        return Err(refused(format!(
+            "no {LOCK} is beside it, as cargo keeps in every directory it builds programs into"
+        )));
+    };
+    match stated {
+        None => Ok(laid_out.to_owned()),
+        Some(stated) => match (stated.canonicalize(), program.canonicalize()) {
+            (Ok(directory), Ok(real)) if real.starts_with(&directory) => Ok(directory),
+            _ => Err(refused(format!(
+                "it is not in {}, the target directory CARGO_TARGET_DIR names",
+                stated.display()
+            ))),
+        },
+    }
 }
 
 /// A task, on the manual in `source`, its output under `target` where it
@@ -117,9 +151,10 @@ fn run(task: &Task, source: &Path, target: &Path, output: &Output) -> Result<(),
         ManualTask::Build { into } => manual::build(
             source,
             &into.clone().unwrap_or_else(|| target.join("manual/html")),
+            target,
             output,
         ),
-        ManualTask::Check => manual::check(source, &target.join("manual/check"), output),
+        ManualTask::Check => manual::check(source, &target.join("manual/check"), target, output),
         ManualTask::Vocabulary => manual::vocabulary(source, output),
     }
 }
@@ -157,7 +192,7 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{ManualTask, Task, plain, run, said, target_of};
+    use super::{LOCK, ManualTask, Task, plain, run, said, target_of};
     use crate::manual;
 
     #[test]
@@ -205,24 +240,81 @@ mod tests {
         );
     }
 
+    /// A program as cargo leaves it at `path`: the program and cargo's lock
+    /// beside it, and no `CACHEDIR.TAG` anywhere.
+    fn built(path: &Path) {
+        std::fs::create_dir_all(path.parent().expect("its directory")).expect("made");
+        std::fs::write(path, "a program").expect("written");
+        std::fs::write(path.with_file_name(LOCK), "").expect("written");
+    }
+
     #[test]
-    fn the_target_directory_is_the_nearest_above_the_program_cargo_tagged() {
+    fn the_target_directory_is_the_one_cargo_laid_the_program_out_in_without_a_tag() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let target = directory.path().join("elsewhere/target");
-        let program = target.join("x86_64-unknown-linux-gnu/debug/atomos-xtask");
-        std::fs::create_dir_all(program.parent().expect("its directory")).expect("made");
-        assert_eq!(target_of(&program), None, "no tag, no target directory");
-        std::fs::write(
-            target.join("CACHEDIR.TAG"),
-            "Signature: 8a477f597d28d172789f06886806bc55\n",
-        )
-        .expect("written");
-        // A directory named so above a program is not one cargo tagged.
-        std::fs::create_dir_all(program.with_file_name("CACHEDIR.TAG")).expect("made");
-        assert_eq!(target_of(&program), Some(target.clone()));
-        let own = std::env::current_exe().expect("this test");
-        let found = target_of(&own).expect("the test's own target directory");
-        assert!(own.starts_with(&found), "{own:?} under {found:?}");
+        let program = target.join("debug/atomos-xtask");
+        built(&program);
+        assert_eq!(target_of(&program, None).expect("found"), target);
+        // Built with `--target`: within the target directory, never above it.
+        let crossed = target.join("x86_64-unknown-linux-gnu/release/atomos-xtask");
+        built(&crossed);
+        assert_eq!(
+            target_of(&crossed, None).expect("found"),
+            target.join("x86_64-unknown-linux-gnu")
+        );
+    }
+
+    #[test]
+    fn the_target_directory_cargo_target_dir_names_is_taken_with_the_program_in_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let target = directory.path().join("target");
+        let crossed = target.join("x86_64-unknown-linux-gnu/debug/atomos-xtask");
+        built(&crossed);
+        let real = target.canonicalize().expect("real");
+        assert_eq!(target_of(&crossed, Some(&target)).expect("found"), real);
+        // Named through a link, it is the directory the link leads to.
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).expect("linked");
+        assert_eq!(target_of(&crossed, Some(&link)).expect("found"), real);
+
+        // Another directory, and one that is not there: the program is in
+        // neither, whatever is above it.
+        let other = directory.path().join("other");
+        std::fs::create_dir(&other).expect("made");
+        for stated in [other, directory.path().join("gone")] {
+            let Err(manual::Error::Target { why, .. }) = target_of(&crossed, Some(&stated)) else {
+                panic!("{stated:?}: refused");
+            };
+            assert_eq!(
+                why,
+                format!(
+                    "it is not in {}, the target directory CARGO_TARGET_DIR names",
+                    stated.display()
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_program_cargo_did_not_leave_where_it_is_has_no_target_directory() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        // A copy of the program, without the lock cargo keeps beside it: a
+        // target directory found above it could be anything.
+        let copied = directory.path().join("usr/local/bin/atomos-xtask");
+        std::fs::create_dir_all(copied.parent().expect("its directory")).expect("made");
+        std::fs::write(&copied, "a program").expect("written");
+        let refused = target_of(&copied, Some(directory.path())).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{} is in no target directory cargo built it into: no .cargo-lock is beside it, \
+                 as cargo keeps in every directory it builds programs into; run the tasks as \
+                 `cargo xtask`",
+                copied.display()
+            )
+        );
+        // Nor a program with no directory above its own.
+        assert!(target_of(Path::new("atomos-xtask"), None).is_err());
     }
 
     #[test]

@@ -106,19 +106,20 @@ const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this
 /// names is; mdBook would read it from the book's root, and empties it
 /// before it writes. So it is refused where that would lose anything: in
 /// the manual's sources, above them, or a directory that holds files no
-/// build of the manual made and that is in no cache directory.
+/// build of the manual made and that is not within `target`, cargo's
+/// target directory, whose contents cargo makes again.
 ///
 /// # Errors
 ///
 /// A page that breaks a rule, every one of them named; a destination that
 /// is refused; a `book.toml` that asks for a program to be run; or what
 /// mdBook says when it cannot build.
-pub(super) fn build(root: &Path, into: &Path) -> Result<usize, Error> {
+pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Error> {
     let mut config: Config = read(&root.join("book.toml"))?
         .parse()
         .map_err(|error| Error::Book(format!("{error:#}")))?;
     runs_nothing(&config)?;
-    let into = destination(root, into)?;
+    let into = destination(root, into, target)?;
     write(&into.join(MARK), MARKED.as_bytes())?;
     into.clone_into(&mut config.build.build_dir);
     let mut book = MDBook::load_with_config(root, config)
@@ -140,8 +141,9 @@ pub(super) fn build(root: &Path, into: &Path) -> Result<usize, Error> {
 }
 
 /// Where the manual of `root` may be built, `into` named: absolute, and
-/// neither in the sources nor above them, nor a directory of other files.
-fn destination(root: &Path, into: &Path) -> Result<PathBuf, Error> {
+/// neither in the sources nor above them, nor a directory of other files
+/// outside `target`.
+fn destination(root: &Path, into: &Path, target: &Path) -> Result<PathBuf, Error> {
     let refused = |why| Error::Destination {
         path: into.to_owned(),
         why,
@@ -165,7 +167,10 @@ fn destination(root: &Path, into: &Path) -> Result<PathBuf, Error> {
             source,
         }),
         Ok(mut entries) => {
-            if entries.next().is_none() || absolute.join(MARK).is_file() || cached(&absolute) {
+            if entries.next().is_none()
+                || absolute.join(MARK).is_file()
+                || within(&absolute, &resolved(target)?)
+            {
                 Ok(absolute)
             } else {
                 Err(refused(
@@ -176,14 +181,12 @@ fn destination(root: &Path, into: &Path) -> Result<PathBuf, Error> {
     }
 }
 
-/// Whether `directory` is in a cache directory -- one tagged with
-/// `CACHEDIR.TAG`, as cargo tags its target directory -- whose contents can
-/// all be made again, by the tag's own definition.
-fn cached(directory: &Path) -> bool {
-    directory
-        .ancestors()
-        .skip(1)
-        .any(|above| above.join("CACHEDIR.TAG").is_file())
+/// Whether `directory` is within `target`, cargo's target directory, whose
+/// contents cargo makes again: below it, never the target directory itself.
+/// Both are resolved; a `CACHEDIR.TAG` says nothing here, as cargo writes
+/// none into a target directory that was there before it.
+fn within(directory: &Path, target: &Path) -> bool {
+    directory.ancestors().skip(1).any(|above| above == target)
 }
 
 /// `path` as it is on the disk: absolute from the working directory, with
@@ -277,6 +280,11 @@ mod tests {
 
     const TOML: &str = "[book]\ntitle = \"A test\"\n[output.html]\n";
 
+    /// A target directory no destination of a test is within.
+    fn nowhere() -> &'static Path {
+        Path::new("/nowhere-the-test-made")
+    }
+
     #[test]
     fn a_book_whose_pages_keep_the_rules_builds_with_its_generated_reference() {
         let directory = book(
@@ -307,7 +315,7 @@ mod tests {
         );
         let out = tempfile::tempdir().expect("a directory of the test's own");
         let into = out.path().join("html");
-        let pages = build(directory.path(), &into).expect("it builds");
+        let pages = build(directory.path(), &into, out.path()).expect("it builds");
         assert!(pages > 5, "the written pages and every command's: {pages}");
         let glossary =
             std::fs::read_to_string(into.join("reference/glossary.html")).expect("built");
@@ -329,8 +337,12 @@ mod tests {
                 ("index.md", "# No front matter\n"),
             ],
         );
-        let refused =
-            build(directory.path(), &elsewhere().path().join("html")).expect_err("refused");
+        let refused = build(
+            directory.path(),
+            &elsewhere().path().join("html"),
+            nowhere(),
+        )
+        .expect_err("refused");
         let Error::Faults(faults) = refused else {
             panic!("the page's fault, not {refused:?}");
         };
@@ -345,7 +357,7 @@ mod tests {
             &[("SUMMARY.md", "# Summary\n")],
         );
         let into = directory.path().join("out");
-        let refused = build(directory.path(), &into).expect_err("refused");
+        let refused = build(directory.path(), &into, nowhere()).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "the manual breaks 1 of its rules (CONTRIBUTING §8a):\n  book.toml: \
@@ -358,10 +370,11 @@ mod tests {
     #[test]
     fn a_book_mdbook_cannot_read_is_said_in_mdbooks_words() {
         let directory = book("[book\n", &[]);
-        let refused = build(directory.path(), Path::new("unused")).expect_err("refused");
+        let refused = build(directory.path(), Path::new("unused"), nowhere()).expect_err("refused");
         assert!(matches!(refused, Error::Book(_)), "{refused:?}");
         let missing = tempfile::tempdir().expect("a directory of the test's own");
-        let refused = build(missing.path(), Path::new("unused")).expect_err("no book.toml");
+        let refused =
+            build(missing.path(), Path::new("unused"), nowhere()).expect_err("no book.toml");
         assert!(matches!(
             refused,
             Error::File {
@@ -385,7 +398,12 @@ mod tests {
         ];
         let directory = book(TOML, &pages);
         assert_eq!(
-            build(directory.path(), &elsewhere().path().join("html")).expect("it builds"),
+            build(
+                directory.path(),
+                &elsewhere().path().join("html"),
+                nowhere()
+            )
+            .expect("it builds"),
             1
         );
         std::fs::write(
@@ -394,8 +412,12 @@ mod tests {
         )
         .expect("written");
         // mdBook says what its preprocessor said, in its own words.
-        let refused =
-            build(directory.path(), &elsewhere().path().join("html")).expect_err("refused");
+        let refused = build(
+            directory.path(),
+            &elsewhere().path().join("html"),
+            nowhere(),
+        )
+        .expect_err("refused");
         let Error::Book(said) = refused else {
             panic!("the terminology's fault, not {refused:?}");
         };
@@ -454,8 +476,12 @@ mod tests {
             "[book]\ntitle = \"A test\"\n[build]\ncreate-missing = false\n[output.html]\n",
             &[("SUMMARY.md", "# Summary\n\n- [Gone](gone.md)\n")],
         );
-        let refused =
-            build(directory.path(), &elsewhere().path().join("html")).expect_err("refused");
+        let refused = build(
+            directory.path(),
+            &elsewhere().path().join("html"),
+            nowhere(),
+        )
+        .expect_err("refused");
         assert!(matches!(refused, Error::Book(_)), "{refused:?}");
     }
 
@@ -470,54 +496,103 @@ mod tests {
         ];
         let directory = book(TOML, &pages);
         let root = directory.path();
-        let refused = |into: &Path| match build(root, into) {
+        let refused = |into: &Path, target: &Path| match build(root, into, target) {
             Err(Error::Destination { why, .. }) => why,
             other => panic!("{into:?}: refused, not {other:?}"),
         };
-        assert!(refused(root).starts_with("it is in the manual's sources"));
-        assert!(refused(&root.join("src")).starts_with("it is in the manual's sources"));
-        assert!(refused(&root.join("out/../src/new")).starts_with("it is in the manual's sources"));
-        assert!(refused(&root.join("..")).starts_with("it holds the manual's sources"));
+        // Not even within the target directory are the sources emptied.
+        assert!(refused(root, root).starts_with("it is in the manual's sources"));
+        let in_sources = root.join("src");
+        assert!(refused(&in_sources, root).starts_with("it is in the manual's sources"));
+        let climbed = root.join("out/../src/new");
+        assert!(refused(&climbed, nowhere()).starts_with("it is in the manual's sources"));
+        assert!(refused(&root.join(".."), nowhere()).starts_with("it holds the manual's sources"));
         assert!(root.join("src/index.md").is_file(), "nothing was emptied");
 
         let out = elsewhere();
         std::fs::write(out.path().join("notes.txt"), "mine").expect("written");
-        assert!(refused(out.path()).starts_with("it holds files no build of the manual made"));
+        assert!(
+            refused(out.path(), nowhere())
+                .starts_with("it holds files no build of the manual made")
+        );
         assert!(
             out.path().join("notes.txt").is_file(),
             "nothing was emptied"
         );
 
         let into = out.path().join("html");
-        assert_eq!(build(root, &into).expect("built"), 1);
+        assert_eq!(build(root, &into, nowhere()).expect("built"), 1);
         assert!(into.join(MARK).is_file(), "the build marks what it made");
         std::fs::write(into.join("stale.html"), "old").expect("written");
-        assert_eq!(build(root, &into).expect("built again"), 1);
+        assert_eq!(build(root, &into, nowhere()).expect("built again"), 1);
         assert!(
             !into.join("stale.html").exists(),
             "its own directory, emptied"
         );
 
-        // In a cache directory -- cargo's target directory -- whatever is
-        // there can be made again.
-        std::fs::write(
-            out.path().join("CACHEDIR.TAG"),
-            "Signature: 8a477f597d28d172789f06886806bc55\n",
-        )
-        .expect("tagged");
-        let kept = out.path().join("kept");
-        std::fs::create_dir(&kept).expect("made");
-        std::fs::write(kept.join("old.html"), "old").expect("written");
-        assert_eq!(build(root, &kept).expect("built over a cache's files"), 1);
-
         let file = out.path().join("notes.txt");
         assert!(matches!(
-            build(root, &file),
+            build(root, &file, nowhere()),
             Err(Error::File {
                 doing: "listing",
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn only_within_cargos_target_directory_are_files_no_build_made_emptied() {
+        let pages = [
+            ("SUMMARY.md", "# Summary\n\n[The manual](index.md)\n"),
+            (
+                "index.md",
+                "---\ntype: overview\n---\n\n# The manual\n\nWhat is in it.\n",
+            ),
+        ];
+        let directory = book(TOML, &pages);
+        let root = directory.path();
+        let target = elsewhere();
+        let kept = target.path().join("kept");
+        std::fs::create_dir(&kept).expect("made");
+        std::fs::write(kept.join("old.html"), "old").expect("written");
+
+        // The same directory, its target directory another: refused.
+        let elsewhere = elsewhere();
+        assert!(matches!(
+            build(root, &kept, elsewhere.path()),
+            Err(Error::Destination { .. })
+        ));
+        assert!(kept.join("old.html").is_file(), "nothing was emptied");
+        // The target directory itself holds what cargo built: never emptied.
+        assert!(matches!(
+            build(root, target.path(), target.path()),
+            Err(Error::Destination { .. })
+        ));
+        assert!(kept.join("old.html").is_file(), "nothing was emptied");
+        // A cache directory's tag above a destination makes it no target
+        // directory: it was the sign once, and cargo writes none into a
+        // target directory that was there before it.
+        std::fs::write(
+            elsewhere.path().join("CACHEDIR.TAG"),
+            "Signature: 8a477f597d28d172789f06886806bc55\n",
+        )
+        .expect("tagged");
+        let tagged = elsewhere.path().join("tagged");
+        std::fs::create_dir(&tagged).expect("made");
+        std::fs::write(tagged.join("notes.txt"), "mine").expect("written");
+        assert!(matches!(
+            build(root, &tagged, target.path()),
+            Err(Error::Destination { .. })
+        ));
+        assert!(tagged.join("notes.txt").is_file(), "nothing was emptied");
+
+        // Within the target directory, named through a link, whatever is
+        // there cargo makes again.
+        let link = elsewhere.path().join("link");
+        std::os::unix::fs::symlink(target.path(), &link).expect("linked");
+        assert_eq!(build(root, &kept, &link).expect("built over its files"), 1);
+        assert!(!kept.join("old.html").exists(), "emptied, then built");
+        assert!(kept.join("index.html").is_file());
     }
 
     #[test]

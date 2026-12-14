@@ -4541,16 +4541,21 @@ stage_docbuild() {
 # every example a page shows run or read, by the one reader of its blocks.
 check_manual() {
     [ -f "$REPO_ROOT/manual/book.toml" ] || return
+    # The target directory as cargo states it -- the configuration may have
+    # put it anywhere -- given to the task as CARGO_TARGET_DIR, so that it
+    # writes where this stage reads, whatever cargo's layout below it.
+    local target
+    if ! target="$(cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
+        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"; then
+        fail "the manual: cargo metadata names no target directory (§8a)"
+        return
+    fi
     cargo_step "the manual, checked" cargo \
-        nice -n 19 cargo xtask manual check
+        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask manual check
     # What the build generates -- the command reference from the program's
     # help, the glossary from the terminology -- is the manual's prose as
-    # much as src/ is, and `check` wrote it under the target directory,
-    # which cargo names: the configuration may have put it anywhere.
-    local target
-    if target="$(cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
-        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')" \
-        && [ -d "$target/manual/check/generated" ]; then
+    # much as src/ is, and `check` wrote it under that target directory.
+    if [ -d "$target/manual/check/generated" ]; then
         manual_style_of "$target/manual/check/generated" \
             "every page the manual's build generates reads in its style"
     else

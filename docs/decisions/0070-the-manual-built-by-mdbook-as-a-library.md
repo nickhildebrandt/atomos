@@ -61,10 +61,22 @@ build is what the lock list pins, nothing besides.
   have emptied `manual/`. `--into` is read from the working directory, as
   every path a person names is, and refused in or above the sources, or
   where it holds files that no build made (it leaves
-  `.atomos-manual-build`) outside a cache directory (`CACHEDIR.TAG`, as
-  cargo's target directory has one). Where nothing is named, the output
-  goes under the target directory the task was built into, found by that
-  tag above the program, wherever cargo's configuration put it.
+  `.atomos-manual-build`) and is not within cargo's target directory --
+  below it, never the directory itself. Where nothing is named, the output
+  goes under that target directory, wherever cargo's configuration put it.
+- **The target directory is the one cargo states**: `CARGO_TARGET_DIR`
+  where it is set, with the program in it -- stage 2 sets it from `cargo
+  metadata`, so that the task writes where the stage reads -- and
+  otherwise the directory above the profile directory cargo built the
+  program into, which is the target directory or, built with `--target`,
+  its platform's directory within it. A program is cargo's where cargo's
+  lock, `.cargo-lock`, is beside it, which cargo keeps in every directory
+  it builds programs into; a copy elsewhere is refused. The task does not
+  run `cargo metadata` itself, as it runs no program (§3). *Amended 2026-12-14:* the first build found the
+  target directory by a `CACHEDIR.TAG` above the program, but cargo writes
+  that tag only into a target directory it creates, never into one that
+  was there before, so long-lived target directories have none, and a tag
+  says nothing of where cargo builds.
 - **The theme** is mdBook's layout with atomos's colours and the system's
   faces: no font is shipped or fetched. Its two palettes, the code's
   highlighting among them, are held to WCAG 2.2 AA by `check`, from the
