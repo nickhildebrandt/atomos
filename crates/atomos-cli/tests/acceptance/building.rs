@@ -226,6 +226,54 @@ pub(crate) enum Starting<'a> {
     Disk(&'a Path),
 }
 
+/// That `said` tells of the pool `pool` created at the first start on the
+/// partition of `disk` -- in any format QEMU reads -- that the build marked
+/// as its member (Q-370), named as the machine names it: `device` and the
+/// number of its entry in the table, which Linux numbers partitions by.
+/// Found by its type, never by a number of the layout, which grows with
+/// what a disk carries.
+pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device: &str) {
+    const SECTOR: usize = 512;
+    // The table alone, its first 34 sectors, read through QEMU's own reader.
+    let table = disk.with_extension("table");
+    let read = Command::new("qemu-img")
+        .args(["dd", "-O", "raw", "bs=512", "count=34"])
+        .arg(format!("if={}", disk.display()))
+        .arg(format!("of={}", table.display()))
+        .output()
+        .expect("qemu-img runs");
+    assert!(
+        read.status.success(),
+        "the table of {}: {}",
+        disk.display(),
+        String::from_utf8_lossy(&read.stderr)
+    );
+    let front = std::fs::read(&table).expect("the table read");
+    std::fs::remove_file(&table).expect("the table's copy removed");
+    atomos_image::gpt::read(&front)
+        .unwrap_or_else(|why| panic!("the table of {}: {why:?}", disk.display()));
+    let member = atomos_image::gpt::Kind::PoolMember.guid().bytes();
+    let members: Vec<usize> = front[2 * SECTOR..]
+        .as_chunks::<128>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry[..16] == member)
+        .map(|(index, _)| index + 1)
+        .collect();
+    let [number] = members[..] else {
+        panic!("{} marks {members:?} as members, not one", disk.display());
+    };
+    let told = format!("creating the pool {pool} on {device}{number}");
+    assert!(
+        said.match_indices(&told).any(|(at, _)| {
+            !said[at + told.len()..].starts_with(|next: char| next.is_ascii_digit())
+        }),
+        "the pool {pool} was not created on its member, {device}{number}:\n{}",
+        super::booted::tail(said)
+    );
+}
+
 /// A disk around a UKI, as `atomos test` wraps one: an ESP with systemd-boot
 /// where the firmware looks and the UKI under `EFI/Linux/`, named for its
 /// version, as `starting` says, and `listed` beside it -- the partitions the

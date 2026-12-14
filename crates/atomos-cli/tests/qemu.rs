@@ -47,8 +47,9 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
-    build_the_image, built, built_answering, enrolled_firmware, every_machine_keyed, listed_on,
-    machine_keys, output, shipped, signed_as_built, signing_keys, started_from, tested, wire,
+    build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
+    every_machine_keyed, listed_on, machine_keys, output, shipped, signed_as_built, signing_keys,
+    started_from, tested, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, host_keys_at, kept_in_its_project, machine_id, said_times, vault_secret,
@@ -277,11 +278,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // The pool created on the partition the build marked as its member, at
     // this first start (Q-370), and nothing failed to start: every mount was
     // made, the pool's and both filesystems somebody else made.
-    assert!(
-        said.contains("creating the pool data on /dev/vda2"),
-        "the pool was not created on its partition:\n{}",
-        tail(&said)
-    );
+    created_on_its_member(&said, "data", &file, "/dev/vda");
     nothing_failed_to_start(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     machine
@@ -923,11 +920,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         tail(&first)
     );
 
-    assert!(
-        first.contains("creating the pool data on /dev/vda2"),
-        "the first boot did not create the pool:\n{}",
-        tail(&first)
-    );
+    created_on_its_member(&first, "data", &file, "/dev/vda");
 
     let (again, kept) = boot("again");
     assert_eq!(kept, key, "the second boot answered with another host key");
@@ -1045,11 +1038,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         (said, sealed.trim().to_owned())
     };
     let (first, sealed) = boot("first");
-    assert!(
-        first.contains("creating the pool data on /dev/vda2"),
-        "the first boot did not create the pool:\n{}",
-        tail(&first)
-    );
+    created_on_its_member(&first, "data", &file, "/dev/vda");
     // Sealed under the machine's own passphrase, which opens it.
     let early = atomos_vault::EarlyKey::open(&sealed, &secrecy::SecretBox::from(own.clone()))
         .unwrap_or_else(|why| panic!("the early key the pool keeps: {why}"));
@@ -1540,11 +1529,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // partition the build marked, imported and mounted by the image's own
     // units under Secure Boot: every claim about it holds, its scrub and its
     // trim run under their confinement among them.
-    assert!(
-        said.contains("creating the pool data on /dev/vda2"),
-        "the pool was not created on its partition:\n{}",
-        tail(&said)
-    );
+    created_on_its_member(&said, "data", &output(&at, "qcow2"), "/dev/vda");
     let (mounted, answered) = logged_in_as("root", port, &root, "findmnt -n -o SOURCE,FSTYPE /srv");
     assert!(
         mounted && answered.contains("data/srv zfs"),
