@@ -16,7 +16,7 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Restart, Root, Service, Session, SystemCalls, Timer, User,
+    Mount, Network, Restart, Root, Service, Session, Stopped, SystemCalls, Timer, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -217,12 +217,15 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         working_directory: Some("/srv/app".to_owned()),
         environment: [("PORT".to_owned(), "8080".to_owned())].into(),
         start_before: vec![vec!["/usr/bin/app".to_owned(), "migrate".to_owned()]],
+        start_after: vec![vec!["/usr/bin/app".to_owned(), "warm".to_owned()]],
         stop_after: vec![vec!["/usr/bin/app".to_owned(), "release".to_owned()]],
         limits: Limits {
             memory: Some("512M".to_owned()),
             tasks: Some(64),
             cpu: Some("50%".to_owned()),
             time: Some("90s".to_owned()),
+            files: Some(65_536),
+            unswapped: true,
         },
         after: vec!["network-online.target".to_owned()],
         before: vec!["chrony.service".to_owned()],
@@ -241,11 +244,15 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["Environment"], "PORT=8080");
     assert_eq!(rendered["ExecStartPre"], "/usr/bin/app migrate");
     assert_eq!(rendered["ExecStart"], "/usr/bin/thing");
+    assert_eq!(rendered["ExecStartPost"], "/usr/bin/app warm");
     assert_eq!(rendered["ExecStopPost"], "/usr/bin/app release");
     assert_eq!(rendered["MemoryMax"], "512M");
     assert_eq!(rendered["TasksMax"], "64");
     assert_eq!(rendered["CPUQuota"], "50%");
     assert_eq!(rendered["TimeoutStartSec"], "90s");
+    assert_eq!(rendered["LimitNOFILE"], "65536");
+    assert_eq!(rendered["MemorySwapMax"], "0");
+    assert_eq!(rendered["MemoryZSwapMax"], "0");
     assert_eq!(rendered["After"], "network-online.target");
     assert_eq!(rendered["Before"], "chrony.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
@@ -255,6 +262,74 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         rendered["LoadCredential"],
         "secret:/run/atomos-keyring/give"
     );
+}
+
+#[test]
+fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
+    // Each `ExecStartPost=` after `ExecStart=`, in the order given: the
+    // host key agent's key is added before its public half is written.
+    let unit = unit_of(&Service {
+        start_after: vec![
+            vec!["/usr/bin/ssh-add".to_owned(), "-q".to_owned()],
+            vec![
+                "/bin/sh".to_owned(),
+                "-c".to_owned(),
+                "exec true > /run/x".to_owned(),
+            ],
+        ],
+        ..plain()
+    });
+    let at = |line: &str| {
+        unit.find(line)
+            .unwrap_or_else(|| panic!("{line:?} is not in:\n{unit}"))
+    };
+    let (started, added, written) = (
+        at("\nExecStart=/usr/bin/thing\n"),
+        at("\nExecStartPost=/usr/bin/ssh-add -q\n"),
+        at("\nExecStartPost=/bin/sh -c \"exec true > /run/x\"\n"),
+    );
+    assert!(started < added && added < written, "{unit}");
+    // And a word of one is held to what any command's word is: a NUL byte,
+    // where a program's argument ends, is refused.
+    let refused = systemd::install(
+        &mut Rootfs::new(),
+        &Service {
+            start_after: vec![vec!["/usr/bin/true".to_owned(), "\0".to_owned()]],
+            ..plain()
+        },
+    )
+    .expect_err("a NUL byte")
+    .to_string();
+    assert!(refused.contains("holds a NUL byte"), "{refused}");
+}
+
+#[test]
+fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
+    for (stopped, lines) in [
+        (Stopped::AsAnything, &[][..]),
+        (
+            Stopped::AsADatabase,
+            &[
+                ("KillMode", "mixed"),
+                ("KillSignal", "SIGINT"),
+                ("TimeoutSec", "infinity"),
+            ][..],
+        ),
+        // ssh-agent ends a stop with status 2, which is no failure.
+        (Stopped::AsAnSshAgent, &[("SuccessExitStatus", "2")][..]),
+    ] {
+        let rendered = directives(&unit_of(&Service { stopped, ..plain() }));
+        for directive in ["KillMode", "KillSignal", "TimeoutSec", "SuccessExitStatus"] {
+            assert_eq!(
+                rendered.get(directive).map(String::as_str),
+                lines
+                    .iter()
+                    .find(|(said, _)| *said == directive)
+                    .map(|(_, value)| *value),
+                "{stopped:?}: {directive}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -341,6 +416,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Standing, "oneshot"),
         (Kind::Held, "oneshot"),
         (Kind::Notify, "notify"),
+        (Kind::Forking, "forking"),
     ] {
         let rendered = directives(&unit_of(&Service { kind, ..plain() }));
         assert_eq!(rendered["Type"], expected);
@@ -1022,6 +1098,42 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
 }
 
 #[test]
+fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
+    // At or below systemd's own, it would raise nothing -- or leave the
+    // service none at all.
+    for files in [0, 1024] {
+        let service = Service {
+            limits: Limits {
+                files: Some(files),
+                ..Limits::default()
+            },
+            ..plain()
+        };
+        let mut rootfs = Rootfs::new();
+        let said = systemd::install(&mut rootfs, &service)
+            .expect_err("it raises nothing")
+            .to_string();
+        assert!(
+            said.contains("thing")
+                && said.contains(&format!("a ceiling of {files} open files raises nothing")),
+            "{said}"
+        );
+        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+    }
+    // Just above it, it is written.
+    let mut rootfs = Rootfs::new();
+    let service = Service {
+        limits: Limits {
+            files: Some(1025),
+            ..Limits::default()
+        },
+        ..plain()
+    };
+    systemd::install(&mut rootfs, &service).expect("it raises the ceiling");
+    assert!(unit_of(&service).contains("\nLimitNOFILE=1025\n"));
+}
+
+#[test]
 fn a_condition_a_unit_cannot_say_is_refused() {
     // A directive that is no condition would be a unit that runs a command
     // nobody asked for; a value with a space at its end one systemd trims.
@@ -1282,6 +1394,8 @@ fn every_shape() -> Vec<Service> {
                 tasks: Some(64),
                 cpu: Some("50%".to_owned()),
                 time: Some("90s".to_owned()),
+                files: Some(65_536),
+                unswapped: true,
             },
             after: vec!["network-online.target".to_owned()],
             wants: vec!["network-online.target".to_owned()],

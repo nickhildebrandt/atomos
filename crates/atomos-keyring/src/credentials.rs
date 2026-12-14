@@ -7,7 +7,7 @@
 //! A line is tab-separated:
 //!
 //! ```text
-//! give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key
+//! give\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key
 //! keep\tsshd-keygen.service\tssh_host_ed25519_key
 //! ```
 //!
@@ -348,18 +348,21 @@ mod tests {
             .read(
                 "ssh",
                 "# Written by atomos: the host key.\n\
-                 give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
+                 give\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
                  keep\tsshd-keygen.service\tssh_host_ed25519_key\n\n",
             )
             .expect("a table");
         assert_eq!(
-            table.given("ssh.service", "ssh_host_ed25519_key"),
+            table.given("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"),
             Some("ssh_host_ed25519_key")
         );
-        assert_eq!(table.given("sshd.service", "ssh_host_ed25519_key"), None);
-        assert_eq!(table.given("ssh.service", "another"), None);
+        assert_eq!(table.given("ssh.service", "ssh_host_ed25519_key"), None);
+        assert_eq!(
+            table.given("atomos-ssh-host-key-agent.service", "another"),
+            None
+        );
         assert!(table.keeps("sshd-keygen.service", "ssh_host_ed25519_key"));
-        assert!(!table.keeps("ssh.service", "ssh_host_ed25519_key"));
+        assert!(!table.keeps("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"));
         assert!(!table.is_empty());
         assert_eq!(
             table.entries_given().collect::<Vec<_>>(),

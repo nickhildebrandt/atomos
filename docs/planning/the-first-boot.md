@@ -41,7 +41,7 @@ this whole document is about.
 | 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
 | 4 | The runtime vault is opened from the first pool's dataset `atomos-keyring`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | 5 | The host key is made — Ed25519 alone — and handed to the keyring, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
-| 6 | `sshd` starts, given its host key by systemd from the keyring, as a credential | Built |
+| 6 | The host key agent starts, given the key by systemd from the keyring, as a credential; `sshd` starts after it and signs through it, never holding the key in its memory | Built ([the host key agent](../modules/ssh.md#the-host-key-agent)) |
 
 ### Why the machine ID is not in the vault and the host keys are
 

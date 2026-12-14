@@ -5656,6 +5656,10 @@ oracle_tests() {
         "atomos-modules:/usr/lib/systemd/systemd-journald unshare:journald_reads_the_drop_ins"
         "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
+        # And sshd signing through the host key agent, started as its unit
+        # starts it: a client shown the key the agent holds, and nothing once
+        # the agent holds none or is gone.
+        "atomos-modules:/usr/sbin/sshd ssh-agent ssh-add ssh-keygen ssh-keyscan kill:sshd_signs_through_the_agent"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
         # What the PostgreSQL module writes, read by Debian's PostgreSQL itself in a
         # directory of the test's own: the server started on its configuration, the

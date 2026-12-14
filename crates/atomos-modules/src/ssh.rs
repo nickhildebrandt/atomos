@@ -30,17 +30,36 @@
 //!   it knows, and what a machine makes is as strong as it can be (Q-128); a
 //!   drop-in replaces the command, and `sshd` is told the one key it has.
 //!
-//! - **Where the key lives** is the machine's to say. One with a pool keeps it
-//!   ([Q-128](../../../docs/decisions/0033-the-runtime-vault.md)): the first
-//!   boot makes it, and the same unit hands it to the keyring once made -- the
-//!   keyring keeps it in the vault's runtime half, on the pool, and takes it from
-//!   `/etc/ssh` -- and from then on systemd asks the keyring for it whenever
-//!   `sshd` starts, into `sshd`'s own credential directory, in memory
-//!   (`LoadCredential=`, a drop-in beside Debian's unit, which stays as it
-//!   is). The unit that makes keys asks whether the vault holds one, so it is
-//!   made once. A machine with no pool keeps nothing (Q-114), and makes its
-//!   key anew at every boot. Debian's unit runs under the baseline every unit
-//!   of atomos's carries, by a drop-in as well.//!
+//! - **Where the key lives.** Not in `sshd`'s memory. `sshd` runs as root
+//!   and unconfined -- it starts every session -- so whatever it holds, a
+//!   flaw that discloses its memory can give away. The key is held by an
+//!   `ssh-agent` of its own, the host key agent ([`SSH_HOST_KEY_AGENT`]): a
+//!   user of the moment, with no network, no capability and no device,
+//!   answering on one socket under `/run` that only root reaches -- any root
+//!   process not confined, `sshd` among them. What this narrows is the
+//!   disclosure of `sshd`'s memory, not of files: root reads the agent's
+//!   credential directory, and on a machine without a pool the key in
+//!   `/etc/ssh` as well (`docs/modules/ssh.md`). `sshd` is told the public half
+//!   alone (`HostKey`) and where the agent answers (`HostKeyAgent`,
+//!   OpenSSH's own option), and each connection's monitor asks the agent to
+//!   sign its key exchange -- before the login and at every new exchange of
+//!   keys after. So `ssh.service` is given no credential at all, and the
+//!   build's audit has nothing of it to refuse (§12b: a unit of root's given
+//!   a credential by the keyring may open no `AF_UNIX` socket).
+//!
+//!   Where the agent's key comes from is the machine's to say. One with a
+//!   pool keeps it ([Q-128](../../../docs/decisions/0033-the-runtime-vault.md)):
+//!   the first boot makes it, and the same unit hands it to the keyring once
+//!   made -- the keyring keeps it in the vault's runtime half, on the pool,
+//!   and takes it from `/etc/ssh` -- and from then on systemd asks the
+//!   keyring for it whenever the agent starts, into the agent's own
+//!   credential directory, in memory (`LoadCredential=`). The unit that
+//!   makes keys asks whether the vault holds one, so it is made once. A
+//!   machine with no pool keeps nothing (Q-114), makes its key anew at every
+//!   boot in `/etc/ssh`, and systemd reads it from there for the agent: one
+//!   way of signing on every machine. Debian's unit runs under the baseline
+//!   every unit of atomos's carries, by a drop-in as well.
+//!
 //!   That unit asks `ConditionFirstBoot`, which is a question about the
 //!   *machine*, and the question here is about the *keys*: this image ships
 //!   none, whatever systemd thinks about how often this machine has started.
@@ -71,7 +90,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
+use atomos_config::expectations::{
+    SSH_CIPHERS, SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS,
+};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -81,7 +102,9 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Changed, Conditions, Daemon};
+use crate::systemd::{
+    self, Changed, Conditions, Daemon, Kind, Limits, Network, Restart, Service, Stopped,
+};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -103,23 +126,24 @@ const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
 
 /// The one host key a machine has: Ed25519 alone, as whatever a machine makes
 /// is as strong as it can be (Q-128). Its name is the vault entry's, and the
-/// credential's `sshd` is given it as.
+/// credential's the host key agent is given it as.
 const ED25519: &str = "ssh_host_ed25519_key";
+
+/// How many files the host key agent may hold open: one for each connection
+/// `sshd` serves, whose monitor keeps its connection to the agent for its
+/// whole life -- systemd's own 1024 would leave the thousandth unsigned.
+const AGENT_FILES: u32 = 65_536;
 
 /// Where Debian's `sshd-keygen` makes it.
 const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
-
-/// Where `sshd` is given it where the machine keeps it: its unit's own
-/// credential directory, in memory.
-const GIVEN: &str = "/run/credentials/ssh.service/ssh_host_ed25519_key";
 
 /// The table of who is given and who keeps the host key: this module's part
 /// of the keyring's.
 const TABLE: &str = "/etc/atomos/credentials.d/ssh";
 
-/// What a step says of where its host key is, by whether the machine keeps
-/// one: a step's input, so that a machine that starts keeping its key is
-/// built again.
+/// What a step says of where its host key comes from, by whether the
+/// machine keeps one: the server step's input, so that a machine that starts
+/// keeping its key is built again.
 fn host_key(config: &Config) -> &'static str {
     if config.runtime_vault_pool().is_some() {
         "kept in the vault"
@@ -295,7 +319,6 @@ impl Module for Ssh {
             .reads_nothing()
             .writes(Place::path(CONFIGURATION))
             .with("users", allowed.join(&SEPARATOR.to_string()))
-            .with("host_key", host_key(config))
             .declared("ssh.users", Some(at(&ssh.users))),
         ])
     }
@@ -303,8 +326,8 @@ impl Module for Ssh {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         // The step that names who may log in writes that; the other installs
         // the server.
-        let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
         let Some(allowed) = step.inputs.get("users") else {
+            let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
             return install_the_server(build, kept);
         };
 
@@ -332,13 +355,10 @@ impl Module for Ssh {
         }
         let _ = writeln!(
             contents,
-            "\n# The host key: Ed25519 alone (Q-128). {}\nHostKey {}",
-            if kept {
-                "Kept in the vault since the first\n# boot, and given to sshd as a credential."
-            } else {
-                "This machine keeps nothing, so\n# it is made anew at every boot."
-            },
-            if kept { GIVEN } else { MADE }
+            "\n# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd\n\
+             # is told its public half, beside this name, and asks the agent to sign:\n\
+             # it never holds the private half.\nHostKey {SSH_HOST_KEY}\nHostKeyAgent \
+             {SSH_HOST_KEY_AGENT_SOCKET}"
         );
 
         systemfile::install(
@@ -358,16 +378,17 @@ impl Module for Ssh {
 const ROOT: &str = "root";
 
 /// The server -- its host keys, which its script made in the sandbox, taken
-/// out by the package facility -- and the unit that makes a
-/// machine's own key -- Ed25519 alone -- on its first boot, confined; and where
-/// the machine keeps it (Q-128), the same unit handing it to the keyring, and
-/// `sshd` given it from there.
+/// out by the package facility -- the unit that makes a machine's own key --
+/// Ed25519 alone -- on its first boot, confined, and the agent that holds it
+/// for `sshd`; where the machine keeps it (Q-128), the same unit handing it
+/// to the keyring, and the agent given it from there.
 fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
     apt::install(build, &Request::of([PACKAGE])?)?;
     make_the_key(build.image, kept)?;
     systemd::enable(build.image, KEYGEN, UNIT)?;
+    hold_the_key(build.image, kept)?;
     if kept {
-        give_the_kept_key(build.image)?;
+        keep_the_key(build.image)?;
     }
     systemd::enable(build.image, UNIT, "multi-user.target")
 }
@@ -468,35 +489,116 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     )
 }
 
-/// `sshd` given the key the vault keeps: systemd asks the keyring for it
-/// whenever `sshd` starts, into `sshd`'s own credential directory, in memory --
-/// never back into `/etc/ssh` -- and the keyring's table lets it, and lets the
-/// unit that makes the key hand it over.
-fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
+/// The host key agent, and `sshd` signing through it.
+///
+/// An `ssh-agent` of its own, as a user of the moment that owns nothing that
+/// outlasts it: the key is its credential, which systemd reads into the
+/// unit's own credential directory as it starts it -- from the keyring where
+/// the machine keeps the key, from where Debian's unit made it where the
+/// machine does not -- in memory, and gone when the unit stops. The agent
+/// binds its socket before it forks, so the unit is up once the program
+/// systemd started has exited; then the key is added to it, and its public
+/// half written beside the name `sshd` is told. The socket is the agent's
+/// own, `0600` (the agent sets its own umask), and the agent itself answers
+/// root and its own user alone: every root process that may pass by a
+/// file's permissions -- `sshd`, and any other root process not confined --
+/// and no unit of root's that atomos confines, which keeps no such power. It
+/// loads no library for anyone (`-P` with an empty list). None of its
+/// memory is swapped out, and it may hold [`AGENT_FILES`] files open.
+///
+/// `ssh.service` needs it and starts after it, in a drop-in beside Debian's
+/// unit, which stays as it is; it is given no credential.
+fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     use atomos_config::schema::vault::GIVE;
+    let unit = format!("{SSH_HOST_KEY_AGENT}.service");
+    let credential = format!("/run/credentials/{unit}/{ED25519}");
+    let words = |argv: &[&str]| argv.iter().map(|word| (*word).to_owned()).collect();
+    let agent = Service {
+        kind: Kind::Forking,
+        start: words(&[
+            "/usr/bin/ssh-agent",
+            "-P",
+            "",
+            "-a",
+            SSH_HOST_KEY_AGENT_SOCKET,
+        ]),
+        start_after: vec![
+            words(&["/usr/bin/ssh-add", "-q", &credential]),
+            // ssh-keygen prints the public half; a shell writes it down.
+            words(&[
+                "/bin/sh",
+                "-c",
+                &format!("exec /usr/bin/ssh-keygen -y -f {credential} > {SSH_HOST_KEY}.pub"),
+            ]),
+        ],
+        // Restarted however it ended: sshd signs nothing without it.
+        restart: Restart::Always,
+        stopped: Stopped::AsAnSshAgent,
+        environment: [(
+            "SSH_AUTH_SOCK".to_owned(),
+            SSH_HOST_KEY_AGENT_SOCKET.to_owned(),
+        )]
+        .into(),
+        credentials: vec![(
+            ED25519.to_owned(),
+            (if kept { GIVE } else { MADE }).to_owned(),
+        )],
+        network: Network::Unix,
+        private_devices: true,
+        directories: systemd::Directories {
+            runtime: vec![SSH_HOST_KEY_AGENT.to_owned()],
+            ..systemd::Directories::default()
+        },
+        limits: Limits {
+            memory: Some("64M".to_owned()),
+            tasks: Some(8),
+            files: Some(AGENT_FILES),
+            unswapped: true,
+            ..Limits::default()
+        },
+        // Once the key exists: made this boot, or -- where the machine keeps
+        // it -- held by the keyring.
+        after: if kept {
+            vec!["atomos-keyring.service".to_owned(), KEYGEN.to_owned()]
+        } else {
+            vec![KEYGEN.to_owned()]
+        },
+        before: vec![UNIT.to_owned()],
+        ..Service::new(
+            SSH_HOST_KEY_AGENT,
+            "Hold this machine's SSH host key, which sshd signs with and never holds",
+        )
+    };
+    systemd::install(image, &agent)?;
     systemd::change(
         image,
         &Changed {
             unit: UNIT,
             name: "20-atomos-host-key",
             because: &[
-                "The host key is the vault's (Q-128): systemd asks the keyring for it",
-                "when sshd starts, into sshd's own credential directory.",
+                "sshd signs with the host key through the agent that holds it, and never",
+                "holds it itself (HostKeyAgent): it needs the agent, and starts after it.",
             ],
             description: None,
-            requires: &[],
-            after: &["atomos-keyring.service", KEYGEN],
+            requires: &[&unit],
+            after: &[&unit],
             start: &[],
             then: &[],
-            credentials: &[(ED25519, GIVE)],
+            credentials: &[],
             environment: &[],
             groups: &[],
         },
-    )?;
+    )
+}
+
+/// The keyring's table of the host key: this module's part of the keyring's.
+/// The host key agent is given the key the vault keeps, and the unit that
+/// makes it may hand it over, once (Q-128).
+fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
     let table = format!(
-        "# Written by atomos: sshd is given the host key the vault keeps, which the\n\
-         # unit that makes it may hand over, once (Q-128).\n\
-         give\t{UNIT}\t{ED25519}\t{ED25519}\n\
+        "# Written by atomos: the host key agent is given the host key the vault\n\
+         # keeps, which the unit that makes it may hand over, once (Q-128).\n\
+         give\t{SSH_HOST_KEY_AGENT}.service\t{ED25519}\t{ED25519}\n\
          keep\t{KEYGEN}\t{ED25519}\n"
     );
     image

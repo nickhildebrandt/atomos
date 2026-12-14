@@ -28,6 +28,21 @@ pub const SSH_CIPHERS: &str = "aes256-gcm@openssh.com,aes128-gcm@openssh.com";
 /// The MACs it offers, which an AEAD cipher never uses.
 pub const SSH_MACS: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
 
+/// The unit that holds the machine's SSH host key in an `ssh-agent` of its
+/// own, and the name of its directory under `/run`: `sshd` signs through it
+/// and never holds the key (OpenSSH's `HostKeyAgent`). One name for the
+/// module that writes it and the claims that ask it.
+pub const SSH_HOST_KEY_AGENT: &str = "atomos-ssh-host-key-agent";
+
+/// Where the host key agent answers: the socket `sshd` is told of.
+pub const SSH_HOST_KEY_AGENT_SOCKET: &str = "/run/atomos-ssh-host-key-agent/socket";
+
+/// The host key `sshd` is told of: its public half lies beside the name, as
+/// `<name>.pub`, and its private half not beside it -- the agent holds it. A name whose private half is absent is the form `sshd` reads
+/// without a word; one that names the `.pub` file is read as a private key
+/// first, and said as a failure to load at every start.
+pub const SSH_HOST_KEY: &str = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
+
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 const SSH_PORT: u16 = 22;
@@ -119,38 +134,79 @@ fn algorithms() -> Expectation {
     }
 }
 
-/// Where the host key `sshd` is given lies where the machine keeps it: the
-/// unit's own credential directory.
-const GIVEN: &str = "/run/credentials/ssh.service/ssh_host_ed25519_key";
-
-/// Where Debian's `sshd-keygen` makes it.
-const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
+/// The host key agent's unit.
+fn agent_unit() -> String {
+    format!("{SSH_HOST_KEY_AGENT}.service")
+}
 
 /// The host key `sshd` answers with: Ed25519 alone, as whatever a machine
-/// makes is as strong as it can be (Q-128) -- given to it by the keyring from
-/// the vault's runtime half where the machine keeps one, with no host key
-/// left in `/etc/ssh`; made at every boot where it does not.
+/// makes is as strong as it can be (Q-128) -- held by the host key agent,
+/// which `sshd` asks to sign and never holds it itself; given to the agent by
+/// the keyring from the vault's runtime half where the machine keeps one,
+/// with no host key left in `/etc/ssh`, and made at every boot where it does
+/// not.
 fn host_key(config: &Config) -> Vec<Expectation> {
-    let kept = config.runtime_vault_pool().is_some();
-    let answered_with = if kept { GIVEN } else { MADE };
-    let mut out = vec![Expectation {
-        // A second host key, which sshd answers with as well.
-        breaker: first_said("HostKey /etc/ssh/ssh_host_rsa_key\n"),
-        id: "ssh:host_key_ed25519".to_owned(),
-        level: Level::Three,
-        origin: Origin::defaulted("ssh"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
-                     END {{ exit !(n == 1 && k == \"{answered_with}\") }}'"
-                ),
-            ],
+    let agent = agent_unit();
+    let mut out = vec![
+        Expectation {
+            // A second host key, which sshd answers with as well.
+            breaker: first_said("HostKey /etc/ssh/ssh_host_rsa_key\n"),
+            id: "ssh:host_key_ed25519".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
+                         $1 == \"hostkeyagent\" {{ a = $2 }} \
+                         END {{ exit !(n == 1 && k == \"{SSH_HOST_KEY}\" && \
+                         a == \"{SSH_HOST_KEY_AGENT_SOCKET}\") }}'"
+                    ),
+                ],
+            },
         },
-    }];
-    if let (true, Some(vault)) = (kept, &config.vault) {
+        Expectation {
+            // The agent stopped, sshd left running: it has nothing to sign
+            // with, and a client is shown no key. Started again, with sshd
+            // in case the stop took it along.
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop --job-mode=ignore-dependencies {agent}"),
+                mends: format!("systemctl start {agent} ssh.service"),
+            },
+            id: "ssh:host_key_agent".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), signed_by_the_agent()],
+            },
+        },
+        Expectation {
+            // sshd given a credential after all, by a drop-in that lasts
+            // until the machine starts again, and started on it.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "mkdir -p {BREAKER_DROP_INS} && \
+                     printf '[Service]\\nSetCredential=withheld:x\\n' \
+                     > {BREAKER_DROP_INS}/99-atomos-breaker.conf && \
+                     systemctl daemon-reload && systemctl restart ssh.service"
+                ),
+                mends: format!(
+                    "rm {BREAKER_DROP_INS}/99-atomos-breaker.conf && \
+                     rmdir --ignore-fail-on-non-empty {BREAKER_DROP_INS} && \
+                     systemctl daemon-reload && systemctl restart ssh.service"
+                ),
+            },
+            id: "ssh:host_key_withheld".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), withheld_from_sshd()],
+            },
+        },
+    ];
+    if let (true, Some(vault)) = (config.runtime_vault_pool().is_some(), &config.vault) {
         out.push(Expectation {
             // A host key left in /etc/ssh after all.
             breaker: Breaker::Commands {
@@ -165,13 +221,70 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "test -s {GIVEN} && set -- /etc/ssh/ssh_host_*_key && test ! -e \"$1\""
+                        "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
+                         set -- /etc/ssh/ssh_host_*_key && test ! -e \"$1\""
                     ),
                 ],
             },
         });
     }
     out
+}
+
+/// Where a breaker lays a drop-in over `ssh.service`: under `/run`, so that
+/// one it left would go with the boot.
+const BREAKER_DROP_INS: &str = "/run/systemd/system/ssh.service.d";
+
+/// The directives by which systemd gives a unit a credential, as its manager
+/// says them of a unit over the bus (systemd 257): each a list, empty for a
+/// unit given nothing by it.
+const CREDENTIAL_PROPERTIES: [&str; 6] = [
+    "LoadCredential",
+    "LoadCredentialEncrypted",
+    "SetCredential",
+    "SetCredentialEncrypted",
+    "ImportCredential",
+    "ImportCredentialEx",
+];
+
+/// Whether `sshd` holds no host key of its own: systemd's manager says of
+/// `ssh.service` that no directive gives it a credential -- by the bus, which
+/// is what systemd took in, drop-ins and all, rather than its unit's text --
+/// its credential directory holds nothing, and no private half lies beside
+/// the name `sshd` is told. Where it is not so, each reason is said, by the
+/// names alone: never a credential's value.
+fn withheld_from_sshd() -> String {
+    format!(
+        "said=; for p in {properties}; do \
+         n=$(busctl get-property org.freedesktop.systemd1 \
+         /org/freedesktop/systemd1/unit/ssh_2eservice org.freedesktop.systemd1.Service \"$p\" \
+         2>/dev/null | cut -d' ' -f2); \
+         test \"$n\" = 0 || said=\"$said ssh.service is given credentials by $p;\"; done; \
+         held=$(echo $(ls -A /run/credentials/ssh.service 2>/dev/null)); \
+         test -z \"$held\" || said=\"$said ssh.service's credential directory holds $held;\"; \
+         test ! -e {SSH_HOST_KEY} || \
+         said=\"$said a private key lies where sshd is told its host key;\"; \
+         test -z \"$said\" || {{ echo \"sshd would hold a key:$said\"; exit 1; }}",
+        properties = CREDENTIAL_PROPERTIES.join(" ")
+    )
+}
+
+/// Whether `sshd` signs with the key the agent holds: the agent holds the
+/// one key `sshd` names, and a client asking the server is shown it -- which
+/// it is only with the server's signature by it. Where it is not so, what
+/// the client heard, what `sshd` is told and what the agent answers are said.
+fn signed_by_the_agent() -> String {
+    format!(
+        "named=$(awk '{{ print $1, $2 }}' {SSH_HOST_KEY}.pub 2>/dev/null); \
+         held=$(SSH_AUTH_SOCK={SSH_HOST_KEY_AGENT_SOCKET} ssh-add -L 2>&1); \
+         heard=$(ssh-keyscan -T 10 -t ed25519 127.0.0.1 2>&1); \
+         seen=$(printf '%s\\n' \"$heard\" | awk '$2 == \"ssh-ed25519\" {{ print $2, $3 }}'); \
+         if test -n \"$named\" && test \"$seen\" = \"$named\" && \
+         test \"$(printf '%s\\n' \"$held\" | awk '{{ print $1, $2 }}')\" = \"$named\"; then \
+         exit 0; fi; \
+         echo \"a client was shown ${{seen:-no host key}} ($heard); sshd is told \
+         ${{named:-no public half}}, and the agent it asks to sign answers: $held\"; exit 1"
+    )
 }
 
 /// Where SSH answers, and -- at greater length -- where it does not.

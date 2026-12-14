@@ -122,7 +122,7 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
 fn root_runs_only_what_runs_to_its_end() {
     // Root that keeps running is refused: the first process of a PID
     // namespace is given no signal it has no handler for.
-    for kind in [Kind::Simple, Kind::Exec, Kind::Notify] {
+    for kind in [Kind::Simple, Kind::Exec, Kind::Notify, Kind::Forking] {
         let refused = systemd::install(
             &mut Rootfs::new(),
             &Service {
@@ -263,6 +263,11 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         ..plain()
     };
     assert!(refused(&before, &mut Rootfs::new()).contains("`zfs create`"));
+    let once_up = Service {
+        start_after: vec![vec!["/usr/sbin/zfs".to_owned(), "clone".to_owned()]],
+        ..plain()
+    };
+    assert!(refused(&once_up, &mut Rootfs::new()).contains("`zfs clone`"));
     let after = Service {
         stop_after: vec![vec!["/usr/sbin/zpool".to_owned(), "create".to_owned()]],
         ..plain()

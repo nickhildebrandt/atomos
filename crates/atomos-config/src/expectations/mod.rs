@@ -61,7 +61,9 @@ pub use hardening::{
 };
 pub use networks::{ASKING, HELD, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, lease_names_file};
 pub use services::SERVICE_EXPOSURE;
-pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
+pub use ssh::{
+    SSH_CIPHERS, SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS,
+};
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
 
 /// How much a check proves (§7).

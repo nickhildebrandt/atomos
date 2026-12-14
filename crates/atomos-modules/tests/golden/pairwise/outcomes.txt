@@ -3,9 +3,9 @@ v0 target=vm networks:uplink=none networks:served=none networks:wifi=none vault=
 v1 target=vm networks:uplink=dhcp networks:served=one networks:wifi=joined vault=hypervisor pools=one disk journal=kept time=servers dns=upstream users and ssh=a user postgres=a database services=a service kiosk=console hardware=audio wireguard=a network of its own firewall=out identity=written dyndns=kept packages=two tests=a port
   built: 37 steps, 359 claims, warns: pool-without-integrity (acknowledged), instance-root-not-made
 v2 target=vm networks:uplink=pppoe networks:served=two networks:wifi=none vault=hypervisor pools=none journal=default time=servers dns=unchecked users and ssh=ssh postgres=a database services=none kiosk=console hardware=graphics wireguard=none firewall=out identity=default dyndns=kept packages=none tests=a port
-  built: 33 steps, 289 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made, databases-in-memory (acknowledged)
+  built: 33 steps, 291 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made, databases-in-memory (acknowledged)
 v3 target=installation networks:uplink=none networks:served=one networks:wifi=none vault=tpm pools=two disks journal=kept time=default dns=default users and ssh=ssh postgres=none services=a service kiosk=none hardware=graphics wireguard=a network of its own firewall=closed identity=written dyndns=none packages=two tests=none
-  built: 35 steps, 272 claims, warns: unbuilt-vault-at-boot, unbuilt-ssh-host-key
+  built: 35 steps, 274 claims, warns: unbuilt-vault-at-boot, unbuilt-ssh-host-key
 v4 target=installation networks:uplink=dhcp networks:served=none networks:wifi=joined vault=passphrase pools=two disks journal=default time=servers dns=unchecked users and ssh=none postgres=a database services=a service kiosk=none hardware=none wireguard=a network of its own firewall=out identity=default dyndns=kept packages=two tests=none
   built: 33 steps, 329 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made
 v5 target=installation networks:uplink=pppoe networks:served=none networks:wifi=joined vault=tpm pools=one disk journal=default time=default dns=upstream users and ssh=a user postgres=none services=none kiosk=console hardware=audio wireguard=none firewall=closed identity=default dyndns=none packages=none tests=a port
@@ -17,7 +17,7 @@ v7 target=installation networks:uplink=dhcp networks:served=two networks:wifi=no
 v8 target=vm networks:uplink=pppoe networks:served=one networks:wifi=none vault=passphrase pools=none journal=default time=default dns=unchecked users and ssh=a user postgres=none services=none kiosk=none hardware=none wireguard=a network of its own firewall=closed identity=written dyndns=none packages=two tests=none
   built: 27 steps, 250 claims, warns: dns-without-dnssec (acknowledged), instance-root-not-made
 v9 target=vm networks:uplink=none networks:served=none networks:wifi=joined vault=hypervisor pools=none journal=default time=default dns=default users and ssh=ssh postgres=none services=none kiosk=console hardware=none wireguard=none firewall=closed identity=written dyndns=kept packages=none tests=none
-  built: 32 steps, 267 claims, warns: instance-root-not-made
+  built: 32 steps, 269 claims, warns: instance-root-not-made
 v10 target=installation networks:uplink=pppoe networks:served=two networks:wifi=none vault=tpm pools=two disks journal=kept time=default dns=default users and ssh=none postgres=none services=none kiosk=console hardware=audio wireguard=none firewall=out identity=default dyndns=none packages=none tests=a port
   built: 28 steps, 266 claims, warns: unbuilt-vault-at-boot
 v11 target=installation networks:uplink=dhcp networks:served=one networks:wifi=none vault=tpm pools=one disk journal=default time=default dns=unchecked users and ssh=none postgres=a database services=none kiosk=none hardware=audio wireguard=none firewall=closed identity=default dyndns=none packages=none tests=none
@@ -27,14 +27,14 @@ v12 target=vm networks:uplink=dhcp networks:served=none networks:wifi=joined vau
 v13 target=installation networks:uplink=none networks:served=none networks:wifi=none vault=tpm pools=one disk journal=kept time=servers dns=default users and ssh=none postgres=none services=none kiosk=none hardware=none wireguard=none firewall=closed identity=default dyndns=none packages=none tests=a port
   built: 24 steps, 199 claims, warns: pool-without-integrity (acknowledged), unbuilt-vault-at-boot
 v14 target=vm networks:uplink=dhcp networks:served=none networks:wifi=none vault=passphrase pools=one disk journal=default time=default dns=default users and ssh=ssh postgres=none services=none kiosk=none hardware=graphics wireguard=none firewall=closed identity=default dyndns=none packages=none tests=none
-  built: 29 steps, 248 claims, warns: pool-without-integrity (acknowledged), instance-root-not-made
+  built: 29 steps, 250 claims, warns: pool-without-integrity (acknowledged), instance-root-not-made
 v15 target=installation networks:uplink=dhcp networks:served=none networks:wifi=none vault=passphrase pools=two disks journal=default time=default dns=upstream users and ssh=ssh postgres=none services=none kiosk=console hardware=graphics wireguard=none firewall=closed identity=default dyndns=none packages=none tests=none
-  built: 31 steps, 260 claims, warns: instance-root-not-made
+  built: 31 steps, 262 claims, warns: instance-root-not-made
 v16 target=installation networks:uplink=none networks:served=none networks:wifi=none vault=passphrase pools=two disks journal=default time=default dns=default users and ssh=a user postgres=none services=none kiosk=none hardware=graphics wireguard=none firewall=closed identity=default dyndns=none packages=none tests=none
   built: 21 steps, 167 claims, no warning
 v17 target=vm networks:uplink=pppoe networks:served=none networks:wifi=none vault=passphrase pools=none journal=default time=default dns=default users and ssh=none postgres=none services=a service kiosk=none hardware=none wireguard=none firewall=closed identity=default dyndns=none packages=none tests=none
   built: 24 steps, 219 claims, warns: instance-root-not-made
 v18 target=vm networks:uplink=none networks:served=none networks:wifi=none vault=passphrase pools=none journal=default time=default dns=default users and ssh=ssh postgres=none services=none kiosk=none hardware=audio wireguard=none firewall=closed identity=default dyndns=none packages=none tests=none
-  built: 27 steps, 194 claims, warns: instance-root-not-made
+  built: 27 steps, 196 claims, warns: instance-root-not-made
 v19 target=vm networks:uplink=none networks:served=none networks:wifi=none vault=passphrase pools=none journal=default time=default dns=default users and ssh=none postgres=none services=none kiosk=none hardware=none wireguard=none firewall=closed identity=default dyndns=none packages=none tests=a port
   built: 22 steps, 183 claims, warns: instance-root-not-made

@@ -149,13 +149,14 @@ leave behind:
   same unit then runs `atomos-keyring keep ssh_host_ed25519_key
   /etc/ssh/ssh_host_ed25519_key` (`ExecStartPost=`): the keyring keeps it,
   written to the pool before it answers, and the file and its public half are
-  taken away. `sshd` is never pointed at a disk: a drop-in
-  beside Debian's unit, `ssh.service.d/20-atomos-host-key.conf`, says
-  `LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give`, systemd asks
-  the keyring for it whenever `sshd` starts, and `HostKey` names
-  `/run/credentials/ssh.service/ssh_host_ed25519_key`, which is in memory and
-  `sshd`'s alone. Which unit is given and which keeps is the table
-  `/etc/atomos/credentials.d/ssh` (`0600`), and nothing else is either.
+  taken away. The key is never pointed at on a disk: the
+  [host key agent](#the-host-key-agent) is given it
+  (`LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give`), and
+  systemd asks the keyring for it whenever the agent starts. Which unit is
+  given and which keeps is the table `/etc/atomos/credentials.d/ssh` (`0600`),
+  and nothing else is either.
+- **Held by an agent, never in `sshd`'s memory**, on every machine: the
+  [host key agent](#the-host-key-agent) below.
 - **The unit that makes the key is confined.** Debian's runs as root with
   nothing taken away; a third drop-in, `90-atomos-hardening.conf`, lays the
   baseline every unit of atomos's carries over it, as over the daemons
@@ -168,10 +169,163 @@ leave behind:
 What it does not do, deliberately: SFTP stays on (above), and the port is not
 configurable. `ssh.service` and `sshd-keygen.service` are Debian's units and
 stay as shipped; the drop-ins change a condition, the command that makes the
-key and where `sshd` is given it, and the keygen's is confined; none confines
+key and what `sshd` starts after, and the keygen's is confined; none confines
 `sshd`, which is the parent of every login session, and a confinement would
 confine every session too. Every drop-in is written by
 [`systemd-unit`](systemd-unit.md), which renders all unit text (§5a).
+
+## The host key agent
+
+**The principle.** A server proves who it is by signing each key exchange
+with its host key (RFC 4253, §8; RFC 8709 for Ed25519). The signature needs
+the private half; the server's program does not. OpenSSH separates the two
+with `HostKeyAgent` (`sshd_config(5)`): `sshd` is told the public half
+alone, and asks an `ssh-agent` to sign, in the agent protocol OpenSSH
+writes down in its `PROTOCOL.agent` (`SSH_AGENTC_SIGN_REQUEST`). atomos runs that agent as a unit of its
+own on every machine, so that the one program a whole network may talk to
+before it logs in never holds the key it proves itself with in its memory.
+What that narrows is the disclosure of `sshd`'s memory; a file root reads
+holds the key all the same (below: what it does not buy).
+
+```text
+   client ──TCP 22──▶ sshd (root, unconfined: it starts every session)
+                        │  HostKey   /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key
+                        │            (the public half beside it, .pub; no private half)
+                        │  per connection: sshd-session, the monitor
+                        │    ├─ sshd-auth (user sshd, chroot, seccomp): reads the
+                        │    │  client, asks the monitor to sign
+                        │    └─ monitor ──AF_UNIX──▶ /run/atomos-ssh-host-key-agent/socket
+                        │                              │ sign(exchange hash)
+                        ▼                              ▼
+             ssh.service: no credential     atomos-ssh-host-key-agent.service
+                                            ssh-agent, a user of the moment;
+                                            no network, no capability, no device
+                                            holds the key: its credential
+                                              ├─ with a pool: from the keyring,
+                                              │  out of the vault's runtime half
+                                              └─ without: /etc/ssh, made this boot
+```
+
+**How it runs.**
+
+- `atomos-ssh-host-key-agent.service` runs `ssh-agent -P "" -a
+  /run/atomos-ssh-host-key-agent/socket` as a user of the moment
+  (`DynamicUser=yes`): it owns nothing that outlasts it, and the key never
+  touches a disk it writes. `-P ""` lets it load no library for anyone.
+- It is `Type=forking`: `ssh-agent` binds its socket before it forks, so the
+  unit is up once the program systemd started has ended, and a client finds
+  the socket there. Then `ssh-add` adds the key from the unit's credential
+  directory, and `ssh-keygen -y` writes its public half beside the name `sshd`
+  is told; the unit counts as started once both have run.
+- Its sandbox is the baseline and a network namespace of its own, `AF_UNIX`
+  its one family, no capability, a `/dev` of the pseudo devices alone,
+  `MemoryMax=64M`, `TasksMax=8`. `systemd-analyze security` scores it 0.8.
+- None of its memory is swapped out: `MemorySwapMax=0` and
+  `MemoryZSwapMax=0`. `ssh-agent` locks no page in memory itself, and a
+  page swapped out would leave the key on the swap device -- every image's
+  is `/dev/zram0` ([memory](memory.md)), a block device root reads.
+- It may hold 65536 files open (`LimitNOFILE=65536`): each connection
+  `sshd` serves keeps one connection to it for its whole life (below), and
+  systemd's own 1024 would leave about the thousandth unsigned.
+- The socket is the agent's, `0600`, in a directory systemd makes for it and
+  takes away when it stops. `ssh-agent` itself answers only root and its own
+  user, which narrows nothing among root's processes: any root process that
+  may pass by a file's permissions reaches it -- `sshd`, and any other root
+  process not confined, Debian's own units among them -- and may ask it to
+  sign, or empty it (`ssh-add -D`), which stops SSH from signing until the
+  agent starts again. A unit of root's confined by atomos keeps no such
+  capability and opens no socket, and does not reach it. Only a mandatory
+  access control profile, or confining those units, would narrow this
+  further; neither is taken.
+- `ssh.service` requires it and starts after it (a drop-in beside Debian's
+  unit). It is restarted however it ended, and a stop asked for -- which
+  `ssh-agent` ends with status 2 -- is no failure (`SuccessExitStatus=2`).
+- `sshd` is told `HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key`,
+  a name whose private half does not exist, and `HostKeyAgent` the socket.
+  `sshd` reads a key's private half first; one that is not there it passes over
+  without a word and takes the `.pub` beside it, where a `HostKey` naming the
+  `.pub` file itself would be read as a private key and said as a failure to
+  load at every start.
+
+**What `sshd` does with it** (OpenSSH 10.0, read in its source and run with
+an agent): the listener connects to the agent once as it starts, to know it is
+there, and passes the public key on. Each connection's monitor,
+`sshd-session`, connects to the agent as the connection begins and keeps that
+connection for its whole life: it signs the first key exchange, for the
+unprivileged `sshd-auth` that reads the client and never holds a key, and
+every new exchange of keys after the login (`RekeyLimit 1G 1h`), for the
+process that has become the user.
+
+**Why, and what it buys.** The build's audit refuses a unit of root's that is
+given a credential by the keyring and may open an `AF_UNIX` socket (§12b): the
+keyring takes a process of root's in a unit for systemd setting the unit's
+credentials up, so such a unit's own program could ask for them again. `sshd`
+is root and needs `AF_UNIX` -- for the journal, logind and the name service --
+so it may not be given the key; with the agent it is given nothing, and the
+rule holds with no exception. Beyond the rule: no flaw that reads `sshd`'s
+memory -- of a monitor, of a process that has become the user, of a core it
+dumps -- finds the key in it, because it was never there.
+
+**What it does not buy, said openly.** What the agent narrows is the
+disclosure of `sshd`'s *memory* -- an over-read, a core, a process that has
+become the user -- not the disclosure of *files*. `sshd` is root,
+unconfined, and may pass by every permission, so a flaw in it that reads a
+file of its choosing, or runs code, reaches the key by doors the agent does
+not close:
+
+- **The agent's credential directory**,
+  `/run/credentials/atomos-ssh-host-key-agent.service/`, on every machine:
+  systemd keeps the credential there, in memory, for as long as the agent
+  runs, and root reads it.
+- **`/etc/ssh/ssh_host_ed25519_key` on a machine without a pool**, for the
+  whole boot. The agent reads its credential afresh at every start, so the
+  key has to lie where systemd finds it for as long as the agent may be
+  restarted. Where the machine keeps its key, that place is the keyring and
+  `/etc/ssh` holds none (`ssh:host_key_kept`); without a pool there is no
+  runtime vault to keep it in (Q-114), and every other place that outlasts a
+  restart of the agent -- systemd's credential store under `/run`, the
+  agent's own directory kept across restarts, a credential encrypted to the
+  machine (`systemd-creds`), the kernel's keyring, systemd's store of a
+  unit's descriptors -- is a file root reads as well, or is decrypted into
+  the credential directory above at every start all the same. So the copy
+  stays: moving it would change its name, not who reads it.
+- **The agent's memory**, through `ptrace` (`kernel.yama.ptrace_scope=2`
+  leaves that to root), and **the keyring itself**, from the agent's cgroup.
+- **The agent itself**: as long as it runs, root in `sshd` may ask it to
+  sign whatever it likes (above).
+
+Root in `sshd` stays root. Confining `sshd` is the answer to that, and is
+not taken (above).
+
+**What it costs.**
+
+- One more unit, and one socket connection a connection: `ssh-agent` serves
+  as many as its descriptors allow, 65526 at `LimitNOFILE=65536` -- it keeps
+  ten for itself, and past the rest it accepts no more until one ends
+  (OpenSSH 10.0p2's `ssh-agent.c`, read).
+- A restart of the agent restarts `ssh.service` with it, both where it is
+  restarted by hand (`systemctl restart`) and where systemd restarts it after
+  it ended (`Restart=always`): `Requires=` carries a restart over, and
+  systemd 257 restarts a unit after it ended as a start that carries it over
+  as well (`RestartMode=normal`, its default). Booted and measured
+  (`the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again`):
+  the agent killed, and the agent restarted by hand, each left both units
+  started anew and active, and a new connection signed with the same key.
+  The listener's restart is harmless, and needed by nothing -- every
+  connection opens its own way to the agent. Debian's `KillMode=process`
+  leaves the open sessions running; each ends at its next exchange of keys
+  -- within an hour, or a gibibyte -- because its monitor keeps the agent
+  connection it opened and does not open another: OpenSSH's `agent sign:
+  communication with agent failed`. That is inherent: a restarted agent is
+  a new process, and a socket systemd held for it would not carry the old
+  connections over either. Stopping the agent stops `sshd` with it, which
+  `Requires=` says; an agent whose key cannot be loaded fails at every
+  start until systemd's limit on starts, and `ssh.service` is refused as a
+  dependency that failed.
+- Without the agent, nothing is signed: a client is shown no host key, and
+  `sshd` says `Could not connect to agent` (or, for an agent that holds no
+  key, `agent refused operation`) and `internal error: monitor received no
+  hostkeys`.
 
 ## Cut to atomos
 
@@ -201,6 +355,7 @@ What was decided:
 | Security | `RekeyLimit 1G 1h` | New session keys after a gibibyte or an hour (TR-02102-4, 3.3.1) |
 | Security | `LogLevel VERBOSE` | The fingerprint of the key each login used, in the journal (CIS 5.1.15) |
 | Security | `Compression no` | zlib in the server is more code a client can feed; ssh-audit's last warning |
+| Security | The host key held by an agent of its own, `HostKeyAgent` (2026-12-14) | `sshd` never holds the private half in its memory; no credential for a unit of root's that may reach the keyring (§12b); [the host key agent](#the-host-key-agent) |
 | Stability | `MaxStartups 10:30:60`, `PerSourcePenalties yes`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` | A flood of connections that never log in is refused before it costs the machine its logins (CIS 5.1.14, 5.1.17 to 5.1.19); an address that keeps failing is refused for a while |
 | Speed | ML-KEM first among the key exchanges | 6 ms a login over the X25519 exchange it replaces; NTRU Prime, for an older client, 40 ms |
 | Speed | AES-GCM | 3.4 times as fast as ChaCha20-Poly1305 on a processor with AES instructions, which every one atomos runs on has |
@@ -247,16 +402,29 @@ about either.
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
 | `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
 | With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the fragment has one `HostKey` | One key, Ed25519 |
-| Without a pool: `HostKey /etc/ssh/ssh_host_ed25519_key`, no keeper, no table, no credential, nothing asked of the keyring, and the unit says the key lasts until the machine stops | A machine that keeps nothing hands nothing anywhere, and says so |
-| With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, runs after the keyring and hands what it made over (`ExecStartPost=`); the table, `0600`, gives `ssh.service` its credential and lets `sshd-keygen.service` keep it | Made once, kept, and by nothing else |
+| Without a pool: the agent's credential read from `/etc/ssh/ssh_host_ed25519_key`, after the keygen; no keeper, no table, nothing asked of the keyring, and the unit says the key lasts until the machine stops | A machine that keeps nothing hands nothing to the keyring, and says so |
+| With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, runs after the keyring and hands what it made over (`ExecStartPost=`); the table, `0600`, gives the host key agent its credential and lets `sshd-keygen.service` keep it; the agent asks the keyring, after it and the keygen | Made once, kept, and by nothing else |
 | With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, `ReadWritePaths=/etc/ssh`, `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
-| `LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give` in a drop-in, `HostKey /run/credentials/ssh.service/ssh_host_ed25519_key`, and no `/etc/systemd/system/ssh.service` | Given from the vault, never to a disk; Debian's unit untouched |
-| A configuration that gains a pool changes both steps' keys | A machine that starts keeping its key is not served the server that read it from `/etc/ssh` (§13) |
+| With a pool or without: `HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key` and `HostKeyAgent` its socket; `ssh.service`'s drop-in `Requires=` and `After=` the agent and gives no credential; no `/etc/systemd/system/ssh.service` | `sshd` signs through the agent and holds no key; Debian's unit untouched |
+| The agent's unit: a user of the moment, `Type=forking`, `ssh-agent -P "" -a` the socket, `ssh-add` and then `ssh-keygen -y` once it is up, `SSH_AUTH_SOCK`, its runtime directory, `Restart=always`, `SuccessExitStatus=2`, `PrivateNetwork=yes`, `AF_UNIX` alone, no capability, `PrivateDevices=yes`, no `[Install]`, nothing writable beside its directory | It holds the key and reaches nothing else |
+| The build's audit of the finished image, Debian's `ssh.service` in it: fit to ship, with a pool and without; with the old drop-in that gave `sshd` the key laid over it, refused as root that may ask the keyring | §12b's rule 8 holds with no exception, and the test is shown able to fail |
+| A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/etc/ssh` (§13) |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/home/nick/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
 | The server is installed by a step of its own, which lets nobody in | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
+
+**The agent and `sshd` themselves (L2).** `sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds`
+starts the agent with the very words its unit runs, its paths moved into a
+directory of the test's own: the agent answers the moment the program that
+forked it has ended, and holds no key yet; `ssh-add` and `ssh-keygen -y` as
+the unit runs them; then Debian's `sshd` on the fragment this build writes,
+on a port proven its own. `ssh-keyscan` is shown the key the agent holds --
+sshd signed with it. Broken twice: the agent emptied (`ssh-add -D`), and the
+agent stopped; each time no key is shown, and `sshd` says why (`agent refused
+operation`, `Could not connect to agent`). `systemd_analyze_scores_the_host_key_agent_under_its_ceiling`
+holds the agent's unit under 1.2 (it scores 0.8).
 
 **The key itself (L2).** `crates/atomos-engine/tests/keys.rs` hands a
 generated key to `ssh-keygen` and requires OpenSSH to read it, and requires a
@@ -281,9 +449,11 @@ level is the one the code assigns:
 | `ssh:generated_key/<account>` | L1 | For `keys: [generate]`: the account's `authorized_keys` holds an `ssh-ed25519` key — root's in `/root` |
 | `ssh:logs_in/<account>` | L4 | For `keys: [generate]`: the account logs in from the first network SSH answers on, asked by [the prober](../planning/the-prober.md) with the private half the build kept in the keys directory, as the operator logs in with it (Q-159) -- sshd says it let that account in. Broken by the account's `authorized_keys` set aside |
 | `ssh:root_by_key_only`, `ssh:root_refused` | L2 | sshd's own reading for root (`sshd -T -C user=root`): `permitrootlogin without-password` — `prohibit-password` by its older name — where the block names root, `permitrootlogin no` where it does not. Broken by a first line that permits root's login outright |
-| `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`: the credential where the machine keeps it, `/etc/ssh/ssh_host_ed25519_key` where it does not |
+| `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`, `/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key`, and `hostkeyagent` the agent's socket. Broken by a second host key read first |
+| `ssh:host_key_agent` | L3 | `sshd` signs with the key the agent holds: the agent (`ssh-add -L`, as root) holds the one key `sshd` names, and `ssh-keyscan` of the machine itself is shown that key -- which it is only with the server's signature by it. Where not, it says what the client heard, what `sshd` is told and what the agent answers. Broken by stopping the agent and leaving `sshd` running (`--job-mode=ignore-dependencies`), mended by starting both |
+| `ssh:host_key_withheld` | L3 | `sshd` is given no key of its own: systemd's manager says over the bus (`busctl get-property`, what systemd took in, drop-ins and all) that every directive that gives a unit a credential -- `LoadCredential`, `LoadCredentialEncrypted`, `SetCredential`, `SetCredentialEncrypted`, `ImportCredential`, `ImportCredentialEx` -- is empty for `ssh.service`, a manager that does not answer counting as one that gives; `ssh.service`'s credential directory holds nothing, whatever form a key would take in it; and no private half lies beside the name `sshd` is told. Where not, it says each reason by its name, never a credential's value. Broken by a drop-in under `/run` giving `ssh.service` a credential (`SetCredential=`) and restarting it, mended by taking it away and restarting it again. `systemctl show` says each of these lists `[unprintable]`, set or not, and is not asked |
 | `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |
-| `ssh:host_key_kept` | L3 | Where the machine keeps it: the credential is there and not empty, and no host key is left in `/etc/ssh` |
+| `ssh:host_key_kept` | L3 | Where the machine keeps it: the agent's credential is there and not empty, and no host key is left in `/etc/ssh` |
 | `hardening:no_private_keys` | L2 | No private key material anywhere in the image. Asked of every image, not only of one with a generated key; on the running machine it excuses `/etc/ssh/ssh_host_*`, which the machine made for itself |
 
 **Where they stand today.** The QEMU acceptance test
@@ -294,8 +464,13 @@ made on the machine, and a server that started with it. And
 `a_machine_keeps_the_host_key_its_first_boot_made` boots a virtual machine with
 a pool, SSH and a vault its hypervisor opens, twice from one disk: the first
 boot makes the key and hands it over, the second makes none, both answer the
-claims above, and `ssh-keyscan` from outside is shown the same Ed25519 key both
-times and no key of another kind. The port claims are
+claims above -- `ssh:host_key_agent` and `ssh:host_key_withheld` among them,
+the agent holding the key `sshd` names and `sshd` given none -- and
+`ssh-keyscan` from outside is shown the same Ed25519 key both times and no
+key of another kind. And
+`the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again`
+kills the agent, and restarts it by hand, on a machine without a pool, and
+holds what [it costs](#the-host-key-agent) says of both. The port claims are
 answered from a network, not from inside the machine; the daemon in the image
 reports them as asked elsewhere, and the harness boots with no network card.
 
@@ -304,7 +479,7 @@ sshd itself is asked about the fragment, by
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `sshd -t` checks it with a host key made for the occasion, and `sshd -T` says
 what it would then do for `nick` — `allowusers nick`, no password, no root —
-and reads the one `HostKey` where it is, kept or not; and, for a configuration
+and reads the one `HostKey` and the `HostKeyAgent`, kept or not; and, for a configuration
 that names root, what it would do for root — by key alone. The `mechanism` stage runs
 it where `sshd` is installed and reports a named skip where it is not.
 
@@ -319,6 +494,14 @@ whose vault a TPM opens until the installer exists — the summary says so, as
 `ssh: host key` under "Not built yet". A client that connected yesterday warns
 that the host key changed. Why that is preferred over a key made at build time
 is [the first boot](../planning/the-first-boot.md#the-fallback-a-machine-with-no-runtime-vault).
+
+**Restarting the host key agent ends the open sessions within the hour.**
+Each connection's monitor keeps the agent connection it opened, and signs
+every new exchange of keys through it; a new agent is a connection that no
+longer answers, and the session ends at its next exchange (`RekeyLimit 1G
+1h`) with `agent sign: communication with agent failed` in the journal.
+Restart the agent -- and with it `sshd`, which needs it -- when the sessions
+may go; a new connection is signed at once.
 
 **SSH and a pool need a `vault:` block.** The key is kept in the vault, so a
 configuration that would keep one says how its vault opens; the check step

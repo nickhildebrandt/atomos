@@ -75,6 +75,8 @@ pub(crate) const KEPT_CLAIMS: &[&str] = &[
     "vault:runtime_dataset",
     "ssh:host_key_ed25519",
     "ssh:host_key_kept",
+    "ssh:host_key_agent",
+    "ssh:host_key_withheld",
 ];
 
 /// A machine `boot` starts on the user network it is handed -- one whose
@@ -156,4 +158,29 @@ pub(crate) fn said_times(
         }
         std::thread::sleep(Duration::from_millis(250));
     }
+}
+
+/// The host key agent's unit.
+const AGENT_UNIT: &str = "atomos-ssh-host-key-agent.service";
+
+/// Whether the host key agent and `ssh.service` were each started anew by
+/// `act`, run as root through `port` with the key `root`, and whether
+/// `ssh.service` is active: `agent anew ssh anew active` where both were.
+/// Read once both are active again with the agent's invocation another, or
+/// after twenty seconds.
+pub(crate) fn agent_and_sshd_after(port: u16, root: &Path, act: &str) -> String {
+    let script = format!(
+        "agent={AGENT_UNIT}; \
+         invocation() {{ systemctl show -p InvocationID --value \"$1\"; }}; \
+         a=$(invocation $agent); s=$(invocation ssh.service); {act}; \
+         for i in $(seq 100); do sleep 0.2; \
+         test \"$(invocation $agent)\" != \"$a\" && systemctl is-active -q $agent && \
+         systemctl is-active -q ssh.service && break; done; sleep 1; \
+         echo \"agent $(test \"$(invocation $agent)\" != \"$a\" && echo anew || echo same) \
+         ssh $(test \"$(invocation ssh.service)\" != \"$s\" && echo anew || echo same) \
+         $(systemctl is-active ssh.service)\""
+    );
+    let (ran, said) = super::login::logged_in_as("root", port, root, &script);
+    assert!(ran, "root's script did not run: {said}");
+    said.trim().to_owned()
 }

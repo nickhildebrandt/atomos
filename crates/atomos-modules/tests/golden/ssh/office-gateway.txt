@@ -42,10 +42,74 @@ PermitRootLogin no
 # keys it has: access is declared, never inherited from a file on an account.
 AllowUsers nick
 
-# The host key: Ed25519 alone (Q-128). This machine keeps nothing, so
-# it is made anew at every boot.
-HostKey /etc/ssh/ssh_host_ed25519_key
+# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd
+# is told its public half, beside this name, and asks the agent to sign:
+# it never holds the private half.
+HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key
+HostKeyAgent /run/atomos-ssh-host-key-agent/socket
+== /etc/systemd/system/atomos-ssh-host-key-agent.service  file, 0644, 0:0
+# Written by atomos: the atomos-ssh-host-key-agent service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold this machine's SSH host key, which sshd signs with and never holds
+After=sshd-keygen.service
+Before=ssh.service
+
+[Service]
+Type=forking
+ExecStart=/usr/bin/ssh-agent -P "" -a /run/atomos-ssh-host-key-agent/socket
+ExecStartPost=/usr/bin/ssh-add -q /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key
+ExecStartPost=/bin/sh -c "exec /usr/bin/ssh-keygen -y -f /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key > /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub"
+Restart=always
+SuccessExitStatus=2
+DynamicUser=yes
+Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket
+LoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key
+RuntimeDirectory=atomos-ssh-host-key-agent
+MemoryMax=64M
+TasksMax=8
+LimitNOFILE=65536
+MemorySwapMax=0
+MemoryZSwapMax=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/multi-user.target.wants/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
+== /etc/systemd/system/ssh.service.d/20-atomos-host-key.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of ssh.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# sshd signs with the host key through the agent that holds it, and never
+# holds it itself (HostKeyAgent): it needs the agent, and starts after it.
+[Unit]
+Requires=atomos-ssh-host-key-agent.service
+After=atomos-ssh-host-key-agent.service
 == /etc/systemd/system/ssh.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/sshd-keygen.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: the conditions of sshd-keygen.service.

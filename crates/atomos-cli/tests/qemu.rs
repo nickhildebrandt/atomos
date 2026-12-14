@@ -52,8 +52,8 @@ use acceptance::building::{
     started_from, the_keys_of, wire,
 };
 use acceptance::kept::{
-    KEPT_CLAIMS, host_keys_at, kept_in_its_project, machine_id, said_times, vault_secret,
-    with_ssh_forwarded,
+    KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
+    vault_secret, with_ssh_forwarded,
 };
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
@@ -838,8 +838,9 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Q-128 on a booted machine, twice: the first boot creates the pool and
     // its datasets (Q-370), makes the host key -- Ed25519 alone -- hands it
     // to the keyring, which keeps it in the vault's runtime half on the
-    // pool, and sshd is given it as a credential. The second boot makes
-    // none, and a client is shown the same key. And Q-130: the first boot
+    // pool, and the host key agent is given it as a credential, which sshd
+    // signs through and never holds. The second boot makes none, and a
+    // client is shown the same key. And Q-130: the first boot
     // makes the machine's ID on the ESP it booted from, and the second reads
     // the same one there.
     //
@@ -945,6 +946,30 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         "the second boot made a key again:\n{}",
         tail(&again)
     );
+}
+
+#[test]
+fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
+    // Without a pool, the agent killed -- as a crash ends it -- or restarted
+    // by hand takes ssh.service with it (`Requires=`, `RestartMode=normal`),
+    // a new connection is signed with the same key, and every claim holds.
+    let at = workspace("agent-restarted");
+    let (mut machine, port, _) = a_machine_to_log_in_to(&at);
+    let root = at.join("keys/ssh-root");
+    let key = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    assert_eq!(key.len(), 1, "one Ed25519 host key: {key:?}");
+    for act in [
+        "systemctl kill --signal=SIGKILL atomos-ssh-host-key-agent.service",
+        "systemctl restart atomos-ssh-host-key-agent.service",
+    ] {
+        let after = agent_and_sshd_after(port, &root, act);
+        assert_eq!(after, "agent anew ssh anew active", "{act}");
+        let signed = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+        assert_eq!(signed, key, "not signed with the same key after: {act}");
+    }
+    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    every_claim_it_makes_about_itself(&again, &[], 20);
+    drop(machine);
 }
 
 #[test]

@@ -55,12 +55,13 @@ and is pulled in by nothing. A caller then says what the service needs:
 
 | Field | What a caller can say |
 | --- | --- |
-| `start`, `start_before`, `stop_after` | The program, what runs to completion before it (`ExecStartPre=`), and what runs after it has ended, however it ended (`ExecStopPost=`): what a run leaves behind let go even where it failed or was stopped -- the [backup](backup.md)'s snapshots |
-| `kind` | `Simple`, `Exec`, `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended) or `Notify` |
+| `start`, `start_before`, `start_after`, `stop_after` | The program, what runs to completion before it (`ExecStartPre=`), what runs to completion once it is up, before anything ordered after it starts (`ExecStartPost=`) -- the [ssh](ssh.md) host key agent's key added to it, and its public half written -- and what runs after it has ended, however it ended (`ExecStopPost=`): what a run leaves behind let go even where it failed or was stopped -- the [backup](backup.md)'s snapshots |
+| `kind` | `Simple`, `Exec`, `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended), `Notify`, or `Forking` (up once the program systemd started has handed itself to a child and exited: the readiness of a daemon with no other way to say it -- `ssh-agent`, which binds its socket before it forks) |
 | `user` | `Dynamic`, `Fixed(name)` for an account another module created -- never `root` or `0`, refused -- or `Root(case)`, one of the closed list of cases that cannot run as anybody else (below) |
 | `writable` | Paths it may write beside its own directories (`ReadWritePaths=`), each a visible exception to `ProtectSystem=strict` -- for a user of the moment only with `leaves_nothing` (below) |
 | `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always` or `OnFailure` |
+| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`), `AsADatabase` (PostgreSQL's fast shutdown, `SIGINT` to the server alone, `KillMode=mixed`, no time limit) or `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure) |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it) or `Internet` |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
@@ -71,7 +72,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`, which allows none of them: `Mount` (`@mount`), for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s restic. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
-| `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end |
+| `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0` and `MemoryZSwapMax=0`, for a service whose memory holds a secret a swapped page would leave on a device root reads -- the same agent's key |
 | `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before` alone |
 | `exception` | The one named case that cannot run under the baseline — see below |
@@ -250,7 +251,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   The first process of a PID namespace is given no signal it has no handler
   for, which would change how a service that keeps running is stopped: so
   `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
-  `Notify`) -- root runs what runs to its end. A user of the moment and a
+  `Notify`, `Forking`) -- root runs what runs to its end. A user of the moment and a
   service account of its own share their uid with nobody, so the namespace
   would protect nothing there and is root's alone. One case today:
   - `Root::Storage` -- what makes a pool or a dataset ([storage](storage.md),
@@ -335,7 +336,9 @@ written there without either breaks it.
 | `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |
 | `systemd_verifies_every_mount_under_the_name_it_insists_on` | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
 | `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
-| `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses — a credential from the keyring's socket among it |
+| `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses — a credential from the keyring's socket among it, and the ceiling on open files and the two bounds on swap |
+| `what_runs_once_it_is_up_runs_in_order_after_its_program` | L1 | Each `ExecStartPost=` after `ExecStart=`, in the order given, and a word of one holding a NUL byte refused like any command's |
+| `each_way_of_stopping_says_what_its_program_needs_and_nothing_else` | L1 | `AsAnything` writes nothing, `AsADatabase` its three lines, `AsAnSshAgent` `SuccessExitStatus=2` alone |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |
 | `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |
 | `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |
@@ -344,6 +347,7 @@ written there without either breaks it.
 | `every_awkward_field_is_written_so_that_systemd_cannot_misread_it` | L1 | A working directory, an environment variable, writable paths and directories holding a specifier, a variable, a space, a quote, a backslash, a colon and a control character are each written the way their directive reads them |
 | `systemd_reads_every_field_the_way_it_was_written` | oracle | systemd reads each of those back as the value it was, without a warning and without taking a colon for a link |
 | `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused — a credential's name with a slash, a colon or `..`, one read from a relative path or a path with a space among them — and nothing is written |
+| `a_ceiling_on_open_files_that_raises_nothing_is_refused` | L1 | A ceiling on open files at or below systemd's own 1024 is refused, and nothing is written; 1025 is written |
 | `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user -- root in each of its cases among them, and a user of the moment that says `X-AtomosLeavesNothing=` -- and network, and a unit given credentials — one read from a path with a `%` — that asks the kernel over netlink, loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
 | `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |

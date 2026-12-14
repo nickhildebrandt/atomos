@@ -12,7 +12,8 @@ its console.
 Once it is open, the keyring opens the machine's runtime vault on the first pool
 — or makes it, on a first boot — and answers: NetworkManager for the secrets
 its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
-systemd for the credentials of the units it starts — `sshd`'s host key,
+systemd for the credentials of the units it starts — the SSH host key, which
+the host key agent holds for `sshd`,
 [`atomos-dyndns`](../modules/dyndns.md)'s secret — and the units that hand it
 something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
 each as the tables the build wrote say, and nobody else.

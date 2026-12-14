@@ -481,55 +481,323 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     );
 }
 
-#[test]
-fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
-    // Q-128: Ed25519 alone; given by the keyring where the machine keeps it, made
-    // at every boot where it has no pool to keep it on. Decided on what `sshd
-    // -T` prints, every `hostkey` line of it.
-    let machine = |rest: &str| {
-        on(
-            "networks:\n  - name: lan\n    internet: none\n",
-            &format!(
-                "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  reachable_from: \
-                 [lan]\n  users:\n    - user: ada\n      keys:\n        - ssh-ed25519 \
-                 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
-            ),
-        )
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
-    };
-    let made = "/etc/ssh/ssh_host_ed25519_key";
-    let given = "/run/credentials/ssh.service/ssh_host_ed25519_key";
-    for (machine, answered_with, other) in [
-        (machine(""), made, given),
-        (
-            machine(
-                "target: vm\npools:\n  - name: data\n    disks: 1\n    \
-                 mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: home\n        path: /srv/home\n\
-                 vault:\n  unlock: hypervisor\n",
-            ),
-            given,
-            made,
+/// A machine of `lan` that lets `ada` in by SSH, with `rest` after it.
+fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
+    on(
+        "networks:\n  - name: lan\n    internet: none\n",
+        &format!(
+            "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  reachable_from: \
+             [lan]\n  users:\n    - user: ada\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
         ),
-    ] {
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
+}
+
+/// What a machine with a pool and a vault its hypervisor opens is given, after
+/// the SSH block: one that keeps its host key.
+const KEEPING: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+                       mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: home\n        \
+                       path: /srv/home\nvault:\n  unlock: hypervisor\n";
+
+#[test]
+fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
+    // Q-128: Ed25519 alone, named to sshd with the agent that holds it, on
+    // every machine -- kept or made at every boot. Decided on what `sshd -T`
+    // prints, every `hostkey` line of it and its `hostkeyagent`.
+    let key = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
+    let agent = "hostkeyagent /run/atomos-ssh-host-key-agent/socket";
+    for machine in [letting_ada_in(""), letting_ada_in(KEEPING)] {
         let expectations = derive(&machine);
         let ed25519 = check_of(&expectations, "ssh:host_key_ed25519");
         assert!(decides(
             &ed25519,
             "sshd",
-            &format!("port 22\nhostkey {answered_with}")
+            &format!("port 22\nhostkey {key}\n{agent}")
         ));
-        assert!(!decides(&ed25519, "sshd", &format!("hostkey {other}")));
-        assert!(!decides(
-            &ed25519,
-            "sshd",
-            &format!("hostkey {answered_with}\nhostkey /etc/ssh/ssh_host_rsa_key")
-        ));
-        assert!(!decides(&ed25519, "sshd", "port 22"));
-        assert_eq!(
-            expectations
-                .iter()
-                .any(|claim| claim.id == "ssh:host_key_kept"),
-            answered_with == given
-        );
+        // Read from a file sshd holds, or no agent to ask.
+        for wrong in [
+            format!("hostkey /etc/ssh/ssh_host_ed25519_key\n{agent}"),
+            format!("hostkey {key}"),
+            format!("hostkey {key}\nhostkey /etc/ssh/ssh_host_rsa_key\n{agent}"),
+            "port 22".to_owned(),
+        ] {
+            assert!(!decides(&ed25519, "sshd", &wrong), "{wrong}");
+        }
     }
+}
+
+#[test]
+fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_in_etc_ssh() {
+    // Where the machine keeps its key the keyring gives it to the agent, and
+    // /etc/ssh holds none; where it does not, there is nothing to claim.
+    let kept = derive(&letting_ada_in(KEEPING));
+    let Check::CommandSucceeds { argv } = check_of(&kept, "ssh:host_key_kept") else {
+        panic!("a yes or no");
+    };
+    assert!(
+        argv[2].starts_with(
+            "test -s /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key && "
+        ),
+        "{argv:?}"
+    );
+    assert!(
+        !derive(&letting_ada_in(""))
+            .iter()
+            .any(|claim| claim.id == "ssh:host_key_kept")
+    );
+}
+
+/// What a claim about the host key decides, and says, on a machine laid
+/// out under `at` -- the agent's directory `at/agent`, sshd's credential
+/// directory `at/credentials` -- where each of `tools` is a stand-in running
+/// its shell body: `busctl`, `ssh-add`, `ssh-keyscan`.
+fn decided_under(check: &Check, at: &std::path::Path, tools: &[(&str, &str)]) -> (bool, String) {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let bin = at.join("bin");
+    std::fs::create_dir_all(&bin).expect("made");
+    for (tool, body) in tools {
+        atomos_testkit::executable::write(bin.join(tool), format!("#!/bin/sh\n{body}\n"), 0o755);
+    }
+    let script = argv[2]
+        .replace(
+            "/run/atomos-ssh-host-key-agent",
+            &at.join("agent").display().to_string(),
+        )
+        .replace(
+            "/run/credentials/ssh.service",
+            &at.join("credentials").display().to_string(),
+        );
+    let ran = std::process::Command::new(&argv[0])
+        .arg(&argv[1])
+        .arg(script)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .output()
+        .expect("sh runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+/// The key the stand-ins say the agent holds and a client is shown.
+const HELD: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeld";
+
+/// [`decided_under`] for `claim` of `machine`, in a directory of the case's
+/// own, laid out as a machine whose agent answers -- its public half beside
+/// the name sshd is told -- and then as `prepare` changes it.
+fn case(
+    machine: &atomos_config::schema::Config,
+    claim: &str,
+    prepare: &dyn Fn(&std::path::Path),
+    tools: &[(&str, &str)],
+) -> (bool, String) {
+    let check = check_of(&derive(machine), claim);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-claim-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the case's own");
+    let at = temporary.path();
+    std::fs::create_dir(at.join("agent")).expect("made");
+    std::fs::write(
+        at.join("agent/ssh_host_ed25519_key.pub"),
+        format!("{HELD} root@kept\n"),
+    )
+    .expect("written");
+    prepare(at);
+    decided_under(&check, at, tools)
+}
+
+/// A layout left as [`case`] makes it.
+fn nothing(_: &std::path::Path) {}
+
+#[test]
+fn sshd_signs_with_the_key_its_agent_holds_and_says_why_where_it_does_not() {
+    // The agent holds the key sshd names, and a client is shown it -- which
+    // takes sshd's signature by it. Each way that is not so is a failure
+    // that says what was found.
+    let holds = (
+        "ssh-add",
+        "printf '%s root@kept\\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHeld'",
+    );
+    let shown = (
+        "ssh-keyscan",
+        "printf '# 127.0.0.1:22 SSH-2.0-OpenSSH_10.0p2\\n127.0.0.1 ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIHeld\\n'",
+    );
+    let closed = (
+        "ssh-keyscan",
+        "echo '127.0.0.1: Connection closed by remote host' >&2; exit 1",
+    );
+    for machine in [letting_ada_in(""), letting_ada_in(KEEPING)] {
+        let case = |prepare: &dyn Fn(&std::path::Path), tools: &[(&str, &str)]| {
+            case(&machine, "ssh:host_key_agent", prepare, tools)
+        };
+        assert_eq!(case(&nothing, &[holds, shown]), (true, String::new()));
+
+        // The agent stopped: its directory gone, nothing answers, and the
+        // client is shown no key.
+        let gone = |at: &std::path::Path| {
+            std::fs::remove_dir_all(at.join("agent")).expect("taken away");
+        };
+        let no_agent = (
+            "ssh-add",
+            "echo 'Error connecting to agent: No such file or directory' >&2; exit 2",
+        );
+        let (held, said) = case(&gone, &[no_agent, closed]);
+        assert!(!held);
+        for words in [
+            "a client was shown no host key",
+            "Connection closed by remote host",
+            "no public half",
+            "answers: Error connecting to agent: No such file or directory",
+        ] {
+            assert!(said.contains(words), "{words:?}: {said}");
+        }
+        // The agent holding no key, or another than sshd names.
+        let empty = ("ssh-add", "echo 'The agent has no identities.'; exit 1");
+        let (held, said) = case(&nothing, &[empty, closed]);
+        assert!(!held);
+        assert!(
+            said.contains("answers: The agent has no identities."),
+            "{said}"
+        );
+        let other = (
+            "ssh-add",
+            "echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther x'",
+        );
+        assert!(!case(&nothing, &[other, shown]).0);
+        // A client shown another key than sshd names.
+        let elsewhere = (
+            "ssh-keyscan",
+            "echo '127.0.0.1 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther'",
+        );
+        assert!(!case(&nothing, &[holds, elsewhere]).0);
+    }
+}
+
+/// A `busctl` stand-in that says each credential property of `ssh.service`
+/// is an empty list, but for `given`, which holds one credential.
+fn bus_saying(given: &str) -> String {
+    format!(
+        "test \"$1 $2 $3 $4\" = 'get-property org.freedesktop.systemd1 \
+         /org/freedesktop/systemd1/unit/ssh_2eservice org.freedesktop.systemd1.Service' || exit 9\n\
+         if test \"$5\" = '{given}'; then echo 'a(say) 1 \"secret\" 3 1 2 3'; \
+         else echo 'a(ss) 0'; fi"
+    )
+}
+
+#[test]
+fn sshd_is_withheld_every_credential_and_says_which_it_was_given() {
+    // No directive systemd took in gives ssh.service a credential, its
+    // credential directory is empty, and no private half lies beside the
+    // name sshd is told. Each way that is not so is said by its name, and
+    // never by a credential's value.
+    for machine in [letting_ada_in(""), letting_ada_in(KEEPING)] {
+        let case = |prepare: &dyn Fn(&std::path::Path), bus: &str| {
+            case(
+                &machine,
+                "ssh:host_key_withheld",
+                prepare,
+                &[("busctl", bus)],
+            )
+        };
+        let silent = bus_saying("");
+        assert_eq!(case(&nothing, &silent), (true, String::new()));
+        // An empty credential directory is none.
+        let empty = |at: &std::path::Path| {
+            std::fs::create_dir(at.join("credentials")).expect("made");
+        };
+        assert_eq!(case(&empty, &silent), (true, String::new()));
+
+        for property in [
+            "LoadCredential",
+            "LoadCredentialEncrypted",
+            "SetCredential",
+            "SetCredentialEncrypted",
+            "ImportCredential",
+            "ImportCredentialEx",
+        ] {
+            let (held, said) = case(&nothing, &bus_saying(property));
+            assert!(!held, "{property}");
+            assert!(
+                said.contains(&format!("ssh.service is given credentials by {property};")),
+                "{said}"
+            );
+            assert!(!said.contains("secret"), "a value was said: {said}");
+        }
+        // A manager that does not answer is not one that says nothing.
+        let (held, said) = case(&nothing, "exit 1");
+        assert!(!held);
+        assert!(
+            said.contains("ssh.service is given credentials by LoadCredential;"),
+            "{said}"
+        );
+
+        // Anything at all in its credential directory, said by its name, and
+        // a private half beside the name sshd is told -- every reason at once.
+        let lying = |at: &std::path::Path| {
+            std::fs::create_dir(at.join("credentials")).expect("made");
+            std::fs::write(at.join("credentials/withheld"), "x").expect("written");
+            std::fs::write(at.join("agent/ssh_host_ed25519_key"), "private").expect("written");
+        };
+        let (held, said) = case(&lying, &bus_saying("SetCredential"));
+        assert!(!held);
+        for words in [
+            "sshd would hold a key:",
+            "given credentials by SetCredential;",
+            "ssh.service's credential directory holds withheld;",
+            "a private key lies where sshd is told its host key;",
+        ] {
+            assert!(said.contains(words), "{words:?}: {said}");
+        }
+    }
+}
+
+#[test]
+fn the_agent_s_claim_is_broken_by_stopping_it_and_sshd_left_running() {
+    let expectations = derive(&letting_ada_in(""));
+    let agent = claim(&expectations, "ssh:host_key_agent");
+    assert_eq!(agent.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &agent.breaker else {
+        panic!("broken by a command");
+    };
+    assert_eq!(
+        breaks,
+        "systemctl stop --job-mode=ignore-dependencies atomos-ssh-host-key-agent.service"
+    );
+    assert_eq!(
+        mends,
+        "systemctl start atomos-ssh-host-key-agent.service ssh.service"
+    );
+}
+
+#[test]
+fn the_withheld_claim_is_broken_by_giving_sshd_a_credential_until_the_boot_ends() {
+    // A drop-in under /run, so that one a breaker left goes with the boot;
+    // sshd started on it, and again without it.
+    let expectations = derive(&letting_ada_in(""));
+    let withheld = claim(&expectations, "ssh:host_key_withheld");
+    assert_eq!(withheld.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &withheld.breaker else {
+        panic!("broken by a command");
+    };
+    let drop_in = "/run/systemd/system/ssh.service.d/99-atomos-breaker.conf";
+    assert_eq!(
+        breaks,
+        &format!(
+            "mkdir -p /run/systemd/system/ssh.service.d && \
+             printf '[Service]\\nSetCredential=withheld:x\\n' > {drop_in} && \
+             systemctl daemon-reload && systemctl restart ssh.service"
+        )
+    );
+    assert_eq!(
+        mends,
+        &format!(
+            "rm {drop_in} && rmdir --ignore-fail-on-non-empty /run/systemd/system/ssh.service.d \
+             && systemctl daemon-reload && systemctl restart ssh.service"
+        )
+    );
 }

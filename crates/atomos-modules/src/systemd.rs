@@ -81,6 +81,10 @@ pub struct Service {
     pub start: Vec<String>,
     /// What to run before it, in order. Each runs to completion first.
     pub start_before: Vec<Vec<String>>,
+    /// What to run once it is up, in order (`ExecStartPost=`): each runs to
+    /// completion, and the service counts as started -- what is ordered after
+    /// it waits -- only once the last has. One that fails fails the start.
+    pub start_after: Vec<Vec<String>>,
     /// What to run once it has stopped, in order -- however it stopped:
     /// finished, failed, stopped or killed at its time limit. What a run
     /// leaves that must not outlive it is taken away here, where nothing
@@ -221,6 +225,12 @@ pub enum Kind {
     Held,
     /// It tells systemd itself, over `sd_notify`.
     Notify,
+    /// It is up once the program systemd started has handed itself to a
+    /// child and exited (`Type=forking`): a daemon's own way of saying it is
+    /// ready, for one with no other -- `ssh-agent`, which binds its socket
+    /// before it forks, so that what is ordered after it finds the socket
+    /// there.
+    Forking,
 }
 
 /// Who a service runs as.
@@ -412,6 +422,10 @@ pub enum Stopped {
     /// every client to leave -- and as long as recovering what it wrote takes,
     /// to start and to stop.
     AsADatabase,
+    /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
+    /// its socket away and exiting with status 2 -- the end of a stop that was
+    /// asked for, said as one (`SuccessExitStatus=2`), never a failure.
+    AsAnSshAgent,
 }
 
 /// What happens when a service stops.
@@ -582,6 +596,14 @@ pub struct Limits {
     /// systemd writes a span: `30s`, `6h`. Past it the unit fails, said as
     /// a timeout (decision 0051's rule, on the machine).
     pub time: Option<String>,
+    /// A ceiling on open files, soft and hard alike (`LimitNOFILE=`), where
+    /// systemd's 1024 is too few: one for each client a daemon holds open.
+    pub files: Option<u32>,
+    /// Whether none of its memory may leave it for swap -- neither a swap
+    /// device nor the kernel's compressed cache of one (`MemorySwapMax=0`,
+    /// `MemoryZSwapMax=0`): for a service whose memory holds a secret, which
+    /// a page swapped out would leave on a device root reads.
+    pub unswapped: bool,
 }
 
 impl Service {
@@ -599,6 +621,7 @@ impl Service {
             description: description.into(),
             start: Vec::new(),
             start_before: Vec::new(),
+            start_after: Vec::new(),
             stop_after: Vec::new(),
             kind: Kind::Simple,
             user: User::Dynamic,
@@ -764,6 +787,7 @@ impl Kind {
             Self::Exec => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
             Self::Notify => "notify",
+            Self::Forking => "forking",
         }
     }
 }
@@ -867,14 +891,20 @@ fn what_it_does(out: &mut String, service: &Service) {
     if !service.start.is_empty() {
         let _ = writeln!(out, "ExecStart={}", command_line(&service.start));
     }
+    for after in &service.start_after {
+        let _ = writeln!(out, "ExecStartPost={}", command_line(after));
+    }
     for after in &service.stop_after {
         let _ = writeln!(out, "ExecStopPost={}", command_line(after));
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
-    if service.stopped == Stopped::AsADatabase {
-        for line in ["KillMode=mixed", "KillSignal=SIGINT", "TimeoutSec=infinity"] {
-            let _ = writeln!(out, "{line}");
-        }
+    let stopping: &[&str] = match service.stopped {
+        Stopped::AsAnything => &[],
+        Stopped::AsADatabase => &["KillMode=mixed", "KillSignal=SIGINT", "TimeoutSec=infinity"],
+        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
+    };
+    for line in stopping {
+        let _ = writeln!(out, "{line}");
     }
 
     match &service.user {
@@ -939,19 +969,30 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
     }
 
+    limited(out, &service.limits);
+}
+
+/// How much of the machine a service may use, as its unit says it.
+fn limited(out: &mut String, limits: &Limits) {
     for (directive, value) in [
-        ("MemoryMax", service.limits.memory.as_ref()),
-        ("CPUQuota", service.limits.cpu.as_ref()),
+        ("MemoryMax", limits.memory.as_ref()),
+        ("CPUQuota", limits.cpu.as_ref()),
     ] {
         if let Some(value) = value {
             let _ = writeln!(out, "{directive}={value}");
         }
     }
-    if let Some(tasks) = service.limits.tasks {
+    if let Some(tasks) = limits.tasks {
         let _ = writeln!(out, "TasksMax={tasks}");
     }
-    if let Some(time) = &service.limits.time {
+    if let Some(time) = &limits.time {
         let _ = writeln!(out, "TimeoutStartSec={time}");
+    }
+    if let Some(files) = limits.files {
+        let _ = writeln!(out, "LimitNOFILE={files}");
+    }
+    if limits.unswapped {
+        let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0");
     }
 }
 
@@ -1096,6 +1137,7 @@ fn unsayable(service: &Service) -> Option<String> {
         .start_before
         .iter()
         .chain([&service.start])
+        .chain(&service.start_after)
         .chain(&service.stop_after);
     if let Some(word) = commands.flatten().find(|word| word.contains('\0')) {
         return Some(format!(
@@ -1144,6 +1186,7 @@ fn unsayable(service: &Service) -> Option<String> {
     }
     if let Some(problem) = unsayable_conditions(&service.conditions)
         .or_else(|| unsayable_time(service.limits.time.as_deref()))
+        .or_else(|| unraised_files(service.limits.files))
     {
         return Some(problem);
     }
@@ -1287,6 +1330,7 @@ fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> {
         .start_before
         .iter()
         .chain([&service.start])
+        .chain(&service.start_after)
         .chain(&service.stop_after);
     for command in commands {
         // A script this step wrote is read back as its own work, which is
@@ -1338,6 +1382,20 @@ fn unsayable_time(time: Option<&str>) -> Option<String> {
         format!("{time:?} is not a span of time a unit says: a number and s, min, h or d")
     })
 }
+
+/// What is wrong with a ceiling on open files, if anything: one that raises
+/// nothing above systemd's own, which is what it is for.
+fn unraised_files(files: Option<u32>) -> Option<String> {
+    files.filter(|files| *files <= SYSTEMD_FILES).map(|files| {
+        format!(
+            "a ceiling of {files} open files raises nothing: systemd's own is {SYSTEMD_FILES}, \
+             and a ceiling is set only above it"
+        )
+    })
+}
+
+/// systemd's own ceiling on a service's open files, soft (`LimitNOFILE=`).
+const SYSTEMD_FILES: u32 = 1024;
 
 /// Whether `time` is a span systemd reads as it is written: a number, not
 /// nought, and one unit of time.

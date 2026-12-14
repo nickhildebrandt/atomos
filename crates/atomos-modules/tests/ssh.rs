@@ -727,8 +727,12 @@ fn keeping() -> String {
 
 const MAKES: &str = "/etc/systemd/system/sshd-keygen.service.d/20-atomos-ed25519.conf";
 const CONFINED: &str = "/etc/systemd/system/sshd-keygen.service.d/90-atomos-hardening.conf";
-const GIVEN_BY: &str = "/etc/systemd/system/ssh.service.d/20-atomos-host-key.conf";
+const NEEDS: &str = "/etc/systemd/system/ssh.service.d/20-atomos-host-key.conf";
 const TABLE: &str = "/etc/atomos/credentials.d/ssh";
+/// The host key agent's unit, which the build writes.
+const AGENT: &str = "/etc/systemd/system/atomos-ssh-host-key-agent.service";
+/// Where systemd puts the key the agent is given.
+const CREDENTIAL: &str = "/run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key";
 
 /// The `HostKey` lines of what this build wrote for sshd.
 fn host_keys(image: &Rootfs) -> Vec<String> {
@@ -787,15 +791,23 @@ fn the_unit_that_makes_the_key_runs_under_the_baseline() {
 }
 
 #[test]
-fn a_machine_that_keeps_nothing_answers_with_the_key_this_boot_made() {
+fn a_machine_that_keeps_nothing_signs_with_the_key_this_boot_made() {
     // No pool: nothing outlives a boot, the host key included (Q-114). The
-    // key Debian's unit makes is the one sshd answers with, and nothing hands
-    // it anywhere.
+    // key Debian's unit makes is the one the agent is given, read by systemd
+    // from where it was made, and nothing hands it to the keyring.
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
-    assert_eq!(host_keys(&image), ["HostKey /etc/ssh/ssh_host_ed25519_key"]);
-    for absent in [GIVEN_BY, TABLE] {
-        assert!(!image.exists(absent), "{absent}");
-    }
+    assert!(!image.exists(TABLE));
+    assert!(
+        text(&image, AGENT)
+            .contains("\nLoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key\n"),
+        "{}",
+        text(&image, AGENT)
+    );
+    assert!(
+        text(&image, AGENT).contains("\nAfter=sshd-keygen.service\n"),
+        "{}",
+        text(&image, AGENT)
+    );
     let made = text(&image, MAKES);
     assert!(!made.contains("atomos-keyring"), "{made}");
     assert!(!made.contains("ExecStartPost"), "{made}");
@@ -861,42 +873,160 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     assert_eq!(
         lines,
         [
-            "give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key",
+            "give\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key",
             "keep\tsshd-keygen.service\tssh_host_ed25519_key",
         ]
     );
+    // Given to the agent by the keyring, once the keyring has said what it
+    // holds and the unit that makes the key has run.
+    let agent = text(&image, AGENT);
+    for line in [
+        "\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
+        "\nAfter=atomos-keyring.service sshd-keygen.service\n",
+    ] {
+        assert!(agent.contains(line), "{line:?}: {agent}");
+    }
 }
 
 #[test]
-fn sshd_is_given_the_kept_key_by_systemd_from_the_agent() {
-    // Never back into /etc/ssh: systemd asks the keyring for it when sshd
-    // starts, into sshd's own credential directory, and sshd is told to read
-    // it there. Debian's unit stays as it is -- a drop-in beside it.
-    let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
-    assert_eq!(
-        host_keys(&image),
-        ["HostKey /run/credentials/ssh.service/ssh_host_ed25519_key"]
-    );
-    let given = text(&image, GIVEN_BY);
-    assert!(
-        given.contains("\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n"),
-        "{given}"
-    );
-    assert!(
-        given.contains("\nAfter=atomos-keyring.service sshd-keygen.service\n"),
-        "{given}"
-    );
-    assert!(
-        !image.exists("/etc/systemd/system/ssh.service"),
-        "Debian's unit untouched"
-    );
+fn sshd_is_given_no_key_and_signs_through_the_agent_that_holds_it() {
+    // On every machine, kept or not: sshd is told the public half and where
+    // the agent answers, needs the agent and starts after it -- a drop-in
+    // beside Debian's unit, which stays as it is -- and is given no
+    // credential at all.
+    for source in [GRANTED.to_owned(), keeping()] {
+        let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
+        let configured = text(&image, CONFIGURATION);
+        assert_eq!(
+            host_keys(&image),
+            ["HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key"],
+            "{configured}"
+        );
+        assert!(
+            configured.contains("\nHostKeyAgent /run/atomos-ssh-host-key-agent/socket\n"),
+            "{configured}"
+        );
+        let needs = text(&image, NEEDS);
+        for line in [
+            "\nRequires=atomos-ssh-host-key-agent.service\n",
+            "\nAfter=atomos-ssh-host-key-agent.service\n",
+        ] {
+            assert!(needs.contains(line), "{line:?}: {needs}");
+        }
+        assert!(!needs.contains("LoadCredential"), "{needs}");
+        assert!(!needs.contains("[Service]"), "{needs}");
+        assert!(
+            !image.exists("/etc/systemd/system/ssh.service"),
+            "Debian's unit untouched"
+        );
+    }
+}
+
+#[test]
+fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_socket() {
+    // An ssh-agent of its own: it is up once the program systemd started has
+    // forked, which it does once its socket is bound; then the key is added
+    // to it and its public half written where sshd is told. Nothing outlasts
+    // it, it loads no library for anyone, and it reaches no network, no
+    // device and no capability.
+    for source in [GRANTED.to_owned(), keeping()] {
+        let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
+        let agent = text(&image, AGENT);
+        for line in [
+            "\nDescription=Hold this machine's SSH host key, which sshd signs with and never holds\n",
+            "\nBefore=ssh.service\n",
+            "\nType=forking\n",
+            "\nExecStart=/usr/bin/ssh-agent -P \"\" -a /run/atomos-ssh-host-key-agent/socket\n",
+            "\nRestart=always\n",
+            "\nSuccessExitStatus=2\n",
+            "\nDynamicUser=yes\n",
+            "\nEnvironment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket\n",
+            "\nRuntimeDirectory=atomos-ssh-host-key-agent\n",
+            "\nMemoryMax=64M\n",
+            "\nTasksMax=8\n",
+            // A connection held open for each of sshd's, past systemd's
+            // 1024; and the key never swapped out to a device root reads.
+            "\nLimitNOFILE=65536\n",
+            "\nMemorySwapMax=0\n",
+            "\nMemoryZSwapMax=0\n",
+            "\nPrivateNetwork=yes\n",
+            "\nRestrictAddressFamilies=AF_UNIX\n",
+            "\nCapabilityBoundingSet=\n",
+            "\nPrivateDevices=yes\n",
+            "\nNoNewPrivileges=yes\n",
+            "\nProtectSystem=strict\n",
+            "\nMemoryDenyWriteExecute=yes\n",
+        ] {
+            assert!(agent.contains(line), "{line:?}: {agent}");
+        }
+        // The key added, and then its public half written beside the name.
+        let added = agent
+            .find(&format!(
+                "\nExecStartPost=/usr/bin/ssh-add -q {CREDENTIAL}\n"
+            ))
+            .unwrap_or_else(|| panic!("no key added: {agent}"));
+        let written = agent
+            .find(&format!(
+                "\nExecStartPost=/bin/sh -c \"exec /usr/bin/ssh-keygen -y -f {CREDENTIAL} > \
+                 /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub\"\n"
+            ))
+            .unwrap_or_else(|| panic!("no public half written: {agent}"));
+        assert!(added < written, "{agent}");
+        // Pulled in by sshd alone, and writing nothing beside its directory.
+        for absent in [
+            "[Install]",
+            "ReadWritePaths",
+            "AmbientCapabilities",
+            "DeviceAllow",
+        ] {
+            assert!(!agent.contains(absent), "{absent}: {agent}");
+        }
+    }
+}
+
+#[test]
+fn no_unit_given_the_host_key_is_root_able_to_ask_the_keyring_for_it_again() {
+    // §12b's eighth rule, as the build's audit of the finished image asks it
+    // -- of the units as systemd loads them, Debian's packaged ssh.service
+    // among them, with every drop-in over it. The key is the agent's, a user
+    // of the moment, and sshd, which is root and may open AF_UNIX, is given
+    // none: the image is fit to ship, with a pool and without.
+    for source in [GRANTED.to_owned(), keeping()] {
+        let mut image = common::build_on(
+            PROJECT,
+            &source,
+            &OpensshPackaging {
+                scripts: true,
+                ..OpensshPackaging::default()
+            },
+        );
+        assert!(
+            image.exists("/usr/lib/systemd/system/ssh.service"),
+            "Debian's unit is there to be asked"
+        );
+        atomos_engine::audit::who_the_services_run_as(&image)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        // Its counterpart: sshd given the key by the keyring, as it was
+        // before the agent, is what the audit refuses.
+        image
+            .write(
+                "/etc/systemd/system/ssh.service.d/20-atomos-host-key.conf",
+                b"[Service]\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
+                0o644,
+            )
+            .expect("a writable tree");
+        assert!(matches!(
+            atomos_engine::audit::who_the_services_run_as(&image),
+            Err(atomos_engine::audit::Carries::RootAsksTheKeyring { .. })
+        ));
+    }
 }
 
 #[test]
 fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
-    // Whether the key is kept is in both steps' inputs: a machine given a
-    // pool must not be served the server a machine without one was built
-    // with, whose sshd reads its key from /etc/ssh (§13).
+    // Whether the key is kept is in the server step's inputs: a machine
+    // given a pool must not be served the server a machine without one was
+    // built with, whose agent reads its key from /etc/ssh (§13).
     let registry = atomos_modules::registry().expect("it registers");
     let keys = |source: &str| {
         let config = common::on(PROJECT, source);
@@ -911,6 +1041,8 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
     let (without, with) = (keys(GRANTED), keys(&keeping()));
     assert_eq!(without.len(), 2);
     assert_eq!(with.len(), 2);
+    // The server's step, which writes where the agent's key comes from, is
+    // another -- and so is every step built on it.
     for (one, other) in without.iter().zip(&with) {
         assert_ne!(one, other);
     }
@@ -942,15 +1074,10 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         .expect("ssh-keygen is installed; the mechanism stage checks for it");
     assert!(made.status.success(), "a host key for the occasion");
 
-    // The host key is read where it is, as sshd reads the file: where the
-    // machine keeps nothing, and where it keeps it.
-    for (source, host_key) in [
-        (GRANTED.to_owned(), "/etc/ssh/ssh_host_ed25519_key"),
-        (
-            keeping(),
-            "/run/credentials/ssh.service/ssh_host_ed25519_key",
-        ),
-    ] {
+    // The host key named and the agent that holds it, as sshd reads the
+    // file: where the machine keeps nothing, and where it keeps it. The agent
+    // is not there to answer, which sshd says and goes on.
+    for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
         let file = directory.join("10-atomos.conf");
         std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
@@ -993,6 +1120,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             "requiredrsasize 3072",
             "rekeylimit 1073741824 3600",
             "compression no",
+            "hostkeyagent /run/atomos-ssh-host-key-agent/socket",
         ] {
             assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
         }
@@ -1002,7 +1130,11 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             .filter_map(|line| line.strip_prefix("hostkey "))
             .filter(|path| !path.ends_with("/host_key"))
             .collect();
-        assert_eq!(keys, [host_key], "{said}");
+        assert_eq!(
+            keys,
+            ["/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key"],
+            "{said}"
+        );
     }
     // Root, where the block lets it in (Q-178): by key alone, as sshd reads
     // the file for root.
@@ -1023,6 +1155,321 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         "authenticationmethods publickey",
     ] {
         assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
+    }
+}
+
+/// A command line of a unit as systemd splits it into words: at blanks,
+/// and a word in double quotes whole, a backslash taking the meaning from
+/// the character after it -- what the unit module writes, read back.
+fn words(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut characters = line.chars();
+    while let Some(first) = characters.find(|c| *c != ' ') {
+        let mut word = String::new();
+        if first == '"' {
+            while let Some(c) = characters.next() {
+                match c {
+                    '"' => break,
+                    '\\' => word.extend(characters.next()),
+                    c => word.push(c),
+                }
+            }
+        } else {
+            word.push(first);
+            for c in characters.by_ref() {
+                if c == ' ' {
+                    break;
+                }
+                word.push(c);
+            }
+        }
+        out.push(word.replace("%%", "%"));
+    }
+    out
+}
+
+/// What the host key agent's unit runs, as its words.
+fn unit_commands(unit: &str, directive: &str) -> Vec<Vec<String>> {
+    unit.lines()
+        .filter_map(|line| line.strip_prefix(directive))
+        .map(words)
+        .collect()
+}
+
+/// The host key agent's unit run as systemd runs it, its paths moved into
+/// a directory of a test's own: what each step answered.
+struct Agent {
+    /// The words the unit's program runs, which fork once the socket is bound.
+    forked: Option<std::process::Output>,
+    /// `ssh-add -l` the moment that program has ended.
+    empty: Option<std::process::Output>,
+    /// The process the agent is, as the program said.
+    pid: String,
+    /// What runs once it is up.
+    after: Vec<Option<std::process::Output>>,
+    /// `ssh-add -L` once that has run.
+    held: Option<std::process::Output>,
+    /// The public half written beside the name `sshd` is told.
+    named: String,
+}
+
+/// The program run by its words, each moved by `here`, in `environment`:
+/// what it answered, or nothing where it could not be started.
+fn run_by_its_words(
+    argv: &[String],
+    here: &dyn Fn(&str) -> String,
+    environment: &[(String, String)],
+) -> Option<std::process::Output> {
+    let argv: Vec<String> = argv.iter().map(|word| here(word)).collect();
+    std::process::Command::new(argv.first()?)
+        .args(&argv[1..])
+        .envs(environment.iter().cloned())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()
+}
+
+/// What `ssh-add` answers, asked of the agent at `socket`.
+fn asked_of_the_agent(
+    socket: &std::path::Path,
+    arguments: &[&str],
+) -> Option<std::process::Output> {
+    std::process::Command::new("ssh-add")
+        .args(arguments)
+        .env("SSH_AUTH_SOCK", socket)
+        .output()
+        .ok()
+}
+
+/// What a client is shown asking the server on `port` for its Ed25519 key.
+fn scanned(port: u16) -> Option<std::process::Output> {
+    std::process::Command::new("ssh-keyscan")
+        .args(["-T", "10", "-t", "ed25519", "-p"])
+        .arg(port.to_string())
+        .arg("127.0.0.1")
+        .output()
+        .ok()
+}
+
+/// The agent's `unit` started as systemd starts it, its paths moved by
+/// `here`: the program, which forks once its socket at `socket` is bound,
+/// then what runs once it is up. Nothing here panics: the agent outlives the
+/// program that started it, and is stopped by its process, `pid`, whatever
+/// is found.
+fn the_agent_as_its_unit_runs_it(
+    unit: &str,
+    here: &dyn Fn(&str) -> String,
+    socket: &std::path::Path,
+) -> Agent {
+    let environment: Vec<(String, String)> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("Environment="))
+        .filter_map(|assignment| assignment.split_once('='))
+        .map(|(name, value)| (name.to_owned(), here(value)))
+        .collect();
+    let forked = unit_commands(unit, "ExecStart=")
+        .first()
+        .and_then(|argv| run_by_its_words(argv, here, &environment));
+    let empty = asked_of_the_agent(socket, &["-l"]);
+    let pid = forked
+        .as_ref()
+        .and_then(|forked| {
+            String::from_utf8_lossy(&forked.stdout)
+                .lines()
+                .find_map(|line| line.strip_prefix("SSH_AGENT_PID="))
+                .and_then(|rest| rest.split(';').next())
+                .map(str::to_owned)
+        })
+        .unwrap_or_default();
+    let after = unit_commands(unit, "ExecStartPost=")
+        .iter()
+        .map(|argv| run_by_its_words(argv, here, &environment))
+        .collect();
+    Agent {
+        forked,
+        empty,
+        pid,
+        after,
+        held: asked_of_the_agent(socket, &["-L"]),
+        named: std::fs::read_to_string(here(&format!(
+            "{}.pub",
+            atomos_config::expectations::SSH_HOST_KEY
+        )))
+        .unwrap_or_default(),
+    }
+}
+
+/// The agent's process ended, and waited for until its socket is gone.
+fn stopped(pid: &str, socket: &std::path::Path) {
+    use atomos_testkit::timeout::Timeout;
+    let _ = std::process::Command::new("kill").arg(pid).status();
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while socket.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// What the build's `sshd` shows a client, started on `configuration` at
+/// `at` -- the fragment, its paths moved -- on a port proven its own, and
+/// keeping no client's penalty, so that each answer below is the agent's
+/// alone: as it is, once the agent at `socket` is emptied, and once the
+/// agent, `pid`, is stopped; and what `sshd` said. The agent is stopped
+/// whatever happens.
+fn shown_by_sshd(
+    at: &std::path::Path,
+    configuration: &str,
+    pid: &str,
+    socket: &std::path::Path,
+) -> ([Option<std::process::Output>; 3], String) {
+    use atomos_testkit::listening::{self, Transport};
+    let file = at.join("sshd_config");
+    let log = at.join("sshd.log");
+    let sshd = listening::started(
+        Transport::Tcp,
+        |port| {
+            std::fs::write(
+                &file,
+                format!(
+                    "Port {port}\nListenAddress 127.0.0.1\nPidFile {}\nPerSourcePenalties no\n\
+                     {configuration}",
+                    at.join("sshd.pid").display()
+                ),
+            )
+            .expect("sshd's configuration");
+            std::process::Command::new("/usr/sbin/sshd")
+                .args(["-D", "-e", "-f"])
+                .arg(&file)
+                .stderr(std::fs::File::create(&log).expect("a log"))
+                .spawn()
+                .expect("sshd starts")
+        },
+        std::process::Child::id,
+    );
+    let Ok((mut sshd, port)) = sshd else {
+        stopped(pid, socket);
+        let error = sshd.expect_err("not listening");
+        panic!("{}", atomos_journal::said(&error));
+    };
+    let seen = scanned(port);
+    // Broken twice: the agent holds no key, and then it is not there.
+    let _ = asked_of_the_agent(socket, &["-D"]);
+    let emptied = scanned(port);
+    stopped(pid, socket);
+    let gone = scanned(port);
+    let _ = sshd.kill();
+    let _ = sshd.wait();
+    (
+        [seen, emptied, gone],
+        std::fs::read_to_string(&log).unwrap_or_default(),
+    )
+}
+
+/// What a program printed, or nothing.
+fn printed(output: Option<&std::process::Output>) -> String {
+    output.map_or_else(String::new, |ran| {
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    })
+}
+
+#[test]
+#[ignore = "an oracle: needs sshd, ssh-agent, ssh-add, ssh-keygen and ssh-keyscan, and the mechanism stage runs it"]
+fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
+    // Under the system's temporary directory: ssh-agent binds its socket by
+    // its path, which one under the target's could make longer than a
+    // socket's path may be.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ssh-agent-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let (runtime, credentials) = (at.join("run"), at.join("credentials"));
+    for directory in [&runtime, &credentials] {
+        std::fs::create_dir(directory).expect("made");
+    }
+    let here = |word: &str| {
+        word.replace(
+            "/run/credentials/atomos-ssh-host-key-agent.service",
+            &credentials.display().to_string(),
+        )
+        .replace(
+            "/run/atomos-ssh-host-key-agent",
+            &runtime.display().to_string(),
+        )
+    };
+    // The key the agent is given, as systemd gives it: a file of the key's
+    // name alone, nothing beside it.
+    let key = credentials.join("ssh_host_ed25519_key");
+    let made = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
+        .arg(&key)
+        .output()
+        .expect("ssh-keygen is installed; the mechanism stage checks for it");
+    assert!(made.status.success(), "a host key for the occasion");
+    let public = std::fs::read_to_string(key.with_extension("pub")).expect("its public half");
+    std::fs::remove_file(key.with_extension("pub")).expect("taken away");
+    let body = |line: &str| {
+        line.split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+
+    let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
+    let unit = text(&image, AGENT);
+    let socket = runtime.join("socket");
+    let agent = the_agent_as_its_unit_runs_it(&unit, &here, &socket);
+    let ([seen, emptied, gone], said) =
+        shown_by_sshd(at, &here(&text(&image, CONFIGURATION)), &agent.pid, &socket);
+
+    // As systemd starts it: the program forks once its socket is bound, so
+    // the agent answers the moment it has ended -- 1, holding no key yet; 2
+    // would be no agent there.
+    let succeeded = |output: &Option<std::process::Output>| {
+        output.as_ref().is_some_and(|ran| ran.status.success())
+    };
+    assert!(succeeded(&agent.forked), "{:?}", agent.forked);
+    assert!(!agent.pid.is_empty(), "{:?}", agent.forked);
+    assert_eq!(
+        agent.empty.as_ref().and_then(|ran| ran.status.code()),
+        Some(1),
+        "the agent did not answer as its program ended: {:?}",
+        agent.empty
+    );
+    // Then the key added, and its public half written where sshd is told.
+    assert_eq!(agent.after.len(), 2, "{unit}");
+    for ran in &agent.after {
+        assert!(succeeded(ran), "{ran:?}");
+    }
+    assert_eq!(body(&printed(agent.held.as_ref())), body(&public));
+    assert_eq!(
+        body(&agent.named),
+        body(&public),
+        "sshd is told another key"
+    );
+    // A client is shown the key the agent holds: sshd signed with it. Each
+    // line a key, after the banner said as a comment.
+    let keys = |output: &Option<std::process::Output>| -> Vec<String> {
+        printed(output.as_ref())
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .map(|line| {
+                line.split_whitespace()
+                    .skip(1)
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    };
+    assert_eq!(keys(&seen), [body(&public)], "{seen:?}\n{said}");
+    // Broken: an agent that holds no key signs nothing, and neither does one
+    // that is not there -- sshd has nothing else to sign with, and says why.
+    for (broken, reason) in [
+        (&emptied, "agent refused operation"),
+        (&gone, "Could not connect to agent"),
+    ] {
+        assert!(keys(broken).is_empty(), "a key was shown: {broken:?}");
+        assert!(said.contains(reason), "{reason:?} is not in:\n{said}");
     }
 }
 
@@ -1089,4 +1536,43 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
     );
     assert!(confined, "over {KEYGEN_EXPOSURE}: {score}");
     eprintln!("sshd-keygen.service: {bare_score} / {score}");
+}
+
+/// The most `systemd-analyze security` may score the host key agent's unit
+/// at, in tenths. It scores 0.8 (systemd 257): a user of the moment with no
+/// network, no capability and no device, a local socket its one way out --
+/// what is left is the baseline's own, the same for every unit of atomos's.
+/// 1.2 leaves the room a systemd update moving a weight needs without letting
+/// a lost directive through.
+const AGENT_EXPOSURE: u32 = 12;
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
+    for source in [GRANTED.to_owned(), keeping()] {
+        let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-ssh-agent-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the call's own");
+        let root = temporary.path();
+        std::fs::create_dir_all(root.join(&AGENT[1..]).parent().expect("a directory"))
+            .expect("made");
+        std::fs::write(root.join(&AGENT[1..]), text(&image, AGENT)).expect("written");
+        let out = std::process::Command::new("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={AGENT_EXPOSURE}"))
+            .arg("atomos-ssh-host-key-agent.service")
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_default();
+        assert!(out.status.success(), "over {AGENT_EXPOSURE}: {score}");
+        eprintln!("{score}");
+    }
 }

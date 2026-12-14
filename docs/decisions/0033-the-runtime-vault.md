@@ -140,7 +140,9 @@ machine (`vault:runtime_kept`), and the directory is that pool's dataset, ZFS
 **The host key**, the first thing kept, is [`ssh`](../modules/ssh.md)'s: made by
 Debian's unit, Ed25519 alone, where the keyring marks no key held, and handed over
 by the same unit once made — confined by the baseline, which Debian's is not;
-given to `sshd` as its credential. **SSH on a machine
+given as its credential to the host key agent, an `ssh-agent` of its own that
+`sshd` asks to sign, so that the key is never in `sshd`'s memory (2026-12-14:
+[the host key agent](../modules/ssh.md#the-host-key-agent)). **SSH on a machine
 with a pool needs a `vault:` block** — the check step says so — because the key
 is kept in the vault. Where nothing opens the vault at boot yet (a TPM, which
 the installer seals), the summary says the host key is not built yet and the
