@@ -92,12 +92,7 @@ pub(crate) fn the_rescue_shell_runs(image: &[u8], at: &Path) {
         .expect("a size");
     let data_at = (name_at + named.len()).div_ceil(4) * 4;
     let shell = at.join("busybox");
-    std::fs::write(&shell, &image[data_at..data_at + size]).expect("written");
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755))
-            .expect("made runnable");
-    }
+    atomos_testkit::executable::write(&shell, &image[data_at..data_at + size], 0o755);
     let out = Command::new(&shell)
         .args(["sh", "-c", "echo $((6 * 7))"])
         .output()

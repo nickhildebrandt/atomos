@@ -148,10 +148,11 @@ fn repository(at: &Path, key: &Path, passphrase: Option<&str>) -> PathBuf {
         assert!(ok, "git {arguments:?}: {said}");
     }
     if let Some(passphrase) = passphrase {
-        use std::os::unix::fs::PermissionsExt as _;
-        let script = at.join("askpass");
-        std::fs::write(&script, format!("#!/bin/sh\necho '{passphrase}'\n")).expect("written");
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        atomos_testkit::executable::write(
+            at.join("askpass"),
+            format!("#!/bin/sh\necho '{passphrase}'\n"),
+            0o700,
+        );
     }
     repository
 }

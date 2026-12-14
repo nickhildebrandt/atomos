@@ -3,7 +3,6 @@
 //! `WireGuard`: a device's pair, a tunnel's network, port and fields.
 
 use std::collections::BTreeSet;
-use std::os::unix::fs::PermissionsExt as _;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use indoc::indoc;
@@ -295,10 +294,11 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
         ("(none)", false),
         ("", false),
     ] {
-        let program = stand_in.join("wg");
-        std::fs::write(&program, format!("#!/bin/sh\necho '{printed}'\n")).expect("a stand-in");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-            .expect("runnable");
+        atomos_testkit::executable::write(
+            stand_in.join("wg"),
+            format!("#!/bin/sh\necho '{printed}'\n"),
+            0o755,
+        );
         let ran = std::process::Command::new(&script[0])
             .args(&script[1..])
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))

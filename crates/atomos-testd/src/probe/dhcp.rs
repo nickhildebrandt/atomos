@@ -11,7 +11,7 @@ use std::time::Duration;
 use super::lookup::reversed;
 use super::world::zone;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, Ran, output_within};
 use crate::asked::Service;
 
 /// Whether anything on the network in `namespace` offers an address, asked by
@@ -47,6 +47,29 @@ pub(super) fn offered(namespace: &str) -> bool {
 /// takes it for nothing -- the namespace keeps the address it has.
 const HANDED_TO: &str = "#!/bin/sh\n[ \"$1\" = bound ] && echo \"handed $ip\"\nexit 0\n";
 
+/// What the DHCP client said when it was asked for an address: the address
+/// it was handed, none -- busybox's "no lease, failing", the machine's no --
+/// or why it was not asked: it could not be started, did not end in time, or
+/// failed for a reason of its own.
+fn heard(ran: Result<Ran, String>) -> Result<Option<Ipv4Addr>, String> {
+    let ran = ran?;
+    if ran.worked {
+        return Ok(ran
+            .printed
+            .lines()
+            .find_map(|line| line.strip_prefix("handed ")?.trim().parse().ok()));
+    }
+    if ran
+        .said
+        .lines()
+        .any(|line| line.ends_with("no lease, failing"))
+    {
+        return Ok(None);
+    }
+    let said: Vec<&str> = ran.said.lines().filter(|line| !line.is_empty()).collect();
+    Err(format!("the DHCP client failed: {}", said.join("; ")))
+}
+
 /// Whether an address is within `within`: `any`, or a run of addresses
 /// `first-last`, as a test's `dhcp` is read (Q-331) -- none for what is
 /// neither.
@@ -67,7 +90,7 @@ pub(super) fn leases(namespace: &str) -> PathBuf {
 
 /// What a DHCP client does with the address it is handed: put it on the card,
 /// and the router it is told of as the way out.
-pub(super) const BOUND: &str = "#!/bin/sh\n\
+const BOUND: &str = "#!/bin/sh\n\
     case \"$1\" in\n\
     bound|renew)\n\
     \tip addr flush dev \"$interface\"\n\
@@ -76,6 +99,29 @@ pub(super) const BOUND: &str = "#!/bin/sh\n\
     \t;;\n\
     esac\n\
     exit 0\n";
+
+/// The DHCP client's scripts, written into `directory`: `bound`, which takes
+/// the address it is handed, and `handed.sh`, which only says it.
+///
+/// Written once, as the prober reads what it was handed, before the daemon
+/// has a thread that forks (§5d rule 36): a fork on another thread carries a
+/// copy of each descriptor this process has open until it executes, and a
+/// script still held open for writing then would be refused the client as
+/// busy (ETXTBSY) -- an address not taken for a reason of the prober's, not
+/// the machine's.
+pub(super) fn scripts(directory: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    std::fs::create_dir_all(directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
+    for (name, script) in [("bound", BOUND), ("handed.sh", HANDED_TO)] {
+        let path = directory.join(name);
+        std::fs::write(&path, script)
+            .and_then(|()| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)))
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    Ok(())
+}
 
 impl Prober {
     /// The network a machine is handed an address on, served on
@@ -267,15 +313,7 @@ impl Prober {
         let Some(inside) = range_of(within) else {
             return Answer::Failed(format!("not asked: {within:?} is no range"));
         };
-        let script = Path::new(RUN).join("handed.sh");
-        let written = std::fs::write(&script, HANDED_TO).and_then(|()| {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
-        });
-        if let Err(error) = written {
-            return Answer::Failed(format!("writing {}: {error}", script.display()));
-        }
-        let script = script.display().to_string();
+        let script = Path::new(RUN).join("handed.sh").display().to_string();
         let argv = [
             "ip",
             "netns",
@@ -295,14 +333,10 @@ impl Prober {
             "-s",
             &script,
         ];
-        let handed: Option<Ipv4Addr> =
-            output_within(&argv, Duration::from_secs(20))
-                .ok()
-                .and_then(|ran| {
-                    ran.printed
-                        .lines()
-                        .find_map(|line| line.strip_prefix("handed ")?.trim().parse().ok())
-                });
+        let handed = match heard(output_within(&argv, Duration::from_secs(20))) {
+            Ok(handed) => handed,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
         match (handed, should) {
             (Some(address), true) if inside(address) => Answer::Ok,
             (Some(address), false) if !inside(address) => Answer::Ok,
@@ -324,7 +358,12 @@ impl Prober {
 
 #[cfg(test)]
 mod tests {
-    use super::{HANDED_TO, range_of};
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{BOUND, HANDED_TO, heard, range_of, scripts};
+    use crate::answer::output_within;
 
     #[test]
     fn an_address_handed_out_is_within_any_or_a_run() {
@@ -355,5 +394,93 @@ mod tests {
         };
         assert_eq!(ran("bound"), "handed 192.168.10.123\n");
         assert_eq!(ran("deconfig"), "");
+    }
+
+    #[test]
+    fn the_scripts_are_written_executable_and_written_over() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-scripts-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path().join("probe");
+        for _ in 0..2 {
+            scripts(&directory).expect("written");
+            for (name, script) in [("bound", BOUND), ("handed.sh", HANDED_TO)] {
+                let path = directory.join(name);
+                assert_eq!(std::fs::read_to_string(&path).expect("read"), script);
+                let mode = std::fs::metadata(&path)
+                    .expect("there")
+                    .permissions()
+                    .mode();
+                assert_eq!(mode & 0o777, 0o755, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn scripts_that_cannot_be_written_say_where() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-scripts-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path().join("probe");
+        std::fs::create_dir_all(directory.join("bound")).expect("a directory in the way");
+        let why = scripts(&directory).expect_err("not written");
+        assert!(
+            why.starts_with(&format!("{}: ", directory.join("bound").display())),
+            "{why}"
+        );
+        let file = temporary.path().join("a-file");
+        std::fs::write(&file, "").expect("a file in the way");
+        let why = scripts(&file.join("probe")).expect_err("no directory");
+        assert!(
+            why.starts_with(&format!("{}: ", file.join("probe").display())),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn the_client_s_address_is_heard_and_a_lease_not_had_is_a_no() {
+        let ran = |script: &str| {
+            heard(output_within(
+                &["sh", "-c", script],
+                Timeout::Start.duration(),
+            ))
+        };
+        assert_eq!(
+            ran("echo 'udhcpc: started'; echo 'handed 192.0.2.7'"),
+            Ok(Some("192.0.2.7".parse().expect("an address")))
+        );
+        assert_eq!(ran("echo 'udhcpc: lease obtained'"), Ok(None));
+        assert_eq!(
+            ran("echo 'udhcpc: no lease, failing' >&2; exit 1"),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_client_that_failed_or_never_ran_is_not_the_machine_s_answer() {
+        let failed = heard(output_within(
+            &[
+                "sh",
+                "-c",
+                "echo 'exec of \"busybox\" failed: No such file or directory' >&2; exit 255",
+            ],
+            Timeout::Start.duration(),
+        ))
+        .expect_err("not asked");
+        assert_eq!(
+            failed,
+            "the DHCP client failed: exec of \"busybox\" failed: No such file or directory"
+        );
+        let absent = heard(output_within(
+            &["/nonexistent/ip", "netns"],
+            Timeout::Start.duration(),
+        ))
+        .expect_err("not asked");
+        assert!(
+            absent.starts_with("/nonexistent/ip could not be run"),
+            "{absent}"
+        );
     }
 }

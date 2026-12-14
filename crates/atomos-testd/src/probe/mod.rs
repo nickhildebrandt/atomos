@@ -262,7 +262,7 @@ impl Side {
 
 /// What the prober is handed: the other machine's claims, its networks, its
 /// world and the wires.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Handed {
     pub(crate) claims: String,
     pub(crate) networks: String,
@@ -305,6 +305,9 @@ pub(crate) struct Handed {
     /// the boot that breaks what the machine claims, which the first boot's
     /// round answered already.
     pub(crate) unasked: bool,
+    /// The DHCP client's scripts, written as this was read -- before the
+    /// daemon has a thread that forks (§5d rule 36) -- or why they were not.
+    pub(crate) scripts: Result<(), String>,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -316,7 +319,14 @@ pub(crate) fn handed() -> Option<Handed> {
     if !Path::new(HANDED).exists() {
         let _ = output_within(&["modprobe", "qemu_fw_cfg"], PATIENCE);
     }
-    let read = |name: &str| std::fs::read_to_string(Path::new(HANDED).join(name).join("raw")).ok();
+    read_handed(Path::new(HANDED), Path::new(RUN))
+}
+
+/// What was handed in `from`, an entry a directory with its `raw` file as
+/// QEMU's firmware configuration shows it -- and, where it was handed
+/// anything, the DHCP client's scripts written into `run`.
+fn read_handed(from: &Path, run: &Path) -> Option<Handed> {
+    let read = |name: &str| std::fs::read_to_string(from.join(name).join("raw")).ok();
     Some(Handed {
         claims: read("claims")?,
         networks: read("networks")?,
@@ -333,6 +343,7 @@ pub(crate) fn handed() -> Option<Handed> {
         left_out: read("left-out").unwrap_or_default(),
         provided: read("provided").unwrap_or_default(),
         unasked: read("unasked").is_some(),
+        scripts: dhcp::scripts(run),
     })
 }
 
@@ -889,7 +900,10 @@ fn said_served(word: &str, service: Service, done: Result<usize, String>) {
 pub(crate) fn run_handed(handed: &Handed) -> bool {
     let (mut claims, _) = crate::claim::read(&handed.claims);
     crate::claim::leave_out(&mut claims, &handed.left_out);
-    let prober = networks(&handed.networks)
+    let prober = handed
+        .scripts
+        .clone()
+        .and_then(|()| networks(&handed.networks))
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
         .and_then(|(networks, wires, beyond)| {
             let mut sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
@@ -1001,7 +1015,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
-    use super::{Internet, Wire, port, settled};
+    use super::{Internet, Wire, port, read_handed, settled};
     use crate::answer::Answer;
 
     #[test]
@@ -1219,5 +1233,42 @@ mod tests {
         assert_eq!(port("tcp/https"), None);
         assert_eq!(port("tcp/70000"), None);
         assert_eq!(port("443"), None);
+    }
+
+    #[test]
+    fn what_was_handed_is_read_and_the_dhcp_client_s_scripts_written_only_then() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-handed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (from, run) = (
+            temporary.path().join("handed"),
+            temporary.path().join("run"),
+        );
+        let hand = |name: &str, contents: &str| {
+            std::fs::create_dir_all(from.join(name)).expect("an entry");
+            std::fs::write(from.join(name).join("raw"), contents).expect("handed");
+        };
+        hand("claims", "the claims");
+        hand("networks", "the networks");
+        // Without its wires nothing was handed, and nothing is written.
+        assert!(read_handed(&from, &run).is_none());
+        assert!(!run.exists(), "no scripts for a machine handed nothing");
+        hand("wires", "the wires");
+        hand("backup-host-key", "a host key");
+        hand("unasked", "");
+        let handed = read_handed(&from, &run).expect("handed");
+        assert_eq!(
+            (
+                handed.claims.as_str(),
+                handed.networks.as_str(),
+                handed.wires.as_str()
+            ),
+            ("the claims", "the networks", "the wires")
+        );
+        assert_eq!(handed.backup_host_key, "a host key");
+        assert_eq!((handed.world.as_str(), handed.unasked), ("", true));
+        assert_eq!(handed.scripts, Ok(()));
+        assert!(run.join("bound").is_file() && run.join("handed.sh").is_file());
     }
 }

@@ -518,11 +518,11 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
         .expect("a directory of the call's own");
     let directory = temporary.path();
     for (tool, script) in tools {
-        let stand_in = directory.join(tool);
-        std::fs::write(&stand_in, format!("#!/bin/sh\n{script}\n")).expect("written");
-        let mut permissions = std::fs::metadata(&stand_in).expect("there").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-        std::fs::set_permissions(&stand_in, permissions).expect("executable");
+        atomos_testkit::executable::write(
+            directory.join(tool),
+            format!("#!/bin/sh\n{script}\n"),
+            0o755,
+        );
     }
     std::fs::write(directory.join("moments"), moments).expect("written");
     std::process::Command::new(&argv[0])

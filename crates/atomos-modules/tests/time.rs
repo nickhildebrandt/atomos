@@ -500,8 +500,12 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let chronyd = directory.join("chronyd");
-    std::fs::copy("/usr/sbin/chronyd", &chronyd)
-        .expect("chronyd is installed; the mechanism stage checks for it");
+    atomos_testkit::executable::write(
+        &chronyd,
+        std::fs::read("/usr/sbin/chronyd")
+            .expect("chronyd is installed; the mechanism stage checks for it"),
+        0o755,
+    );
 
     for (what, source, expected) in [
         ("two served networks", GATEWAY, "allow 10.20.16.0/20"),
@@ -663,8 +667,12 @@ fn the_world_in(directory: &std::path::Path) {
     use atomos_config::expectations::world::CLOCKS;
 
     std::fs::create_dir_all(directory.join("server")).expect("a directory for the files");
-    std::fs::copy("/usr/sbin/chronyd", directory.join("chronyd"))
-        .expect("chronyd is installed; the mechanism stage checks for it");
+    atomos_testkit::executable::write(
+        directory.join("chronyd"),
+        std::fs::read("/usr/sbin/chronyd")
+            .expect("chronyd is installed; the mechanism stage checks for it"),
+        0o755,
+    );
     let write = |name: &str, contents: &str| {
         std::fs::write(directory.join(name), contents).expect("written");
     };

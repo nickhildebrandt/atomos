@@ -100,23 +100,11 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the call's own");
     let directory = temporary.path();
-    let stand_in = directory.join(tool);
-    // Written by a process of its own, never through a descriptor of this
-    // one: a test on another thread that forks meanwhile carries such a
-    // descriptor into its child until that child execs, and `sh`, starting
-    // the stand-in then, finds it busy (ETXTBSY) -- a no that would be the
-    // harness's, not the check's.
-    let written = std::process::Command::new("/bin/sh")
-        .args([
-            "-c",
-            "printf '%s\\n' \"$BODY\" >\"$1\" && chmod 0755 \"$1\"",
-            "sh",
-        ])
-        .arg(&stand_in)
-        .env("BODY", "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"")
-        .status()
-        .expect("sh runs");
-    assert!(written.success(), "the stand-in for {tool} is written");
+    atomos_testkit::executable::write(
+        directory.join(tool),
+        "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n",
+        0o755,
+    );
     let status = std::process::Command::new(&argv[0])
         .args(&argv[1..])
         .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))

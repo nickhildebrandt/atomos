@@ -1801,13 +1801,10 @@ fn a_failed_run_changes_nothing(work: &Path) {
 /// A directory beside the sandbox's, with a file in it that has to be there
 /// afterwards, as it was: what a link out of the tree would reach.
 fn outside(work: &Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt as _;
     let outside = work.join("outside");
     std::fs::create_dir_all(&outside).expect("a directory outside");
-    let precious = outside.join("precious");
-    std::fs::write(&precious, b"stays").expect("a file outside");
-    std::fs::set_permissions(&precious, std::fs::Permissions::from_mode(0o4755))
-        .expect("setuid, which a chown would take away");
+    // Setuid, which a chown would take away.
+    atomos_testkit::executable::write(outside.join("precious"), b"stays", 0o4755);
     outside
 }
 

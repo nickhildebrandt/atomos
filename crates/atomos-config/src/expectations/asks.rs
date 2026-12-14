@@ -377,11 +377,11 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let place = temporary.path();
-        let fake = place.join("openssl");
-        std::fs::write(&fake, "#!/bin/sh\nprintf '%s' \"$SAID\"\nexit \"$ENDS\"\n")
-            .expect("the fake");
-        std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .expect("executable");
+        atomos_testkit::executable::write(
+            place.join("openssl"),
+            "#!/bin/sh\nprintf '%s' \"$SAID\"\nexit \"$ENDS\"\n",
+            0o755,
+        );
         let path = format!(
             "{}:{}",
             place.display(),

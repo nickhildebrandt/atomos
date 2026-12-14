@@ -35,6 +35,14 @@ impl Workspace {
         path
     }
 
+    /// A file with an execute bit in its mode, written by the harness's
+    /// writer rather than through a descriptor of the test process.
+    fn executable(&self, name: &str, contents: &str, mode: u32) -> PathBuf {
+        let path = self.path().join(name);
+        atomos_testkit::executable::write(&path, contents, mode);
+        path
+    }
+
     fn config(&self, body: &str) -> PathBuf {
         self.write("gw.yaml", body)
     }
@@ -143,9 +151,7 @@ fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
     // which makes it worse rather than the same.
     let ws = Workspace::new("tree-setuid");
     fs::create_dir_all(ws.path().join("stuff/bin")).expect("create dirs");
-    let buried = ws.path().join("stuff/bin/helper");
-    fs::write(&buried, "x").expect("write");
-    fs::set_permissions(&buried, fs::Permissions::from_mode(0o4755)).expect("chmod");
+    ws.executable("stuff/bin/helper", "x", 0o4755);
 
     let invalid = expect_invalid_inputs(&ws.config(
         "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
@@ -203,9 +209,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     // never going to be copied.
     let ws = Workspace::new("tree-dot");
     fs::create_dir_all(ws.path().join("stuff")).expect("create dirs");
-    let hidden = ws.path().join("stuff/.helper");
-    fs::write(&hidden, "x").expect("write");
-    fs::set_permissions(&hidden, fs::Permissions::from_mode(0o4755)).expect("chmod");
+    ws.executable("stuff/.helper", "x", 0o4755);
 
     let body = "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
                 recursive: true\n    dot_files: ";
@@ -219,8 +223,7 @@ fn an_inherited_setuid_bit_is_refused() {
     // The one case where the inherited default is dangerous: the bit would
     // reach the image without appearing anywhere in the configuration.
     let ws = Workspace::new("setuid");
-    let tool = ws.write("tool", "#!/bin/sh\n");
-    fs::set_permissions(&tool, fs::Permissions::from_mode(0o4755)).expect("chmod");
+    ws.executable("tool", "#!/bin/sh\n", 0o4755);
     let config = ws.config("name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(invalid.problem.contains("setuid"), "{}", invalid.problem);
@@ -230,8 +233,7 @@ fn an_inherited_setuid_bit_is_refused() {
 #[test]
 fn an_inherited_setgid_bit_is_refused_too() {
     let ws = Workspace::new("setgid");
-    let tool = ws.write("tool", "x");
-    fs::set_permissions(&tool, fs::Permissions::from_mode(0o2755)).expect("chmod");
+    ws.executable("tool", "x", 0o2755);
     let config = ws.config("name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(invalid.problem.contains("setgid"), "{}", invalid.problem);
@@ -241,8 +243,7 @@ fn an_inherited_setgid_bit_is_refused_too() {
 fn writing_the_mode_out_makes_the_setuid_bit_acceptable() {
     // An explicit bit is visible and reviewable. That is the whole difference.
     let ws = Workspace::new("explicit");
-    let tool = ws.write("tool", "x");
-    fs::set_permissions(&tool, fs::Permissions::from_mode(0o4755)).expect("chmod");
+    ws.executable("tool", "x", 0o4755);
     let config = ws.config(
         "name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n    mode: \"rwsr-xr-x\"\n",
     );

@@ -1286,6 +1286,12 @@ check_no_external_commands() {
     # here.
     local harness_path="crates/atomos-testkit/src/qemu.rs"
 
+    # The harness's writer of executables (§5d rule 36), for the same reason:
+    # a test's program is written by a process of its own, `install`, so that
+    # no fork of the test process carries it open for writing. In no image and
+    # in no product binary; one path again.
+    local writer_path="crates/atomos-testkit/src/executable.rs"
+
     # The assertion daemon, for the same reason and a narrower one. §3 is about
     # what an operator's build reaches for; this runs on the target, in a test
     # image only (§5), and *running programs to see what the machine says* is
@@ -1319,6 +1325,7 @@ check_no_external_commands() {
         is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
+        [ "$relpath" = "$writer_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
         [ "$relpath" = "$resolution_path" ] && continue
         [ "$relpath" = "$testing_path" ] && continue
@@ -3243,6 +3250,216 @@ print(inspected)
     note "$count file(s) of tests: every timeout a category, $refused literal(s) or row(s) found otherwise"
 }
 
+check_executables_written_apart() {
+    # §5d rule 36: a file a test starts, or has a program start, is written
+    # by a process of its own -- atomos_testkit::executable::write -- never
+    # through a descriptor of the test process. Every program another test
+    # thread starts is a fork that carries a copy of that descriptor until
+    # it executes, and a file held open for writing cannot be executed:
+    # starting it fails as busy (ETXTBSY), and the verdict is the harness's
+    # (rust-lang/rust#114554).
+    #
+    # Whether a file is started no reading of the source can tell, so the
+    # check holds what makes one startable, in test code -- the tests/ of a
+    # crate, the testkit, and the test module of a file of src/: within one
+    # function and in its order, a file written (`fs::write`, `File::create`,
+    # the target of `fs::copy`, a `std::fs` function imported by name, a file
+    # `OpenOptions` or `File::options` opens to write) and then given a mode
+    # with an execute bit by `set_permissions`, under any name `let` bound
+    # it to, until it is removed or made a directory; a file opened with
+    # such a mode; and a program copied -- from `/usr/bin`, `/usr/sbin`,
+    # `/bin` or `/sbin`, the test binary itself or one of the crate's
+    # programs -- which keeps its execute bits. A mode is a literal or a
+    # constant of the file. A file that is never started is held all the
+    # same, and costs a process; a file named by a loop variable, or written
+    # and made executable in two functions, is beyond the check, and review
+    # holds it. Code outside the tests is review's alone: the process that
+    # starts a file there writes it before it has a thread that forks. A
+    # comment and a literal are masked first; a literal of a path compared
+    # keeps only which literal it was, so that two names are not one path.
+    have_python "the executables written" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I -c '
+import hashlib, os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+writer = "crates/atomos-testkit/src/executable.rs"
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+function = re.compile(r"\bfn\s+\w+")
+test_module = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*mod tests\b", re.M)
+# A mode: an octal literal, or a constant of the file given one.
+constant = re.compile(r"\bconst\s+([A-Z][A-Z0-9_]*)\s*:\s*u(?:16|32)\s*=\s*0o([0-7_]+)\s*;")
+mode_of = r"(0o[0-7_]+|(?:\w+::)*[A-Z][A-Z0-9_]*)"
+from_mode = re.compile(r"\bfrom_mode\(\s*" + mode_of + r"\s*\)")
+set_mode = re.compile(r"\bset_mode\s*\([^;]*?,\s*" + mode_of + r"\s*\)", re.S)
+dot_mode = re.compile(r"\.\s*mode\(\s*" + mode_of + r"\s*\)")
+opener = re.compile(r"\b(?:OpenOptions::new|File::options)\(\)")
+opened_for = re.compile(r"\.\s*(?:write|append|create|create_new)\(\s*true\s*\)")
+open_call = re.compile(r"\.\s*open\s*\(")
+chmod = re.compile(r"\bset_permissions\s*\(")
+unmade = re.compile(r"\b(?:remove_file|remove_dir_all|create_dir|create_dir_all)\s*\(")
+binding = re.compile(r"\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;]*)?=([^;]*);", re.S)
+# Programs: copied, they keep their execute bits.
+program = re.compile(r"\"/(?:usr/)?s?bin/|\bcurrent_exe\(\)|\bCARGO_BIN_EXE_")
+
+def masked(text, keep):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        if m.group(2) and keep:
+            digest = hashlib.sha256(m.group(0).encode()).hexdigest()[:8]
+            out.append("\"" + digest + "\"" + "\n" * m.group(0).count("\n"))
+        else:
+            out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+def arguments(code, opening):
+    depth, start, found = 0, opening + 1, []
+    for at in range(opening, len(code)):
+        c = code[at]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                found.append((start, at))
+                # A trailing comma leaves nothing after it; a literal, blanked,
+                # is an argument still.
+                return found[:-1] if not code[start:at].strip() else found
+        elif c == "," and depth == 1:
+            found.append((start, at))
+            start = at + 1
+    return found
+
+def statement(code, at):
+    begin = max(code.rfind(c, 0, at) for c in ";{}") + 1
+    end = code.find(";", at)
+    return begin, end if end >= 0 else len(code)
+
+def line(code, at):
+    return code.count("\n", 0, at) + 1
+
+inspected = 0
+for source in paths:
+    where = os.path.relpath(source, root)
+    if where == writer:
+        continue
+    text = open(source, encoding="utf-8").read()
+    # Test code only: the tests/ of a crate, the testkit, and the test
+    # module that ends a file of src/ (§5d rule 25).
+    whole = "/tests/" in where or where.startswith("crates/atomos-testkit/")
+    if not whole:
+        found = test_module.search(masked(text, False))
+        if not found:
+            continue
+        text = "\n" * text.count("\n", 0, found.start()) + text[found.start():]
+    inspected += 1
+    # Code with the literals blanked, for the forms, and with them intact,
+    # for the programs copied and the paths compared -- each literal of a
+    # path by its digest, so that two names are not one path. Both keep
+    # every offset.
+    bare = masked(text, False)
+    literal = token.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)) if m.group(1) else m.group(0), text)
+    modes = {name: int(digits.replace("_", ""), 8) for name, digits in constant.findall(bare)}
+    def executable(given):
+        given = given.rsplit("::", 1)[-1]
+        value = int(given[2:].replace("_", ""), 8) if given.startswith("0o") else modes.get(given)
+        return value is not None and value & 0o111 != 0
+    fs_names = set()
+    for m in re.finditer(r"\buse\s+std::fs::(?:\{([^}]*)\}|(\w+))\s*;", bare):
+        fs_names.update(n.strip() for n in (m.group(1) or m.group(2)).split(",") if n.strip() in ("write", "copy"))
+    writing = re.compile(r"(?:\b(fs::write|fs::copy|File::create|File::create_new)"
+                         + (r"|(?<![\w.:])(" + "|".join(sorted(fs_names)) + r")" if fs_names else "")
+                         + r")\s*\(")
+    starts = [m.start() for m in function.finditer(bare)] + [len(bare)]
+    for begin, end in [(0, starts[0])] + list(zip(starts, starts[1:])):
+        part = bare[begin:end]
+        def raw(span, of=None):
+            if of is not None:
+                return of[begin + span[0]:begin + span[1]]
+            return masked(literal[begin + span[0]:begin + span[1]], True)
+        # What each name was bound to in the function, as it is written.
+        bound = {}
+        for m in binding.finditer(part):
+            bound.setdefault(m.group(1), []).append((m.start(2), m.end(2)))
+        def forms(span, depth=0):
+            text = re.sub(r"\s+", "", raw(span)).lstrip("&*")
+            text = re.sub(r"\.(?:as_path|as_ref|clone|to_path_buf)\(\)$", "", text)
+            found = {text}
+            if depth < 3 and re.fullmatch(r"\w+", text):
+                for value in bound.get(text, []):
+                    found |= forms(value, depth + 1)
+            return found
+        def a_program(span, depth=0):
+            if program.search(raw(span, literal)):
+                return True
+            name = re.sub(r"\s+", "", raw(span)).lstrip("&*")
+            return depth < 3 and re.fullmatch(r"\w+", name) is not None and any(
+                a_program(value, depth + 1) for value in bound.get(name, []))
+        # Opened by this process with an execute bit.
+        openers = {m.group(1) for m in re.finditer(r"\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;]*)?=\s*(?:std::fs::|fs::)?(?:OpenOptions::new|File::options)\(\)\s*;", part)}
+        for m in dot_mode.finditer(part):
+            if not executable(m.group(1)):
+                continue
+            said = part[slice(*statement(part, m.start()))]
+            head = re.match(r"\s*(\w+)\s*\.", said)
+            if opener.search(said) or (head and head.group(1) in openers):
+                print(f"{where}:{line(bare, begin + m.start())}\ta file opened with an execute bit")
+        # Written by this process, in the order the function does it: the
+        # files, in every form they are named, until one is taken away or
+        # made a directory; and each made executable while it is one.
+        events = []
+        for m in writing.finditer(part):
+            given = arguments(part, m.end() - 1)
+            copying = m.group(0).rstrip("( \t\n").endswith("copy")
+            if copying and given and a_program(given[0]):
+                print(f"{where}:{line(bare, begin + m.start())}\ta program copied")
+            for span in (given[1:2] if copying else given[:1]):
+                events.append((m.start(), "written", forms(span)))
+        for m in opener.finditer(part):
+            at, until = statement(part, m.start())
+            said = part[at:until]
+            call = open_call.search(said)
+            if call and opened_for.search(said):
+                for span in arguments(part, at + call.end() - 1)[:1]:
+                    events.append((m.start(), "written", forms(span)))
+        for m in unmade.finditer(part):
+            for span in arguments(part, m.end() - 1)[:1]:
+                events.append((m.start(), "unmade", forms(span)))
+        moded = any(executable(m.group(1)) for m in list(set_mode.finditer(part)) + list(from_mode.finditer(part)))
+        for m in chmod.finditer(part):
+            given = arguments(part, m.end() - 1)
+            if len(given) != 2:
+                continue
+            mode = from_mode.search(raw(given[1], bare))
+            if (mode and executable(mode.group(1))) or (not mode and moded):
+                events.append((m.start(), "executable", forms(given[0])))
+        files = set()
+        for at, kind, named in sorted(events, key=lambda event: event[0]):
+            if kind == "written":
+                files |= named
+            elif kind == "unmade":
+                files -= named
+            elif named & files:
+                print(f"{where}:{line(bare, begin + at)}\ta file written here made executable")
+print(inspected)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the executables written could not be read (§5d rule 36)"
+        return
+    fi
+    local count="${found##*$'\n'}" where what written=0
+    while IFS=$'\t' read -r where what; do
+        [ -n "$what" ] || continue
+        written=$((written + 1))
+        fail "$where: $what by this process, which a fork on another thread can hold open for writing when it is started (§5d rule 36)"
+        action "write it with atomos_testkit::executable::write, by a process of its own"
+    done <<<"$found"
+    note "$count source(s) of tests: $written executable(s) written by the test process"
+}
+
 check_shared_helpers() {
     # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
@@ -3542,6 +3759,7 @@ stage_contract() {
     check_test_gates
     check_property_cases
     check_test_durations
+    check_executables_written_apart
     check_text_methods
     check_identifier_words
     check_module_names

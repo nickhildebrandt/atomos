@@ -151,6 +151,9 @@ fn main() -> ExitCode {
         &mut claims,
         &std::fs::read_to_string(LEFT_OUT).unwrap_or_default(),
     );
+    // What a prober was handed, read -- and its DHCP client's scripts
+    // written -- before the thread below forks (§5d rule 36).
+    let handed = probe::handed();
     // The test's own devices in the machine's tunnels, before anything is
     // asked through them (Q-251).
     tunnels::keep();
@@ -169,7 +172,7 @@ fn main() -> ExitCode {
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = probe::handed().is_none_or(|handed| probe::run_handed(&handed));
+    let probed = handed.is_none_or(|handed| probe::run_handed(&handed));
 
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
@@ -214,9 +217,7 @@ fn main() -> ExitCode {
         // Its wall clock, for the world to keep the same (Q-266).
         asked::Command::Clock(None) => println!(
             "TESTD clock {}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_secs())
+            seconds_since_the_epoch(std::time::SystemTime::now())
         ),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
@@ -255,6 +256,13 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `at` as the seconds since the Unix epoch that the world's clock is set
+/// by: none for a time before it, which no clock the world keeps is at.
+fn seconds_since_the_epoch(at: std::time::SystemTime) -> u64 {
+    at.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// A line on the daemon's standard error, after the prefix `sd-daemon(3)`
@@ -588,5 +596,20 @@ mod tests {
         }
         assert!(!super::told_failing("", "dns:validates"));
         assert!(!super::told_failing(" \n", "dns:validates"));
+    }
+
+    #[test]
+    fn the_clock_is_said_in_whole_seconds_since_the_epoch_and_none_before_it() {
+        use std::time::{Duration, UNIX_EPOCH};
+
+        // Instants, not waits: the epoch and a time on either side of it.
+        let after = |seconds, nanoseconds| UNIX_EPOCH + Duration::new(seconds, nanoseconds);
+        let before = |seconds| UNIX_EPOCH - Duration::new(seconds, 0);
+        assert_eq!(
+            super::seconds_since_the_epoch(after(1_765_000_000, 999_999_999)),
+            1_765_000_000
+        );
+        assert_eq!(super::seconds_since_the_epoch(UNIX_EPOCH), 0);
+        assert_eq!(super::seconds_since_the_epoch(before(1)), 0);
     }
 }

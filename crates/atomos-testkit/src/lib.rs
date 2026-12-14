@@ -6,7 +6,8 @@
 //! configurations tests build: the schema's pairwise [`variants`], each the
 //! [`project`] of one machine a command reads. And what a program is
 //! [`linked`] against. And a server that says something before its first
-//! word, [`prefaced`].
+//! word, [`prefaced`]. And an [`executable`] a test puts in place, written
+//! so that starting it is never refused as busy.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -14,6 +15,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod executable;
 pub mod linked;
 pub mod pairwise;
 pub mod prefaced;

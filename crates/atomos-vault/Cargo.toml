@@ -28,6 +28,9 @@ secrecy = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The program Git asks for a passphrase, written so that starting it is never
+# refused as busy (§5d rule 36).
+atomos-testkit = { workspace = true }
 # Property tests over the file format (§7: every parser boundary). The vault
 # has no afl target: a file whose header parses goes on to derive a key with a
 # gigabyte of memory, which no fuzzer can do millions of times an hour, and the

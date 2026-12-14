@@ -3,8 +3,6 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use std::os::unix::fs::PermissionsExt as _;
-
 use atomos_config::expectations::{Breaker, Check, derive};
 use indoc::indoc;
 
@@ -89,17 +87,14 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
         ("nftables.service", "network-pre.target", false),
         ("nftables.service.d", "nftables.service", false),
     ] {
-        let program = stand_in.join("systemctl");
-        std::fs::write(
-            &program,
+        atomos_testkit::executable::write(
+            stand_in.join("systemctl"),
             format!(
                 "#!/bin/sh\ncase \"$2\" in --property=Requires) echo '{requires}' ;; \
                  --property=After) echo '{after}' ;; esac\n"
             ),
-        )
-        .expect("a stand-in");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-            .expect("runnable");
+            0o755,
+        );
         let ran = std::process::Command::new(&argv[0])
             .args(&argv[1..])
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))

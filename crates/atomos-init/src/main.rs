@@ -746,12 +746,11 @@ mod tests {
         std::fs::create_dir_all(layer.join("usr/lib/atomos")).expect("a directory");
         std::fs::create_dir_all(layer.join(wants)).expect("a directory");
         std::fs::create_dir_all(root.join(wants)).expect("a directory");
-        std::fs::write(layer.join("usr/lib/atomos/atomos-testd"), "testd").expect("a file");
-        std::fs::set_permissions(
+        atomos_testkit::executable::write(
             layer.join("usr/lib/atomos/atomos-testd"),
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .expect("its mode");
+            "testd",
+            0o755,
+        );
         std::os::unix::fs::symlink(
             "/etc/systemd/system/atomos-testd.service",
             layer.join(wants).join("atomos-testd.service"),

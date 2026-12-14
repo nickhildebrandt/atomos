@@ -805,7 +805,6 @@ fn restored(build: &mut Build<'_>, pool: &str, datasets: &[(&str, &str)]) -> Res
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::os::unix::process::CommandExt as _;
     use std::path::Path;
     use std::process::{Command, Output};
@@ -890,10 +889,7 @@ esac
             std::fs::create_dir_all(at.join(directory)).expect("made");
         }
         for name in ["zfs", "restic", "sleep"] {
-            let path = at.join("bin").join(name);
-            std::fs::write(&path, MACHINE).expect("written");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
+            atomos_testkit::executable::write(at.join("bin").join(name), MACHINE, 0o755);
         }
         std::fs::write(
             at.join("etc/settings"),
@@ -911,10 +907,11 @@ esac
         .expect("written");
         std::fs::write(at.join("mountinfo"), "").expect("written");
         std::fs::write(at.join("status"), READING).expect("written");
-        let releases = at.join("bin/release-a-backup");
-        std::fs::write(&releases, moved(at, &program(RELEASE))).expect("written");
-        std::fs::set_permissions(&releases, std::fs::Permissions::from_mode(0o755))
-            .expect("executable");
+        atomos_testkit::executable::write(
+            at.join("bin/release-a-backup"),
+            moved(at, &program(RELEASE)),
+            0o755,
+        );
     }
 
     /// What systemd mounts once the snapshots are taken: each read-only at

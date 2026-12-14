@@ -308,7 +308,6 @@ fn mended_on(
     mends: &str,
     (autoconnects, answers, running): (bool, bool, bool),
 ) -> (Vec<String>, bool) {
-    use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-mended-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -333,9 +332,7 @@ fn mended_on(
         ("mv", String::new()),
         ("sleep", String::new()),
     ] {
-        let path = at.join(program);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("a stand-in");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+        atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
     }
     let held = std::process::Command::new("sh")
         .args(["-c", mends])
@@ -402,7 +399,6 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
 /// held, and what it said: one that lets the profile go as it is deleted,
 /// or, where it `lingers`, keeps one of its name.
 fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
-    use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-broken-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -422,9 +418,7 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
         ("cp", String::new()),
         ("sleep", String::new()),
     ] {
-        let path = at.join(program);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("a stand-in");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+        atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
     }
     let ran = std::process::Command::new("sh")
         .args(["-c", breaks])

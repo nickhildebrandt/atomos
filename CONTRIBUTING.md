@@ -917,6 +917,18 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     is never shorter than a bound a test of it had: a test that passes is
     not slowed, and one that fails may take up to its category's value to
     say so.
+36. **A file a test starts is written by a process of its own** --
+    `atomos_testkit::executable::write` -- never through a descriptor of the
+    test process; so is a file the test hands a program to start. Every
+    program another test thread starts is a fork that carries a copy of each
+    open descriptor until it executes, and a file held open for writing
+    cannot be executed: started in that window, it fails as busy (ETXTBSY),
+    and the verdict is the harness's, not the code's (rust-lang/rust#114554).
+    `O_CLOEXEC` closes the copy only at the exec, and a rename moves the
+    name, not the file the copy holds; the testkit's module says why each
+    falls short. A program a test needs from the system is read and written
+    the same way, not copied. Outside the tests, a process writes a file it
+    starts before it has a thread that forks, and a comment says so.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -938,7 +950,17 @@ set as the struct's field or without its comment; and `check_test_durations`
 a `Duration` literal in a test outside the testkit's categories,
 `atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and
 a duration that is the test's subject rather than its timeout on
-`ci/test-durations.tsv` with why, a list that only shrinks.
+`ci/test-durations.tsv` with why, a list that only shrinks; and
+`check_executables_written_apart`, in test code -- the `tests/` of a crate,
+the testkit, and a file's test module -- a file one function writes and then
+gives a mode with an execute bit (a literal or a constant of the file), under
+any name a `let` bound it to; a file opened with such a mode; and a program
+copied from `/usr/bin`, `/usr/sbin`, `/bin` or `/sbin`, or the test binary or
+one of the crate's programs. Whether a file is started is beyond a reading of
+the source, so the check holds every file a test makes executable, started or
+not; a file named by a loop variable, or written and made executable in two
+functions, is beyond it, and so is code outside the tests -- review holds
+those.
 
 ### The glossary
 

@@ -1220,16 +1220,12 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    /// How a unit's script calls the stand-in program at `path`: through
-    /// `/bin/sh`, which reads the file. A file just written cannot be
-    /// executed while another test thread's child, between its fork and its
-    /// exec, still holds it open for writing (ETXTBSY); read, it always can.
-    fn by_sh(path: &Path) -> String {
-        format!("/bin/sh {}", path.display())
+    /// How a unit's script calls the stand-in program at `path`: by it.
+    fn by(path: &Path) -> String {
+        path.display().to_string()
     }
 
-    /// `sleep` in `bin`, which waits for nothing: a link to `true`, so that
-    /// no program written by a test is executed through `PATH`.
+    /// `sleep` in `bin`, which waits for nothing: a link to `true`.
     fn sleeps_none(bin: &Path) {
         match std::os::unix::fs::symlink("/bin/true", bin.join("sleep")) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
@@ -1272,14 +1268,14 @@ mod tests {
             ("atomos-pools", "#!/bin/sh\necho 'recorded 2 /dev/vdb1'\n"),
             ("zfs", "#!/bin/sh\n"),
         ] {
-            std::fs::write(at.join(name), script).expect("written");
+            atomos_testkit::executable::write(at.join(name), script, 0o755);
         }
         sleeps_none(at);
         let calls = at.join("calls");
         let script = super::import(("data", false), &[])
-            .replace(super::ZPOOL, &by_sh(&at.join("zpool")))
-            .replace(super::ZFS, &by_sh(&at.join("zfs")))
-            .replace(super::CHECKER, &by_sh(&at.join("atomos-pools")));
+            .replace(super::ZPOOL, &by(&at.join("zpool")))
+            .replace(super::ZFS, &by(&at.join("zfs")))
+            .replace(super::CHECKER, &by(&at.join("atomos-pools")));
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
@@ -1315,7 +1311,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
 ",
             ),
         ] {
-            std::fs::write(at.join(name), script).expect("written");
+            atomos_testkit::executable::write(at.join(name), script, 0o755);
         }
         let script = super::reserve(
             "data",
@@ -1324,8 +1320,8 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 ("data/atomos-keyring", Some(67_108_864)),
             ],
         )
-        .replace(super::ZPOOL, &by_sh(&at.join("zpool")))
-        .replace(super::ZFS, &by_sh(&at.join("zfs")));
+        .replace(super::ZPOOL, &by(&at.join("zpool")))
+        .replace(super::ZFS, &by(&at.join("zfs")));
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("SIZE", size)
@@ -1404,12 +1400,12 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
             ),
             ("atomos-pools", "#!/bin/sh\necho 'recorded 2'\n"),
         ] {
-            std::fs::write(at.join(name), script).expect("written");
+            atomos_testkit::executable::write(at.join(name), script, 0o755);
         }
         sleeps_none(at);
         let script = super::import(("data", false), &[])
-            .replace(super::ZPOOL, &by_sh(&at.join("zpool")))
-            .replace(super::CHECKER, &by_sh(&at.join("atomos-pools")));
+            .replace(super::ZPOOL, &by(&at.join("zpool")))
+            .replace(super::CHECKER, &by(&at.join("atomos-pools")));
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
@@ -1605,7 +1601,7 @@ esac
         }
         std::fs::create_dir_all(&bin).expect("made");
         for name in ["zpool", "zfs", "atomos-pools"] {
-            std::fs::write(bin.join(name), MACHINE).expect("written");
+            atomos_testkit::executable::write(bin.join(name), MACHINE, 0o755);
         }
         sleeps_none(&bin);
     }
@@ -1615,9 +1611,9 @@ esac
     fn ran(at: &Path, script: &str, credentials: Option<&Path>, crash_at: Option<u32>) -> Output {
         let bin = at.join("bin");
         let script = script
-            .replace(super::ZPOOL, &by_sh(&bin.join("zpool")))
-            .replace(super::ZFS, &by_sh(&bin.join("zfs")))
-            .replace(super::CHECKER, &by_sh(&bin.join("atomos-pools")));
+            .replace(super::ZPOOL, &by(&bin.join("zpool")))
+            .replace(super::ZFS, &by(&bin.join("zfs")))
+            .replace(super::CHECKER, &by(&bin.join("atomos-pools")));
         let mut command = Command::new("sh");
         command
             .args(["-c", &script])
@@ -1819,17 +1815,17 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let checker = at.join("atomos-pools");
-        std::fs::write(
+        atomos_testkit::executable::write(
             &checker,
             "#!/bin/sh\ncase $# in 4) echo 'create /dev/vda2' ;; *) exit 1 ;; esac\n",
-        )
-        .expect("written");
+            0o755,
+        );
         let zpool = at.join("zpool");
-        std::fs::write(
+        atomos_testkit::executable::write(
             &zpool,
             "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\n[ \"$1\" = get ] && echo 17\nexit 0\n",
-        )
-        .expect("written");
+            0o755,
+        );
         let script = super::create(&super::Declared {
             name: "data",
             encrypted: false,
@@ -1837,8 +1833,8 @@ esac
             mirrored: false,
             external: false,
         })
-        .replace(super::ZPOOL, &by_sh(&zpool))
-        .replace(super::CHECKER, &by_sh(&checker));
+        .replace(super::ZPOOL, &by(&zpool))
+        .replace(super::CHECKER, &by(&checker));
         let output = Command::new("sh")
             .args(["-c", &script])
             .output()
@@ -1863,14 +1859,17 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let checker = at.join("atomos-pools");
-        std::fs::write(
+        atomos_testkit::executable::write(
             &checker,
             "#!/bin/sh\necho '<3>a member holds a file system' >&2\nexit 1\n",
-        )
-        .expect("written");
+            0o755,
+        );
         let zpool = at.join("zpool");
-        std::fs::write(&zpool, "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\nexit 1\n")
-            .expect("written");
+        atomos_testkit::executable::write(
+            &zpool,
+            "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\nexit 1\n",
+            0o755,
+        );
         let script = super::create(&super::Declared {
             name: "data",
             encrypted: false,
@@ -1886,8 +1885,8 @@ esac
             .args([
                 "-c",
                 &script
-                    .replace(super::ZPOOL, &by_sh(&zpool))
-                    .replace(super::CHECKER, &by_sh(&checker)),
+                    .replace(super::ZPOOL, &by(&zpool))
+                    .replace(super::CHECKER, &by(&checker)),
             ])
             .output()
             .expect("sh runs");
@@ -1895,13 +1894,13 @@ esac
         // Nothing asked of ZFS at all.
         assert!(!at.join("zpool.calls").exists());
         // And where it says what it does not mean, nothing is created either.
-        std::fs::write(&checker, "#!/bin/sh\necho perhaps\n").expect("written");
+        atomos_testkit::executable::write(&checker, "#!/bin/sh\necho perhaps\n", 0o755);
         let output = Command::new("sh")
             .args([
                 "-c",
                 &script
-                    .replace(super::ZPOOL, &by_sh(&zpool))
-                    .replace(super::CHECKER, &by_sh(&checker)),
+                    .replace(super::ZPOOL, &by(&zpool))
+                    .replace(super::CHECKER, &by(&checker)),
             ])
             .output()
             .expect("sh runs");
@@ -1912,14 +1911,17 @@ esac
             "{output:?}"
         );
         // And a creation that fails is said so.
-        std::fs::write(&checker, "#!/bin/sh\necho 'create mirror /dev/a /dev/b'\n")
-            .expect("written");
+        atomos_testkit::executable::write(
+            &checker,
+            "#!/bin/sh\necho 'create mirror /dev/a /dev/b'\n",
+            0o755,
+        );
         let output = Command::new("sh")
             .args([
                 "-c",
                 &script
-                    .replace(super::ZPOOL, &by_sh(&zpool))
-                    .replace(super::CHECKER, &by_sh(&checker)),
+                    .replace(super::ZPOOL, &by(&zpool))
+                    .replace(super::CHECKER, &by(&checker)),
             ])
             .output()
             .expect("sh runs");

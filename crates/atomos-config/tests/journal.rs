@@ -324,10 +324,11 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
                  *) exit 2 ;; esac",
             ),
         ] {
-            let path = at.join(tool);
-            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("written");
-            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-                .expect("executable");
+            atomos_testkit::executable::write(
+                at.join(tool),
+                format!("#!/bin/sh\n{script}\n"),
+                0o755,
+            );
         }
         std::process::Command::new(&argv[0])
             .args(&argv[1..])

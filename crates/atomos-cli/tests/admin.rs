@@ -198,8 +198,6 @@ fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
 fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let at = Workspace::new("admin-git");
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -221,9 +219,11 @@ fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    std::fs::write(at.join("askpass"), format!("#!/bin/sh\necho '{PHRASE}'\n")).expect("written");
-    std::fs::set_permissions(at.join("askpass"), std::fs::Permissions::from_mode(0o700))
-        .expect("mode");
+    atomos_testkit::executable::write(
+        at.join("askpass"),
+        format!("#!/bin/sh\necho '{PHRASE}'\n"),
+        0o700,
+    );
     let (ok, said) = git(&at, &["config", "--get", "gpg.format"]);
     assert_eq!((ok, said.trim()), (true, "ssh"));
 
@@ -719,8 +719,6 @@ fn admitted_in_text(project: &str) -> Administrator {
 #[test]
 #[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
 fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let at = project_with("renew-git", "");
     for arguments in [
         &["init", "-q"][..],
@@ -736,9 +734,11 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    std::fs::write(at.join("askpass"), format!("#!/bin/sh\necho '{PHRASE}'\n")).expect("written");
-    std::fs::set_permissions(at.join("askpass"), std::fs::Permissions::from_mode(0o700))
-        .expect("mode");
+    atomos_testkit::executable::write(
+        at.join("askpass"),
+        format!("#!/bin/sh\necho '{PHRASE}'\n"),
+        0o700,
+    );
     let commit = |message: &str| {
         let (ok, said) = git(&at, &["add", "atomos.project.yaml", "atomos.project.vault"]);
         assert!(ok, "{said}");

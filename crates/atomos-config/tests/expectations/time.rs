@@ -2,8 +2,6 @@
 
 //! The clock: the servers a machine follows and the one it serves.
 
-use std::os::unix::fs::PermissionsExt as _;
-
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::schema::time::HYPERVISOR_CLOCK;
 
@@ -55,17 +53,14 @@ fn with_programs(argv: &[String], programs: &[(&str, Option<&str>)]) -> bool {
     for (name, said) in programs {
         let printed = stand_in.join(format!("{name}.said"));
         std::fs::write(&printed, said.unwrap_or_default()).expect("written");
-        let program = stand_in.join(name);
-        std::fs::write(
-            &program,
+        atomos_testkit::executable::write(
+            stand_in.join(name),
             match said {
                 Some(_) => format!("#!/bin/sh\ncat '{}'\n", printed.display()),
                 None => "#!/bin/sh\necho 506 Cannot talk to daemon >&2\nexit 1\n".to_owned(),
             },
-        )
-        .expect("a stand-in");
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
-            .expect("runnable");
+            0o755,
+        );
     }
     let ran = std::process::Command::new(&argv[0])
         .args(&argv[1..])

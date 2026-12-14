@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::crossing::received;
-use super::dhcp::{BOUND, leases};
+use super::dhcp::leases;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::postgres::certificates;
 use super::ssh::keys;
@@ -34,10 +34,9 @@ impl Prober {
         (backup, backup_host_key): (&str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
-        std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
+        // In the directory the DHCP client's scripts were written to, as
+        // what the prober was handed was read.
         let bound = PathBuf::from(RUN).join("bound");
-        std::fs::write(&bound, BOUND).map_err(|error| error.to_string())?;
-        run(&["chmod", "0755", &bound.to_string_lossy()])?;
 
         let mut prober = Self {
             sides,

@@ -146,7 +146,6 @@ fn bash(script: &str) -> Check {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::process::Command;
 
@@ -186,7 +185,7 @@ mod tests {
         let answers = states.join("\n") + "\n";
         std::fs::write(at.join("answers"), answers).expect("written");
         let bless_boot = at.join("systemd-bless-boot");
-        std::fs::write(
+        atomos_testkit::executable::write(
             &bless_boot,
             format!(
                 "#!/bin/sh\n\
@@ -197,10 +196,8 @@ mod tests {
                  echo \"$state\"\n",
                 answers = at.join("answers").display()
             ),
-        )
-        .expect("written");
-        std::fs::set_permissions(&bless_boot, std::fs::Permissions::from_mode(0o755))
-            .expect("executable");
+            0o755,
+        );
         let esp = at.join("esp");
         std::fs::create_dir_all(esp.join("EFI/Linux")).expect("an ESP");
         for name in on_the_esp {
