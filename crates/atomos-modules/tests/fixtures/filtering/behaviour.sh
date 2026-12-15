@@ -8,9 +8,9 @@
 # `private` (192.168.10.7, the router 192.168.10.1). Nothing of the host is
 # touched. "$2" says what is asked; each line it prints is `<what>: <answer>`.
 #
-#   synproxy   a SYN's answer, then a flood of forged SYNs, another SYN's
-#              answer while it lasts, a client connecting ten times, and
-#              how many entries the tracker kept
+#   synproxy   a SYN's answer, then a flood of forged SYNs, and while it
+#              lasts another SYN's answer and a client connecting ten
+#              times, and how many entries the tracker kept
 #   elsewhere  a client of the world connecting to the router's address on
 #              `private` while a flood comes to its public port
 #   timestamps a client that sends no timestamps, connecting under no flood
@@ -38,6 +38,15 @@ H=$(dirname "$0")
 $P/ip link set lo up
 echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose
 echo 1 > /proc/sys/net/ipv4/ip_forward
+# The kernel's own reverse-path filter off, as `hardening` writes it on
+# every image: a namespace copies the host's IPv4 settings
+# (net.core.devconf_inherit_init_net), and a host whose filter is strict
+# dropped by its lookup what this ruleset's own was to be seen deciding
+# (stage 3 at 758cedc9). Before any interface is made, which takes the
+# default; `lo` is made with the namespace.
+for scope in all default lo; do
+    echo 0 > "/proc/sys/net/ipv4/conf/$scope/rp_filter"
+done
 for side in world client; do
     unshare --net sleep 60 &
     eval "$side=$!"
@@ -64,39 +73,55 @@ serve() {
     "$@" &
     servers="$servers $!"
 }
+# A flood of at least "$1" forged SYNs from the world to the public port,
+# past any threshold when this returns and lasting until `calm`: whatever
+# is asked between the two is asked under it, however slow the machine.
+flood() {
+    ready=$(mktemp)
+    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$1" "$ready" &
+    flooding=$!
+    waited=0
+    until [ -s "$ready" ]; do
+        waited=$((waited + 1))
+        if [ "$waited" -gt 200 ]; then
+            echo "flood: none under way after 10 s"
+            exit 1
+        fi
+        sleep 0.05
+    done
+    rm -f "$ready"
+}
+calm() {
+    kill -TERM "$flooding"
+    wait "$flooding"
+}
 
 case "$2" in
 synproxy)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
     sleep 0.3
     $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 30000 &
-    flood=$!
-    sleep 0.2
+    flood 30000
     echo "flooded $($W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080 40001)"
     $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
-    wait "$flood"
+    calm
     echo "tracked: $(cat /proc/sys/net/netfilter/nf_conntrack_count)"
     ;;
 elsewhere)
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 30
     sleep 0.3
-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 30000 &
-    flood=$!
-    sleep 0.2
+    flood 30000
     echo "elsewhere $($W python3 "$H/packets.py" connect 192.168.10.1 8080 1)"
-    wait "$flood"
+    calm
     ;;
 timestamps)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
     sleep 0.3
     $W sh -c 'echo 0 > /proc/sys/net/ipv4/tcp_timestamps'
     echo "calm $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 60000 &
-    flood=$!
-    sleep 0.2
+    flood 60000
     echo "flooded $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
-    wait "$flood"
+    calm
     ;;
 spoofed)
     serve python3 "$H/listen.py" udp 192.168.10.1 53 5

@@ -12,7 +12,7 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
+    self, Backoff, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
     SystemCalls, User,
 };
 
@@ -349,6 +349,32 @@ fn a_named_account_is_rendered_for_a_service_that_owns_files() {
 
 // --- what the caller can say -------------------------------------------
 
+/// A backoff as the threat feeds' fetcher has one.
+const BACKOFF: Backoff = Backoff {
+    status: 75,
+    first: "1min",
+    steps: 3,
+    last: "8min",
+};
+
+#[test]
+fn a_unit_that_backs_off_is_started_again_on_its_status_alone() {
+    // After waits that double, and never on a failure of its own.
+    let rendered = directives(&unit_of(&Service {
+        restart: Restart::Backing(BACKOFF),
+        ..plain()
+    }));
+    for (directive, expected) in [
+        ("Restart", "no"),
+        ("RestartForceExitStatus", "75"),
+        ("RestartSec", "1min"),
+        ("RestartSteps", "3"),
+        ("RestartMaxDelaySec", "8min"),
+    ] {
+        assert_eq!(rendered[directive], expected, "{directive}");
+    }
+}
+
 #[test]
 fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() {
     for (service, named) in [
@@ -388,6 +414,38 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
                 ..plain().running(&["/bin/true"])
             },
             "its one command is `/bin/true`",
+        ),
+        // Backing off, where the start is the run, or after a wait that is
+        // no span.
+        (
+            Service {
+                kind: Kind::Oneshot,
+                restart: Restart::Backing(BACKOFF),
+                ..plain()
+            },
+            "a unit that backs off is up once its program was executed",
+        ),
+        (
+            Service {
+                kind: Kind::Exec,
+                restart: Restart::Backing(Backoff {
+                    last: "soon",
+                    ..BACKOFF
+                }),
+                ..plain()
+            },
+            "\"soon\" is not a span of time a unit waits",
+        ),
+        (
+            Service {
+                kind: Kind::Exec,
+                restart: Restart::Backing(Backoff {
+                    first: "0s",
+                    ..BACKOFF
+                }),
+                ..plain()
+            },
+            "\"0s\" is not a span of time a unit waits",
         ),
     ] {
         let mut rootfs = Rootfs::new();

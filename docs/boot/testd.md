@@ -493,6 +493,22 @@ breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. `none` is a claim with no breaker, and why.
 
+Each breaking and each mending, here and one by one on the daemon's line,
+begins with systemd's count of every unit's starts forgotten:
+`systemctl reset-failed` without a unit, which as root asks PID 1 on its own
+socket, `/run/systemd/private` — not over the bus, which a `bus:` claim's
+breaker stops. Not libdbus as a peer of that socket: it sends its first call
+in the packet that ends its authentication, and systemd 257's server leaves
+such a call unread until more arrives — a third of the calls waited out
+their time. systemd refuses a unit's sixth start within ten
+seconds, and a run that stops and starts one daemon for claim after claim —
+chrony for each of its claims, Kea for each network it serves — met that
+guard and judged the next claim on a unit systemd would not start. A breaker
+the manager does not answer before is `unmended`, with why, and not run; a
+mend is run all the same, and `unmended` too. A breaker's script therefore restarts a unit
+plainly; only one that starts the same unit several times itself meets the
+guard, as a daemon failing over and over does.
+
 ### Asked on its line
 
 Where whoever runs the machine gives it a line to the daemon — a port of

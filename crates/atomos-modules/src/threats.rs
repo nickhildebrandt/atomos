@@ -15,7 +15,9 @@
 //!   keeps in `/var/lib/atomos-threats`: they outlive each run (§12b).
 //! - **Its units**, through the unit module and so under the baseline: the
 //!   fetcher, with the internet and nothing it may write but its zones,
-//!   started at boot and every quarter of an hour by its timer; and the
+//!   started at boot and every quarter of an hour by its timer, and again
+//!   after one, two, four and eight minutes where it could not reach a
+//!   publisher ([`atomos_threats::program::RETRY`]); and the
 //!   loader, a user of the moment in
 //!   Unbound's group with nothing but local sockets, which tells the
 //!   resolver to read the zones again, started by a path unit once the
@@ -41,12 +43,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 use atomos_threats::feed::Feed;
-use atomos_threats::program::DIRECTORY;
+use atomos_threats::program::{DIRECTORY, FIRST_RETRY, LAST_RETRY, RETRIES, RETRY};
 use atomos_threats::settings::{CREDENTIAL, FILE, Settings};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Kind, Network, Service, User};
+use crate::systemd::{self, Backoff, Kind, Network, Restart, Service, User};
 use crate::systemfile::{self, SystemFile};
 use crate::unbound::{self, Allowed, Fed, Protected, Tagged};
 
@@ -65,6 +67,16 @@ const EVERY: &str = "*:0/15";
 /// How far each fetch is put off at random, so that a fleet started at
 /// once does not ask at once.
 const SPREAD: &str = "2min";
+
+/// How the fetcher is started again where it could not reach a publisher:
+/// on its status [`RETRY`] alone, after one, two, four and eight minutes,
+/// [`RETRIES`] times -- the count is the program's.
+const RETRYING: Backoff = Backoff {
+    status: RETRY,
+    first: FIRST_RETRY,
+    steps: RETRIES - 1,
+    last: LAST_RETRY,
+};
 
 /// Unbound's own client of its control socket.
 const CONTROL: &str = "/usr/sbin/unbound-control";
@@ -340,7 +352,10 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
 /// `entry` where a feed needs it.
 fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
     let mut fetcher = Service {
-        kind: Kind::Oneshot,
+        // Up once it was executed, not once it ended: the boot does not
+        // wait for the world, and a run that asks to be started again is
+        // no failed start (decision 0089).
+        kind: Kind::Exec,
         directories: systemd::Directories {
             state: vec![ACCOUNT.to_owned()],
             ..systemd::Directories::default()
@@ -360,6 +375,9 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
         ],
         wants: vec!["network-online.target".to_owned()],
         user: User::Fixed(ACCOUNT.to_owned()),
+        // A publisher not reached -- a network that came up late -- is
+        // asked again soon; a failure of its own is not retried.
+        restart: Restart::Backing(RETRYING),
         ..Service::new(
             FETCHER,
             "Fetch the DNS threat feeds the resolver refuses names by",

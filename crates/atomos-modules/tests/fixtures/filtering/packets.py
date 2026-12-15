@@ -4,7 +4,9 @@
 # not send them -- a forged source, flags no stack sends:
 #
 #   synack <source> <target> <port> [sport]  one SYN; the answer's flags, window and scale
-#   flood <target> <port> <count>        SYNs from forged sources
+#   flood <target> <port> <count> <ready> SYNs from forged sources, at least <count>
+#                                        and on until SIGTERM; `flooding` written
+#                                        to <ready> once a thousand are out
 #   connect <target> <port> <times>      a client connecting, 0.3 s apart
 #   options <target> <port>              one connection; the options it agreed
 #   connect-from <source> <target> <port> one connection from that address
@@ -15,6 +17,7 @@
 #   long <target> <port>                 a datagram of 3000 bytes
 #   flags <target> <port> <flags>        one segment with those flags
 import random
+import signal
 import socket
 import struct
 import sys
@@ -96,14 +99,26 @@ if what == "synack":
     except socket.timeout:
         print("synack: none")
 elif what == "flood":
-    target, port, count = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+    # A count alone ends whenever the machine is done sending it -- a fifth
+    # of a second for 30,000 on a fast one -- and what is asked "under the
+    # flood" may then be asked after it (stage 3 at 758cedc9). So the flood
+    # says when it is past any threshold, and lasts until it is stopped:
+    # whatever is asked between the two meets it, however slow the machine.
+    target, port, count, ready = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+    stopped = []
+    signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
     sending, destination = raw(), a(target)
-    for _ in range(count):
+    sent, deadline = 0, time.monotonic() + 60
+    while (sent < count or not stopped) and time.monotonic() < deadline:
         # Globally reachable sources only, so that it is the proxy that
         # stands between them and the table, not the filters before it.
         source = struct.pack("!I", random.randrange(0x0B000000, 0x64000000))
         sending.sendto(tcp(source, destination, random.randrange(1024, 65535), port, 0x02),
                        (target, 0))
+        sent += 1
+        if sent == 1000:
+            with open(ready, "w") as said:
+                said.write("flooding\n")
 elif what == "connect":
     target, port, times = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     made = 0

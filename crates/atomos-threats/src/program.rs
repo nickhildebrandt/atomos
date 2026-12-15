@@ -27,6 +27,20 @@
 //! outage at abuse.ch. It exits 2 where it was asked for anything but a
 //! fetch, its settings do not read, or the resolver could not be told of a
 //! changed zone.
+//!
+//! A publisher that could not be reached at all -- its name unresolved, its
+//! server not connected to: the state of the way to it, as a boot whose
+//! network comes up late has it -- is asked again soon: the run exits
+//! [`RETRY`], and its unit starts it again after one, two, four and eight
+//! minutes. Such a run asks only the feeds whose publishers it could not
+//! reach, so that a publisher that answered is not asked again within
+//! minutes. Each feed's count of runs in a row is kept
+//! ([`kept::unreached`]); past [`RETRIES`], the run ends well, and the
+//! feed is asked with the others every quarter of an hour, until its
+//! publisher answers and the count is forgotten. A retry costs a publisher
+//! nothing, since nothing reached it; and a unit waiting to start again is
+//! activating, never failed -- up once executed, it holds no boot back and
+//! fails no start.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -41,6 +55,24 @@ use crate::kept::{self, Kept, Version};
 use crate::settings::{self, CREDENTIAL, Settings};
 use crate::zone::{self, Action, Trigger};
 use crate::{addresses, rpz};
+
+/// The exit status of a run that asks to be started again soon: a publisher
+/// it could not reach (`EX_TEMPFAIL` of sysexits.h, "a temporary failure;
+/// the user is invited to retry"). The unit starts it again on this status
+/// alone, never on a failure of its own.
+pub const RETRY: u8 = 75;
+
+/// How many times in a row a feed whose publisher could not be reached is
+/// asked again soon, before the quarter-hourly fetch alone asks it: after
+/// one, two, four and eight minutes, a quarter of an hour in all -- the
+/// cadence's own interval.
+pub const RETRIES: u32 = 4;
+
+/// The wait before the first retry, as systemd writes a time span.
+pub const FIRST_RETRY: &str = "1min";
+
+/// The wait before the last, [`FIRST_RETRY`] doubled at each retry.
+pub const LAST_RETRY: &str = "8min";
 
 /// A feed's address, with the key in it: [`Feed::url`] on a machine.
 pub type Locating = Box<dyn Fn(Feed, &str) -> String>;
@@ -182,9 +214,24 @@ pub fn run(
             return 2;
         }
     };
-    let mut changed = false;
-    for &feed in &settings.feeds {
-        changed |= asked(feed, &settings, context, journal);
+    // A run while a publisher is retried asks it alone: one that answered
+    // a minute ago is not asked again.
+    let retried: Vec<Feed> = settings
+        .feeds
+        .iter()
+        .copied()
+        .filter(|feed| (1..=RETRIES).contains(&kept::unreached(&context.directory, *feed)))
+        .collect();
+    let asking = if retried.is_empty() {
+        &settings.feeds
+    } else {
+        &retried
+    };
+    let (mut changed, mut again) = (false, false);
+    for &feed in asking {
+        let asked = asked(feed, &settings, context, journal);
+        changed |= asked.changed;
+        again |= asked.again;
     }
     if changed
         && let Err(error) = kept::replaced(
@@ -207,12 +254,21 @@ pub fn run(
         );
         return 2;
     }
-    0
+    if again { RETRY } else { 0 }
+}
+
+/// What became of a feed in a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Asked {
+    /// Its zone changed.
+    changed: bool,
+    /// Its publisher could not be reached, and is to be asked again soon.
+    again: bool,
 }
 
 /// `feed`'s publisher asked, unless it asked to be left alone, and what
-/// became of it said: whether a zone changed.
-fn asked(feed: Feed, settings: &Settings, context: &Context, journal: &mut dyn Write) -> bool {
+/// became of it said.
+fn asked(feed: Feed, settings: &Settings, context: &Context, journal: &mut dyn Write) -> Asked {
     let before = match kept::known(&context.directory, feed) {
         Ok(before) => before,
         Err(error) => {
@@ -222,7 +278,7 @@ fn asked(feed: Feed, settings: &Settings, context: &Context, journal: &mut dyn W
                 Priority::Error,
                 format_args!("{}: {}", feed.word(), atomos_journal::said(&failure)),
             );
-            return false;
+            return Asked::default();
         }
     };
     let waiting = kept::waiting(&context.directory, feed).filter(|until| *until > context.now);
@@ -230,7 +286,23 @@ fn asked(feed: Feed, settings: &Settings, context: &Context, journal: &mut dyn W
         Some(until) => Ok(Outcome::Waiting(until)),
         None => fetched(feed, settings, before.as_ref(), context),
     };
-    match outcome {
+    let (again, retried) = match &outcome {
+        Err(Failure::Fetch(error)) if !error.reached => unreached(feed, context, journal),
+        // Left alone, it was not asked: what it answered before stands.
+        Ok(Outcome::Waiting(_)) if waiting.is_some() => (false, String::new()),
+        _ => {
+            if let Err(error) = kept::reached(&context.directory, feed) {
+                let failure = Failure::Kept(error);
+                say(
+                    journal,
+                    Priority::Error,
+                    format_args!("{}: {}", feed.word(), atomos_journal::said(&failure)),
+                );
+            }
+            (false, String::new())
+        }
+    };
+    let changed = match outcome {
         Ok(Outcome::Kept(entries, changed)) => {
             say(
                 journal,
@@ -274,10 +346,46 @@ fn asked(feed: Feed, settings: &Settings, context: &Context, journal: &mut dyn W
         Err(failure) => unbelieved(
             feed,
             before.as_ref(),
-            &atomos_journal::said(&failure),
+            &format!("{}{retried}", atomos_journal::said(&failure)),
             context,
             journal,
         ),
+    };
+    Asked { changed, again }
+}
+
+/// `feed`'s publisher, which could not be reached, counted: whether it is
+/// to be asked again soon, and what is said of that after the failure.
+fn unreached(feed: Feed, context: &Context, journal: &mut dyn Write) -> (bool, String) {
+    let before = kept::unreached(&context.directory, feed);
+    if before > RETRIES {
+        return (false, String::new());
+    }
+    let runs = before + 1;
+    if let Err(error) = kept::unreachable(&context.directory, feed, runs) {
+        // A count that cannot be kept would retry without end.
+        let failure = Failure::Kept(error);
+        say(
+            journal,
+            Priority::Error,
+            format_args!(
+                "{}: {}; it is not asked again before the quarter-hourly fetch",
+                feed.word(),
+                atomos_journal::said(&failure)
+            ),
+        );
+        return (false, String::new());
+    }
+    if runs <= RETRIES {
+        (
+            true,
+            format!("; asked again within minutes, retry {runs} of {RETRIES}"),
+        )
+    } else {
+        (
+            false,
+            format!("; retried {RETRIES} times, it is asked with the quarter-hourly fetch"),
+        )
     }
 }
 
@@ -506,7 +614,7 @@ mod tests {
 
     use atomos_testkit::published::{Document, Published};
 
-    use super::{Context, DIRECTORY, about, resolved, run};
+    use super::{Context, DIRECTORY, RETRIES, RETRY, about, resolved, run};
     use crate::feed::Feed;
     use crate::kept;
 
@@ -592,13 +700,43 @@ mod tests {
         }
 
         fn run(&self, now: u64) -> (u8, String) {
+            Self::run_in(&self.context(now))
+        }
+
+        fn run_in(context: &Context) -> (u8, String) {
             let mut journal = Vec::new();
             let status = run(
                 [OsString::from("atomos-threats"), OsString::from("fetch")],
-                &self.context(now),
+                context,
                 &mut journal,
             );
             (status, String::from_utf8(journal).expect("text"))
+        }
+
+        /// A run at `now` in which `feed`'s publisher cannot be reached: its
+        /// address a port held and never listening, which refuses at once.
+        fn run_unreached(&self, feed: Feed, now: u64) -> (u8, String) {
+            let (_held, closed) = atomos_testkit::listening::refusing();
+            let mut context = self.context(now);
+            let base = self.published.url("");
+            context.url = Box::new(move |asked, key| {
+                if asked == feed {
+                    format!("https://{closed}/")
+                } else {
+                    format!("{base}/{}/{key}", asked.word())
+                }
+            });
+            Self::run_in(&context)
+        }
+
+        /// How often the publisher was asked for `feed`.
+        fn asked(&self, feed: Feed) -> usize {
+            let prefix = format!("/{}/", feed.word());
+            self.published
+                .heard()
+                .iter()
+                .filter(|heard| heard.path.starts_with(&prefix))
+                .count()
         }
 
         fn state(&self) -> PathBuf {
@@ -971,6 +1109,88 @@ mod tests {
         let (status, said) = world.run(0);
         assert_eq!(status, 0);
         assert!(said.contains("feodo: the version kept: "), "{said}");
+    }
+
+    #[test]
+    fn a_publisher_that_cannot_be_reached_is_retried_four_times_and_alone() {
+        let world = World::new("feed feodo\nfeed urlhaus\n");
+        world.serve(Feed::Urlhaus, &published_zone(&["malware.example"]));
+        // The first run reaches URLhaus and not Feodo Tracker: it asks to be
+        // started again.
+        let (status, said) = world.run_unreached(Feed::Feodo, 0);
+        assert_eq!(status, RETRY, "{said}");
+        assert!(
+            said.contains("<3>atomos-threats: feodo: fetching https://feodotracker.abuse.ch/")
+                && said.contains("; asked again within minutes, retry 1 of 4; no version is kept"),
+            "{said}"
+        );
+        assert_eq!(kept::unreached(&world.state(), Feed::Feodo), 1);
+        assert_eq!(world.asked(Feed::Urlhaus), 1);
+        // Each retry asks Feodo Tracker alone, until the fourth.
+        for retry in 2..=RETRIES {
+            let (status, said) = world.run_unreached(Feed::Feodo, u64::from(retry) * 60);
+            assert_eq!(status, RETRY, "{said}");
+            assert!(said.contains(&format!("retry {retry} of 4")), "{said}");
+            assert!(!said.contains("urlhaus"), "{said}");
+        }
+        let (status, said) = world.run_unreached(Feed::Feodo, 900);
+        assert_eq!(status, 0, "{said}");
+        assert!(
+            said.contains("; retried 4 times, it is asked with the quarter-hourly fetch"),
+            "{said}"
+        );
+        assert_eq!(world.asked(Feed::Urlhaus), 1);
+        // The quarter-hourly fetch asks every feed again, and retries none.
+        let (status, said) = world.run_unreached(Feed::Feodo, 1_800);
+        assert_eq!(status, 0, "{said}");
+        assert!(!said.contains("retr"), "{said}");
+        assert_eq!(world.asked(Feed::Urlhaus), 2);
+        assert_eq!(kept::unreached(&world.state(), Feed::Feodo), RETRIES + 1);
+        // Once it answers, the count is forgotten; a later outage is retried
+        // again.
+        world.serve(Feed::Feodo, "45.33.32.156\n");
+        assert_eq!(world.run(2_700).0, 0);
+        assert!(!kept::unreached_file(&world.state(), Feed::Feodo).exists());
+        assert_eq!(world.run_unreached(Feed::Feodo, 3_600).0, RETRY);
+        assert_eq!(world.run(3_660).0, 0);
+        assert!(!kept::unreached_file(&world.state(), Feed::Feodo).exists());
+        // A publisher that asked to be left alone is not asked while it
+        // waits, and its count is left as it was.
+        world.publish(
+            Feed::Urlhaus,
+            Document {
+                status: Some(429),
+                ..Document::default()
+            },
+        );
+        assert_eq!(world.run(3_720).0, 0);
+        std::fs::write(kept::unreached_file(&world.state(), Feed::Urlhaus), "2\n")
+            .expect("written");
+        let before = world.asked(Feed::Urlhaus);
+        assert_eq!(world.run(3_780).0, 0);
+        assert_eq!(world.asked(Feed::Urlhaus), before);
+        assert_eq!(kept::unreached(&world.state(), Feed::Urlhaus), 2);
+    }
+
+    #[test]
+    fn a_count_of_retries_that_cannot_be_kept_or_forgotten_is_said() {
+        let world = World::new("feed feodo\n");
+        std::fs::create_dir(kept::unreached_file(&world.state(), Feed::Feodo)).expect("in the way");
+        // Never retried without a count, which would retry without end.
+        let (status, said) = world.run_unreached(Feed::Feodo, 0);
+        assert_eq!(status, 0, "{said}");
+        assert!(
+            said.contains("feodo: the version kept: ")
+                && said.contains("it is not asked again before the quarter-hourly fetch"),
+            "{said}"
+        );
+        world.serve(Feed::Feodo, "45.33.32.156\n");
+        let (status, said) = world.run(60);
+        assert_eq!(status, 0, "{said}");
+        assert!(
+            said.contains("<3>atomos-threats: feodo: the version kept: "),
+            "{said}"
+        );
     }
 
     #[test]

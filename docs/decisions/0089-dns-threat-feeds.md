@@ -62,7 +62,16 @@ hours to find -- where a feed is doubtful, the protection fails open.
   spread over two -- three times abuse.ch's own interval of five, and each
   fetch asks whether the version changed (`If-None-Match`,
   `If-Modified-Since`); a publisher that answers 429 or 503 is left alone
-  until its `Retry-After`, an hour where it names none (§12). The key is
+  until its `Retry-After`, an hour where it names none (§12). **Amended
+  2026-12-15** (stage 3 of 758cedc9, the coordinator's decision): a fetch
+  that never reached its publisher -- a name unresolved, a server not
+  connected to, as a boot whose network comes up late has it -- is retried
+  after one, two, four and eight minutes, then left to the quarter-hourly
+  cadence until the publisher answers: the run exits 75, the unit's
+  `RestartForceExitStatus=` with `RestartSec=`, `RestartSteps=` and
+  `RestartMaxDelaySec=` times the retries, the program counts them per
+  feed, and a retry asks only the feeds not reached -- no second timer, and
+  nothing asked of a publisher that answered within minutes. The key is
   checked to be hexadecimal before it goes into an address.
 - **A version is refused whole, and the last good one kept**, on one line
   it cannot read; on more than five times the feed's usual count (5,000

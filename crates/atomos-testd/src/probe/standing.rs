@@ -102,9 +102,14 @@ impl Prober {
             prober.addressed(index, &bound)?;
         }
         prober.internet()?;
+        // The world's pages before its resolvers: a name the world answers
+        // is one whose server was started first. The machine fetches its
+        // threat feeds as soon as it is online, and once only for a quarter
+        // of an hour -- after a resolver that answered the feed's host
+        // before anything served it, not at all (stage 3 at 758cedc9).
+        prober.paged(&beyond.pages, clock)?;
         prober.worldly(&beyond.resolvers)?;
         prober.clocked(&beyond.clocks, clock)?;
-        prober.paged(&beyond.pages, clock)?;
         prober.provide(provider, clock)?;
         prober.hubbed(hub, &super::hub::on_the_prober())?;
         // The machine found where another machine of the project runs the

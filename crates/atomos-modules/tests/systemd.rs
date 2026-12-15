@@ -15,12 +15,20 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
-    self, Bounded, Capability, Changed, Checked, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Output, Restart, Root, Service, Session, Stopped, SystemCalls, Timer, User,
-    Watch,
+    self, Backoff, Bounded, Capability, Changed, Checked, Device, Directories, Exception, Kind,
+    Limits, Mount, Network, Output, Restart, Root, Service, Session, Stopped, SystemCalls, Timer,
+    User, Watch,
 };
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
+
+/// A backoff as the threat feeds' fetcher has one.
+const BACKOFF: Backoff = Backoff {
+    status: 75,
+    first: "1min",
+    steps: 3,
+    last: "8min",
+};
 
 fn plain_service() -> Service {
     plain()
@@ -253,7 +261,19 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["MemoryMax"], "512M");
     assert_eq!(rendered["TasksMax"], "64");
     assert_eq!(rendered["CPUQuota"], "50%");
-    assert_eq!(rendered["TimeoutStartSec"], "90s");
+    // A daemon's run is bounded from its start; a oneshot's start is its
+    // run.
+    assert_eq!(rendered["RuntimeMaxSec"], "90s");
+    assert!(!rendered.contains_key("TimeoutStartSec"));
+    for kind in [Kind::Oneshot, Kind::Standing, Kind::Held] {
+        let once = directives(&unit_of(&Service {
+            kind,
+            restart: Restart::Never,
+            ..service.clone()
+        }));
+        assert_eq!(once["TimeoutStartSec"], "90s", "{kind:?}");
+        assert!(!once.contains_key("RuntimeMaxSec"), "{kind:?}");
+    }
     assert_eq!(rendered["LimitNOFILE"], "65536");
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
@@ -439,6 +459,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
     ] {
         let rendered = directives(&unit_of(&Service { restart, ..plain() }));
         assert_eq!(rendered["Restart"], expected);
+        assert!(!rendered.contains_key("RestartForceExitStatus"));
     }
 
     for (capability, expected) in [
@@ -1363,6 +1384,23 @@ fn root_shapes() -> Vec<Service> {
         .collect()
 }
 
+/// A service of each way it is started again but always's, which the first
+/// shape has.
+fn restart_shapes() -> Vec<Service> {
+    [
+        Restart::Never,
+        Restart::OnFailure,
+        Restart::Backing(BACKOFF),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, restart)| Service {
+        restart,
+        ..Service::new(format!("restart{n}"), "One shape").running(&["/usr/bin/true", "-x"])
+    })
+    .collect()
+}
+
 /// Every shape a unit can take: each kind, each restart, every capability and
 /// device, each named exception, every kind of user and each case of root,
 /// each network, and the
@@ -1461,12 +1499,7 @@ fn every_shape() -> Vec<Service> {
             ..program(&format!("kind{n}"))
         });
     }
-    for (n, restart) in [Restart::Never, Restart::OnFailure].into_iter().enumerate() {
-        shapes.push(Service {
-            restart,
-            ..program(&format!("restart{n}"))
-        });
-    }
+    shapes.extend(restart_shapes());
     shapes.push(program("browser").excepted(Exception::Browser));
     shapes.push(program("sealing").excepted(Exception::JournalSealing));
     shapes.extend(root_shapes());

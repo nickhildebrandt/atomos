@@ -2313,6 +2313,12 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
+    // Where the release tier breaks, a daemon restarted for claim after
+    // claim -- Kea for each network, chrony for each of its claims -- is
+    // never refused by systemd's start limit, which `systemctl` says as a
+    // start "attempted too often" (stage 3 at 758cedc9): testd has systemd
+    // forget every unit's starts before each break and each mend.
+    assert!(!said.contains("attempted too often"), "{said}");
     // The root both trust, made by the first of the two builds into the
     // project's vault and said in its summary; found by the second (M3.5).
     assert_eq!(said.matches("Made by this build").count(), 1, "{said}");

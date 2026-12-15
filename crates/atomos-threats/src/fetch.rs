@@ -66,6 +66,12 @@ pub struct Error {
     pub address: String,
     /// What the client said, the key taken out of it.
     pub why: String,
+    /// Whether the publisher's server answered at all: not where its name
+    /// did not resolve, it could not be connected to or did not answer in
+    /// time -- the state of the way to it, which a retry may outlast
+    /// ([`crate::program::RETRY`]). A retry costs the publisher nothing
+    /// where nothing reached it.
+    pub reached: bool,
 }
 
 /// The client the fetcher asks with: HTTPS alone, over OpenSSL with the
@@ -111,8 +117,14 @@ pub fn fetched(
         } else {
             why.replace(key, "<key>")
         },
+        reached: true,
     };
     let failed = |error: ureq::Error| refused(atomos_journal::said(&error));
+    // An error before any answer is the way's, never the publisher's.
+    let unreached = |error: ureq::Error| Error {
+        reached: false,
+        ..failed(error)
+    };
     let mut request = agent.get(url);
     // A version withdrawn holds nothing to compare with: it is fetched whole.
     if let Some(before) = before.filter(|before| before.entries > 0) {
@@ -122,7 +134,7 @@ pub fn fetched(
             request = request.header("If-Modified-Since", modified);
         }
     }
-    let mut answer = request.call().map_err(failed)?;
+    let mut answer = request.call().map_err(unreached)?;
     let said = |header: &str| {
         answer
             .headers()
@@ -330,6 +342,8 @@ mod tests {
         assert_eq!(answered(429, Some("soon")), Ok(Answer::Waiting(4_600)));
         let error = answered(404, None).expect_err("refused");
         assert_eq!(error.why, "the publisher answered 404");
+        // An answer, however unwelcome, is the publisher's: it was reached.
+        assert!(error.reached);
         // A 304 nobody asked for is no answer.
         assert!(
             answered(304, None)
@@ -412,10 +426,13 @@ mod tests {
             "{}",
             atomos_journal::said(&error)
         );
+        // Refused before anything was sent: nothing reached a publisher.
+        assert!(!error.reached);
         assert_eq!(
             Error {
                 address: "a".to_owned(),
-                why: "b".to_owned()
+                why: "b".to_owned(),
+                reached: true,
             }
             .to_string(),
             "fetching a: b"
@@ -432,6 +449,7 @@ mod tests {
                 ..Document::default()
             },
         );
+        // Its body is the publisher's answer all the same.
         assert!(
             fetched(
                 &agent(&published),
@@ -441,7 +459,30 @@ mod tests {
                 None,
                 0
             )
-            .is_err()
+            .expect_err("refused")
+            .reached
+        );
+    }
+
+    #[test]
+    fn a_publisher_that_cannot_be_connected_to_was_not_reached() {
+        // A port held and never listening: the connection is refused at
+        // once.
+        let (_held, closed) = atomos_testkit::listening::refusing();
+        let error = fetched(
+            &agent(&Published::start()),
+            Feed::Feodo,
+            &format!("https://{closed}/list.txt"),
+            "",
+            None,
+            0,
+        )
+        .expect_err("not reached");
+        assert!(!error.reached, "{}", atomos_journal::said(&error));
+        assert!(
+            error
+                .to_string()
+                .starts_with("fetching https://feodotracker")
         );
     }
 }

@@ -73,7 +73,11 @@ quarter of an hour and refuses a version where a line is not what the list's
 format writes, where it lists more than the list ever has, where half or more
 of a large list vanished at once, or where it is larger than 64 MiB. A
 refused or failed version keeps the last good one; the journal says so, and
-says it as an error once the version kept is two days old.
+says it as an error once the version kept is two days old. A list whose
+host could not be reached at all -- a network that came up late after a
+boot -- is asked again after one, two, four and eight minutes, and then
+every quarter of an hour; nothing else is asked again sooner, since the
+lists' publisher asks for five minutes between two fetches.
 
 Some names are never refused, whatever a list says: the machine's own
 domain, every name the configuration serves or reaches (a name a test asks

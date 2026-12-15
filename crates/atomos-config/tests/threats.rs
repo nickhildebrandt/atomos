@@ -9,7 +9,7 @@
 mod common;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::threats::{Allowed, of};
 use atomos_threats::feed::Feed;
 
@@ -507,7 +507,30 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
             "dns:threats/fetched/feodo",
             "dns:threats/allows/files.example.net",
             "dns:threats/allows/files.example.net/because",
+            "dns:threats/retried",
         ]
+    );
+    // The fetcher's backoff, as systemd loaded its unit, and broken by a
+    // drop-in that takes its status away.
+    let retried = claims
+        .iter()
+        .find(|claim| claim.id == "dns:threats/retried")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &retried.check else {
+        panic!("{:?}", retried.check);
+    };
+    assert!(
+        argv[2].contains("systemctl show -P \"$property\" atomos-threats.service")
+            && argv[2].ends_with("= '75\n1min\n3\n8min\n.'"),
+        "{}",
+        argv[2]
+    );
+    let Breaker::Commands { breaks, .. } = &retried.breaker else {
+        panic!("{:?}", retried.breaker);
+    };
+    assert!(
+        breaks.contains("atomos-threats.service.d") && breaks.contains("RestartForceExitStatus="),
+        "{breaks}"
     );
     let canary = claims
         .iter()

@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Checked, Device, Kind, Mounting, Network, Service, Succeeding, SystemCalls, User, families,
-    unloadable,
+    Checked, Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User,
+    families, unloadable,
 };
 
 /// What in a service a unit file cannot say so that systemd reads it back as
@@ -111,9 +111,25 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
 
 /// What of what a service does beyond its process a unit may not say, if
 /// anything: mounting, by any but root, or where every call that mounts is
-/// refused; and starting the machine again, by a unit with a command of its
-/// own that decides.
+/// refused; starting the machine again, by a unit with a command of its
+/// own that decides; and backing off, by a unit whose start is its run.
 fn unsayable_effects(service: &Service) -> Option<String> {
+    if let Restart::Backing(backoff) = service.restart {
+        if matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) {
+            return Some(
+                "it is started again after a wait, which a unit whose start is its run would                  either wait through, holding what is ordered after it, or fail its start at                  every try: a unit that backs off is up once its program was executed"
+                    .to_owned(),
+            );
+        }
+        if let Some(span) = [backoff.first, backoff.last]
+            .into_iter()
+            .find(|span| !is_span(span))
+        {
+            return Some(format!(
+                "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+            ));
+        }
+    }
     if service.mounting == Mounting::OwnNamespace
         && (!matches!(service.user, User::Root(_))
             || service.refused_calls.contains(&SystemCalls::Mount))

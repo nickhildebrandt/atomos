@@ -125,15 +125,19 @@ Wants=network-online.target
 After=network-online.target nss-lookup.target unbound.service
 
 [Service]
-Type=oneshot
+Type=exec
 ExecStart=/usr/lib/atomos/atomos-threats fetch
-Restart=on-failure
+Restart=no
+RestartForceExitStatus=75
+RestartSec=1min
+RestartSteps=3
+RestartMaxDelaySec=8min
 User=atomos-threats
 Group=atomos-threats
 StateDirectory=atomos-threats
 MemoryMax=512M
 TasksMax=16
-TimeoutStartSec=10min
+RuntimeMaxSec=10min
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

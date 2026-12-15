@@ -34,8 +34,11 @@ What the build writes for it:
   [`systemd-unit`](systemd-unit.md) and so under the baseline every unit
   carries: `atomos-threats fetch`, as its own account `atomos-threats`,
   which owns `/var/lib/atomos-threats` (§12b: the zones outlive each run),
-  with the internet and nothing else, at boot and from
-  `atomos-threats.timer` every quarter of an hour, spread over two minutes.
+  with the internet and nothing else, up once executed (`Type=exec`, so
+  the boot never waits for the world), at boot and from
+  `atomos-threats.timer` every quarter of an hour, spread over two minutes;
+  and again after one, two, four and eight minutes where it could not
+  reach a publisher (below).
   Each feed is asked over HTTPS by `atomos-https` whether it changed, read
   whole, checked and kept; the versions' zone is written again where a zone
   changed, and `changed` last. Feeds are asked over IPv4 only: IPv6 is off
@@ -138,6 +141,56 @@ of which no version is kept refuses nothing, and says so at `error`.
 The run ends well all the same: a unit that failed would hold the boot back
 from being counted good, and a new version of the machine would fall back
 for an outage at abuse.ch.
+
+### A publisher that could not be reached
+
+A fetch that never reached its publisher -- the name did not resolve, the
+server could not be connected to or did not answer in time -- says the
+state of the way to it, which a boot whose network comes up late has for
+its first minutes. Left to the quarter-hourly timer, such a machine would
+refuse nothing for a quarter of an hour. So the run exits 75 (`EX_TEMPFAIL`
+of sysexits.h), and the unit starts it again on that status alone, after
+waits that double:
+
+```ini
+Restart=no
+RestartForceExitStatus=75
+RestartSec=1min
+RestartSteps=3
+RestartMaxDelaySec=8min
+```
+
+one, two, four and eight minutes -- a quarter of an hour in all, the
+cadence's own interval. systemd times the retries; the program counts them,
+in `<feed>.unreached`, the runs in a row its publisher could not be
+reached in. After the fourth retry, the run ends well, and the feed is
+asked with the others every quarter of an hour until its publisher
+answers; then the count is forgotten, and a later outage is retried again.
+No second timer runs for ever.
+
+- **Only what was not reached is asked again.** A run while a feed is
+  retried asks that feed alone: a publisher that answered is not asked
+  again within minutes, and abuse.ch's least interval between two fetches
+  of one export, five minutes, is kept. A retry costs a publisher nothing,
+  since nothing reached it. An answer of any kind -- a version, 304, a 429
+  that asks to be left alone, a status refused -- is the publisher's, and
+  is never retried soon.
+- **A failure of its own is not retried.** Exit 2 -- settings that do not
+  read, a resolver that could not be told -- leaves the unit failed, as it
+  should. A count that cannot be kept is said at `error`, and the run is not
+  started again: without a count it would retry without end.
+- **The boot does not wait, and nothing failed to start.** The fetcher is
+  `Type=exec`: up once its program was executed, so its start job is done
+  before the run ends. A oneshot's start is its run: a backoff would either
+  hold `multi-user.target` for a quarter of an hour (`RestartMode=direct`)
+  or fail its start at the console at every try, for the world's state --
+  the unit module refuses a oneshot that backs off. Its run is bounded by
+  `RuntimeMaxSec=10min`. While it waits, the unit is
+  `activating (auto-restart)`, never failed, so
+  `systemd-boot-check-no-failures` does not count it. Each start comes a
+  minute or more after the one before, far inside systemd's start limit of
+  five in ten seconds. A start by the timer during a wait runs at once, and
+  counts as a retry; `systemctl start --wait` waits for one run.
 
 ### Asking the publisher politely
 
@@ -265,8 +318,11 @@ what it allows.
 ## Tests
 
 - **Unit and property**: `atomos-threats`'s readers, bounds, withdrawal,
-  conditional fetches, waits and runs, each failure said
-  (`cargo test -p atomos-threats`); the configuration's feeds, names never
+  conditional fetches, waits and runs, each failure said, a publisher not
+  reached told apart from one that answered and retried four times and
+  alone (`cargo test -p atomos-threats`); the backoff's directives, read
+  by systemd in the unit-shape oracle (`crates/atomos-modules/tests/systemd.rs`);
+  the configuration's feeds, names never
   refused, allowances of the machine and the project, the off switch,
   refusals and claims, and the guard that every host atomos's code reaches
   is never refused (`crates/atomos-config/tests/threats.rs`).
@@ -293,7 +349,9 @@ what it allows.
   (`a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before`).
 - **Claims**: `dns:threats/<feed>` (its canary refused and the refusal
   logged), `dns:threats/<feed>/version`, `dns:threats/fetched/<feed>`,
-  `dns:threats/allows/<name>`, and the two units' ceilings; where the
+  `dns:threats/allows/<name>`, `dns:threats/retried` (the fetcher's
+  backoff, as systemd loaded its unit; broken by a drop-in that takes the
+  status away), and the two units' ceilings; where the
   project turns the protection off, `dns:threats/off` alone (no file of the
   resolver's configuration opens a response policy zone).
 

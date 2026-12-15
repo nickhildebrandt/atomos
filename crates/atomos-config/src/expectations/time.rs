@@ -51,7 +51,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let kept = Expectation {
         breaker: Breaker::Commands {
             breaks: "systemctl stop chrony.service".to_owned(),
-            mends: super::started("chrony.service"),
+            mends: "systemctl start chrony.service".to_owned(),
         },
         id: "time:kept".to_owned(),
         level: Level::Three,
@@ -318,12 +318,9 @@ fn authenticated(config: &Config) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "printf 'authselectmode ignore\\nserver 192.0.2.1 iburst\\n' > {LAST_WORD} && \
-                 systemctl reset-failed chrony.service && systemctl restart chrony.service"
+                 systemctl restart chrony.service"
             ),
-            mends: format!(
-                "rm {LAST_WORD} && systemctl reset-failed chrony.service && systemctl restart \
-                 chrony.service"
-            ),
+            mends: format!("rm {LAST_WORD} && systemctl restart chrony.service"),
         },
         id: "time:authenticated".to_owned(),
         level: Level::Three,
@@ -451,7 +448,7 @@ fn guest(config: &Config) -> Option<Origin> {
 fn hypervisor_clock(config: &Config) -> Option<Expectation> {
     let origin = guest(config)?;
     let unit = HYPERVISOR_CLOCK_UNIT;
-    let chrony = "systemctl reset-failed chrony.service && systemctl restart chrony.service";
+    let chrony = "systemctl restart chrony.service";
     Some(Expectation {
         breaker: dropped_in_sections(
             unit,
@@ -461,7 +458,7 @@ fn hypervisor_clock(config: &Config) -> Option<Expectation> {
             ],
             Some((
                 &format!("{{ systemctl restart {unit} || true; }} && {chrony}"),
-                &format!("systemctl reset-failed {unit} && systemctl restart {unit} && {chrony}"),
+                &format!("systemctl restart {unit} && {chrony}"),
             )),
         ),
         id: "time:hypervisor_clock".to_owned(),

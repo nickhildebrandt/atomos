@@ -19,14 +19,14 @@ pub(super) fn derive() -> Vec<Expectation> {
             // stopping the unit resets the device, except where something
             // still has it open -- and the generator does not make again a
             // device that is made, which a start right after a stop met in
-            // 39 of 50 tries. Reset until it is, udev done with it, and the
-            // start limit of the tries before forgotten: 0 of 50.
+            // 39 of 50 tries. Reset until it is, and udev done with it: 0 of
+            // 50, with the start limit of the tries before forgotten, as the
+            // daemon forgets it before every mend.
             breaker: Breaker::Commands {
                 breaks: "systemctl stop dev-zram0.swap".to_owned(),
                 mends: "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
                         /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm \
-                        settle; systemctl reset-failed systemd-zram-setup@zram0.service \
-                        dev-zram0.swap; systemctl start dev-zram0.swap"
+                        settle; systemctl start dev-zram0.swap"
                     .to_owned(),
             },
             id: "memory:zram/swap".to_owned(),

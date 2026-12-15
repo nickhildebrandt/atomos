@@ -7,7 +7,8 @@
 //! it, `<feed>.kept` -- when it was last confirmed, since when it lists what
 //! it lists, how many entries, and what the publisher said to ask whether it
 //! changed. A publisher that asked to be left alone until a moment is
-//! remembered in `<feed>.waiting`.
+//! remembered in `<feed>.waiting`; one that could not be reached, in how
+//! many runs in a row, in `<feed>.unreached`.
 //!
 //! A new version replaces the kept one only where it passes the checks a
 //! feed's version is held to beside its reader's, each of them a reason to
@@ -345,6 +346,48 @@ pub fn wait(directory: &Path, feed: Feed, until: u64) -> std::io::Result<()> {
     )
 }
 
+/// Where how many runs in a row could not reach `feed`'s publisher is kept.
+#[must_use]
+pub fn unreached_file(directory: &Path, feed: Feed) -> PathBuf {
+    directory.join(format!("{}.unreached", feed.word()))
+}
+
+/// In how many runs in a row `feed`'s publisher could not be reached: none
+/// where it was reached last, or what is kept of it does not read -- the
+/// count then begins again.
+#[must_use]
+pub fn unreached(directory: &Path, feed: Feed) -> u32 {
+    std::fs::read_to_string(unreached_file(directory, feed))
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// Remember that `feed`'s publisher could not be reached in `runs` runs in a
+/// row.
+///
+/// # Errors
+///
+/// What the system says.
+pub fn unreachable(directory: &Path, feed: Feed, runs: u32) -> std::io::Result<()> {
+    replaced(
+        &unreached_file(directory, feed),
+        format!("{runs}\n").as_bytes(),
+    )
+}
+
+/// Forget that `feed`'s publisher could not be reached: it answered.
+///
+/// # Errors
+///
+/// What the system says, where the count was kept and cannot be taken away.
+pub fn reached(directory: &Path, feed: Feed) -> std::io::Result<()> {
+    match std::fs::remove_file(unreached_file(directory, feed)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// A version to keep: the zone the resolver reads, the provider's own where
 /// it includes one, and what is known of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -464,7 +507,8 @@ mod tests {
 
     use super::{
         Error, Kept, Refusal, Version, checked, covering, keep, kept_file, known, published_file,
-        read, validator, wait, waiting, waiting_file, withdrawn, zone_file,
+        reached, read, unreachable, unreached, unreached_file, validator, wait, waiting,
+        waiting_file, withdrawn, zone_file,
     };
     use crate::feed::Feed;
 
@@ -748,6 +792,33 @@ mod tests {
         };
         keep(at, Feed::Threatfox, &version, None).expect("kept");
         assert!(!waiting_file(at, Feed::Threatfox).exists());
+    }
+
+    #[test]
+    fn the_runs_a_publisher_was_not_reached_in_are_counted_until_it_answers() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        assert_eq!(unreached(at, Feed::Feodo), 0);
+        // Nothing to forget is forgotten.
+        reached(at, Feed::Feodo).expect("nothing kept");
+        unreachable(at, Feed::Feodo, 3).expect("remembered");
+        assert_eq!(unreached(at, Feed::Feodo), 3);
+        assert_eq!(
+            std::fs::read_to_string(unreached_file(at, Feed::Feodo)).expect("kept"),
+            "3\n"
+        );
+        // Another feed's count is its own.
+        assert_eq!(unreached(at, Feed::Urlhaus), 0);
+        reached(at, Feed::Feodo).expect("forgotten");
+        assert!(!unreached_file(at, Feed::Feodo).exists());
+        // A count that does not read begins again.
+        std::fs::write(unreached_file(at, Feed::Feodo), "often").expect("written");
+        assert_eq!(unreached(at, Feed::Feodo), 0);
+        // One that cannot be taken away is said.
+        std::fs::remove_file(unreached_file(at, Feed::Feodo)).expect("removed");
+        std::fs::create_dir(unreached_file(at, Feed::Feodo)).expect("in the way");
+        assert!(reached(at, Feed::Feodo).is_err());
+        assert!(unreachable(at, Feed::Feodo, 1).is_err());
     }
 
     #[test]

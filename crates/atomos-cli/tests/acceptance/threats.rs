@@ -54,7 +54,7 @@ fn tests() -> String {
          \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; a=$(getent ahostsv4 feodotracker.abuse.ch | \
          head -n 1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && \
-         systemctl start atomos-threats.service; ip rule del to $a unreachable priority 1; \
+         systemctl start --wait atomos-threats.service; ip rule del to $a unreachable priority 1; \
          journalctl --boot --unit=atomos-threats.service --output=cat | grep -q 'feodo: .* is \
          kept, 1 entries' && dig +time=3 +tries=1 {listed} | grep -q 'status: NXDOMAIN'\"]\n\
          \x20 # The version kept said to be large, and asked for whole: the world's\n\
@@ -63,7 +63,7 @@ fn tests() -> String {
          \x20 - name: a-vanished-version-is-refused\n\
          \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; sed -i -e 's/^entries .*/entries 4000/' -e \
-         '/^tag /d' -e '/^modified /d' {KEPT} && systemctl start atomos-threats.service; sed -i \
+         '/^tag /d' -e '/^modified /d' {KEPT} && systemctl start --wait atomos-threats.service; sed -i \
          's/^entries 4000$/entries 1/' {KEPT}; journalctl --boot --unit=atomos-threats.service \
          --output=cat | grep -qF 'feodo: what was fetched is refused: 1 entries where the version \
          kept has 4000: half or more vanished at once' && dig +time=3 +tries=1 {listed} | grep \
@@ -74,7 +74,7 @@ fn tests() -> String {
          \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; cp /etc/hosts /run/hosts.passed && echo '{address} \
          ptbtime1.ptb.de' >> /run/hosts.passed && mount --bind /run/hosts.passed /etc/hosts && \
-         sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && systemctl start \
+         sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && systemctl start --wait \
          atomos-threats.service; umount /etc/hosts; rm -f /run/hosts.passed; journalctl --boot \
          --unit=atomos-threats.service --output=cat | grep -qF 'it lists {address}, an address \
          of ptbtime1.ptb.de, which the machine never refuses' && dig +time=3 +tries=1 \

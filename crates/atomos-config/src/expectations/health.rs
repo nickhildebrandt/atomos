@@ -11,7 +11,7 @@
 //! temperatures and fans are watched against their limits, and within them.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted, started,
+    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
 };
 
 /// `smartd`'s unit, as Debian names it.
@@ -48,7 +48,7 @@ fn sensors() -> [Expectation; 2] {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {SENSORS}"),
-                mends: started(SENSORS),
+                mends: format!("systemctl start {SENSORS}"),
             },
             id: "health:sensors_watched".to_owned(),
             level: Level::Three,
@@ -134,7 +134,7 @@ fn memory() -> [Expectation; 2] {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {}", quoted(&timer)),
-                mends: started(&quoted(&timer)),
+                mends: format!("systemctl start {}", quoted(&timer)),
             },
             id: "health:memory_errors_watched".to_owned(),
             level: Level::Three,
@@ -241,7 +241,7 @@ fn failed_to_start() -> Breaker {
         ],
         Some((
             &format!("{{ systemctl restart {UNIT} || true; }}"),
-            &format!("systemctl reset-failed {UNIT} && systemctl restart {UNIT}"),
+            &format!("systemctl restart {UNIT}"),
         )),
     )
 }

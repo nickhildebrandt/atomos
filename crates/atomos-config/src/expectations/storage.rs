@@ -31,7 +31,6 @@ use std::fmt::Write as _;
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
-    started,
 };
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
@@ -742,7 +741,7 @@ fn timer_stopped(name: &str, what: &str) -> Breaker {
     let timer = quoted(&format!("atomos-{what}-{name}.timer"));
     Breaker::Commands {
         breaks: format!("systemctl stop {timer}"),
-        mends: started(&timer),
+        mends: format!("systemctl start {timer}"),
     }
 }
 

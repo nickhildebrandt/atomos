@@ -130,11 +130,11 @@ fn what_it_may_open(text: bool) -> Expectation {
             breaks: format!(
                 "mkdir -p {directory} && printf '[Service]\\nPrivateDevices=no\\n' > \
                  {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
-                 reset-failed {unit} && systemctl restart {unit}"
+                 restart {unit}"
             ),
             mends: format!(
                 "rm {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
-                 reset-failed {unit} && systemctl restart {unit}"
+                 restart {unit}"
             ),
         },
         id: "kiosk:devices".to_owned(),

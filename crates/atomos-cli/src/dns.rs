@@ -1180,6 +1180,7 @@ mod tests {
         let failed = fetch::Error {
             address: Feed::Feodo.address(),
             why: "the server is gone".to_owned(),
+            reached: false,
         };
         assert_eq!(
             feodo_listed(Err(failed), &answered),

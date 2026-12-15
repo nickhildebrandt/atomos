@@ -12,8 +12,8 @@
 //! nothing about it looks wrong.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, RESOLVER, dropped_on_the_way_out,
-    dropped_on_the_way_out_and, told_the_resolver, world,
+    Breaker, Check, Expectation, Level, Origin, RESOLVER, Section, answers, dropped_in,
+    dropped_on_the_way_out, dropped_on_the_way_out_and, told_the_resolver, world,
 };
 use crate::schema::Config;
 use crate::schema::networks::Role;
@@ -190,7 +190,31 @@ fn threats(config: &Config) -> Vec<Expectation> {
     for (index, allowed) in protection.allowed.iter().enumerate() {
         out.extend(let_through(index, allowed));
     }
+    out.push(retried());
     out
+}
+
+/// That the fetcher is started again where it could not reach a publisher
+/// -- a network that came up late -- as systemd loaded its unit: on the
+/// program's status for it alone, after one, two, four and eight minutes.
+/// Broken by a drop-in that takes the status away, after which no run is
+/// started again.
+fn retried() -> Expectation {
+    use atomos_threats::program::{FIRST_RETRY, LAST_RETRY, RETRIES, RETRY};
+    let unit = format!("{}.service", crate::threats::FETCHER);
+    Expectation {
+        breaker: dropped_in(&unit, Section::Service, "RestartForceExitStatus=\n"),
+        id: "dns:threats/retried".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("dns"),
+        check: answers(
+            &format!(
+                "for property in RestartForceExitStatus RestartUSec RestartSteps \
+                 RestartMaxDelayUSec; do systemctl show -P \"$property\" {unit}; done"
+            ),
+            &format!("{RETRY}\n{FIRST_RETRY}\n{}\n{LAST_RETRY}", RETRIES - 1),
+        ),
+    }
 }
 
 /// That a machine whose project turns the protection off, on `line` of its
@@ -405,7 +429,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
             // Nobody to answer it.
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {RESOLVER}"),
-                mends: super::started(RESOLVER),
+                mends: format!("systemctl start {RESOLVER}"),
             },
             id: "dns:answers_its_own_name".to_owned(),
             level: Level::Three,
@@ -700,7 +724,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {RESOLVER}"),
-                mends: super::started(RESOLVER),
+                mends: format!("systemctl start {RESOLVER}"),
             },
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,

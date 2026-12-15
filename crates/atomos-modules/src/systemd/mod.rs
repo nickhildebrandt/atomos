@@ -542,6 +542,38 @@ pub enum Restart {
     Always,
     /// Only when it failed.
     OnFailure,
+    /// Only when it ended saying "again, later" ([`Backoff::status`]), after a
+    /// wait that doubles from the first to the last: for a run that found
+    /// the world not ready yet -- a network that came up late. Never for a
+    /// failure of its own, which stays failed, and never past the run that
+    /// says it no longer asks for one: the program counts its retries,
+    /// systemd times them.
+    Backing(Backoff),
+}
+
+/// How a service that asks to be started again is: the status it says so
+/// with, and the waits before each start (`RestartForceExitStatus=`,
+/// `RestartSec=`, `RestartSteps=`, `RestartMaxDelaySec=`, systemd 254).
+///
+/// The waits grow from `first` to `last` in `steps` equal factors, so that
+/// `1min`, 3 and `8min` wait one, two, four and eight minutes. Each start
+/// comes a minute or more after the one before, far inside systemd's start
+/// limit of five in ten seconds. Only a service that is up once its program
+/// was executed backs off ([`Kind::Exec`] and the like): its start job is
+/// done before the run ends, so a boot does not wait for the world to
+/// answer, and a try that ends asking for another is no failed start at
+/// the console. A oneshot's start is its run, which a backoff would hold
+/// for minutes or fail at every try; [`install`] refuses it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backoff {
+    /// The exit status that asks for another start.
+    pub status: u8,
+    /// The wait before the first.
+    pub first: &'static str,
+    /// In how many steps the wait grows to `last`.
+    pub steps: u32,
+    /// The longest wait.
+    pub last: &'static str,
 }
 
 /// What a service may reach.
@@ -693,9 +725,10 @@ pub struct Limits {
     pub tasks: Option<u32>,
     /// A share of one core, as a percentage: `50%` is half a core.
     pub cpu: Option<String>,
-    /// How long it may take to start -- a oneshot, to run to its end -- as
-    /// systemd writes a span: `30s`, `6h`. Past it the unit fails, said as
-    /// a timeout (decision 0051's rule, on the machine).
+    /// How long it may run, as systemd writes a span: `30s`, `6h` -- a
+    /// oneshot to its end (`TimeoutStartSec=`, its start being its run),
+    /// any other from its start (`RuntimeMaxSec=`). Past it the unit
+    /// fails, said as a timeout (decision 0051's rule, on the machine).
     pub time: Option<String>,
     /// A ceiling on open files, soft and hard alike (`LimitNOFILE=`), where
     /// systemd's 1024 is too few: one for each client a daemon holds open.
@@ -897,7 +930,9 @@ impl Kind {
 impl Restart {
     fn directive(self) -> &'static str {
         match self {
-            Self::Never => "no",
+            // A backoff starts it again on its status alone, which
+            // `RestartForceExitStatus=` says beside `Restart=no`.
+            Self::Never | Self::Backing(_) => "no",
             Self::Always => "always",
             Self::OnFailure => "on-failure",
         }
@@ -1004,6 +1039,12 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "ExecStopPost={}", command_line(after));
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
+    if let Restart::Backing(backoff) = service.restart {
+        let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);
+        let _ = writeln!(out, "RestartSec={}", backoff.first);
+        let _ = writeln!(out, "RestartSteps={}", backoff.steps);
+        let _ = writeln!(out, "RestartMaxDelaySec={}", backoff.last);
+    }
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],
         Stopped::AsADatabase => &["KillMode=mixed", "KillSignal=SIGINT", "TimeoutSec=infinity"],
@@ -1075,11 +1116,11 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
     }
 
-    limited(out, &service.limits);
+    limited(out, &service.limits, service.kind);
 }
 
-/// How much of the machine a service may use, as its unit says it.
-fn limited(out: &mut String, limits: &Limits) {
+/// How much of the machine a service of `kind` may use, as its unit says it.
+fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     for (directive, value) in [
         ("MemoryMax", limits.memory.as_ref()),
         ("CPUQuota", limits.cpu.as_ref()),
@@ -1092,7 +1133,13 @@ fn limited(out: &mut String, limits: &Limits) {
         let _ = writeln!(out, "TasksMax={tasks}");
     }
     if let Some(time) = &limits.time {
-        let _ = writeln!(out, "TimeoutStartSec={time}");
+        // A oneshot's start is its run; any other's run begins once it
+        // started.
+        let directive = match kind {
+            Kind::Oneshot | Kind::Standing | Kind::Held => "TimeoutStartSec",
+            Kind::Simple | Kind::Exec | Kind::Notify | Kind::Forking => "RuntimeMaxSec",
+        };
+        let _ = writeln!(out, "{directive}={time}");
     }
     if let Some(files) = limits.files {
         let _ = writeln!(out, "LimitNOFILE={files}");

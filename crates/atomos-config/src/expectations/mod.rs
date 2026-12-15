@@ -1220,14 +1220,6 @@ fn drop_in(unit: &str, sections: &[(Section, &str)]) -> (String, String) {
     )
 }
 
-/// `units` -- each quoted, between spaces -- started again, systemd's count
-/// of their starts forgotten first: breaking every claim on a unit stops and
-/// starts it so often, one after another, that systemd refuses the next start
-/// as repeated too quickly.
-fn started(units: &str) -> String {
-    format!("systemctl reset-failed {units} && systemctl start {units}")
-}
-
 /// A word as `sh` reads it back: in single quotes, each single quote in it
 /// closed, escaped and opened again -- an address, a path or a network's name
 /// may hold one.

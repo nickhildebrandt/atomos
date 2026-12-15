@@ -11,7 +11,7 @@
 //! would give the units their keys, nothing of it is written, and each claim
 //! is said to be not built.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted, started};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted};
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
@@ -131,7 +131,7 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {}", quoted(&timer)),
-            mends: started(&quoted(&timer)),
+            mends: format!("systemctl start {}", quoted(&timer)),
         },
         id: format!("backup:scheduled/{pool}"),
         level: Level::Three,

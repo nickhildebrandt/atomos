@@ -130,7 +130,7 @@ fn the_clock_follows_only_what_proved_who_it_is() {
     };
     assert!(breaks.contains("authselectmode ignore"), "{breaks}");
     assert!(
-        breaks.contains("systemctl reset-failed chrony.service && systemctl restart"),
+        breaks.ends_with(" && systemctl restart chrony.service"),
         "{breaks}"
     );
     assert!(mends.starts_with("rm /etc/chrony/conf.d/"), "{mends}");
@@ -376,16 +376,14 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
     assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
     assert!(
         breaks.ends_with(
-            "{ systemctl restart atomos-ptp-kvm.service || true; } && systemctl reset-failed \
-             chrony.service && systemctl restart chrony.service"
+            "{ systemctl restart atomos-ptp-kvm.service || true; } && systemctl restart \
+             chrony.service"
         ),
         "{breaks}"
     );
     assert!(
         mends.ends_with(
-            "systemctl reset-failed atomos-ptp-kvm.service && systemctl restart \
-             atomos-ptp-kvm.service && systemctl reset-failed chrony.service && systemctl \
-             restart chrony.service"
+            "systemctl restart atomos-ptp-kvm.service && systemctl restart chrony.service"
         ),
         "{mends}"
     );

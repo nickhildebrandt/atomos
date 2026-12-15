@@ -202,7 +202,13 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
         "\nExecStart=/usr/lib/atomos/atomos-threats fetch\n",
         "\nUser=atomos-threats\n",
         "\nStateDirectory=atomos-threats\n",
-        "\nType=oneshot\n",
+        // Up once executed: the boot never waits for the world, and a run
+        // that could not reach a publisher is started again after one, two,
+        // four and eight minutes (decision 0089).
+        "\nType=exec\n",
+        "\nRuntimeMaxSec=10min\n",
+        "\nRestart=no\nRestartForceExitStatus=75\nRestartSec=1min\nRestartSteps=3\n\
+         RestartMaxDelaySec=8min\n",
     ] {
         assert!(fetcher.contains(line), "{line:?} in:\n{fetcher}");
     }
