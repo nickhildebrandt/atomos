@@ -2125,7 +2125,23 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   and at the fallback path where atomos owns it, the settings, the
   machine's ID), `EFI/atomos/previous.efi` given back first -- the disk
   read and written past the page cache, each file put in place before what
-  starts it, and a failure part-way undone, every byte put back.
+  starts it, and a failure part-way undone, every byte put back. Where the
+  fallback path is another system's, a UEFI boot entry, `"atomos"`
+  `HD(<n>,GPT,<the ESP's GUID>,<start>,<size>)/File(\EFI\atomos\atomos.efi)`,
+  goes first in the firmware's `BootOrder` -- one that names that loader
+  there already taken again, otherwise the first free `Boot####` -- written
+  through efivarfs, last, once everything else reached the disk, and undone
+  with the rest: only where this machine starts from the disk -- its
+  firmware started it from the disk's ESP, another of its entries names
+  that ESP, or its root is on the disk. A disk this machine does not start
+  from, a machine UEFI did not start and variables efivarfs does not show
+  are refused before the build; **`--for-another-machine`** says the disk is
+  another machine's, and it, like a disk that is a file, is never written
+  into this machine's firmware: the summary names the entry the firmware it
+  starts on needs. Under Secure Boot, the firmware's `db` must hold the
+  project's db certificate, or the installation is refused with the remedy
+  -- enrol it in the firmware's setup, or turn Secure Boot off; with Secure
+  Boot off, the summary says so.
 
 What it builds is kept beside the cache (`atomos-install/`), not in the
 working directory: what is installed is the disks.

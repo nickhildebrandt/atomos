@@ -74,10 +74,7 @@ pub(crate) fn verified(
             uki.display()
         )
     })?;
-    let certificate = keys
-        .cloned()
-        .unwrap_or_else(|| place.keys())
-        .join("secure-boot-db.crt");
+    let certificate = db_certificate(place, keys);
     let route = output.route(format!("Verify the build at {}", uki.display()));
     let held = route.add(format!("Hold it to {}", record_at.display()));
     let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
@@ -85,6 +82,15 @@ pub(crate) fn verified(
     route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
     route.run(signed, || signed_by(uki, &certificate, output))?;
     Ok(uki.to_path_buf())
+}
+
+/// Where the project's db certificate is: in `keys`, or in the keys of
+/// `place` where none are named -- what a build signs the UKI and the boot
+/// loader with the key of, and what firmware under Secure Boot must hold.
+pub(super) fn db_certificate(place: &reading::Place, keys: Option<&PathBuf>) -> PathBuf {
+    keys.cloned()
+        .unwrap_or_else(|| place.keys())
+        .join("secure-boot-db.crt")
 }
 
 /// The build at `uki` held to `record`, read from `record_at`: of the

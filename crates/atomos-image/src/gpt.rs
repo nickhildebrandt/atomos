@@ -106,6 +106,13 @@ impl Guid {
         Self(bytes)
     }
 
+    /// From sixteen bytes as another's table or a boot entry stored them,
+    /// kept as they are: what was read, written back unchanged.
+    #[must_use]
+    pub(crate) const fn stored(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+
     /// The usual written form, in lower case as the kernel and `blkid` say a
     /// partition's -- `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`: the first three
     /// groups stored little-endian, the last two as written.

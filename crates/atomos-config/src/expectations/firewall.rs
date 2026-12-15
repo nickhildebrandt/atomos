@@ -1067,7 +1067,8 @@ const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
 /// the address after the machine's -- an offer is what the claim asks
 /// about, and nothing else is one -- with the firewall letting it be asked.
 /// Where Kea runs (`kea`), it is stopped for the moment, as the daemon's
-/// server takes port 67 on every interface. A network served is one with an
+/// server takes port 67 on the network's device, which Kea's own socket on
+/// every address would share. A network served is one with an
 /// address, which the check step saw to.
 fn pooled(target: &str, address: &str, kea: bool) -> Breaker {
     let (octets, prefix) = crate::schema::networks::parse_cidr(address).unwrap_or_default();
@@ -1088,7 +1089,7 @@ fn pooled(target: &str, address: &str, kea: bool) -> Breaker {
         breaks: format!(
             "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname '\"{target}\"' \
              udp dport {DHCP} accept{stopped} && systemd-run --quiet --unit={BROKEN_DHCP} \
-             /usr/lib/atomos/atomos-testd serve-dhcp {own} {offered} {prefix} \
+             /usr/lib/atomos/atomos-testd serve-dhcp {target} {own} {offered} {prefix} \
              /run/atomos-broken-dhcp.lease"
         ),
         mends: format!(

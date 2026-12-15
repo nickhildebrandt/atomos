@@ -46,7 +46,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{NEVER_GIVEN, lease_names_file};
+use atomos_config::expectations::{NEVER_GIVEN, kea_subnet_file, lease_names_file};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -68,7 +68,7 @@ pub const CONFIGURATION: &str = "/etc/kea/kea-dhcp4.conf";
 
 /// Where a served network's part of it goes, which the configuration
 /// includes by name.
-pub const SUBNETS: &str = "/etc/kea/subnets";
+pub const SUBNETS: &str = atomos_config::expectations::KEA_SUBNETS;
 
 /// Where what a network's leases may be named is kept, a file per network:
 /// the network, the domain its leases are named under, the labels never
@@ -139,13 +139,6 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     system_calls: &[],
     lifted: &[],
 };
-
-/// The file a served network's part is, which the step that serves it
-/// declares it writes (Q-106).
-#[must_use]
-pub fn subnet_file(network: &str) -> String {
-    format!("{SUBNETS}/{network}.json")
-}
 
 /// Hand addresses out on `networks`, the served networks with a pool, in the
 /// order the configuration names them.
@@ -305,7 +298,7 @@ fn configuration(networks: &[String]) -> String {
         .collect();
     let subnets: Vec<String> = networks
         .iter()
-        .map(|network| format!("        <?include \"{}\"?>", subnet_file(network)))
+        .map(|network| format!("        <?include \"{}\"?>", kea_subnet_file(network)))
         .collect();
     format!(
         "{{\n\
@@ -491,7 +484,7 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
     systemfile::install(
         build.image,
         &SystemFile {
-            path: subnet_file(network),
+            path: kea_subnet_file(network),
             contents: out,
             because: format!("networks.{network}.dhcp, which this machine hands out"),
         },

@@ -419,16 +419,17 @@ fn tell(claim: &claim::Claim, answer: &answer::Answer) {
     );
 }
 
-/// `serve-dhcp <own> <address> <prefix> <taken>`.
+/// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
 fn serving(arguments: &[String]) -> ExitCode {
     let parsed = match arguments {
-        [own, address, prefix, taken] => own
+        [device, own, address, prefix, taken] => own
             .parse()
             .ok()
             .zip(address.parse().ok())
             .zip(prefix.parse().ok())
             .map(|((own, address), prefix)| {
                 (
+                    device.as_str(),
                     dhcp::Offer {
                         own,
                         address,
@@ -439,11 +440,14 @@ fn serving(arguments: &[String]) -> ExitCode {
             }),
         _ => None,
     };
-    let Some((offer, taken)) = parsed else {
-        eprintln!("serve-dhcp <own address> <address handed out> <prefix> <file it is written to>");
+    let Some((device, offer, taken)) = parsed else {
+        eprintln!(
+            "serve-dhcp <device> <own address> <address handed out> <prefix> <file it is written \
+             to>"
+        );
         return ExitCode::FAILURE;
     };
-    match dhcp::serve(offer, std::path::Path::new(taken)) {
+    match dhcp::serve(device, offer, std::path::Path::new(taken)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("serve-dhcp: {why}");
@@ -671,6 +675,21 @@ mod tests {
                 "{command}"
             );
         }
+        // A DHCP server on a device there is none of: refused, and ended as
+        // a failure.
+        assert_eq!(
+            super::subcommand(&arguments(&[
+                "atomos-testd",
+                "serve-dhcp",
+                "atomos-none0",
+                "10.0.0.1",
+                "10.0.0.2",
+                "24",
+                "/nonexistent/taken",
+            ]))
+            .map(exit),
+            Some(exit(std::process::ExitCode::FAILURE))
+        );
         // A claims file, or none, is the daemon's own run.
         assert!(super::subcommand(&arguments(&["atomos-testd", "/claims"])).is_none());
         assert!(super::subcommand(&arguments(&["atomos-testd"])).is_none());

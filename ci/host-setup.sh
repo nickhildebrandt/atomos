@@ -35,11 +35,13 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # acl and xz-utils are not among what a minimal Debian 13 installs. mandoc
 # and groff read the manual pages atomos writes (decision 0071); Graphviz
 # draws the manual's diagrams (decision 0087, ci/manual-diagrams.sh). socat
-# is the dyndns oracle's TLS client as well.
+# is the dyndns oracle's TLS client as well. efibootmgr's efibootdump reads
+# back the firmware's boot entry atomos writes beside another system
+# (decision 0061).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
-    dosfstools fdisk mtools \
+    dosfstools fdisk mtools efibootmgr \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \

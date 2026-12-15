@@ -617,6 +617,36 @@ fn what_an_image_carries_is_read_back_out_of_it_exactly() {
 }
 
 #[test]
+fn the_fallback_path_is_atomos_s_where_it_holds_a_uki_of_atomos_s_or_atomos_s_loader() {
+    // Decision 0061: what `atomos install --beside` writes the fallback path
+    // by, and what both it and `atomos test` decide a boot entry by.
+    use atomos_image::disk::owns_the_fallback;
+    let claiming = assemble(
+        &Stub::new(3, 67).bytes,
+        &[Payload {
+            section: Section::Claims,
+            data: b"[]",
+        }],
+    )
+    .expect("assembled");
+    assert!(
+        owns_the_fallback(Some(&claiming), None),
+        "a UKI of atomos's"
+    );
+    let loader = b"MZ, systemd-boot";
+    assert!(
+        owns_the_fallback(Some(loader), Some(loader)),
+        "the loader an earlier installation put under EFI/atomos/ too"
+    );
+    assert!(!owns_the_fallback(Some(b"MZ, theirs"), Some(loader)));
+    assert!(!owns_the_fallback(Some(b"MZ, theirs"), None));
+    assert!(
+        !owns_the_fallback(None, Some(loader)),
+        "nothing is nobody's"
+    );
+}
+
+#[test]
 fn what_is_not_an_image_or_not_all_of_one_is_refused_rather_than_read() {
     let image = assemble(&Stub::new(3, 67).bytes, &payloads()).expect("assembled");
     // Cut short in the middle of the kernel.

@@ -69,10 +69,12 @@ area:facet	2	hostname:17	file-contains	/etc/hostname	gw01
   -- is said with the file before it: `atomos.project.yaml: domain:9`.
 - **kind** and its fields — the table below.
 
-Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`.
-Nothing else is escaped and nothing is quoted, so a parser needs no state beyond
-"the last character was a backslash". A line ends at a newline and only there:
-a carriage return is part of the field it is in.
+Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`, a
+carriage return `\r` (`atomos_world::escape`). Nothing else is escaped and
+nothing is quoted, so a parser needs no state beyond "the last character was a
+backslash", and no reader that ends a line at a carriage return too takes a field
+apart. A line ends at a newline and only there: a carriage return a file holds
+unescaped is part of the field it is in.
 
 | Kind | Fields |
 | --- | --- |
@@ -284,6 +286,16 @@ feed	feodo	-
 vault	hypervisor
 ```
 
+Each kind of line and how many fields it has are said once, in
+[`atomos-world`](../../crates/atomos-world/src/lib.rs), which the build writes
+the world with and both readers read it with -- the build's, for what a test
+stands in for, and the prober's: a line of no kind there is, or with another
+number of fields than its kind has, is refused by both alike, and each reader
+passes over the kinds it does not stand for by their kind alone. At 4ddb22d9
+the two had said it apart: the build wrote a pool with the least bytes its
+members hold, the prober took a pool's name and its disks alone, refused the
+world, and stood on no wire.
+
 ### A network dialed by PPPoE
 
 A network the image dials is the provider's, and the provider is
@@ -402,7 +414,7 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
-| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own |
+| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
 | `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
@@ -550,7 +562,16 @@ asked, with the same settling as the first, after a line that numbers it
 from two, `TESTD probed round 2`, and with its summary. Each claim is
 asked afresh, as one asked by its id is: whether the machine's DHCP server
 answers, which the first round reads from the lease the prober took as the
-machine came up, is asked of a machine that may have been broken since.
+machine came up, is asked of a machine that may have been broken since --
+once a network for the round's pass, every claim of the pass answered from
+that one exchange, and again for a claim asked again while the machine
+settles and for each asked by its id. An exchange no server answers waits
+out the client's every try, three of two seconds; asked once for each claim
+of a network, they had been a round's minute. The names a client of a network
+asks for (`name-refused`, `name-held`, [above](#the-file-it-reads)) are asked a network at a time
+and the networks beside each other: each waits fifteen seconds for the
+service that names the leases, and six of them one after another had been
+a hundred seconds of every round (stage 3 at 4ddb22d9).
 
 **`reboot`** starts the machine again, cleanly, as `systemctl reboot` does,
 after saying `TESTD rebooting`; the daemon answers on the way up as at the

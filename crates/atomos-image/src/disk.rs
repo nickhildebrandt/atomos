@@ -207,6 +207,24 @@ pub const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 /// names, in the eight-and-three name the firmware finds in whichever case.
 pub const BESIDE_LOADER: &str = "EFI/ATOMOS/ATOMOS.EFI";
 
+/// Whether atomos owns the fallback path, [`BOOT_FILE`], of an ESP it shares
+/// with another system (decision 0061), which holds `fallback` there and
+/// `loader` at [`BESIDE_LOADER`]: a UKI of atomos's -- one that carries
+/// what its configuration claims, a section no other boot image has -- or
+/// the systemd-boot an earlier installation put both there and under
+/// atomos's own directory. A path that holds nothing is nobody's, and
+/// atomos does not take it. Where atomos does not own it, the firmware
+/// starts atomos only by a boot entry that names its loader
+/// ([`crate::load_option`]) -- what `atomos install --beside` writes into
+/// the firmware, and what `atomos test` gives the firmware it starts such a
+/// disk in.
+#[must_use]
+pub fn owns_the_fallback(fallback: Option<&[u8]>, loader: Option<&[u8]>) -> bool {
+    fallback.is_some_and(|found| {
+        crate::uki::carried(found, crate::uki::Section::Claims).is_ok() || loader == Some(found)
+    })
+}
+
 /// Where on the ESP the machine finds the partitions it may create its
 /// pools on (Q-370): `EFI/atomos/members.id`, in the eight-and-three name
 /// atomos's FAT writer writes, beside the machine's ID.

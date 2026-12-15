@@ -1118,7 +1118,7 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         atomos_journal::said(&error)
     );
     assert!(
-        !image.exists(&atomos_modules::kea::subnet_file("lan")),
+        !image.exists(&atomos_config::expectations::kea_subnet_file("lan")),
         "and nothing was written for it"
     );
 
@@ -1624,7 +1624,10 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// address families it may open (`RestrictAddressFamilies=`, as the seccomp
 /// filter systemd installs for it, written into `at`): a family its unit
 /// leaves out fails it here, as it failed Unbound on the first router booted
-/// (stage 3 at 0637d332).
+/// (stage 3 at 0637d332). The files a breaker of a lease's name changes are
+/// written over, as `/etc` is on a running machine, before anything reads
+/// them; and `systemctl restart` of Kea's unit, which a breaker runs,
+/// restarts the Kea the script started.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
     let unbound = confined(image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
     let kea = confined(
@@ -1659,15 +1662,20 @@ mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea /run/lock/kea
 printf '#!/bin/sh\\n[ \"$1\" = bound ] && ip address replace \"$ip/$mask\" dev \"$interface\"\\nexit 0\\n' \
 > /run/bound && chmod 755 /run/bound
 mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names
+for kept in /etc/atomos/lease-names /etc/kea/subnets; do mkdir -p /run/kept$kept && cp -a $kept/. \
+/run/kept$kept/ && mount -t tmpfs tmpfs $kept && cp -a /run/kept$kept/. $kept/; done
 ip link set lo up && ip link add lan type veth peer name client
 unshare --net sleep 600 & client=$!
 sleep 0.3 && ip link set client netns $client
 ip address add 192.168.10.1/24 dev lan && ip link set lan up
 nsenter -t $client -n ip link set lo up && nsenter -t $client -n ip link set client up
-start
-{kea} env KEA_LOCKFILE_DIR=/run/lock/kea KEA_PIDFILE_DIR=/run/kea \
+dhcp() {{ {kea} env KEA_LOCKFILE_DIR=/run/lock/kea KEA_PIDFILE_DIR=/run/kea \
 kea-dhcp4 -c /etc/kea/kea-dhcp4.conf \
->/run/kea.log 2>&1 &
+>>/run/kea.log 2>&1 & kea=$!; }}
+systemctl() {{ [ \"$*\" = 'restart kea-dhcp4-server.service' ] || return 1; kill $kea; wait $kea || :; \
+rm -f /run/kea/*.pid; dhcp; sleep 1; }}
+start
+dhcp
 sleep 1 && name"
     )
 }
@@ -1767,6 +1775,110 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
             // the start, and the three after -- though the service read the
             // leases again and again, and was started again.
             "refusals=4",
+        ],
+        "{said}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, kea-dhcp4, ip, busybox, dig and bwrap, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_it_back() {
+    // Q-230 for decision 0076: each claim that a client is refused a name,
+    // broken by its own breaker as the breaking run breaks it -- the
+    // client then given the name, asked as the prober asks it -- and mended
+    // -- refused again. Stage 3 at 4ddb22d9 found the claim that a name is
+    // under its network's subdomain held while broken: its breaker changed
+    // the domain the service names leases under, and not the one Kea
+    // qualifies a client's label with, and a lease under no domain of the
+    // service's own is named nothing. `systemctl` stands for Kea's unit,
+    // restarting the Kea the script started.
+    use atomos_config::expectations::{ASKING, Breaker, derive};
+
+    let config = common::router_of(false);
+    let claims = derive(&config);
+    let built = common::built_assembled(config);
+    let temporary = scratch("atomos-broken-names-");
+    let at = temporary.path();
+    laid_out(&built.image, &["etc/", "usr/lib/atomos/"], at);
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    username: \"\"\n",
+    )
+    .expect("written");
+    let mut script = serving_router_script(&built.image, at);
+    for (id, label, name) in [
+        (
+            "networks:lease_name_in_its_subdomain/lan",
+            "mail",
+            "mail.office.example.com",
+        ),
+        (
+            "networks:lease_name_never_given/lan",
+            "wpad",
+            "wpad.lan.office.example.com",
+        ),
+    ] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("the router claims {id}"));
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{id} is broken by commands: {:?}", claim.breaker);
+        };
+        // Asked as the prober asks: a lease from its second address, for
+        // the label, and the name asked of the router until it is answered
+        // or the service has had its time -- it tells the resolver at each
+        // line Kea writes, within a second.
+        let asked = |step: &str| {
+            format!(
+                "lease {} {label} && i=0 && while [ -z \"$(asked {name})\" ] && [ $i -lt 50 ]; do \
+                 i=$((i + 1)); sleep 0.1; done; echo \"{step}=$(asked {name})\"\n",
+                ASKING[1]
+            )
+        };
+        script.push('\n');
+        script.push_str(&asked(&format!("{label}-before")));
+        script.push_str(breaks);
+        script.push('\n');
+        script.push_str(&asked(&format!("{label}-broken")));
+        script.push_str(mends);
+        script.push('\n');
+        script.push_str(&asked(&format!("{label}-mended")));
+        if label == "mail" {
+            // Kea's subnet file drifted from the form the breaker edits: it
+            // stops before Kea starts again, rather than break nothing and
+            // let the claim hold. Mended, and the file put back.
+            let subnet = atomos_config::expectations::kea_subnet_file("lan");
+            let drifted = format!(
+                "cp -p {subnet} /run/drifted.json && sed -i '/ddns-qualifying-suffix/d' {subnet} \
+                 && {{ {breaks}; echo \"drifted=$?\"; }}; {mends}; mv /run/drifted.json {subnet} \
+                 && systemctl restart kea-dhcp4-server.service\n"
+            );
+            script.push_str(&drifted);
+        }
+    }
+    script.push_str("unbound-control stop >/dev/null; unname; kill $client $kea");
+    let (ran, said) = contained(&[at], &script);
+    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert!(ran, "{said}");
+    let leased = answers
+        .iter()
+        .find_map(|line| line.strip_prefix("mail-broken="))
+        .unwrap_or_default();
+    assert!(
+        leased.starts_with("192.168.10."),
+        "the name under the instance's domain given while broken: {said}"
+    );
+    assert_eq!(
+        answers,
+        [
+            "mail-before=".to_owned(),
+            format!("mail-broken={leased}"),
+            "mail-mended=".to_owned(),
+            "drifted=1".to_owned(),
+            "wpad-before=".to_owned(),
+            format!("wpad-broken={leased}"),
+            "wpad-mended=".to_owned(),
         ],
         "{said}"
     );

@@ -1190,6 +1190,11 @@ fn nmcli(args: &[&str]) -> Vec<String> {
 /// which the service that names the leases reads.
 pub const LEASE_NAMES: &str = "/etc/atomos/lease-names";
 
+/// Where a served network's part of Kea's configuration is kept, a file per
+/// network, which Kea's configuration includes by name: the domain a
+/// lease's name is qualified with among it.
+pub const KEA_SUBNETS: &str = "/etc/kea/subnets";
+
 /// The labels no lease is named by, on any network: the names a client
 /// looks a proxy's configuration up by unasked -- WPAD, and ISATAP's router,
 /// which Microsoft's own DNS server blocks for the same reason -- and the
@@ -1212,10 +1217,20 @@ pub const PUBLISHED: &str = "mail";
 /// Where a breaker keeps a network's file of names while it is changed.
 const KEPT_NAMES: &str = "/run/atomos-broken-lease-names.conf";
 
+/// Where a breaker keeps a network's part of Kea's configuration while it is
+/// changed.
+const KEPT_SUBNET: &str = "/run/atomos-broken-kea-subnet.json";
+
 /// The file of what a served network's leases may be named.
 #[must_use]
 pub fn lease_names_file(network: &str) -> String {
     format!("{LEASE_NAMES}/{network}.conf")
+}
+
+/// The file a served network's part of Kea's configuration is.
+#[must_use]
+pub fn kea_subnet_file(network: &str) -> String {
+    format!("{KEA_SUBNETS}/{network}.json")
 }
 
 /// The domain a network's leases are named under: its own subdomain under
@@ -1270,14 +1285,7 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
                 held: false,
             },
             // The network's leases named under the instance's domain.
-            breaker: names_edited(
-                on,
-                &format!(
-                    "sed -i 's/^\\(network .*\\) {} *$/\\1 {}/'",
-                    leased.replace('.', "\\."),
-                    domain.value
-                ),
-            ),
+            breaker: named_under(on, &leased, &domain.value),
         });
         out.push(Expectation {
             id: format!("networks:lease_name_never_given/{on}"),
@@ -1337,6 +1345,39 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// `network`'s leases named under `domain` rather than `leased`, its own
+/// subdomain, as a machine that names them under the instance's domain
+/// does -- and put back as it was. Both places say it: Kea qualifies the
+/// label a client asks for with its network's domain as it writes the
+/// lease, and the service that names the leases tells the resolver a lease
+/// under its network's domain alone. Its file of names changed by itself,
+/// the lease is Kea's, under the subdomain, and the service names it
+/// nothing: the claim held while broken (stage 3 at 4ddb22d9).
+///
+/// Each edit is held to the line it makes before Kea starts again: a `sed`
+/// that matches nothing -- a file whose format drifted -- changes nothing and
+/// says nothing, and the claim would hold while broken again.
+fn named_under(network: &str, leased: &str, domain: &str) -> Breaker {
+    let names = quoted(&lease_names_file(network));
+    let subnet = quoted(&kea_subnet_file(network));
+    let leased = leased.replace('.', "\\.");
+    let moved = domain.replace('.', "\\.");
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {names} {KEPT_NAMES} && cp -p {subnet} {KEPT_SUBNET} && sed -i \
+             's/^\\(network .*\\) {leased} *$/\\1 {domain}/' {names} && grep -q \
+             '^network .* {moved}$' {names} && sed -i \
+             's/\\(\"ddns-qualifying-suffix\": \"\\){leased}\"/\\1{domain}\"/' {subnet} && \
+             grep -qF '\"ddns-qualifying-suffix\": \"{domain}\"' {subnet} && systemctl restart \
+             {DHCP_SERVER}"
+        ),
+        mends: format!(
+            "mv {KEPT_NAMES} {names} && mv {KEPT_SUBNET} {subnet} && systemctl restart \
+             {DHCP_SERVER}"
+        ),
+    }
 }
 
 /// `network`'s file of lease names changed by `command`, the file's path after

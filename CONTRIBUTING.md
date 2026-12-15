@@ -449,6 +449,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
+| `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
@@ -539,7 +540,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   buttons and cables are worked over -- and two sides start one: `atomos
   test` (§15.9) and the harness.
   The product holds it, and the harness uses it (§5d rule 3).
-- `atomos-journal` and `atomos-mounts` depend on nothing of this project.
+- `atomos-journal`, `atomos-mounts` and `atomos-world` depend on nothing of this project.
   Both sides need them and no crate both may reach holds what they hold (§5d
   rule 28): the programs inside an image say their journal lines with the
   one's priorities -- and a failure to accept a connection, waited out, as
@@ -1563,6 +1564,8 @@ asking is mandatory:
 | A GUID partition table | `partx --show` — the partitions are where the table says |
 | A table another system's tool wrote, with the slots added (decision 0061) | `sfdisk --verify`, and `sfdisk --dump` saying every partition it held as it did before |
 | An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |
+| The firmware's boot entry atomos writes beside another system (decision 0061) | `efibootdump` decodes it as naming atomos's loader on its ESP, and it matches the entry `efibootmgr` writes for the same loader byte for byte |
+| The DHCP server a breaker or the prober stands for in a test (`atomos-testd serve-dhcp`) | busybox's `udhcpc` in a network namespace of its own, alone and beside a way out with a default route, is handed the lease on its own network |
 | A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |

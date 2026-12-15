@@ -31,6 +31,7 @@ members = [
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",
+    "crates/atomos-world",
     "crates/atomos-epoch",
     "crates/atomos-revision",
     "crates/atomos-version",
@@ -91,6 +92,7 @@ serde = "1.0.228"
 serde-saphyr = "1.3.0"
 serde_json = "1.0.151"
 snapbox = { version = "1.2.2", default-features = false, features = ["cmd", "diff"] }
+socket2 = "0.6.7"
 syn = { version = "3.0.6", default-features = false }
 tar = "0.4.46"
 tempfile = "3.27.0"
@@ -136,6 +138,7 @@ atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
+atomos-world = { path = "crates/atomos-world", version = "0.1.0" }
 
 # Lints live here so that a crate cannot quietly opt out of them. Each crate
 # carries the attributes in its root as well (§3), because an attribute in the

@@ -253,11 +253,27 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    atomos's where a UKI there carries atomos's `.claims` section, or it is
    the systemd-boot atomos put under its own directory; what it held
    becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
-   that is given back. A fallback path another system owns is left, and the
-   summary says a boot entry has to name `EFI/atomos/atomos.efi`. What every
-   write writes over is kept beside the cache first
-   (`atomos_image::medium::Journal`), and a failure anywhere puts every byte
-   back, the last first, and says what had been written and that it was
+   that is given back. A fallback path another system owns is left, and
+   last, once the ESP is read back, a UEFI boot entry names
+   `EFI/atomos/atomos.efi` first in the firmware's boot order: `"atomos"`,
+   `HD(<n>,GPT,<the ESP's GUID>,<start>,<size>)/File(\EFI\atomos\atomos.efi)`,
+   under the number of an entry that names it there already, or the first
+   free `Boot####` (`atomos_image::load_option`, `boot_order`), written
+   through efivarfs once everything else reached the disk -- only where
+   this machine starts from the disk: its firmware started it from the
+   disk's ESP, another of its entries names that ESP, or its root is on the
+   disk. A disk this machine does not start from, a machine UEFI did not
+   start and variables efivarfs does not show are refused before the
+   build, unless `--for-another-machine` says the disk is another
+   machine's; that one, and a disk that is a file, never touch this
+   machine's firmware: the summary names the entry the firmware it starts
+   on needs. Under Secure Boot, the firmware's `db` must hold the project's
+   db certificate, or the installation is refused before the build with
+   the remedy -- enrol it in the firmware's setup, or turn Secure Boot off;
+   with Secure Boot off, the summary says so. What every write writes over is kept
+   beside the cache first (`atomos_image::medium::Journal`), and a failure
+   anywhere puts every byte back, the last first -- the firmware's
+   variables with them -- and says what had been written and that it was
    undone. The FAT's information sector keeps its free count and next-free
    hint as the table says, so that `fsck.fat` finds the ESP clean.
 5. **Read back**: the table, every partition it held as it was and the four
@@ -288,9 +304,18 @@ guest where it is root and the disk a block device (`atomos-testkit`'s
 `atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_it_clean`),
 writes a file and deletes another through a mount of the ESP's partition,
 has a mounted ESP refused with the table's hash unchanged, installs, and
-finds both changes kept and `fsck.fat -n` clean. Still to come:
-room made at the end of a partition of atomos's own (online shrinking), and
-a UEFI boot entry written where atomos does not own the fallback path.
+finds both changes kept and `fsck.fat -n` clean -- on OVMF, through the
+kernel's own efivarfs, reading atomos's entry back there and in
+`BootOrder` first, then starting again and asserting that the entry starts
+atomos from the disk. The boot entry's tests write into a directory
+standing for efivarfs -- an entry under the first free number, one taken
+again, a boot order that is no list refused and the whole installation
+undone, a disk that does not settle never named -- and `efibootdump` reads
+atomos's entry as it was meant; `atomos test` starts a disk installed so
+in firmware carrying the same entry, which the stage-3 test boots on the
+test laptop. Still to
+come: room made at the end of a partition of atomos's own (online
+shrinking).
 
 **The test laptop, converted once** (roadmap M8.16, by QA, once the slots
 are mounted at boot). Windows is on `nvme0n1` and is not touched -- not its

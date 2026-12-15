@@ -14,6 +14,13 @@
 //! [`crate::answer`]'s business, so a kind this daemon has never heard of
 //! arrives intact and is *reported* rather than dropped.
 
+/// One field, with the escapes taken back out, as the build escaped it.
+///
+/// A backslash before anything else is left as it is, both characters of it: a
+/// field that arrived with an escape this side has never heard of is a field
+/// somebody should see, not one to quietly change.
+pub(crate) use atomos_world::unescape;
+
 /// One claim, as far as reading it goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Claim {
@@ -111,35 +118,6 @@ fn one(line: &str) -> Result<Claim, String> {
         kind: kind.clone(),
         fields: rest.to_vec(),
     })
-}
-
-/// One field, with the escapes taken back out.
-///
-/// A backslash before anything else is left as it is, both characters of it: a
-/// field that arrived with an escape this side has never heard of is a field
-/// somebody should see, not one to quietly change.
-pub(crate) fn unescape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    let mut characters = field.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            out.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            // An escaped backslash, and a backslash at the very end of a
-            // field: both are one backslash, and neither takes anything with
-            // it.
-            Some('\\') | None => out.push('\\'),
-            Some(other) => {
-                out.push('\\');
-                out.push(other);
-            }
-        }
-    }
-    out
 }
 
 /// The claim of `id` among `claims`.
@@ -278,12 +256,10 @@ mod tests {
         use crate::claim::{Claim, read};
 
         /// A field as the build writes it, which is what `docs/boot/testd.md`
-        /// says: a backslash, a tab and a newline escaped, and nothing else.
+        /// says: a backslash, a tab, a newline and a carriage return escaped,
+        /// and nothing else.
         fn written(field: &str) -> String {
-            field
-                .replace('\\', "\\\\")
-                .replace('\t', "\\t")
-                .replace('\n', "\\n")
+            atomos_world::escape(field)
         }
 
         /// A field: anything at all, or often the characters a line is made of.

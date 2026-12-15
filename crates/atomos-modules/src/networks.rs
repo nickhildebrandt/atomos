@@ -338,9 +338,9 @@ fn serving<'a>(
     .with("host", config.hostname_or_default());
 
     if let Some(dhcp) = &network.dhcp {
-        step = step
-            .with("pool", &dhcp.range.value)
-            .writes(Place::path(kea::subnet_file(&network.name.value)));
+        step = step.with("pool", &dhcp.range.value).writes(Place::path(
+            atomos_config::expectations::kea_subnet_file(&network.name.value),
+        ));
     }
     // A client whose address was written down in a firewall
     // rule keeps that address: a rule naming an address DHCP

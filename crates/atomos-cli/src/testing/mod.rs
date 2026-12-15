@@ -997,6 +997,7 @@ mod tests {
                 started: None,
                 members: None,
                 partitions: Vec::new(),
+                entry: None,
             },
             system: None,
             memory: super::plan::memory(0),

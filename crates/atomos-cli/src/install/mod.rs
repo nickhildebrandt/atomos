@@ -22,8 +22,10 @@ use atomos_pools::Machine;
 use crate::{Wanted, Where, build, reading, vault};
 
 mod beside;
+mod boot_entry;
 mod direct;
 pub(crate) mod finished;
+mod firmware;
 
 /// Where the disks are named by their serials.
 const BY_ID: &str = "/dev/disk/by-id";
@@ -76,6 +78,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         cache,
         keys,
         beside,
+        for_another_machine,
         image: given,
     } = asked
     else {
@@ -120,7 +123,8 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         .transpose()?;
     match beside {
         Some(disk) => {
-            let prepared = self::beside::prepared(place, &asked, disk, yes)?;
+            let machine = self::beside::Machine::this(*for_another_machine);
+            let prepared = self::beside::prepared(place, &asked, disk, (yes, &machine))?;
             let built = match given {
                 Some(uki) => uki,
                 None => image(place, &asked, yes, output)?,
@@ -1012,6 +1016,7 @@ mod tests {
             cache: Some(at.join("cache")),
             keys: None,
             beside: None,
+            for_another_machine: false,
             image: None,
         };
         let refused = super::command(&asked, true, &atomos_output::Output::new(false))
@@ -1096,6 +1101,7 @@ mod tests {
             cache: Some(at.join("cache")),
             keys: None,
             beside: Some(at.join("missing.raw")),
+            for_another_machine: false,
             image: None,
         };
         let refused =
@@ -1167,6 +1173,7 @@ mod tests {
                     cache: Some(at.join("cache")),
                     keys: Some(keys.clone()),
                     beside,
+                    for_another_machine: false,
                     image: Some(image),
                 }
             };

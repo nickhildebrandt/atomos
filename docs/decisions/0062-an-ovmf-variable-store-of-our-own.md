@@ -44,6 +44,13 @@ so it is never signed with the db key ([the UKI](../output/uki.md)).
   signature lists name an owner GUID of atomos's own. PK and KEK hold the db
   certificate because a project has no other key yet (Q-163); they only have
   to be there for user mode.
+- **A boot entry written the same way** (decision 0061, 2026-12-15): a
+  variable of no authenticated kind, `Boot####` and `BootOrder`, written
+  straight into the store (`Store::set`) as edk2 keeps one in a store of
+  authenticated variables -- added, its count, time stamp and key index
+  noughts -- every copy before it taken out. `atomos test` gives a disk
+  installed beside another system's loader the entry `atomos install
+  --beside` writes into a machine's firmware, first in the boot order.
 - **The firmware built for Secure Boot**, Debian's `OVMF_CODE_4M.secboot.fd`
   (`atomos_qemu::SECURE_FIRMWARE`), which keeps its variables in system
   management mode: so a machine on it runs on QEMU's Q35 with `smm=on` and

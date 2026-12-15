@@ -272,8 +272,66 @@ kept as `EFI/atomos/previous.efi`. A configuration with a pool is refused
 there -- its members are disks of its own -- and so is a mounted ESP, a
 table whose backup disagrees and a disk without room, naming the slots'
 size and the largest free stretch. Room made at the end of a partition of
-atomos's own, and a boot entry where the fallback path is another
-system's, are still to come.
+atomos's own is still to come.
+
+Part 3, a boot entry where the fallback path is another system's,
+2026-12-15: where the fallback path of the shared ESP holds no UKI of
+atomos's and not the systemd-boot atomos put under its own directory
+(`atomos_image::disk::owns_the_fallback`, the one rule the installer and
+`atomos test` decide by), the firmware starts atomos only by a UEFI boot
+entry. `atomos install --beside` writes one -- an `EFI_LOAD_OPTION`
+(UEFI 2.10, section 3.1.3) as `efibootmgr` writes an entry, `"atomos"`,
+active,
+`HD(<number>,GPT,<the ESP's unique GUID>,<start>,<size>)/File(\EFI\atomos\atomos.efi)`,
+no optional data (`atomos_image::load_option`,
+held to the bytes `efibootmgr` wrote for Debian's entry and to `efibootdump`
+reading atomos's) -- under the number of an entry that names that loader
+on that partition already, or the first free `Boot####`, and puts it
+first in `BootOrder`, the other entries kept in their order
+(`atomos_image::boot_order`). It writes them through efivarfs, each in one
+write, last of all, after the ESP is read back and everything written has
+reached the disk past every cache -- an entry never names a loader the
+disk may not hold after a power cut; what each overwrote is kept, and a
+failure there undoes them and every byte of the disk, each part put back
+whatever another part's putting back came to, every failure said. The
+kernel never makes `Boot####` or `BootOrder` immutable -- they are on its
+own list of the variables it knows (`variable_validate` and
+`efivar_variable_is_removable`, in `fs/efivarfs/vars.c` since Linux 6.1) --
+so no flag is cleared. **Only where this machine starts from the disk**:
+its firmware started it from the disk's ESP (`BootCurrent`), another of its
+entries names that ESP -- the other system's own, as an installer started
+from a stick finds the internal disk -- or its running root is on the disk
+(`atomos-cli`'s `install::firmware`). A block device this machine does not
+start from is refused, as is one of a machine UEFI did not start or whose
+variables efivarfs does not show, each before the build and with what to
+do; `--for-another-machine` says the disk is another machine's, and a disk
+that is a file, as a build machine writes one, is too: started by the
+firmware of whatever machine it is put in, never by this one's, whose
+variables are not touched; the summary then names the entry that firmware
+needs, by its description and its path. **Under Secure Boot, `db` must
+hold the project's db certificate**: atomos's systemd-boot is signed with
+the operator's key and no shim (Q-323), and firmware whose `db` holds only
+other keys refuses it and starts the next entry -- the other system --
+while the installation said atomos starts. The installer reads
+`SecureBoot` and `db` (`EFI_SIGNATURE_LIST`s, `atomos_image::signature_list`)
+and refuses, before the build, where Secure Boot is on and the certificate
+is not there, naming the remedy: enrol it in the firmware's setup, or turn
+Secure Boot off -- atomos's own enrolment is roadmap M8.5's. Where Secure
+Boot is off, the summary says so. **A boot entry first in the order does
+not stay first everywhere**: Windows puts Windows Boot Manager first again
+at its updates, and some firmware -- HP's and Lenovo's among it -- does at
+its next start, or keeps it first whatever `BootOrder` says; such a machine
+starts atomos from the firmware's boot menu, or after the entry is put
+first again in its setup. `atomos test` stands for the machine such a disk is in: the
+disk's reader finds the entry it needs (`atomos_image::read::Image::entry`),
+and the firmware the test starts it in carries it as `Boot0000` -- the
+first free number -- first in `BootOrder`, written into OVMF's store as a
+variable of no authenticated kind (`atomos_qemu::variables::Store::set`).
+Booting such a disk is the stage-3 acceptance test of an installation
+beside another system, which runs on the test laptop; and a guest on OVMF
+installs beside onto its second disk through the kernel's own efivarfs,
+reads the entry back there, starts again and is started by it into atomos
+(`atomos-testkit`'s QEMU test of `install --beside` as root).
 
 Part 3, updates and boot counting, 2026-12-13:
 
@@ -324,9 +382,8 @@ Part 3, updates and boot counting, 2026-12-13:
 after it was signed, refused with nothing changed.
 
 Still to come: the version
-command, room made at the end of a partition of atomos's own, a boot entry
-where the fallback path is another system's, the TPM-anchored minimum
-version (M9.19) and the rest of what [decision 0067](0067-atomos-writes-its-own-updates.md)
+command, room made at the end of a partition of atomos's own, the
+TPM-anchored minimum version (M9.19) and the rest of what [decision 0067](0067-atomos-writes-its-own-updates.md)
 leaves for later, and updates and rollbacks in the ageing tests (M0.25).
 Roadmap M9.1, M8.15, M8.16.
 

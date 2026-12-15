@@ -35,6 +35,9 @@ atomos-testd = { path = "../crates/atomos-testd" }
 atomos-threats = { path = "../crates/atomos-threats" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
+# The world file the prober is handed, as both its readers read it
+# (`read_world`).
+atomos-world = { path = "../crates/atomos-world" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
@@ -200,6 +203,10 @@ name = "read_variables"
 path = "targets/read_variables.rs"
 
 [[bin]]
+name = "read_load_option"
+path = "targets/read_load_option.rs"
+
+[[bin]]
 name = "read_update_manifest"
 path = "targets/read_update_manifest.rs"
 
@@ -228,3 +235,7 @@ path = "targets/read_vulnerability_feeds.rs"
 [[bin]]
 name = "read_threat_feeds"
 path = "targets/read_threat_feeds.rs"
+
+[[bin]]
+name = "read_world"
+path = "targets/read_world.rs"

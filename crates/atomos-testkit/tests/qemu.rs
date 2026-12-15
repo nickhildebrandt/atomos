@@ -106,10 +106,11 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// The modules the guests load, below the kernel's `kernel/` directory: the
 /// only ones taken out of its package -- the disk's driver, dm-verity's
 /// with what it needs and the kernel's hash for programs, which find the
-/// slot and read it, and the system's own two; and FAT and the character
-/// sets Debian's kernel mounts it with by default, for the guest that writes
-/// an ESP through a mount of its own.
-const MODULES: [&str; 14] = [
+/// slot and read it, and the system's own two; FAT and the character sets
+/// Debian's kernel mounts it with by default, for the guest that writes an
+/// ESP through a mount of its own; and efivarfs, through which that guest
+/// writes and reads the firmware's variables.
+const MODULES: [&str; 15] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -124,6 +125,7 @@ const MODULES: [&str; 14] = [
     "fs/nls/nls_cp437.ko.xz",
     "fs/nls/nls_ascii.ko.xz",
     "fs/nls/nls_utf8.ko.xz",
+    "fs/efivarfs/efivarfs.ko.xz",
 ];
 
 /// Of [`MODULES`], those that find the slot and read it through dm-verity:
@@ -673,15 +675,27 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// The key every UKI and boot loader here is signed with: a key of the
-/// run's own, which only the firmware of [`firmware`] trusts -- every
-/// machine starts under Secure Boot (decision 0063).
-fn signer() -> &'static atomos_engine::secure_boot::Signer {
-    static SIGNER: std::sync::OnceLock<atomos_engine::secure_boot::Signer> =
+/// The key every UKI and boot loader here is signed with, and its
+/// certificate in PEM: a key of the run's own, made as `atomos init` makes a
+/// project's, which only the firmware of [`firmware`] trusts -- every
+/// machine starts under Secure Boot (decision 0063) -- and which the guest
+/// that installs beside another system holds its firmware's `db` to, as the
+/// project's.
+fn signing() -> &'static (atomos_engine::secure_boot::Signer, String) {
+    static SIGNING: std::sync::OnceLock<(atomos_engine::secure_boot::Signer, String)> =
         std::sync::OnceLock::new();
-    SIGNER.get_or_init(|| {
-        atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own")
+    SIGNING.get_or_init(|| {
+        let (key, certificate) = atomos_engine::secure_boot::made_for_a_project("acceptance")
+            .expect("a key of the run's own");
+        let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate)
+            .expect("the key and its certificate");
+        (signer, certificate)
     })
+}
+
+/// [`signing`]'s key.
+fn signer() -> &'static atomos_engine::secure_boot::Signer {
+    &signing().0
 }
 
 /// `image`, signed with [`signer`]'s key.
@@ -1147,11 +1161,18 @@ fn root_with_an_init(shell: &[u8]) -> Vec<u8> {
 }
 
 /// A disk whose slot A holds a root filesystem with a shell for an init,
-/// and the UKI that starts it: its initramfs the init the way it ships, the
-/// drivers it loads, and those that find the slot and read it through
-/// dm-verity -- the signed command line naming the root hash, as a build
-/// writes it (decision 0061).
+/// and the UKI that starts it ([`the_shipped_init_s_system`]).
 fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
+    let (image, system, written) = the_shipped_init_s_system(parts);
+    slot_disk(parts, at, &image, (&system, &written))
+}
+
+/// A root filesystem with a shell for an init, padded and held by its
+/// verity partition, and the UKI that starts it: its initramfs the init the
+/// way it ships, the drivers it loads, and those that find the slot and
+/// read it through dm-verity -- the signed command line naming the root
+/// hash, as a build writes it (decision 0061).
+fn the_shipped_init_s_system(parts: &Parts) -> (Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     for (name, relative) in [
@@ -1186,7 +1207,7 @@ fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
         )
         .as_bytes(),
     );
-    slot_disk(parts, at, &image, (&system, &written))
+    (image, system, written)
 }
 
 #[test]
@@ -1697,17 +1718,15 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
 }
 
 /// A finished build of the machine `laptop`, as `atomos build --settings`
-/// leaves one, each file under `build/` by its name: the UKI, whose command
-/// line names the system by its root hash, the system, its verity
-/// partition, the boot loader and the record naming each by its SHA-256 --
-/// and the project it is of under `project/`.
+/// leaves one, each file under `build/` by its name: the UKI that starts
+/// the shipped init, whose command line names the system by its root hash,
+/// the system -- a shell for an init -- its verity partition, systemd-boot,
+/// each signed by [`signer`], and the record naming each by its SHA-256 --
+/// and the project it is of under `project/`, its db certificate where
+/// the project keeps the machine's keys.
 fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    let image = vec![7; 3 * atomos_image::verity::BLOCK];
-    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
-    let (mut uki, open) = uki::open(&parts.stub, &[], Section::Cmdline).expect("a usable stub");
-    uki.extend_from_slice(held.verity.cmdline().as_bytes());
-    let uki = open.close(uki).expect("a UKI");
-    let loader = b"MZ, systemd-boot".to_vec();
+    let (uki, image, held) = the_shipped_init_s_system(parts);
+    let loader = signed(parts.loader.clone());
     let sha256 = |bytes: &[u8]| {
         atomos_engine::manifest::digest_of(&mut &bytes[..]).expect("hashed in memory")
     };
@@ -1746,13 +1765,45 @@ fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
         ("build/laptop.root-verity.raw".to_owned(), held.partition),
         ("build/laptop.loader.efi".to_owned(), loader),
         ("build/laptop.manifest.json".to_owned(), record.into_bytes()),
+        (
+            "project/atomos.project.keys/laptop/secure-boot-db.crt".to_owned(),
+            signing().1.clone().into_bytes(),
+        ),
     ]
+}
+
+/// The other system's boot entry, as its installer writes one into the
+/// firmware: Windows Boot Manager's name, its loader on its ESP of
+/// [`another_system_s_disk`].
+fn their_entry() -> atomos_image::load_option::LoadOption {
+    use atomos_image::load_option::{HardDrive, LoadOption, Node};
+    LoadOption {
+        description: "Windows Boot Manager".to_owned(),
+        path: vec![
+            Node::HardDrive(HardDrive::of_a_gpt(1, guid(11), THEIR_ESP.0, THEIR_ESP.1)),
+            Node::File(r"\EFI\BOOT\BOOTX64.EFI".to_owned()),
+        ],
+        ..atomos_s_entry()
+    }
+}
+
+/// The boot entry `atomos install --beside` writes for that disk.
+fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
+    atomos_image::load_option::LoadOption::atomos(atomos_image::load_option::HardDrive::of_a_gpt(
+        1,
+        guid(11),
+        THEIR_ESP.0,
+        THEIR_ESP.1,
+    ))
 }
 
 /// What PID 1 does in the guest that installs beside another system: as
 /// root, with the disk a block device, `/dev/vdb`, and its partitions the
 /// kernel's -- what no host test may have. The device links udev would make
-/// under `/dev/block` made by hand, as nothing else here would.
+/// under `/dev/block` made by hand, as nothing else here would; the
+/// firmware's variables mounted through the kernel's own efivarfs, as
+/// systemd mounts them, and the other system's boot entry written there as
+/// its installer would, naming its ESP: this machine starts from the disk.
 ///
 /// Through a mount of the ESP's own partition, a file written and another
 /// deleted: what the whole disk's page cache would hold stale, had the
@@ -1760,14 +1811,20 @@ fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
 /// table's hash the same after; unmounted, it installs, `fsck.fat -n` finds
 /// the ESP clean -- its information sector among it -- and a mount of it
 /// finds the file written there, the one deleted still gone, and the UKI.
+/// Then atomos's boot entry is read back through efivarfs, by its bytes,
+/// and the boot order's first, and the guest starts again: the firmware
+/// starts what that entry names. Where it is started again into this
+/// script instead -- the entry there, and it not started -- it says so
+/// and stops, as it stops where the installation failed.
 fn beside_guest() -> String {
+    let vendor = atomos_image::boot_order::VENDOR;
     format!(
         r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
-for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8; do
+for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8 efivarfs; do
     $B insmod /modules/$module.ko.xz
 done
 n=0
@@ -1777,6 +1834,13 @@ for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
 done
 $B mount -t tmpfs tmpfs /cache
+V=/sys/firmware/efi/efivars
+$B mount -t efivarfs efivarfs $V
+for variable in $V/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-{vendor}; do
+    $B dd if=$variable bs=1 skip=4 status=none | $B cmp -s /atomos-entry - \
+        && echo "PROBE started the installer again" && $B poweroff -f
+done
+$B cat /their-entry > $V/Boot00A0-{vendor} && echo "PROBE theirs written"
 table() {{ $B dd if=/dev/vdb bs=512 count=34 status=none | $B sha256sum | $B cut -d ' ' -f 1; }}
 install() {{
     /usr/bin/atomos --yes install /project/laptop.atomos.yaml         --settings /project/settings.yaml --image /build/laptop.efi         --beside /dev/vdb --cache /cache
@@ -1793,8 +1857,10 @@ $B grep -q 'is mounted' /mounted.txt && echo "PROBE refusal said"
 [ "$(table)" = "$before" ] && echo "PROBE table unchanged"
 $B umount /esp
 install > /installed.txt 2>&1
-echo "PROBE installed $?"
+installed=$?
+echo "PROBE installed $installed"
 $B cat /installed.txt
+$B grep -q "db holds the project's db certificate" /installed.txt && echo "PROBE secure_boot said"
 /usr/sbin/fsck.fat -n -v /dev/vdb1 > /fsck.txt 2>&1
 echo "PROBE fsck $?"
 $B cat /fsck.txt
@@ -1804,14 +1870,25 @@ echo "PROBE new $($B cat /esp/EFI/OTHER/NEW.TXT)"
 [ -e /esp/EFI/OTHER/OLD.TXT ] || echo "PROBE old gone"
 [ -e /esp/EFI/Linux/atomos_{VERSION}.efi ] && echo "PROBE uki there"
 $B umount /esp
-echo PROBE done
+for variable in $V/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-{vendor}; do
+    $B dd if=$variable bs=1 skip=4 status=none | $B cmp -s /atomos-entry - \
+        && echo "PROBE entry $($B basename $variable -{vendor})"
+done
+echo "PROBE order $($B od -An -tu2 -v $V/BootOrder-{vendor} | $B tr -s ' \n' ',')"
+$B umount $V
+$B sync
+echo "PROBE rebooting"
+[ $installed = 0 ] && $B reboot -f
 $B poweroff -f
 "#
     )
 }
 
 /// The UKI of the guest that installs beside another system: its script,
-/// busybox, FAT's modules, `atomos` and `fsck.fat`, and the finished build.
+/// busybox, the modules of FAT and of efivarfs, `atomos` and `fsck.fat`,
+/// the finished build, the other system's boot entry as efivarfs takes a
+/// variable -- its attributes, then its value -- and atomos's as the
+/// installation is to write it.
 fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     let mut fs = disk_guest(parts, &beside_guest());
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
@@ -1822,6 +1899,7 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
         "fs/nls/nls_cp437.ko.xz",
         "fs/nls/nls_ascii.ko.xz",
         "fs/nls/nls_utf8.ko.xz",
+        "fs/efivarfs/efivarfs.ko.xz",
     ] {
         let name = module.rsplit('/').next().unwrap_or(module);
         fs.add(
@@ -1842,13 +1920,65 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
         ],
     );
     let build = a_finished_build(parts);
-    for directory in ["project", "build"] {
+    for directory in [
+        "project",
+        "project/atomos.project.keys",
+        "project/atomos.project.keys/laptop",
+        "build",
+    ] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
     for (path, contents) in build {
         fs.add(&path, 0o644, Entry::File(contents)).unwrap();
     }
+    let mut theirs = atomos_image::load_option::ATTRIBUTES.to_le_bytes().to_vec();
+    theirs.extend(their_entry().bytes().expect("small"));
+    fs.add("their-entry", 0o644, Entry::File(theirs)).unwrap();
+    fs.add(
+        "atomos-entry",
+        0o644,
+        Entry::File(atomos_s_entry().bytes().expect("small")),
+    )
+    .unwrap();
     uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
+}
+
+/// The guest that installed beside another system, which said `probe`
+/// before it started again and `started` after -- all of it `said`: atomos's
+/// entry read back through efivarfs by its bytes and first in the boot
+/// order, and atomos started by it.
+fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str) {
+    // atomos's entry, by its bytes, through efivarfs, and first in the boot
+    // order: as unsigned sixteen-bit numbers, the attributes' two, then its.
+    let number = probe
+        .get("entry")
+        .and_then(|name| atomos_image::boot_order::number(name))
+        .unwrap_or_else(|| panic!("no entry holds atomos's bytes:\n{said}"));
+    let order = probe.get("order").copied().unwrap_or_default();
+    // Two numbers of the attributes, then the entries, first to last.
+    let first = order
+        .split(',')
+        .filter(|number| !number.is_empty())
+        .nth(2)
+        .and_then(|number| number.parse::<u16>().ok());
+    assert_eq!(
+        first,
+        Some(number),
+        "atomos's entry is not first in the boot order {order}:\n{said}"
+    );
+    // Started again, the firmware started atomos by it: systemd-boot from
+    // the shared ESP, the UKI, the init the way it ships, and the system
+    // from the slot the installation wrote.
+    let atomos = reported(started);
+    assert_eq!(
+        atomos.get("hostname").copied(),
+        Some("atomos-init-probe"),
+        "atomos did not start from the disk:\n{started}"
+    );
+    assert!(
+        atomos.contains_key("handover") && atomos.contains_key("done"),
+        "{started}"
+    );
 }
 
 #[test]
@@ -1858,7 +1988,11 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // disk -- whose page cache, read through it, held the FAT from before
     // the mount. As root, in a guest: a mounted ESP refused before a byte is
     // written, and an unmounted one installed onto with what the mount wrote
-    // kept, fsck.fat finding nothing to say.
+    // kept, fsck.fat finding nothing to say. And the boot entry written
+    // through the kernel's own efivarfs on OVMF under Secure Boot -- what
+    // the kernel's `validate_load_option` lets through, as real firmware
+    // keeps it -- read back there, first in the boot order, and starting
+    // atomos from the disk when the guest starts again.
     let parts = Parts::fetched();
     let at = workspace("install-beside-as-root");
     let uki = beside_guest_image(&parts);
@@ -1873,13 +2007,18 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         &at,
         2048,
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    // Two starts: the guest that installs, and atomos after it, which
+    // powers the machine off when its init is done.
+    let said = plain(&machine.finished(Timeout::Scenario.duration()));
     drop(machine);
-    let probe = reported(&said);
+    let (installing, started) = said
+        .split_once("PROBE rebooting")
+        .unwrap_or_else(|| panic!("the guest did not reach the end of its script:\n{said}"));
+    let probe = reported(installing);
 
     assert!(
-        said.contains("PROBE done"),
-        "the guest did not reach the end of its script:\n{said}"
+        probe.contains_key("theirs"),
+        "the other system's entry was not written through efivarfs:\n{said}"
     );
     assert_ne!(
         probe.get("mounted").copied(),
@@ -1897,6 +2036,11 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         Some("0"),
         "the installation failed:\n{said}"
     );
+    assert!(
+        probe.contains_key("secure_boot"),
+        "the summary does not say Secure Boot:\n{said}"
+    );
+    started_by_its_entry(&probe, started, &said);
     assert_eq!(
         probe.get("fsck").copied(),
         Some("0"),

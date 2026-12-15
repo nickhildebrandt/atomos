@@ -103,6 +103,9 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
+# A field escaped as the line the prober reads it in: the public keys a
+# test hands it (§5d rule 28).
+atomos-world = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.

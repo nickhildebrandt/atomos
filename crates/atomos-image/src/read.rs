@@ -30,7 +30,8 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use crate::gpt::Kind;
+use crate::gpt::{Guid, Kind};
+use crate::load_option::{HardDrive, LoadOption};
 
 /// What could not be read, and of which file.
 #[derive(Debug, thiserror::Error)]
@@ -301,6 +302,15 @@ pub struct Image {
     /// GPT stores it and the table lists them: what tells a member the list
     /// names on this disk from one on another. Nothing for a UKI.
     pub partitions: Vec<[u8; 16]>,
+    /// The boot entry the firmware has to be given to start the disk
+    /// (decision 0061): where its ESP holds atomos's systemd-boot under
+    /// `EFI/atomos/` ([`crate::disk::BESIDE_LOADER`]) and the fallback path
+    /// is not atomos's ([`crate::disk::owns_the_fallback`]) -- a disk
+    /// `atomos install --beside` installed beside another system's loader
+    /// -- one that names that loader on the ESP's partition
+    /// ([`LoadOption::atomos`]). Nothing for a UKI, or a disk the firmware
+    /// starts from its fallback path by itself.
+    pub entry: Option<LoadOption>,
 }
 
 /// How a disk's ESP starts the version whose UKI it holds under
@@ -394,6 +404,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
                 started: None,
                 members: None,
                 partitions: Vec::new(),
+                entry: None,
             })
         }
         Held::Disk(format, mut disk) => {
@@ -581,15 +592,23 @@ fn held<'r, R: Read + Seek + 'r>(
 /// what starts it, and the list of its pools' members; and its partitions.
 fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable> {
     let (esp, partitions) = esp_of(disk)?;
+    let partition = HardDrive::of_a_gpt(
+        esp.named.0,
+        Guid::stored(esp.named.1),
+        esp.at / SECTOR,
+        esp.size / SECTOR,
+    );
     let mut fat = Fat::open(esp)?;
     let (uki, started) = fat.boot_file()?;
     let members = fat.members()?;
+    let entry = fat.entry(partition)?;
     Ok(Image {
         format,
         uki,
         started,
         members,
         partitions,
+        entry,
     })
 }
 
@@ -1098,6 +1117,9 @@ struct Partition<'a> {
     disk: &'a mut dyn Disk,
     at: u64,
     size: u64,
+    /// Its number in the table, counted from one, and its unique GUID: what
+    /// a boot entry names it by.
+    named: (u32, [u8; 16]),
 }
 
 impl Partition<'_> {
@@ -1130,7 +1152,7 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
     let mut entry = vec![0u8; size as usize];
     let mut found = None;
     let mut partitions = Vec::new();
-    for index in 0..u64::from(count) {
+    for (index, number) in (0..u64::from(count)).zip(1..) {
         disk.read_at(
             entries_at.saturating_add(index * u64::from(size)),
             &mut entry,
@@ -1145,15 +1167,16 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
             if last < first {
                 return Err(Unreadable::EspReversed);
             }
-            found = Some((first, last));
+            found = Some((first, last, (number, field(&entry, 16))));
         }
     }
-    let (first, last) = found.ok_or(Unreadable::NoEsp)?;
+    let (first, last, named) = found.ok_or(Unreadable::NoEsp)?;
     Ok((
         Partition {
             disk,
             at: first.saturating_mul(SECTOR),
             size: (last - first).saturating_add(1).saturating_mul(SECTOR),
+            named,
         },
         partitions,
     ))
@@ -1376,6 +1399,20 @@ impl<'a> Fat<'a> {
     fn read_file(&mut self, first: u32, length: u64) -> Result<Vec<u8>, Unreadable> {
         let clusters = self.chain(first, length.div_ceil(self.cluster))?;
         self.contents(&clusters, length)
+    }
+
+    /// The boot entry the firmware has to be given to start the loader
+    /// under `EFI/atomos/` from `partition`, the ESP: one where that loader
+    /// is there and the fallback path is not atomos's; nothing otherwise.
+    fn entry(&mut self, partition: HardDrive) -> Result<Option<LoadOption>, Unreadable> {
+        let Some(loader) = self.file(crate::disk::BESIDE_LOADER)? else {
+            return Ok(None);
+        };
+        let fallback = self.file(crate::disk::BOOT_FILE)?;
+        Ok(
+            (!crate::disk::owns_the_fallback(fallback.as_deref(), Some(&loader)))
+                .then(|| LoadOption::atomos(partition)),
+        )
     }
 
     /// The list of the pools' members, `EFI/ATOMOS/MEMBERS.ID`: nothing

@@ -839,7 +839,7 @@ pub fn simulated_radio(index: usize) -> String {
 fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     use std::fmt::Write as _;
 
-    use atomos_config::expectations::wire::escape;
+    use atomos_world::escape;
 
     if aired.is_empty() {
         return Vec::new();

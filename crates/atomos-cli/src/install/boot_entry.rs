@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The boot entry `atomos install --beside` writes into the firmware of the
+//! machine it runs on, where the fallback path of the ESP it shares is
+//! another system's (decision 0061): a `Boot####` that names atomos's
+//! systemd-boot on that ESP ([`atomos_image::load_option`]), put first in
+//! `BootOrder` ([`atomos_image::boot_order`]) -- through efivarfs, where
+//! each variable is a file named for it and its vendor, written as its four
+//! bytes of attributes and its value at once, which the kernel hands the
+//! firmware whole.
+//!
+//! An entry that names the same loader on the same partition already -- an
+//! earlier installation's -- is taken again, its value written anew only
+//! where it differs; otherwise the first number no entry has. Every other
+//! entry stays as it was, and so does the order of the rest.
+//!
+//! What each write wrote over is kept, and [`Efivars::undo`] puts it back,
+//! the last first: the value a variable held, or no variable where there
+//! was none -- every one it can, whichever fails, each failure said.
+//!
+//! Nothing clears an immutable flag: the kernel makes a variable immutable
+//! (`FS_IMMUTABLE_FL`) only where it is not on its own list of the
+//! variables it knows, and `Boot####` and `BootOrder` are on it
+//! (`variable_validate` and `efivar_variable_is_removable`, in
+//! `fs/efivarfs/vars.c` since Linux 6.1). One a person made immutable is a
+//! write the kernel refuses: said, and undone.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use atomos_image::boot_order;
+use atomos_image::gpt::Guid;
+use atomos_image::load_option::{self, LoadOption};
+
+/// How many bytes of a variable's file are its attributes, before its value.
+const ATTRIBUTES: usize = 4;
+
+/// The firmware's variables, as efivarfs has them at a place -- on a
+/// machine started by UEFI, [`atomos_init::esp::EFIVARS`] -- and what was
+/// written into them.
+pub(super) struct Efivars<'a> {
+    at: &'a Path,
+    /// Each variable's file written, in order, with what it held before:
+    /// its attributes and value, or nothing where there was no variable.
+    kept: RefCell<Vec<(PathBuf, Option<Vec<u8>>)>>,
+}
+
+impl<'a> Efivars<'a> {
+    /// The variables efivarfs has at `at`, nothing written yet.
+    pub(super) const fn at(at: &'a Path) -> Self {
+        Self {
+            at,
+            kept: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// `option`, the entry that starts atomos's loader on the ESP whose
+    /// unique GUID is `esp`, first in the boot order: under the number of
+    /// the entry that names that loader there already, or the first number
+    /// no entry has. That number.
+    ///
+    /// # Errors
+    ///
+    /// A variable that cannot be read or written, every number taken, or a
+    /// boot order that is no list of numbers -- what was written before
+    /// kept, for [`Self::undo`].
+    pub(super) fn first(&self, option: &LoadOption, esp: Guid) -> Result<u16> {
+        let entries = self.entries()?;
+        let taken: Vec<u16> = entries.iter().map(|(number, _)| *number).collect();
+        let number = entries
+            .iter()
+            .find(|(_, value)| {
+                load_option::read(value).is_ok_and(|found| found.names(esp, load_option::LOADER))
+            })
+            .map(|(number, _)| *number)
+            .or_else(|| boot_order::free(&taken))
+            .with_context(|| {
+                format!(
+                    "every boot entry from Boot0000 to BootFFFF is taken in {}",
+                    self.at.display()
+                )
+            })?;
+        let value = option
+            .bytes()
+            .context("atomos's boot entry is longer than a load option holds")?;
+        if !entries
+            .iter()
+            .any(|(taken, held)| *taken == number && *held == value)
+        {
+            self.stored(&boot_order::entry(number), &value)?;
+        }
+        let order = match self.global(boot_order::VARIABLE)? {
+            Some(held) => boot_order::read(&held).with_context(|| {
+                format!(
+                    "the firmware's boot order in {} is no list of entries, and nothing of it \
+                     was changed",
+                    self.at.display()
+                )
+            })?,
+            None => Vec::new(),
+        };
+        let first = boot_order::with_first(&order, number);
+        if first != order {
+            self.stored(boot_order::VARIABLE, &boot_order::bytes(&first))?;
+        }
+        Ok(number)
+    }
+
+    /// Every variable written put back as it was, the last first: the value
+    /// it held, or no variable where there was none -- one already gone, as
+    /// a variable whose write failed may never have been made, is taken
+    /// away already. Each is put back whatever became of the one after it,
+    /// and every one that could not be written back or taken away is
+    /// returned, said: nothing where all were put back.
+    pub(super) fn undo(&self) -> Vec<String> {
+        let mut kept = self.kept.borrow_mut();
+        let mut failed = Vec::new();
+        while let Some((file, held)) = kept.pop() {
+            let undone = match held {
+                Some(held) => written(&file, &held),
+                None => match std::fs::remove_file(&file) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        Err(anyhow::Error::new(error)
+                            .context(format!("taking {} away again", file.display())))
+                    }
+                    _ => Ok(()),
+                },
+            };
+            if let Err(error) = undone {
+                failed.push(atomos_journal::said(error.as_ref()));
+            }
+        }
+        failed
+    }
+
+    /// Every boot entry, by its number, with its value, the lowest first.
+    pub(super) fn entries(&self) -> Result<Vec<(u16, Vec<u8>)>> {
+        let suffix = format!("-{}", boot_order::VENDOR);
+        let mut entries = Vec::new();
+        let listed: Vec<std::fs::DirEntry> = std::fs::read_dir(self.at)
+            .and_then(Iterator::collect)
+            .with_context(|| {
+                format!("reading the firmware's variables in {}", self.at.display())
+            })?;
+        for found in listed {
+            let name = found.file_name();
+            let Some(number) = name
+                .to_str()
+                .and_then(|name| name.strip_suffix(&suffix))
+                .and_then(boot_order::number)
+            else {
+                continue;
+            };
+            if let Some(value) = self.global(&boot_order::entry(number))? {
+                entries.push((number, value));
+            }
+        }
+        entries.sort();
+        Ok(entries)
+    }
+
+    /// The file of the variable `name` of `vendor`.
+    fn file(&self, name: &str, vendor: &str) -> PathBuf {
+        self.at.join(format!("{name}-{vendor}"))
+    }
+
+    /// The value of the variable `name` of `vendor`, past its attributes:
+    /// nothing where there is no such variable.
+    pub(super) fn value(&self, name: &str, vendor: &str) -> Result<Option<Vec<u8>>> {
+        Ok(held(&self.file(name, vendor))?
+            .map(|mut held| held.split_off(ATTRIBUTES.min(held.len()))))
+    }
+
+    /// The value of `EFI_GLOBAL_VARIABLE`'s variable `name`, as
+    /// [`Self::value`].
+    pub(super) fn global(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        self.value(name, boot_order::VENDOR)
+    }
+
+    /// `value` written as the variable `name`, under the attributes of a
+    /// boot entry and the boot order, what it held before kept.
+    fn stored(&self, name: &str, value: &[u8]) -> Result<()> {
+        let file = self.file(name, boot_order::VENDOR);
+        let before = held(&file)?;
+        self.kept.borrow_mut().push((file.clone(), before));
+        let mut whole = load_option::ATTRIBUTES.to_le_bytes().to_vec();
+        whole.extend(value);
+        written(&file, &whole)
+    }
+}
+
+/// What the variable's file at `file` holds, its attributes and value:
+/// nothing where there is no such file.
+fn held(file: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(held) => Ok(Some(held)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(anyhow::Error::new(error).context(format!("reading {}", file.display()))),
+    }
+}
+
+/// `whole`, a variable's attributes and value, written to its file at
+/// `file`: at once, as efivarfs hands what one write gives it to the
+/// firmware whole, and takes all of it or nothing.
+fn written(file: &Path, whole: &[u8]) -> Result<()> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o644)
+        .open(file)
+        .and_then(|mut opened| opened.write_all(whole))
+        .with_context(|| format!("writing the firmware's variable {}", file.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use atomos_image::boot_order::{self, VENDOR};
+    use atomos_image::gpt::Guid;
+    use atomos_image::load_option::{HardDrive, LoadOption};
+
+    use super::Efivars;
+
+    /// The ESP's unique GUID the entries below name.
+    fn esp() -> Guid {
+        Guid::from_bytes([3; 16])
+    }
+
+    /// atomos's entry for that ESP.
+    fn ours() -> LoadOption {
+        LoadOption::atomos(HardDrive::of_a_gpt(1, esp(), 2048, 2_097_152))
+    }
+
+    /// The variable `name` written into `at` as efivarfs has it: its
+    /// attributes, then `value`.
+    fn variable(at: &Path, name: &str, value: &[u8]) {
+        let mut whole = 7u32.to_le_bytes().to_vec();
+        whole.extend(value);
+        std::fs::write(at.join(format!("{name}-{VENDOR}")), whole).expect("written");
+    }
+
+    /// What the variable `name` in `at` holds, its attributes with it.
+    fn read(at: &Path, name: &str) -> Option<Vec<u8>> {
+        std::fs::read(at.join(format!("{name}-{VENDOR}"))).ok()
+    }
+
+    /// Another system's entry, as `efibootmgr` writes one.
+    fn theirs() -> Vec<u8> {
+        LoadOption {
+            description: "debian".to_owned(),
+            ..LoadOption::atomos(HardDrive::of_a_gpt(
+                1,
+                Guid::from_bytes([4; 16]),
+                2048,
+                1024,
+            ))
+        }
+        .bytes()
+        .expect("small")
+    }
+
+    #[test]
+    fn atomos_s_entry_goes_under_the_first_free_number_and_first_in_the_boot_order() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        variable(at, "Boot0000", &theirs());
+        variable(at, "Boot0002", b"an entry nobody can read");
+        variable(at, "BootOrder", &boot_order::bytes(&[2, 0]));
+        variable(at, "BootCurrent", &[0, 0]);
+        // Another vendor's variable of the same name, and a file that is no
+        // variable's.
+        std::fs::write(
+            at.join("Boot0001-ec87d643-eba4-4bb5-a1e5-3f3e36b20da9"),
+            b"x",
+        )
+        .expect("written");
+        std::fs::write(at.join("Boot0001"), b"x").expect("written");
+        // And one deleted between being listed and being read, as the
+        // firmware's variables may change under a reader: passed over.
+        std::os::unix::fs::symlink(at.join("deleted"), at.join(format!("Boot0003-{VENDOR}")))
+            .expect("linked");
+        let efivars = Efivars::at(at);
+        assert_eq!(efivars.first(&ours(), esp()).expect("written"), 1);
+        let mut written = 7u32.to_le_bytes().to_vec();
+        written.extend(ours().bytes().expect("small"));
+        assert_eq!(read(at, "Boot0001"), Some(written));
+        assert_eq!(
+            read(at, "BootOrder"),
+            Some([7, 0, 0, 0, 1, 0, 2, 0, 0, 0].to_vec())
+        );
+        assert_eq!(
+            read(at, "Boot0000").map(|held| held[4..].to_vec()),
+            Some(theirs())
+        );
+        // Undone: the entry gone, the order as it was.
+        assert_eq!(efivars.undo(), Vec::<String>::new());
+        assert_eq!(read(at, "Boot0001"), None);
+        assert_eq!(
+            read(at, "BootOrder"),
+            Some([7, 0, 0, 0, 2, 0, 0, 0].to_vec())
+        );
+        assert_eq!(efivars.undo(), Vec::<String>::new(), "nothing left to undo");
+    }
+
+    #[test]
+    fn an_entry_that_names_atomos_s_loader_already_is_taken_again() {
+        // An earlier installation's, already first: nothing is written. One
+        // made inactive since, and not first: made active again, and first.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        variable(at, "Boot0003", &ours().bytes().expect("small"));
+        variable(at, "BootOrder", &boot_order::bytes(&[3, 0]));
+        let efivars = Efivars::at(at);
+        assert_eq!(efivars.first(&ours(), esp()).expect("found"), 3);
+        assert!(efivars.kept.borrow().is_empty(), "nothing written");
+        let inactive = LoadOption {
+            attributes: 0,
+            ..ours()
+        };
+        variable(at, "Boot0003", &inactive.bytes().expect("small"));
+        variable(at, "BootOrder", &boot_order::bytes(&[0, 3]));
+        assert_eq!(efivars.first(&ours(), esp()).expect("found"), 3);
+        assert_eq!(
+            read(at, "Boot0003").map(|held| held[4..].to_vec()),
+            Some(ours().bytes().expect("small"))
+        );
+        assert_eq!(
+            read(at, "BootOrder"),
+            Some([7, 0, 0, 0, 3, 0, 0, 0].to_vec())
+        );
+        assert_eq!(efivars.undo(), Vec::<String>::new());
+        assert_eq!(
+            read(at, "Boot0003").map(|held| held[4..].to_vec()),
+            Some(inactive.bytes().expect("small"))
+        );
+    }
+
+    #[test]
+    fn firmware_without_a_boot_order_is_given_one_and_a_bad_one_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let efivars = Efivars::at(at);
+        assert_eq!(efivars.first(&ours(), esp()).expect("written"), 0);
+        assert_eq!(read(at, "BootOrder"), Some([7, 0, 0, 0, 0, 0].to_vec()));
+        assert_eq!(efivars.undo(), Vec::<String>::new());
+        assert_eq!(std::fs::read_dir(at).expect("there").count(), 0);
+        // A boot order of an odd length: refused, and the entry written
+        // before it undone by whoever undoes.
+        variable(at, "BootOrder", &[1, 0, 2]);
+        let refused = efivars.first(&ours(), esp()).expect_err("no list");
+        assert!(
+            atomos_journal::said(refused.as_ref()).contains("is no list of entries"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
+        assert_eq!(efivars.undo(), Vec::<String>::new());
+        assert_eq!(read(at, "Boot0000"), None);
+        // A variable cut short of its attributes reads as no value at all.
+        std::fs::write(at.join(format!("Boot0000-{VENDOR}")), [7, 0]).expect("written");
+        assert_eq!(efivars.global("Boot0000").expect("read"), Some(Vec::new()));
+    }
+
+    #[test]
+    fn every_number_taken_and_what_cannot_be_read_or_written_are_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let missing = at.join("missing");
+        let said = |error: anyhow::Error| atomos_journal::said(error.as_ref());
+        assert!(
+            said(
+                Efivars::at(&missing)
+                    .first(&ours(), esp())
+                    .expect_err("none")
+            )
+            .starts_with("reading the firmware's variables in"),
+        );
+        let full = at.join("full");
+        std::fs::create_dir(&full).expect("made");
+        for number in 0..=u16::MAX {
+            std::fs::write(
+                full.join(format!("{}-{VENDOR}", boot_order::entry(number))),
+                [7, 0, 0, 0],
+            )
+            .expect("written");
+        }
+        assert!(
+            said(Efivars::at(&full).first(&ours(), esp()).expect_err("full"))
+                .starts_with("every boot entry from Boot0000 to BootFFFF is taken"),
+        );
+        // A variable's file that is a directory: neither read nor written.
+        let odd = at.join("odd");
+        std::fs::create_dir_all(odd.join(format!("BootOrder-{VENDOR}"))).expect("made");
+        let efivars = Efivars::at(&odd);
+        let unreadable = said(efivars.first(&ours(), esp()).expect_err("a directory"));
+        assert!(unreadable.starts_with("reading"), "{unreadable}");
+        let entry = at.join("entry");
+        std::fs::create_dir_all(entry.join(format!("Boot0000-{VENDOR}"))).expect("made");
+        let unreadable = said(
+            Efivars::at(&entry)
+                .first(&ours(), esp())
+                .expect_err("a directory"),
+        );
+        assert!(unreadable.starts_with("reading"), "{unreadable}");
+        // Written, then both files made directories: neither put back, each
+        // said, and the one tried after the first failed all the same.
+        let back = at.join("back");
+        std::fs::create_dir(&back).expect("made");
+        variable(&back, "BootOrder", &boot_order::bytes(&[5]));
+        let efivars = Efivars::at(&back);
+        efivars.first(&ours(), esp()).expect("written");
+        for name in ["BootOrder", "Boot0000"] {
+            let file = back.join(format!("{name}-{VENDOR}"));
+            std::fs::remove_file(&file).expect("removed");
+            std::fs::create_dir(&file).expect("made");
+        }
+        let failed = efivars.undo();
+        assert_eq!(failed.len(), 2, "{failed:?}");
+        assert!(
+            failed[0].starts_with("writing the firmware's variable")
+                && failed[1].starts_with("taking"),
+            "{failed:?}"
+        );
+        assert_eq!(efivars.undo(), Vec::<String>::new(), "nothing left to undo");
+    }
+
+    #[test]
+    fn an_entry_never_made_is_taken_away_already_and_the_rest_put_back() {
+        // The entry's write failed before the kernel made its file, as a
+        // write efivarfs refuses may: its undoing finds nothing to take
+        // away, and puts back the boot order written before it all the same.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        variable(at, "BootOrder", &boot_order::bytes(&[2]));
+        let efivars = Efivars::at(at);
+        assert_eq!(efivars.first(&ours(), esp()).expect("written"), 0);
+        std::fs::remove_file(at.join(format!("Boot0000-{VENDOR}"))).expect("removed");
+        assert_eq!(efivars.undo(), Vec::<String>::new());
+        assert_eq!(read(at, "BootOrder"), Some([7, 0, 0, 0, 2, 0].to_vec()));
+        assert_eq!(read(at, "Boot0000"), None);
+    }
+}

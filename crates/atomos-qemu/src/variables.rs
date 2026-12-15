@@ -35,6 +35,16 @@
 //! is, so that any signed update after it is newer, and the same bytes for
 //! the same certificate (§13).
 //!
+//! ## A variable of no authenticated kind
+//!
+//! A boot entry and the boot order are written the same way, with no update
+//! at all ([`Store::set`]): what the firmware's boot manager reads as it
+//! starts, as edk2 keeps such a variable in a store of authenticated ones --
+//! its monotonic count, time stamp and public key's index noughts. So the
+//! firmware `atomos test` starts a disk installed beside another system in
+//! carries the boot entry `atomos install --beside` writes into a machine's
+//! (decision 0061).
+//!
 //! Nothing here reads a file: [`read`] takes bytes and [`Store::bytes`]
 //! gives them, and whoever starts the firmware writes them where QEMU
 //! finds them.
@@ -86,7 +96,8 @@ const AUTHENTICATED: Guid = Guid::new(
     [0xa1, 0x80, 0x2e, 0x14, 0x4e, 0xc3, 0x77, 0x92],
 );
 
-/// `EFI_GLOBAL_VARIABLE`: the vendor of PK and KEK.
+/// `EFI_GLOBAL_VARIABLE`: the vendor of PK and KEK, and of the boot entries
+/// and the boot order.
 pub const GLOBAL_VARIABLE: Guid = Guid::new(
     0x8be4_df61,
     0x93ca,
@@ -138,6 +149,10 @@ pub const OWNER: Guid = Guid::new(
 /// `EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS`: a setting
 /// of the firmware's own, `SecureBootEnable` and `CustomMode`.
 pub const SETTING: u32 = 0x03;
+
+/// [`SETTING`] and `EFI_VARIABLE_RUNTIME_ACCESS`: a boot entry and the boot
+/// order, which the operating system reads and writes too ([`Store::set`]).
+pub const BOOT: u32 = 0x07;
 
 /// [`SETTING`], `EFI_VARIABLE_RUNTIME_ACCESS` and
 /// `EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS`: PK, KEK and db,
@@ -334,17 +349,50 @@ impl Store {
             ),
             Variable::written("CustomMode", CUSTOM_MODE_ENABLE, SETTING, vec![0]),
         ];
+        self.replaced_by(enrolled.into())
+    }
+
+    /// `data` written as the variable `name` of `vendor` under
+    /// `attributes`, straight into the store as the firmware itself writes
+    /// a variable of no authenticated kind -- a boot entry, `Boot####`, and
+    /// `BootOrder` (UEFI 2.10, section 3.3): added, with a monotonic count,
+    /// a time stamp and a public key's index of noughts, which edk2 keeps
+    /// for such a variable in a store of authenticated ones. Every copy of
+    /// it that was in the store before is taken out of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Full`] where the store has no room for it; it is left as it
+    /// was.
+    pub fn set(
+        &mut self,
+        name: &str,
+        vendor: Guid,
+        attributes: u32,
+        data: &[u8],
+    ) -> Result<(), Error> {
+        self.replaced_by(vec![Variable::written(
+            name,
+            vendor,
+            attributes,
+            data.to_vec(),
+        )])
+    }
+
+    /// The store with `written` added after every variable it held, and
+    /// every copy of each of them it held before taken out.
+    fn replaced_by(&mut self, written: Vec<Variable>) -> Result<(), Error> {
         let mut kept: Vec<Variable> = self
             .variables
             .iter()
             .filter(|variable| {
-                !enrolled
+                !written
                     .iter()
                     .any(|new| new.name == variable.name && new.vendor == variable.vendor)
             })
             .cloned()
             .collect();
-        kept.extend(enrolled);
+        kept.extend(written);
         let needed = kept.iter().map(Variable::footprint).sum();
         let room = self.size - STORE_HEADER;
         if needed > room {

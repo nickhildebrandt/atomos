@@ -338,6 +338,42 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
             loader: b"MZ, atomos's systemd-boot".to_vec(),
         })
     );
+    // Their loader at the fallback path: the firmware starts atomos only by
+    // a boot entry naming its own on the ESP, by its number, GUID, first
+    // sector and size -- what `atomos test` gives the firmware it starts
+    // this disk in.
+    let mut front = vec![0u8; 34 * 512];
+    std::os::unix::fs::FileExt::read_exact_at(&file, &mut front, 0).expect("its table");
+    let held = atomos_image::gpt::read(&front).expect("a table").held();
+    let partition = held
+        .iter()
+        .find(|held| held.kind == atomos_image::gpt::Kind::EfiSystem.guid())
+        .expect("the ESP");
+    assert_eq!(
+        read.entry,
+        Some(atomos_image::load_option::LoadOption::atomos(
+            atomos_image::load_option::HardDrive::of_a_gpt(
+                partition.number,
+                partition.guid,
+                esp,
+                sectors
+            )
+        ))
+    );
+    // The fallback path atomos's own, the systemd-boot under EFI/atomos/
+    // there too: the firmware starts it by itself, and no entry is given.
+    shared
+        .put(disk::BOOT_FILE, b"MZ, atomos's systemd-boot")
+        .expect("atomos's loader at the fallback path");
+    assert_eq!(read::image(&path).expect("read").entry, None);
+    // And a disk whose fallback path atomos owns from the start, as a build
+    // writes one, none either.
+    assert_eq!(
+        read::image(&disk_file(temporary.path(), Format::Qcow2, &ours))
+            .expect("read")
+            .entry,
+        None
+    );
 }
 
 #[test]

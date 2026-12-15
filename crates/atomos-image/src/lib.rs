@@ -7,9 +7,11 @@
 //! reader, [`read`], that finds the UKI again in whatever a build wrote. A
 //! disk that holds another system is the one written in place: its table
 //! read and added to ([`gpt::read`]) and its ESP shared, by atomos-init's
-//! FAT32 code ([`atomos_init::esp::shared`]). The one file written here
-//! that no build ships is the disk `atomos test` starts a disk image from,
-//! a qcow2 over the image ([`overlay`]).
+//! FAT32 code ([`atomos_init::esp::shared`]) -- and, where its fallback
+//! path is that system's, the firmware's boot entry that names atomos's
+//! loader ([`load_option`]), first in its boot order ([`boot_order`]). The
+//! one file written here that no build ships is the disk `atomos test`
+//! starts a disk image from, a qcow2 over the image ([`overlay`]).
 //!
 //! squashfs is written here rather than shelled out to `mksquashfs`, and its
 //! compressor is libzstd, linked, behind a trait. See `docs/decisions/0005`,
@@ -19,6 +21,7 @@
 #![warn(missing_docs)]
 
 pub mod authenticode;
+pub mod boot_order;
 pub mod btrfs;
 pub mod disk;
 pub mod elf;
@@ -26,12 +29,14 @@ pub mod fat;
 pub mod floor;
 pub mod gpt;
 pub mod initramfs;
+pub mod load_option;
 pub mod medium;
 pub mod overlay;
 pub mod pcr;
 pub mod qcow2;
 pub mod raw;
 pub mod read;
+pub mod signature_list;
 pub mod sparse;
 pub mod squashfs;
 pub mod uki;

@@ -77,6 +77,7 @@ dependencies = [
  "atomos-journal",
  "atomos-threats",
  "atomos-vault",
+ "atomos-world",
  "serde",
  "serde-saphyr",
  "thiserror",
@@ -120,6 +121,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-oci",
  "atomos-template",
+ "atomos-world",
  "flate2",
  "hex",
  "liblzma",
@@ -165,6 +167,7 @@ dependencies = [
  "atomos-threats",
  "atomos-update",
  "atomos-vault",
+ "atomos-world",
  "flate2",
 ]
 
@@ -322,9 +325,11 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-version",
+ "atomos-world",
  "hex",
  "openssl",
  "rustix",
+ "socket2",
  "thiserror",
 ]
 
@@ -375,6 +380,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "atomos-revision",
+]
+
+[[package]]
+name = "atomos-world"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -2184,6 +2196,16 @@ name = "smallvec"
 version = "1.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
+
+[[package]]
+name = "socket2"
+version = "0.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
+dependencies = [
+ "libc",
+ "windows-sys",
+]
 
 [[package]]
 name = "syn"

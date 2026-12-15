@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_journal::said;
+use atomos_world::Kind;
 
 use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
 use crate::answer::{output_within, start};
 use crate::asked::Service;
-use crate::claim::unescape;
 
 /// What the world beyond the way out is to the machine.
 #[derive(Debug, PartialEq, Eq, Default)]
@@ -49,21 +49,18 @@ pub(crate) struct Beyond {
 /// The first line that is none of them.
 pub(crate) fn world(text: &str) -> Result<Beyond, String> {
     let mut out = Beyond::default();
-    for (index, line) in text.split('\n').enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        match &fields[..] {
-            [kind, address] if kind == "resolver" => out.resolvers.push(
+    let lines = atomos_world::read(text).map_err(|error| said(&error))?;
+    for (index, line) in lines.into_iter().enumerate() {
+        match (line.kind, &line.fields[..]) {
+            (Kind::Resolver, [address]) => out.resolvers.push(
                 address
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             ),
-            [kind, server] if kind == "clock" && !server.is_empty() => {
+            (Kind::Clock, [server]) if !server.is_empty() => {
                 out.clocks.push(server.clone());
             }
-            [kind, page @ ..] if kind == "page" => {
+            (Kind::Page, page) => {
                 out.pages
                     .push(crate::page::Stood::read(page).ok_or_else(|| {
                         format!(
@@ -75,7 +72,7 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             }
             // Its port and the address set aside for the test's own device
             // are the test's, which hands the prober the device's line.
-            [kind, name, written, _, _] if kind == "tunnel" => {
+            (Kind::Tunnel, [name, written, _, _]) => {
                 let Some(Some((address, prefix))) =
                     written.split_once('/').map(|(address, prefix)| {
                         Some((
@@ -99,46 +96,44 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     subnet: None,
                 });
             }
-            [kind, network, address] if kind == "gateway" => out.gateways.push((
+            (Kind::Gateway, [network, address]) => out.gateways.push((
                 network.clone(),
                 address
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             )),
-            [kind, way]
-                if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
-            [kind, _network, _account, _entry] if kind == "provider" => {}
-            // A name an operator's test asks for: the world's zone, signed
-            // by the machine that runs the test, has it.
-            [kind, _name, _address] if kind == "name" => {}
-            // A file system it mounts: the disk a test stands in for it is
-            // the machine's own, beside its system disk (M3.24).
-            [kind, _by, _name, _subvolume, _path] if kind == "mount" => {}
-            // A pool: the disks a test stands in for it are the machine's
-            // own, which it creates the pool on (Q-370).
-            [kind, _name, _disks] if kind == "pool" => {}
-            // The domain's provider: what it holds to comes from the test,
-            // with the secret, as `provider`.
-            [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
-            // A WLAN's access point: in the machine's own air, which the
-            // machine's daemon stands for, and no wire of the prober's.
-            [kind, _network, _ssid, _entry] if kind == "radio" => {}
-            // A DNS threat feed: the test hands its page, with the key the
-            // test's copy of the vault holds, as a `page` line.
-            [kind, _word, _entry] if kind == "feed" => {}
-            // A backup hub that pulls it: what it holds to comes from the
-            // test, with its keys, as `hub` (Q-454).
-            [kind, _, _, _, _, _] if kind == "hub" => {}
-            _ => {
+            (Kind::Vault, [way]) if matches!(way.as_str(), "hypervisor" | "passphrase") => {}
+            // Not the prober's to stand for, each by its kind alone -- how
+            // many fields it has is the world's format's to say, and was
+            // read so: a provider in front of the network, which checks the
+            // account it names; the backup hub that pulls it (Q-454), which
+            // the test hands with its keys; a name an operator's test asks
+            // for, which the world's zone has; a file system it mounts
+            // (M3.24) and a pool on disks of its own (Q-370), which the test
+            // stands disks of the machine's own in for; the domain's
+            // provider, which the test hands as `provider`; a WLAN's access
+            // point, in the machine's own air, which its daemon stands for;
+            // and a DNS threat feed, whose page the test hands as a `page`
+            // line.
+            (
+                Kind::Provider
+                | Kind::Hub
+                | Kind::Name
+                | Kind::Mount
+                | Kind::Pool
+                | Kind::Dyndns
+                | Kind::Radio
+                | Kind::Feed,
+                _,
+            ) => {}
+            // A clock with no server, or a vault that opens in no way a
+            // test hands it.
+            (kind, fields) => {
                 return Err(format!(
-                    "world, line {}: a line is `resolver` and an address, `clock` and a time \
-                     server, `page` and a page, `tunnel` and a network and its address, \
-                     `provider` and its network, account and entry, `dyndns` and the domain's \
-                     provider, `name` and a name a test asks for, \
-                     `mount` and a file system it mounts, `pool` and a pool it creates, \
-                     `radio` and a WLAN, `feed` and a DNS threat feed, `hub` and the backup hub \
-                     that pulls it, or `vault` and how it opens",
-                    index + 1
+                    "world, line {}: {:?} is no `{}` line a test hands the prober",
+                    index + 1,
+                    fields.join("\t"),
+                    kind.word()
                 ));
             }
         }
@@ -574,6 +569,8 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::path::Path;
 
+    use atomos_world::Kind;
+
     use crate::probe::{Address, Internet};
 
     #[test]
@@ -699,7 +696,7 @@ mod tests {
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  page\tstatus.example.net\t443\t/health\t200\tall well\n\
-                 mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\n\
+                 mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\t536870912\n\
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
@@ -752,6 +749,54 @@ mod tests {
             super::world("vault\ttpm").is_err(),
             "a TPM is nothing a test hands"
         );
+    }
+
+    #[test]
+    fn every_world_the_build_writes_the_prober_reads() {
+        // Stage 3 at 4ddb22d9: the build wrote a pool with the least bytes
+        // its members hold, and the prober, which took a pool's name and
+        // disks alone, refused the world and stood on no wire. The world as
+        // the build writes it for a machine with pools, read here.
+        let config = atomos_config::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+             path: /srv\n",
+        )
+        .expect("parses");
+        let written = atomos_config::expectations::wire::world(&config);
+        assert_eq!(written, "pool\tdata\t2\t536870912\n");
+        assert_eq!(super::world(&written), Ok(super::Beyond::default()));
+        // And a line of every kind the world's format has, as the format
+        // writes it: the match names each kind, so that a kind added to the
+        // format is one this test is told of, and the prober with it.
+        for kind in Kind::ALL {
+            let fields: &[&str] = match kind {
+                Kind::Resolver => &["192.0.2.53"],
+                Kind::Clock => &["ptbtime1.ptb.de"],
+                Kind::Page => &["status.example.net", "443", "/health", "200", "all well"],
+                Kind::Tunnel => &["vpn", "10.99.0.1/24", "51820", "-"],
+                Kind::Gateway => &["uplink", "198.51.100.1"],
+                Kind::Vault => &["passphrase"],
+                Kind::Provider => &["uplink", "office@isp.example", "isp"],
+                Kind::Name => &["wiki.example.org", "-"],
+                Kind::Mount => &["label", "atomos-work", "-", "/srv/work"],
+                Kind::Pool => &["data", "2", "536870912"],
+                Kind::Dyndns => &[
+                    "rfc2136",
+                    "ns1.example.net",
+                    "office.example.com",
+                    "office-update.example.net",
+                    "tsig",
+                    "-",
+                ],
+                Kind::Radio => &["shop", "Shop Floor", "shop_wifi"],
+                Kind::Feed => &["urlhaus", "abuse-ch"],
+                Kind::Hub => &["lab", "keeper", "10.9.0.2", "10.9.0.20", "gw"],
+            };
+            let line = atomos_world::written(kind, fields);
+            assert!(super::world(&line).is_ok(), "{line}");
+        }
     }
 
     #[test]

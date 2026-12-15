@@ -24,6 +24,10 @@ atomos-threats = { workspace = true }
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
 atomos-vault = { workspace = true }
+# The world file and the line every file a test image is handed is written
+# in: each kind of line and its fields, and a field's escaping, one
+# definition with the prober that reads them (§5d rule 28).
+atomos-world = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde-saphyr = { workspace = true }
 thiserror = { workspace = true }

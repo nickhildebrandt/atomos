@@ -252,16 +252,26 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
         })
         .collect();
     let kept = "/run/atomos-broken-lease-names.conf";
+    // A name moved out of its subdomain is moved in Kea's subnet as well,
+    // which qualifies the lease with it, and Kea started again on both.
+    let subnet = "'/etc/kea/subnets/lan.json'";
+    let kept_subnet = "/run/atomos-broken-kea-subnet.json";
+    let restart = "systemctl restart kea-dhcp4-server.service";
     assert_eq!(
         breakers,
         [
             (
                 format!(
-                    "cp -p {file} {kept} && sed -i 's/^\\(network .*\\) \
-                     lan\\.office\\.example\\.com *$/\\1 office.example.com/' {file}"
+                    "cp -p {file} {kept} && cp -p {subnet} {kept_subnet} && sed -i \
+                     's/^\\(network .*\\) lan\\.office\\.example\\.com *$/\\1 \
+                     office.example.com/' {file} && grep -q '^network .* \
+                     office\\.example\\.com$' {file} && sed -i \
+                     's/\\(\"ddns-qualifying-suffix\": \"\\)lan\\.office\\.example\\.com\"/\\1\
+                     office.example.com\"/' {subnet} && grep -qF '\"ddns-qualifying-suffix\": \
+                     \"office.example.com\"' {subnet} && {restart}"
                 )
                 .as_str(),
-                format!("mv {kept} {file}").as_str()
+                format!("mv {kept} {file} && mv {kept_subnet} {subnet} && {restart}").as_str()
             ),
             (
                 format!("cp -p {file} {kept} && sed -i '/^refused wpad$/d' {file}").as_str(),

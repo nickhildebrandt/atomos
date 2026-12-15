@@ -8,7 +8,9 @@
 //! `EFI/atomos/`, the version's UKI under `EFI/Linux/`, which systemd-boot
 //! starts (decision 0061), the settings and the machine's ID -- and the
 //! fallback path where atomos owns it already, what was there before kept as
-//! `EFI/atomos/previous.efi`; the four partitions of the two slots go into
+//! `EFI/atomos/previous.efi` -- where another system owns it, a boot entry
+//! that names atomos's systemd-boot, first in the firmware's boot order
+//! ([`super::boot_entry`]); the four partitions of the two slots go into
 //! the first free stretch that holds them, slot A holding the system under
 //! the UUIDs its root hash names and slot B `_empty`; and the table gains
 //! those four entries, every entry it held kept byte for byte. No other
@@ -28,13 +30,31 @@
 //! table's four entries, read back; then the files put in place, each
 //! before what starts it -- the settings and the machine's ID, the
 //! version's UKI, systemd-boot under `EFI/atomos/`, and the fallback
-//! path's last. What each write wrote over is kept beside the cache, and a
+//! path's last; then, where the fallback path is another system's, the
+//! boot entry and the boot order. What each write wrote over is kept --
+//! beside the cache, and the firmware's variables in memory -- and a
 //! failure puts every byte back, the last first, and says what was written
 //! and that it was undone. What a cut power leaves: before the files are
 //! put in place, a disk that starts what it did, with slots and files
 //! nothing names, and without the previous UKI where atomos owns the
 //! fallback path; while they are, each file is either the old or the new
-//! one, and clusters nobody's at worst, which `fsck.fat` gives back.
+//! one, and clusters nobody's at worst, which `fsck.fat` gives back; and a
+//! boot entry nothing names yet, or one first in the boot order.
+//!
+//! **The boot entry goes into this machine's firmware only where this
+//! machine starts from the disk** ([`super::firmware::starts_from`]): its
+//! firmware started it from the disk's ESP, another of its entries names
+//! that ESP, or its root is on the disk. A disk that is a file -- an image
+//! made on a build machine -- or one the command says is for another
+//! machine (`--for-another-machine`) is started by that machine's firmware,
+//! never by this one's, and its summary says which entry that firmware
+//! needs, by its description and its path. A block device this machine
+//! does not start from, a machine UEFI did not start, and firmware
+//! variables efivarfs does not show are refused, before the build. **Under
+//! Secure Boot, the firmware's `db` must hold the project's db certificate**
+//! ([`super::firmware::secure_boot`]), or the firmware would refuse
+//! atomos's boot loader and start the other system; where Secure Boot is
+//! off, the summary says so.
 //!
 //! The disk and the ESP are read and written past the kernel's page cache
 //! ([`super::direct`]), the ESP through its own partition's device where
@@ -49,12 +69,15 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 use atomos_image::disk::{self, Beside, Owner, Present};
 use atomos_image::gpt::{self, Found, Held, Kind};
+use atomos_image::load_option::{HardDrive, LoadOption};
 use atomos_image::medium::{Journal, Pretend};
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
 use atomos_output::{Output, Summary};
 
+use super::boot_entry::Efivars;
 use super::direct::{self, Direct};
+use super::firmware::{self, Firmware, SecureBoot};
 use crate::{Where, reading};
 
 /// A sector, as every table this edits counts them.
@@ -104,6 +127,44 @@ pub(super) struct Prepared {
     /// The machine's configuration, which says whether its version is
     /// proven by a manifest beside its UKI (decision 0078).
     config: atomos_config::schema::Config,
+    /// What atomos finds of its own on the shared ESP.
+    ours: Ours,
+    /// How the firmware starts atomos from the disk.
+    starting: Starting,
+}
+
+/// The machine `atomos install --beside` runs on, as it stands to the disk:
+/// its firmware, the device its root is on, and whether the command says
+/// the disk is for another machine.
+#[derive(Debug)]
+pub(super) struct Machine {
+    firmware: Firmware,
+    root: Option<(u32, u32)>,
+    another: bool,
+}
+
+impl Machine {
+    /// The machine this runs on, the disk for `another` where the command
+    /// says so (`--for-another-machine`).
+    pub(super) fn this(another: bool) -> Self {
+        Self {
+            firmware: Firmware::found(
+                Path::new(atomos_init::esp::EFIVARS),
+                &atomos_mounts::table().unwrap_or_default(),
+            ),
+            root: firmware::root_device(Path::new("/")),
+            another,
+        }
+    }
+}
+
+/// How the firmware starts atomos from the disk, decided before the build:
+/// the boot entry, where the fallback path is another system's; and, where
+/// this machine starts from the disk, whether its Secure Boot lets it.
+#[derive(Debug, Default)]
+struct Starting {
+    entry: Option<Entry>,
+    secure_boot: Option<SecureBoot>,
 }
 
 /// Everything about installing the machine `place` describes beside the
@@ -114,12 +175,14 @@ pub(super) struct Prepared {
 /// A place that is no machine, a configuration with a pool, a disk that is
 /// none, a partition or of sectors not 512 bytes, a table atomos does not
 /// edit, no ESP to share or no room, a mounted or held ESP, a partition
-/// the kernel knows where the slots go, or nobody there to confirm.
+/// the kernel knows where the slots go, a boot entry `machine`'s firmware
+/// cannot take or would never start ([`starting`]), or nobody there to
+/// confirm.
 pub(super) fn prepared(
     place: &reading::Place,
     asked: &Where<'_>,
     at: &Path,
-    yes: bool,
+    (yes, machine_here): (bool, &Machine),
 ) -> Result<Prepared> {
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!(
@@ -149,6 +212,18 @@ pub(super) fn prepared(
     )?;
     let esp = esp_device(esp.as_deref(), Path::new(DEVICE_NODES))?;
     let (file, device) = (opened.file, opened.device);
+    let ours = {
+        let disk = Direct::over(&file);
+        let partition = esp.as_ref().map(Direct::over);
+        Ours::found(esp_medium(&disk, partition.as_ref(), &plan), &plan)?
+    };
+    let certificate = super::finished::db_certificate(place, asked.keys);
+    let starting = starting(
+        (&plan, &ours),
+        (at, device, opened.numbers),
+        machine_here,
+        (devices, &certificate),
+    )?;
     told(device, yes, &machine, at)?;
     let settings =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
@@ -161,6 +236,109 @@ pub(super) fn prepared(
         plan,
         settings,
         config,
+        ours,
+        starting,
+    })
+}
+
+/// The ESP of `plan`, through its own partition's device where there is
+/// one, otherwise through the whole `disk`: the medium and where on it the
+/// ESP begins.
+fn esp_medium<'a>(
+    disk: &'a Direct<'a>,
+    partition: Option<&'a Direct<'a>>,
+    plan: &Plan,
+) -> (&'a dyn Medium, u64) {
+    match partition {
+        Some(partition) => (partition, 0),
+        None => (disk, plan.esp.0 * SECTOR),
+    }
+}
+
+/// Why no boot entry is written into this machine's firmware, of a disk
+/// that is a file.
+const A_FILE: &str =
+    "the disk is a file, which the firmware of the machine it is put in starts, never this one's";
+
+/// Why none is, of a disk the command says is for another machine.
+const FOR_ANOTHER: &str = "the disk is for another machine (--for-another-machine), whose \
+                           firmware this one cannot reach";
+
+/// How the firmware starts atomos from the disk `at` -- a `device` of the
+/// kernel's `numbers` or a file -- planned as `plan`, atomos's own on its ESP
+/// `ours`: where the fallback path is another system's, a boot entry --
+/// into `machine`'s firmware where it starts from the disk, said for
+/// another's where the disk is a file or for another machine; and where
+/// `machine` starts from the disk, its Secure Boot held to the project's db
+/// certificate at `certificate`. The block devices are under `devices`.
+///
+/// # Errors
+///
+/// A boot entry needed for a disk of this machine whose firmware UEFI did
+/// not start, whose variables efivarfs does not show, or which does not
+/// start from the disk -- each with what to do; Secure Boot that would
+/// refuse atomos's boot loader ([`firmware::secure_boot`]); or a variable
+/// that cannot be read.
+fn starting(
+    (plan, ours): (&Plan, &Ours),
+    (at, device, numbers): (&Path, bool, (u32, u32)),
+    machine: &Machine,
+    (devices, certificate): (&Path, &Path),
+) -> Result<Starting> {
+    let needed = !ours.fallback;
+    let option = plan.option();
+    let elsewhere = |why| Starting {
+        entry: needed.then(|| Entry::Elsewhere(option.clone(), why)),
+        secure_boot: None,
+    };
+    if !device {
+        return Ok(elsewhere(A_FILE));
+    }
+    if machine.another {
+        return Ok(elsewhere(FOR_ANOTHER));
+    }
+    let efivars_at = match (&machine.firmware, needed) {
+        (Firmware::Variables(efivars_at), _) => efivars_at,
+        (_, false) => return Ok(Starting::default()),
+        (Firmware::Unmounted(efivars_at), true) => anyhow::bail!(
+            "this machine's firmware variables are not mounted at {}, where atomos's boot entry \
+             is written -- the fallback path of {}'s ESP is another system's: mount them, `mount \
+             -t efivarfs efivarfs {}`, and install again, or give --for-another-machine where the \
+             disk is for another machine; nothing has been written",
+            efivars_at.display(),
+            at.display(),
+            efivars_at.display()
+        ),
+        (Firmware::Absent, true) => anyhow::bail!(
+            "this machine was not started by UEFI, so it has no firmware to write atomos's boot \
+             entry into, and the fallback path of {}'s ESP is another system's: nothing here \
+             would start atomos from it. Give --for-another-machine where the disk is for a \
+             machine UEFI starts; nothing has been written",
+            at.display()
+        ),
+    };
+    let efivars = Efivars::at(efivars_at);
+    let starts = firmware::starts_from(
+        &efivars,
+        (plan.esp_guid(), numbers),
+        (machine.root, devices),
+    )?;
+    let Some(why) = starts else {
+        if needed {
+            anyhow::bail!(
+                "{} is not a disk this machine starts from -- no boot entry of its firmware names \
+                 its ESP, and its root is not on it -- so atomos's boot entry would go into the \
+                 firmware of a machine that never starts the disk. Give --for-another-machine \
+                 where the disk is for another machine, and the summary names the entry its \
+                 firmware needs; nothing has been written",
+                at.display()
+            );
+        }
+        return Ok(Starting::default());
+    };
+    Ok(Starting {
+        entry: needed.then(|| Entry::Here(option, efivars_at.clone(), why)),
+        secure_boot: Some(firmware::secure_boot(&efivars, certificate)?),
     })
 }
 
@@ -239,17 +417,15 @@ pub(super) fn finished(
         plan,
         settings,
         config,
+        ours,
+        starting,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
     let proof = super::proof_beside(&config, built, &uki, slot.in_its_slot().version)?;
     let system = slot.in_its_slot();
     let disk = Direct::over(&file);
     let esp_disk = esp.as_ref().map(Direct::over);
-    let esp_at: (&dyn Medium, u64) = match &esp_disk {
-        Some(partition) => (partition, 0),
-        None => (&disk, plan.esp.0 * SECTOR),
-    };
-    let ours = Ours::found(esp_at, &plan)?;
+    let esp_at = esp_medium(&disk, esp_disk.as_ref(), &plan);
     let id = if ours.id.is_none() {
         Some(super::fresh_machine_id()?)
     } else {
@@ -266,7 +442,11 @@ pub(super) fn finished(
         fallback: ours.fallback,
     };
     fits(esp_at, &plan, &files)?;
-    output.summary(&plan.said(&at, &ours, (system.version, files.proof.is_some())));
+    output.summary(&plan.said(
+        &at,
+        (&ours, &starting),
+        (system.version, files.proof.is_some()),
+    ));
     if device && !yes {
         super::typed(
             &format!(
@@ -282,23 +462,42 @@ pub(super) fn finished(
     let route = output.route(format!("Install {machine} beside"));
     let writing = route.add(format!("Write the slots and the ESP of {}", at.display()));
     route.plan();
-    route.run(writing, || {
-        let written = written(
+    let firmware = match &starting.entry {
+        Some(Entry::Here(option, at, _)) => Some((Efivars::at(at), option)),
+        Some(Entry::Elsewhere(..)) | None => None,
+    };
+    let number = route.run(writing, || {
+        written(
             &disk,
             esp_at,
             (&plan, system),
             &files,
             (spooled(spools)?, spooled(spools)?),
-        );
-        let synced = [Some(&file), esp.as_ref()]
-            .into_iter()
-            .flatten()
-            .try_for_each(File::sync_all)
-            .context("making sure it reached the disk");
-        written.and(synced)
+            firmware
+                .as_ref()
+                .map(|(efivars, option)| (efivars, *option, plan.esp_guid())),
+        )
     })?;
-    output.summary(&installed(&machine, &ours, &at));
+    output.summary(&installed(
+        &machine,
+        (&ours, starting.entry.as_ref(), number),
+        &at,
+    ));
     Ok(())
+}
+
+/// The boot entry the firmware starts atomos by, where the fallback path of
+/// the ESP it shares is another system's ([`atomos_image::disk::owns_the_fallback`]):
+/// [`LoadOption::atomos`] on the ESP, and where it goes.
+#[derive(Debug)]
+enum Entry {
+    /// Into the firmware of the machine this runs on, through efivarfs at
+    /// the place: it starts from the disk, for the reason said
+    /// ([`firmware::starts_from`]).
+    Here(LoadOption, std::path::PathBuf, &'static str),
+    /// Into the firmware the disk starts on, which this installation cannot
+    /// reach -- said, with why.
+    Elsewhere(LoadOption, &'static str),
 }
 
 /// A file in `directory` for what writes write over, its own and nobody
@@ -421,15 +620,21 @@ fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
 /// failure can be undone from -- and undone where one comes: slot A of
 /// `plan` holding `system`, read back; `files` on the ESP under names of
 /// their own; the table's four entries, read back; the files put in place,
-/// the fallback path's last; and all of it read back. What each write
-/// wrote over is kept in `spools`.
+/// the fallback path's last; all of it read back, and on the disk past
+/// every cache; and last, where it is given, the boot entry that names the
+/// loader on the ESP of that GUID, first in the boot order of `firmware`,
+/// whose number is returned -- never before what it starts has reached the
+/// disk. What each write wrote over is kept in `spools`, and the
+/// firmware's in memory; undone, every part of it is put back whatever
+/// another part's putting back came to, and settled on the disk again.
 fn written(
     disk: &dyn Medium,
     esp: (&dyn Medium, u64),
     (plan, system): (&Plan, disk::System<'_>),
     files: &Files<'_>,
     spools: (File, File),
-) -> Result<()> {
+    firmware: Option<(&Efivars<'_>, &LoadOption, gpt::Guid)>,
+) -> Result<Option<u16>> {
     let journals = (
         Journal::over(disk, spools.0),
         Journal::over(esp.0, spools.1),
@@ -460,26 +665,55 @@ fn written(
         table_read_back(disk, plan)?;
         committed(&mut volume, files)?;
         done.push("atomos's files put in place, the fallback path's last");
-        esp_read_back(esp, plan, files)
+        esp_read_back(esp, plan, files)?;
+        settled(&journals)?;
+        done.push("all of it on the disk past every cache");
+        firmware
+            .map(|(efivars, option, guid)| efivars.first(option, guid))
+            .transpose()
     })();
-    let Err(error) = result else {
-        return Ok(());
+    let error = match result {
+        Ok(number) => return Ok(number),
+        Err(error) => error,
     };
     let what = if done.is_empty() {
         "part of slot A".to_owned()
     } else {
         done.join("; ")
     };
-    match journals.1.undo().and_then(|()| journals.0.undo()) {
-        Ok(()) => Err(error.context(format!(
-            "installing failed, after writing {what}: every byte written was put back as it was"
-        ))),
-        Err(why) => Err(error.context(format!(
-            "installing failed, after writing {what}, and putting it back failed too ({why}): \
-             the disk holds part of an installation -- its other systems are where they were, \
-             and atomos's files on the ESP under names of their own start nothing"
-        ))),
+    let mut failed = firmware.map_or_else(Vec::new, |(efivars, ..)| efivars.undo());
+    for undone in [journals.1.undo(), journals.0.undo()] {
+        if let Err(why) = undone {
+            failed.push(atomos_journal::said(&why));
+        }
     }
+    if let Err(why) = settled(&journals) {
+        failed.push(atomos_journal::said(why.as_ref()));
+    }
+    if failed.is_empty() {
+        return Err(error.context(format!(
+            "installing failed, after writing {what}: every byte written was put back as it was"
+        )));
+    }
+    Err(error.context(format!(
+        "installing failed, after writing {what}, and putting it back failed too ({}): the disk \
+         holds part of an installation -- its other systems are where they were, and atomos's \
+         files on the ESP under names of their own start nothing",
+        failed.join("; ")
+    )))
+}
+
+/// What the `journals` wrote, on the disk and the ESP past every cache.
+///
+/// # Errors
+///
+/// What the disk said, as making sure it reached the disk.
+fn settled(journals: &(Journal<'_>, Journal<'_>)) -> Result<()> {
+    journals
+        .0
+        .settled()
+        .and_then(|()| journals.1.settled())
+        .context("making sure it reached the disk")
 }
 
 /// What atomos finds of its own on the shared ESP: the machine's ID, which
@@ -497,14 +731,9 @@ impl Ours {
     fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self> {
         let volume = Shared::open(esp.0, esp.1, plan.esp.1 * SECTOR)?;
         let id = volume.file(super::ID_ON_THE_ESP)?;
-        // A UKI of atomos's carries what its configuration claims, in a
-        // section no other boot image has; the boot loader is the one under
-        // atomos's own directory.
         let loader = volume.file(LOADER_ON_THE_ESP)?;
-        let fallback = volume.file(FALLBACK)?.is_some_and(|found| {
-            atomos_image::uki::carried(&found, atomos_image::uki::Section::Claims).is_ok()
-                || loader.as_ref() == Some(&found)
-        });
+        let fallback =
+            disk::owns_the_fallback(volume.file(FALLBACK)?.as_deref(), loader.as_deref());
         Ok(Self { id, fallback })
     }
 }
@@ -703,8 +932,31 @@ impl Plan {
         disk::slot_partitions(self.found.guid(), self.beside.slots)
     }
 
-    /// What will be written, said before anything is.
-    fn said(&self, at: &Path, ours: &Ours, (version, proven): (&str, bool)) -> Summary {
+    /// The shared ESP's unique GUID, which a boot entry names it by.
+    fn esp_guid(&self) -> gpt::Guid {
+        self.held[self.beside.esp].guid
+    }
+
+    /// The boot entry that starts atomos's systemd-boot from the shared
+    /// ESP ([`LoadOption::atomos`]).
+    fn option(&self) -> LoadOption {
+        let esp = &self.held[self.beside.esp];
+        LoadOption::atomos(HardDrive::of_a_gpt(
+            esp.number,
+            esp.guid,
+            esp.first,
+            esp.sectors,
+        ))
+    }
+
+    /// What will be written, said before anything is: the boot entry with
+    /// it, where `starting` has one, and Secure Boot, where it was asked.
+    fn said(
+        &self,
+        at: &Path,
+        (ours, starting): (&Ours, &Starting),
+        (version, proven): (&str, bool),
+    ) -> Summary {
         let mut summary = Summary::new(format!("To be written on {}", at.display()));
         let (first, last) = (
             self.beside.slots[0].0,
@@ -742,6 +994,38 @@ impl Plan {
                 written.join(", ")
             ),
         ]);
+        match &starting.entry {
+            Some(Entry::Here(option, _, why)) => summary.row([
+                "Boot entry".to_owned(),
+                format!(
+                    "{option}, first in this machine's boot order -- {why}: the fallback path is \
+                     another system's"
+                ),
+            ]),
+            Some(Entry::Elsewhere(option, why)) => summary.row([
+                "Boot entry".to_owned(),
+                format!(
+                    "none written -- {why}: the firmware the disk starts on needs {option} first \
+                     in its boot order"
+                ),
+            ]),
+            None => &mut summary,
+        };
+        match &starting.secure_boot {
+            Some(SecureBoot::Trusted(certificate)) => summary.row([
+                "Secure Boot".to_owned(),
+                format!(
+                    "on: this machine's db holds the project's db certificate, {}",
+                    certificate.display()
+                ),
+            ]),
+            Some(SecureBoot::Off) => summary.row([
+                "Secure Boot",
+                "off: this machine's firmware starts atomos's boot loader without checking its \
+                 signature",
+            ]),
+            None => &mut summary,
+        };
         let esp = Kind::EfiSystem.guid();
         for other in self.held.iter().filter(|held| held.kind != esp) {
             summary.row([
@@ -762,8 +1046,14 @@ impl Plan {
     }
 }
 
-/// What an installation beside another system says when it is done.
-fn installed(machine: &str, ours: &Ours, at: &Path) -> Summary {
+/// What an installation beside another system says when it is done: what
+/// the firmware starts it by -- the fallback path atomos owns, or the boot
+/// entry `entry` written under `number`, or one it needs.
+fn installed(
+    machine: &str,
+    (ours, entry, number): (&Ours, Option<&Entry>, Option<u16>),
+    at: &Path,
+) -> Summary {
     let mut summary = Summary::new("Installed");
     summary.row(["Machine", machine]);
     summary.row(["Disk", &at.display().to_string()]);
@@ -775,16 +1065,25 @@ fn installed(machine: &str, ours: &Ours, at: &Path) -> Summary {
             "made anew"
         },
     ]);
-    summary.row([
-        "Starts from",
-        if ours.fallback {
-            "EFI/BOOT/BOOTX64.EFI, the fallback path atomos owns: systemd-boot; what was \
-             there before is EFI/atomos/previous.efi"
-        } else {
-            "EFI/atomos/atomos.efi, systemd-boot, which a boot entry has to name: the \
+    let started = match (entry, number) {
+        (Some(Entry::Here(option, ..)), Some(number)) => format!(
+            "EFI/atomos/atomos.efi, systemd-boot, by the boot entry {}, {option}, first in this \
+             machine's boot order: the fallback path is another system's and stays as it was",
+            atomos_image::boot_order::entry(number)
+        ),
+        (Some(Entry::Elsewhere(option, why)), _) => format!(
+            "EFI/atomos/atomos.efi, systemd-boot, once the firmware the disk starts on has the \
+             boot entry {option} first in its boot order -- none was written: {why}. The \
              fallback path is another system's and stays as it was"
-        },
-    ]);
+        ),
+        // `written` returns the number wherever it was handed the firmware
+        // to write into: an entry for here without one is never asked.
+        (None | Some(Entry::Here(..)), _) => "EFI/BOOT/BOOTX64.EFI, the fallback path atomos \
+                                              owns: systemd-boot; what was there before is \
+                                              EFI/atomos/previous.efi"
+            .to_owned(),
+    };
+    summary.row(["Starts from".to_owned(), started]);
     summary
 }
 
@@ -806,8 +1105,8 @@ pub(crate) mod tests {
     use atomos_output::Output;
 
     use super::{
-        Files, Plan, esp_device, esp_read_back, finished, held, installed, prepared,
-        slots_read_back, table_read_back, told, unmounted, whole_disk, written,
+        Entry, Files, Ours, Plan, Starting, esp_device, esp_read_back, finished, held, installed,
+        prepared, slots_read_back, table_read_back, told, unmounted, whole_disk, written,
     };
     use crate::slot::tests::{a_uki_of, stub};
     use crate::{Where, reading};
@@ -995,7 +1294,8 @@ pub(crate) mod tests {
         let disk = at.join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let (uki_at, uki, image, written) = built(at);
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         let refused = finished(ready, &uki_at, (true, at), &Output::new(false))
             .expect_err("no manifest beside the build");
         assert!(
@@ -1020,7 +1320,8 @@ pub(crate) mod tests {
         .signed(&key)
         .expect("signed");
         std::fs::write(at.join("laptop.update-manifest"), &signed).expect("written");
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         finished(ready, &uki_at, (true, at), &Output::new(false)).expect("installed");
         let file = File::open(&disk).expect("opened");
         let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
@@ -1034,6 +1335,44 @@ pub(crate) mod tests {
                 .expect("read"),
             Some(uki)
         );
+    }
+
+    /// This machine as a test that installs onto a file stands for it: UEFI
+    /// did not start it, its root is on no disk, and the disk is for no
+    /// other machine.
+    pub(crate) fn no_firmware() -> super::Machine {
+        super::Machine {
+            firmware: super::Firmware::Absent,
+            root: None,
+            another: false,
+        }
+    }
+
+    /// What an installation onto [`a_disk_beside_another_system`] at `disk`
+    /// says it will write, its boot entry said as `entry` and Secure Boot as
+    /// `secure_boot`, where it was asked.
+    fn to_be_written(
+        disk: &Path,
+        entry: &str,
+        secure_boot: Option<&str>,
+    ) -> atomos_output::Summary {
+        let mut said = atomos_output::Summary::new(format!("To be written on {}", disk.display()));
+        said.row([
+            "Slots",
+            "system A, verity A, system B, verity B: 16.5 GiB in free space, from 1026 MiB to \
+             17922 MiB",
+        ])
+        .row([
+            "ESP",
+            "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
+             EFI/Linux/atomos_20261209T0130Z.efi, settings.yml, machine.id",
+        ])
+        .row(["Boot entry", entry]);
+        if let Some(secure_boot) = secure_boot {
+            said.row(["Secure Boot", secure_boot]);
+        }
+        said.row(["Untouched", "Basic data partition, 1.0 MiB at 1025 MiB"]);
+        said
     }
 
     #[test]
@@ -1059,10 +1398,13 @@ pub(crate) mod tests {
             .read_exact_at(&mut before, 0)
             .expect("read");
         let (uki_at, uki, image, written) = built(directory.path());
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
-        let plan_said = ready
-            .plan
-            .said(&disk, &super::Ours::default(), ("20261209T0130Z", false));
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let plan_said = ready.plan.said(
+            &disk,
+            (&ready.ours, &ready.starting),
+            ("20261209T0130Z", false),
+        );
         finished(
             ready,
             &uki_at,
@@ -1121,18 +1463,14 @@ pub(crate) mod tests {
             .expect("read");
         assert!(verity == written.partition, "slot A's verity partition");
         atomos_s_files_and_no_others(&file, uki, windows);
-        let mut said = atomos_output::Summary::new(format!("To be written on {}", disk.display()));
-        said.row([
-            "Slots",
-            "system A, verity A, system B, verity B: 16.5 GiB in free space, from 1026 MiB to \
-             17922 MiB",
-        ])
-        .row([
-            "ESP",
-            "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
-             EFI/Linux/atomos_20261209T0130Z.efi, settings.yml, machine.id",
-        ])
-        .row(["Untouched", "Basic data partition, 1.0 MiB at 1025 MiB"]);
+        let said = to_be_written(
+            &disk,
+            "none written -- the disk is a file, which the firmware of the machine it is put in \
+             starts, never this one's: the firmware the disk starts on needs \"atomos\" \
+             HD(1,GPT,01010101-0101-4101-8101-010101010101,0x800,0x200000)/\
+             File(\\EFI\\atomos\\atomos.efi) first in its boot order",
+            None,
+        );
         assert_eq!(plan_said, said);
 
         // Read back against what was not written, it says so.
@@ -1164,9 +1502,14 @@ pub(crate) mod tests {
             "",
         );
         let (uki_at, uki, _, _) = built(directory.path());
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         let ours = super::Ours::found((&ready.file, ESP.0 * 512), &ready.plan).expect("found");
-        let said = ready.plan.said(&disk, &ours, ("20261209T0130Z", true));
+        let said = ready.plan.said(
+            &disk,
+            (&ours, &Starting::default()),
+            ("20261209T0130Z", true),
+        );
         // The manifest that proves the version, for a machine that takes
         // updates, named among the files (decision 0078); none otherwise.
         assert!(
@@ -1179,7 +1522,11 @@ pub(crate) mod tests {
         assert!(
             !format!(
                 "{:?}",
-                ready.plan.said(&disk, &ours, ("20261209T0130Z", false))
+                ready.plan.said(
+                    &disk,
+                    (&ours, &Starting::default()),
+                    ("20261209T0130Z", false)
+                )
             )
             .contains(".manifest"),
         );
@@ -1202,7 +1549,7 @@ pub(crate) mod tests {
                 "EFI/BOOT/BOOTX64.EFI, the fallback path atomos owns: systemd-boot; what was \
                  there before is EFI/atomos/previous.efi",
             ]);
-        assert_eq!(installed("laptop", &ours, &disk), expected);
+        assert_eq!(installed("laptop", (&ours, None, None), &disk), expected);
         let spools = directory.path().join("spools");
         finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
         let file = File::open(&disk).expect("opened");
@@ -1298,6 +1645,7 @@ pub(crate) mod tests {
             (&plan, system),
             &files,
             spools(directory.path()),
+            None,
         )
         .expect("written");
         table_read_back(&file, &plan).expect("read back");
@@ -1485,7 +1833,8 @@ pub(crate) mod tests {
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
         let (uki_at, uki, _, _) = built_as_the_laptop_s(directory.path());
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         assert_eq!(ready.plan.esp, LAPTOP_ESP);
         let file = File::open(&disk).expect("opened");
         let before = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
@@ -1550,7 +1899,8 @@ pub(crate) mod tests {
         let partition = directory.path().join("esp.part");
         taken_out(&disk, &partition);
         let (uki_at, uki, _, _) = built(directory.path());
-        let mut ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let mut ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         ready.esp = Some(
             std::fs::OpenOptions::new()
                 .read(true)
@@ -1617,7 +1967,8 @@ pub(crate) mod tests {
             .and_then(|file| file.write_all_at(b"NO NAME    ", LAPTOP_ESP.0 * 512 + 71))
             .expect("labelled");
         let (uki_at, uki, _, _) = built(directory.path());
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         let spools = directory.path().join("spools");
         finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
         let esp = directory.path().join("esp.img");
@@ -1671,7 +2022,8 @@ pub(crate) mod tests {
             a_laptop_s_disk(&disk, left);
             let (uki_at, ..) = built_as_the_laptop_s(directory.path());
             let before = fingerprint(&disk);
-            let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+            let ready = prepared(&place, &asked(&settings), &disk, (true, &no_firmware()))
+                .expect("prepared");
             let done = finished(
                 ready,
                 &uki_at,
@@ -1700,6 +2052,9 @@ pub(crate) mod tests {
         file: &'f File,
         writes: std::cell::Cell<usize>,
         refused: Vec<usize>,
+        /// How many times it was settled, and the times that fail.
+        settles: std::cell::Cell<usize>,
+        unsettled: Vec<usize>,
     }
 
     impl Medium for Failing<'_> {
@@ -1716,8 +2071,96 @@ pub(crate) mod tests {
         }
 
         fn settled(&self) -> std::io::Result<()> {
+            self.settles.set(self.settles.get() + 1);
+            if self.unsettled.contains(&self.settles.get()) {
+                return Err(std::io::Error::other("a disk that did not settle"));
+            }
             self.file.settled()
         }
+    }
+
+    #[test]
+    fn no_boot_entry_is_written_before_the_disk_holds_what_it_starts() {
+        // The last thing settled on the disk before the firmware is told
+        // fails: the firmware is never written, and the disk put back.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (_, uki, image, held) = built(directory.path());
+        let system = atomos_image::disk::System {
+            image: &image,
+            verity: &held.partition,
+            held: held.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
+            proof: None,
+        };
+        let image_at = atomos_image::disk::boot_image(system.version);
+        let files = Files {
+            uki: (&image_at, &uki),
+            proof: None,
+            loader: system.loader,
+            settings: b"hostname: laptop\n",
+            id: Some("0123456789abcdef0123456789abcdef\n"),
+            fallback: false,
+        };
+        let efivars = directory.path().join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        variable_written(&efivars, "BootOrder", &[0, 0]);
+        let firmware = super::Efivars::at(&efivars);
+        let option = atomos_s_entry();
+        // Once to count how often a whole run settles, once failing the last.
+        let attempt = |name: &str, unsettled: Vec<usize>, told: bool| {
+            let disk = directory.path().join(name);
+            a_disk_beside_another_system(&disk, &[], "Basic data partition");
+            let before = fingerprint(&disk);
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&disk)
+                .expect("opened");
+            let plan = Plan::of(&file, SECTORS * 512).expect("a plan");
+            let failing = Failing {
+                file: &file,
+                writes: std::cell::Cell::new(0),
+                refused: Vec::new(),
+                settles: std::cell::Cell::new(0),
+                unsettled,
+            };
+            let esp = (&failing as &dyn Medium, ESP.0 * 512);
+            let result = written(
+                &failing,
+                esp,
+                (&plan, system),
+                &files,
+                spools(directory.path()),
+                told.then_some((&firmware, &option, plan.esp_guid())),
+            );
+            (result, failing.settles.get(), before, fingerprint(&disk))
+        };
+        let (installed, settles, ..) = attempt("counted.raw", Vec::new(), false);
+        assert_eq!(installed.expect("installed"), None);
+        let (failed, _, before, after) = attempt("unsettled.raw", vec![settles], true);
+        let said = atomos_journal::said(failed.expect_err("unsettled").as_ref());
+        assert!(
+            said.contains("every byte written was put back as it was")
+                && said.ends_with("making sure it reached the disk: a disk that did not settle"),
+            "{said}"
+        );
+        assert_eq!(after, before, "the disk as it was");
+        assert_eq!(variable(&efivars, "Boot0000"), None, "no entry written");
+        assert_eq!(
+            variable(&efivars, "BootOrder"),
+            Some([7, 0, 0, 0, 0, 0].to_vec())
+        );
+        // And where what was put back does not settle either, said.
+        let (failed, ..) = attempt("unsettled-twice.raw", vec![settles, settles + 1], true);
+        let said = atomos_journal::said(failed.expect_err("unsettled").as_ref());
+        assert!(
+            said.contains(
+                "putting it back failed too (making sure it reached the disk: a disk \
+                           that did not settle)"
+            ),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1756,6 +2199,8 @@ pub(crate) mod tests {
                 file: &file,
                 writes: std::cell::Cell::new(0),
                 refused,
+                settles: std::cell::Cell::new(0),
+                unsettled: Vec::new(),
             };
             let esp = (&failing as &dyn Medium, LAPTOP_ESP.0 * 512);
             written(
@@ -1764,6 +2209,7 @@ pub(crate) mod tests {
                 (&plan, system),
                 &files,
                 spools(directory.path()),
+                None,
             )
         };
         // Every write in turn the one that fails: each time put back whole.
@@ -1824,7 +2270,7 @@ pub(crate) mod tests {
         let refused = |place: &reading::Place, asked: &Where<'_>| {
             format!(
                 "{:#}",
-                prepared(place, asked, &disk, true).expect_err("refused")
+                prepared(place, asked, &disk, (true, &no_firmware())).expect_err("refused")
             )
         };
         let pool = refused(&place, &asked(&settings));
@@ -1884,12 +2330,13 @@ pub(crate) mod tests {
             .expect("read-only");
         let unwritable = format!(
             "{:#}",
-            prepared(&place, &asked(&settings), &fixed, true).expect_err("read-only")
+            prepared(&place, &asked(&settings), &fixed, (true, &no_firmware()))
+                .expect_err("read-only")
         );
         assert!(unwritable.contains("cannot open"), "{unwritable}");
         let missing = directory.path().join("missing.raw");
         assert!(
-            prepared(&place, &asked(&settings), &missing, true)
+            prepared(&place, &asked(&settings), &missing, (true, &no_firmware()))
                 .expect_err("no disk")
                 .to_string()
                 .contains("is not there")
@@ -1908,7 +2355,8 @@ pub(crate) mod tests {
         let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let (uki_at, ..) = built(directory.path());
-        let mut ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let mut ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         ready.device = true;
         let unconfirmed = finished(
             ready,
@@ -1922,7 +2370,8 @@ pub(crate) mod tests {
             "{}",
             atomos_journal::said(unconfirmed.as_ref())
         );
-        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
         let carrying = directory.path().join("carrying.efi");
         let (mut uki, opened) = open(
             &stub(),
@@ -1943,6 +2392,356 @@ pub(crate) mod tests {
             atomos_journal::said(slotless.as_ref()).contains("names no slot"),
             "{}",
             atomos_journal::said(slotless.as_ref())
+        );
+    }
+
+    /// The firmware's variable `name` in `efivars`, as efivarfs has it:
+    /// its attributes, then its value.
+    fn variable(efivars: &Path, name: &str) -> Option<Vec<u8>> {
+        std::fs::read(efivars.join(format!("{name}-{}", atomos_image::boot_order::VENDOR))).ok()
+    }
+
+    /// `value` written into `efivars` as the variable `name`.
+    fn variable_written(efivars: &Path, name: &str, value: &[u8]) {
+        let mut whole = 7u32.to_le_bytes().to_vec();
+        whole.extend(value);
+        std::fs::write(
+            efivars.join(format!("{name}-{}", atomos_image::boot_order::VENDOR)),
+            whole,
+        )
+        .expect("written");
+    }
+
+    /// atomos's boot entry for the ESP of [`a_disk_beside_another_system`].
+    fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
+        atomos_image::load_option::LoadOption::atomos(
+            atomos_image::load_option::HardDrive::of_a_gpt(
+                1,
+                Guid::from_bytes([1; 16]),
+                ESP.0,
+                ESP.1,
+            ),
+        )
+    }
+
+    /// The other system's boot entry, as its installer wrote one: its loader on
+    /// the ESP of [`a_disk_beside_another_system`].
+    fn their_entry() -> Vec<u8> {
+        atomos_image::load_option::LoadOption {
+            description: "Windows Boot Manager".to_owned(),
+            path: vec![
+                atomos_image::load_option::Node::HardDrive(
+                    atomos_image::load_option::HardDrive::of_a_gpt(
+                        1,
+                        Guid::from_bytes([1; 16]),
+                        ESP.0,
+                        ESP.1,
+                    ),
+                ),
+                atomos_image::load_option::Node::File(r"\EFI\BOOT\BOOTX64.EFI".to_owned()),
+            ],
+            ..atomos_s_entry()
+        }
+        .bytes()
+        .expect("small")
+    }
+
+    /// This machine as UEFI started it, its variables in `efivars`.
+    fn uefi(efivars: &Path) -> super::Machine {
+        super::Machine {
+            firmware: super::Firmware::Variables(efivars.to_path_buf()),
+            ..no_firmware()
+        }
+    }
+
+    #[test]
+    fn on_a_disk_of_a_machine_uefi_started_the_boot_entry_goes_first_in_its_boot_order() {
+        // Decision 0061: the fallback path another system's, the disk a
+        // block device of this machine, and efivarfs there -- a boot entry
+        // naming atomos's systemd-boot on the shared ESP, under the first
+        // free number and first in the boot order, the other system's
+        // entry and fallback path as they were.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let disk = directory.path().join("disk.raw");
+        let windows = b"the other system's boot manager".to_vec();
+        a_disk_beside_another_system(
+            &disk,
+            &[atomos_image::fat::File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: &windows,
+            }],
+            "Basic data partition",
+        );
+        let efivars = directory.path().join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        variable_written(&efivars, "Boot0000", &their_entry());
+        variable_written(&efivars, "BootOrder", &[0, 0]);
+        let (uki_at, uki, ..) = built(directory.path());
+        let mut ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        ready.device = true;
+        ready.starting = super::starting(
+            (&ready.plan, &ready.ours),
+            (&disk, true, (8, 0)),
+            &uefi(&efivars),
+            (directory.path(), &directory.path().join("no.crt")),
+        )
+        .expect("this machine's");
+        let entry = ready
+            .starting
+            .entry
+            .as_ref()
+            .map(|entry| format!("{entry:?}"));
+        let said = ready.plan.said(
+            &disk,
+            (&ready.ours, &ready.starting),
+            ("20261209T0130Z", false),
+        );
+        let expected = to_be_written(
+            &disk,
+            &format!(
+                "{}, first in this machine's boot order -- a boot entry of its firmware names the \
+                 disk's ESP: the fallback path is another system's",
+                atomos_s_entry()
+            ),
+            Some(
+                "off: this machine's firmware starts atomos's boot loader without checking its \
+                 signature",
+            ),
+        );
+        assert_eq!(said, expected);
+        finished(
+            ready,
+            &uki_at,
+            (true, directory.path()),
+            &Output::new(false),
+        )
+        .expect("installed");
+        let mut written = 7u32.to_le_bytes().to_vec();
+        written.extend(atomos_s_entry().bytes().expect("small"));
+        assert_eq!(variable(&efivars, "Boot0001"), Some(written));
+        assert_eq!(
+            variable(&efivars, "BootOrder"),
+            Some([7, 0, 0, 0, 1, 0, 0, 0].to_vec())
+        );
+        assert_eq!(
+            variable(&efivars, "Boot0000").map(|held| held[4..].to_vec()),
+            Some(their_entry())
+        );
+        atomos_s_files_and_no_others(&File::open(&disk).expect("opened"), uki, windows);
+        let mut expected = atomos_output::Summary::new("Installed");
+        expected
+            .row(["Machine", "laptop"])
+            .row(["Disk", &disk.display().to_string()])
+            .row(["Machine ID", "made anew"])
+            .row([
+                "Starts from".to_owned(),
+                format!(
+                    "EFI/atomos/atomos.efi, systemd-boot, by the boot entry Boot0001, {}, first \
+                     in this machine's boot order: the fallback path is another system's and \
+                     stays as it was",
+                    atomos_s_entry()
+                ),
+            ]);
+        let here = Entry::Here(atomos_s_entry(), efivars.clone(), "a reason");
+        assert_eq!(
+            installed("laptop", (&Ours::default(), Some(&here), Some(1)), &disk),
+            expected
+        );
+        assert!(
+            entry.is_some_and(|entry| entry.starts_with("Here(")),
+            "written here"
+        );
+    }
+
+    #[test]
+    fn under_secure_boot_the_certificate_its_db_holds_is_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let disk = directory.path().join("disk.raw");
+        a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        let ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        // Under Secure Boot, the certificate its db holds said.
+        let trusted = Starting {
+            entry: None,
+            secure_boot: Some(super::SecureBoot::Trusted(PathBuf::from(
+                "/keys/secure-boot-db.crt",
+            ))),
+        };
+        assert!(
+            format!(
+                "{:?}",
+                ready
+                    .plan
+                    .said(&disk, (&ready.ours, &trusted), ("20261209T0130Z", false))
+            )
+            .contains(
+                "on: this machine's db holds the project's db certificate, /keys/secure-boot-db.crt"
+            ),
+        );
+    }
+
+    #[test]
+    fn a_boot_entry_that_cannot_be_written_undoes_the_whole_installation() {
+        // The firmware's boot order no list of numbers: refused after the
+        // entry was written, which is taken away again, and every byte of
+        // the disk put back.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let disk = directory.path().join("disk.raw");
+        a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        let efivars = directory.path().join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        variable_written(&efivars, "BootOrder", &[0, 0, 1]);
+        let before = fingerprint(&disk);
+        let (uki_at, ..) = built(directory.path());
+        let mut ready =
+            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        ready.device = true;
+        ready.starting.entry = Some(Entry::Here(atomos_s_entry(), efivars.clone(), "a reason"));
+        let failed = finished(
+            ready,
+            &uki_at,
+            (true, directory.path()),
+            &Output::new(false),
+        )
+        .expect_err("no boot order to put it first in");
+        let said = atomos_journal::said(failed.as_ref());
+        assert!(
+            said.contains("every byte written was put back as it was")
+                && said.contains("is no list of entries"),
+            "{said}"
+        );
+        assert_eq!(fingerprint(&disk), before, "the disk as it was");
+        assert_eq!(variable(&efivars, "Boot0000"), None, "the entry taken away");
+        assert_eq!(
+            variable(&efivars, "BootOrder"),
+            Some([7, 0, 0, 0, 0, 0, 1].to_vec())
+        );
+    }
+
+    #[test]
+    fn where_no_entry_can_be_written_here_the_firmware_the_disk_starts_on_is_told_which() {
+        // A disk that is a file -- an image made on a build machine -- or
+        // one for another machine is never this machine's firmware's; a
+        // device of a machine UEFI did not start, whose variables are not
+        // mounted, or which does not start from it, is refused where an
+        // entry is needed, and passes where atomos owns the fallback path.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let disk = at.join("disk.raw");
+        a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        let plan = Plan::of(&File::open(&disk).expect("opened"), SECTORS * 512).expect("a plan");
+        let efivars = at.join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        let certificate = at.join("keys/secure-boot-db.crt");
+        let (needed, owned) = (
+            Ours::default(),
+            Ours {
+                fallback: true,
+                ..Ours::default()
+            },
+        );
+        let asked = |ours: &Ours, device: bool, machine: &super::Machine| {
+            super::starting(
+                (&plan, ours),
+                (&disk, device, (8, 0)),
+                machine,
+                (at, &certificate),
+            )
+        };
+        let said = |refused: anyhow::Error| atomos_journal::said(refused.as_ref());
+        let file = asked(&needed, false, &uefi(&efivars)).expect("a file");
+        let Some(Entry::Elsewhere(option, why)) = &file.entry else {
+            panic!("a file's entry written here: {file:?}");
+        };
+        assert_eq!(*option, atomos_s_entry());
+        assert!(why.starts_with("the disk is a file"), "{why}");
+        assert_eq!(file.secure_boot, None);
+        let another = super::Machine {
+            another: true,
+            ..uefi(&efivars)
+        };
+        let Some(Entry::Elsewhere(_, why)) =
+            asked(&needed, true, &another).expect("for another").entry
+        else {
+            panic!("an entry for another machine written here");
+        };
+        assert!(why.contains("--for-another-machine"), "{why}");
+        // Refused where an entry is needed.
+        let absent = said(asked(&needed, true, &no_firmware()).expect_err("no UEFI"));
+        assert!(
+            absent.starts_with("this machine was not started by UEFI"),
+            "{absent}"
+        );
+        let unmounted = super::Machine {
+            firmware: super::Firmware::Unmounted(efivars.clone()),
+            ..no_firmware()
+        };
+        let refused = said(asked(&needed, true, &unmounted).expect_err("unmounted"));
+        assert!(
+            refused.contains("are not mounted at") && refused.contains("mount -t efivarfs"),
+            "{refused}"
+        );
+        let elsewhere = said(asked(&needed, true, &uefi(&efivars)).expect_err("not its disk"));
+        assert!(
+            elsewhere.contains("is not a disk this machine starts from")
+                && elsewhere.contains("--for-another-machine"),
+            "{elsewhere}"
+        );
+        // Where atomos owns the fallback path, none is needed: nothing is
+        // asked of a firmware that does not start from the disk.
+        for machine in [no_firmware(), unmounted, uefi(&efivars)] {
+            let starting = asked(&owned, true, &machine).expect("no entry needed");
+            assert!(
+                starting.entry.is_none() && starting.secure_boot.is_none(),
+                "{starting:?}"
+            );
+        }
+        // This machine's disk: its Secure Boot asked, with an entry or
+        // without one; under Secure Boot, refused without the certificate.
+        variable_written(&efivars, "Boot0000", &their_entry());
+        let starting = asked(&owned, true, &uefi(&efivars)).expect("this machine's");
+        assert_eq!(
+            (starting.entry.is_none(), starting.secure_boot),
+            (true, Some(super::SecureBoot::Off))
+        );
+        variable_written(&efivars, "SecureBoot", &[1]);
+        let refused = said(asked(&needed, true, &uefi(&efivars)).expect_err("no certificate"));
+        assert!(refused.contains("Secure Boot is on"), "{refused}");
+        let unreadable = super::Machine {
+            firmware: super::Firmware::Variables(at.join("missing")),
+            ..no_firmware()
+        };
+        assert!(
+            said(asked(&needed, true, &unreadable).expect_err("unreadable")).starts_with("reading")
+        );
+    }
+
+    #[test]
+    fn an_installation_for_another_firmware_says_the_entry_it_needs() {
+        let disk = Path::new("/dev/disk.raw");
+        let file = Some(Entry::Elsewhere(atomos_s_entry(), super::A_FILE));
+        let mut expected = atomos_output::Summary::new("Installed");
+        expected
+            .row(["Machine", "laptop"])
+            .row(["Disk", &disk.display().to_string()])
+            .row(["Machine ID", "made anew"])
+            .row([
+                "Starts from".to_owned(),
+                format!(
+                    "EFI/atomos/atomos.efi, systemd-boot, once the firmware the disk starts on \
+                     has the boot entry {} first in its boot order -- none was written: the disk \
+                     is a file, which the firmware of the machine it is put in starts, never \
+                     this one's. The fallback path is another system's and stays as it was",
+                    atomos_s_entry()
+                ),
+            ]);
+        assert_eq!(
+            installed("laptop", (&Ours::default(), file.as_ref(), None), disk),
+            expected
         );
     }
 

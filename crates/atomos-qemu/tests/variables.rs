@@ -6,7 +6,7 @@
 //! enrolled, which a store atomos enrols holds to variable by variable.
 
 use atomos_qemu::variables::{
-    AUTHENTICATED_KEYS, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE, Guid,
+    AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE, Guid,
     IMAGE_SECURITY_DATABASE, OWNER, SECURE_BOOT_ENABLE_DISABLE, SETTING, State, enrolled, read,
 };
 use proptest::prelude::*;
@@ -330,6 +330,42 @@ fn enrolling_again_replaces_what_was_enrolled_and_keeps_everything_else() {
     let once = store.bytes();
     store.enrol(CERTIFICATE, &[]).expect("room");
     assert_eq!(store.bytes(), once, "enrolled twice is enrolled once");
+}
+
+#[test]
+fn a_boot_entry_and_the_boot_order_are_written_as_the_firmware_writes_its_own() {
+    // Decision 0061: what `atomos test` gives the firmware a disk installed
+    // beside another system starts in. Laid out byte for byte as a variable
+    // of no authenticated kind is in edk2's store -- added, its count, time
+    // stamp and key index noughts -- after what the store held, and the
+    // copy before it taken out.
+    let (boot, order) = (utf16("Boot0000"), utf16("BootOrder"));
+    let mut variables = laid(&order, GLOBAL_VARIABLE, 0x3f, &[1, 0]).bytes();
+    variables.extend(laid(&boot, GLOBAL_VARIABLE, 0x3c, b"replaced").bytes());
+    let mut store = read(&volume(4096, &variables)).expect("a store");
+    store
+        .set("Boot0000", GLOBAL_VARIABLE, BOOT, b"an entry")
+        .expect("room");
+    store
+        .set("BootOrder", GLOBAL_VARIABLE, BOOT, &[0, 0, 1, 0])
+        .expect("room");
+    let mut expected = laid(&boot, GLOBAL_VARIABLE, 0x3f, b"an entry").bytes();
+    expected.extend(laid(&order, GLOBAL_VARIABLE, 0x3f, &[0, 0, 1, 0]).bytes());
+    assert_eq!(store.bytes(), volume(4096, &expected));
+    let again = read(&store.bytes()).expect("read again");
+    let entry = again.find("Boot0000", GLOBAL_VARIABLE).expect("the entry");
+    assert_eq!(
+        (entry.attributes, entry.state, entry.data.as_slice()),
+        (BOOT, State::Added, b"an entry".as_slice())
+    );
+    // No room for it: refused, the store as it was.
+    let mut small = read(&volume(128, &[])).expect("a store");
+    let before = small.clone();
+    assert!(matches!(
+        small.set("Boot0000", GLOBAL_VARIABLE, BOOT, &[0; 100]),
+        Err(Error::Full { room: 100, .. })
+    ));
+    assert_eq!(small, before);
 }
 
 #[test]

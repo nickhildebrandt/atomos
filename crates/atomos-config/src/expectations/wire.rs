@@ -13,6 +13,8 @@
 //! against each other. A round trip between them would prove only that this
 //! agrees with itself.
 
+use atomos_world::{Kind, escape, unescape};
+
 use super::{Breaker, Check, Expectation, Level, Member};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
@@ -196,12 +198,13 @@ pub enum Error {
         /// How it says it opens.
         way: String,
     },
-    /// A world line of no kind there is.
-    #[error(
-        "line {line}: neither a resolver, a provider, a clock, a tunnel, the domain's provider, a \
-         name, a page, a mount, a pool, a radio nor a vault"
-    )]
-    Unknown {
+    /// A world line of no kind there is, or with another number of fields
+    /// than its kind has.
+    #[error(transparent)]
+    World(#[from] atomos_world::Error),
+    /// A mount found by neither a label nor a UUID.
+    #[error("line {line}: a mount found by neither `label` nor `uuid`")]
+    FoundBy {
         /// The line.
         line: usize,
     },
@@ -488,21 +491,21 @@ pub struct Provider {
 ///
 /// # Errors
 ///
-/// [`Error`] for a line of no kind there is, or a vault that opens in no
-/// way a test can hand it.
+/// [`Error`] for a line of no kind there is, or with another number of
+/// fields than its kind has, a field that is not what its kind says, or a
+/// vault that opens in no way a test can hand it.
 pub fn world_read(text: &str) -> Result<World, Error> {
     use crate::schema::vault::Unlock;
     let mut read = World::default();
-    for (index, line) in text.lines().enumerate() {
-        let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        match &fields[..] {
-            [kind, _] if kind == "resolver" => {}
-            [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
-            [kind, name, address] if kind == "name" => read
+    for (index, line) in atomos_world::read(text)?.into_iter().enumerate() {
+        match (line.kind, &line.fields[..]) {
+            (Kind::Resolver, [_]) => {}
+            (Kind::Clock, [server]) => read.clocks.push(server.clone()),
+            (Kind::Name, [name, address]) => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
-            [kind, by, name, subvolume, path]
-                if kind == "mount" && matches!(by.as_str(), "label" | "uuid") =>
+            (Kind::Mount, [by, name, subvolume, path])
+                if matches!(by.as_str(), "label" | "uuid") =>
             {
                 read.mounts.push(StandIn {
                     by_uuid: by == "uuid",
@@ -511,14 +514,15 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     path: path.clone(),
                 });
             }
-            [kind, name, disks, least] if kind == "pool" => {
+            (Kind::Pool, [name, disks, least]) => {
                 read.pools.push(pool_read(index + 1, name, disks, least)?);
             }
-            [kind, host, port, path, status, contains] if kind == "page" => read
-                .pages
-                .push(page_read(index + 1, host, (port, path), status, contains)?),
+            (Kind::Page, [host, port, path, status, contains]) => {
+                read.pages
+                    .push(page_read(index + 1, host, (port, path), status, contains)?);
+            }
             // The prober's to stand where, as a device (Q-159, Q-251).
-            [kind, network, address, port, aside] if kind == "tunnel" => {
+            (Kind::Tunnel, [network, address, port, aside]) => {
                 read.tunnels.push(Tunnel {
                     network: network.clone(),
                     address: address.clone(),
@@ -530,45 +534,42 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     aside: (aside != "-").then(|| aside.clone()),
                 });
             }
-            [kind, network, account, entry] if kind == "provider" => {
+            (Kind::Provider, [network, account, entry]) => {
                 read.providers.push(Provider {
                     network: network.clone(),
                     account: account.clone(),
                     entry: entry.clone(),
                 });
             }
-            [kind, network, ssid, entry] if kind == "radio" => {
+            (Kind::Radio, [network, ssid, entry]) => {
                 read.radios.push(Radio {
                     network: network.clone(),
                     ssid: ssid.clone(),
                     entry: entry.clone(),
                 });
             }
-            [kind, network, address] if kind == "gateway" => {
+            (Kind::Gateway, [network, address]) => {
                 read.gateways.push((network.clone(), address.clone()));
             }
-            [kind, protocol, server, domain, account, entry, from] if kind == "dyndns" => {
-                let protocol =
-                    crate::schema::dyndns::Protocol::named(protocol).ok_or_else(|| {
-                        Error::Protocol {
-                            line: index + 1,
-                            protocol: protocol.clone(),
-                        }
-                    })?;
-                read.keeper = Some(Keeper {
-                    protocol,
-                    server: server.clone(),
-                    domain: domain.clone(),
-                    account: account.clone(),
-                    entry: entry.clone(),
-                    address_from: (from != "-").then(|| from.clone()),
-                });
+            (Kind::Dyndns, [protocol, server, domain, account, entry, from]) => {
+                read.keeper = Some(kept_read(
+                    index + 1,
+                    [protocol, server, domain, account, entry, from],
+                )?);
             }
-            [kind, word, entry] if kind == "feed" => {
+            (Kind::Feed, [word, entry]) => {
                 read.feeds.push(fed_read(index + 1, word, entry)?);
             }
-            [kind, hub @ ..] if kind == "hub" && hub.len() == 5 => read.hub = Some(pulling(hub)),
-            [kind, way] if kind == "vault" => {
+            (Kind::Hub, [network, name, address, machine, pulled]) => {
+                read.hub = Some(Pulling {
+                    network: network.clone(),
+                    name: name.clone(),
+                    address: address.clone(),
+                    machine: machine.clone(),
+                    pulled: pulled.clone(),
+                });
+            }
+            (Kind::Vault, [way]) => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
                     "passphrase" => Unlock::Passphrase,
@@ -580,12 +581,35 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     }
                 });
             }
+            // A mount found by neither a label nor a UUID.
             _ => {
-                return Err(Error::Unknown { line: index + 1 });
+                return Err(Error::FoundBy { line: index + 1 });
             }
         }
     }
     Ok(read)
+}
+
+/// A `dyndns` line of the world, the `line`th, read: the protocol, the
+/// server, the domain, the account or key's name, the vault entry and where
+/// the address is taken from, or `-`.
+fn kept_read(
+    line: usize,
+    [protocol, server, domain, account, entry, from]: [&String; 6],
+) -> Result<Keeper, Error> {
+    Ok(Keeper {
+        protocol: crate::schema::dyndns::Protocol::named(protocol).ok_or_else(|| {
+            Error::Protocol {
+                line,
+                protocol: protocol.clone(),
+            }
+        })?,
+        server: server.clone(),
+        domain: domain.clone(),
+        account: account.clone(),
+        entry: entry.clone(),
+        address_from: (from != "-").then(|| from.clone()),
+    })
 }
 
 /// A `pool` line of the world, the `line`th, read: the pool's name, how
@@ -673,13 +697,13 @@ fn page_read(
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
     for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
-        line(&mut out, &["resolver", &upstream.value]);
+        world_line(&mut out, Kind::Resolver, &[&upstream.value]);
     }
     for network in &config.networks {
         in_front(&mut out, network);
     }
     for server in super::time::reached(config).unwrap_or_default() {
-        line(&mut out, &["clock", server]);
+        world_line(&mut out, Kind::Clock, &[server]);
     }
     for network in config
         .networks
@@ -697,10 +721,10 @@ pub fn world(config: &Config) -> String {
             )
             .to_string();
         let aside = access.and_then(|access| super::wireguard::set_aside(config, access));
-        line(
+        world_line(
             &mut out,
+            Kind::Tunnel,
             &[
-                "tunnel",
                 &network.name.value,
                 &network.address.value,
                 &port,
@@ -717,7 +741,7 @@ pub fn world(config: &Config) -> String {
                 .address
                 .as_ref()
                 .map_or("-", |address| address.value.as_str());
-            line(&mut out, &["name", &name.value, address]);
+            world_line(&mut out, Kind::Name, &[&name.value, address]);
         }
     }
     for (mount, found) in config
@@ -733,7 +757,11 @@ pub fn world(config: &Config) -> String {
             .subvolume
             .as_ref()
             .map_or("-", |subvolume| subvolume.value.as_str());
-        line(&mut out, &["mount", by, name, subvolume, &mount.path.value]);
+        world_line(
+            &mut out,
+            Kind::Mount,
+            &[by, name, subvolume, &mount.path.value],
+        );
     }
     pools_on_disks(&mut out, config);
     pages_asked(&mut out, config);
@@ -743,7 +771,7 @@ pub fn world(config: &Config) -> String {
         .map(|vault| vault.value.unlock.value)
         .filter(|way| way.opens_at_boot())
     {
-        line(&mut out, &["vault", way.word()]);
+        world_line(&mut out, Kind::Vault, &[way.word()]);
     }
     out
 }
@@ -759,10 +787,10 @@ fn pools_on_disks(out: &mut String, config: &Config) {
     }
     for pool in &config.pools {
         let least = config.least_member(&pool.name.value).unwrap_or(u64::MAX);
-        line(
+        world_line(
             out,
+            Kind::Pool,
             &[
-                "pool",
                 &pool.name.value,
                 &pool.disks.value.to_string(),
                 &least.to_string(),
@@ -785,10 +813,10 @@ fn kept_with(out: &mut String, config: &Config) {
             crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
         };
         if let (Some(account), Some(secret)) = (account, secret) {
-            line(
+            world_line(
                 out,
+                Kind::Dyndns,
                 &[
-                    "dyndns",
                     dyndns.protocol.value.word(),
                     &dyndns.server.value,
                     &domain.value,
@@ -813,10 +841,10 @@ fn pages_asked(out: &mut String, config: &Config) {
             continue;
         };
         if let Some((host, port, path)) = super::asks::page(&url.value) {
-            line(
+            world_line(
                 out,
+                Kind::Page,
                 &[
-                    "page",
                     host,
                     port,
                     &path,
@@ -840,18 +868,18 @@ fn fetched_by(out: &mut String, config: &Config) {
         .and_then(|dns| dns.value.feeds_key.as_ref())
         .map_or("-", |key| key.value.entry());
     for feed in protection.feeds {
-        line(
+        world_line(
             out,
-            &["feed", feed.word(), if feed.keyed() { entry } else { "-" }],
+            Kind::Feed,
+            &[feed.word(), if feed.keyed() { entry } else { "-" }],
         );
     }
 }
 
 /// The backup hub that pulls `config` (Q-454), a `hub` line: the network,
 /// the hub's name, its address, and the machine's own address there and its
-/// name -- which
-/// the prober stands for the hub at, where no machine of the project is
-/// booted as it.
+/// name -- which the prober stands for the hub at, where no machine of the
+/// project is booted as it.
 fn pulled_by(out: &mut String, config: &Config) {
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
         return;
@@ -864,10 +892,10 @@ fn pulled_by(out: &mut String, config: &Config) {
     else {
         return;
     };
-    line(
+    world_line(
         out,
+        Kind::Hub,
         &[
-            "hub",
             &hub.network,
             &hub.name,
             &hub.address,
@@ -875,19 +903,6 @@ fn pulled_by(out: &mut String, config: &Config) {
             &config.name.value,
         ],
     );
-}
-
-/// A `hub` line's five fields: the network, the hub's name and address, the
-/// machine's address and its name.
-fn pulling(fields: &[String]) -> Pulling {
-    let field = |at: usize| fields.get(at).cloned().unwrap_or_default();
-    Pulling {
-        network: field(0),
-        name: field(1),
-        address: field(2),
-        machine: field(3),
-        pulled: field(4),
-    }
 }
 
 /// A `feed` line's fields, at `line`: the feed its word names, and the vault
@@ -911,33 +926,32 @@ fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
     // The provider's router beside a fixed public address (Q-275), which the
     // world stands as on the network.
     if let Some(gateway) = &network.gateway {
-        line(out, &["gateway", name, &gateway.value]);
+        world_line(out, Kind::Gateway, &[name, &gateway.value]);
     }
     if let Some(pppoe) = &network.pppoe {
-        line(
+        world_line(
             out,
-            &[
-                "provider",
-                name,
-                &pppoe.username.value,
-                pppoe.password.value.entry(),
-            ],
+            Kind::Provider,
+            &[name, &pppoe.username.value, pppoe.password.value.entry()],
         );
     }
     if let Some(wifi) = &network.wifi {
-        line(
+        world_line(
             out,
-            &[
-                "radio",
-                name,
-                &wifi.ssid.value,
-                wifi.passphrase.value.entry(),
-            ],
+            Kind::Radio,
+            &[name, &wifi.ssid.value, wifi.passphrase.value.entry()],
         );
     }
 }
 
-/// One line of the world file: its fields, each escaped, apart by tabs.
+/// A line of the world, of `kind` with `fields`, as [`atomos_world`] writes
+/// it.
+fn world_line(out: &mut String, kind: Kind, fields: &[&str]) {
+    out.push_str(&atomos_world::written(kind, fields));
+}
+
+/// One line of a file the daemon reads: its fields, each escaped, apart by
+/// tabs.
 fn line(out: &mut String, fields: &[&str]) {
     out.push_str(
         &fields
@@ -1309,43 +1323,6 @@ fn across(
         fields.push(member.mac.clone().unwrap_or_else(|| "-".to_owned()));
     }
     fields
-}
-
-/// A field, with the three characters that would break a line taken out:
-/// as every line the daemon reads writes one -- the claims, and what a test
-/// hands the prober.
-#[must_use]
-pub fn escape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    for character in field.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            _ => out.push(character),
-        }
-    }
-    out
-}
-
-/// A field as it was before [`escape`]: a backslash says the next character
-/// is a backslash, a tab or a newline, and anything else after one is itself.
-fn unescape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    let mut characters = field.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            out.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some(other) => out.push(other),
-            None => out.push('\\'),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

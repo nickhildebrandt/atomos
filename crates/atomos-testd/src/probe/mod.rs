@@ -389,10 +389,15 @@ struct Prober {
     others: BTreeMap<String, Ipv4Addr>,
     /// The prober's own address on each network, by name.
     own: BTreeMap<String, Ipv4Addr>,
-    /// The server that handed the prober an address, by the identifier it
-    /// handed with it, on each network the machine runs -- none where none
-    /// was handed.
-    leased: BTreeMap<String, Option<Ipv4Addr>>,
+    /// What the prober was handed with its address on each network another
+    /// machine hands it one on -- the server, by the identifier it handed
+    /// with it, and the domain it named -- and nothing where it was handed
+    /// none.
+    leased: BTreeMap<String, dhcp::Lease>,
+    /// The server that answered a DHCP client afresh on each network since
+    /// the machine was last [`unsettled`](Prober::unsettled), by the
+    /// identifier it handed -- none where none did.
+    serving: std::sync::Mutex<BTreeMap<String, Option<Ipv4Addr>>>,
     /// The port a route narrowed to ports is crossed on, by its two networks
     /// and the client of a group it is crossed as, if any: one it lets
     /// through, as a route open to every port is crossed on the echo port.
@@ -556,6 +561,18 @@ impl Prober {
             return Err(format!("the machine's address on {on} is not known"));
         };
         Ok((from, address))
+    }
+
+    /// The answer to one claim asked again, of a machine that may have
+    /// settled, been broken or been mended since it was last asked: what the
+    /// prober learnt of DHCP on the network the claim is asked from -- its
+    /// first field, as every claim that asks DHCP has it -- is forgotten
+    /// first ([`Prober::unsettled_on`]), and the claim asked as
+    /// [`Prober::answered`] asks it. What other networks answered stands:
+    /// each claim asked again of them forgets theirs in turn.
+    fn answered_again(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
+        self.unsettled_on(claim.fields.first().map_or("", String::as_str));
+        self.answered(claim, afresh)
     }
 
     /// The answer to one claim, if it is one of the prober's -- asked
@@ -774,9 +791,13 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// The prober's answers to `claims`, in their order: what each [`Asker`]
 /// asks, asked beside what the others ask -- each one thing at a time, and
 /// so held to the rates the machine's firewall allows a client as before --
+/// then the names asked for, each network's beside the others' ([`named_on`]),
 /// and then the rest, one by one. A port the firewall drops is a connection
 /// waited for until it is given up, and the waits of four networks, one
-/// after another and after the scans, were the round's longest part.
+/// after another and after the scans, were the round's longest part; a name
+/// asked for waits the service that names the leases its time, and the
+/// names of two networks one after the other were the next (stage 3 at
+/// 4ddb22d9: six of them, a hundred seconds of every round).
 /// Each asked `afresh` where so asked, as [`Prober::answered`] asks it.
 fn answered_beside_each_other(
     prober: &Prober,
@@ -791,9 +812,38 @@ fn answered_beside_each_other(
         }
     }
     let mut answers: Vec<Option<Answer>> = vec![None; claims.len()];
+    asked_in_lanes(prober, claims, afresh, by_asker.values(), &mut answers);
+    // A name asked for, a network's at a time and the networks beside each
+    // other: each waits for the service that names the leases, and each
+    // network's own clients, resolver and leases are its own.
+    let mut by_network: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, claim) in claims.iter().enumerate() {
+        if let Some(network) = named_on(claim) {
+            by_network.entry(network).or_default().push(index);
+        }
+    }
+    asked_in_lanes(prober, claims, afresh, by_network.values(), &mut answers);
+    for (index, claim) in claims.iter().enumerate() {
+        if asker(claim).is_none() && named_on(claim).is_none() {
+            answers[index] = prober.answered(claim, afresh);
+        }
+    }
+    answers
+}
+
+/// The claims at `lanes`' indices asked, each lane's one after another and
+/// the lanes beside each other, and each answer put at its claim's index in
+/// `answers`. A lane that panicked is a panic of the round's, as it was when
+/// the round asked on one thread.
+fn asked_in_lanes<'a>(
+    prober: &Prober,
+    claims: &[&Claim],
+    afresh: bool,
+    lanes: impl Iterator<Item = &'a Vec<usize>>,
+    answers: &mut [Option<Answer>],
+) {
     std::thread::scope(|scope| {
-        let asking: Vec<_> = by_asker
-            .values()
+        let asking: Vec<_> = lanes
             .map(|indices| {
                 scope.spawn(move || {
                     indices
@@ -804,8 +854,6 @@ fn answered_beside_each_other(
             })
             .collect();
         for asked in asking {
-            // A thread that panicked is a panic of the round's, as it was
-            // when the round asked on one.
             let asked = asked
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
@@ -814,12 +862,18 @@ fn answered_beside_each_other(
             }
         }
     });
-    for (index, claim) in claims.iter().enumerate() {
-        if asker(claim).is_none() {
-            answers[index] = prober.answered(claim, afresh);
+}
+
+/// The network a claim asks for a name on, as a client of it asks DHCP for
+/// one and then the network's resolver -- a claim that takes the service
+/// that names the leases its time, and nothing of another network's.
+fn named_on(claim: &Claim) -> Option<&str> {
+    match (claim.kind.as_str(), claim.fields.as_slice()) {
+        ("name-refused", [network, _, _]) | ("name-held", [network, _, _, _]) => {
+            Some(network.as_str())
         }
+        _ => None,
     }
-    answers
 }
 
 /// Every claim handed to the prober asked, again while it fails and the
@@ -834,6 +888,8 @@ fn answered_beside_each_other(
 /// in a round after the first: the machine may have been broken since the
 /// prober took its lease, and what it hands out is asked of it again.
 fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, afresh: bool) {
+    // The machine as it is now, asked once for this pass.
+    prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
     let mut answers: Vec<(&Claim, Answer)> = asked
         .iter()
@@ -848,7 +904,8 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
         settling::PROBER_PAUSE,
         clock,
         |answer| matches!(answer, Answer::Failed(_)),
-        |claim| prober.answered(claim, afresh),
+        // Asked again of a machine that may have settled since.
+        |claim| prober.answered_again(claim, afresh),
         |claim, answer| {
             let detail = answer.detail();
             let separator = if detail.is_empty() { "" } else { "\t" };
@@ -971,8 +1028,9 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Ask(id) => id,
             _ => return,
         };
+        // What the machine broke, or mended, since it was last asked.
         match crate::claim::by_id(&claims, &id)
-            .and_then(|claim| Some((claim, prober.answered(claim, true)?)))
+            .and_then(|claim| Some((claim, prober.answered_again(claim, true)?)))
         {
             Some((claim, answer)) => {
                 let detail = answer.detail();
@@ -1005,7 +1063,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
-    use super::{Internet, Prober, Wire, asked_round, port, read_handed};
+    use super::{Internet, Prober, Wire, asked_round, dhcp, port, read_handed};
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
     use crate::settling::{Clock, SETTLING};
@@ -1019,6 +1077,7 @@ mod tests {
             others: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
+            serving: std::sync::Mutex::new(BTreeMap::new()),
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
@@ -1062,7 +1121,13 @@ mod tests {
         let mut prober = standing(sides);
         let machine = Ipv4Addr::new(192, 168, 10, 1);
         prober.targets.insert("private".to_owned(), machine);
-        prober.leased.insert("private".to_owned(), Some(machine));
+        prober.leased.insert(
+            "private".to_owned(),
+            dhcp::Lease {
+                server: Some(machine),
+                domain: None,
+            },
+        );
         let (claims, _) = crate::claim::read(
             "firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n",
         );
@@ -1100,7 +1165,8 @@ mod tests {
     fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
         // Ports and echoes of the machine itself, asked as a client on a
         // wire asks them, each wire's one at a time, and the scans one
-        // network at a time beside them; routes, whose limits are shared,
+        // network at a time beside them; the names asked for, each
+        // network's beside the others'; routes, whose limits are shared,
         // DHCP, whose client takes the wire's address, and everything else
         // after, one by one -- and every answer in its claim's place, as one
         // by one would have put it.
@@ -1149,10 +1215,38 @@ mod tests {
             (claim("unspoofed", &["office", "lab", "tcp/443"]), None),
             (claim("bogon-refused", &["office", "tcp/443"]), None),
             (claim("answered-afar", &["office", "tcp/443"]), None),
+            (
+                claim(
+                    "name-refused",
+                    &["office", "wpad.example.org", "02:00:00:00:4e:02"],
+                ),
+                None,
+            ),
+            (
+                claim(
+                    "name-held",
+                    &[
+                        "lab",
+                        "atomos-prober.example.org",
+                        "02:00:00:00:4e:01",
+                        "02:00:00:00:4e:02",
+                    ],
+                ),
+                None,
+            ),
         ];
         for (claim, asker) in &claims {
             assert_eq!(super::asker(claim), *asker, "{}", claim.id);
         }
+        // A name asked for, each network's beside the others'.
+        let named: Vec<Option<&str>> = claims
+            .iter()
+            .map(|(claim, _)| super::named_on(claim))
+            .collect();
+        assert_eq!(
+            named.iter().flatten().copied().collect::<Vec<_>>(),
+            ["office", "lab"]
+        );
         let asked: Vec<&crate::claim::Claim> = claims.iter().map(|(claim, _)| claim).collect();
         for afresh in [false, true] {
             let one_by_one: Vec<_> = asked
@@ -1174,6 +1268,7 @@ mod tests {
             others: std::collections::BTreeMap::new(),
             own: std::collections::BTreeMap::new(),
             leased: std::collections::BTreeMap::new(),
+            serving: std::sync::Mutex::new(std::collections::BTreeMap::new()),
             narrowed: std::collections::BTreeMap::new(),
             members: std::collections::BTreeMap::new(),
             running: Vec::new(),

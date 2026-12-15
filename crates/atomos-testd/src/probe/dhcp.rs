@@ -49,6 +49,53 @@ fn server_in(printed: &str) -> Option<Ipv4Addr> {
         .find_map(|line| line.strip_prefix("server ")?.trim().parse().ok())
 }
 
+/// The domain a DHCP client's script said the network named with the
+/// address -- none where the script said none, or what is no domain's name.
+fn domain_in(printed: &str) -> Option<String> {
+    printed
+        .lines()
+        .find_map(|line| line.strip_prefix("domain "))
+        .map(str::trim)
+        .filter(|domain| {
+            !domain.is_empty()
+                && domain
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-.".contains(&byte))
+        })
+        .map(str::to_owned)
+}
+
+/// What a network's DHCP server handed the prober with its address: the
+/// server's identifier and the domain it named, each where it named one.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(super) struct Lease {
+    /// The server that handed it.
+    pub(super) server: Option<Ipv4Addr>,
+    /// The domain a name on the network is under.
+    pub(super) domain: Option<String>,
+}
+
+impl Lease {
+    /// What a DHCP client's script said it was handed.
+    fn said(printed: &str) -> Self {
+        Self {
+            server: server_in(printed),
+            domain: domain_in(printed),
+        }
+    }
+
+    /// `name` as a client on the network asks for it: a name of one label
+    /// under the network's domain, as a client's resolver qualifies one by
+    /// its search domain -- a name of more than one, or one on a network
+    /// that named no domain, as it is.
+    pub(super) fn qualified(&self, name: &str) -> String {
+        match &self.domain {
+            Some(domain) if !name.contains('.') => format!("{name}.{domain}"),
+            _ => name.to_owned(),
+        }
+    }
+}
+
 /// What the DHCP client runs once it is handed an address: says it, and
 /// the server that handed it, and takes it for nothing -- the namespace
 /// keeps the address it has.
@@ -103,11 +150,14 @@ pub(super) fn leases(namespace: &str) -> PathBuf {
 
 /// What a DHCP client does with the address it is handed: put it on the card,
 /// and the router it is told of as the way out -- and say the server that
-/// handed it.
+/// handed it and the domain it named (RFC 2132, 3.17, option 15), which
+/// busybox's client gives its script as `domain`: what a client on the
+/// network looks a name of it up under.
 const BOUND: &str = "#!/bin/sh\n\
     case \"$1\" in\n\
     bound|renew)\n\
     \techo \"server $serverid\"\n\
+    \techo \"domain $domain\"\n\
     \tip addr flush dev \"$interface\"\n\
     \tip addr add \"$ip/$mask\" dev \"$interface\"\n\
     \t[ -n \"$router\" ] && ip route replace default via \"${router%% *}\" dev \"$interface\"\n\
@@ -472,18 +522,8 @@ impl Prober {
             "dev",
             "wire",
         ])?;
-        // A client with no address yet hears only what is sent to
-        // every address, and that has to go out on the wire.
-        run(&[
-            "ip",
-            "-n",
-            namespace,
-            "route",
-            "add",
-            "255.255.255.255/32",
-            "dev",
-            "wire",
-        ])?;
+        // The server hears and answers on the wire alone
+        // (`crate::dhcp::serve`).
         self.serving(
             Service::Dhcp,
             &[
@@ -493,6 +533,7 @@ impl Prober {
                 namespace,
                 &itself()?,
                 "serve-dhcp",
+                "wire",
                 &own.to_string(),
                 &target.to_string(),
                 &prefix.to_string(),
@@ -520,14 +561,14 @@ impl Prober {
     }
 
     /// An address on the wire, from the network's DHCP server, waited for
-    /// as the machine that runs the network boots: whether one came, kept
-    /// with the address and the server that handed it.
+    /// as the machine that runs the network boots: where one came, kept with
+    /// the address and what came with it ([`Lease`]).
     pub(super) fn lease(
         &mut self,
         namespace: &str,
         name: &str,
         bound: &Path,
-    ) -> Result<bool, String> {
+    ) -> Result<(), String> {
         let script = bound.to_string_lossy();
         let started = std::time::Instant::now();
         let handed = loop {
@@ -541,15 +582,14 @@ impl Prober {
             if let Ok(ran) = tried
                 && ran.worked
             {
-                break Some(server_in(&ran.printed));
+                break Some(Lease::said(&ran.printed));
             }
             if started.elapsed() > ARRIVING {
                 break None;
             }
         };
-        let leased = handed.is_some();
-        self.leased.insert(name.to_owned(), handed.flatten());
-        if leased {
+        if let Some(handed) = handed {
+            self.leased.insert(name.to_owned(), handed);
             let shown = run(&[
                 "ip", "-n", namespace, "-4", "-o", "addr", "show", "dev", "wire",
             ])?;
@@ -563,7 +603,7 @@ impl Prober {
                 self.own.insert(name.to_owned(), own);
             }
         }
-        Ok(leased)
+        Ok(())
     }
 
     /// Whether a client on `network` is handed an address there within
@@ -639,6 +679,14 @@ impl Prober {
     /// that hands one now is. Told by the identifier the server hands with
     /// the address, never by an address alone: any server on the link
     /// answers a broadcast.
+    ///
+    /// Asked afresh once a network for as long as the machine stays as it
+    /// is -- a round's pass asks every claim of a network's DHCP of the
+    /// same machine -- and again once [`Prober::unsettled`] says it may have
+    /// changed, at a pass's start, or [`Prober::unsettled_on`] says the
+    /// network may have: a claim of it asked again while the machine
+    /// settles, or one a breaker broke. An exchange no server answers waits out the client's
+    /// every try, which a pass asked once for each claim.
     pub(super) fn dhcp_answers(
         &self,
         network: &str,
@@ -647,10 +695,34 @@ impl Prober {
         afresh: bool,
     ) -> bool {
         let server = match self.leased.get(network) {
-            Some(server) if !afresh => *server,
-            _ => serving(namespace),
+            Some(lease) if !afresh => lease.server,
+            _ => *self
+                .serving
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .entry(network.to_owned())
+                .or_insert_with(|| serving(namespace)),
         };
         server == Some(address)
+    }
+
+    /// What DHCP was answered with afresh forgotten, on every network: the
+    /// machine may have changed since it was asked.
+    pub(super) fn unsettled(&self) {
+        self.serving
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+
+    /// What DHCP was answered with afresh on `network` alone forgotten: a
+    /// claim asked from there is asked again, and what other networks were
+    /// answered with stands for the claims asked from them.
+    pub(super) fn unsettled_on(&self, network: &str) {
+        self.serving
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(network);
     }
 
     /// Whether a client on `network` is handed an address `within` a range,
@@ -696,7 +768,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED_EVERY, BOUND, HANDED_TO, NAMED_WITHIN, heard, name_refused, range_of, scripts,
+        ASKED_EVERY, BOUND, HANDED_TO, Lease, NAMED_WITHIN, heard, name_refused, range_of, scripts,
         server_in,
     };
     use crate::answer::{Answer, output_within};
@@ -1081,6 +1153,7 @@ mod tests {
                 .env("ip", "192.168.10.123")
                 .env("mask", "24")
                 .env("serverid", "192.168.10.1")
+                .env("domain", "lan.behind.example.com")
                 .output()
                 .expect("sh runs");
             assert!(out.status.success(), "{event}");
@@ -1088,12 +1161,38 @@ mod tests {
         };
         for event in ["bound", "renew"] {
             assert_eq!(
-                server_in(&ran(event)),
-                Some("192.168.10.1".parse().expect("an address")),
+                Lease::said(&ran(event)),
+                Lease {
+                    server: Some("192.168.10.1".parse().expect("an address")),
+                    domain: Some("lan.behind.example.com".to_owned()),
+                },
                 "{event}"
             );
         }
-        assert_eq!(server_in(&ran("deconfig")), None);
+        assert_eq!(Lease::said(&ran("deconfig")), Lease::default());
+    }
+
+    #[test]
+    fn a_name_of_one_label_is_asked_under_the_domain_the_network_named() {
+        // Stage 3 at 4ddb22d9: the prober asked the router for `desk`, a
+        // name of one label, which no resolver answers -- the router names
+        // the desk's lease under its network's domain, which it hands with
+        // every address, and a client's resolver qualifies the name with
+        // it. busybox's `nslookup` told a server reads no search domain.
+        let lease = Lease::said("server 192.168.31.1\ndomain lan.behind.example.com\n");
+        assert_eq!(lease.qualified("desk"), "desk.lan.behind.example.com");
+        assert_eq!(
+            lease.qualified("desk.behind.example.com"),
+            "desk.behind.example.com"
+        );
+        // A network that named no domain, or what is no domain: as it is.
+        for printed in ["server 192.168.31.1\ndomain \n", "domain lan example\n", ""] {
+            assert_eq!(
+                Lease::said(printed).qualified("desk"),
+                "desk",
+                "{printed:?}"
+            );
+        }
     }
 
     #[test]
@@ -1115,6 +1214,14 @@ mod tests {
     }
 
     #[test]
+    fn the_server_s_leases_are_written_under_the_run_directory_by_its_namespace() {
+        assert_eq!(
+            super::leases("atomos-office"),
+            std::path::Path::new(super::RUN).join("atomos-office.leases")
+        );
+    }
+
+    #[test]
     fn dhcp_answers_where_the_machine_handed_the_lease_and_nowhere_else() {
         use super::super::Wire;
         use super::super::layout::{networks, plan};
@@ -1133,19 +1240,58 @@ mod tests {
         let answers = |prober: &super::Prober, afresh: bool| {
             prober.dhcp_answers("private", machine, &namespace, afresh)
         };
+        let by = |server: Option<std::net::Ipv4Addr>| super::Lease {
+            server,
+            domain: None,
+        };
         // Handed by the machine: it answers, from the lease.
-        prober.leased.insert("private".to_owned(), Some(machine));
+        prober
+            .leased
+            .insert("private".to_owned(), by(Some(machine)));
         assert!(answers(&prober, false));
         // Handed by another server on the link: the machine's did not answer.
-        prober.leased.insert("private".to_owned(), Some(other));
+        prober.leased.insert("private".to_owned(), by(Some(other)));
         assert!(!answers(&prober, false));
         // Handed nothing, or by a server that named itself not.
-        prober.leased.insert("private".to_owned(), None);
+        prober.leased.insert("private".to_owned(), by(None));
         assert!(!answers(&prober, false));
         // Asked afresh, the lease is not read: the server that hands one
         // now is asked, and none does where no wire is up.
-        prober.leased.insert("private".to_owned(), Some(machine));
+        prober
+            .leased
+            .insert("private".to_owned(), by(Some(machine)));
         assert!(!answers(&prober, true));
+        // Asked afresh once until the machine is unsettled: what was heard
+        // is what the next claim of the pass is answered from, and asked
+        // again after.
+        prober
+            .serving
+            .lock()
+            .expect("not poisoned")
+            .insert("private".to_owned(), Some(machine));
+        assert!(answers(&prober, true));
+        prober.unsettled();
+        assert!(!answers(&prober, true));
+        // Unsettled on one network, what another was answered with stands.
+        for network in ["private", "guests"] {
+            prober
+                .serving
+                .lock()
+                .expect("not poisoned")
+                .insert(network.to_owned(), Some(machine));
+        }
+        prober.unsettled_on("guests");
+        assert!(answers(&prober, true), "private's answer stands");
+        assert_eq!(
+            prober
+                .serving
+                .lock()
+                .expect("not poisoned")
+                .keys()
+                .collect::<Vec<_>>(),
+            ["private"]
+        );
+        prober.unsettled();
         // Nor where no lease was taken.
         prober.leased.clear();
         assert!(!answers(&prober, false));

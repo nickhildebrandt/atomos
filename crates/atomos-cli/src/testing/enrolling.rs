@@ -20,11 +20,20 @@
 //! the firmware's db holds beside the db certificate -- and nothing else
 //! anywhere does. The prober, atomos's own, is signed with it too and starts
 //! in the same firmware.
+//!
+//! **A disk installed beside another system starts by a boot entry**
+//! (decision 0061): where its ESP's fallback path is another system's,
+//! `atomos install --beside` writes an entry naming atomos's systemd-boot
+//! into the firmware of the machine the disk is in, first in its boot
+//! order. `atomos test` stands for that machine, so the firmware it starts
+//! such a disk in carries the same entry ([`with_entry`]), as the disk's
+//! reader found it needed ([`atomos_image::read::Image::entry`]).
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
 use atomos_engine::secure_boot::{Signer, Vouching};
+use atomos_image::load_option::LoadOption;
 use atomos_output::Output;
 
 use super::Carried;
@@ -48,6 +57,15 @@ impl Enrolled {
         &self.firmware
     }
 
+    /// It, its firmware carrying `entry` where there is one: the boot entry
+    /// a disk installed beside another system starts by ([`with_entry`]).
+    fn starting(mut self, entry: Option<&LoadOption>) -> Result<Self> {
+        if let Some(entry) = entry {
+            self.firmware.variables = with_entry(&self.firmware.variables, entry)?;
+        }
+        Ok(self)
+    }
+
     /// `uki`, an image the test made, signed with the run's own key: the
     /// firmware starts nothing unsigned.
     ///
@@ -57,6 +75,45 @@ impl Enrolled {
     pub(crate) fn signed(&self, uki: Vec<u8>) -> Result<Vec<u8>> {
         (self.signer.sign(uki)).context("signing the image the test made with the run's own key")
     }
+}
+
+/// `variables`, a store the firmware starts with, holding `entry` as the
+/// boot entry `atomos install --beside` writes into a machine's firmware
+/// (decision 0061): under the first number no entry of the store has, and
+/// first in its boot order, every other entry after it as it was.
+///
+/// # Errors
+///
+/// A store that cannot be read, has a boot order that is no list of
+/// numbers, every number taken, or no room.
+pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>> {
+    use atomos_image::boot_order;
+    use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, State};
+    let mut store =
+        atomos_qemu::variables::read(variables).context("reading the firmware's variables")?;
+    let taken: Vec<u16> = store
+        .variables()
+        .iter()
+        .filter(|variable| {
+            variable.vendor == GLOBAL_VARIABLE
+                && matches!(variable.state, State::Added | State::Replacing)
+        })
+        .filter_map(|variable| boot_order::number(&variable.name))
+        .collect();
+    let number = boot_order::free(&taken).context("every boot entry of the firmware is taken")?;
+    let order = match store.find(boot_order::VARIABLE, GLOBAL_VARIABLE) {
+        Some(order) => boot_order::read(&order.data).context("the firmware's boot order")?,
+        None => Vec::new(),
+    };
+    let value = entry.bytes().context("the disk's boot entry")?;
+    store
+        .set(&boot_order::entry(number), GLOBAL_VARIABLE, BOOT, &value)
+        .context("writing the disk's boot entry into the firmware's variables")?;
+    let first = boot_order::bytes(&boot_order::with_first(&order, number));
+    store
+        .set(boot_order::VARIABLE, GLOBAL_VARIABLE, BOOT, &first)
+        .context("writing the boot order into the firmware's variables")?;
+    Ok(store.bytes())
 }
 
 /// What the machine `display`, whose keys are in `keys`, is tested under:
@@ -107,17 +164,24 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
 /// derives from the keys directory, it says out loud (§6a). The boot loader
 /// the image is started by is held to the db certificate before anything
 /// boots: firmware that trusts another key would refuse it, which a boot
-/// would say only by never starting.
+/// would say only by never starting. A disk installed beside another
+/// system starts in firmware carrying the boot entry it needs
+/// ([`atomos_image::read::Image::entry`]): `atomos test` stands for the
+/// machine whose firmware `atomos install --beside` wrote it into
+/// (decision 0061).
 ///
 /// # Errors
 ///
-/// As [`enrolled`]; and a boot loader the db certificate's key did not sign.
+/// As [`enrolled`] and [`with_entry`]; and a boot loader the db
+/// certificate's key did not sign.
 pub(super) fn told(
     keys: Option<&PathBuf>,
     (display, carried): (&str, &Carried),
     output: &Output,
 ) -> Result<Enrolled> {
-    let enrolled = enrolled(keys.map(PathBuf::as_path), display)?;
+    let enrolled = enrolled(keys.map(PathBuf::as_path), display)?
+        .starting(carried.image.entry.as_ref())
+        .context(format!("{display}: the firmware it starts in"))?;
     if let Some(loader) = carried.loader() {
         enrolled.project.vouches_for(loader).with_context(|| {
             format!(
@@ -133,6 +197,13 @@ pub(super) fn told(
          image the test makes for it, and the prober, signed with a key of the run's own",
         enrolled.keys.display()
     ));
+    if let Some(entry) = &carried.image.entry {
+        output.note(&format!(
+            "{display} starts by the boot entry {entry}, first in its firmware's boot order: its \
+             disk's fallback path is another system's, and atomos install --beside writes that \
+             entry into the firmware of the machine the disk is in"
+        ));
+    }
     Ok(enrolled)
 }
 
@@ -266,6 +337,96 @@ pub(crate) mod tests {
         assert!(
             said.starts_with("signing the image the test made with the run's own key"),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn a_disk_installed_beside_another_system_starts_in_firmware_carrying_its_boot_entry() {
+        // Decision 0061: what `atomos install --beside` writes into the
+        // firmware of the machine the disk is in, the firmware `atomos test`
+        // starts it in carries -- under the first free number, first in the
+        // boot order, everything enrolled as it was.
+        use atomos_image::gpt::Guid;
+        use atomos_image::load_option::{HardDrive, LoadOption};
+        use atomos_qemu::variables::{BOOT, read};
+        let keys = tempfile::Builder::new()
+            .prefix("atomos-enrolling-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        a_db_key(keys.path());
+        let entry = LoadOption::atomos(HardDrive::of_a_gpt(
+            1,
+            Guid::from_bytes([1; 16]),
+            2048,
+            2_097_152,
+        ));
+        let mut carried = crate::testing::tests::wired("", "", Vec::new());
+        let path = keys.path().to_path_buf();
+        let output = Output::new(false);
+        let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
+        assert_eq!(
+            read(&enrolled.firmware().variables)
+                .expect("a store")
+                .find("BootOrder", GLOBAL_VARIABLE),
+            None,
+            "an image that needs no entry"
+        );
+        carried.image.entry = Some(entry.clone());
+        let firmware = told(Some(&path), ("gw", &carried), &output)
+            .expect("its certificate")
+            .firmware;
+        let store = read(&firmware.variables).expect("a store");
+        let written = store.find("Boot0000", GLOBAL_VARIABLE).expect("the entry");
+        assert_eq!(
+            (written.attributes, written.data.clone()),
+            (BOOT, entry.bytes().expect("small"))
+        );
+        assert_eq!(
+            store
+                .find("BootOrder", GLOBAL_VARIABLE)
+                .expect("the order")
+                .data,
+            [0, 0]
+        );
+        let enrolled_before = read(&enrolled.firmware().variables).expect("a store");
+        assert_eq!(
+            store.find("PK", GLOBAL_VARIABLE),
+            enrolled_before.find("PK", GLOBAL_VARIABLE),
+            "enrolled as it was"
+        );
+        // A second on top: the next number, first, the one before after it.
+        let other = LoadOption {
+            description: "another".to_owned(),
+            ..entry.clone()
+        };
+        let again = read(&super::with_entry(&firmware.variables, &other).expect("written"))
+            .expect("a store");
+        assert_eq!(
+            again
+                .find("Boot0001", GLOBAL_VARIABLE)
+                .expect("the entry")
+                .data,
+            other.bytes().expect("small")
+        );
+        assert_eq!(
+            again
+                .find("BootOrder", GLOBAL_VARIABLE)
+                .expect("the order")
+                .data,
+            [1, 0, 0, 0]
+        );
+        // What is no store, and a boot order that is no list, refused.
+        let said = |error: anyhow::Error| atomos_journal::said(error.as_ref());
+        assert!(
+            said(super::with_entry(b"no store", &entry).expect_err("no store"))
+                .starts_with("reading the firmware's variables")
+        );
+        let mut odd = read(&firmware.variables).expect("a store");
+        odd.set("BootOrder", GLOBAL_VARIABLE, BOOT, &[1])
+            .expect("room");
+        assert!(
+            said(super::with_entry(&odd.bytes(), &entry).expect_err("odd"))
+                .starts_with("the firmware's boot order")
         );
     }
 

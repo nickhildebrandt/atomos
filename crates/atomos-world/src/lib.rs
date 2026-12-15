@@ -1,0 +1,446 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The world file: what `atomos test` hands the prober of the world beyond
+//! the machine under test's ways out -- its resolvers, its clocks, the pages
+//! it is asked for, its providers, its disks -- a line each, and the line
+//! itself, which the claims file is written in too.
+//!
+//! ## Why it is a crate of its own
+//!
+//! Both sides of §5 hold the format: `atomos-config` writes the world as the
+//! build derives it and reads it back for what a test stands in for, and
+//! `atomos-testd`, inside the prober's image, reads it to stand there. Each
+//! once said for itself how many fields a kind of line has, and the two
+//! drifted: the writer gave a pool the least bytes its members hold, the
+//! prober's reader still took a pool's name and its disks alone, and refused
+//! every world with a pool in it (stage 3 at 4ddb22d9). The escaping of a
+//! field had drifted the same way, apart on what a backslash before any other
+//! character is. No crate both sides may reach held either (§5d rule 28), so
+//! this one holds both: each kind of line, by its word and the number of its
+//! fields, and how a field is escaped. It depends on nothing of this project.
+//!
+//! ## The line
+//!
+//! Fields separated by a tab, the line ended by a newline. A field holds any
+//! text: a backslash, a tab, a newline and a carriage return in it are
+//! written as a backslash before `\`, `t`, `n` and `r` ([`escape`]), so that
+//! no reader that ends a line at either kind of break -- the claims file's
+//! is not [`read`] -- takes a field apart; read back, a backslash before any
+//! other character, or at the very end of a field, is itself
+//! ([`unescape`]).
+//!
+//! ## The world
+//!
+//! A line of the world is its [`Kind`]'s word and as many fields as the kind
+//! says ([`Kind::fields`]); what each field means is each reader's to read,
+//! and each reads the kinds it stands for and passes over the rest -- by the
+//! kind, never by how many fields it has, which [`read`] has held to the
+//! kind already.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+/// A kind of line the world holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// A resolver the machine forwards to: its address.
+    Resolver,
+    /// A time server the machine keeps its clock from: its name or address.
+    Clock,
+    /// A page a test asks for over HTTPS: its host, port, path, the status it
+    /// is answered with and the text it holds, or nothing.
+    Page,
+    /// A network of the machine's own `WireGuard` makes: its name, the
+    /// machine's address with its prefix, the port, and the address set
+    /// aside for the test's own device, or `-`.
+    Tunnel,
+    /// A way out the machine is on at a fixed address: the network and the
+    /// provider's router.
+    Gateway,
+    /// How the machine's vault opens at boot: `hypervisor` or `passphrase`.
+    Vault,
+    /// A provider a network dials: the network, the account and the vault
+    /// entry the password is in.
+    Provider,
+    /// A name an operator's test asks the resolver for: the name and the
+    /// address it names, or `-`.
+    Name,
+    /// A file system the machine mounts: `label` or `uuid`, the name, the
+    /// subvolume or `-`, and the path.
+    Mount,
+    /// A pool on disks of its own: its name, how many disks it is and the
+    /// least bytes each member's partition is.
+    Pool,
+    /// The provider of a domain the machine keeps: the protocol, the server,
+    /// the domain, the account or key's name, the vault entry the secret is
+    /// in, and where the address is taken from, or `-`.
+    Dyndns,
+    /// A WLAN the machine joins: the network, the name it is broadcast under
+    /// and the vault entry its passphrase is in.
+    Radio,
+    /// A DNS threat feed the machine fetches: its word and the vault entry
+    /// the feed's key is in, or `-`.
+    Feed,
+    /// The backup hub that pulls the machine: the network both are on, the
+    /// hub's name and address there, and the machine's own address there and
+    /// its name.
+    Hub,
+}
+
+impl Kind {
+    /// Every kind, in the order the world is written in.
+    pub const ALL: [Self; 14] = [
+        Self::Resolver,
+        Self::Clock,
+        Self::Page,
+        Self::Tunnel,
+        Self::Gateway,
+        Self::Vault,
+        Self::Provider,
+        Self::Name,
+        Self::Mount,
+        Self::Pool,
+        Self::Dyndns,
+        Self::Radio,
+        Self::Feed,
+        Self::Hub,
+    ];
+
+    /// The word a line of the kind starts with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Resolver => "resolver",
+            Self::Clock => "clock",
+            Self::Page => "page",
+            Self::Tunnel => "tunnel",
+            Self::Gateway => "gateway",
+            Self::Vault => "vault",
+            Self::Provider => "provider",
+            Self::Name => "name",
+            Self::Mount => "mount",
+            Self::Pool => "pool",
+            Self::Dyndns => "dyndns",
+            Self::Radio => "radio",
+            Self::Feed => "feed",
+            Self::Hub => "hub",
+        }
+    }
+
+    /// How many fields follow the word.
+    #[must_use]
+    pub const fn fields(self) -> usize {
+        match self {
+            Self::Resolver | Self::Clock | Self::Vault => 1,
+            Self::Gateway | Self::Name | Self::Feed => 2,
+            Self::Provider | Self::Pool | Self::Radio => 3,
+            Self::Tunnel | Self::Mount => 4,
+            Self::Page | Self::Hub => 5,
+            Self::Dyndns => 6,
+        }
+    }
+
+    /// The kind a line starting with `word` is, if any is.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+
+    /// Every kind's word, as a sentence names them: each in backquotes, the
+    /// last after `or`.
+    #[must_use]
+    pub fn listed() -> String {
+        let last = Self::ALL.len() - 1;
+        let mut out = String::new();
+        for (index, kind) in Self::ALL.iter().enumerate() {
+            out.push_str(match index {
+                0 => "",
+                _ if index == last => " or ",
+                _ => ", ",
+            });
+            out.push('`');
+            out.push_str(kind.word());
+            out.push('`');
+        }
+        out
+    }
+}
+
+/// A line of the world, read: its kind, and its fields unescaped -- as many
+/// as the kind has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    /// Its kind.
+    pub kind: Kind,
+    /// Its fields after the word.
+    pub fields: Vec<String>,
+}
+
+/// A world that is not one.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A line of no kind there is.
+    #[error(
+        "world, line {line}: {word:?} is no kind of line -- a line is {}, and its fields",
+        Kind::listed()
+    )]
+    Unknown {
+        /// The line, counted from one.
+        line: usize,
+        /// The word it starts with.
+        word: String,
+    },
+    /// A line of a kind, with another number of fields than the kind has.
+    #[error("world, line {line}: a `{}` line has {} field(s) after its word, not {given}", kind.word(), kind.fields())]
+    Fields {
+        /// The line, counted from one.
+        line: usize,
+        /// Its kind.
+        kind: Kind,
+        /// How many fields it has after its word.
+        given: usize,
+    },
+}
+
+/// The line of `kind` with `fields`, each escaped, ended by a newline.
+///
+/// `fields` are as many as the kind has: a build with debug assertions
+/// stops at any other number, and the writer's own tests read every world
+/// it writes back with [`read`], which refuses one.
+#[must_use]
+pub fn written(kind: Kind, fields: &[&str]) -> String {
+    debug_assert_eq!(
+        fields.len(),
+        kind.fields(),
+        "a `{}` line has {} field(s) after its word",
+        kind.word(),
+        kind.fields()
+    );
+    let mut out = String::from(kind.word());
+    for field in fields {
+        out.push('\t');
+        out.push_str(&escape(field));
+    }
+    out.push('\n');
+    out
+}
+
+/// Every line of `world`, in its order.
+///
+/// # Errors
+///
+/// [`Error`] for the first line of no kind there is, or with another number
+/// of fields than its kind has.
+pub fn read(world: &str) -> Result<Vec<Line>, Error> {
+    // Split at each newline alone: `str::lines` would take a carriage return
+    // before one as part of the ending, and a field ending in one would be
+    // read back short.
+    world
+        .split_terminator('\n')
+        .enumerate()
+        // A line with nothing on it holds nothing: a world the test joins of
+        // several machines' may hold one between them.
+        .filter(|(_, text)| !text.is_empty())
+        .map(|(index, text)| {
+            let mut fields = text.split('\t').map(unescape);
+            let first = fields.next().unwrap_or_default();
+            let kind = Kind::named(&first).ok_or(Error::Unknown {
+                line: index + 1,
+                word: first,
+            })?;
+            let fields: Vec<String> = fields.collect();
+            if fields.len() != kind.fields() {
+                return Err(Error::Fields {
+                    line: index + 1,
+                    kind,
+                    given: fields.len(),
+                });
+            }
+            Ok(Line { kind, fields })
+        })
+        .collect()
+}
+
+/// A field, with the four characters that would break a line taken out.
+#[must_use]
+pub fn escape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    for character in field.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            _ => out.push(character),
+        }
+    }
+    out
+}
+
+/// A field as it was before [`escape`]: a backslash before `\`, `t`, `n`
+/// and `r` is a backslash, a tab, a newline and a carriage return; before anything else, or at the
+/// very end of a field, it is itself, and takes nothing with it.
+#[must_use]
+pub fn unescape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut characters = field.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some('\\') | None => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{Error, Kind, Line, escape, read, unescape, written};
+
+    #[test]
+    fn every_kind_is_named_by_its_own_word_and_no_other() {
+        let mut words: Vec<&str> = Kind::ALL.iter().map(|kind| kind.word()).collect();
+        for kind in Kind::ALL {
+            assert_eq!(Kind::named(kind.word()), Some(kind));
+            assert!(kind.fields() >= 1, "{kind:?}");
+        }
+        words.sort_unstable();
+        words.dedup();
+        assert_eq!(words.len(), Kind::ALL.len());
+        for none in ["", "Pool", "pools", "world"] {
+            assert_eq!(Kind::named(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn a_pool_is_its_name_its_disks_and_the_least_its_members_hold() {
+        // The line stage 3 found the prober refusing at 4ddb22d9.
+        assert_eq!(
+            read("pool\tdata\t2\t536870912\n"),
+            Ok(vec![Line {
+                kind: Kind::Pool,
+                fields: vec!["data".to_owned(), "2".to_owned(), "536870912".to_owned()],
+            }])
+        );
+        assert_eq!(
+            read("resolver\t9.9.9.9\npool\tdata\t2\n"),
+            Err(Error::Fields {
+                line: 2,
+                kind: Kind::Pool,
+                given: 2
+            })
+        );
+    }
+
+    #[test]
+    fn a_line_of_no_kind_or_of_another_length_is_refused_where_it_is() {
+        assert_eq!(read(""), Ok(Vec::new()));
+        // An empty line holds nothing, and is counted.
+        assert_eq!(
+            read("clock\tntp.example\n\nweather\n"),
+            Err(Error::Unknown {
+                line: 3,
+                word: "weather".to_owned()
+            })
+        );
+        assert_eq!(
+            read("\nresolver\t192.0.2.53\n").map(|lines| lines.len()),
+            Ok(1)
+        );
+        let refused = read("vault\tpassphrase\nweather\tsunny\n").expect_err("refused");
+        assert_eq!(
+            refused,
+            Error::Unknown {
+                line: 2,
+                word: "weather".to_owned()
+            }
+        );
+        let text = refused.to_string();
+        assert!(
+            text.starts_with("world, line 2: \"weather\" is no kind of line"),
+            "{text}"
+        );
+        let refused = read("vault\n").expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "world, line 1: a `vault` line has 1 field(s) after its word, not 0"
+        );
+    }
+
+    #[test]
+    fn a_field_is_escaped_and_read_back_as_it_was() {
+        assert_eq!(escape("a\\b\tc\nd\re"), "a\\\\b\\tc\\nd\\re");
+        assert_eq!(unescape("a\\\\b\\tc\\nd\\re"), "a\\b\tc\nd\re");
+        // A backslash before anything else, or at the end, is itself.
+        assert_eq!(unescape("C:\\x"), "C:\\x");
+        assert_eq!(unescape("end\\"), "end\\");
+        assert_eq!(
+            written(
+                Kind::Page,
+                &["status.example", "443", "/", "200", "all\twell\n"]
+            ),
+            "page\tstatus.example\t443\t/\t200\tall\\twell\\n\n"
+        );
+    }
+
+    #[test]
+    fn the_kinds_are_listed_as_a_sentence_names_them() {
+        assert_eq!(
+            Kind::listed(),
+            "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
+             `mount`, `pool`, `dyndns`, `radio`, `feed` or `hub`"
+        );
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "a `pool` line has 3 field(s) after its word")]
+    fn a_line_written_with_another_number_of_fields_stops_a_debug_build() {
+        let _ = written(Kind::Pool, &["data", "2"]);
+    }
+
+    proptest! {
+        #[test]
+        fn what_is_written_is_read_back_whatever_its_fields_hold(
+            index in 0..Kind::ALL.len(),
+            fields in proptest::collection::vec(".*", 6),
+        ) {
+            let kind = Kind::ALL[index];
+            let fields: Vec<&str> = fields.iter().take(kind.fields()).map(String::as_str).collect();
+            let line = written(kind, &fields);
+            prop_assert_eq!(line.matches('\n').count(), 1);
+            prop_assert_eq!(
+                read(&line),
+                Ok(vec![Line {
+                    kind,
+                    fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+                }])
+            );
+        }
+
+        #[test]
+        fn whatever_is_read_has_as_many_fields_as_its_kind(text in "[a-z\t\\\\\n]{0,64}") {
+            if let Ok(lines) = read(&text) {
+                prop_assert_eq!(
+                    lines.len(),
+                    text.split_terminator('\n').filter(|line| !line.is_empty()).count()
+                );
+                for line in lines {
+                    prop_assert_eq!(line.fields.len(), line.kind.fields());
+                }
+            }
+        }
+    }
+}

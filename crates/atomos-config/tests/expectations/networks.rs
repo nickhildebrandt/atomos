@@ -928,11 +928,11 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     };
     assert_eq!(
         offered("192.168.10.0/24", ""),
-        "192.168.10.1 192.168.10.2 24 /run/atomos-broken-dhcp.lease"
+        "lan 192.168.10.1 192.168.10.2 24 /run/atomos-broken-dhcp.lease"
     );
     assert_eq!(
         offered("192.168.40.0/30", "    address: 192.168.40.2\n"),
-        "192.168.40.2 192.168.40.1 30 /run/atomos-broken-dhcp.lease"
+        "lan 192.168.40.2 192.168.40.1 30 /run/atomos-broken-dhcp.lease"
     );
     let (breaks, mends) = breaker("192.168.10.0/24", "", false);
     assert!(

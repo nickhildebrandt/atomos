@@ -86,7 +86,11 @@ pub enum Command {
     ///
     /// With `--beside`, onto one disk that holds another system (decision
     /// 0061): its ESP shared, the slots made in its free space, and nothing
-    /// else on it touched -- said in full before it is confirmed.
+    /// else on it touched -- said in full before it is confirmed. Where the
+    /// ESP's fallback path is the other system's, a boot entry naming
+    /// atomos's boot loader goes first in this machine's firmware, which
+    /// must start from the disk and, under Secure Boot, trust the project's
+    /// db certificate.
     Install {
         /// The project, its directory, or one of its machines, as `atomos
         /// build` takes it.
@@ -151,6 +155,14 @@ pub enum Command {
         /// touched; a machine with a pool is installed on disks of its own.
         #[arg(long, value_name = "DISK", conflicts_with = "disks")]
         beside: Option<PathBuf>,
+
+        /// With `--beside`, the disk is for another machine: where the
+        /// fallback path is the other system's, the boot entry that starts
+        /// atomos is said, never written into this machine's firmware.
+        /// Without it, a disk of this machine whose ESP no boot entry of its
+        /// firmware names, and whose root is elsewhere, is refused.
+        #[arg(long, requires = "beside")]
+        for_another_machine: bool,
 
         /// A finished build to install, rather than building one: the UKI
         /// `atomos build --settings` wrote, with the system and the record it

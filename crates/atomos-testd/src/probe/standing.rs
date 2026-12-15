@@ -43,6 +43,7 @@ impl Prober {
             others: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
+            serving: std::sync::Mutex::new(BTreeMap::new()),
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
@@ -106,6 +107,11 @@ impl Prober {
         prober.paged(&beyond.pages, clock)?;
         prober.provide(provider, clock)?;
         prober.hubbed(hub, &super::hub::on_the_prober())?;
+        // The machine found where another machine of the project runs the
+        // network, once the world it asks as it boots is there: a machine
+        // that finds no world is one whose own claims fail before it is
+        // found.
+        prober.found();
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;
@@ -329,27 +335,45 @@ impl Prober {
                 self.targets
                     .extend(side.target().map(|target| (name, target)));
             }
+            // Found once the world is there ([`Self::found`]).
             Stand::Leased => {
-                if self.lease(namespace, &name, bound)?
-                    && let Some(named) = &side.named
-                    && let Some(target) = if a_card(named) {
-                        found_by_card(namespace, named)
-                    } else {
-                        looked_up(namespace, named)
-                    }
-                {
-                    if let Some(other) = side
-                        .another
-                        .as_deref()
-                        .and_then(|another| found_by_card(namespace, another))
-                    {
-                        self.others.insert(name.clone(), other);
-                    }
-                    self.targets.insert(name, target);
-                }
+                self.lease(namespace, &name, bound)?;
             }
         }
         Ok(())
+    }
+
+    /// The machine under test on each network another machine of the
+    /// project runs and handed the prober an address on: by its name, as a
+    /// client of the network asks the network's resolver for it -- under
+    /// the domain the network named with the address -- or, for a class's
+    /// device, by its card; and another device of its class beside it.
+    fn found(&mut self) {
+        for side in self.sides.clone() {
+            let Stand::Leased = side.stand else {
+                continue;
+            };
+            let name = side.network.name;
+            let (Some(lease), Some(named)) = (self.leased.get(&name), &side.named) else {
+                continue;
+            };
+            let found = if a_card(named) {
+                found_by_card(&side.namespace, named)
+            } else {
+                looked_up(&side.namespace, &lease.qualified(named))
+            };
+            let Some(target) = found else {
+                continue;
+            };
+            if let Some(other) = side
+                .another
+                .as_deref()
+                .and_then(|another| found_by_card(&side.namespace, another))
+            {
+                self.others.insert(name.clone(), other);
+            }
+            self.targets.insert(name, target);
+        }
     }
 
     /// Wait until the machine has taken the address it is handed on every
@@ -465,6 +489,52 @@ fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String, Option<String>), Stri
 #[cfg(test)]
 mod tests {
     use crate::claim::Claim;
+
+    #[test]
+    fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
+        // Where another machine runs the network, the machine under test is
+        // looked for once the world is up -- by its name under the network's
+        // domain, or a class's device by its card -- and only where the
+        // prober took a lease: here no wire is up, so neither is found, and
+        // nothing is said found.
+        use super::super::dhcp::Lease;
+        use super::super::layout::{networks, plan, provided};
+        use super::super::tests::{ROUTER, standing};
+        use super::super::{Stand, Wire};
+
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        for handed in [
+            "uplink\trouter\n",
+            "uplink\t52:54:00:7a:10:02\t52:54:00:7a:10:03\n",
+        ] {
+            let sides = plan(
+                &networks(ROUTER).expect("read"),
+                &[wire("uplink"), wire("private")],
+                &provided(handed).expect("read"),
+            )
+            .expect("planned");
+            assert_eq!(sides[0].stand, Stand::Leased);
+            let mut prober = standing(sides);
+            prober.found();
+            assert!(prober.targets.is_empty(), "{handed}");
+            prober.leased.insert(
+                "uplink".to_owned(),
+                Lease {
+                    server: None,
+                    domain: Some("lan.example.org".to_owned()),
+                },
+            );
+            prober.found();
+            assert!(
+                prober.targets.is_empty() && prober.others.is_empty(),
+                "{handed}"
+            );
+        }
+    }
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {
         Claim {

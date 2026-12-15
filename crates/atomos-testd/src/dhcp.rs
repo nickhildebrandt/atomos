@@ -15,7 +15,7 @@
 //! acknowledgement to a request for the address offered, a refusal to a
 //! request for any other. One address, one client: the machine under test.
 
-use std::net::{Ipv4Addr, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 
 use atomos_journal::said;
 
@@ -164,43 +164,81 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Vec<u8>> {
     Some(reply)
 }
 
-/// Serve DHCP on this network namespace's one wire until stopped, handing
-/// `offer.address` out and writing it to `taken` once a client has it.
+/// Serve DHCP until stopped on the network of the device `device`, on which
+/// `offer.own` is the server's own address, handing `offer.address` out and
+/// writing it to `taken` once a client has it -- in a namespace of one wire,
+/// as the prober does, or on a machine of several, as a breaker does.
 ///
-/// Answered to the broadcast address, which the prober routes onto the wire:
-/// a client that has no address yet hears nothing sent anywhere else.
+/// One socket, on every address and bound to the device
+/// (`SO_BINDTODEVICE`): it hears what arrives by that device alone -- a
+/// client with no address yet asks the broadcast address, which every
+/// device of a machine of several hears, and a client of another network
+/// is not this one's to answer -- and what it sends leaves by that device:
+/// an answer to the broadcast address, the only one a client without an
+/// address hears, which the kernel would otherwise send by the default
+/// route (`ip_route_output_key`'s rule for a limited broadcast), the way
+/// out of a machine of several.
 ///
 /// # Errors
 ///
-/// The port could not be had, or the wire could not be written to.
-pub(crate) fn serve(offer: Offer, taken: &std::path::Path) -> Result<(), String> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, SERVER_PORT))
-        .map_err(|error| format!("port {SERVER_PORT}: {}", said(&error)))?;
-    socket
-        .set_broadcast(true)
-        .map_err(|error| format!("broadcasting: {}", said(&error)))?;
+/// The port or the device could not be had, or the wire could not be read
+/// or written.
+pub(crate) fn serve(device: &str, offer: Offer, taken: &std::path::Path) -> Result<(), String> {
+    let socket = bound(device, SERVER_PORT)?;
+    let to = SocketAddrV4::new(Ipv4Addr::BROADCAST, CLIENT_PORT);
+    served(&socket, to, (offer, taken))
+}
+
+/// [`serve`]'s loop: what arrives at `socket` answered, at `to`, until the
+/// socket fails.
+fn served(
+    socket: &UdpSocket,
+    to: SocketAddrV4,
+    (offer, taken): (Offer, &std::path::Path),
+) -> Result<(), String> {
+    let failed = |what: &str, error: std::io::Error| format!("{what}: {}", said(&error));
     let mut message = [0u8; 1500];
     loop {
         let (length, _) = socket
             .recv_from(&mut message)
-            .map_err(|error| format!("reading the wire: {}", said(&error)))?;
+            .map_err(|error| failed("reading the wire", error))?;
         let Some(reply) = answer(&message[..length], offer) else {
             continue;
         };
         socket
-            .send_to(&reply, (Ipv4Addr::BROADCAST, CLIENT_PORT))
-            .map_err(|error| format!("answering: {}", said(&error)))?;
+            .send_to(&reply, to)
+            .map_err(|error| failed("answering", error))?;
         // The message type is the first option the reply carries.
         if reply.get(OPTIONS + 2) == Some(&ACK) {
             std::fs::write(taken, format!("{}\n", offer.address))
-                .map_err(|error| format!("{}: {}", taken.display(), said(&error)))?;
+                .map_err(|error| failed(&taken.display().to_string(), error))?;
         }
     }
+}
+
+/// A socket on `port` at every address, bound to the device `device`, that
+/// may send to the broadcast address.
+fn bound(device: &str, port: u16) -> Result<UdpSocket, String> {
+    use socket2::{Domain, Socket, Type};
+
+    let refused = |error: std::io::Error| format!("port {port} on {device}: {}", said(&error));
+    let socket = Socket::new(Domain::IPV4, Type::DGRAM, None).map_err(refused)?;
+    socket
+        .bind_device(Some(device.as_bytes()))
+        .map_err(refused)?;
+    socket.set_broadcast(true).map_err(refused)?;
+    socket
+        .bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port).into())
+        .map_err(refused)?;
+    Ok(socket.into())
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+
+    use atomos_cryptography::tls::Uninterrupted;
+    use atomos_testkit::timeout::Timeout;
 
     use super::{ACK, DISCOVER, NAK, OFFER, OPTIONS, Offer, REQUEST, answer, asked};
 
@@ -289,6 +327,62 @@ mod tests {
             options(&answer(&renewing, OFFERED).expect("renewed"))[&53],
             [ACK]
         );
+    }
+
+    #[test]
+    fn a_client_on_the_server_s_device_is_offered_and_acknowledged() {
+        // The loop on its one socket, bound to the loopback device at a port
+        // of the test's own, answering at a client's socket rather than the
+        // broadcast address: a discover offered, a request acknowledged, and
+        // the address written down.
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let taken = scratch.path().join("taken");
+        let socket = super::bound("lo", 0).expect("bound");
+        let port = socket.local_addr().expect("a port").port();
+        let asking = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a client");
+        let std::net::SocketAddr::V4(at) = asking.local_addr().expect("its address") else {
+            panic!("an IPv4 address");
+        };
+        let path = taken.clone();
+        std::thread::spawn(move || super::served(&socket, at, (OFFERED, &path)));
+        let mut reply = [0u8; 1500];
+        for (kind, with, then) in [
+            (DISCOVER, &[][..], OFFER),
+            (REQUEST, &[(50, &[10, 100, 0, 10][..])][..], ACK),
+        ] {
+            asking
+                .send_to(&client(kind, with), (Ipv4Addr::LOCALHOST, port))
+                .expect("asked");
+            let (length, _) = Uninterrupted::new(&asking, Timeout::Answer.duration())
+                .received(|socket| socket.recv_from(&mut reply))
+                .expect("answered");
+            assert_eq!(options(&reply[..length])[&53], [then], "{kind}");
+        }
+        // Written as the acknowledgement left, which the client may hear
+        // first.
+        let mut written = String::new();
+        for _ in 0..100 {
+            written = std::fs::read_to_string(&taken).unwrap_or_default();
+            if !written.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(written, "10.100.0.10\n");
+    }
+
+    #[test]
+    fn a_device_or_a_port_that_cannot_be_had_is_refused_saying_which() {
+        let why = super::bound("atomos-none0", 0).expect_err("no such device");
+        assert!(why.starts_with("port 0 on atomos-none0: "), "{why}");
+        // A port another socket holds is refused too.
+        let held = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("held");
+        let port = held.local_addr().expect("a port").port();
+        let why = super::bound("lo", port).expect_err("held");
+        assert!(why.starts_with(&format!("port {port} on lo: ")), "{why}");
     }
 
     #[test]

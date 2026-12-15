@@ -579,7 +579,7 @@ check_dependency_direction() {
         # FAT32 code PID 1 repairs it with (§5).
         # And its last word, an error said with every cause under it as
         # every program says one (§5d rule 39).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-threats atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-threats atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -587,8 +587,8 @@ check_dependency_direction() {
         # And the DNS threat feeds' catalogue and a name as a feed's reader
         # reads it, which the configuration derives a machine's protection
         # from (decision 0089).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-threats"
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-threats atomos-world"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -632,7 +632,7 @@ check_dependency_direction() {
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
         # socket does.
-        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version"
+        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
@@ -689,10 +689,12 @@ check_dependency_direction() {
         "atomos-tui:"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): a journal line's priority and an error said as one line,
-        # and the kernel's mount table, read. Leaves, depending on nothing of
-        # this project.
+        # the kernel's mount table, read, and the world file a test hands the
+        # prober with the line every file it is handed is written in. Leaves,
+        # depending on nothing of this project.
         "atomos-journal:"
         "atomos-mounts:"
+        "atomos-world:"
         # What the build scripts share (§5d rule 8): only ever a build
         # dependency, of atomos-engine and atomos-modules.
         "atomos-epoch:"
@@ -5634,6 +5636,11 @@ oracle_tests() {
         # And what that program tells the resolver of a file of leases
         # anybody wrote, Unbound's control program stood in for (M5.4).
         "atomos-modules:pinned awk sort comm tail unshare:the_names_of_leases_written_by_anybody"
+        # And the breakers of a lease's name: a name moved out of its
+        # subdomain in Kea's subnet and the program's file both, and Kea
+        # started again, is the name the resolver gives; mended, it is gone
+        # (stage 3 at 4ddb22d9).
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig bwrap nsenter unshare:a_breaker_of_a_lease_s_name"
         # The resolvers asked over TLS as the router asks them, refused
         # where TLS 1.3, the certificate or the groups are not what the
         # build says (M5.4).
@@ -5754,6 +5761,9 @@ oracle_tests() {
         "atomos-engine:dnssec-verify:dnssec_verify_finds"
         "atomos-testd:delv:delv_validates"
         "atomos-testd:pinned /usr/sbin/unbound dig unshare:unbound_validates"
+        # The DHCP server a breaker stands for, asked by busybox's client in
+        # a network namespace of its own, alone and beside a way out.
+        "atomos-testd:unshare nsenter ip busybox:a_client_without_an_address_is_answered"
         # The Btrfs a test stands in for a file system mounted by its label,
         # held to the filesystem mkfs.btrfs makes, but for what the
         # configuration decides (Q-118, M3.24).
@@ -5766,6 +5776,9 @@ oracle_tests() {
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
         # What a program needs to start, held to readelf (decision 0039).
         "atomos-image:readelf:readelf_and_the_reader_agree"
+        # The firmware's boot entry atomos writes beside another system, read
+        # by efibootmgr's own reader (decision 0061).
+        "atomos-image:efibootdump:efibootdump_reads_atomos_s_entry"
         # Another system's ESP, mkfs.fat's, written in place by atomos-init's
         # FAT32 code: fsck.fat finds it whole and mtools reads every file
         # back (decision 0061).

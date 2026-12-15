@@ -1,0 +1,5 @@
+resolver	9.9.9.9
+clock	ptbtime1.ptb.de
+page	status.example.net	443	/health	200	all well
+pool	data	2	536870912
+vault	hypervisor

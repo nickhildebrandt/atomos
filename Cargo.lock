@@ -170,6 +170,7 @@ dependencies = [
  "atomos-update",
  "atomos-vault",
  "atomos-version",
+ "atomos-world",
  "clap",
  "clap_complete",
  "clap_mangen",
@@ -195,6 +196,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-threats",
  "atomos-vault",
+ "atomos-world",
  "indoc",
  "proptest",
  "serde",
@@ -252,6 +254,7 @@ dependencies = [
  "atomos-pools",
  "atomos-template",
  "atomos-testkit",
+ "atomos-world",
  "flate2",
  "hex",
  "jsonschema",
@@ -555,10 +558,12 @@ dependencies = [
  "atomos-mounts",
  "atomos-testkit",
  "atomos-version",
+ "atomos-world",
  "hex",
  "openssl",
  "proptest",
  "rustix",
+ "socket2",
  "tempfile",
  "thiserror",
  "ureq",
@@ -650,6 +655,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "atomos-revision",
+]
+
+[[package]]
+name = "atomos-world"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -3392,6 +3405,16 @@ name = "snapbox-macros"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed4a172e483585ebbc7c7f7d1705ca7e3f94f606ed78caa14805673189fd5455"
+
+[[package]]
+name = "socket2"
+version = "0.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
+dependencies = [
+ "libc",
+ "windows-sys",
+]
 
 [[package]]
 name = "stacker"

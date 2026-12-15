@@ -398,6 +398,10 @@ const OWN_TABLE: &str = "inet atomos_broken";
 /// every other hook: the last a packet socket's frame passes.
 const ANSWERS_TABLE: &str = "netdev atomos_broken";
 
+/// DHCP's server port, as a claim writes it: on the network it serves, the
+/// prober asks it as a client does, never by a scan.
+const DHCP_SERVER: &str = "udp/67";
+
 /// A network's name, which is its device's: a word of the characters a
 /// device's name has.
 fn named(network: &str) -> Result<String, String> {
@@ -508,6 +512,11 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ))
     };
     Ok(match (kind, fields) {
+        // DHCP on the network it serves, which the prober asks as a client
+        // asks: Kea hears that client on a packet socket, before any rule
+        // on the way in does (measurement 0095), so its answers are dropped
+        // on their way out, as an address is.
+        ("port-open", [network, DHCP_SERVER, on]) if network == on => answers_dropped(network)?,
         // Dropped as it arrives, before anything decides where it goes: a
         // port the machine answers on itself. And a connection timed,
         // dropped the same: none is made in time.
@@ -1354,6 +1363,21 @@ mod tests {
             )
         );
         assert!(by_its_kind("leased", &["a b", "any"]).is_err());
+        // DHCP on the network it serves, as the prober asks it -- a client
+        // of the network's own -- broken where Kea's answers leave: a drop
+        // on the way in is one its packet socket never sees, and the claim
+        // held while broken (stage 3 at 4ddb22d9). From another network it
+        // is a port as any other.
+        assert_eq!(
+            planned("port-open", &["office", "udp/67", "office"]),
+            planned("leased", &["office", "any"])
+        );
+        let (breaks, _) = planned("port-open", &["guests", "udp/67", "office"]);
+        assert!(
+            breaks.ends_with("prerouting iifname '\"guests\"' udp dport 67 drop"),
+            "{breaks}"
+        );
+        assert!(by_its_kind("port-open", &["a b", "udp/67", "a b"]).is_err());
         // What answers: an answer where none is to be, and one in the clear.
         for (kind, fields, answered) in [
             (
