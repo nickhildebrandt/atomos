@@ -9,7 +9,7 @@ use super::booted::{reported, tail};
 use super::building::built_answering;
 use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::{assembled, changed_in_its_project};
+use super::vm::{assembled, changed_in_its_project, edited};
 
 /// A gateway with three networks, each on a card of its own, the cards in the
 /// PCI slots its configuration names them by.
@@ -69,10 +69,9 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     let project = at.join(atomos_config::project::FILE);
     let declared = std::fs::read_to_string(&project).expect("the project");
     let private = "  - name: private\n";
-    assert!(declared.contains(private), "{declared}");
     std::fs::write(
         &project,
-        declared.replacen(private, &format!("{private}{GATEWAY_WIREGUARD}"), 1),
+        edited(&declared, private, &format!("{private}{GATEWAY_WIREGUARD}")),
     )
     .expect("the project, with the tunnel");
     let named = configuration.as_os_str();
@@ -152,16 +151,40 @@ pub(crate) fn handed_to_the_prober(
         .map(|(id, check)| format!("{id}\t4\tthe test:-\t{check}\n"))
         .collect();
     // The world's names, signed for the run as `atomos test` signs them, and
-    // its clock, certified for the gateway's time servers.
-    let clocks = wire::world_read(&wire::world(&config))
-        .expect("the gateway's world")
-        .clocks;
-    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &clocks)
+    // its clock, certified for the gateway's time servers -- and each DNS
+    // threat feed's host, named and certified as they are, its list served
+    // as a page of the world's (decision 0089), so that the feed is fetched,
+    // checked, kept and refused by as on a machine on the internet.
+    let read = wire::world_read(&wire::world(&config)).expect("the gateway's world");
+    let served: Vec<String> = read
+        .clocks
+        .iter()
+        .cloned()
+        .chain(read.feeds.iter().map(|fed| fed.feed.host().to_owned()))
+        .collect();
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &served)
         .expect("the world, signed");
+    let feeds: String = read
+        .feeds
+        .iter()
+        .map(|fed| {
+            assert_eq!(
+                fed.entry,
+                None,
+                "the gateway fetches {} with abuse.ch's key, which this round has no vault to read",
+                fed.feed.word()
+            );
+            fed.page("")
+        })
+        .collect();
+    assert!(
+        !feeds.is_empty(),
+        "the gateway fetches no DNS threat feed, and this round asks for one"
+    );
     let files = [
         handed("claims", wire::write(&claims) + &untrue.concat()),
         handed("networks", wire::networks(&config)),
-        handed("world", wire::world(&config)),
+        handed("world", wire::world(&config) + &feeds),
         handed("wires", wires.concat()),
         handed("zone", world.zone),
         handed("clock", world.clock),

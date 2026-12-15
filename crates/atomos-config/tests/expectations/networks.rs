@@ -124,10 +124,12 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
     else {
         panic!("a yes or no")
     };
-    // Asked of the server's sockets as `ss` shows them: one of Kea's on the
-    // network's interface fails it, and none -- one of Kea's on another, one
-    // whose name only begins like it, one of another program's on it --
-    // holds it.
+    // Asked of the server's sockets as `ss` shows them, where the network's
+    // interface is there: one of Kea's on it fails it, and one of Kea's on
+    // another -- or on one whose name only begins like it -- holds it. No
+    // socket of Kea's at all, or no interface, is no evidence: Kea skipped
+    // or the device missing, which the breaker could not make serve there
+    // (stage 3 at 0ee0371e), fails it rather than holding it unasked.
     let temporary = tempfile::Builder::new()
         .prefix("atomos-ss-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -136,12 +138,22 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
     let socket = |at: &str, program: &str| {
         format!("p_raw 0      0      *:{at} * users:((\"{program}\",pid=14,fd=12))")
     };
-    for (sockets, holds) in [
-        (vec![socket("private", "kea-dhcp4")], true),
-        (vec![socket("external2", "kea-dhcp4")], true),
-        (vec![socket("external", "tcpdump")], true),
-        (Vec::new(), true),
+    for (there, sockets, holds) in [
+        (true, vec![socket("private", "kea-dhcp4")], true),
+        (true, vec![socket("external2", "kea-dhcp4")], true),
         (
+            true,
+            vec![
+                socket("private", "kea-dhcp4"),
+                socket("external", "tcpdump"),
+            ],
+            true,
+        ),
+        (true, vec![socket("external", "tcpdump")], false),
+        (true, Vec::new(), false),
+        (false, vec![socket("private", "kea-dhcp4")], false),
+        (
+            true,
             vec![
                 socket("private", "kea-dhcp4"),
                 socket("external", "kea-dhcp4"),
@@ -149,6 +161,16 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
             false,
         ),
     ] {
+        // `ip` says whether the device is there by its exit, as iproute2's
+        // does for `link show dev` of one that is not.
+        atomos_testkit::executable::write(
+            stand_in.join("ip"),
+            format!(
+                "#!/bin/sh\n[ \"$*\" = '-o link show dev external' ] && exit {}\nexit 2\n",
+                u8::from(!there)
+            ),
+            0o755,
+        );
         let program = stand_in.join("ss");
         atomos_testkit::executable::write(
             &program,
@@ -167,7 +189,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
             .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
             .status()
             .expect("sh runs");
-        assert_eq!(ran.success(), holds, "{sockets:?}");
+        assert_eq!(ran.success(), holds, "{there} {sockets:?}");
     }
     let claim = expectations
         .iter()

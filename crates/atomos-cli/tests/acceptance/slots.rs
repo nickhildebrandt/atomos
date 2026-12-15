@@ -49,6 +49,12 @@ const AFTER: &str = "description: the version after\n";
 /// test's server.
 const UPDATE_ADDRESS: &str = "10.0.2.100";
 
+/// What carries one connection the machine opens to [`UPDATE_ADDRESS`] to
+/// the test's server: socat, which QEMU starts for each connection with the
+/// connection on its standard input and output -- a program the effect
+/// stage holds the host to.
+const RELAY: &str = "/usr/bin/socat";
+
 /// What a machine that takes updates is wired with: a card on QEMU's
 /// network, in the slot its network names -- the network its project
 /// declares, somebody else's, which the internet is not on, and the
@@ -78,11 +84,15 @@ pub(crate) struct Updated {
 }
 
 impl Updated {
-    /// The machine's one card's network: QEMU's, the update address
-    /// forwarded to the test's server.
+    /// The machine's one card's network: QEMU's, each connection to the
+    /// update address carried to the test's server by a relay of its own.
+    /// Not a character device (`-tcp:`), which QEMU connects once and which
+    /// carries one connection: the writer asks its fetcher for the manifest
+    /// and then for each file, a connection each, and from the second on
+    /// the machine reached nothing (stage 3 at 0ee0371e, run here).
     fn netdev(&self) -> String {
         format!(
-            "user,ipv6=off,guestfwd=tcp:{UPDATE_ADDRESS}:443-tcp:127.0.0.1:{}",
+            "user,ipv6=off,guestfwd=tcp:{UPDATE_ADDRESS}:443-cmd:{RELAY} STDIO TCP:127.0.0.1:{}",
             self.served.port()
         )
     }

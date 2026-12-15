@@ -414,7 +414,11 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // network, and nothing on ours would notice. Asked of the server
         // itself, where this machine runs one: no packet socket of Kea's on
         // the network's interface -- whatever its configuration says, and
-        // however it says it.
+        // however it says it. Only where the interface is there and Kea
+        // serves on some other: with neither, no socket of Kea's is no
+        // evidence, and the breaker could not make one (stage 3 at
+        // 0ee0371e, where it held while broken on a machine booted with no
+        // network device, Kea skipped by its conditions).
         Role::Consumer if hands_out(config) => vec![Expectation {
             // The network among the interfaces Kea serves after all, and Kea
             // started again on it; its configuration kept, and put back.
@@ -431,15 +435,17 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             // A yes or no, which a pipeline that ends in a failing grep
-            // cannot give as an output: awk's exit says whether the socket
-            // was found.
+            // cannot give as an output: awk's exit says whether Kea serves
+            // at all, and on the network's interface not.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "ss -H -0 -p | awk '/\"kea-dhcp4\"/ {{ for (i = 1; i <= NF; i++) if ($i \
-                         == \"*:{name}\") found = 1 }} END {{ exit found }}'"
+                        "ip -o link show dev '{name}' > /dev/null && ss -H -0 -p | awk \
+                         '/\"kea-dhcp4\"/ {{ serving = 1; for (i = 1; i <= NF; i++) if ($i == \
+                         \"*:{name}\") found = 1 }} END {{ if (!serving) print \"Kea serves on \
+                         no interface\"; exit !serving || found }}'"
                     ),
                 ],
             },

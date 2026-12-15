@@ -23,8 +23,10 @@
 //!   a capability or a way to gain one.
 //! - `updates:writer`: the writer, which alone writes the disk, reaches no
 //!   network -- a namespace of its own with nothing in it, and Unix sockets
-//!   alone, the fetcher's -- and no device but its slot's two partitions.
-//!   Claimed of slot A's instance, as every instance is the template's.
+//!   alone, the fetcher's -- and no device but its slot's two partitions,
+//!   and the clock's to read, which systemd allows every unit it gives
+//!   `ProtectClock=` (`char-rtc r`). Claimed of slot A's instance, as every
+//!   instance is the template's.
 //! - `updates:writer_unreached`: what runs in the writer's sandbox, as
 //!   root, cannot ask systemd anything -- `/run` holds no socket but the
 //!   fetcher's, none of systemd's or of the bus, and `systemctl` reaches no
@@ -39,12 +41,17 @@
 //!   way.
 //! - `updates:writer_dev_read_only`: nor write `/dev`, where udev's links
 //!   are -- the slots' among them, which every instance of the writer is
-//!   allowed its partitions by. Asked the same way.
+//!   allowed its partitions by. Asked the same way, and broken by a drop-in
+//!   that takes back the read-only bind over `/dev`.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and chrony says it
-//!   set the clock, as the writer asks it before a manifest's day is
-//!   judged. Broken by a drop-in requiring a unit there is none of.
+//!   set the clock, as the starter asks it before a writer judges a
+//!   manifest's day. The names `systemctl show` says are read as the shell
+//!   reads them: it quotes one with a character the shell would read
+//!   otherwise, as the slice of the writer's instances,
+//!   `system-atomos\x2dupdate\x2dwrite.slice`, is. Broken by a drop-in
+//!   requiring a unit there is none of.
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
@@ -62,11 +69,15 @@ const FETCHER_CONFINED: &[&str] = &[
     "NoNewPrivileges=yes",
 ];
 
-/// And the writer's, beside its slot's devices.
+/// And the writer's, beside its slot's devices: the real-time clock's, to
+/// read, among them, which systemd allows every unit whose device policy is
+/// closed and which it gives `ProtectClock=` -- the clock is its to read
+/// and no other's to set.
 const WRITER_CONFINED: &[&str] = &[
     "PrivateNetwork=yes",
     "RestrictAddressFamilies=AF_UNIX",
     "DevicePolicy=closed",
+    "DeviceAllow=char-rtc r",
 ];
 
 /// What the writer's sandbox is asked, in it: that `/run` holds no socket
@@ -83,11 +94,16 @@ const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
 /// And that `/dev` is read-only to it.
 const DEV_READ_ONLY: &str = "[ ! -w /dev ] && [ ! -w /dev/disk ]";
 
+/// Where a machine has chrony's client.
+const CHRONYC: &str = "/usr/bin/chronyc";
+
 /// What `updates:units` asks: each of the updater's units, and each unit
 /// one of them requires or wants, loaded -- the first that is not said --
-/// and the writer's question of the clock answered, chrony asked a while at
-/// most.
-fn resolved() -> String {
+/// and the starter's question of the clock answered, `chronyc` asked a while
+/// at most. The names `systemctl show` says are read back by the shell
+/// (`eval`), as systemd quotes them for it: a name with a backslash in
+/// it, as a template's slice has, is said in double quotes.
+fn resolved(chronyc: &str) -> String {
     let units: Vec<String> = [TIMER, STARTER, SOCKET, FALLBACK_TIMER, FALLBACK]
         .into_iter()
         .map(str::to_owned)
@@ -95,12 +111,13 @@ fn resolved() -> String {
         .collect();
     format!(
         "for unit in {}; do \
-         for needed in \"$unit\" $(systemctl show -P Requires \"$unit\") \
-         $(systemctl show -P Wants \"$unit\"); do \
+         eval \"set -- \\\"\\$unit\\\" $(systemctl show -P Requires \"$unit\") \
+         $(systemctl show -P Wants \"$unit\")\"; \
+         for needed; do \
          state=$(systemctl show -P LoadState \"$needed\"); \
          [ \"$state\" = loaded ] || {{ echo \"$unit needs $needed, which is $state\"; exit 1; }}; \
          done; done; \
-         /usr/bin/chronyc -n waitsync 12 0 0 10 >/dev/null || \
+         {chronyc} -n waitsync 12 0 0 10 >/dev/null || \
          {{ echo 'chrony did not set the clock within two minutes'; exit 1; }}",
         units.join(" ")
     )
@@ -125,7 +142,7 @@ fn units(origin: Origin) -> Expectation {
                 "150".to_owned(),
                 "bash".to_owned(),
                 "-c".to_owned(),
-                resolved(),
+                resolved(CHRONYC),
             ],
         },
     }
@@ -212,7 +229,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "updates:writer_dev_read_only",
                 "dev",
                 DEV_READ_ONLY,
-                "ReadOnlyPaths=\n",
+                "BindReadOnlyPaths=\n",
             ),
         ] {
             claims.push(in_the_sandbox(
@@ -813,7 +830,8 @@ mod tests {
         );
         assert!(
             argv[2].contains(
-                "DeviceAllow=/dev/disk/atomos/a rw\\nDeviceAllow=/dev/disk/atomos/a-verity rw\\n"
+                "DevicePolicy=closed\\nDeviceAllow=char-rtc r\\n\
+                 DeviceAllow=/dev/disk/atomos/a rw\\nDeviceAllow=/dev/disk/atomos/a-verity rw\\n"
             ),
             "{}",
             argv[2]
@@ -856,6 +874,81 @@ mod tests {
         );
     }
 
+    /// What `updates:units` says on a machine whose `systemctl` says what
+    /// systemd 257 says -- each writer's instance requiring its template's
+    /// slice, a name with backslashes, which it quotes for the shell -- and
+    /// knows the units `loaded` alone: whether it held, and what it said.
+    fn units_asked(loaded: &[&str]) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let known = at.join("loaded");
+        std::fs::write(&known, loaded.join("\n") + "\n").expect("written");
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\n\
+                 [ \"$1 $2\" = 'show -P' ] || exit 2\n\
+                 case $3 in\n\
+                 Requires) case $4 in\n\
+                 atomos-update-write@*) echo '\"system-atomos\\\\x2dupdate\\\\x2dwrite.slice\" \
+                 sysinit.target';;\n\
+                 *) echo sysinit.target;;\n\
+                 esac;;\n\
+                 Wants) echo;;\n\
+                 LoadState) if grep -qxF -- \"$4\" {known}; then echo loaded; \
+                 else echo not-found; fi;;\n\
+                 *) exit 2;;\n\
+                 esac\n",
+                known = known.display()
+            ),
+            0o755,
+        );
+        let chronyc = at.join("chronyc");
+        atomos_testkit::executable::write(&chronyc, "#!/bin/sh\nexit 0\n", 0o755);
+        let path = format!(
+            "{}:{}",
+            at.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let out = Command::new("bash")
+            .args(["-c", &super::resolved(&chronyc.display().to_string())])
+            .env("PATH", path)
+            .output()
+            .expect("bash runs");
+        let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
+        said.push_str(&String::from_utf8_lossy(&out.stderr));
+        (out.status.success(), said)
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, sh and grep, and the mechanism stage runs it"]
+    fn the_units_claim_reads_a_quoted_name_as_the_unit_it_names() {
+        // Every unit there, the slice among them, which systemd quotes:
+        // holds -- read word by word, its quotes and doubled backslashes
+        // were taken for the name, which no unit has (stage 3 at 0ee0371e).
+        let mut loaded = vec![
+            "atomos-update.timer",
+            "atomos-update.service",
+            "atomos-update-fetch.socket",
+            "atomos-update-fallback.timer",
+            "atomos-update-fallback.service",
+            "atomos-update-write@a.service",
+            "atomos-update-write@b.service",
+            "sysinit.target",
+            "system-atomos\\x2dupdate\\x2dwrite.slice",
+        ];
+        assert_eq!(units_asked(&loaded), (true, String::new()));
+        // The slice gone: fails, and says which unit needs which.
+        loaded.pop();
+        let (held, said) = units_asked(&loaded);
+        assert!(!held, "{said}");
+        assert_eq!(
+            said,
+            "atomos-update-write@a.service needs system-atomos\\x2dupdate\\x2dwrite.slice, \
+             which is not-found\n"
+        );
+    }
+
     #[test]
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
         let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
@@ -881,7 +974,7 @@ mod tests {
                 "updates:writer_dev_read_only",
                 "dev",
                 "[ ! -w /dev ] && [ ! -w /dev/disk ]",
-                "ReadOnlyPaths=\n",
+                "BindReadOnlyPaths=\n",
             ),
         ] {
             assert_eq!(claim.id, id);

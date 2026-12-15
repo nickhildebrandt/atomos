@@ -75,8 +75,10 @@ use crate::systemfile::{self, SystemFile, SystemLink};
 /// The name the configuration and the build log use.
 pub const ID: &str = "identity";
 
-/// The file every tool on the system reads. `/etc/os-release` is a symbolic
-/// link to it, so writing this writes both.
+/// The file every tool on the system reads. In the image `/etc/os-release` is
+/// a symbolic link to it, so writing this writes both; on the running machine
+/// `atomos-init` puts a file of its own there, this one with the version
+/// it started (decision 0061).
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
 /// Who systemd thinks this machine is. Empty here, on purpose.

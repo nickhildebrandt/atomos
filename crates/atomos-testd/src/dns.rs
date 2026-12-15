@@ -766,6 +766,78 @@ mod tests {
         .expect("Unbound listens on a port of its own")
     }
 
+    /// What `dig` says of `name` at `port`, asked again until Unbound
+    /// answers at all or [`Timeout::Start`] has passed.
+    fn asked_of(port: u16, name: &str) -> String {
+        let until = std::time::Instant::now() + Timeout::Start.duration();
+        loop {
+            let said = dig(port, name);
+            if said.contains("status:") || std::time::Instant::now() > until {
+                return said;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+
+    /// The forgery asked of a resolver that has asked nothing yet, in the
+    /// order `dns:refuses_forgeries` asks it: with checking disabled first
+    /// -- the forgery comes through, and is in its cache unchecked -- and
+    /// then as a client asks, which is refused all the same: what failed
+    /// validation goes only to a client that disabled checking (RFC 4035,
+    /// 3.2.2), whatever the cache holds. What the two said.
+    fn asked_in_the_claims_order(
+        at: &std::path::Path,
+        upstream: u16,
+        anchor: &str,
+    ) -> (String, String) {
+        let (mut fresh, port) = started(at, upstream, anchor);
+        let cached = asked_of(port, &format!("+cd {}", atomos_engine::world::BOGUS));
+        let refused = asked_of(port, atomos_engine::world::BOGUS);
+        let _ = fresh.kill();
+        let _ = fresh.wait();
+        (cached, refused)
+    }
+
+    /// The name the world rebinds, as `dns:refuses_rebinding` reads it:
+    /// `unchecked`, NOERROR with the private address stripped; `checked`,
+    /// SERVFAIL, the stripped signed answer being bogus.
+    fn stripped_of_its_address(unchecked: &str, checked: &str) {
+        let stripped = crate::probe::lookup::dug(unchecked).expect("an answer");
+        assert_eq!(
+            (stripped.status.as_str(), stripped.addresses.as_slice()),
+            ("NOERROR", &[][..]),
+            "{unchecked}"
+        );
+        assert!(!unchecked.contains("192.168.1.5"), "{unchecked}");
+        let refused = crate::probe::lookup::dug(checked).expect("an answer");
+        assert_eq!(refused.status, "SERVFAIL", "{checked}");
+    }
+
+    /// The names an operator's tests ask for, read as the prober reads
+    /// them: trusting the world's key, `named` placed after the server and
+    /// authenticated, `nowhere` an authenticated NXDOMAIN; trusting
+    /// another, nothing authenticated.
+    fn operators_names_read(trusted: bool, named: &str, nowhere: &str) {
+        let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
+        if trusted {
+            let named = read(named);
+            assert_eq!(
+                (named.status.as_str(), named.authenticated),
+                ("NOERROR", true)
+            );
+            assert_eq!(
+                named.addresses,
+                [std::net::Ipv4Addr::new(198, 19, 0, 2)],
+                "placed after the server"
+            );
+            let nowhere = read(nowhere);
+            assert_eq!(nowhere.status, "NXDOMAIN");
+            assert!(nowhere.addresses.is_empty() && nowhere.authenticated);
+        } else {
+            assert!(!read(named).authenticated);
+        }
+    }
+
     #[test]
     #[ignore = "an oracle: needs the pinned unbound and dig, and unshare, and the mechanism stage runs it"]
     fn unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key() {
@@ -800,15 +872,24 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let rebinding = atomos_config::expectations::world::REBINDING.0;
+        let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
+        let forged = [std::net::Ipv4Addr::from(
+            atomos_config::expectations::world::FORGED.1,
+        )];
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
             let (mut unbound, port) = started(temporary.path(), upstream, anchor);
-            let asked = |query: &str| answered(port, query);
+            let asked = |name: &str| asked_of(port, name);
             let address = asked("a.root-servers.net");
             let placed = asked("clock.example.net");
             // A name the world has not: not under `invalid.`, which Unbound
             // answers itself (RFC 6761) and so authenticates nothing of.
             let nowhere = asked("nowhere.example");
             let bogus = asked(atomos_engine::world::BOGUS);
+            // Asked again with checking disabled, after it was refused: the
+            // forgery comes through, which `dns:refuses_forgeries` takes as
+            // the proof that the world reached the resolver at all (RFC
+            // 4035, section 3.2.2).
+            let unchecked = asked(&format!("+cd {}", atomos_engine::world::BOGUS));
             let named = asked("wiki.example.org");
             let rebound = asked("intranet.example.org");
             // The name the world rebinds, as `dns:refuses_rebinding` asks it:
@@ -816,38 +897,24 @@ mod tests {
             // NOERROR, which a resolver that reached nothing could not say;
             // checked, the stripped answer is bogus, SERVFAIL, which is all
             // a resolver that reached nothing says.
-            let unchecked = asked(&format!("+cd {rebinding}"));
-            let checked = asked(rebinding);
+            let stripped_unchecked = asked(&format!("+cd {rebinding}"));
+            let stripped_checked = asked(rebinding);
             let _ = unbound.kill();
             let _ = unbound.wait();
-            let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
+            let (cached, refused) = asked_in_the_claims_order(temporary.path(), upstream, anchor);
             assert_eq!(read(&bogus).status, "SERVFAIL", "{bogus}");
-            assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");
-            let stripped = read(&unchecked);
-            assert_eq!(
-                (stripped.status.as_str(), stripped.addresses.as_slice()),
-                ("NOERROR", &[][..]),
-                "{unchecked}"
-            );
-            assert!(!unchecked.contains("192.168.1.5"), "{unchecked}");
-            assert_eq!(read(&checked).status, "SERVFAIL", "{checked}");
-            if trusted {
-                let named = read(&named);
+            for unchecked in [&unchecked, &cached] {
+                let passed = read(unchecked);
                 assert_eq!(
-                    (named.status.as_str(), named.authenticated),
-                    ("NOERROR", true)
+                    (passed.status.as_str(), passed.addresses.as_slice()),
+                    ("NOERROR", forged.as_slice()),
+                    "{unchecked}"
                 );
-                assert_eq!(
-                    named.addresses,
-                    [std::net::Ipv4Addr::new(198, 19, 0, 2)],
-                    "placed after the server"
-                );
-                let nowhere = read(&nowhere);
-                assert_eq!(nowhere.status, "NXDOMAIN");
-                assert!(nowhere.addresses.is_empty() && nowhere.authenticated);
-            } else {
-                assert!(!read(&named).authenticated);
             }
+            assert_eq!(read(&refused).status, "SERVFAIL", "{refused}");
+            assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");
+            stripped_of_its_address(&stripped_unchecked, &stripped_checked);
+            operators_names_read(trusted, &named, &nowhere);
             // The bogus name it refuses, whichever key it trusts.
             assert!(bogus.contains("status: SERVFAIL"), "{bogus}");
             if trusted {

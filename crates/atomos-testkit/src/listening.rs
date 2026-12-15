@@ -93,7 +93,7 @@
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, TcpListener, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -269,12 +269,15 @@ pub fn refusing() -> (OwnedFd, SocketAddrV4) {
 ///
 /// If the loopback has no port to bind: the machine is out of them.
 #[must_use]
-pub fn refusing_datagrams() -> (UdpSocket, SocketAddr) {
+pub fn refusing_datagrams() -> (UdpSocket, SocketAddrV4) {
     let held = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback");
     held.connect((Ipv4Addr::LOCALHOST, DISCARD))
         .expect("connected to the discard port");
-    let at = held.local_addr().expect("the address it was bound to");
-    (held, at)
+    let port = held
+        .local_addr()
+        .expect("the address it was bound to")
+        .port();
+    (held, SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))
 }
 
 /// The discard port (RFC 863): no client sends from it.

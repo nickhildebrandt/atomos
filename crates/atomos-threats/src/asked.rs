@@ -17,11 +17,17 @@
 //! nobody else, and sent once again where no answer came within the
 //! patience ([`asked`]). The name is sent to that server in the clear, as
 //! every DNS question is.
+//!
+//! Every resolver is asked over IPv4, and only for what IPv4 carries: IPv6
+//! is off as a stack on every atomos machine, which has no IPv6 address to
+//! ask from, and every resolver a configuration names is an IPv4 address
+//! (`dns.upstream`). A record of another type in an answer -- an AAAA
+//! among them -- is passed over.
 
 use std::fmt;
 use std::fmt::Write as _;
 use std::io::ErrorKind;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::time::Duration;
 
 use atomos_cryptography::random;
@@ -55,8 +61,6 @@ const CLASS_IN: u16 = 1;
 pub enum Kind {
     /// Its IPv4 addresses.
     A,
-    /// Its IPv6 addresses.
-    Aaaa,
     /// Its texts.
     Txt,
 }
@@ -67,17 +71,15 @@ impl Kind {
     pub fn code(self) -> u16 {
         match self {
             Self::A => 1,
-            Self::Aaaa => 28,
             Self::Txt => 16,
         }
     }
 
-    /// Its mnemonic, as RFC 1035 and RFC 3596 name it.
+    /// Its mnemonic, as RFC 1035 names it.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Self::A => "A",
-            Self::Aaaa => "AAAA",
             Self::Txt => "TXT",
         }
     }
@@ -145,8 +147,8 @@ pub struct Answer {
     /// (`rpz-signal-nxdomain-ra`), and available when it refuses an answer
     /// for an address in it, as for a name that does not exist.
     pub recursion: bool,
-    /// The IPv4 and IPv6 addresses of its answer section, in order.
-    pub addresses: Vec<IpAddr>,
+    /// The IPv4 addresses of its answer section, in order.
+    pub addresses: Vec<Ipv4Addr>,
     /// The texts of its answer section, one a record, its strings joined,
     /// each byte that is no printable ASCII written as `\DDD` (RFC 1035,
     /// 5.1).
@@ -163,7 +165,7 @@ pub enum Error {
     #[error("{server} did not answer: {why}")]
     Unanswered {
         /// Who was asked.
-        server: SocketAddr,
+        server: SocketAddrV4,
         /// What happened instead.
         why: String,
     },
@@ -235,14 +237,10 @@ pub fn read(id: u16, message: &[u8]) -> Result<Answer, Error> {
             continue;
         }
         match kind {
-            1 => answer.addresses.push(IpAddr::V4(Ipv4Addr::from(
+            1 => answer.addresses.push(Ipv4Addr::from(
                 <[u8; 4]>::try_from(data)
                     .map_err(|_| Error::Malformed("an A of another length"))?,
-            ))),
-            28 => answer.addresses.push(IpAddr::V6(Ipv6Addr::from(
-                <[u8; 16]>::try_from(data)
-                    .map_err(|_| Error::Malformed("an AAAA of another length"))?,
-            ))),
+            )),
             16 => answer.texts.push(text(data)?),
             _ => {}
         }
@@ -294,8 +292,8 @@ fn text(mut data: &[u8]) -> Result<String, Error> {
     Ok(said)
 }
 
-/// `kind` of `name`, asked of `server`: sent, and sent once again where no
-/// answer came within `within`.
+/// `kind` of `name`, asked of `server` from an IPv4 socket: sent, and sent
+/// once again where no answer came within `within`.
 ///
 /// # Errors
 ///
@@ -303,7 +301,7 @@ fn text(mut data: &[u8]) -> Result<String, Error> {
 /// be sent, the server said it is not there, or nothing came either time;
 /// [`Error::Malformed`] for what came that is no answer to it.
 pub fn asked(
-    server: SocketAddr,
+    server: SocketAddrV4,
     name: &Name,
     kind: Kind,
     within: Duration,
@@ -312,11 +310,7 @@ pub fn asked(
         server,
         why: error.to_string(),
     };
-    let here: SocketAddr = match server {
-        SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
-        SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
-    };
-    let socket = UdpSocket::bind(here).map_err(unanswered)?;
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(unanswered)?;
     socket.connect(server).map_err(unanswered)?;
     let mut socket = Uninterrupted::new(socket, within);
     // An id nobody on the path can guess; a fixed one where the generator
@@ -338,7 +332,7 @@ pub fn asked(
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, SocketAddr, UdpSocket};
+    use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::{any, proptest};
@@ -380,26 +374,25 @@ mod tests {
 
     #[test]
     fn a_question_is_one_name_of_class_in_with_recursion_desired() {
-        let question = query(0xBEEF, &named("C2.Example.NET."), Kind::Aaaa);
+        let question = query(0xBEEF, &named("C2.Example.NET."), Kind::Txt);
         assert_eq!(
             question,
             [
                 &[0xBE, 0xEF, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0][..],
                 b"\x02c2\x07example\x03net\x00",
-                &[0, 28, 0, 1],
+                &[0, 16, 0, 1],
             ]
             .concat()
         );
         assert_eq!(Kind::A.code(), 1);
-        assert_eq!(Kind::Txt.code(), 16);
         assert_eq!(
-            [Kind::A, Kind::Aaaa, Kind::Txt].map(|kind| kind.to_string()),
-            ["A", "AAAA", "TXT"]
+            [Kind::A, Kind::Txt].map(|kind| kind.to_string()),
+            ["A", "TXT"]
         );
     }
 
     #[test]
-    fn an_answer_says_its_code_flags_addresses_and_texts() {
+    fn an_answer_says_its_code_flags_ipv4_addresses_and_texts() {
         let question = query(7, &named("c2.example.net"), Kind::A);
         let mut v6 = [0u8; 16];
         v6[0] = 0x20;
@@ -421,10 +414,9 @@ mod tests {
                 code: Code::Answered,
                 authoritative: false,
                 recursion: true,
-                addresses: vec![
-                    "45.33.32.156".parse::<IpAddr>().expect("an address"),
-                    "2001::1".parse::<IpAddr>().expect("an address"),
-                ],
+                // The AAAA is passed over: IPv6 is off on every atomos
+                // machine.
+                addresses: vec![Ipv4Addr::new(45, 33, 32, 156)],
                 texts: vec!["since=1797272714 entries=1 \\092\\001".to_owned()],
             })
         );
@@ -445,7 +437,7 @@ mod tests {
         chaos[class] = 3;
         assert_eq!(
             read(7, &chaos).expect("an answer").addresses,
-            Vec::<IpAddr>::new()
+            Vec::<Ipv4Addr>::new()
         );
     }
 
@@ -485,10 +477,6 @@ mod tests {
             "an A of another length",
         );
         refused(
-            &answered(&question, [0x81, 0x80], &[(28, &[1, 2, 3, 4])]),
-            "an AAAA of another length",
-        );
-        refused(
             &answered(&question, [0x81, 0x80], &[(16, b"\x05four")]),
             "a text past its record",
         );
@@ -499,6 +487,16 @@ mod tests {
         endless.truncate(12);
         endless.extend(std::iter::repeat_n(1u8, 300));
         refused(&endless, "a name of more labels than 255 bytes hold");
+        // An AAAA is never read, whatever its length says.
+        assert_eq!(
+            read(
+                7,
+                &answered(&question, [0x81, 0x80], &[(28, &[1, 2, 3, 4])])
+            )
+            .expect("an answer")
+            .addresses,
+            Vec::<Ipv4Addr>::new()
+        );
     }
 
     proptest! {
@@ -520,17 +518,18 @@ mod tests {
         }
     }
 
-    /// A resolver of the test's own on the loopback address `at`, bound to
-    /// a port the kernel picks at its own bind (§5d rule 37), that answers
+    /// A resolver of the test's own on IPv4's loopback address, bound to a
+    /// port the kernel picks at its own bind (§5d rule 37), that answers
     /// each question as `answering` says -- nothing, where it says none --
     /// for as many questions as `questions`.
     fn resolver(
-        at: &str,
         questions: usize,
         answering: fn(usize, &[u8]) -> Option<Vec<u8>>,
-    ) -> (SocketAddr, std::thread::JoinHandle<()>) {
-        let socket = UdpSocket::bind((at, 0)).expect("a socket");
-        let address = socket.local_addr().expect("its address");
+    ) -> (SocketAddrV4, std::thread::JoinHandle<()>) {
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+        let SocketAddr::V4(address) = socket.local_addr().expect("its address") else {
+            panic!("an IPv4 socket");
+        };
         let serving = std::thread::spawn(move || {
             let mut socket =
                 atomos_cryptography::tls::Uninterrupted::new(socket, Timeout::Answer.duration());
@@ -549,18 +548,15 @@ mod tests {
 
     #[test]
     fn a_resolver_is_asked_once_and_again_where_it_did_not_answer() {
-        let (server, serving) = resolver("127.0.0.1", 2, |asked, question| {
+        let (server, serving) = resolver(2, |asked, question| {
             (asked == 1).then(|| answered(question, [0x81, 0x80], &[(1, &[45, 33, 32, 156])]))
         });
         let answer = asked(server, &named("c2.example.net"), Kind::A, PATIENCE).expect("answered");
         serving.join().expect("served");
-        assert_eq!(
-            answer.addresses,
-            ["45.33.32.156".parse::<IpAddr>().expect("an address")]
-        );
+        assert_eq!(answer.addresses, [Ipv4Addr::new(45, 33, 32, 156)]);
 
-        // Over IPv6 as over IPv4.
-        let (server, serving) = resolver("::1", 1, |_, question| Some(question.to_vec()));
+        // What comes back is read as an answer, or refused.
+        let (server, serving) = resolver(1, |_, question| Some(question.to_vec()));
         assert_eq!(
             asked(server, &named("c2.example.net"), Kind::A, PATIENCE),
             Err(Error::Malformed("a question, not an answer"))
@@ -570,7 +566,7 @@ mod tests {
 
     #[test]
     fn a_resolver_that_never_answers_is_said_so() {
-        let (server, serving) = resolver("127.0.0.1", 2, |_, _| None);
+        let (server, serving) = resolver(2, |_, _| None);
         let Err(Error::Unanswered { server: said, why }) =
             asked(server, &named("c2.example.net"), Kind::Txt, PATIENCE)
         else {

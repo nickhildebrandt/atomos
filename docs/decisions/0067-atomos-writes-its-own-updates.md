@@ -72,16 +72,23 @@ ask systemd anything if it did: `/run` there is empty but for the
 fetcher's directory -- no private socket of the manager's, no Varlink
 service's, no bus -- an empty `/run` of its own rather than a list of
 sockets taken away, so that a socket a later systemd adds is not there
-either. The two commands that ask systemd are the units' own, outside the
+either. What reaches PID 1 is the units' own commands, outside the
 sandbox (`+`): the starter's `systemctl start --no-block` of both
-instances, and the writer's `ExecStartPost=+/usr/bin/systemctl reboot
---no-block`. Root in the writer's sandbox, whatever it was talked into,
+instances, and the writer's `ExecStartPost=+/bin/sh -c 'kill -s RTMIN+5 1'`,
+the signal on which PID 1 starts `reboot.target` as `systemctl reboot`
+does. A signal and not `systemctl`, because systemd mounts the empty
+`/run` for a command outside the sandbox as well (stage 3 at 0ee0371e: the
+starter's `systemctl` found no manager): so the writer's `+` commands use
+nothing in `/run`, and the starter and the fallback, every command of
+theirs outside the sandbox, are given no `/run` of their own. Root in the writer's sandbox, whatever it was talked into,
 reaches the free slot, the ESP and the fetcher, and nothing that starts,
 stops or changes a unit: it is alone in a PID namespace of its own
 (`PrivatePIDs=`), so that no signal of its reaches PID 1 -- which isolates
 `rescue.target` and reboots on signals -- or another root process, and
 `/dev` is read-only to it, so that no link of udev's is replaced; a device
-node opens there as `DeviceAllow=` allows. Not `PrivateDevices=`, whose
+node opens there as `DeviceAllow=` allows. Read-only by a bind over it,
+`BindReadOnlyPaths=/dev`: the `/dev` systemd mounts for `PrivatePIDs=`
+stands over what `ReadOnlyPaths=/dev` asks, which left it writable. Not `PrivateDevices=`, whose
 `/dev` holds neither udev's links to the slots, which the writer finds the
 free one by, nor their partitions; what else it gives, the writer has:
 `DevicePolicy=closed`, no capability, no `@raw-io` call.
@@ -196,10 +203,11 @@ to; the program holds it to that, ordered after `boot-complete.target` and
 written over a unit that failed since, which a later version may mend.
 **Nor before the clock is set** by a source that proved who it is (the
 `time` module's NTS), as a manifest's day and an administrator's key's are
-judged against it: the writer asks chrony (`chronyc waitsync`), outside
-its sandbox, for five minutes at most, and where chrony did not set the
-clock says so and skips the pass -- a machine with no network never holds
-the starter. Not `systemd-time-wait-sync` (an accepted deviation from the
+judged against it: the starter asks chrony (`chronyc waitsync`), outside
+its sandbox, for five minutes at most, before it starts a writer, and
+where chrony did not set the clock says so and skips the pass. The
+starter and not the writer, whose empty `/run` holds no socket of chrony's,
+the one way `chronyc` reaches it (`cmdport 0`). Not `systemd-time-wait-sync` (an accepted deviation from the
 design as first set): it ships in `systemd-timesyncd`, which chrony's
 package conflicts with, so no image carries it; and `time-sync.target`
 would hold back every unit ordered after it while no server is reached.
@@ -348,6 +356,6 @@ Seams the program names, each a check added where the others are:
   back; `updates:writer_alone` whether a signal of its reaches any process
   of the machine's, failing without `PrivatePIDs=`; and
   `updates:writer_dev_read_only` whether it can write `/dev`, failing
-  without `ReadOnlyPaths=/dev`; and `updates:units` whether every unit the
+  without `BindReadOnlyPaths=/dev`; and `updates:units` whether every unit the
   updater's units require or want is there and chrony set the clock,
   failing where a drop-in requires a unit there is none of.

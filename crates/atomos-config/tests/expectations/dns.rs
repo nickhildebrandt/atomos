@@ -169,6 +169,81 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
 }
 
 #[test]
+fn a_forgery_is_refused_only_where_it_reached_the_resolver_and_its_signature_alone_failed() {
+    // Stage 3 at 0ee0371e: a resolver that reached no world said SERVFAIL
+    // for the forged name as well, and the claim held -- broken as well as
+    // whole. Now the forgery must come through with checking disabled (the
+    // CD bit, RFC 4035 section 3.2.2), and be refused without it.
+    let Check::CommandSucceeds { argv } =
+        check_of(&claims_on(HOME, COHERENT), "dns:refuses_forgeries")
+    else {
+        panic!("a yes or no")
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-dig-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let stand_in = temporary.path();
+    let forged = atomos_config::expectations::world::FORGED;
+    let address = std::net::Ipv4Addr::from(forged.1).to_string();
+    let answer = |status: &str, with: bool| {
+        format!(
+            ";; ->>HEADER<<- opcode: QUERY, status: {status}, id: 1\\n{}",
+            if with {
+                format!("{}.\\t30\\tIN\\tA\\t{address}\\n", forged.0)
+            } else {
+                String::new()
+            }
+        )
+    };
+    // What `dig` says, with checking disabled and without: `+short` prints
+    // the addresses alone.
+    for (short, checked, holds, what) in [
+        (
+            address.clone(),
+            answer("SERVFAIL", false),
+            true,
+            "a validating resolver",
+        ),
+        (
+            String::new(),
+            answer("SERVFAIL", false),
+            false,
+            "a resolver that reaches no world",
+        ),
+        (
+            address.clone(),
+            answer("NOERROR", true),
+            false,
+            "a resolver that does not validate",
+        ),
+        (
+            "192.0.2.1".to_owned(),
+            answer("SERVFAIL", false),
+            false,
+            "a resolver passing on another address",
+        ),
+    ] {
+        atomos_testkit::executable::write(
+            stand_in.join("dig"),
+            format!(
+                "#!/bin/sh\ncase \"$*\" in\n  '+cd +short +time=3 +tries=1 {name}') printf \
+                 '%s\\n' '{short}' ;;\n  '+time=3 +tries=1 {name}') printf '{checked}' ;;\n  *) \
+                 exit 9 ;;\nesac\n",
+                name = forged.0
+            ),
+            0o755,
+        );
+        let ran = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .status()
+            .expect("sh runs");
+        assert_eq!(ran.success(), holds, "{what}");
+    }
+}
+
+#[test]
 fn the_resolver_follows_the_matrix_in_both_directions() {
     // Unbound is one process on several addresses, and Linux answers for all
     // its addresses on every interface -- so the ruleset drops a packet for

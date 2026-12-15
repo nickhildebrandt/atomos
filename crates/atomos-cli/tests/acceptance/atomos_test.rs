@@ -252,6 +252,12 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
         elsewhere.join(atomos_config::project::FILE),
     )
     .expect("its project");
+    // The machine's keys made before the run, as `atomos_test` would make
+    // them, so that what the run does to them is seen: each by its SHA-256,
+    // which says a key changed without saying the key.
+    super::building::every_machine_keyed(&elsewhere);
+    let signing = super::building::machine_keys(&elsewhere, "tested");
+    let before = digests_in(&signing);
     let (said, passed) = atomos_test(&moved, at);
     assert!(passed, "the configuration's image did not pass:\n{said}");
     assert!(
@@ -260,12 +266,38 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     );
     // Beside the project and its machine only the project's lock list, which
     // a build without one writes for every project (M15.22) and which is
-    // read back as atomos writes it.
+    // read back as atomos writes it -- and the project's keys, which the
+    // operator keeps there as `atomos init` makes them (Q-405, Q-223, behind
+    // the `.gitignore` lines it writes), and which this test made before
+    // the run, as `atomos_test` makes them for every machine of a project.
+    // The run added nothing to them and changed none: its machine's
+    // directory holds the keys the test made, each as it was, and no key of
+    // the run's.
     let lock = "atomos.project.lock";
+    let keys = Path::new(atomos_config::project::FILE).with_extension("keys");
+    let keys = keys.to_str().expect("a name");
     assert_eq!(
         names_in(&elsewhere),
-        [lock, atomos_config::project::FILE, "tested.atomos.yaml"],
+        [
+            keys,
+            lock,
+            atomos_config::project::FILE,
+            "tested.atomos.yaml"
+        ],
         "nothing but the lock list placed beside the project and its machine"
+    );
+    assert_eq!(names_in(&elsewhere.join(keys)), ["tested"]);
+    let mut made = super::building::SIGNING_KEYS.to_vec();
+    made.sort_unstable();
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        made,
+        "the test made the operator's keys"
+    );
+    assert_eq!(
+        digests_in(&signing),
+        before,
+        "the run kept nothing of its own among the operator's keys, and changed none of them"
     );
     let written = std::fs::read_to_string(elsewhere.join(lock)).expect("the lock list");
     atomos_engine::lock::read(&written).unwrap_or_else(|error| {
@@ -282,6 +314,37 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
         Vec::<String>::new(),
         "a run that passed leaves nothing behind"
     );
+}
+
+/// That the breaking run `said` tells passed (Q-239), and each of `claims`,
+/// by its id, was broken, asked failing and mended in it: told held -- a
+/// check mark -- after the run counts what it breaks, as only a claim that
+/// failed while broken and held once mended is.
+pub(crate) fn broken_and_mended(said: &str, claims: &[&str]) {
+    assert!(said.contains("Breaking passed"), "{said}");
+    let Some((_, broken)) = said.split_once("each said as it is broken") else {
+        panic!("no breaking run was told:\n{said}");
+    };
+    for claim in claims {
+        assert!(
+            broken.contains(&format!("\u{2713} {claim} [")),
+            "{claim} was not broken, asked failing and mended:\n{said}"
+        );
+    }
+}
+
+/// Each file `directory` holds, by name, with its SHA-256 in hexadecimal.
+fn digests_in(directory: &Path) -> std::collections::BTreeMap<String, String> {
+    names_in(directory)
+        .into_iter()
+        .map(|name| {
+            let bytes = std::fs::read(directory.join(&name)).expect("the file");
+            (
+                name,
+                hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+            )
+        })
+        .collect()
 }
 
 /// What a directory holds, by name, in order.
@@ -327,14 +390,14 @@ pub(crate) const KEPT_TESTS: &[&str] = &[
     "sshd-active",
     "sshd-running",
     "not-forwarding",
-    "loop-loaded",
+    "zfs-loaded",
     "ada-known",
     "systemd-ran",
     "one-superuser",
     "notes-answer",
     "sudo-known",
     "systemd-installed",
-    "os-release-linked",
+    "machine-id-linked",
     "sshd-listening",
     "memory-to-spare",
     "room-at-home",

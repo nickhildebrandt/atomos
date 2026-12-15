@@ -59,8 +59,9 @@ tests:
   - name: not-forwarding
     sysctl: net.ipv4.ip_forward
     value: "0"
-  - name: loop-loaded
-    kernel: loop
+  # A module the machine loads itself: OpenZFS's, for its pool.
+  - name: zfs-loaded
+    kernel: zfs
   - name: ada-known
     user: ada
   - name: systemd-ran
@@ -83,9 +84,10 @@ tests:
   - name: systemd-installed
     package: systemd
     version: "25"
-  - name: os-release-linked
-    link: /etc/os-release
-    to: ../usr/lib/os-release
+  # A link the build makes: D-Bus's machine ID, the one the machine has.
+  - name: machine-id-linked
+    link: /var/lib/dbus/machine-id
+    to: /etc/machine-id
   - name: sshd-listening
     listening: tcp/22
   - name: memory-to-spare

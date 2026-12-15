@@ -5620,6 +5620,10 @@ oracle_tests() {
         # The resolver's and the DHCP server's, each in a mount namespace that
         # puts the files where they are read (M5.4).
         "atomos-modules:pinned /usr/sbin/unbound-checkconf unshare:unbound_reads"
+        # And what each breaker of a claim tells the resolver, laid beside
+        # it: a fragment Unbound refuses stops the resolver (stage 3 at
+        # 28ae9d3e).
+        "atomos-modules:pinned /usr/sbin/unbound-checkconf unshare:every_breaker_of_the_resolver"
         "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip unshare:kea_reads"
         # And running: a client handed an address by Kea and its name
         # answered by Unbound through the program between them, every one
@@ -6786,6 +6790,9 @@ stage_effect() {
         # A machine's TPM: every PC atomos runs on has one, and every machine
         # a test starts has swtpm for one (decision 0063).
         "/usr/bin/swtpm:swtpm, a TPM for a virtual machine"
+        # The relay QEMU starts for each connection a machine opens to the
+        # address it takes its updates from (decision 0067).
+        "/usr/bin/socat:socat, to carry a machine's connection to the test's update server"
     )
     local entry
     for entry in "${needs[@]}"; do

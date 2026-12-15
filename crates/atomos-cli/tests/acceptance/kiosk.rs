@@ -14,7 +14,7 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::vm::in_its_project;
+use super::vm::{edited, in_its_project};
 
 /// The kiosk example: an installed machine that shows one page.
 const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
@@ -101,7 +101,8 @@ pub(crate) fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: 
     .expect("the policy");
     std::fs::write(
         &configuration,
-        example.replace(
+        edited(
+            &example,
             &format!("url: {KIOSK_PAGE}\n"),
             &format!("url: {page}\n  allow: [{}, {secure}]\n", origin(allowed)),
         ) + "\nfiles:\n  - from: secure-origin.json\n    to: \

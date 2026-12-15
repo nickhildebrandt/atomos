@@ -38,7 +38,11 @@ What the build writes for it:
   `atomos-threats.timer` every quarter of an hour, spread over two minutes.
   Each feed is asked over HTTPS by `atomos-https` whether it changed, read
   whole, checked and kept; the versions' zone is written again where a zone
-  changed, and `changed` last.
+  changed, and `changed` last. Feeds are asked over IPv4 only: IPv6 is off
+  as a stack in every atomos image, so a publisher's IPv6 address is never
+  tried. `atomos dns why` likewise asks the machine's resolver and its
+  upstream resolvers, which are IPv4 addresses (`dns.upstream`), from an
+  IPv4 socket alone.
 - **The loader**, `atomos-threats-load.service`, started by
   `atomos-threats-load.path` when `changed` is written: a user systemd makes
   up for it, in Unbound's group, on local sockets alone, which runs

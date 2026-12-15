@@ -15,7 +15,7 @@ use super::building::{built_answering, output};
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::changed_in_its_project;
+use super::vm::{changed_in_its_project, edited};
 
 /// The name let through, which the world answers at the address the feed
 /// lists, and why.
@@ -89,10 +89,8 @@ fn tests() -> String {
 fn guarding_gateway(at: &Path) -> (PathBuf, String) {
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
         let upstream = "  upstream: [9.9.9.9, 149.112.112.112]\n";
-        assert!(shipped.contains(upstream), "the gateway asks upstream");
-        shipped
-            .replacen(upstream, &format!("{upstream}{ALLOWANCE}"), 1)
-            .replacen("\ntests:\n", &format!("\ntests:\n{}", tests()), 1)
+        let allowed = edited(&shipped, upstream, &format!("{upstream}{ALLOWANCE}"));
+        edited(&allowed, "\ntests:\n", &format!("\ntests:\n{}", tests()))
     });
     atomos_typed(
         &[

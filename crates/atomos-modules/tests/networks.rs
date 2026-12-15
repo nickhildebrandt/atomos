@@ -1507,6 +1507,70 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
     }
 }
 
+/// Every breaker of a claim that tells the resolver a fragment of its own
+/// leaves a configuration Unbound reads (Q-230): a breaker Unbound refused
+/// would stop the resolver, and every claim asked after it would fail for
+/// that alone -- stage 3 at 28ae9d3e found the validator's breaker leaving
+/// out `respip`, which the response policy zones need. Each fragment laid
+/// beside what the build wrote, as the breaker lays it, read by
+/// `unbound-checkconf`, and taken away: the machine that validates, and the
+/// one that does not, both protected.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound-checkconf and unshare, and the mechanism stage runs it"]
+fn every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads() {
+    use std::fmt::Write as _;
+
+    use atomos_config::expectations::{Breaker, derive};
+    let (project, shape) = every_served_shape();
+    let unchecked = shape.replace(
+        "upstream: [9.9.9.9, 149.112.112.112]\n",
+        "upstream: [10.0.0.53, 10.0.0.54]\n  dnssec: false\n",
+    );
+    let mut told = 0;
+    for source in [&shape, &unchecked] {
+        let config = common::on(&project, source);
+        let image = gateway(&project, source);
+        let temporary = scratch("atomos-unbound-broken-");
+        let at = temporary.path();
+        assert!(laid_out(&image, &["etc/unbound/"], at) >= 2);
+        // Each breaker's own writing of its fragment, the reload after it
+        // left out: `printf ... > zz-atomos-broken.conf`.
+        let mut script = format!(
+            "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
+             (cat /etc/passwd; echo 'unbound:x:998:998::/var/lib/unbound:/usr/sbin/nologin') > \
+             /run/passwd && mount --bind /run/passwd /etc/passwd",
+            at = at.display()
+        );
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                continue;
+            };
+            if !breaks.contains("zz-atomos-broken.conf") || !breaks.contains("reload unbound") {
+                continue;
+            }
+            let (writing, _) = breaks
+                .split_once(" && chmod")
+                .unwrap_or_else(|| panic!("{}: a fragment written, then its mode", claim.id));
+            told += 1;
+            let _ = write!(
+                script,
+                " && {writing} && {{ unbound-checkconf > /dev/null 2>&1 || {{ echo 'refused: {id}'; \
+                 unbound-checkconf; }}; }} && rm /etc/unbound/atomos.d/zz-atomos-broken.conf",
+                id = claim.id
+            );
+        }
+        script.push_str(" && unbound-checkconf");
+        let (read, said) = contained(&[], &script);
+        assert!(
+            read && !said.contains("refused: ")
+                && said.contains("no errors in /etc/unbound/unbound.conf"),
+            "a breaker of the resolver leaves a configuration Unbound refuses:\n{said}"
+        );
+    }
+    // The validator's two, and a feed's two, at the least.
+    assert!(told >= 4, "only {told} breaker(s) of the resolver");
+}
+
 /// Kea's own reading of every file this build writes for it.
 ///
 /// `kea-dhcp4 -t` parses the configuration and every part it includes, and

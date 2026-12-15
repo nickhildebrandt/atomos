@@ -1318,9 +1318,11 @@ mod tests {
         assert_eq!(served.len(), world.master.lines().count());
         // And the record the signature covers, as it was.
         assert!(
-            served
-                .iter()
-                .any(|line| *line == format!("{BOGUS}. {A} 3600 c0000242")),
+            served.iter().any(|line| *line
+                == format!(
+                    "{BOGUS}. {A} 3600 {}",
+                    hex::encode(atomos_config::expectations::world::FORGED.1)
+                )),
             "{}",
             world.zone
         );

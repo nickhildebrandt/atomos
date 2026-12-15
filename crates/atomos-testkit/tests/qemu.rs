@@ -104,15 +104,18 @@ const LOADER: &str = "usr/lib/systemd/boot/efi/systemd-bootx64.efi";
 const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 
 /// The modules the guests load, below the kernel's `kernel/` directory: the
-/// only ones taken out of its package -- the disk's driver and dm-verity's
-/// with what it needs, which find the slot and read it, and the system's
-/// own two; and FAT and the character sets Debian's kernel mounts it with by
-/// default, for the guest that writes an ESP through a mount of its own.
-const MODULES: [&str; 12] = [
+/// only ones taken out of its package -- the disk's driver, dm-verity's
+/// with what it needs and the kernel's hash for programs, which find the
+/// slot and read it, and the system's own two; and FAT and the character
+/// sets Debian's kernel mounts it with by default, for the guest that writes
+/// an ESP through a mount of its own.
+const MODULES: [&str; 14] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
     "drivers/md/dm-verity.ko.xz",
+    "crypto/af_alg.ko.xz",
+    "crypto/algif_hash.ko.xz",
     "fs/overlayfs/overlay.ko.xz",
     "fs/squashfs/squashfs.ko.xz",
     "lib/reed_solomon/reed_solomon.ko.xz",
@@ -124,13 +127,17 @@ const MODULES: [&str; 12] = [
 ];
 
 /// Of [`MODULES`], those that find the slot and read it through dm-verity:
-/// what an image's initramfs carries for its disks (decision 0061).
-const FOR_THE_DISKS: [&str; 5] = [
+/// what an image's initramfs carries for its disks (decision 0061) -- the
+/// kernel's hash for programs among them, which `atomos-init` tells the slot
+/// by its verity partition's top block with (decision 0067).
+const FOR_THE_DISKS: [&str; 7] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
     "drivers/md/dm-verity.ko.xz",
     "lib/reed_solomon/reed_solomon.ko.xz",
+    "crypto/af_alg.ko.xz",
+    "crypto/algif_hash.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -532,6 +539,26 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
         ),
         "virtio_blk is not the driver of a virtio disk"
     );
+}
+
+#[test]
+fn the_guests_carry_every_driver_atomos_init_loads_for_the_slot() {
+    // Stage 3 at 0ee0371e: the guests' initramfs lacked the kernel's hash
+    // for programs, which `atomos-init` tells the slot with, and the guest
+    // stopped where no image does. What it loads is the one list, its own.
+    let carried: Vec<String> = FOR_THE_DISKS
+        .iter()
+        .map(|relative| {
+            let file = relative.rsplit('/').next().unwrap_or(relative);
+            file.trim_end_matches(".ko.xz").replace('-', "_")
+        })
+        .collect();
+    for module in atomos_init::verity::MODULES {
+        assert!(
+            carried.contains(&module.replace('-', "_")),
+            "{module} is loaded by atomos-init and not carried by the guests: {carried:?}"
+        );
+    }
 }
 
 #[test]

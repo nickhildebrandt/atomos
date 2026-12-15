@@ -12,7 +12,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{build_from, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
-use super::vm::changed_in_its_project;
+use super::vm::{changed_in_its_project, edited};
 
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
 /// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
@@ -73,7 +73,7 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
-        fixture.replace(EXAMPLE_KEY, public.trim())
+        edited(&fixture, EXAMPLE_KEY, public.trim())
     });
     let disk = build_from(at, &configuration.display().to_string());
     let file = at.join("bounded.qcow2");

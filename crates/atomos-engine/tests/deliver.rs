@@ -1004,6 +1004,62 @@ fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_nee
 }
 
 #[test]
+fn every_driver_atomos_init_loads_for_the_slot_goes_into_the_initrd() {
+    // atomos-init loads `verity::MODULES` from the initramfs, and passes
+    // over one `modules.dep` does not name: a driver missing from it is a
+    // slot it cannot hash or read, found only at a boot. Each, where
+    // Debian's kernel builds it, with what modules.dep says it needs: the
+    // list a build carries holds every one, the one list `atomos-init`
+    // loads from.
+    const BUILT_AS: [(&str, &str); 6] = [
+        ("dm-mod", "kernel/drivers/md/dm-mod.ko.xz"),
+        ("dm-bufio", "kernel/drivers/md/dm-bufio.ko.xz"),
+        ("reed_solomon", "kernel/lib/reed_solomon/reed_solomon.ko.xz"),
+        ("dm-verity", "kernel/drivers/md/dm-verity.ko.xz"),
+        ("af_alg", "kernel/crypto/af_alg.ko.xz"),
+        ("algif_hash", "kernel/crypto/algif_hash.ko.xz"),
+    ];
+    let mut image = bootable(CAPABLE);
+    let under = format!("/usr/lib/modules/{VERSION}");
+    for (_, path) in BUILT_AS {
+        image
+            .write(&format!("{under}/{path}"), path.as_bytes(), 0o644)
+            .expect("a module");
+    }
+    // As Debian's depmod writes it for the 6.12 kernel.
+    image
+        .write(
+            &format!("{under}/modules.dep"),
+            b"kernel/drivers/md/dm-mod.ko.xz:\n\
+              kernel/drivers/md/dm-bufio.ko.xz:\n\
+              kernel/lib/reed_solomon/reed_solomon.ko.xz:\n\
+              kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-bufio.ko.xz \
+              kernel/lib/reed_solomon/reed_solomon.ko.xz kernel/drivers/md/dm-mod.ko.xz\n\
+              kernel/crypto/af_alg.ko.xz:\n\
+              kernel/crypto/algif_hash.ko.xz: kernel/crypto/af_alg.ko.xz\n",
+            0o644,
+        )
+        .expect("modules.dep");
+    let made = uki(&image, b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&made));
+    for module in atomos_init::verity::MODULES {
+        let (_, path) = BUILT_AS
+            .iter()
+            .find(|(name, _)| name == module)
+            .unwrap_or_else(|| {
+                panic!("atomos-init loads {module}: name the file Debian's kernel builds it as")
+            });
+        assert!(
+            entries.iter().any(
+                |(carried, bytes)| carried == &format!("modules/disks/{path}")
+                    && bytes == path.as_bytes()
+            ),
+            "atomos-init loads {module}, and the initrd does not carry {path}"
+        );
+    }
+}
+
+#[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
     // copy under /boot is twelve megabytes of memory for the life of the

@@ -16,7 +16,7 @@ use super::booted::{it_handed_over, tail};
 use super::building::{built_answering, enrolled_firmware, signing_keys, started_from};
 use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::in_its_project;
+use super::vm::{edited, in_its_project};
 
 /// The machine that backs its pool up (V6).
 pub(crate) const BACKED_UP_CONFIGURATION: &str = "data/machines/backup/keeper.atomos.yaml";
@@ -186,22 +186,23 @@ pub(crate) fn keeper_booted(
     in_its_project(at, BACKED_UP_CONFIGURATION);
     let project = at.join(atomos_config::project::FILE);
     let account = std::env::var("USER").expect("the account the test runs as");
+    let written = std::fs::read_to_string(&project).expect("the project");
+    let written = edited(&written, "sftp://atomos@", &format!("sftp://{account}@"));
+    let written = edited(&written, ":2222/", &format!(":{}/", target.port));
+    // Where this checkout's test keeps them: its directory is named for the
+    // checkout too.
+    let written = edited(
+        &written,
+        "/var/tmp/atomos-qemu-built-backup/repositories",
+        &target.directory.display().to_string(),
+    );
     std::fs::write(
         &project,
-        std::fs::read_to_string(&project)
-            .expect("the project")
-            .replace("sftp://atomos@", &format!("sftp://{account}@"))
-            .replace(":2222/", &format!(":{}/", target.port))
-            // Where this checkout's test keeps them: its directory is named
-            // for the checkout too.
-            .replace(
-                "/var/tmp/atomos-qemu-built-backup/repositories",
-                &target.directory.display().to_string(),
-            )
-            .replace(
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds",
-                &target.host_key,
-            ),
+        edited(
+            &written,
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds",
+            &target.host_key,
+        ),
     )
     .expect("the project, its target written in");
     let configuration = at.join("keeper.atomos.yaml");
@@ -252,9 +253,10 @@ pub(crate) fn keeper_booted(
 /// backed up (M19.6): a line a number, counted up, written to the one and
 /// then to the other, until the backup has run.
 pub(crate) fn written_while_backed_up(file: &str) -> String {
-    file.replace(
-        "          path: /srv\n",
-        "          path: /srv\n        - name: ledger\n          path: /var/lib/ledger\n",
+    edited(
+        file,
+        "        path: /srv\n",
+        "        path: /srv\n      - name: ledger\n        path: /var/lib/ledger\n",
     ) + "\ntests:\n  - name: backed-up-while-written\n    timeout: 10min\n    command:\n      \
          - /bin/sh\n      - -c\n      - >-\n        ( n=0; while [ ! -e /run/ledger-stop ];\n        \
          do n=$((n + 1)); echo $n >> /srv/ledger; echo $n >> /var/lib/ledger/ledger;\n        \

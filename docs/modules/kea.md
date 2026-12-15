@@ -264,7 +264,7 @@ holds its unit to 1.3.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `networks:dhcp_range/<network>` | L1 | The network's part holds the pool |
-| `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on the `consumer` network's interface (`ss -0 -p`) -- the negative that matters, asked of the server and not of its configuration. Broken by adding the network to Kea's interfaces and restarting it |
+| `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on the `consumer` network's interface (`ss -0 -p`) -- the negative that matters, asked of the server and not of its configuration. Asked only where the interface is there and Kea serves on another: with neither, no socket is no evidence, and the breaker could make none, so the claim fails rather than holding unasked. Broken by adding the network to Kea's interfaces and restarting it |
 | `firewall:reserved/<group>/<address>` | L1 | The network's part holds the reservation |
 | `hardening:confined/kea-dhcp4-server.service`, `hardening:running/kea-dhcp4-server.service` | L3 | Under 2.2, and active |
 | `hardening:confined/atomos-lease-names.service`, `hardening:running/atomos-lease-names.service` | L3 | Under 1.3, and active |

@@ -18,8 +18,16 @@ pub const REBINDING: (&str, [u8; 4]) = ("rebinding.example", [192, 168, 1, 5]);
 
 /// A name the world serves with the signature over its address broken: what
 /// a validating resolver refuses, and one that does not validate passes on
-/// (`dns:refuses_forgeries`).
-pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 0, 2, 66]);
+/// (`dns:refuses_forgeries`) -- at an address of the range RFC 7526 retired,
+/// which nothing serves and which the guard against rebinding passes as the
+/// internet's: asked with checking disabled, the forgery comes through
+/// whole. One of the documentation's networks, which the guard strips, came
+/// through as an empty answer (the testd oracle, at 0ee0371e's fixes). It
+/// stands beside [`LISTED`], and no list the world serves may cover it: a
+/// response policy refuses an answer given with checking disabled too, and
+/// a list that covered it would refuse the forgery before validation could
+/// -- which a test holds, trigger by trigger, as the resolver reads them.
+pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 88, 99, 67]);
 
 /// A name the world answers with an address every DNS threat feed it serves
 /// lists (decision 0089): what a machine that fetches them refuses, by the
@@ -82,6 +90,62 @@ mod tests {
                         .collect::<Vec<_>>(),
                     [super::LISTED.0]
                 ),
+            }
+        }
+    }
+
+    #[test]
+    fn no_list_the_world_serves_covers_the_forged_name_or_its_address() {
+        use atomos_threats::feed::Format;
+        use atomos_threats::zone::{self, Action, Trigger};
+        let (name, address) = super::FORGED;
+        let forged = u32::from(std::net::Ipv4Addr::from(address));
+        for feed in Feed::ALL {
+            let listed = super::listed(feed);
+            // Each entry as the fetcher makes it a trigger of the feed's
+            // zone: an address an `rpz-ip` trigger, a name a name.
+            let triggers: Vec<Trigger> = match feed.format() {
+                Format::Addresses => atomos_threats::addresses::read(&listed)
+                    .expect("a list")
+                    .into_iter()
+                    .map(Trigger::Address)
+                    .collect(),
+                Format::Zone => atomos_threats::rpz::read(&listed)
+                    .expect("a list")
+                    .into_iter()
+                    .map(Trigger::Name)
+                    .collect(),
+            };
+            assert!(!triggers.is_empty(), "{} lists something", feed.word());
+            let written = zone::written("feed.test", &[], Action::Blocked, &triggers);
+            for line in written.lines() {
+                let Some(owner) = line.strip_suffix(" CNAME .") else {
+                    continue;
+                };
+                if let Some(trigger) = owner.strip_suffix(".rpz-ip") {
+                    // `<prefix>.<d>.<c>.<b>.<a>`: the network it covers.
+                    let parts: Vec<u32> = trigger
+                        .split('.')
+                        .map(|part| part.parse().expect("an IPv4 trigger"))
+                        .collect();
+                    let [prefix, d, c, b, a] = parts[..] else {
+                        panic!("{line} is no IPv4 trigger");
+                    };
+                    let network = (a << 24) | (b << 16) | (c << 8) | d;
+                    let mask = u32::MAX.checked_shl(32 - prefix).unwrap_or(0);
+                    assert_ne!(
+                        forged & mask,
+                        network & mask,
+                        "{}'s {line} covers {name}'s address",
+                        feed.word()
+                    );
+                } else {
+                    let covered = owner == name
+                        || owner
+                            .strip_prefix("*.")
+                            .is_some_and(|below| name.ends_with(&format!(".{below}")));
+                    assert!(!covered, "{}'s {line} covers {name}", feed.word());
+                }
             }
         }
     }

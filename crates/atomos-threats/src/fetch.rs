@@ -2,7 +2,9 @@
 
 //! A feed's version fetched over HTTPS: the one client atomos has
 //! ([`atomos_https`]), OpenSSL with the machine's own trust store, HTTPS
-//! alone, every wait bounded, and no more than [`HEAVIEST`] bytes read.
+//! alone, over IPv4 alone -- IPv6 is off as a stack on every atomos
+//! machine, and a publisher's IPv6 address is never tried --, every wait
+//! bounded, and no more than [`HEAVIEST`] bytes read.
 //!
 //! Each fetch asks whether the version changed since the one kept (RFC 9110,
 //! 13.1): with its entity tag (`If-None-Match`), or its date where it has no
@@ -74,11 +76,13 @@ pub fn agent() -> ureq::Agent {
 }
 
 /// What every agent the fetcher asks with is configured with: a status is
-/// an answer, read here, not an error of the client's.
+/// an answer, read here, not an error of the client's, and a publisher is
+/// reached at its IPv4 addresses alone.
 #[must_use]
 pub fn configuration() -> atomos_https::Configuration {
     ureq::Agent::config_builder()
         .https_only(true)
+        .ip_family(ureq::config::IpFamily::Ipv4Only)
         .http_status_as_error(false)
         .timeout_connect(Some(CONNECTING))
         .timeout_recv_response(Some(ANSWERING))
@@ -228,6 +232,14 @@ mod tests {
 
     fn agent(published: &Published) -> ureq::Agent {
         atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent")
+    }
+
+    #[test]
+    fn a_publisher_is_reached_over_https_and_ipv4_alone() {
+        let configured = configuration().build();
+        assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);
+        assert!(configured.https_only());
+        assert!(!configured.http_status_as_error());
     }
 
     fn kept(entries: usize, tag: Option<&str>, modified: Option<&str>) -> Kept {

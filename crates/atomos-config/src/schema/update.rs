@@ -78,15 +78,17 @@ pub const FALLBACK: &str = "atomos-update-fallback.service";
 /// open -- a person typing its passphrase may take any time.
 pub const FALLBACK_TIMER: &str = "atomos-update-fallback.timer";
 
-/// How the writer waits for the clock, as its condition after the free
-/// slot's: chrony asked whether it set the clock from a source it selected
-/// -- which `authselectmode require` makes one that proved who it is (the
-/// `time` module) -- up to thirty times, ten seconds apart. Where it did not
-/// within those five minutes, that is said and the pass skipped, tried
-/// again at the timer's next: a manifest's day, and an administrator's
-/// key's, are judged against the clock. Outside the writer's sandbox (+),
-/// whose `/run` holds no socket of chrony's and whose `ProtectClock=`
-/// refuses even reading the kernel's state of the clock.
+/// How the updater waits for the clock before a writer is started, as the
+/// starter's condition: chrony asked whether it set the clock from a source
+/// it selected -- which `authselectmode require` makes one that proved who
+/// it is (the `time` module) -- up to thirty times, ten seconds apart. Where
+/// it did not within those five minutes, that is said and the pass skipped,
+/// tried again at the timer's next: a manifest's day, and an administrator's
+/// key's, are judged against the clock. Outside the sandbox (+), whose
+/// `ProtectClock=` refuses even reading the kernel's state of the clock; and
+/// the starter's, not the writer's, as the writer's `/run` -- which systemd
+/// mounts empty for its commands outside the sandbox too -- holds no socket
+/// of chrony's, the one way chronyc reaches it (`cmdport 0`).
 pub const CLOCK_WAIT: &str = "+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 0 0 10 >/dev/null || \
                               { echo \"<5>atomos-update: the clock is not set by a source that \
                               proved who it is after five minutes, so no update is asked for \

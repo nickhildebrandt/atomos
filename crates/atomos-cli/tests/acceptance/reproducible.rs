@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::building::{CONFIGURATION, atomos_build, output};
+use super::building::{atomos_build, output};
 use crate::common::summary::report_line;
 
 /// What the packages' scripts date is the archive's moment, never the day
@@ -121,8 +121,8 @@ pub(crate) fn archive_state(record: &serde_json::Value) -> &serde_json::Value {
     &record["archive"]["state"]
 }
 
-/// The flagship built once more where it was just built, as a person builds
-/// again (round 16): every step from the cache, within [`AGAIN_WITHIN`], into
+/// The flagship, its machine's file `configuration`, built once more where
+/// it was just built, as a person builds again (round 16): every step from the cache, within [`AGAIN_WITHIN`], into
 /// the image it was the first time -- a cache that serves a wrong layer makes
 /// another.
 ///
@@ -131,12 +131,12 @@ pub(crate) fn archive_state(record: &serde_json::Value) -> &serde_json::Value {
 /// two builds runs those steps again, rightly, into an image that may differ.
 /// That build is then the one built again; a second publication within the
 /// few minutes this takes is not the archive's ordinary pace but a fault.
-pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, built: &[u8]) {
+pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str, built: &[u8]) {
     let mut before = record_of(at);
     let mut built = built.to_vec();
     for _ in 0..2 {
         let started = Instant::now();
-        let out = atomos_build(at, CONFIGURATION, None)
+        let out = atomos_build(at, configuration, None)
             .output()
             .expect("atomos runs");
         let took = started.elapsed();

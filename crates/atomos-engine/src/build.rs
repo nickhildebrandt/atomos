@@ -1067,7 +1067,12 @@ pub(crate) const UNITS: &str = "/etc/systemd/system";
 /// namespace of its own -- root, it could otherwise signal PID 1, which
 /// stops, starts and reboots on signals, and every other root process --
 /// and `/dev` read-only, so that no link udev made is replaced; a device
-/// node on a read-only `/dev` opens as `DeviceAllow=` allows. PID 1 there,
+/// node on a read-only `/dev` opens as `DeviceAllow=` allows. Read-only by
+/// a bind of its own over it, `BindReadOnlyPaths=`, and not by
+/// `ReadOnlyPaths=`: `PrivatePIDs=` and `ProtectKernelTunables=` have
+/// systemd mount the API file systems, `/dev` among them, writable, and that
+/// mount stands over what `ReadOnlyPaths=/dev` asked -- `/dev` stayed
+/// writable on every machine of stage 3 at 0ee0371e. PID 1 there,
 /// it takes no signal it has no handler for but `SIGKILL`, which a stop
 /// sends at once -- what it cuts short, a power cut could, and the next
 /// pass tidies -- rather than after a minute and a half; and a day is the
@@ -1078,7 +1083,7 @@ pub(crate) const UNITS: &str = "/etc/systemd/system";
 /// capability, no `@raw-io` call.
 const WRITER_ALONE: &str = "\
 PrivatePIDs=yes
-ReadOnlyPaths=/dev
+BindReadOnlyPaths=/dev
 KillSignal=SIGKILL
 TimeoutStartSec=1d";
 
@@ -1088,13 +1093,27 @@ TimeoutStartSec=1d";
 /// so that a command later written without `+` signals nobody either.
 const ROOT_ALONE: &str = "PrivatePIDs=yes";
 
-/// How the writer and the starter -- root's -- see `/run`: as nothing but
-/// what each is given, so that no socket of systemd's is there -- its
-/// private one, which `systemctl` drives PID 1 through, its Varlink
-/// services', the system bus -- for root in the sandbox to reach. An empty
-/// `/run` of its own, rather than a list of sockets taken away: a socket a
-/// later systemd adds is not there either.
+/// How the writer -- root's -- sees `/run`: as nothing but what it is
+/// given, so that no socket of systemd's is there -- its private one, which
+/// `systemctl` drives PID 1 through, its Varlink services', the system bus
+/// -- for root in the sandbox to reach. An empty `/run` of its own, rather
+/// than a list of sockets taken away: a socket a later systemd adds is not
+/// there either. systemd mounts it for a command outside the sandbox (`+`)
+/// as well, unlike the rest of the sandbox, so `systemctl` there finds no
+/// manager, nor chrony: the starter and the fallback, whose every command
+/// is one, are not given it -- the starter asks chrony for the writer
+/// ([`CLOCK_WAIT`]) -- and the writer starts the machine again by a signal
+/// to PID 1 ([`REBOOTED`]).
 const UNREACHED: &str = "TemporaryFileSystem=/run";
+
+/// How the writer, once it wrote a version, and the fallback start the
+/// machine again, outside the sandbox (`+`): by `SIGRTMIN+5`, on which PID
+/// 1 starts `reboot.target` as `systemctl reboot` does (systemd(1)). A
+/// signal rather than `systemctl`, which reaches PID 1 through `/run`: the
+/// writer's `/run` is empty for its `+` commands too ([`UNREACHED`]). A
+/// command outside the sandbox is outside its PID namespace as well, so the
+/// PID 1 it signals is the machine's.
+const REBOOTED: &str = "+/bin/sh -c 'kill -s RTMIN+5 1'";
 
 /// How the updater's services are confined beyond what each has alone:
 /// the baseline of every service atomos writes (§12, the `systemd-unit`
@@ -1165,13 +1184,17 @@ pub(crate) fn updater_units() -> Vec<(String, String)> {
                  # Both slots' writers: systemd runs the free slot's alone, as each\n\
                  # instance's first condition refuses the slot the machine runs from.\n\
                  # Outside the sandbox (+): the one command that asks systemd anything,\n\
-                 # written here in full.\n\
+                 # written here in full. No /run of its own, which systemd would\n\
+                 # mount for it too, and where it would find no manager -- nor\n\
+                 # chrony's socket, which it asks first: the clock set by a source\n\
+                 # that proved who it is, waited for five minutes at most, and the\n\
+                 # pass skipped and said where it is not.\n\
+                 ExecCondition={CLOCK_WAIT}\n\
                  ExecStart=+/usr/bin/systemctl start --no-block {instances}\n\
                  PrivateNetwork=yes\n\
                  IPAddressDeny=any\n\
                  RestrictAddressFamilies=AF_UNIX\n\
                  {ROOT_ALONE}\n\
-                 {UNREACHED}\n\
                  {UPDATE_CONFINED}"
             ),
         ),
@@ -1231,15 +1254,14 @@ fn fallback_units() -> [(String, String); 2] {
                  # On trial and not marked good -- systemd-bless-boot marks it once\n\
                  # boot-complete.target is reached, which a failed unit holds back.\n\
                  # Outside the sandbox (+): systemd-bless-boot reads the firmware's\n\
-                 # variables and the ESP, and systemctl asks systemd; both written here\n\
-                 # in full.\n\
+                 # variables and the ESP, and PID 1 is told to start the machine\n\
+                 # again by the signal it reboots on; both written here in full.\n\
                  ExecCondition={STILL_ON_TRIAL}\n\
-                 ExecStart=+/usr/bin/systemctl reboot --no-block\n\
+                 ExecStart={REBOOTED}\n\
                  PrivateNetwork=yes\n\
                  IPAddressDeny=any\n\
                  RestrictAddressFamilies=AF_UNIX\n\
                  {ROOT_ALONE}\n\
-                 {UNREACHED}\n\
                  {UPDATE_CONFINED}"
             ),
         ),
@@ -1313,14 +1335,12 @@ fn writer_units() -> Vec<(String, String)> {
                  # on the command line tells the two apart; the program reads which\n\
                  # slot the machine runs from as the writer does, and refuses it again.\n\
                  ExecCondition={PROGRAM} free %i\n\
-                 # The clock set by a source that proved who it is, waited for five\n\
-                 # minutes at most, and the pass skipped and said where it is not.\n\
-                 ExecCondition={CLOCK_WAIT}\n\
                  ExecCondition={PROGRAM} newer\n\
                  ExecStart={PROGRAM} write %i\n\
-                 # Outside the sandbox (+): the one command that asks systemd anything,\n\
-                 # written here in full -- the program itself cannot reach systemd.\n\
-                 ExecStartPost=+/usr/bin/systemctl reboot --no-block\n\
+                 # Outside the sandbox (+): the machine started again by the signal\n\
+                 # PID 1 reboots on, written here in full -- the program itself cannot\n\
+                 # reach PID 1, and systemctl here would find no manager in /run.\n\
+                 ExecStartPost={REBOOTED}\n\
                  # Its own slot's two partitions, which each instance's drop-in\n\
                  # allows, and no other device.\n\
                  PrivateNetwork=yes\n\

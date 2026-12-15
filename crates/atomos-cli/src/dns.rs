@@ -22,7 +22,7 @@
 //! each refusal, under the feed's word.
 
 use std::fmt::Write as _;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -71,7 +71,7 @@ fn why_asking(name: &str, config: Option<&Path>, output: &Output, asking: &Askin
 }
 
 /// A question of a kind about a name, put to a resolver.
-type Resolver = fn(SocketAddr, &Name, Kind) -> Result<Answer, asked::Error>;
+type Resolver = fn(SocketAddrV4, &Name, Kind) -> Result<Answer, asked::Error>;
 
 /// How the machine, its resolvers and a feed are asked: each resolver over
 /// atomos-threats' own client of DNS, and Feodo Tracker fetched over the
@@ -114,10 +114,10 @@ impl Asking {
 
     /// `kind` of `name`, asked of each of `servers` in turn until one
     /// answers: who did, and what; or what each said instead.
-    fn first(&self, servers: &[IpAddr], name: &Name, kind: Kind) -> Result<Reply, String> {
+    fn first(&self, servers: &[Ipv4Addr], name: &Name, kind: Kind) -> Result<Reply, String> {
         let mut failed = Vec::new();
         for &server in servers {
-            match (self.resolver)(SocketAddr::new(server, asked::PORT), name, kind) {
+            match (self.resolver)(SocketAddrV4::new(server, asked::PORT), name, kind) {
                 Ok(answer) => {
                     return Ok(Reply {
                         from: server,
@@ -193,7 +193,7 @@ fn standing(name: &Name, protection: Option<Protection>, off: Option<Location>) 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Reply {
     /// The resolver's address.
-    from: IpAddr,
+    from: Ipv4Addr,
     /// Its answer.
     answer: Answer,
 }
@@ -248,12 +248,12 @@ struct Heard {
     upstream: Result<Reply, String>,
     /// The addresses of the upstream answer Feodo Tracker lists now, or
     /// why it could not be asked.
-    listed: Result<Vec<IpAddr>, String>,
+    listed: Result<Vec<Ipv4Addr>, String>,
 }
 
 impl Heard {
     /// The addresses the upstream answer names: none where there is none.
-    fn upstream_addresses(&self) -> &[IpAddr] {
+    fn upstream_addresses(&self) -> &[Ipv4Addr] {
         self.upstream
             .as_ref()
             .map_or(&[], |reply| reply.answer.addresses.as_slice())
@@ -265,7 +265,7 @@ impl Heard {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Verdict {
     /// It answers it, with these addresses.
-    Answered(Vec<IpAddr>),
+    Answered(Vec<Ipv4Addr>),
     /// It refuses it by name: NXDOMAIN, with authority, recursion said
     /// unavailable.
     ByName,
@@ -445,7 +445,7 @@ fn settled_rows(summary: &mut Summary, settled: &Settled, display: &str, project
 fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &Route) -> Heard {
     let machine = config.name.value.as_str();
     let at = served_addresses(config);
-    let upstream: Vec<IpAddr> = config
+    let upstream: Vec<Ipv4Addr> = config
         .dns
         .iter()
         .flat_map(|dns| &dns.value.upstream)
@@ -463,7 +463,7 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
             let versions = feeds
                 .iter()
                 .map(|&feed| {
-                    let server = SocketAddr::new(reply.from, asked::PORT);
+                    let server = SocketAddrV4::new(reply.from, asked::PORT);
                     (
                         feed,
                         version((asking.resolver)(server, &feed.version(), Kind::Txt)),
@@ -493,14 +493,14 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
 /// The addresses of `fetched`, Feodo Tracker's list, among `addresses`.
 fn feodo_listed(
     fetched: Result<fetch::Answer, fetch::Error>,
-    addresses: &[IpAddr],
-) -> Result<Vec<IpAddr>, String> {
+    addresses: &[Ipv4Addr],
+) -> Result<Vec<Ipv4Addr>, String> {
     match fetched {
         Ok(fetch::Answer::Version { text, .. }) => addresses::read(&text)
             .map(|listed| {
                 addresses
                     .iter()
-                    .filter(|address| listed.contains(address))
+                    .filter(|address| listed.contains(&IpAddr::V4(**address)))
                     .copied()
                     .collect()
             })
@@ -518,7 +518,7 @@ fn chain(error: impl std::error::Error + Send + Sync + 'static) -> String {
 }
 
 /// Addresses, as a list says them.
-fn listed(addresses: &[IpAddr]) -> String {
+fn listed(addresses: &[Ipv4Addr]) -> String {
     addresses
         .iter()
         .map(ToString::to_string)
@@ -721,7 +721,7 @@ fn served(config: &Config) -> Vec<String> {
 
 /// The machine's address on each network it serves, where its resolver
 /// answers.
-fn served_addresses(config: &Config) -> Vec<IpAddr> {
+fn served_addresses(config: &Config) -> Vec<Ipv4Addr> {
     config
         .networks
         .iter()
@@ -752,7 +752,7 @@ fn lines(name: &Name, networks: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, SocketAddr};
+    use std::net::{Ipv4Addr, SocketAddrV4};
     use std::path::{Path, PathBuf};
 
     use atomos_config::error::Location;
@@ -784,7 +784,7 @@ mod tests {
         name::read(text).expect("a name")
     }
 
-    fn address(text: &str) -> IpAddr {
+    fn address(text: &str) -> Ipv4Addr {
         text.parse().expect("an address")
     }
 
@@ -836,7 +836,7 @@ mod tests {
     }
 
     /// What a resolver that is not there says.
-    fn unanswered(server: SocketAddr) -> asked::Error {
+    fn unanswered(server: SocketAddrV4) -> asked::Error {
         asked::Error::Unanswered {
             server,
             why: "nothing arrived within 2s".to_owned(),
@@ -881,7 +881,7 @@ mod tests {
     /// Tracker lists and keeps a version of it, and the resolvers it asks
     /// upstream: the first not there, the second answering that address.
     fn refusing_an_address(
-        server: SocketAddr,
+        server: SocketAddrV4,
         asked: &Name,
         kind: Kind,
     ) -> Result<Answer, asked::Error> {
@@ -911,7 +911,7 @@ mod tests {
         clippy::unnecessary_wraps,
         reason = "a resolver, as Asking holds one, which may fail"
     )]
-    fn refusing_a_name(server: SocketAddr, _: &Name, kind: Kind) -> Result<Answer, asked::Error> {
+    fn refusing_a_name(server: SocketAddrV4, _: &Name, kind: Kind) -> Result<Answer, asked::Error> {
         match (server.ip().to_string().as_str(), kind) {
             (ROUTER, Kind::Txt) => Ok(answer(
                 Code::Answered,
@@ -927,7 +927,7 @@ mod tests {
 
     /// Nobody there: the router, and every resolver it asks, gone -- but
     /// the second upstream, which answers an address Feodo Tracker lists.
-    fn router_gone(server: SocketAddr, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
+    fn router_gone(server: SocketAddrV4, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
         match server.ip().to_string().as_str() {
             "149.112.112.112" => Ok(answer(Code::Answered, false, true, &["45.33.32.156"], &[])),
             _ => Err(unanswered(server)),
@@ -939,7 +939,7 @@ mod tests {
         clippy::unnecessary_wraps,
         reason = "a resolver, as Asking holds one, which may fail"
     )]
-    fn answering(_: SocketAddr, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
+    fn answering(_: SocketAddrV4, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
         Ok(answer(Code::Answered, false, true, &["1.1.1.1"], &[]))
     }
 
@@ -1074,7 +1074,7 @@ mod tests {
             version(Ok(answer(Code::Nonexistent, true, true, &[], &[]))),
             Version::Unanswered("NXDOMAIN, and no version: it keeps none yet".to_owned())
         );
-        let server = SocketAddr::new(address(ROUTER), 53);
+        let server = SocketAddrV4::new(address(ROUTER), 53);
         assert_eq!(
             version(Err(unanswered(server))),
             Version::Unanswered(
@@ -1219,7 +1219,7 @@ mod tests {
     #[test]
     fn a_refusal_is_said_with_by_what_and_wants_the_lines_to_let_the_name_through() {
         let name = named("c2.example.net");
-        let heard = |listed: Result<Vec<IpAddr>, String>| Heard {
+        let heard = |listed: Result<Vec<Ipv4Addr>, String>| Heard {
             machine: Err("gone".to_owned()),
             versions: Vec::new(),
             upstream: reply(
@@ -1296,7 +1296,7 @@ mod tests {
     #[test]
     fn a_verdict_that_is_no_refusal_or_not_known_is_said_and_wants_the_lines_where_one_may_be() {
         let name = named("c2.example.net");
-        let heard = |listed: Result<Vec<IpAddr>, String>| Heard {
+        let heard = |listed: Result<Vec<Ipv4Addr>, String>| Heard {
             machine: Err("gone".to_owned()),
             versions: Vec::new(),
             upstream: reply(
@@ -1365,7 +1365,7 @@ mod tests {
 
     #[test]
     fn each_feed_is_said_with_the_version_the_machine_keeps_and_what_feodo_lists_now() {
-        let heard = |upstream: &[&str], listed: Result<Vec<IpAddr>, String>| Heard {
+        let heard = |upstream: &[&str], listed: Result<Vec<Ipv4Addr>, String>| Heard {
             machine: Err("gone".to_owned()),
             versions: Vec::new(),
             upstream: reply(
@@ -1449,7 +1449,7 @@ mod tests {
         assert_eq!(served_addresses(&router), [address(ROUTER)]);
         let (server, _) = crate::reading::assembled(&project, "files").expect("the server");
         assert_eq!(served(&server), Vec::<String>::new());
-        assert_eq!(served_addresses(&server), Vec::<IpAddr>::new());
+        assert_eq!(served_addresses(&server), Vec::<Ipv4Addr>::new());
     }
 
     #[test]

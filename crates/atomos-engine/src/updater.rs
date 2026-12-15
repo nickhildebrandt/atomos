@@ -178,14 +178,22 @@ mod tests {
             "\nExecStart=+/usr/bin/systemctl start --no-block atomos-update-write@a.service \
              atomos-update-write@b.service\n"
         ));
-        // Neither sees a socket of systemd's in /run, the writer the
-        // fetcher's alone.
-        for text in [&starter, &writer] {
-            assert!(text.contains("\nTemporaryFileSystem=/run\n"), "{text}");
-        }
+        // The writer sees no socket of systemd's in /run, the fetcher's
+        // alone. The starter, whose every command runs outside the
+        // sandbox, has the machine's: systemd mounts a /run of a unit's own
+        // for those commands too, and systemctl and chronyc there found no
+        // manager and no chrony (stage 3 at 0ee0371e).
+        assert!(writer.contains("\nTemporaryFileSystem=/run\n"), "{writer}");
+        assert!(!starter.contains("TemporaryFileSystem=/run"), "{starter}");
         assert!(
             writer.contains("\nBindPaths=/run/atomos-update\n"),
             "{writer}"
+        );
+        assert!(
+            starter.contains(&format!(
+                "\nExecCondition={CLOCK_WAIT}\nExecStart=+/usr/bin/systemctl start"
+            )),
+            "{starter}"
         );
         assert!(!starter.contains("BindPaths"), "{starter}");
         assert!(!starter.contains("DeviceAllow"), "{starter}");
@@ -199,12 +207,19 @@ mod tests {
             conditions,
             [
                 "ExecCondition=/usr/lib/atomos/atomos-update free %i",
-                &format!("ExecCondition={CLOCK_WAIT}"),
                 "ExecCondition=/usr/lib/atomos/atomos-update newer",
                 "ExecStart=/usr/lib/atomos/atomos-update write %i",
-                "ExecStartPost=+/usr/bin/systemctl reboot --no-block",
+                "ExecStartPost=+/bin/sh -c 'kill -s RTMIN+5 1'",
             ]
         );
+        // What runs outside the writer's sandbox reaches nothing through
+        // /run, which is empty for it too: no systemctl, no chronyc.
+        for line in writer.lines().filter(|line| line.contains("=+")) {
+            assert!(
+                !line.contains("systemctl") && !line.contains("chronyc"),
+                "{line}"
+            );
+        }
         // No device of its own: each instance's drop-in allows its own
         // slot's two partitions, and neither the other's nor the disk.
         assert!(!writer.contains("DeviceAllow"), "{writer}");
@@ -287,7 +302,7 @@ mod tests {
             // was marked good: the program holds it to that.
             assert!(!text.contains("Requires=boot-complete.target"), "{text}");
             assert!(text.contains("\nAfter=boot-complete.target systemd-bless-boot.service"));
-            // No unit of the clock's: the writer asks chrony, a while at
+            // No unit of the clock's: the starter asks chrony, a while at
             // most, and the time-sync target -- which would hold back every
             // unit ordered after it while no source is reached -- is not
             // pulled in.
@@ -304,20 +319,27 @@ mod tests {
         );
         // The writer alone in a PID namespace, and /dev read-only to it:
         // root, it signals no process of the machine's and replaces no
-        // link of udev's; stopped at once, and a day at most.
+        // link of udev's; stopped at once, and a day at most. Read-only by
+        // a bind of its own: the PID namespace has systemd mount /dev
+        // writable over what ReadOnlyPaths=/dev asked, and /dev stayed
+        // writable on every machine of stage 3 at 0ee0371e.
         assert!(
             writer.contains(
-                "\nPrivatePIDs=yes\nReadOnlyPaths=/dev\nKillSignal=SIGKILL\nTimeoutStartSec=1d\n"
+                "\nPrivatePIDs=yes\nBindReadOnlyPaths=/dev\nKillSignal=SIGKILL\n\
+                 TimeoutStartSec=1d\n"
             ),
             "{writer}"
         );
+        for text in [&starter, &writer, &fetcher] {
+            assert!(!text.contains("\nReadOnlyPaths=/dev"), "{text}");
+        }
         // The starter and the fallback, root's too, each in a PID namespace
         // of its own (§12b), though every command of theirs runs outside it.
         assert!(
             starter.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
             "{starter}"
         );
-        assert!(!starter.contains("ReadOnlyPaths=/dev"), "{starter}");
+        assert!(!starter.contains("BindReadOnlyPaths=/dev"), "{starter}");
         assert!(fetcher.contains("\nRuntimeMaxSec=1d\n"), "{fetcher}");
         // A version on trial whose boot did not complete within the trial
         // window is started again, and nothing else is.
@@ -333,11 +355,19 @@ mod tests {
         assert!(
             fallback.contains(
                 "\nExecCondition=+/bin/sh -c '[ \"$$(/usr/lib/systemd/systemd-bless-boot \
-                 status)\" = indeterminate ]'\nExecStart=+/usr/bin/systemctl reboot \
-                 --no-block\n"
+                 status)\" = indeterminate ]'\nExecStart=+/bin/sh -c 'kill -s RTMIN+5 1'\n"
             ),
             "{fallback}"
         );
+        // Every command of the starter's and the fallback's runs outside
+        // the sandbox, and so neither is given a /run of its own: systemd
+        // mounts it for those commands too.
+        for text in [&starter, &fallback] {
+            assert!(!text.contains("TemporaryFileSystem=/run"), "{text}");
+            for line in text.lines().filter(|line| line.starts_with("Exec")) {
+                assert!(line.contains("=+"), "{line}");
+            }
+        }
         // Counted from when the vault is open, the boot not held back for
         // it: no default dependencies, which order timers.target after.
         assert!(

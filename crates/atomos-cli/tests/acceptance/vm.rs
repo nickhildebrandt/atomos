@@ -47,6 +47,20 @@ pub(crate) fn changed_in_its_project(
     file
 }
 
+/// `text`, a fixture's, with `from` -- which it holds exactly once -- in
+/// place of `to`. A fixture changed under a test fails the test here, by
+/// name, rather than leaving it to test a machine it never described: stage
+/// 3 at 0ee0371e found a backup's second dataset never made, its anchor
+/// indented as the fixture no longer was.
+pub(crate) fn edited(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(
+        text.matches(from).count(),
+        1,
+        "the fixture does not hold {from:?} exactly once:\n{text}"
+    );
+    text.replacen(from, to, 1)
+}
+
 /// The machine's file `machine` -- its path below the crate -- that has no
 /// project, as atomos's own prober has none, copied into `at` as the one
 /// machine of a project that declares nothing else, called as its file is

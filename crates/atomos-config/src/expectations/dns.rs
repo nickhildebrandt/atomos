@@ -23,7 +23,7 @@ const REACHED: &str = world::REACHED.0;
 const REBINDING: &str = world::REBINDING.0;
 const FORGED: &str = world::FORGED.0;
 
-/// What the world answers the first two with, as `dig` prints it.
+/// What the world answers a name with, as `dig` prints it.
 fn answered((_, address): (&str, [u8; 4])) -> String {
     std::net::Ipv4Addr::from(address).to_string()
 }
@@ -529,9 +529,22 @@ fn checked(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
 /// so -- `dig` prints `ad` among its flags -- and the name the world serves
 /// with a broken signature is refused, which only a resolver that checks
 /// can do. Broken by taking the resolver's checking away, for a moment: its
-/// validator left out of the modules it runs.
+/// validator left out of the modules it runs, the others kept -- `respip`
+/// before the iterator, which every machine that asks upstream runs for its
+/// response policy zones (decision 0089), and without which Unbound refuses
+/// its configuration and stops (stage 3 at 28ae9d3e: the breaker could not
+/// run, and the resolver did not come back for the claims after it).
+///
+/// A `SERVFAIL` alone is no refusal of a forgery: a resolver that reaches
+/// nothing says it too, and would hold the claim with no world to forge
+/// anything (stage 3 at 0ee0371e). So the forged answer is first asked with
+/// checking disabled -- the CD bit, which a validating resolver honours by
+/// passing the answer on unchecked (RFC 4035, section 3.2.2) -- and must be
+/// the world's forged address: the forgery reached the resolver. Asked
+/// again without it, the resolver must refuse it: the signature alone made
+/// the difference.
 fn validated(block: Origin) -> Vec<Expectation> {
-    let breaker = || told_the_resolver(&["server:", "    module-config: \"iterator\""]);
+    let breaker = || told_the_resolver(&["server:", "    module-config: \"respip iterator\""]);
     let asked = |script: String| Check::CommandSucceeds {
         argv: vec!["sh".to_owned(), "-c".to_owned(), script],
     };
@@ -553,7 +566,9 @@ fn validated(block: Origin) -> Vec<Expectation> {
             level: Level::Four,
             origin: block,
             check: asked(format!(
-                "dig +time=3 +tries=1 {FORGED} | grep -q 'status: SERVFAIL'"
+                "[ \"$(dig +cd +short +time=3 +tries=1 {FORGED})\" = {} ] && dig +time=3 \
+                 +tries=1 {FORGED} | grep -q 'status: SERVFAIL'",
+                answered(world::FORGED)
             )),
         },
     ]

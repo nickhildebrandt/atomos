@@ -19,6 +19,10 @@ use super::record::{
 /// contact with a real kernel, it is in here.
 pub(crate) const CONFIGURATION: &str = "../../examples/office/gw01.atomos.yaml";
 
+/// The flagship example's project, [`CONFIGURATION`]'s directory: what a
+/// test copies before it builds, and never writes into.
+const FLAGSHIP: &str = "../../examples/office";
+
 /// One of the programs that run on the target, built the way it ships: a
 /// release build, linked dynamically against Debian's libraries (decision
 /// 0039).
@@ -40,9 +44,63 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
 }
 
 /// Build the flagship example as it ships, and the image made from it for a
-/// test: its UKI.
+/// test: its UKI. Built from a copy of its project in `at`
+/// ([`flagship_in`]), and the checkout left as it was.
 pub(crate) fn build_the_image(at: &Path) -> Vec<u8> {
-    build_from(at, CONFIGURATION)
+    let image = build_from(at, &flagship_in(at).display().to_string());
+    the_flagship_is_as_checked_out();
+    image
+}
+
+/// The flagship example's project copied into `at/office`, every file of
+/// it: answers its machine's file, which a build is given. A build writes
+/// beside the project it reads -- its lock list, its keys, its vault -- and
+/// a test never writes into the source tree (stage 3 at 28ae9d3e found
+/// `examples/office/atomos.project.lock` left behind by a test that built
+/// the example where it is).
+pub(crate) fn flagship_in(at: &Path) -> PathBuf {
+    the_flagship_is_as_checked_out();
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join(FLAGSHIP);
+    let copy = at.join("office");
+    std::fs::create_dir_all(&copy).expect("a directory for the copy");
+    for entry in std::fs::read_dir(&project).expect("the example's project") {
+        let path = entry.expect("an entry").path();
+        assert!(
+            path.is_file(),
+            "{} is no file, and a project of the examples is files alone",
+            path.display()
+        );
+        std::fs::copy(&path, copy.join(path.file_name().expect("a name")))
+            .expect("the example, copied");
+    }
+    copy.join(
+        Path::new(CONFIGURATION)
+            .file_name()
+            .expect("the machine's file's name"),
+    )
+}
+
+/// That the checkout's flagship example holds nothing a build writes beside
+/// a project: no `atomos.project.*` but the project's own file.
+pub(crate) fn the_flagship_is_as_checked_out() {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join(FLAGSHIP);
+    let written: Vec<String> = std::fs::read_dir(&project)
+        .expect("the example's project")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.starts_with("atomos.project.") && name != atomos_config::project::FILE)
+        .collect();
+    assert!(
+        written.is_empty(),
+        "{} holds what a build writes, which a test never leaves in the source tree: {}",
+        project.display(),
+        written.join(", ")
+    );
 }
 
 /// `atomos build`: the program itself, from its arguments to the file and its
@@ -469,7 +527,8 @@ pub(crate) fn signing_keys(keys: &Path) {
 
 /// The files of a keys directory [`signing_keys`] makes: the db key and its
 /// certificate, and the PCR policy key.
-const SIGNING_KEYS: [&str; 3] = ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
+pub(crate) const SIGNING_KEYS: [&str; 3] =
+    ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
 
 /// The keys the build in `first` signed with, for the build in `second`, as
 /// one project keeps one machine's: a directory of the builder's alone, each

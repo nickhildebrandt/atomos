@@ -87,6 +87,14 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
         "hardening:running/kea-dhcp4-server.service",
         "the interface Kea serves comes with its keyfile, and there is none",
     ),
+    // That Kea serves nothing on the network the machine only joined is
+    // asked where it serves elsewhere and that network's device is there:
+    // with neither, no socket of Kea's is no evidence, and its breaker could
+    // make none (stage 3 at 0ee0371e).
+    (
+        "networks:serves_nothing/",
+        "and with Kea skipped and no device for the joined network, there is nothing to ask",
+    ),
     // The clock answers on its address on the network it serves, and with no
     // profile that address is on no interface: asked on the router, built with
     // its settings, it answers.
@@ -116,7 +124,13 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
     ),
     (
         "dns:refuses_forgeries",
-        "and so does refusing the world's one forged answer",
+        "and so does refusing the world's one forged answer, which must first come through \
+         with checking disabled",
+    ),
+    (
+        "dns:threats/feodo",
+        "and so does refusing what a threat feed lists, which is fetched from the internet \
+         first: the resolver loads no list, and says no version of one",
     ),
     (
         "time:synchronised",

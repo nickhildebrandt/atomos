@@ -33,9 +33,10 @@ use atomos_testkit::timeout::Timeout;
 use acceptance::atomos_test::{
     DATABASE_CONFIGURATION, DATABASE_HELD, DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS,
     LOSES_ITS_POWER, TESTED_CONFIGURATION, atomos_test_run, atomos_test_told, broke_as_it_should,
-    declined_for, held_when_first_told, hung_up, its_mounts_held, left_out, names_in, provider_saw,
-    release_tier, shared_with_every_test, tested_elsewhere_it_places_nothing,
-    the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
+    broken_and_mended, declined_for, held_when_first_told, hung_up, its_mounts_held, left_out,
+    names_in, provider_saw, release_tier, shared_with_every_test,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    zfs_loaded_under_secure_boot,
 };
 use acceptance::backup::{
     BACKED_UP_CONFIGURATION, held_as_one_moment, keeper_booted, kept_and_checked,
@@ -46,10 +47,10 @@ use acceptance::booted::{
     pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
-    build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
-    every_machine_keyed, listed_on, machine_keys, output, shipped, signed_as_built, signing_keys,
-    started_from, the_keys_of, wire,
+    SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
+    built, built_answering, created_on_its_member, enrolled_firmware, every_machine_keyed,
+    flagship_in, listed_on, machine_keys, output, shipped, signed_as_built, signing_keys,
+    started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -93,8 +94,8 @@ use acceptance::vaulted::{
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
-    broken_again, changed_in_its_project, empty_disk, filesystem, in_its_project, root_logs_in,
-    smartd_watches_both, the_watchdog_is_kept,
+    broken_again, changed_in_its_project, edited, empty_disk, filesystem, in_its_project,
+    root_logs_in, smartd_watches_both, the_watchdog_is_kept,
 };
 
 #[test]
@@ -528,16 +529,19 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // One configuration is one machine of one project, signed with its keys:
     // the second build takes the first's, since what a build signs -- the UKI,
     // the loader and the OpenZFS modules it builds -- is part of its bytes.
+    // Both from one copy of the project, outside the source tree: the lock
+    // list the first build writes beside it is the one the second takes.
     let first = workspace("reproducible-first");
     let second = workspace("reproducible-second");
-    let mut one = built(&first, CONFIGURATION, false, None);
+    let flagship = flagship_in(&first).display().to_string();
+    let mut one = built(&first, &flagship, false, None);
     the_keys_of(&first, &second);
-    let other = built(&second, CONFIGURATION, false, None);
+    let other = built(&second, &flagship, false, None);
     if archive_state(&record_of(&first)) != archive_state(&record_of(&second)) {
         // Debian published between the two builds (Q-079): two archives, not
         // one configuration built twice. The first is built once more, now in
         // the state the second was built in.
-        one = built(&first, CONFIGURATION, false, None);
+        one = built(&first, &flagship, false, None);
         let (again, other_state) = (record_of(&first), record_of(&second));
         assert_eq!(
             archive_state(&again),
@@ -564,7 +568,8 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         one.iter().zip(&other).rposition(|(a, b)| a != b)
     );
     every_account_was_made_on_the_archive_s_day(&first);
-    the_same_build_again_is_its_cache_s(&second, &other);
+    the_same_build_again_is_its_cache_s(&second, &flagship, &other);
+    the_flagship_is_as_checked_out();
 }
 
 #[test]
@@ -993,7 +998,8 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // enrols it.
     let at = workspace("built-early");
     let configuration = kept_in_its_project(&at, |fixture| {
-        fixture.replace(
+        edited(
+            &fixture,
             "    mirrored: false\n",
             "    mirrored: false\n    encrypted: true\n",
         )
@@ -1083,14 +1089,14 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // agents, and asks again when what was typed does not open the vault.
     let at = workspace("built-asking");
     let configuration = vaulted(&at, |fixture| {
-        fixture
-            .replace("unlock: hypervisor", "unlock: passphrase")
-            // PAP, chosen, where the other machine negotiates: the provider
-            // takes either, and each profile says what it was told.
-            .replace(
-                "      password: vault:isp\n",
-                "      password: vault:isp\n      authentication: pap\n",
-            )
+        let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
+        // PAP, chosen, where the other machine negotiates: the provider
+        // takes either, and each profile says what it was told.
+        edited(
+            &fixture,
+            "      password: vault:isp\n",
+            "      password: vault:isp\n      authentication: pap\n",
+        )
     });
     let (disk, own) = vaulted_built(&at, &configuration);
     let file = at.join("asking.qcow2");
@@ -1499,8 +1505,13 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     assert!(said.contains("Test passed"), "{said}");
     the_prober_held_its_own_claims(&said);
     // And booted again to break each, with the prober as its world (Q-239):
-    // every claim that held fails while broken and holds once mended.
-    assert!(said.contains("Breaking passed"), "{said}");
+    // every claim that held fails while broken and holds once mended --
+    // among them the two whose breakers no boot without a world can bite
+    // (stage 3 at 0ee0371e): the world's forged answer refused, which must
+    // first come through with checking disabled, and Kea serving nothing on
+    // the network the gateway only joins, while it serves the others.
+    let bitten = ["dns:refuses_forgeries", "networks:serves_nothing/uplink"];
+    broken_and_mended(&said, &bitten);
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
@@ -1824,7 +1835,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     for unlock in ["hypervisor", "passphrase"] {
         let project = at.join(unlock);
         let configuration = kept_in_its_project(&project, |fixture| {
-            fixture.replace("unlock: hypervisor", &format!("unlock: {unlock}"))
+            edited(&fixture, "unlock: hypervisor", &format!("unlock: {unlock}"))
         });
         let vault = project.join("atomos.project.vault");
         let before = std::fs::read(&vault).expect("the vault");

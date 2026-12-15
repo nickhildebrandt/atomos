@@ -151,7 +151,7 @@ documented in full on the [`networks`](networks.md#parameters) page and in
 | `hostname`, or the build's name | The machine's names in each network's file and view |
 | `dns.upstream` | One `forward-addr` each. Unbound asks a zone's forwarders by their measured round trip, not in the order written: none is a fallback for another |
 | `dns.tls_name` | Asked over TLS 1.3, as [above](#over-tls) |
-| `dns.dnssec` | `false`: `module-config: "iterator"`, no anchor, every answer passed on unchecked; the claims `dns:validates` and `dns:refuses_forgeries` are not made, and every build warns, [`dns-without-dnssec`](../warnings/dns-without-dnssec.md) (Q-151, Q-220). `true` or absent, every answer is checked |
+| `dns.dnssec` | `false`: `module-config: "respip iterator"`, no anchor, every answer passed on unchecked; the claims `dns:validates` and `dns:refuses_forgeries` are not made, and every build warns, [`dns-without-dnssec`](../warnings/dns-without-dnssec.md) (Q-151, Q-220). `true` or absent, every answer is checked |
 
 Decided here, and not fields, because none has an answer a person would look
 up:
@@ -334,6 +334,12 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
   over TLS, unchecked, a router with no way out and one with neighbours on two
   networks -- each with the test world's key beside the root's, in a mount
   namespace that puts the files where the configuration says.
+- `every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads`: each
+  claim's breaker that tells the resolver a fragment of its own
+  (`zz-atomos-broken.conf`) -- the validator left out, a feed's canary or
+  version answered -- laid beside what the build wrote, checked and taken
+  away one at a time: a breaker Unbound refused stops the resolver, and
+  every claim after it fails for that alone (stage 3 at 28ae9d3e).
 - `a_client_s_lease_is_named_as_kea_hands_it_out`: Unbound, Kea and the
   service that names the leases running as the router's, a DHCP client on a
   wire to them, `dig` asking: a lease's name, its whole name and its address
@@ -371,7 +377,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 2.7, and active |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, with `dns.tls_name` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
-| `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; `SERVFAIL` for `bogus.example`. Broken by leaving the validator out, for a moment |
+| `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
 | `dns:refuses_rebinding` | L4 | `rebinding.example` answered -- NOERROR or NXDOMAIN -- with nothing of `192.168.1.5`. Asked with checking disabled (`dig +cd`, RFC 4035, 3.2.2): Unbound strips the address before it validates, and a signed answer stripped of its record is bogus, which a validating resolver says as SERVFAIL, the same as a resolver that reached nothing. Broken by declaring it a private domain, for a moment |
 | `networks:answers/…`, `networks:named/<network>`, `networks:apart/<network>` | L4 | The project's names, as [the networks page](networks.md) has them. A name is the lease's that asked for it first, while it lasts; a project machine's on DHCP is its card's alone ([`kea`](kea.md#the-names-of-the-leases)) |
 | `services:resolver/<network>`, `services:resolver_closed/…` | L4 | Port 53 reachable from the network served, and not from another |
