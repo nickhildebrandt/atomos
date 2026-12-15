@@ -16,6 +16,7 @@ pub mod deb;
 pub mod deliver;
 mod der;
 pub mod disabled;
+pub mod download;
 pub mod environment;
 pub mod facility;
 mod fetcher;

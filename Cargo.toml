@@ -39,7 +39,7 @@ members = [
     "crates/atomos-cryptography",
     "crates/atomos-scan",
     "crates/atomos-update",
-    "crates/atomos-threats",
+    "crates/atomos-feeds",
     "crates/atomos-node",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
@@ -117,6 +117,7 @@ atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
+atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
@@ -137,7 +138,6 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
-atomos-threats = { path = "crates/atomos-threats", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }

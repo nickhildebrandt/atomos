@@ -68,6 +68,15 @@ dns:
   # acknowledges threat-protection-off. Default: true.
   threat_protection: true
 
+# What holds for the firewall of every machine of the project (decision
+# 0092). Default: none.
+firewall:
+  # Whether every machine that forwards for others drops, and logs, what
+  # Feodo Tracker and Spamhaus's DROP list; false turns it off, and is a
+  # build error until the project acknowledges
+  # firewall-threat-protection-off. Default: true.
+  threat_protection: true
+
 # The places the machines are. Default: none, and every machine on UTC in
 # no country (the world's regulatory domain).
 sites:

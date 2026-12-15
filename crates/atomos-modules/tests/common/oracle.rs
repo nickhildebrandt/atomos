@@ -3,7 +3,9 @@
 //! What an oracle test of the resolver and the DHCP server needs: the files
 //! a build wrote laid out where the oracle reads them, a script run in
 //! namespaces of its own with Debian's programs laid over the machine's
-//! (decision 0077), and a test's own directory.
+//! (decision 0077), and a test's own directory -- and what one of the
+//! firewall needs: a ruleset loaded where a router is, between network
+//! namespaces of the test's own ([`behaviour`]).
 
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -79,4 +81,41 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
         .prefix(prefix)
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own")
+}
+
+/// What `behaviour.sh` prints asked `what` of `ruleset`, with `environment`
+/// set for it.
+pub(crate) fn behaviour(ruleset: &str, what: &str, environment: &[(&str, &str)]) -> String {
+    let temporary = tempfile::Builder::new()
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/filtering/behaviour.sh"
+    );
+    let asked = std::process::Command::new("timeout")
+        .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
+        .arg(temporary.path())
+        .arg(what)
+        .envs(environment.iter().copied())
+        .output()
+        .expect("timeout, unshare and sh are installed");
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&asked.stdout),
+        String::from_utf8_lossy(&asked.stderr)
+    )
+}
+
+/// The ruleset `written` without its lines holding `needle`: the property
+/// those lines make, broken, so that each answer below is seen to depend on
+/// them.
+pub(crate) fn without(written: &str, needle: &str) -> String {
+    written
+        .lines()
+        .filter(|line| !line.contains(needle))
+        .flat_map(|line| [line, "\n"])
+        .collect()
 }

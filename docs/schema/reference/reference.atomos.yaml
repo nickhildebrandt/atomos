@@ -376,7 +376,12 @@ services:
     # (roadmap M18.12).
     ports: [tcp/8080]
     # The networks that reach those ports. Default: none.
-    reachable_from: [lan]
+    reachable_from: [lan, fibre]
+    # The countries a network the internet reaches into is narrowed to, as
+    # ISO 3166 codes, by DB-IP's database (decision 0092): IPv4 alone, an
+    # additional factor and no proof of where anyone is. Default: none, and
+    # the whole internet.
+    countries: [DE, AT, CH]
     # The paths it reads beyond the system's own. Default: none.
     reads: [/opt/reference/site]
 

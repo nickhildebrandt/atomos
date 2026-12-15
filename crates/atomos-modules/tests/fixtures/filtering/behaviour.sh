@@ -32,6 +32,14 @@
 #              NetworkManager writes them of its profile, and a connection
 #              to the public port from afar (5.3.0.9) by the second while
 #              the first is up
+#   reputation the sets' transaction in "$SETS" loaded, where it is set;
+#              a client connecting to a listed address of the world's
+#              (5.1.0.66) and to an unlisted one, then the world connecting
+#              to the public port from the listed address, its own, and
+#              one outside the countries (5.1.0.200), each answer said;
+#              every named counter; and, where "$BROKEN" is set, whether
+#              that transaction, which fails at its end, loaded, and
+#              whether the listed address is still in its set
 set -e
 P=/usr/sbin
 H=$(dirname "$0")
@@ -218,6 +226,31 @@ ways)
     echo "first $($W python3 "$H/packets.py" connect-from "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080)"
     echo "second $($S python3 "$H/packets.py" connect-from 5.3.0.9 5.2.0.20 8080)"
     kill "$second" 2>/dev/null || :
+    ;;
+reputation)
+    $W $P/ip addr add 5.1.0.66/32 dev wire0
+    $W $P/ip addr add 5.1.0.200/32 dev wire0
+    $W python3 "$H/listen.py" tcp 0.0.0.0 443 20 &
+    theirs=$!
+    serve python3 "$H/listen.py" tcp 0.0.0.0 8080 20
+    sleep 0.3
+    [ -z "$SETS" ] || $P/nft -f "$SETS"
+    echo "listed $($C python3 "$H/packets.py" connect 5.1.0.66 443 1)"
+    echo "unlisted $($C python3 "$H/packets.py" connect "${GATEWAY:-5.1.0.1}" 443 1)"
+    for source in 5.1.0.66 "${GATEWAY:-5.1.0.1}" 5.1.0.200; do
+        $W python3 "$H/packets.py" connect-from "$source" "$ROUTER" 8080
+    done
+    $P/nft list counters table inet atomos |
+        awk '$1 == "counter" { name = $2 } $1 == "packets" { print "counted " name ": " $2 }'
+    if [ -n "$BROKEN" ]; then
+        if $P/nft -f "$BROKEN" 2>/dev/null; then echo "broken: loaded"; else echo "broken: refused"; fi
+        if $P/nft get element inet atomos blocked.feodo '{ 5.1.0.66 }' >/dev/null 2>&1; then
+            echo "kept: 5.1.0.66"
+        else
+            echo "kept: nothing"
+        fi
+    fi
+    kill "$theirs" 2>/dev/null || :
     ;;
 esac
 # Everything this started that would wait on.

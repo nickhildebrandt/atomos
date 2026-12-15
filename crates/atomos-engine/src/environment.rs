@@ -224,6 +224,8 @@ pub fn laid(
         epoch: supply.upstream.epoch(),
         admitted: Some(&admitted),
         recipes: None,
+        // journalctl's root is packages alone: no step of it downloads.
+        downloads: None,
         usage: cache.usage(),
     };
     let sandboxed = crate::run::Supplied {

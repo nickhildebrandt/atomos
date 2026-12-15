@@ -71,7 +71,7 @@ mod tests {
 
     /// A program that needs nothing to start, as far as anything asks: a
     /// 64-bit ELF for x86-64 with no program headers -- as the build's own
-    /// tests hand the keyring's and `atomos-threats`'.
+    /// tests hand the keyring's and `atomos-feeds`'.
     fn program() -> Vec<u8> {
         let mut out = vec![0u8; 0x40];
         out[..4].copy_from_slice(b"\x7fELF");

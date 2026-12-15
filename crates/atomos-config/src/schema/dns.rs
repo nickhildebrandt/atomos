@@ -128,11 +128,11 @@ pub enum Usage {
 impl Usage {
     /// The use, as the feeds' terms are held to it.
     #[must_use]
-    pub fn of_the_feeds(self) -> atomos_threats::feed::Use {
+    pub fn of_the_feeds(self) -> atomos_feeds::feed::Use {
         match self {
-            Self::Commercial => atomos_threats::feed::Use::Commercial,
-            Self::NotForProfit => atomos_threats::feed::Use::NotForProfit,
-            Self::Licensed => atomos_threats::feed::Use::Licensed,
+            Self::Commercial => atomos_feeds::feed::Use::Commercial,
+            Self::NotForProfit => atomos_feeds::feed::Use::NotForProfit,
+            Self::Licensed => atomos_feeds::feed::Use::Licensed,
         }
     }
 }
@@ -343,7 +343,7 @@ fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Res
         };
     let mut seen: Vec<(String, &Spanned<String>)> = Vec::new();
     for allowance in allowances {
-        let name = match atomos_threats::name::read(&allowance.name.value) {
+        let name = match atomos_feeds::name::read(&allowance.name.value) {
             Ok(name) => name.as_text().to_owned(),
             Err(error) => {
                 return refuse(

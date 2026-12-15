@@ -1,9 +1,12 @@
-== /etc/atomos/threats  file, 0644, 0:0
-# Written by atomos: the feeds atomos-threats fetches (decision 0089).
+== /etc/atomos/feeds  file, 0644, 0:0
+# Written by atomos: the feeds atomos-feeds fetches (decisions 0089 and 0092).
 # Changes here are replaced on the next build; change the configuration instead.
 feed feodo
-upstream 9.9.9.9
-upstream 149.112.112.112
+feed drop
+blocked feodo
+blocked drop
+needed 9.9.9.9 a resolver the machine asks upstream
+needed 149.112.112.112 a resolver the machine asks upstream
 passed deb.debian.org
 passed digicert.com
 passed epss.empiricalsecurity.com
@@ -27,6 +30,7 @@ passed sth1.nts.netnod.se
 passed sth2.nts.netnod.se
 passed usertrust.com
 passed www.cisa.gov
+passed www.spamhaus.org
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:
@@ -35,7 +39,8 @@ audio:x:29:
 shadow:x:42:
 video:x:44:
 nogroup:x:65534:
-atomos-threats:x:271:
+atomos-feeds:x:149:
+atomos-feeds-sets:x:215:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -45,36 +50,39 @@ audio:*::
 shadow:*::
 video:*::
 nogroup:*::
-atomos-threats:!::
+atomos-feeds:!::
+atomos-feeds-sets:!::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
-atomos-threats:x:271:271:atomos-threats:/nonexistent:/usr/sbin/nologin
+atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
+atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
 daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
-atomos-threats:!:::::::
+atomos-feeds:!:::::::
+atomos-feeds-sets:!:::::::
 nick:!:::::::
-== /etc/systemd/system/atomos-threats-load.path  file, 0644, 0:0
-# Written by atomos: what starts atomos-threats-load.
+== /etc/systemd/system/atomos-feeds-load.path  file, 0644, 0:0
+# Written by atomos: what starts atomos-feeds-load.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Tell the resolver of each DNS threat feed the fetcher changed
 
 [Path]
-PathChanged=/var/lib/atomos-threats/changed
-Unit=atomos-threats-load.service
+PathChanged=/var/lib/atomos-feeds/changed
+Unit=atomos-feeds-load.service
 
 [Install]
 WantedBy=paths.target
-== /etc/systemd/system/atomos-threats-load.service  file, 0644, 0:0
-# Written by atomos: the atomos-threats-load service.
+== /etc/systemd/system/atomos-feeds-load.service  file, 0644, 0:0
+# Written by atomos: the atomos-feeds-load service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Tell the resolver to read the DNS threat feeds again
@@ -116,25 +124,89 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-== /etc/systemd/system/atomos-threats.service  file, 0644, 0:0
-# Written by atomos: the atomos-threats service.
+== /etc/systemd/system/atomos-feeds-sets.path  file, 0644, 0:0
+# Written by atomos: what starts atomos-feeds-sets.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Fetch the DNS threat feeds the resolver refuses names by
+Description=Fill the firewall's sets again once the fetcher changed a list
+
+[Path]
+PathChanged=/var/lib/atomos-feeds/listed
+Unit=atomos-feeds-sets.service
+
+[Install]
+WantedBy=paths.target
+== /etc/systemd/system/atomos-feeds-sets.service  file, 0644, 0:0
+# Written by atomos: the atomos-feeds-sets service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Fill the firewall's sets from the lists kept
+After=nftables.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/lib/atomos/atomos-feeds load
+ExecStart=/usr/sbin/nft -f /run/atomos-feeds-sets/sets.nft
+ExecStartPost=/usr/lib/atomos/atomos-feeds settle
+Restart=on-failure
+User=atomos-feeds-sets
+Group=atomos-feeds-sets
+RuntimeDirectory=atomos-feeds-sets
+RuntimeDirectoryPreserve=yes
+MemoryMax=512M
+TasksMax=4
+TimeoutStartSec=5min
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_NETLINK
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=nftables.service
+== /etc/systemd/system/atomos-feeds.service  file, 0644, 0:0
+# Written by atomos: the atomos-feeds service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Fetch the threat feeds the resolver and the firewall go by
 Wants=network-online.target
 After=network-online.target nss-lookup.target unbound.service
 
 [Service]
 Type=exec
-ExecStart=/usr/lib/atomos/atomos-threats fetch
+ExecStart=/usr/lib/atomos/atomos-feeds fetch
 Restart=no
 RestartForceExitStatus=75
 RestartSec=1min
 RestartSteps=3
 RestartMaxDelaySec=8min
-User=atomos-threats
-Group=atomos-threats
-StateDirectory=atomos-threats
+User=atomos-feeds
+Group=atomos-feeds
+StateDirectory=atomos-feeds
 MemoryMax=512M
 TasksMax=16
 RuntimeMaxSec=10min
@@ -169,23 +241,33 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
-== /etc/systemd/system/atomos-threats.timer  file, 0644, 0:0
-# Written by atomos: when atomos-threats runs.
+== /etc/systemd/system/atomos-feeds.timer  file, 0644, 0:0
+# Written by atomos: when atomos-feeds runs.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Fetch the DNS threat feeds every quarter of an hour
+Description=Fetch the threat feeds every quarter of an hour
 
 [Timer]
 OnCalendar=*:0/15
 RandomizedDelaySec=2min
 Persistent=yes
-Unit=atomos-threats.service
+Unit=atomos-feeds.service
 
 [Install]
 WantedBy=timers.target
-== /etc/systemd/system/multi-user.target.wants/atomos-threats.service  link to ../atomos-threats.service, 0777, 0:0
-== /etc/systemd/system/paths.target.wants/atomos-threats-load.path  link to ../atomos-threats-load.path, 0777, 0:0
-== /etc/systemd/system/timers.target.wants/atomos-threats.timer  link to ../atomos-threats.timer, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-feeds.service  link to ../atomos-feeds.service, 0777, 0:0
+== /etc/systemd/system/nftables.service.d/20-atomos-feeds-sets.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of nftables.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# A reload loads the ruleset again, which empties the sets: they are
+# filled again once it is done. Not waited for, as the sets' unit is
+# ordered after this one, whose reload would wait for it in turn.
+[Service]
+ExecReload=/usr/bin/systemctl --no-block restart atomos-feeds-sets.service
+== /etc/systemd/system/nftables.service.wants/atomos-feeds-sets.service  link to ../atomos-feeds-sets.service, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-feeds-load.path  link to ../atomos-feeds-load.path, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-feeds-sets.path  link to ../atomos-feeds-sets.path, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-feeds.timer  link to ../atomos-feeds.timer, 0777, 0:0
 == /etc/unbound/atomos.d/20-threats.conf  file, 0644, 0:0
 # Written by atomos: the DNS threat feeds, and the names never refused (decision 0089).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -197,11 +279,11 @@ rpz:
 
 rpz:
     name: "versions.threats.atomos.ts13.de."
-    zonefile: "/var/lib/atomos-threats/versions.rpz"
+    zonefile: "/var/lib/atomos-feeds/versions.rpz"
 
 rpz:
     name: "feodo.threats.atomos.ts13.de."
-    zonefile: "/var/lib/atomos-threats/feodo.rpz"
+    zonefile: "/var/lib/atomos-feeds/feodo.rpz"
     # Whatever a zone says, a refusal: NXDOMAIN, logged.
     rpz-action-override: nxdomain
     # A refusal by the name asked says recursion is unavailable, which
@@ -238,7 +320,8 @@ $TTL 300
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 1451813772 3600 600 86400 300
+; www.spamhaus.org: where Spamhaus DROP is fetched from
+@ SOA localhost. nobody.invalid. 3263905683 3600 600 86400 300
 @ NS localhost.
 deb.debian.org CNAME rpz-passthru.
 *.deb.debian.org CNAME rpz-passthru.
@@ -286,3 +369,18 @@ usertrust.com CNAME rpz-passthru.
 *.usertrust.com CNAME rpz-passthru.
 www.cisa.gov CNAME rpz-passthru.
 *.www.cisa.gov CNAME rpz-passthru.
+www.spamhaus.org CNAME rpz-passthru.
+*.www.spamhaus.org CNAME rpz-passthru.
+== /usr/share/atomos-feeds/ATTRIBUTION  file, 0644, 0:0
+# Written by atomos: whom the lists the firewall is filled from are owed to.
+# Changes here are replaced on the next build; change the configuration instead.
+The lists this machine's firewall and resolver are filled from, and
+whom they are owed to (decisions 0089 and 0092).
+
+abuse.ch Feodo Tracker
+  CC0 1.0, for any use
+  https://abuse.ch/terms-of-use/
+
+Spamhaus DROP, (c) The Spamhaus Project (https://www.spamhaus.org)
+  Spamhaus's DROP Fair Use Policy, free of charge and revocable, credit to The Spamhaus Project
+  https://www.spamhaus.org/blocklists/drop-fair-use-policy/

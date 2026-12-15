@@ -467,6 +467,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             credentials: &[],
             environment: &[],
             groups: &[],
+            reloaded: &[],
         },
     )?;
     systemd::harden(
@@ -590,6 +591,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             credentials: &[],
             environment: &[],
             groups: &[],
+            reloaded: &[],
         },
     )
 }

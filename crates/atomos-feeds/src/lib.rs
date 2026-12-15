@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The lists a machine that serves or forwards for a network fetches from
+//! the internet (decisions 0089 and 0092) -- the threat feeds, and DB-IP's
+//! database of countries -- as a library its program runs, the build
+//! writes the program's settings, the resolver's static zones and the
+//! firewall's sets with, and `atomos dns why` explains a block by.
+//!
+//! - [`feed`]: the closed catalogue of feeds -- who publishes each, what it
+//!   lists, under which terms, which use of a project's those allow, and how
+//!   far each is trusted.
+//! - [`name`], [`rpz`], [`addresses`], [`networks`] and [`countries`]: the
+//!   readers of what a feed publishes -- a name, a provider's own response
+//!   policy zone, a list of addresses, a list of networks, a database of
+//!   countries -- each pure and fuzzed (§7).
+//! - [`zone`]: a response policy zone (RPZ) as Unbound reads one.
+//! - [`sets`]: the firewall's sets, and the transaction that fills them.
+//! - [`settings`]: what the build tells the program.
+//! - [`kept`]: each feed's last good version, and the checks a new one is
+//!   held to before it replaces it; [`floor`]: the month of DB-IP's the
+//!   image carries, and the credits it carries beside.
+//! - [`fetch`] and [`program`]: one run of the fetcher; [`loading`]: one
+//!   run of the firewall's loader; [`settling`]: what follows its
+//!   transaction, the connections to what the sets hold forgotten through
+//!   [`conntrack`], the reader of the kernel's tracker pure and fuzzed.
+//! - [`asked`]: a question put to a resolver, and its answer read -- what
+//!   `atomos dns why` asks the machine and the resolvers it asks upstream
+//!   with; the reader pure and fuzzed.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod addresses;
+pub mod asked;
+pub mod conntrack;
+pub mod countries;
+pub mod feed;
+pub mod fetch;
+pub mod floor;
+pub mod kept;
+pub mod loading;
+pub mod name;
+pub mod networks;
+pub mod program;
+pub mod rpz;
+pub mod sets;
+pub mod settings;
+pub mod settling;
+pub mod zone;

@@ -39,8 +39,16 @@ const THREATS: &str = "/etc/unbound/atomos.d/20-threats.conf";
 /// The port a resolver is asked on over TLS (RFC 7858).
 const TLS_PORT: u16 = 853;
 
-/// Where this machine asks, and where it does not.
+/// Where this machine asks, and where it does not; and that its fetcher of
+/// the feeds, wherever it runs, asks again soon what it could not reach.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = asking(config);
+    out.extend(retried(config));
+    out
+}
+
+/// Where this machine asks, and where it does not.
+fn asking(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         out.extend(alone(config));
@@ -182,7 +190,7 @@ fn threats(config: &Config) -> Vec<Expectation> {
                 _ => Origin::defaulted("dns"),
             },
             check: Check::FileContains {
-                path: atomos_threats::settings::FILE.to_owned(),
+                path: atomos_feeds::settings::FILE.to_owned(),
                 needle: format!("feed {}\n", feed.word()),
             },
         });
@@ -190,23 +198,32 @@ fn threats(config: &Config) -> Vec<Expectation> {
     for (index, allowed) in protection.allowed.iter().enumerate() {
         out.extend(let_through(index, allowed));
     }
-    out.push(retried());
     out
 }
 
 /// That the fetcher is started again where it could not reach a publisher
 /// -- a network that came up late -- as systemd loaded its unit: on the
 /// program's status for it alone, after one, two, four and eight minutes.
-/// Broken by a drop-in that takes the status away, after which no run is
-/// started again.
-fn retried() -> Expectation {
-    use atomos_threats::program::{FIRST_RETRY, LAST_RETRY, RETRIES, RETRY};
+/// Claimed wherever the fetcher runs -- for the resolver, the firewall's
+/// sets or a service's countries (decisions 0089 and 0092) -- and from what
+/// makes it run. Broken by a drop-in that takes the status away, after which
+/// no run is started again.
+fn retried(config: &Config) -> Option<Expectation> {
+    use atomos_feeds::program::{FIRST_RETRY, LAST_RETRY, RETRIES, RETRY};
+    let fetched = crate::threats::fetched(config)?;
     let unit = format!("{}.service", crate::threats::FETCHER);
-    Expectation {
+    let origin = if crate::threats::of(config).is_some() {
+        Origin::defaulted("dns")
+    } else if fetched.blocked.is_empty() {
+        Origin::defaulted("services.countries")
+    } else {
+        Origin::defaulted("firewall.routes")
+    };
+    Some(Expectation {
         breaker: dropped_in(&unit, Section::Service, "RestartForceExitStatus=\n"),
         id: "dns:threats/retried".to_owned(),
         level: Level::Two,
-        origin: Origin::defaulted("dns"),
+        origin,
         check: answers(
             &format!(
                 "for property in RestartForceExitStatus RestartUSec RestartSteps \
@@ -214,7 +231,7 @@ fn retried() -> Expectation {
             ),
             &format!("{RETRY}\n{FIRST_RETRY}\n{}\n{LAST_RETRY}", RETRIES - 1),
         ),
-    }
+    })
 }
 
 /// That a machine whose project turns the protection off, on `line` of its
@@ -246,7 +263,7 @@ fn turned_off(line: u64) -> Expectation {
 
 /// That the resolver refuses `feed`'s canary, and logs it: the feed fetched,
 /// checked, kept and read.
-fn refused(config: &Config, feed: atomos_threats::feed::Feed) -> Expectation {
+fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
     let canary = feed.canary();
     let word = feed.word();
     Expectation {
@@ -286,7 +303,7 @@ fn refused(config: &Config, feed: atomos_threats::feed::Feed) -> Expectation {
 /// That the resolver says `feed`'s kept version, since when and how many
 /// entries, as a TXT record of the versions' zone: what `atomos dns why`
 /// shows. Broken by an answer of the resolver's own for the name.
-fn version(feed: atomos_threats::feed::Feed) -> Expectation {
+fn version(feed: atomos_feeds::feed::Feed) -> Expectation {
     let name = feed.version();
     Expectation {
         breaker: told_the_resolver(&[
@@ -316,7 +333,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     let zone = format!(
         "/etc/unbound/policies/allow-{}.{}.rpz",
         index + 1,
-        atomos_threats::zone::ATOMOS
+        atomos_feeds::zone::ATOMOS
     );
     let line = allowed.at.line;
     let written = |id: String, field: &str, path: &str, needle: String| Expectation {

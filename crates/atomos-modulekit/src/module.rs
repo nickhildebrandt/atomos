@@ -62,6 +62,19 @@ pub enum Error {
         source: Box<crate::sandbox::Refusal>,
     },
 
+    /// A download the step takes could not be had as it is pinned
+    /// ([`crate::download`]).
+    #[error("{module}: the download {name}")]
+    Download {
+        /// Which module.
+        module: &'static str,
+        /// The download, by its name.
+        name: String,
+        /// What the build said.
+        #[source]
+        source: Box<crate::sandbox::Refusal>,
+    },
+
     /// The tree refused something the module asked of it.
     ///
     /// Always a mistake in the module rather than in the configuration: the
@@ -104,6 +117,20 @@ impl Error {
         Self::Sandboxed {
             module,
             doing: doing.into(),
+            source: Box::new(source),
+        }
+    }
+
+    /// A download that could not be had, by its name: what
+    /// [`crate::build::Build::downloaded`] refused.
+    pub fn download(
+        module: &'static str,
+        name: impl Into<String>,
+        source: crate::sandbox::Refusal,
+    ) -> Self {
+        Self::Download {
+            module,
+            name: name.into(),
             source: Box::new(source),
         }
     }
@@ -265,4 +292,19 @@ pub trait Module: Sync {
     ///
     /// [`Error`], naming the module and what it was doing.
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+    use crate::sandbox::Refusal;
+
+    #[test]
+    fn a_download_not_had_names_its_module_and_its_name_and_says_why_beneath() {
+        let error = Error::download("geo", "dbip-country-lite", Refusal("gone".to_owned()));
+        assert_eq!(
+            atomos_journal::said(&error),
+            "geo: the download dbip-country-lite: gone"
+        );
+    }
 }

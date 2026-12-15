@@ -193,6 +193,7 @@ fn every_claim(work: &Path) -> (usize, usize) {
         epoch: Some(1_790_812_800),
         admitted: None,
         recipes: None,
+        downloads: None,
         usage: noted.usage(),
     };
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(

@@ -420,6 +420,7 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
             credentials: &[(NTS_CERTIFICATE, GIVE), (NTS_KEY, GIVE)],
             environment: &[("GNUTLS_SYSTEM_PRIORITY_FILE", GNUTLS)],
             groups: &[],
+            reloaded: &[],
         },
     )
 }

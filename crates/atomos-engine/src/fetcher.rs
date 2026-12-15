@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-threats` put into the image of a machine whose resolver asks
-//! upstream (decision 0089): the program alone. The units that run it, its
+//! `atomos-feeds` put into the image of a machine that fetches feeds --
+//! the DNS threat feeds its resolver refuses names by (decision 0089), or
+//! the lists its firewall drops and narrows by (decision 0092): the program
+//! alone. The units that run it, its
 //! account and what it is told are the `threats` module's, written as every
 //! module writes.
 
@@ -12,9 +14,10 @@ use atomos_modulekit::rootfs::Rootfs;
 use crate::build::Error;
 use crate::deliver;
 
-/// `atomos-threats` written where the unit that fetches the DNS threat
-/// feeds runs it (decision 0089), for a machine whose resolver asks
-/// upstream: everyone's to run, as it runs as an account of its own, and
+/// `atomos-feeds` written where the units that fetch the feeds run it,
+/// for a machine that fetches any -- whose resolver asks upstream (decision
+/// 0089), or that forwards for others or narrows a service to countries
+/// (decision 0092), whichever its threat protection is on for: everyone's to run, as it runs as an account of its own, and
 /// linked against the image's own libraries (decision 0039), or the build
 /// stops here rather than the fetcher at its first run. Nothing for a
 /// machine that fetches no feeds; a program handed for the one and missing
@@ -24,12 +27,12 @@ pub(crate) fn written(
     rootfs: &mut Rootfs,
     threats: Option<&[u8]>,
 ) -> Result<(), Error> {
-    let program = match (atomos_config::threats::of(config).is_some(), threats) {
+    let program = match (atomos_config::threats::fetched(config).is_some(), threats) {
         (true, Some(program)) => program,
         (false, None) => return Ok(()),
         (fetches, _) => return Err(Error::Threats(fetches)),
     };
-    deliver::loadable(rootfs, program, "atomos-threats")?;
+    deliver::loadable(rootfs, program, "atomos-feeds")?;
     rootfs
         .write(PROGRAM, program, 0o755)
         .map_err(|error| Error::Fetcher(Box::new(error)))
@@ -37,7 +40,7 @@ pub(crate) fn written(
 
 #[cfg(test)]
 mod tests {
-    //! `atomos-threats`, put into the image of a machine whose resolver asks
+    //! `atomos-feeds`, put into the image of a machine whose resolver asks
     //! upstream, where the unit that fetches the DNS threat feeds runs it
     //! (decision 0089).
 
@@ -53,6 +56,17 @@ mod tests {
         "networks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: outbound\n",
         "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
          192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
+    );
+
+    /// A gateway that forwards for its club, whose project turns the
+    /// resolver's protection off: its firewall drops what the feeds list
+    /// all the same, so it fetches them (decision 0092).
+    const FORWARDING: (&str, &str) = (
+        "domain: club.example.org\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n  - name: wan\n    internet: exposed\ndns:\n  threat_protection: false\n",
+        "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
+         consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n",
     );
 
     /// The machine `gw` whose file is `source`, in the project whose blocks
@@ -91,7 +105,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_asks_upstream_carries_atomos_threats_for_everyone_to_run() {
+    fn a_machine_that_asks_upstream_carries_atomos_feeds_for_everyone_to_run() {
         let program = program();
         let rootfs = written(ASKING, Some(&program)).expect("written");
         assert_eq!(rootfs.read(PROGRAM), Some(&program[..]));
@@ -105,20 +119,31 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_that_forwards_carries_atomos_feeds_with_no_resolver_asking_upstream() {
+        let forwarding = on(FORWARDING);
+        assert!(atomos_config::threats::of(&forwarding).is_none());
+        assert!(atomos_config::threats::fetched(&forwarding).is_some());
+        let program = program();
+        let rootfs = written(FORWARDING, Some(&program)).expect("written");
+        assert_eq!(rootfs.read(PROGRAM), Some(&program[..]));
+        // Its units run it: built without it, the build stops.
+        let missing = written(FORWARDING, None).expect_err("none handed");
+        assert!(matches!(missing, Error::Threats(true)), "{missing:?}");
+    }
+
+    #[test]
     fn a_build_handed_the_fetcher_for_the_wrong_machine_is_refused() {
         let handed = written(("", ""), Some(&program())).expect_err("handed one");
         assert!(matches!(handed, Error::Threats(false)), "{handed:?}");
         assert_eq!(
             handed.to_string(),
-            "the configuration fetches no DNS threat feeds, and the build was handed an \
-             atomos-threats for it"
+            "the configuration fetches no feeds, and the build was handed an atomos-feeds for it"
         );
         let missing = written(ASKING, None).expect_err("none handed");
         assert!(matches!(missing, Error::Threats(true)), "{missing:?}");
         assert_eq!(
             missing.to_string(),
-            "the configuration fetches DNS threat feeds, and the build was handed no \
-             atomos-threats for it"
+            "the configuration fetches feeds, and the build was handed no atomos-feeds for it"
         );
     }
 

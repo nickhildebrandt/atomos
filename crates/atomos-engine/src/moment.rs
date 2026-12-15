@@ -22,6 +22,22 @@ pub fn recorded(moment: SystemTime) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
+/// The month of a moment and the month before it, as a publisher that posts
+/// a file each month names it: `2026-12` and `2026-11`, and `2027-01` and
+/// `2026-12` across a year.
+pub(crate) fn months(moment: SystemTime) -> [String; 2] {
+    let (year, month, ..) = parts(moment);
+    let (earlier_year, earlier_month) = if month == 1 {
+        (year - 1, 12)
+    } else {
+        (year, month - 1)
+    };
+    [
+        format!("{year:04}-{month:02}"),
+        format!("{earlier_year:04}-{earlier_month:02}"),
+    ]
+}
+
 /// As a DNSSEC signature's validity is written in a zone file (RFC 4034,
 /// 3.2): `20240229120000`.
 pub(crate) fn compact(moment: SystemTime) -> String {
@@ -206,8 +222,8 @@ fn civil(days: u64) -> (u64, u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        UNIX_EPOCH, of_day, of_recorded, of_release, of_stamp, of_version, recorded, stamped,
-        versioned,
+        UNIX_EPOCH, months, of_day, of_recorded, of_release, of_stamp, of_version, recorded,
+        stamped, versioned,
     };
 
     #[test]
@@ -314,5 +330,13 @@ mod tests {
         ] {
             assert_eq!(of_day(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_month_and_the_one_before_are_written_as_a_publisher_names_them() {
+        let day = |text: &str| of_day(text).expect("a day");
+        assert_eq!(months(day("2026-12-15")), ["2026-12", "2026-11"]);
+        assert_eq!(months(day("2027-01-01")), ["2027-01", "2026-12"]);
+        assert_eq!(months(day("2026-10-31")), ["2026-10", "2026-09"]);
     }
 }

@@ -1413,6 +1413,7 @@ fn handed_over_from_the_pool(work: &Path) {
         epoch: None,
         admitted: None,
         recipes: None,
+        downloads: None,
         usage: &atomos_cache::usage::Usage::new(),
     };
     let wanted = Wanted {

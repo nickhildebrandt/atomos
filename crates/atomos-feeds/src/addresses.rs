@@ -68,20 +68,34 @@ pub fn routed(address: IpAddr) -> bool {
     }
 }
 
+/// The networks of IPv4 the internet does not route, each an address and
+/// its prefix's length: RFC 6890's special purposes -- "this network", the
+/// loopback, the link's own, the IETF's protocol assignments, the
+/// benchmarks', the documentation's three (RFC 5737), multicast and the
+/// reserved rest with the broadcast address -- RFC 1918's private networks
+/// and RFC 6598's shared address space.
+pub(crate) const UNROUTED_V4: [(Ipv4Addr, u8); 14] = [
+    (Ipv4Addr::UNSPECIFIED, 8),
+    (Ipv4Addr::new(10, 0, 0, 0), 8),
+    (Ipv4Addr::new(100, 64, 0, 0), 10),
+    (Ipv4Addr::new(127, 0, 0, 0), 8),
+    (Ipv4Addr::new(169, 254, 0, 0), 16),
+    (Ipv4Addr::new(172, 16, 0, 0), 12),
+    (Ipv4Addr::new(192, 0, 0, 0), 24),
+    (Ipv4Addr::new(192, 0, 2, 0), 24),
+    (Ipv4Addr::new(192, 168, 0, 0), 16),
+    (Ipv4Addr::new(198, 18, 0, 0), 15),
+    (Ipv4Addr::new(198, 51, 100, 0), 24),
+    (Ipv4Addr::new(203, 0, 113, 0), 24),
+    (Ipv4Addr::new(224, 0, 0, 0), 4),
+    (Ipv4Addr::new(240, 0, 0, 0), 4),
+];
+
 fn routed_v4(address: Ipv4Addr) -> bool {
-    let [first, second, third, _] = address.octets();
-    !(address.is_unspecified()
-        || address.is_loopback()
-        || address.is_private()
-        || address.is_link_local()
-        || address.is_multicast()
-        || address.is_broadcast()
-        || address.is_documentation()
-        || first == 0
-        || first >= 240
-        || (first == 100 && (64..128).contains(&second))
-        || (first == 192 && second == 0 && third == 0)
-        || (first == 198 && (18..20).contains(&second)))
+    let address = u32::from(address);
+    !UNROUTED_V4.iter().any(|&(network, length)| {
+        address >> (32 - u32::from(length)) == u32::from(network) >> (32 - u32::from(length))
+    })
 }
 
 fn routed_v6(address: Ipv6Addr) -> bool {
@@ -173,6 +187,31 @@ mod tests {
                 .to_string()
                 .starts_with("line 1, \"1.2.3.4 5.6.7.8\", is no address of the internet's")
         );
+    }
+
+    #[test]
+    fn each_network_the_internet_does_not_route_is_so_at_both_ends_and_no_further() {
+        for (network, length) in super::UNROUTED_V4 {
+            let first = u32::from(network);
+            let last = first | (u32::MAX >> length);
+            for address in [first, last] {
+                assert!(!routed(IpAddr::V4(address.into())), "{network}/{length}");
+            }
+            // The address before and the one after are routed, unless
+            // another such network holds them.
+            for beside in [first.checked_sub(1), last.checked_add(1)]
+                .into_iter()
+                .flatten()
+                .filter(|beside| {
+                    !super::UNROUTED_V4.iter().any(|&(other, length)| {
+                        beside >> (32 - u32::from(length))
+                            == u32::from(other) >> (32 - u32::from(length))
+                    })
+                })
+            {
+                assert!(routed(IpAddr::V4(beside.into())), "{network}/{length}");
+            }
+        }
     }
 
     #[test]

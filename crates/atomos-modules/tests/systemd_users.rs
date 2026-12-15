@@ -182,6 +182,32 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
         "{}",
         refused(&zfs, &mut Rootfs::new())
     );
+    // A runtime directory kept past its run, whatever it says: only an
+    // account that owns what it keeps keeps one, and its unit says so.
+    let preserved = Service {
+        directories: systemd::Directories {
+            runtime: vec!["kept".to_owned()],
+            runtime_preserved: true,
+            ..systemd::Directories::default()
+        },
+        leaves_nothing: Some("it says so".to_owned()),
+        ..plain()
+    };
+    assert!(
+        refused(&preserved, &mut Rootfs::new())
+            .contains("a user of the moment keeps its runtime directory past its run"),
+        "{}",
+        refused(&preserved, &mut Rootfs::new())
+    );
+    let owned = unit_of(&Service {
+        user: User::Fixed("keeper".to_owned()),
+        leaves_nothing: None,
+        ..preserved
+    });
+    assert!(
+        owned.contains("\nRuntimeDirectory=kept\nRuntimeDirectoryPreserve=yes\n"),
+        "{owned}"
+    );
     // Said, it is let through, and the unit says it.
     for service in [writing, zfs] {
         let declared = Service {

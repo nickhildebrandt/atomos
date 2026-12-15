@@ -5,15 +5,16 @@
 //!
 //! The lock list is `atomos.project.lock`, beside the project's file, in its
 //! repository. A build of a machine of the project takes it by default --
-//! the archive's state and the packages it names -- adds what
-//! the image installs beyond it and takes off what it no longer installs,
-//! writes it back, and says what changed. A build with `--locked` takes it
-//! and nothing else, and refuses a package step that asks for anything it
-//! does not pin. `atomos lock update` raises it: it builds every machine of
-//! the project against the archive as it is now, the first one setting the
-//! state every other is built on, writes the file again and says what
-//! changed -- exiting with [`UNCHANGED`] where nothing did, so that a daily
-//! job knows there is nothing to build.
+//! the archive's state, the packages and the downloads it names -- adds what
+//! the image installs or downloads beyond it and takes off what it no longer
+//! does, writes it back, and says what changed. A build with `--locked`
+//! takes it and nothing else, and refuses a package step that asks for
+//! anything it does not pin, and a step whose download it does not pin.
+//! `atomos lock update` raises it: it builds every machine of the project
+//! against the archive and the publishers as they are now, the first one
+//! setting the state every other is built on, writes the file again and
+//! says what changed -- exiting with [`UNCHANGED`] where nothing did, so
+//! that a daily job knows there is nothing to build.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,7 +22,8 @@ use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
 use atomos_cli::arguments::Pins;
-use atomos_engine::lock::{Changes, Lock, Locking, Mode};
+use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
+use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
 
 use crate::build::{Afterwards, Made};
@@ -245,8 +247,9 @@ pub(crate) fn updated(
 }
 
 /// What changed in the lock list at `path`, laid out: the archive's suites
-/// that moved, and each package upgraded, added, removed or
-/// now installed by other images.
+/// that moved, each package upgraded, added, removed or now installed by
+/// other images, and -- where any changed -- each download pinned at
+/// another file, added, removed or now downloaded by other images.
 pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
     let mut summary = Summary::new(format!("Lock list {}", path.display()));
     if changes.is_empty() {
@@ -291,6 +294,19 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
             "no change comes from the security archive"
         },
     ]);
+    let downloads = &changes.downloads;
+    if !downloads.is_empty() {
+        summary.row([
+            "Downloads",
+            &format!(
+                "{} repinned, {} added, {} removed, {} for other images",
+                downloads.repinned.len(),
+                downloads.added.len(),
+                downloads.removed.len(),
+                downloads.moved_between_images.len()
+            ),
+        ]);
+    }
     if !changes.upgraded.is_empty() {
         summary.section("Upgraded");
         for upgrade in &changes.upgraded {
@@ -329,7 +345,54 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
             ]);
         }
     }
+    downloads_said(&mut summary, downloads);
     summary
+}
+
+/// Each download `downloads` says changed, a section a kind of change,
+/// added to `summary`.
+fn downloads_said(summary: &mut Summary, downloads: &DownloadChanges) {
+    if !downloads.repinned.is_empty() {
+        summary.section("Downloads repinned");
+        for repinned in &downloads.repinned {
+            summary.row([
+                repinned.name.clone(),
+                format!("{} -> {}", file(&repinned.from), file(&repinned.to)),
+            ]);
+        }
+    }
+    for (heading, pinned) in [
+        ("Downloads added", &downloads.added),
+        ("Downloads removed", &downloads.removed),
+        (
+            "Downloads for other images",
+            &downloads.moved_between_images,
+        ),
+    ] {
+        if pinned.is_empty() {
+            continue;
+        }
+        summary.section(heading);
+        for download in pinned {
+            summary.row([
+                download.name.clone(),
+                file(&download.pin),
+                download
+                    .images
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ]);
+        }
+    }
+}
+
+/// The file `pin` names, as a person tells one from another: its name at
+/// its address, and the beginning of its SHA-256.
+fn file(pin: &Pin) -> String {
+    let name = pin.url.rsplit('/').next().unwrap_or(&pin.url);
+    format!("{name} ({})", pin.sha256.get(..12).unwrap_or(&pin.sha256))
 }
 
 /// `atomos lock <verb>`: what it exits with.
@@ -521,7 +584,10 @@ mod tests {
     use std::path::Path;
     use std::process::ExitCode;
 
-    use atomos_engine::lock::{Changes, Lock, Mode, Pinned, Upgrade};
+    use atomos_engine::lock::{
+        Changes, Download, DownloadChanges, Lock, Mode, Pinned, Repinned, Upgrade,
+    };
+    use atomos_modulekit::download::Pin;
     use atomos_output::{Output, Summary};
 
     use super::{
@@ -718,6 +784,96 @@ mod tests {
         );
     }
 
+    /// DB-IP's file `name` of `month`, its SHA-256 a run of `digit`,
+    /// pinned for `images`.
+    fn dbip(name: &str, month: &str, digit: &str, images: &[&str]) -> Download {
+        Download {
+            name: name.to_owned(),
+            pin: Pin {
+                url: format!("https://download.db-ip.com/free/{name}-{month}.csv.gz"),
+                sha256: digit.repeat(64),
+                size: 7,
+            },
+            images: images.iter().map(|image| (*image).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn what_changed_of_the_downloads_is_said_after_the_packages_by_file() {
+        let path = Path::new("atomos.project.lock");
+        let changes = Changes {
+            downloads: DownloadChanges {
+                repinned: vec![Repinned {
+                    name: "dbip-country-lite".to_owned(),
+                    from: dbip("dbip-country-lite", "2026-11", "a", &[]).pin,
+                    to: dbip("dbip-country-lite", "2026-12", "b", &[]).pin,
+                }],
+                added: vec![dbip("dbip-asn-lite", "2026-12", "c", &["gw"])],
+                removed: vec![dbip("dbip-city-lite", "2026-11", "d", &["gw", "nas"])],
+                moved_between_images: Vec::new(),
+            },
+            ..Changes::default()
+        };
+        let mut expected = Summary::new("Lock list atomos.project.lock");
+        expected
+            .row(["Archive", "as before"])
+            .row([
+                "Packages",
+                "0 upgraded, 0 added, 0 removed, 0 for other images",
+            ])
+            .row(["Security", "no change comes from the security archive"])
+            .row([
+                "Downloads",
+                "1 repinned, 1 added, 1 removed, 0 for other images",
+            ])
+            .section("Downloads repinned")
+            .row([
+                "dbip-country-lite",
+                "dbip-country-lite-2026-11.csv.gz (aaaaaaaaaaaa) -> \
+                 dbip-country-lite-2026-12.csv.gz (bbbbbbbbbbbb)",
+            ])
+            .section("Downloads added")
+            .row([
+                "dbip-asn-lite",
+                "dbip-asn-lite-2026-12.csv.gz (cccccccccccc)",
+                "gw",
+            ])
+            .section("Downloads removed")
+            .row([
+                "dbip-city-lite",
+                "dbip-city-lite-2026-11.csv.gz (dddddddddddd)",
+                "gw, nas",
+            ]);
+        assert_eq!(said(path, &changes), expected);
+        let moved = Changes {
+            downloads: DownloadChanges {
+                moved_between_images: vec![dbip("dbip-asn-lite", "2026-12", "c", &["nas"])],
+                ..DownloadChanges::default()
+            },
+            ..Changes::default()
+        };
+        let summary = said(path, &moved);
+        let mut alone = Summary::new("Lock list atomos.project.lock");
+        alone
+            .row(["Archive", "as before"])
+            .row([
+                "Packages",
+                "0 upgraded, 0 added, 0 removed, 0 for other images",
+            ])
+            .row(["Security", "no change comes from the security archive"])
+            .row([
+                "Downloads",
+                "0 repinned, 0 added, 0 removed, 1 for other images",
+            ])
+            .section("Downloads for other images")
+            .row([
+                "dbip-asn-lite",
+                "dbip-asn-lite-2026-12.csv.gz (cccccccccccc)",
+                "nas",
+            ]);
+        assert_eq!(summary, alone);
+    }
+
     #[test]
     fn what_changed_is_said_section_by_section() {
         let path = Path::new("atomos.project.lock");
@@ -753,6 +909,7 @@ mod tests {
             removed: Vec::new(),
             moved_between_images: vec![vim("2:9.0", &["nas"])],
             security: true,
+            downloads: DownloadChanges::default(),
         };
         let mut expected = Summary::new("Lock list atomos.project.lock");
         expected

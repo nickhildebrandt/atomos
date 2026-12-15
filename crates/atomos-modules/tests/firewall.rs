@@ -398,6 +398,9 @@ fn closing() -> atomos_modulekit::step::Step {
     .with("fragments", "")
     .with("screened", "")
     .with("objects", "")
+    .with("reputation", "")
+    .with("floor", "")
+    .with("blocked", "")
     .with("connections", "fixed")
     .with("tracking", "")
     .with("handshakes", "")
@@ -1270,10 +1273,11 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
         .split_once("chain forward")
         .expect("there is one")
         .1;
-    // Every client's ceiling on new connections is no route's limit.
+    // Every client's ceiling on new connections is no route's limit, and
+    // nor is the rate a threat feed's drops are logged at.
     let routed: Vec<&str> = forward
         .lines()
-        .filter(|line| !line.contains("add @atomos_"))
+        .filter(|line| !line.contains("add @atomos_") && !line.contains(" log prefix "))
         .collect();
     assert!(
         routed.iter().all(|line| !line.contains("limit")),
@@ -2285,6 +2289,30 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     }
 }
 
+/// The transaction `atomos-feeds load` writes for `config`, each feed's
+/// set holding its canary alone and each set of countries one network.
+fn loaded(config: &atomos_config::schema::Config) -> String {
+    use atomos_feeds::networks::Network;
+    use atomos_feeds::sets::{self, Filled};
+
+    let mut filled: Vec<Filled> = atomos_config::threats::blocking(config)
+        .into_iter()
+        .map(|feed| Filled {
+            set: sets::blocked(feed),
+            networks: vec![Network::single(sets::canary(feed))],
+        })
+        .collect();
+    filled.extend(
+        atomos_config::threats::narrowings(config)
+            .iter()
+            .map(|countries| Filled {
+                set: atomos_config::threats::country_set(countries),
+                networks: vec![Network::single(std::net::Ipv4Addr::new(5, 1, 0, 1))],
+            }),
+    );
+    sets::transaction(&[], &filled)
+}
+
 #[test]
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
@@ -2333,8 +2361,11 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     ];
     let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned).to_vec();
     for (n, case) in fixtures.iter().enumerate() {
-        let written = case.rules();
         let config = case.config();
+        // And the sets as the loader fills them on such a machine (decision
+        // 0092): each feed's holding its canary, each set of countries a
+        // network that is not the whole internet.
+        let written = format!("{}{}", case.rules(), loaded(&config));
 
         // A needle and whether it is there, or `None` for a claim that is
         // the command's yes or no.

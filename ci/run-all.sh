@@ -581,7 +581,7 @@ check_dependency_direction() {
         # every program says one (§5d rule 39).
         # And the agent every machine runs, which it ships and whose layout
         # the delivery names (decision 0086).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-threats atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -591,7 +591,7 @@ check_dependency_direction() {
         # from (decision 0089). And the XDP program's attachments and
         # budgets, read as atomos-node reads them, which the configuration
         # derives a machine's from (decision 0086).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-threats atomos-world atomos-node"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-node"
         # And where atomos-node lies on a machine, which the build puts it
         # at (decision 0086).
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world atomos-node"
@@ -611,7 +611,7 @@ check_dependency_direction() {
         # escrowed to, written as the keyring's escrow reads them (Q-439).
         # And the XDP program's sources, which the ingress module compiles,
         # and the names its unit and loader share (decision 0086).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-threats atomos-vault atomos-node"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-node"
         "atomos-cache: atomos-cryptography"
         "atomos-oci: atomos-https atomos-cryptography"
         # The ESP read and written in place, its long names and the disk it
@@ -654,7 +654,7 @@ check_dependency_direction() {
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side.
-        "atomos-threats: atomos-https atomos-journal atomos-version atomos-cryptography"
+        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography"
         # The agent on every machine (Q-319), today the loader of the XDP
         # program (decision 0086): what it says, and its version; nothing
         # from the build side.
@@ -4073,7 +4073,7 @@ check_one_way_of_speaking() {
     # rather than a person, and are the named exception; so is the one line
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|threats|node)/'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|node)/'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -5278,10 +5278,10 @@ check_documented_transcripts() {
 # leave the tree elsewhere if the stage were stopped between.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
-    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update atomos-threats atomos-node)
+    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update atomos-feeds atomos-node)
     if ! cargo_step "building the programs that say their version" cargo \
          cargo build --quiet -p atomos-cli -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-installer -p atomos-update -p atomos-threats -p atomos-node; then
+         -p atomos-pools -p atomos-installer -p atomos-update -p atomos-feeds -p atomos-node; then
         return
     fi
     local commit
@@ -6925,7 +6925,7 @@ stage_effect() {
     # And atomos-keyring, which an image whose vault opens at boot carries, and
     # atomos-dyndns, which one that keeps its domain carries beside it, and
     # atomos-pools, which one with a pool creates it with, atomos-update,
-    # which one that takes its updates writes them with, and atomos-threats,
+    # which one that takes its updates writes them with, and atomos-feeds,
     # which one whose resolver asks upstream fetches the DNS threat feeds
     # with, and atomos-node, which every machine on a network loads its XDP
     # program with. And atomos itself,
@@ -6936,9 +6936,9 @@ stage_effect() {
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     mapfile -t release_config < <(release_build_config "$REPO_ROOT")
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update, atomos-threats, atomos-node and atomos, the way they ship" cargo \
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update, atomos-feeds, atomos-node and atomos, the way they ship" cargo \
          cargo build --quiet "${release_config[@]}" -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-update -p atomos-threats -p atomos-node -p atomos-cli --release; then
+         -p atomos-pools -p atomos-update -p atomos-feeds -p atomos-node -p atomos-cli --release; then
         return
     fi
 

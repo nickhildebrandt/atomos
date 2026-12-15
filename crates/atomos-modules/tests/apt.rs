@@ -1151,6 +1151,7 @@ fn run() -> ExitCode {
         epoch: debian.epoch,
         admitted: None,
         recipes: None,
+        downloads: None,
         usage: noted.usage(),
     };
     let given = atomos_engine::run::Supplied {

@@ -36,6 +36,8 @@
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
 //! | `ip saddr @bogons drop`, on a network the internet reaches into | A new conversation from an address no internet sender has (RFC 6890), where this machine's own address is one the internet routes to |
 //! | Fragments to this machine dropped before reassembly, where none is needed | On a network where nothing it runs or translates takes one |
+//! | `ip daddr @blocked.<feed> … drop`, in `blocked`, and `ip saddr @blocked.<feed> drop` in `screened`, on a machine that forwards for others | A new connection to or from an address a threat feed lists -- abuse.ch Feodo Tracker's botnet controllers, Spamhaus's hijacked netblocks -- dropped, counted, and what a client sends logged at most ten a second (decision 0092). The sets are declared empty and filled by `atomos-feeds-sets`, the loader, in one transaction |
+//! | `ip saddr != @countries.<codes> … drop`, in `early`, for a service narrowed to countries | What the internet sends a public service from outside its countries, by DB-IP's database, before the tracker or the SYN proxy hears of it (decision 0092). The set is declared empty and filled from the image's floor of DB-IP's database in the same transaction, by a file the ruleset includes after its table: at every start and every reload, never the whole internet. The loader fills it again from a version believed |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
@@ -167,6 +169,11 @@ struct Opening {
     /// The one IPv4 address it is accepted from, where it is narrowed to
     /// one: the backup's endpoint, which one peer alone logs in at.
     peer: Option<String>,
+    /// The set of the countries it is accepted from, on a network the
+    /// internet reaches into, where its service names countries (decision
+    /// 0092) -- `countries.at.ch.de` -- and the service's name, which
+    /// counts what it drops.
+    countries: Option<(String, String)>,
 }
 
 /// How much one client may have of one opening.
@@ -237,7 +244,7 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ objects }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}\n\tchain early {
+{{ sets }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}\n\tchain early {
 \t\t# What is dropped before the connection tracker looks at it, so that a
 \t\t# flood of it costs no entry in its table and no lookup: sources no
 \t\t# packet has, TCP flags no stack sends, and a source this machine would
@@ -279,7 +286,7 @@ table inet atomos {
 {{ limits }}
 \t\tct state established,related accept
 \t\tct state invalid drop
-
+{{ blocked }}
 {{ ceilings }}
 \t\t# Between networks, nothing -- until a route in the configuration
 \t\t# says otherwise, and then only that route.
@@ -291,7 +298,7 @@ table inet atomos {
 \t\ttype filter hook output priority filter; policy accept;
 \t}
 {{ translation }}}
-";
+{{ floor }}";
 
 /// What the baseline expects to be given, and therefore what a step carries.
 ///
@@ -315,6 +322,9 @@ const SLOTS: &[&str] = &[
     "fragments",
     "screened",
     "objects",
+    "reputation",
+    "blocked",
+    "floor",
 ];
 
 /// Where the image sizes the connection table and says how long it keeps
@@ -602,6 +612,9 @@ impl Module for Firewall {
                 .with("fragments", fragments(config))
                 .with("screened", screened(config))
                 .with("objects", objects(config))
+                .with("reputation", reputation(config))
+                .with("floor", floor(config))
+                .with("blocked", blocked(config))
                 .with("handshakes", handshakes(config))
                 .with(
                     "connections",
@@ -730,26 +743,33 @@ impl Module for Firewall {
         if network == NO_NETWORK {
             return Ok(());
         }
-        systemd::change(
-            build.image,
-            &Changed {
-                unit: network,
-                name: "20-atomos-firewall",
-                because: &[
-                    "The firewall is always on (§12): the networks come up once the ruleset",
-                    "is loaded, and not at all when it fails to load.",
-                ],
-                description: None,
-                requires: &[UNIT],
-                after: &[UNIT],
-                start: &[],
-                then: &[],
-                credentials: &[],
-                environment: &[],
-                groups: &[],
-            },
-        )
+        held_back_by_the_ruleset(build, network)
     }
+}
+
+/// `network`, the unit that brings the networks up, waiting for the
+/// ruleset, and not coming up without it.
+fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), Error> {
+    systemd::change(
+        build.image,
+        &Changed {
+            unit: network,
+            name: "20-atomos-firewall",
+            because: &[
+                "The firewall is always on (§12): the networks come up once the ruleset",
+                "is loaded, and not at all when it fails to load.",
+            ],
+            description: None,
+            requires: &[UNIT],
+            after: &[UNIT],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+        },
+    )
 }
 
 /// The ruleset, rendered.
@@ -867,6 +887,7 @@ fn early(config: &Config) -> String {
         let _ = writeln!(out, "\t\ttcp flags & ({mask}) == {value} counter drop");
     }
     out.push_str(&reverse_paths(config));
+    out.push_str(&narrowed(config));
     let proxied = filtering::proxied(config);
     if !proxied.is_empty() {
         let _ = writeln!(
@@ -1046,8 +1067,9 @@ fn ways_out(config: &Config) -> String {
 /// baseline): where there are several ways out, this machine's address on
 /// each learnt from what arrives asking for it ([`ways_out`]); on each
 /// network the internet reaches into, a new conversation from a bogon to an
-/// address of this machine's the internet routes to dropped; and the SYN
-/// proxy's second half -- the handshake answered with a cookie, and its
+/// address of this machine's the internet routes to dropped; a new one
+/// from an address a threat feed lists, on a machine that forwards for
+/// others (decision 0092); and the SYN proxy's second half -- the handshake answered with a cookie, and its
 /// sender's answer checked.
 fn screened(config: &Config) -> String {
     let mut out = String::new();
@@ -1084,6 +1106,16 @@ fn screened(config: &Config) -> String {
              @{BOGONS} counter drop"
         );
     }
+    for feed in atomos_config::threats::blocking(config) {
+        let (set, word) = (atomos_feeds::sets::blocked(feed), feed.word());
+        let _ = writeln!(
+            out,
+            "\n\t\t# A new conversation from an address {} lists (decision 0092).\n\
+             \t\tct state {{ new, untracked }} ip saddr @{set} counter name \"repelled.{word}\" \
+             drop",
+            feed.provider()
+        );
+    }
     let proxied = filtering::proxied(config);
     if !proxied.is_empty() {
         let _ = writeln!(
@@ -1112,6 +1144,143 @@ fn screened(config: &Config) -> String {
 
 /// What the set of bogons is named in the ruleset.
 const BOGONS: &str = "bogons";
+
+/// What the early chain drops of what the internet sends a service
+/// narrowed to countries (decision 0092): a packet to one of its ports on
+/// a network the internet reaches into, for an address of this machine's
+/// there, from outside the countries -- before the tracker or the SYN
+/// proxy hears of it, and counted by the service's name.
+fn narrowed(config: &Config) -> String {
+    let mut out = String::new();
+    for opening in openings(config) {
+        let Some((set, service)) = &opening.countries else {
+            continue;
+        };
+        if out.is_empty() {
+            let _ = writeln!(
+                out,
+                "\n\t\t# What the internet sends a service narrowed to countries, from\n\
+                 \t\t# outside them, by DB-IP's database (decision 0092): the set holds\n\
+                 \t\t# the database the image carries until a version fetched is loaded.\n\
+                 \t\t# Over IPv6, which no country is known of, nothing: IPv6 is off on\n\
+                 \t\t# every machine, and a narrowing holds without that."
+            );
+        }
+        let _ = writeln!(
+            out,
+            "\t\tiifname \"{from}\" meta nfproto ipv4 {protocol} dport {port} fib daddr . iif type \
+             local ip saddr != @{set} counter name \"narrowed.{service}\" drop\n\
+             \t\tiifname \"{from}\" meta nfproto ipv6 {protocol} dport {port} counter name \
+             \"narrowed.{service}\" drop",
+            from = opening.from,
+            protocol = opening.protocol.word(),
+            port = opening.port
+        );
+    }
+    out
+}
+
+/// What the table declares for the threat feeds and the countries
+/// (`reputation` in the baseline, decision 0092): a set of each feed the
+/// firewall drops by, empty until the loader fills it, and its three
+/// counters -- what a client sent to it, what it sent through this machine,
+/// and what it sent to this machine itself, each chain's apart; and a set
+/// of each set of countries a service is narrowed to, declared empty and
+/// filled from the image's floor in the same transaction ([`floor`]), and a
+/// counter of each service narrowed. None on a machine that does neither.
+fn reputation(config: &Config) -> String {
+    let mut out = String::new();
+    for feed in atomos_config::threats::blocking(config) {
+        let word = feed.word();
+        let _ = writeln!(
+            out,
+            "\t# What {} lists, filled by atomos-feeds-sets from\n\
+             \t# the version kept (decision 0092) --\n\
+             \t# {}.\n\
+             \tset {} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n\
+             \tcounter dropped.{word} {{\n\t}}\n\
+             \tcounter refused.{word} {{\n\t}}\n\
+             \tcounter repelled.{word} {{\n\t}}\n",
+            feed.provider(),
+            feed.lists(),
+            atomos_feeds::sets::blocked(feed)
+        );
+    }
+    let mut services = Vec::new();
+    for countries in atomos_config::threats::narrowings(config) {
+        let _ = writeln!(
+            out,
+            "\t# The networks DB-IP locates in {}: the image's floor, filled\n\
+             \t# below in this transaction, until atomos-feeds-sets loads a\n\
+             \t# version believed (decision 0092).\n\
+             \tset {} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n",
+            countries.join(", "),
+            atomos_config::threats::country_set(&countries)
+        );
+    }
+    for service in &config.services {
+        if atomos_config::threats::countries_of(service).is_empty()
+            || atomos_config::threats::exposed(config, service).is_empty()
+        {
+            continue;
+        }
+        services.push(service.name.value.clone());
+    }
+    for service in services {
+        let _ = writeln!(out, "\tcounter narrowed.{service} {{\n\t}}\n");
+    }
+    out
+}
+
+/// What fills the sets of countries after the table (`floor` in the
+/// baseline, decision 0092): the image's floor of DB-IP's database, the
+/// transaction the threats module writes from it
+/// ([`atomos_feeds::floor::SETS`]), included -- so that each load of the
+/// ruleset, at a start or a reload, narrows by the floor in the transaction
+/// that declares the sets, and no narrowed service is reached from the
+/// whole internet before the loader runs. None where nothing is narrowed.
+fn floor(config: &Config) -> String {
+    if atomos_config::threats::narrowings(config).is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n# The sets of countries, filled from the image's floor of DB-IP's\n\
+         # database in this transaction (decision 0092).\n\
+         include \"{}\"\n",
+        atomos_feeds::floor::SETS
+    )
+}
+
+/// What the forward chain drops by the threat feeds (`blocked` in the
+/// baseline, decision 0092): a new connection a client of a network this
+/// machine forwards for makes to an address a feed lists -- logged at most
+/// ten a second with the client's address, which the journal keeps, and
+/// counted -- and one from such an address. None where the machine drops
+/// by no feed.
+fn blocked(config: &Config) -> String {
+    let feeds = atomos_config::threats::blocking(config);
+    let mut out = String::new();
+    if feeds.is_empty() {
+        return out;
+    }
+    let _ = writeln!(
+        out,
+        "\n\t\t# A new connection to or from an address a threat feed lists: a\n\
+         \t\t# botnet's controller, a hijacked netblock (decision 0092). What a\n\
+         \t\t# client sends is logged with its address, ten a second at most."
+    );
+    for feed in feeds {
+        let (set, word) = (atomos_feeds::sets::blocked(feed), feed.word());
+        let _ = writeln!(
+            out,
+            "\t\tip daddr @{set} limit rate 10/second burst 20 packets log prefix \
+             \"atomos-blocked {word}: \" level warn\n\
+             \t\tip daddr @{set} counter name \"dropped.{word}\" drop\n\
+             \t\tip saddr @{set} counter name \"refused.{word}\" drop"
+        );
+    }
+    out
+}
 
 /// What the early chains and the input chain refer to, declared on the table
 /// (`objects` in the baseline): the set of bogons, where a network the
@@ -1194,7 +1363,25 @@ fn openings(config: &Config) -> Vec<Opening> {
                 atomos_config::openings::Of::Backup(address) => Some(address.clone()),
                 _ => None,
             };
+            let countries = match &opening.of {
+                Of::Service(_) => atomos_config::threats::narrowed_on(
+                    config,
+                    &opening.from,
+                    opening.protocol,
+                    opening.port,
+                )
+                .map(|service| {
+                    (
+                        atomos_config::threats::country_set(&atomos_config::threats::countries_of(
+                            service,
+                        )),
+                        service.name.value.clone(),
+                    )
+                }),
+                _ => None,
+            };
             Opening {
+                countries,
                 proxied,
                 untracked,
                 from: opening.from,

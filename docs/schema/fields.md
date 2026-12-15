@@ -182,6 +182,7 @@ row of each.
 | `postgres.timeout` | tuning | unlimited |
 | `services` | list | none |
 | `services.command` | fact | Refused: the program it runs; nothing else says it |
+| `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
 | `services.name` | identity | Refused: the service's name, its unit's |
 | `services.package` | fact | none |
 | `services.ports` | opening | none: the service answers nobody |
@@ -290,6 +291,8 @@ row of each.
 | `dns.allowances.networks` | narrowing | every client of every machine |
 | `dns.threat_protection` | choice | true: every machine that asks upstream refuses what the threat feeds list |
 | `domain` | fact | none |
+| `firewall` | settings | its defaults: every machine that forwards for others drops what the threat feeds list |
+| `firewall.threat_protection` | choice | true: every machine that forwards for others drops and logs what Feodo Tracker and Spamhaus DROP list |
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |

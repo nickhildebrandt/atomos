@@ -11,7 +11,7 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
@@ -19,6 +19,7 @@ use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::recorded::{Origin, Recorded};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
+use atomos_modulekit::download::Pin;
 use atomos_modulekit::rootfs::Rootfs;
 use proptest::prelude::*;
 
@@ -741,7 +742,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
             Some(&locking),
             (&tree(installed), &[]),
             (&catalogue(), None),
-            &Asked::Nothing,
+            (&Asked::Nothing, &BTreeMap::new()),
         )
     };
     // A package the indexes do not name -- one atomos built -- is pinned by
@@ -788,7 +789,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
             None,
             (&tree(&[]), &[]),
             (&catalogue(), None),
-            &Asked::Nothing
+            (&Asked::Nothing, &BTreeMap::new())
         ),
         Ok(None)
     );
@@ -825,7 +826,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
             &[],
         ),
         (&catalogue(), Some(&shell)),
-        &asked,
+        (&asked, &BTreeMap::new()),
     )
     .expect("kept")
     .expect("a lock list");
@@ -855,7 +856,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
         }),
         (&tree(&[("vim", "2:9.1.1230-3")]), &[]),
         (&catalogue(), None),
-        &asked,
+        (&asked, &BTreeMap::new()),
     )
     .expect("kept")
     .expect("a lock list");
@@ -911,6 +912,230 @@ fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
     assert_eq!(locked.locked(None).plan().len(), steps);
 }
 
+/// A download pinned under `name` at `url`, of `body`, for `images`.
+fn downloaded(name: &str, url: &str, body: &[u8], images: &[&str]) -> lock::Download {
+    lock::Download {
+        name: name.to_owned(),
+        pin: Pin {
+            url: url.to_owned(),
+            sha256: common::sha256(body),
+            size: body.len() as u64,
+        },
+        images: images.iter().map(|image| (*image).to_owned()).collect(),
+    }
+}
+
+/// DB-IP's countries of `month`, as a lock list pins them for `images`.
+fn dbip_countries(month: &str, images: &[&str]) -> lock::Download {
+    downloaded(
+        "dbip-country-lite",
+        &format!("https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz"),
+        month.as_bytes(),
+        images,
+    )
+}
+
+/// The office's lock list, with DB-IP's countries for both machines and
+/// the autonomous systems for the gateway.
+fn office_downloading() -> Lock {
+    office().downloading(vec![
+        dbip_countries("2026-12", &["nas", "gw"]),
+        downloaded(
+            "asn-lite",
+            "https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz",
+            b"asn",
+            &["gw"],
+        ),
+    ])
+}
+
+#[test]
+fn a_download_is_a_line_of_its_own_between_the_release_files_and_the_packages() {
+    let lock = office_downloading();
+    let text = lock.text();
+    let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(lines.len(), 12, "{text}");
+    assert_eq!(
+        lines[7],
+        format!(
+            "download asn-lite https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz {} 3 \
+             gw",
+            common::sha256(b"asn")
+        )
+    );
+    assert_eq!(
+        lines[8],
+        format!(
+            "download dbip-country-lite \
+             https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz {} 7 gw nas",
+            common::sha256(b"2026-12")
+        )
+    );
+    assert!(lines[9].starts_with("package libssl3t64 "), "{text}");
+    assert_eq!(lock::read(&text), Ok(lock.clone()));
+    let names: Vec<&str> = lock
+        .downloads()
+        .iter()
+        .map(|one| one.name.as_str())
+        .collect();
+    assert_eq!(names, ["asn-lite", "dbip-country-lite"]);
+    assert_eq!(
+        lock.download("dbip-country-lite").map(|one| one.pin.size),
+        Some(7)
+    );
+    assert_eq!(lock.download("dbip-city-lite"), None);
+    // A name pinned twice is one: the later's file, for the images of both.
+    let twice = Lock::default().downloading(vec![
+        dbip_countries("2026-11", &["gw"]),
+        dbip_countries("2026-12", &["nas"]),
+    ]);
+    assert_eq!(
+        twice.downloads(),
+        [dbip_countries("2026-12", &["gw", "nas"])]
+    );
+}
+
+#[test]
+fn a_download_line_a_lock_list_does_not_have_is_refused_naming_it() {
+    let text = office_downloading().text();
+    // Five lines of header: the downloads are lines 13 and 14, the
+    // packages 15 to 17.
+    let lines: Vec<&str> = text.lines().collect();
+    let malformed = |number: usize, with: &str| lock::read(&changed(&text, number, Some(with)));
+    let at = |line, why| Err(Error::Malformed { line, why });
+    let hash = common::sha256(b"asn");
+    let line = |name: &str, url: &str, hash: &str, size: &str, images: &str| {
+        format!("download {name} {url} {hash} {size}{images}")
+    };
+    let url = "https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz";
+    assert_eq!(
+        malformed(13, &line("ASN", url, &hash, "3", " gw")),
+        at(13, Malformed::Name)
+    );
+    assert_eq!(
+        malformed(
+            13,
+            &line("asn-lite", "http://example.org/asn", &hash, "3", " gw")
+        ),
+        at(13, Malformed::Address)
+    );
+    assert_eq!(
+        malformed(13, &line("asn-lite", url, "ab", "3", " gw")),
+        at(13, Malformed::Digest)
+    );
+    assert_eq!(
+        malformed(13, &line("asn-lite", url, &hash, "three", " gw")),
+        at(13, Malformed::Number)
+    );
+    assert_eq!(
+        malformed(13, &line("asn-lite", url, &hash, "3", "")),
+        at(13, Malformed::Unknown),
+        "a download no image takes"
+    );
+    assert_eq!(
+        Error::Malformed {
+            line: 13,
+            why: Malformed::Address
+        }
+        .to_string(),
+        "line 13: a download's address that is not https://"
+    );
+    assert!(
+        Malformed::Unknown.to_string().contains("`download`"),
+        "{}",
+        Malformed::Unknown
+    );
+    // Out of their order: two swapped, one twice, images unsorted, and one
+    // after the packages.
+    let swapped = changed(&changed(&text, 13, Some(lines[13])), 14, Some(lines[12]));
+    assert_eq!(lock::read(&swapped), Err(Error::Unordered { line: 14 }));
+    let twice = changed(&text, 14, Some(lines[12]));
+    assert_eq!(lock::read(&twice), Err(Error::Unordered { line: 14 }));
+    let unsorted = changed(&text, 14, Some(&lines[13].replace("gw nas", "nas gw")));
+    assert_eq!(lock::read(&unsorted), Err(Error::Unordered { line: 14 }));
+    let late = format!("{}{}\n", changed(&text, 14, None), lines[13]);
+    assert_eq!(lock::read(&late), Err(Error::Unordered { line: 17 }));
+}
+
+#[test]
+fn an_image_pinned_again_downloads_what_its_steps_download_now_and_nothing_else() {
+    let mut lock = Lock::default().downloading(vec![dbip_countries("2026-11", &["gw", "nas"])]);
+    // gw is built again, on December's file: one name is one file for the
+    // project, the newer word for both.
+    let december = dbip_countries("2026-12", &[]).pin;
+    lock.pin_downloads(
+        "gw",
+        &BTreeMap::from([("dbip-country-lite".to_owned(), december.clone())]),
+    );
+    assert_eq!(
+        lock.downloads(),
+        [dbip_countries("2026-12", &["gw", "nas"])]
+    );
+    // gw downloads nothing any more: taken off, nas keeps it; then nas too,
+    // and it goes.
+    lock.pin_downloads("gw", &BTreeMap::new());
+    assert_eq!(lock.downloads(), [dbip_countries("2026-12", &["nas"])]);
+    lock.pin_downloads("nas", &BTreeMap::new());
+    assert_eq!(lock.downloads(), []);
+    assert_eq!(lock::read(&lock.text()), Ok(lock));
+}
+
+#[test]
+fn what_changed_of_the_downloads_is_said_download_by_download() {
+    let before = office().downloading(vec![
+        dbip_countries("2026-11", &["gw"]),
+        downloaded("asn-lite", "https://example.org/asn.csv", b"asn", &["gw"]),
+        downloaded(
+            "dbip-city-lite",
+            "https://example.org/city.csv",
+            b"city",
+            &["nas"],
+        ),
+    ]);
+    let after = office().downloading(vec![
+        dbip_countries("2026-12", &["gw"]),
+        downloaded(
+            "asn-lite",
+            "https://example.org/asn.csv",
+            b"asn",
+            &["gw", "nas"],
+        ),
+        downloaded("tor-exits", "https://example.org/tor.txt", b"tor", &["gw"]),
+    ]);
+    let changes = before.changes(&after);
+    assert_eq!(
+        changes.downloads,
+        lock::DownloadChanges {
+            repinned: vec![lock::Repinned {
+                name: "dbip-country-lite".to_owned(),
+                from: dbip_countries("2026-11", &[]).pin,
+                to: dbip_countries("2026-12", &[]).pin,
+            }],
+            added: vec![downloaded(
+                "tor-exits",
+                "https://example.org/tor.txt",
+                b"tor",
+                &["gw"]
+            )],
+            removed: vec![downloaded(
+                "dbip-city-lite",
+                "https://example.org/city.csv",
+                b"city",
+                &["nas"]
+            )],
+            moved_between_images: vec![downloaded(
+                "asn-lite",
+                "https://example.org/asn.csv",
+                b"asn",
+                &["gw", "nas"]
+            )],
+        }
+    );
+    assert!(!changes.is_empty(), "the packages are as they were");
+    assert!(before.changes(&before).is_empty());
+    assert!(lock::DownloadChanges::default().is_empty());
+}
+
 /// A word of a lock list: what its fields are made of.
 fn word() -> impl Strategy<Value = String> {
     "[a-z0-9][a-z0-9.+:~-]{0,12}"
@@ -953,11 +1178,28 @@ fn any_lock() -> impl Strategy<Value = Lock> {
                 images,
             },
         );
+    let download = (
+        "[a-z0-9][a-z0-9-]{0,12}",
+        (word(), hash(), any::<u64>()),
+        proptest::collection::btree_set(word(), 1..4),
+    )
+        .prop_map(|(name, (file, sha256, size), images)| lock::Download {
+            name,
+            pin: Pin {
+                url: format!("https://example.org/{file}"),
+                sha256,
+                size,
+            },
+            images,
+        });
     (
         proptest::collection::vec(release, 0..3),
+        proptest::collection::vec(download, 0..3),
         proptest::collection::vec(package, 0..6),
     )
-        .prop_map(|(releases, packages)| Lock::of(releases, packages))
+        .prop_map(|(releases, downloads, packages)| {
+            Lock::of(releases, packages).downloading(downloads)
+        })
 }
 
 proptest! {

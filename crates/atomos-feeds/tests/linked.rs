@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-threats` is linked against: Debian's libraries, as shared
+//! What `atomos-feeds` is linked against: Debian's libraries, as shared
 //! objects, by the names [decision 0039](../../../docs/decisions/0039-linked-against-debian.md)
 //! gives them -- and nothing else. A `-sys` crate that found no library
 //! falls back to compiling its own copy, which would leave its name out of
@@ -9,16 +9,18 @@
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
     let linked =
-        atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos-threats")).expect("the program");
+        atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos-feeds")).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
-    // The C library and OpenSSL, which the threats module installs for its HTTPS.
+    // The C library and OpenSSL, which the threats module installs for its
+    // HTTPS, and zlib, which unpacks DB-IP's database (decision 0092).
     assert_eq!(
         linked.libraries,
         [
             "libc.so.6",
             "libcrypto.so.3",
             "libgcc_s.so.1",
-            "libssl.so.3"
+            "libssl.so.3",
+            "libz.so.1"
         ]
     );
 }

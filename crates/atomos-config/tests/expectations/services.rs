@@ -12,7 +12,7 @@ use super::{COHERENT, HOME};
 fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
     // The fetcher of the DNS threat feeds and its loader (decision 0089).
     let claims = claims_on(HOME, COHERENT);
-    for unit in ["atomos-threats.service", "atomos-threats-load.service"] {
+    for unit in ["atomos-feeds.service", "atomos-feeds-load.service"] {
         assert!(
             claims
                 .iter()
@@ -56,8 +56,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "chrony.service",
             "smartmontools.service",
             "atomos-keyring.service",
-            "atomos-threats.service",
-            "atomos-threats-load.service",
+            "atomos-feeds.service",
+            "atomos-feeds-load.service",
             "atomos-node.service",
             "NetworkManager.service",
             "unbound.service"
@@ -73,8 +73,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "chrony.service",
             "smartmontools.service",
             "atomos-keyring.service",
-            "atomos-threats.service",
-            "atomos-threats-load.service",
+            "atomos-feeds.service",
+            "atomos-feeds-load.service",
             "atomos-node.service",
             "NetworkManager.service",
             "unbound.service",

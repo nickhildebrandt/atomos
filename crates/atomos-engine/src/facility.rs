@@ -210,29 +210,32 @@ pub fn source(
     signed_for(pinned, name, &checksums, now)?;
     let fetched = download(pinned.url, pinned.size);
     let bytes = fetched.map_err(|error| Refusal(atomos_journal::said(&error)))?;
-    kept(cache, pinned, &digest, bytes)
+    kept(
+        cache,
+        (pinned.url, pinned.sha256, pinned.size),
+        &digest,
+        bytes,
+    )
 }
 
 /// `bytes`, kept in the blob store under `digest` once they are the file
-/// `pinned` names: its size and its SHA-256.
-fn kept(
+/// pinned at `url`: its size and its SHA-256 -- a pinned source's, and a
+/// pinned download's ([`crate::download`]).
+pub(crate) fn kept(
     cache: &Cache,
-    pinned: &Pinned<'_>,
+    (url, sha256, size): (&str, &str, u64),
     digest: &Digest,
     bytes: Vec<u8>,
 ) -> Result<Vec<u8>, Refusal> {
     let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
-    if u64::try_from(bytes.len()).ok() != Some(pinned.size) || found != pinned.sha256 {
+    if u64::try_from(bytes.len()).ok() != Some(size) || found != sha256 {
         return Err(Refusal(format!(
-            "{} is {} bytes with the SHA-256 {found}, and atomos pins {} bytes with {}",
-            pinned.url,
+            "{url} is {} bytes with the SHA-256 {found}, and atomos pins {size} bytes with \
+             {sha256}",
             bytes.len(),
-            pinned.size,
-            pinned.sha256
         )));
     }
     if let Err(error) = cache.keep_blob(digest, &bytes) {
-        let url = pinned.url;
         tracing::info!(
             "{url}: not kept, so fetched again next time: {}",
             atomos_journal::said(&error)
@@ -378,8 +381,8 @@ mod tests {
             key: b"",
             key_sha256: "",
         };
-        let refused =
-            kept(&cache, &pinned, &digest, b"another".to_vec()).expect_err("another file");
+        let pinned = (pinned.url, pinned.sha256, pinned.size);
+        let refused = kept(&cache, pinned, &digest, b"another".to_vec()).expect_err("another file");
         assert!(
             refused.0.contains("and atomos pins 7 bytes with"),
             "{}",
@@ -387,7 +390,7 @@ mod tests {
         );
         assert_eq!(cache.blob(&digest), None, "nothing kept of it");
         assert_eq!(
-            kept(&cache, &pinned, &digest, b"release".to_vec()).expect("the file"),
+            kept(&cache, pinned, &digest, b"release".to_vec()).expect("the file"),
             b"release"
         );
         assert_eq!(
@@ -397,7 +400,7 @@ mod tests {
         );
         let unkept = Cache::none();
         assert_eq!(
-            kept(&unkept, &pinned, &digest, b"release".to_vec()).expect("not kept, not refused"),
+            kept(&unkept, pinned, &digest, b"release".to_vec()).expect("not kept, not refused"),
             b"release"
         );
     }
@@ -430,7 +433,13 @@ mod tests {
             key_sha256: "",
         };
         assert_eq!(
-            kept(&cache, &pinned, &digest, b"release".to_vec()).expect("not kept, not refused"),
+            kept(
+                &cache,
+                (pinned.url, pinned.sha256, pinned.size),
+                &digest,
+                b"release".to_vec()
+            )
+            .expect("not kept, not refused"),
             b"release"
         );
         assert_eq!(cache.blob(&digest), None, "nothing kept");

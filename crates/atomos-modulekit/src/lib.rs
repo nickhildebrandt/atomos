@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 pub mod build;
+pub mod download;
 pub mod effects;
 pub mod facility;
 pub mod limit;

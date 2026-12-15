@@ -17,10 +17,18 @@
 //! ([`crate::material`]) — is the second input beside the configuration, and it
 //! is handed to the modules for the same reason: what a module takes from it
 //! ends up in a step, and therefore in that step's key.
+//!
+//! The files steps download from publishers that sign nothing are the third
+//! ([`crate::download`]): what a module wants is in its step from the start,
+//! unresolved, and the file the build pinned for it is recorded in the step
+//! before it is keyed. A plan derived with none pinned -- what `atomos
+//! validate` derives, fetching nothing -- keys each step on the address its
+//! module wrote, the same in every month.
 
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
@@ -61,6 +69,21 @@ impl Plan {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()
+    }
+
+    /// Every download a step of the plan wants, each name once and by name,
+    /// with the first step that wants it ([`crate::download`]).
+    #[must_use]
+    pub fn downloads(&self) -> Vec<(&Wanted, &Planned)> {
+        let mut wanted: BTreeMap<&str, (&Wanted, &Planned)> = BTreeMap::new();
+        for planned in &self.steps {
+            for download in &planned.step.downloads {
+                wanted
+                    .entry(download.wanted.name)
+                    .or_insert((&download.wanted, planned));
+            }
+        }
+        wanted.into_values().collect()
     }
 
     /// Whether any step can install packages, which is what makes the state of
@@ -124,6 +147,23 @@ pub enum Error {
         waits: Vec<(String, String, String)>,
     },
 
+    /// A step wants a download no build could pin, or one name for two
+    /// files ([`crate::download`]).
+    #[error(
+        "planning: {module} wants the download {name:?}, {why}{}",
+        declared_as(.declared.as_ref())
+    )]
+    Download {
+        /// Which module.
+        module: &'static str,
+        /// The download, by its name.
+        name: String,
+        /// What is wrong with it.
+        why: String,
+        /// Where the configuration asked for the step.
+        declared: Option<Declared>,
+    },
+
     /// Something a step says it reads could not be read.
     #[error("planning: {name:?}, which a step reads{}", declared_as(.declared.as_ref()))]
     Unreadable {
@@ -173,6 +213,9 @@ pub struct Auxiliary {
     read: BTreeMap<Need, [u8; 32]>,
     /// What the build generated, as much of it as a module may see.
     generated: Generated,
+    /// The file each download is pinned to, by its name: none before the
+    /// build resolved them, and none for a plan that fetches nothing.
+    pins: BTreeMap<String, Pin>,
 }
 
 impl Auxiliary {
@@ -188,12 +231,19 @@ impl Auxiliary {
         Self {
             read: BTreeMap::new(),
             generated,
+            pins: BTreeMap::new(),
         }
     }
 
     /// Record what something a step reads contains.
     pub fn insert(&mut self, need: Need, digest: [u8; 32]) {
         self.read.insert(need, digest);
+    }
+
+    /// Record the file the download `name` is pinned to: every step that
+    /// downloads it is keyed with it.
+    pub fn pin(&mut self, name: &str, pin: Pin) {
+        self.pins.insert(name.to_owned(), pin);
     }
 
     /// What something a step reads contains, if it was gathered.
@@ -322,6 +372,36 @@ fn fold(out: &mut Vec<u8>, name: &str, source: &Source) {
     }
 }
 
+/// Each download `step` of `module` wants, held to what a download is and
+/// taken into `downloads` -- each name with what wanted it first, since one
+/// name is one file.
+fn wanted_once(
+    downloads: &mut BTreeMap<&'static str, (Wanted, &'static str)>,
+    module: &'static str,
+    step: &Step,
+) -> Result<(), Error> {
+    for wanted in step.downloads.iter().map(|download| download.wanted) {
+        let flaw = match (wanted.checked(), downloads.get(wanted.name)) {
+            (Err(flaw), _) => Some(format!("which is {}", atomos_journal::said(&flaw))),
+            (Ok(()), Some((first, by))) if *first != wanted => Some(format!(
+                "which {by} wants as well, at {} of at most {} bytes: one name is one file",
+                first.template, first.most
+            )),
+            (Ok(()), _) => None,
+        };
+        if let Some(why) = flaw {
+            return Err(Error::Download {
+                module,
+                name: wanted.name.to_owned(),
+                why,
+                declared: step.declared.clone(),
+            });
+        }
+        downloads.entry(wanted.name).or_insert((wanted, module));
+    }
+    Ok(())
+}
+
 /// Work out everything the build will do.
 ///
 /// Every module is asked for its steps, and the order they run in is worked
@@ -336,12 +416,18 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
     let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
     // In the registry's order, which checks every `after` list names a module
     // that is there and that the lists have no circle in them.
+    // Each download's name with what wants it first: one name is one file.
+    let mut downloads: BTreeMap<&'static str, (Wanted, &'static str)> = BTreeMap::new();
     for module in registry.ordered()? {
-        for (index, step) in module
+        for (index, mut step) in module
             .steps(config, aux.generated())?
             .into_iter()
             .enumerate()
         {
+            wanted_once(&mut downloads, module.id(), &step)?;
+            for (name, pin) in &aux.pins {
+                step.pin(name, pin);
+            }
             let canonical = step.canonical();
             let previous = seen.entry(module.id()).or_default();
             if previous.contains(&canonical) {

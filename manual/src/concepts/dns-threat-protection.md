@@ -68,7 +68,7 @@ fetch one for it.
 
 A list from the internet can be broken, truncated or poisoned, and a
 resolver that refuses the wrong names can cut a whole network off. So
-atomos's own program, `atomos-threats`, fetches each list over HTTPS every
+atomos's own program, `atomos-feeds`, fetches each list over HTTPS every
 quarter of an hour and refuses a version where a line is not what the list's
 format writes, where it lists more than the list ever has, where half or more
 of a large list vanished at once, or where it is larger than 64 MiB. A
@@ -101,7 +101,9 @@ DNS filtering stops what asks the machine. It does not stop:
 - **Encrypted DNS to another resolver**: a browser or a device using DNS over
   HTTPS (DoH) or DNS over TLS to a public resolver never asks the machine.
 - **Addresses written literally**: malware that connects to an address
-  without asking for a name.
+  without asking for a name. A gateway's firewall drops what the lists of
+  addresses name, whatever was asked
+  ([IP reputation and countries](ip-reputation-and-countries.md)).
 - **VPNs and proxies**: whatever travels inside them is looked up elsewhere.
 - **Names not on any list yet**: a list is only as current as its last
   update.
@@ -123,3 +125,4 @@ company makes in so many words.
 
 - [Security model and hardening](security-model.md)
 - [Closed by default](closed-by-default.md)
+- [IP reputation and countries](ip-reputation-and-countries.md)

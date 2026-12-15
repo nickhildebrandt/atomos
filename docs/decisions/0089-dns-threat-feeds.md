@@ -56,7 +56,7 @@ hours to find -- where a feed is doubtful, the protection fails open.
   written as atomos's own zone. abuse.ch signs none of its files: HTTPS to
   its own hosts, checked against the machine's certificates, and the checks
   below stand in for a signature.
-- **atomos fetches and checks the lists itself**: `atomos-threats`, a
+- **atomos fetches and checks the lists itself**: `atomos-feeds`, a
   program of atomos's in Rust, over HTTPS with `atomos-https` alone, as its
   own account with the internet and nothing else, every fifteen minutes
   spread over two -- three times abuse.ch's own interval of five, and each
@@ -93,7 +93,7 @@ hours to find -- where a feed is doubtful, the protection fails open.
   failure is said at `error`. A feed's failure is the world's state, not the
   machine's fault: the unit ends well, so that an update's first boot is
   not held back and rolled back for an outage at abuse.ch.
-- **The resolver loads each zone as a file**, `/var/lib/atomos-threats/
+- **The resolver loads each zone as a file**, `/var/lib/atomos-feeds/
   <feed>.rpz`; a loader with Unbound's control socket alone and no network
   tells it to read a changed zone again (`auth_zone_reload`). A zone not
   fetched yet is a file not there yet, which Unbound 1.26 warns of once and

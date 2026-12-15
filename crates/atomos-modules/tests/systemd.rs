@@ -201,6 +201,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             cache: vec!["thing".to_owned()],
             logs: vec!["thing".to_owned()],
             runtime: vec!["thing".to_owned()],
+            runtime_preserved: false,
             configuration: vec!["thing".to_owned()],
         },
         ..plain()
@@ -1462,6 +1463,7 @@ fn every_shape() -> Vec<Service> {
                 cache: vec!["app".to_owned()],
                 logs: vec!["app".to_owned()],
                 runtime: vec!["app".to_owned()],
+                runtime_preserved: false,
                 configuration: vec!["app".to_owned()],
             },
             writable: vec!["/srv/app".to_owned()],
@@ -1656,6 +1658,12 @@ fn keygen_changed() -> Changed<'static> {
         credentials: &[("k", "/run/atomos-keyring/give")],
         environment: &[("HOME", "/run/k")],
         groups: &["unbound", "_kea"],
+        reloaded: &[&[
+            "/usr/bin/systemctl",
+            "--no-block",
+            "restart",
+            "sets.service",
+        ]],
     }
 }
 
@@ -1702,6 +1710,8 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "LoadCredential=k:/run/atomos-keyring/give",
             "Environment=HOME=/run/k",
             "SupplementaryGroups=unbound _kea",
+            // After the package's own reload, never in place of it.
+            "ExecReload=/usr/bin/systemctl --no-block restart sets.service",
         ],
         "{written}"
     );
@@ -1716,6 +1726,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         start: &[],
         then: &[],
         groups: &[],
+        reloaded: &[],
         ..keygen_changed()
     });
     assert!(!written.contains("[Unit]"), "{written}");
@@ -1734,6 +1745,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         credentials: &[],
         environment: &[],
         groups: &[],
+        reloaded: &[],
         ..keygen_changed()
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
@@ -1747,6 +1759,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         credentials: &[],
         environment: &[],
         groups: &[],
+        reloaded: &[],
         ..keygen_changed()
     });
     assert!(
@@ -1769,6 +1782,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         credentials: &[],
         environment: &[],
         groups: &["unbound"],
+        reloaded: &[],
         ..keygen_changed()
     });
     assert!(
@@ -1787,6 +1801,7 @@ fn a_group_a_drop_in_cannot_name_is_refused() {
             &mut rootfs,
             &Changed {
                 groups: &[group],
+                reloaded: &[],
                 ..keygen_changed()
             },
         )
@@ -1926,6 +1941,25 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
             "nothing is written for a refusal: {said}"
         );
     }
+}
+
+#[test]
+fn a_reload_that_names_no_program_by_its_path_is_refused() {
+    let mut rootfs = Rootfs::new();
+    let said = systemd::change(
+        &mut rootfs,
+        &Changed {
+            reloaded: &[&["systemctl", "restart", "sets.service"]],
+            ..keygen_changed()
+        },
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        said.contains("does not name its program by its path"),
+        "{said}"
+    );
+    assert!(rootfs.entries().is_empty(), "{said}");
 }
 
 #[test]
@@ -2357,6 +2391,16 @@ fn systemd_reads_a_change_as_it_was_written() {
     };
     assert_eq!(commands("ExecStart"), [expected(MAKE)], "{unit}");
     assert_eq!(commands("ExecStartPost"), [expected(HAND_OVER)], "{unit}");
+    assert_eq!(
+        commands("ExecReload"),
+        [expected(&[
+            "/usr/bin/systemctl",
+            "--no-block",
+            "restart",
+            "sets.service"
+        ])],
+        "{unit}"
+    );
 }
 
 // --- mounts (Q-061) ----------------------------------------------------------

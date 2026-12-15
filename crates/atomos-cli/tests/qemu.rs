@@ -1537,7 +1537,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
 
 #[test]
 fn a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before() {
-    // Decision 0089: every claim holds, the feed's and the operator's tests.
+    // Decisions 0089 and 0092: every claim holds and is broken, the
+    // feeds', the countries' and the operator's tests.
     refused_and_let_through(&workspace("threats"));
 }
 

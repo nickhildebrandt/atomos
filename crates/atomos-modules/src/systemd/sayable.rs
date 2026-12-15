@@ -253,6 +253,14 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
     if service.user != User::Dynamic {
         return None;
     }
+    if service.directories.runtime_preserved {
+        return Some(
+            "a user of the moment keeps its runtime directory past its run, and what is in it \
+             would belong to the uid the next service is given: it runs as an account that owns \
+             what it keeps (§12b)"
+                .to_owned(),
+        );
+    }
     let reaches_zfs = service.devices.contains(&Device::Zfs);
     if service.leaves_nothing.is_none() && (reaches_zfs || !service.writable.is_empty()) {
         let what = service.writable.first().map_or_else(

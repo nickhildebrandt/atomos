@@ -110,9 +110,11 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).
-- **`atomos-threats`**, as `/usr/lib/atomos/atomos-threats`, where the
-  machine's resolver asks upstream: the fetcher of the DNS threat feeds the
-  resolver refuses names by (decision 0089).
+- **`atomos-feeds`**, as `/usr/lib/atomos/atomos-feeds`, where the
+  machine fetches feeds: the fetcher, loader and settler of the DNS threat
+  feeds the resolver refuses names by (decision 0089), and of the lists the
+  firewall drops and narrows by, which a machine that forwards fetches
+  whatever its resolver's protection (decision 0092).
 - **`atomos-node`**, as `/usr/lib/atomos/atomos-node`, where the machine
   has an interface to attach the XDP program to: the loader that keeps the
   program the `ingress` module compiled attached in front of the network

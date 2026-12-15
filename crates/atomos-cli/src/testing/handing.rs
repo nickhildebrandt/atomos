@@ -665,7 +665,7 @@ mod tests {
         // path its key is in, as the test's copy of the vault holds it; and
         // a keyed feed with no copy of the vault to read it from refused.
         use atomos_config::expectations::wire::Fed;
-        use atomos_threats::feed::Feed;
+        use atomos_feeds::feed::Feed;
         use secrecy::SecretBox;
         let mut carried = super::super::tests::wired("", "", Vec::new());
         assert_eq!(fed(&carried, None, "gw").expect("none"), None);

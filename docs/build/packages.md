@@ -96,6 +96,7 @@ index main/binary-amd64/Packages <sha256> <size>
 index main/binary-hurd-amd64/Packages absent
 release http://deb.debian.org/debian-security/dists/trixie-security/InRelease <its Date>
 index ...
+download <name> <address> <sha256> <size> <image>...
 package <name> <version> <architecture> <sha256> <size> <address> <image>...
 ```
 
@@ -108,6 +109,9 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
   that install it: its address in the archive, not only its pool path, says
   whether it came from the security archive. The root's packages are
   packages like any other.
+- **Each download** a module's step takes from a publisher that signs
+  nothing, by the name the module gives it, with the images whose steps
+  download it ([below](#a-download-pinned-in-the-lock-list)).
 
 `read` takes a lock list only as atomos writes it: a line out of its order,
 a state its release files do not make, or a byte of somebody's own is
@@ -132,7 +136,7 @@ verified as in section 1 -- and the build says
   beyond it: a step that asks for a file the lock list does not pin for the
   image is refused before it is fetched, and so is an image that holds
   anything else or less. A project with no lock list is refused before
-  anything is read.
+  anything is read. The same holds for a [download](#a-download-pinned-in-the-lock-list).
 
 **`atomos lock update` raises it** within the one release this atomos
 builds on, never to the next: every machine of the project is built
@@ -150,6 +154,56 @@ is a later block.
 takes from the lock list: an identical lock list is identical inputs, and a
 step whose packages are the same is found in the cache whatever the mirror
 holds now ([the cache](cache.md)).
+
+### A download pinned in the lock list
+
+Some files an image needs are not Debian packages, and their publisher signs
+nothing: DB-IP's free country database, posted once a month at an address
+that names the month. Nothing vouches for such a file but the hash of the
+copy atomos first fetched, so that hash is what the lock list keeps.
+
+A module asks for one in its step, `Step::downloading(Wanted { name,
+template, most })`: a name of lower-case letters, digits and hyphens, an
+`https://` address in which `{month}` stands for the month in UTC as
+`YYYY-MM`, and the most bytes it takes. The plan refuses a name, address or
+bound that is amiss, and one name wanted at two addresses or bounds: one
+name is one file for the project. The step's input `download.<name>` holds
+what keys it:
+
+- **Unresolved**, `unresolved <template> <most>`, in a plan that fetches
+  nothing -- `atomos validate` -- so that a plan's inputs do not depend on
+  the clock: the template, never the month filled in.
+- **Pinned**, `<address> <sha256> <size>`, in a build: the file, not the
+  month, keys the step, so a step is found in the cache for as long as its
+  file stays pinned.
+
+A build pins every download after it plans and before it keys a step, in a
+stage of its own (`Pin downloads: <names>`):
+
+- **A pin the lock list holds** at an address the template makes is taken
+  as it is, and nothing is fetched.
+- **By default**, where it holds none, atomos fetches this month's address
+  and, where that answers 404 Not Found, the month before's -- the publisher
+  has not posted this month's yet -- and nothing further back. Any other
+  answer fails the build, naming the download, the module and the address;
+  so does a file larger than the module takes. What arrives is kept in the
+  [blob store](cache.md) by its SHA-256 and pinned for the image, and the
+  lock list says it was added, as it says a package.
+- **`--locked`** fetches nothing it does not pin for the image: a step whose
+  download the lock list does not pin for it, or pins at an address its
+  module no longer asks for, is refused naming the step and the command
+  that pins it; and so is a download pinned for the image that no step of
+  it downloads any more.
+- **`atomos lock update`** fetches every download afresh, as a build with no
+  pin does, and says which were repinned, added, removed or moved between
+  images.
+
+As the step runs, the module takes the bytes from the build,
+`Build::downloaded(name)` -- only a download its step names. They come
+from the blob store, or are fetched again from the pinned address where the
+store holds them no more, and either way are held to the pinned size and
+SHA-256 before the module sees a byte: a publisher that posted a different
+file under the same address fails the build, never changes the image.
 
 ## 3. Fetched at once, from the one mirror
 
@@ -358,6 +412,10 @@ out eight packages and keeps Perl; what it saves is in
   until then a person reviews the diff `atomos lock update` leaves.
 - **The rescue shell's package** (`busybox-static`, Q-094) is still kept in
   the step store under its hash rather than in the pool.
+- **A build from a record of an image that downloads**: the record names
+  each step's key but not yet the pins of its downloads, so the plan it is
+  held to keys a downloading step unresolved, and such a build is refused
+  naming the step before anything is fetched.
 
 ## Related
 

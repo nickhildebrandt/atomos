@@ -6,9 +6,11 @@
 //!
 //! It is a file beside the project's, `atomos.project.lock`, kept in the
 //! project's repository, so that a build is reproducible from the repository
-//! alone: each release file of the archive by what its state is made of, and
+//! alone: each release file of the archive by what its state is made of,
+//! each file a module downloads from a publisher that signs nothing by its
+//! name, address, SHA-256 and size ([`atomos_modulekit::download`]), and
 //! each package by its name, version, architecture, SHA-256, size and
-//! address, with the images that install it -- the root's packages among
+//! address -- each with the images that take it, the root's packages among
 //! them, since every image is laid from Debian's packages (Q-375).
 //!
 //! - **A build takes it by default.** The archive is the state it names --
@@ -16,25 +18,28 @@
 //!   snapshot.debian.org at that state where it has moved on
 //!   ([`heard`]). The steps' result is kept under that state, so the same lock list is the
 //!   same inputs, and a build of it the same keys.
-//! - **What a build installs beyond it** is added to it and said
-//!   ([`Mode::Kept`]); a build held to it (`--locked`, [`Mode::Held`])
-//!   refuses the package step that asks for it ([`admitted`]), and the image
-//!   that holds anything else ([`held`]).
-//! - **It is raised** to the archive as it is now by `atomos lock update`,
-//!   which builds every image of the project against it and writes it
-//!   again: its diff is the review ([`Lock::changes`]).
+//! - **What a build installs or downloads beyond it** is added to it and
+//!   said ([`Mode::Kept`]); a build held to it (`--locked`, [`Mode::Held`])
+//!   refuses the package step that asks for it ([`admitted`]), the step whose
+//!   download it does not pin ([`crate::download`]), and the image that holds
+//!   anything else ([`held`]).
+//! - **It is raised** to the archive and the publishers as they are now by
+//!   `atomos lock update`, which builds every image of the project against
+//!   them and writes it again: its diff is the review ([`Lock::changes`]).
 //!
 //! The file is plain text, a line a fact, in one order -- the release files
-//! as the build asks them, the packages by name, version and architecture --
+//! as the build asks them, the downloads by name, the packages by name,
+//! version and architecture --
 //! so that a change of what is pinned is a change of its lines and nothing
 //! else. [`read`] takes only that order, and what it reads it writes back
 //! byte for byte ([`Lock::text`]). Like every file atomos writes and reads
 //! back, it carries no version (§13a).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
+use atomos_modulekit::download::{self, Pin};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
@@ -45,7 +50,10 @@ use crate::store::Cache;
 use crate::upstream::{self, Asked, Fetch, Heard, Named, ReleaseFile};
 
 /// What the file says first, for whoever opens it: what it is, and who
-/// writes it.
+/// writes it. It names the packages alone, and stays as it is: a header
+/// changed is every lock list on disk refused -- `atomos lock update`'s own
+/// reading among them, which could then not write it again -- and the
+/// oracles' environment, named by its list's digest, laid out again.
 const HEADER: &str = "\
 # atomos.project.lock: every package the images of this project install, by
 # version and SHA-256, and the state of Debian's archive they were resolved
@@ -92,7 +100,7 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
     /// A line no lock list has.
-    #[error("a line that is none of `archive`, `release`, `index` and `package`")]
+    #[error("a line that is none of `archive`, `release`, `index`, `download` and `package`")]
     Unknown,
     /// A `base` line: an OCI base image's digest, which a lock list written
     /// before Q-375 names, and no image starts from any more.
@@ -111,6 +119,13 @@ pub enum Malformed {
     /// A number that is not one.
     #[error("a number that is not one")]
     Number,
+    /// A download's name that is no word of lower-case letters, digits and
+    /// hyphens.
+    #[error("a download's name that is not lower-case letters, digits and hyphens")]
+    Name,
+    /// A download's address that is not HTTPS.
+    #[error("a download's address that is not https://")]
+    Address,
     /// An index before any release file.
     #[error("an index before the release file that names it")]
     Orphan,
@@ -164,14 +179,37 @@ impl Pinned {
     }
 }
 
+/// A file the lock list pins under a download's name, for the images whose
+/// steps download it ([`atomos_modulekit::download`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Download {
+    /// Its name, as the module that wants it names it.
+    pub name: String,
+    /// The file: its HTTPS address, SHA-256 and size.
+    pub pin: Pin,
+    /// The images of the project that download it, by their machines' names.
+    pub images: BTreeSet<String>,
+}
+
+impl Download {
+    /// It, as a refusal names it.
+    fn said(&self) -> String {
+        format!(
+            "the download {}, {} with the SHA-256 {}",
+            self.name, self.pin.url, self.pin.sha256
+        )
+    }
+}
+
 /// A project's lock list.
 ///
-/// Its packages are kept in the order the file writes them -- by name,
-/// version and architecture, each once -- which is why it is a type of its
-/// own rather than a record.
+/// Its downloads and packages are kept in the order the file writes them --
+/// the downloads by name, the packages by name, version and architecture,
+/// each once -- which is why it is a type of its own rather than a record.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lock {
     releases: Vec<ReleaseFile>,
+    downloads: Vec<Download>,
     packages: Vec<Pinned>,
 }
 
@@ -183,12 +221,39 @@ impl Lock {
     pub fn of(releases: Vec<ReleaseFile>, packages: Vec<Pinned>) -> Self {
         let mut lock = Self {
             releases,
+            downloads: Vec::new(),
             packages: Vec::with_capacity(packages.len()),
         };
         for package in packages {
             lock.insert(package);
         }
         lock
+    }
+
+    /// The same, with these downloads too -- one pinned twice is one, the
+    /// later's file downloaded by the images of both.
+    #[must_use]
+    pub fn downloading(mut self, downloads: Vec<Download>) -> Self {
+        for download in downloads {
+            self.insert_download(download);
+        }
+        self
+    }
+
+    /// Put `download` where its name says, or pin the one there at its file
+    /// and add its images to it.
+    fn insert_download(&mut self, download: Download) {
+        match self
+            .downloads
+            .binary_search_by(|pinned| pinned.name.cmp(&download.name))
+        {
+            Ok(at) => {
+                let pinned = &mut self.downloads[at];
+                pinned.images.extend(download.images);
+                pinned.pin = download.pin;
+            }
+            Err(at) => self.downloads.insert(at, download),
+        }
     }
 
     /// Put `package` where its order says, or add its images to the one
@@ -214,6 +279,45 @@ impl Lock {
     #[must_use]
     pub fn packages(&self) -> &[Pinned] {
         &self.packages
+    }
+
+    /// Every download it pins, by name.
+    #[must_use]
+    pub fn downloads(&self) -> &[Download] {
+        &self.downloads
+    }
+
+    /// The download it pins under `name`, if any -- for whichever images.
+    #[must_use]
+    pub fn download(&self, name: &str) -> Option<&Download> {
+        self.downloads
+            .binary_search_by(|pinned| pinned.name.as_str().cmp(name))
+            .ok()
+            .map(|at| &self.downloads[at])
+    }
+
+    /// The image `image` as downloading `pins`, by name, and nothing else:
+    /// taken off every download it pinned before -- one no image downloads
+    /// any more goes -- and put on each of these. One name is one file for
+    /// the whole project: where another image downloads it at another file,
+    /// the newer word stands, for both.
+    pub fn pin_downloads<'a>(
+        &mut self,
+        image: &str,
+        pins: impl IntoIterator<Item = (&'a String, &'a Pin)>,
+    ) {
+        for download in &mut self.downloads {
+            download.images.remove(image);
+        }
+        self.downloads
+            .retain(|download| !download.images.is_empty());
+        for (name, pin) in pins {
+            self.insert_download(Download {
+                name: name.clone(),
+                pin: pin.clone(),
+                images: BTreeSet::from([image.to_owned()]),
+            });
+        }
     }
 
     /// The archive's state it names: the digest its release files make, as
@@ -297,6 +401,18 @@ impl Lock {
                 }
             }
         }
+        for download in &self.downloads {
+            let size = download.pin.size.to_string();
+            let mut words = vec![
+                "download",
+                &download.name,
+                &download.pin.url,
+                &download.pin.sha256,
+                &size,
+            ];
+            words.extend(download.images.iter().map(String::as_str));
+            line(&words);
+        }
         for package in &self.packages {
             let size = package.size.to_string();
             let mut words = vec![
@@ -321,6 +437,7 @@ impl Lock {
         let security = security_roots(&later.releases);
         let mut changes = Changes {
             moved: moved(&self.releases, &later.releases),
+            downloads: download_changes(&self.downloads, &later.downloads),
             ..Changes::default()
         };
         let (mut gone, mut new) = (Vec::new(), Vec::new());
@@ -389,6 +506,68 @@ pub struct Upgrade {
     pub from_security: bool,
 }
 
+/// A download the lock list pins at another file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repinned {
+    /// Its name.
+    pub name: String,
+    /// The file pinned before.
+    pub from: Pin,
+    /// The file pinned now.
+    pub to: Pin,
+}
+
+/// What changed of the downloads between two lock lists.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DownloadChanges {
+    /// Each download pinned at another file: what a raise of a publisher
+    /// that posts monthly says every month.
+    pub repinned: Vec<Repinned>,
+    /// Each download pinned now that was not.
+    pub added: Vec<Download>,
+    /// Each download pinned before that is not.
+    pub removed: Vec<Download>,
+    /// Each download pinned before and now at one file, for other images.
+    pub moved_between_images: Vec<Download>,
+}
+
+impl DownloadChanges {
+    /// Whether nothing of the downloads changed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.repinned.is_empty()
+            && self.added.is_empty()
+            && self.removed.is_empty()
+            && self.moved_between_images.is_empty()
+    }
+}
+
+/// What changed of the downloads from `earlier` to `later`, each by its
+/// name.
+fn download_changes(earlier: &[Download], later: &[Download]) -> DownloadChanges {
+    let mut changes = DownloadChanges::default();
+    for before in earlier {
+        match later.iter().find(|after| after.name == before.name) {
+            None => changes.removed.push(before.clone()),
+            Some(after) if after.pin != before.pin => changes.repinned.push(Repinned {
+                name: after.name.clone(),
+                from: before.pin.clone(),
+                to: after.pin.clone(),
+            }),
+            Some(after) if after.images != before.images => {
+                changes.moved_between_images.push(after.clone());
+            }
+            Some(_) => {}
+        }
+    }
+    changes.added = later
+        .iter()
+        .filter(|after| !earlier.iter().any(|before| before.name == after.name))
+        .cloned()
+        .collect();
+    changes
+}
+
 /// What changed between two lock lists.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changes {
@@ -405,6 +584,8 @@ pub struct Changes {
     pub moved_between_images: Vec<Pinned>,
     /// Whether a package upgraded or added is the security archive's.
     pub security: bool,
+    /// What changed of the downloads.
+    pub downloads: DownloadChanges,
 }
 
 impl Changes {
@@ -417,6 +598,7 @@ impl Changes {
             && self.added.is_empty()
             && self.removed.is_empty()
             && self.moved_between_images.is_empty()
+            && self.downloads.is_empty()
     }
 }
 
@@ -520,6 +702,45 @@ pub fn translated(text: &str) -> Result<(Lock, usize), Error> {
     read(&kept).map(|lock| (lock, dropped))
 }
 
+/// The download a `download` line, `number`, pins -- its name, address,
+/// SHA-256 and size, and the `images` that download it -- where it follows
+/// what `lock` holds already as [`Lock::text`] writes it.
+fn pinned(
+    lock: &Lock,
+    [name, url, hash, size]: [&str; 4],
+    images: &[&str],
+    number: usize,
+) -> Result<Download, Error> {
+    let malformed = |why| Error::Malformed { line: number, why };
+    if !download::is_name(name) {
+        return Err(malformed(Malformed::Name));
+    }
+    if !download::is_address(url) {
+        return Err(malformed(Malformed::Address));
+    }
+    let pinned = Download {
+        name: name.to_owned(),
+        pin: Pin {
+            url: url.to_owned(),
+            sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
+            size: size.parse().map_err(|_| malformed(Malformed::Number))?,
+        },
+        images: images.iter().map(|image| (*image).to_owned()).collect(),
+    };
+    // Its images sorted, each once; before every package, after every
+    // download of a lesser name.
+    let sorted = images.windows(2).all(|pair| pair[0] < pair[1]);
+    let after = lock.packages.is_empty()
+        && lock
+            .downloads
+            .last()
+            .is_none_or(|last| last.name < pinned.name);
+    if !sorted || !after {
+        return Err(Error::Unordered { line: number });
+    }
+    Ok(pinned)
+}
+
 /// One line of a lock list, `number`, taken into `lock` -- or, for the
 /// archive's state, into `named`.
 fn took(
@@ -568,6 +789,10 @@ fn took(
                     sha256,
                     size,
                 });
+        }
+        ["download", name, url, hash, size, images @ ..] if !images.is_empty() => {
+            lock.downloads
+                .push(pinned(lock, [name, url, hash, size], images, number)?);
         }
         [
             "package",
@@ -801,8 +1026,10 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 /// the lock list as the build leaves it: for a build held to it, nothing
 /// else, or refused; for a build that keeps it, the image as installing what
 /// it holds -- each package the indexes it verified name, and the rescue
-/// shell's -- with the archive's state it was built on where the lock list
-/// named none. Asked once the steps have run, before anything is packed.
+/// shell's -- and as downloading `downloads`, the files its steps were
+/// pinned to ([`crate::download`]), with the archive's state it was built
+/// on where the lock list named none. Asked once the steps have run, before
+/// anything is packed.
 ///
 /// A package the indexes do not name -- one atomos built, such as
 /// `atomos-openzfs` -- is pinned by what it was built from, and not here.
@@ -810,12 +1037,12 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 /// # Errors
 ///
 /// For a build held to the lock list, [`Unlocked`] naming the first package
-/// that differs.
+/// or download that differs.
 pub fn held(
     locking: Option<&Locking>,
     (tree, built): (&Rootfs, &[Built]),
     (catalogue, rescue): (&Catalogue, Option<&crate::rescue::Shell>),
-    asked: &Asked,
+    (asked, downloads): (&Asked, &BTreeMap<String, Pin>),
 ) -> Result<Option<Lock>, Unlocked> {
     let Some(locking) = locking else {
         return Ok(None);
@@ -859,10 +1086,21 @@ pub fn held(
                 less.said()
             )));
         }
+        // What a step downloads it pins, or the step was refused before it
+        // was keyed ([`crate::download`]); what it pins no step downloads.
+        if let Some(unused) = locking.lock.downloads.iter().find(|pinned| {
+            pinned.images.contains(image) && downloads.get(&pinned.name) != Some(&pinned.pin)
+        }) {
+            return Err(Unlocked(format!(
+                "the lock list pins {} for {image}, which no step of the image downloads",
+                unused.said()
+            )));
+        }
         return Ok(None);
     }
     let mut lock = locking.lock.clone();
     lock.pin(image, holds);
+    lock.pin_downloads(image, downloads);
     if lock.releases.is_empty()
         && let Some(archive) = crate::manifest::Archive::of(asked)
     {

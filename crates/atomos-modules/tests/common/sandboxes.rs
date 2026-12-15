@@ -9,15 +9,51 @@
 //! it builds through it the way it installs through dpkg -- what a real build
 //! makes is `tests/zfs_built.rs`'s. And both give the extractor that chooses
 //! every package named and nothing else ([`Chooses`]): what a real one
-//! chooses is the engine's resolver's, tested there.
+//! chooses is the engine's resolver's, tested there. And both give the one
+//! download a build pins ([`Months`]): what a real build fetches and pins is
+//! the engine's, tested there.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
+use atomos_modulekit::download::{Downloads, Pin};
 use atomos_modulekit::facility::{Facility, Package, Pinned};
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+
+/// The month of DB-IP's IP to Country Lite a build of the tests pins, cut
+/// to three ranges: 1.0.0.0/24 in Australia, 5.1.0.0/25 in Germany, and a
+/// range of IPv6 read past.
+pub(crate) const MONTH: &[u8] =
+    include_bytes!("../fixtures/threats/dbip-country-lite-2026-12.csv.gz");
+
+/// Where [`MONTH`] is pinned, as the engine pins it in December 2026.
+pub(crate) const MONTH_URL: &str =
+    "https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz";
+
+/// [`MONTH`] pinned, as the lock list would hold it.
+pub(crate) fn month_pinned() -> Pin {
+    Pin {
+        url: MONTH_URL.to_owned(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(MONTH)),
+        size: u64::try_from(MONTH.len()).expect("small"),
+    }
+}
+
+/// What a test's build gives a step that downloads: [`MONTH`], under the
+/// name the threats module pins it by, and nothing else.
+pub(crate) struct Months;
+
+impl Downloads for Months {
+    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+        if name == atomos_feeds::floor::NAME {
+            Ok(MONTH.to_vec())
+        } else {
+            Err(Refusal(format!("a test's build gives no download {name}")))
+        }
+    }
+}
 
 /// Where the package module hands dpkg the packages, in the tree.
 const HANDED: &str = "/var/cache/atomos/packages/";
@@ -97,6 +133,10 @@ impl Sandbox for Nothing {
 
     fn packages(&self) -> Option<&dyn Packages> {
         Some(&Chooses)
+    }
+
+    fn downloads(&self) -> Option<&dyn Downloads> {
+        Some(&Months)
     }
 }
 
@@ -207,5 +247,9 @@ impl Sandbox for Recording {
 
     fn packages(&self) -> Option<&dyn Packages> {
         Some(&Chooses)
+    }
+
+    fn downloads(&self) -> Option<&dyn Downloads> {
+        Some(&Months)
     }
 }

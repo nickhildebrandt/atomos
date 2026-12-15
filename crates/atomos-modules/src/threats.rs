@@ -7,27 +7,33 @@
 //!
 //! What the build writes for it:
 //!
-//! - **The fetcher's settings**, `/etc/atomos/threats`: the feeds, by word,
+//! - **The fetcher's settings**, `/etc/atomos/feeds`: the feeds, by word,
 //!   in the order the resolver asks them; the resolvers the machine asks;
 //!   and the names it never refuses, whose addresses a feed of addresses
-//!   may not list ([`atomos_threats::settings`]).
-//! - **An account of its own**, `atomos-threats`, which owns the zones it
-//!   keeps in `/var/lib/atomos-threats`: they outlive each run (§12b).
+//!   may not list ([`atomos_feeds::settings`]).
+//! - **An account of its own**, `atomos-feeds`, which owns the zones it
+//!   keeps in `/var/lib/atomos-feeds`: they outlive each run (§12b).
 //! - **Its units**, through the unit module and so under the baseline: the
 //!   fetcher, with the internet and nothing it may write but its zones,
 //!   started at boot and every quarter of an hour by its timer, and again
 //!   after one, two, four and eight minutes where it could not reach a
-//!   publisher ([`atomos_threats::program::RETRY`]); and the
+//!   publisher ([`atomos_feeds::program::RETRY`]); and the
 //!   loader, a user of the moment in
 //!   Unbound's group with nothing but local sockets, which tells the
 //!   resolver to read the zones again, started by a path unit once the
-//!   fetcher wrote [`atomos_threats::kept::CHANGED`]. The fetcher never
+//!   fetcher wrote [`atomos_feeds::kept::CHANGED`]. The fetcher never
 //!   holds the control socket, and the loader never the network.
 //! - **The keyring's table** for it, where it fetches with abuse.ch's key:
 //!   the unit's credential is the vault's entry `dns.feeds_key` names.
 //! - **The resolver's zones and clauses** ([`unbound::protect`]): the
 //!   names never refused first, then each allowance, then the versions'
 //!   zone, then the feeds.
+//! - **The floor of DB-IP's database**, where a service is narrowed to
+//!   countries (decision 0092): the month the lock list pins, as published
+//!   and with what is known of it, and the transaction that fills each set
+//!   of countries from it ([`atomos_feeds::floor::SETS`]), which the
+//!   firewall's ruleset includes -- so that every load of the ruleset
+//!   narrows by the floor before the loader runs.
 //! - **Debian's OpenSSL and certificates**, which the fetcher's HTTPS is.
 //!
 //! The program itself is not written here: it is one of the programs atomos
@@ -37,27 +43,30 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
-use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM};
+use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM, SETS};
+use atomos_feeds::feed::Feed;
+use atomos_feeds::floor;
+use atomos_feeds::program::{DIRECTORY, FIRST_RETRY, LAST_RETRY, RETRIES, RETRY, TRANSACTION};
+use atomos_feeds::settings::{CREDENTIAL, FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
-use atomos_threats::feed::Feed;
-use atomos_threats::program::{DIRECTORY, FIRST_RETRY, LAST_RETRY, RETRIES, RETRY};
-use atomos_threats::settings::{CREDENTIAL, FILE, Settings};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Backoff, Kind, Network, Restart, Service, User};
+use crate::systemd::{self, Backoff, Capability, Kind, Network, Restart, Service, User};
 use crate::systemfile::{self, SystemFile};
 use crate::unbound::{self, Allowed, Fed, Protected, Tagged};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "threats";
 
-/// What the fetcher needs of Debian's: the OpenSSL it is linked against
-/// (decision 0039), and the certificates its HTTPS is checked against.
-pub(crate) const PACKAGES: &[&str] = &["libssl3t64", "ca-certificates"];
+/// What the fetcher needs of Debian's: the OpenSSL and the zlib it is
+/// linked against (decision 0039) -- zlib unpacks DB-IP's database -- and
+/// the certificates its HTTPS is checked against.
+pub(crate) const PACKAGES: &[&str] = &["libssl3t64", "zlib1g", "ca-certificates"];
 
 /// How often the feeds are fetched: every quarter of an hour, three times
 /// the least abuse.ch asks for between two fetches of one export -- the
@@ -80,6 +89,13 @@ const RETRYING: Backoff = Backoff {
 
 /// Unbound's own client of its control socket.
 const CONTROL: &str = "/usr/sbin/unbound-control";
+
+/// The firewall's own tool, which loads the sets' transaction.
+const NFT: &str = "/usr/sbin/nft";
+
+/// The firewall's unit, Debian's, which loads the ruleset -- and with it
+/// the sets, empty again -- at its start and at its reload.
+const NFTABLES: &str = "nftables.service";
 
 /// The module.
 #[derive(Debug)]
@@ -155,15 +171,25 @@ impl Module for Threats {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let (Some(protection), Some(dns)) = (atomos_config::threats::of(config), &config.dns)
-        else {
+        let Some(fetched) = atomos_config::threats::fetched(config) else {
             return Ok(Vec::new());
         };
-        let words: Vec<&str> = protection.feeds.iter().map(|feed| feed.word()).collect();
+        let protection = atomos_config::threats::of(config);
+        let dns = config.dns.as_ref();
+        let words = |feeds: &[Feed]| -> String {
+            feeds
+                .iter()
+                .map(|feed| feed.word())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let resolved = protection
+            .as_ref()
+            .map_or_else(Vec::new, |protection| protection.feeds.clone());
         let mut used = BTreeSet::new();
         let allowed: Vec<String> = protection
-            .allowed
             .iter()
+            .flat_map(|protection| protection.allowed.iter())
             .map(|allowed| {
                 let tags = allowed.tags();
                 used.extend(tags.iter().cloned());
@@ -181,41 +207,64 @@ impl Module for Threats {
                 )
             })
             .collect();
-        let passed: Vec<String> = protection
+        let passed: Vec<String> = fetched
             .passed
             .iter()
             .map(|passed| format!("{}\t{}", passed.name, passed.why))
             .collect();
         let mut step = apt::installing(
-            Step::new(
-                ID,
-                format!(
-                    "Refuse what the DNS threat feeds list: {}",
-                    words.join(", ")
-                ),
-                crate::limits::INSTALLS,
-            ),
+            Step::new(ID, title(&fetched), crate::limits::INSTALLS),
             PACKAGES.iter().copied(),
         )
-        .declared("dns", at(dns))
-        .with("feeds", words.join(" "))
+        .with("feeds", words(&fetched.feeds))
+        .with("resolved", words(&resolved))
+        .with("blocked", words(&fetched.blocked))
         .with(
-            "upstream",
-            dns.value
-                .upstream
+            "countries",
+            fetched
+                .countries
                 .iter()
-                .map(|address| address.value.as_str())
+                .map(|countries| countries.join(" "))
                 .collect::<Vec<_>>()
-                .join(" "),
+                .join("\n"),
+        )
+        .with(
+            "needed",
+            fetched
+                .needed
+                .iter()
+                .map(|needed| format!("{}\t{}", needed.address, needed.what))
+                .collect::<Vec<_>>()
+                .join("\n"),
         )
         .with("passed", passed.join("\n"))
         .with("allowed", allowed.join("\n"))
         .with("tagged", tagged.join("\n"));
+        step = match (dns, protection.is_some()) {
+            (Some(dns), true) => step.declared("dns", at(dns)),
+            _ => match config.firewall.routes.first() {
+                Some(route) if !fetched.blocked.is_empty() => {
+                    step.declared("firewall.routes", at(&route.from))
+                }
+                // Else a service's countries are what it is fetched for.
+                _ => step.declared(
+                    "services.countries",
+                    config
+                        .services
+                        .iter()
+                        .find_map(|service| service.countries.first())
+                        .map(at),
+                ),
+            },
+        };
+        // The month of DB-IP's the image carries as the countries' floor,
+        // pinned in the lock list (decision 0092).
+        if !fetched.countries.is_empty() {
+            step = step.downloading(FLOOR);
+        }
         if let Some(key) = dns
-            .value
-            .feeds_key
-            .as_ref()
-            .filter(|_| protection.feeds.iter().any(|feed| feed.keyed()))
+            .and_then(|dns| dns.value.feeds_key.as_ref())
+            .filter(|_| resolved.iter().any(|feed| feed.keyed()))
         {
             step = step.with("entry", key.value.entry());
         }
@@ -223,9 +272,10 @@ impl Module for Threats {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let feeds = feeds_of(step)?;
-        let protected = protected_of(step, &feeds)?;
-        let settings = settings_of(step, feeds.clone(), &protected)?;
+        let feeds = feeds_of(step, "feeds")?;
+        let resolved = feeds_of(step, "resolved")?;
+        let protected = protected_of(step, &resolved)?;
+        let settings = settings_of(step, feeds, &protected)?;
         apt::install(build, &Request::declared(step)?)?;
         account::install(build.image, &Account::service(ACCOUNT))?;
         systemfile::install(
@@ -233,13 +283,54 @@ impl Module for Threats {
             &SystemFile {
                 path: FILE.to_owned(),
                 contents: settings.to_string(),
-                because: "the feeds atomos-threats fetches (decision 0089)".to_owned(),
+                because: "the feeds atomos-feeds fetches (decisions 0089 and 0092)".to_owned(),
             },
         )?;
-        fetcher(build, step.inputs.get("entry"))?;
-        loader(build, &feeds)?;
+        fetcher(build, step.inputs.get("entry"), !resolved.is_empty())?;
+        if !settings.blocked.is_empty() || !settings.countries.is_empty() {
+            let carried = if settings.countries.is_empty() {
+                None
+            } else {
+                Some(floored(build, step, &settings.countries)?)
+            };
+            sets(build)?;
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: floor::CREDITS.to_owned(),
+                    contents: floor::credits(&settings.feeds, carried.as_deref()),
+                    because: "whom the lists the firewall is filled from are owed to".to_owned(),
+                },
+            )?;
+        }
+        if resolved.is_empty() {
+            return Ok(());
+        }
+        loader(build, &resolved)?;
         unbound::protect(build, &protected)
     }
+}
+
+/// What the step is called: what the fetcher's lists are for.
+fn title(fetched: &atomos_config::threats::Fetched) -> String {
+    let mut parts = Vec::new();
+    let resolved: Vec<&str> = fetched
+        .feeds
+        .iter()
+        .filter(|feed| feed.resolved())
+        .map(|feed| feed.word())
+        .collect();
+    if !resolved.is_empty() {
+        parts.push(format!("refuse what {} list", resolved.join(", ")));
+    }
+    if !fetched.blocked.is_empty() {
+        let blocked: Vec<&str> = fetched.blocked.iter().map(|feed| feed.word()).collect();
+        parts.push(format!("drop what {} list", blocked.join(", ")));
+    }
+    for countries in &fetched.countries {
+        parts.push(format!("narrow to {}", countries.join(", ")));
+    }
+    format!("Threat feeds: {}", parts.join("; "))
 }
 
 /// What the step says of `name`, which the planner always writes.
@@ -253,10 +344,11 @@ fn input<'a>(step: &'a Step, name: &str) -> Result<&'a str, Error> {
         })
 }
 
-/// The feeds the step names.
-fn feeds_of(step: &Step) -> Result<Vec<Feed>, Error> {
-    input(step, "feeds")?
+/// The feeds the step names in `name`.
+fn feeds_of(step: &Step, name: &str) -> Result<Vec<Feed>, Error> {
+    input(step, name)?
         .split(' ')
+        .filter(|word| !word.is_empty())
         .map(|word| {
             word.parse::<Feed>().map_err(|error| Error::Unsupported {
                 module: ID,
@@ -266,8 +358,9 @@ fn feeds_of(step: &Step) -> Result<Vec<Feed>, Error> {
         .collect()
 }
 
-/// What the fetcher is told: `feeds`, the resolvers the step names, and the
-/// names `protected` never refuses.
+/// What the fetcher is told: `feeds`, those the firewall drops by and the
+/// countries it narrows to, the addresses the machine reaches by their
+/// address the step names, and the names `protected` never refuses.
 fn settings_of(step: &Step, feeds: Vec<Feed>, protected: &Protected) -> Result<Settings, Error> {
     let unsupported = |problem: String| Error::Unsupported {
         module: ID,
@@ -275,20 +368,42 @@ fn settings_of(step: &Step, feeds: Vec<Feed>, protected: &Protected) -> Result<S
     };
     Ok(Settings {
         feeds,
-        upstream: input(step, "upstream")?
-            .split(' ')
-            .filter(|address| !address.is_empty())
-            .map(|address| {
-                address
-                    .parse()
-                    .map_err(|_| unsupported(format!("{address:?} is no resolver's address")))
+        blocked: feeds_of(step, "blocked")?,
+        countries: input(step, "countries")?
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                line.split(' ')
+                    .map(|code| {
+                        code.parse()
+                            .map_err(|error| unsupported(atomos_journal::said(&error)))
+                    })
+                    .collect::<Result<_, _>>()
+            })
+            .collect::<Result<_, _>>()?,
+        needed: input(step, "needed")?
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                let (address, what) = line
+                    .split_once('\t')
+                    .filter(|(_, what)| !what.is_empty())
+                    .ok_or_else(|| {
+                        unsupported(format!("{line:?} is no address, then what it is"))
+                    })?;
+                Ok(Needed {
+                    address: address
+                        .parse()
+                        .map_err(|_| unsupported(format!("{address:?} is no address")))?,
+                    what: what.to_owned(),
+                })
             })
             .collect::<Result<_, _>>()?,
         passed: protected
             .passed
             .iter()
             .map(|(name, _)| {
-                atomos_threats::name::read(name).map_err(|error| {
+                atomos_feeds::name::read(name).map_err(|error| {
                     unsupported(format!(
                         "a name never refused: {}",
                         atomos_journal::said(&error)
@@ -332,7 +447,7 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
             .map(|feed| Fed {
                 word: feed.word().to_owned(),
                 zone: feed.zone(),
-                file: atomos_threats::kept::zone_file(std::path::Path::new(DIRECTORY), *feed)
+                file: atomos_feeds::kept::zone_file(std::path::Path::new(DIRECTORY), *feed)
                     .display()
                     .to_string(),
             })
@@ -349,8 +464,9 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
 }
 
 /// The fetcher's unit and its timer, given abuse.ch's key from the vault's
-/// `entry` where a feed needs it.
-fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
+/// `entry` where a feed needs it, and after the resolver where it serves
+/// one its zones (`resolving`).
+fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Result<(), Error> {
     let mut fetcher = Service {
         // Up once it was executed, not once it ended: the boot does not
         // wait for the world, and a run that asks to be started again is
@@ -371,7 +487,6 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
         after: vec![
             "network-online.target".to_owned(),
             "nss-lookup.target".to_owned(),
-            unbound::UNIT.to_owned(),
         ],
         wants: vec!["network-online.target".to_owned()],
         user: User::Fixed(ACCOUNT.to_owned()),
@@ -380,12 +495,15 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
         restart: Restart::Backing(RETRYING),
         ..Service::new(
             FETCHER,
-            "Fetch the DNS threat feeds the resolver refuses names by",
+            "Fetch the threat feeds the resolver and the firewall go by",
         )
         .running(&[PROGRAM, "fetch"])
         .reaching(Network::Internet)
         .wanted_by("multi-user.target")
     };
+    if resolving {
+        fetcher.after.push(unbound::UNIT.to_owned());
+    }
     if let Some(entry) = entry {
         // Root's alone, as every part of the table is.
         build
@@ -393,7 +511,7 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
             .write(
                 &format!("{CREDENTIAL_TABLES}/threats"),
                 format!(
-                    "# Written by atomos: atomos-threats is given abuse.ch's key, the\n\
+                    "# Written by atomos: atomos-feeds is given abuse.ch's key, the\n\
                      # vault's entry dns.feeds_key names (decision 0089).\n\
                      give\t{FETCHER}.service\t{CREDENTIAL}\t{entry}\n"
                 )
@@ -409,7 +527,7 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>) -> Result<(), Error> {
         build.image,
         &systemd::Timer {
             service: FETCHER,
-            description: "Fetch the DNS threat feeds every quarter of an hour",
+            description: "Fetch the threat feeds every quarter of an hour",
             calendar: EVERY,
             spread: SPREAD,
         },
@@ -423,7 +541,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
     let zones: Vec<String> = feeds
         .iter()
         .map(|feed| feed.zone())
-        .chain([atomos_threats::zone::VERSIONS.to_owned()])
+        .chain([atomos_feeds::zone::VERSIONS.to_owned()])
         .collect();
     let mut loads: Vec<Vec<String>> = zones
         .iter()
@@ -459,8 +577,161 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
         &systemd::Watch {
             service: LOADER,
             description: "Tell the resolver of each DNS threat feed the fetcher changed",
-            file: &format!("{DIRECTORY}/{}", atomos_threats::kept::CHANGED),
+            file: &format!("{DIRECTORY}/{}", atomos_feeds::kept::CHANGED),
         },
     )?;
     Ok(())
 }
+
+/// The unit that fills the firewall's sets (decision 0092): the loader, as
+/// an account of its own, reads the lists the fetcher kept, checks them
+/// again and writes them as one transaction -- which `nft` then loads, in
+/// the same unit, with nothing but netlink and the one capability that
+/// changes the firewall -- and, once `nft` committed it, forgets the
+/// connections tracked to what the sets hold and puts what each set holds
+/// where the monitoring reads it ([`atomos_feeds::settling`]): in its
+/// runtime directory, kept past the run, which is why the account is a
+/// named one and no user of the moment (§12b). Started by a path unit once
+/// the fetcher wrote [`atomos_feeds::kept::LISTED`], each time Debian's unit
+/// loads the ruleset, which empties the sets, and each time it reloads it,
+/// by [`RELOADED`].
+fn sets(build: &mut Build<'_>) -> Result<(), Error> {
+    account::install(build.image, &Account::service(SETS))?;
+    systemd::install(
+        build.image,
+        &Service {
+            kind: Kind::Oneshot,
+            user: User::Fixed(SETS.to_owned()),
+            start_before: vec![vec![PROGRAM.to_owned(), "load".to_owned()]],
+            start: vec![NFT.to_owned(), "-f".to_owned(), TRANSACTION.to_owned()],
+            start_after: vec![vec![PROGRAM.to_owned(), "settle".to_owned()]],
+            capabilities: vec![Capability::ManageNetwork],
+            directories: systemd::Directories {
+                runtime: vec![SETS.to_owned()],
+                runtime_preserved: true,
+                ..systemd::Directories::default()
+            },
+            limits: systemd::Limits {
+                // nft built a batch of 168,000 prefixes in 121 MB; a set
+                // holds 2^18 at the most (atomos_feeds::loading::MOST), and
+                // the kernel's elements are charged here too.
+                memory: Some("512M".to_owned()),
+                tasks: Some(4),
+                time: Some("5min".to_owned()),
+                ..systemd::Limits::default()
+            },
+            after: vec![NFTABLES.to_owned()],
+            ..Service::new(SETS, "Fill the firewall's sets from the lists kept")
+                .reaching(Network::Kernel)
+                .wanted_by(NFTABLES)
+        },
+    )?;
+    systemd::watch(
+        build.image,
+        &systemd::Watch {
+            service: SETS,
+            description: "Fill the firewall's sets again once the fetcher changed a list",
+            file: &format!("{DIRECTORY}/{}", atomos_feeds::kept::LISTED),
+        },
+    )?;
+    let restart = format!("{SETS}.service");
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: NFTABLES,
+            name: RELOADED_NAME,
+            because: &[
+                "A reload loads the ruleset again, which empties the sets: they are",
+                "filled again once it is done. Not waited for, as the sets' unit is",
+                "ordered after this one, whose reload would wait for it in turn.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[&[SYSTEMCTL, "--no-block", "restart", &restart]],
+        },
+    )
+}
+
+/// The month of DB-IP's IP to Country Lite the image carries as the floor
+/// of its sets of countries (decision 0092), pinned in the lock list.
+const FLOOR: Wanted = Wanted {
+    name: floor::NAME,
+    template: floor::TEMPLATE,
+    most: floor::MOST,
+};
+
+/// The month of DB-IP's `step` was pinned to, laid down as the image's
+/// floor -- as published, what is known of it, and the transaction that
+/// fills each set of `narrowings` from it, which the firewall's ruleset
+/// includes ([`floor::SETS`]) -- once it unpacks to a table of countries
+/// that locates each of them within what a set is loaded with: the address
+/// it was pinned at.
+fn floored(
+    build: &mut Build<'_>,
+    step: &Step,
+    narrowings: &[Vec<atomos_feeds::countries::Country>],
+) -> Result<String, Error> {
+    let url = step
+        .downloads
+        .iter()
+        .find(|download| download.wanted.name == floor::NAME)
+        .and_then(|download| download.pin.as_ref())
+        .map(|pin| pin.url.clone())
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step that narrows to countries with no month of DB-IP's pinned as {}, which \
+                 the engine does not hand over",
+                floor::NAME
+            ),
+        })?;
+    let refused = |refusal| Error::download(ID, floor::NAME, refusal);
+    let packed = build.downloaded(floor::NAME).map_err(refused)?;
+    let unusable = |error: floor::Unusable| {
+        refused(atomos_modulekit::sandbox::Refusal(format!(
+            "{url} is no floor of the countries: {}",
+            atomos_journal::said(&error)
+        )))
+    };
+    let read = floor::read(&url, &packed).map_err(unusable)?;
+    let sets = floor::sets(&read.table, narrowings).map_err(unusable)?;
+    let directory = std::path::Path::new(floor::DIRECTORY);
+    for (path, contents) in [
+        (
+            atomos_feeds::kept::packed_file(directory, Feed::Countries),
+            packed,
+        ),
+        (
+            atomos_feeds::kept::kept_file(directory, Feed::Countries),
+            read.kept.to_string().into_bytes(),
+        ),
+        (std::path::PathBuf::from(floor::SETS), sets.into_bytes()),
+    ] {
+        let path = path.display().to_string();
+        build
+            .image
+            .write(&path, &contents, 0o644)
+            .map_err(|source| Error::tree(ID, format!("laying {path} down"), source))?;
+    }
+    Ok(url)
+}
+
+/// The drop-in of Debian's firewall unit that has its reload -- `nft -f`
+/// of the ruleset again, which empties every set -- fill the sets again:
+/// systemd propagates a reload only to a unit that is active
+/// (`ReloadPropagatedFrom=`), and a oneshot's is not once it ran, which the
+/// path unit's start needs it not to be.
+pub const RELOADED: &str = "/etc/systemd/system/nftables.service.d/20-atomos-feeds-sets.conf";
+
+/// The drop-in [`RELOADED`], by its name.
+const RELOADED_NAME: &str = "20-atomos-feeds-sets";
+
+/// systemd's client, which the drop-in [`RELOADED`] restarts the sets' unit
+/// with.
+const SYSTEMCTL: &str = "/usr/bin/systemctl";

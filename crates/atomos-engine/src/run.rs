@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_modulekit::build::Build;
+use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Package, Pinned};
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
@@ -271,6 +272,10 @@ pub struct Supplies<'a> {
     /// What a step that builds from source is given besides
     /// ([`crate::facility`]); none for a build with no such step.
     pub recipes: Option<&'a crate::facility::Recipes<'a>>,
+    /// What a step that takes a pinned download is given it from
+    /// ([`crate::download`]): the blob store and a fetch over HTTPS. None
+    /// for a build that gives none.
+    pub downloads: Option<&'a crate::download::Fetching<'a>>,
     /// Where each package handed over from the pool is noted as used: the
     /// build's, so that its root reaches its packages
     /// ([`crate::store::Cache::usage`]).
@@ -347,6 +352,8 @@ struct Watched<'a> {
     supplied: Supplied<'a>,
     used: AtomicBool,
     environment: Option<Unadmitted<'a>>,
+    /// The downloads of the step, as the plan pinned them.
+    downloads: &'a [Downloading],
 }
 
 /// A sandbox an environment is built in: the image's, given what the build
@@ -469,6 +476,51 @@ impl Facility for Watched<'_> {
     }
 }
 
+impl Downloads for Watched<'_> {
+    /// The step's download `name`, as the plan pinned it, from what the
+    /// build gives ([`crate::download::Fetching::bytes`]) -- or, in a test's
+    /// build that gives nothing, from its sandbox, held to the pin.
+    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+        let download = self
+            .downloads
+            .iter()
+            .find(|download| download.wanted.name == name)
+            .ok_or_else(|| {
+                Refusal(format!(
+                    "the step downloads nothing named {name}: what a step downloads it says \
+                     (`Step::downloading`), and it is given nothing else"
+                ))
+            })?;
+        let pin = download.pin.as_ref().ok_or_else(|| {
+            Refusal(format!(
+                "the download {name} is pinned to no file: a build pins every download before it \
+                 keys a step, and this step was planned without ({})",
+                download.wanted.unresolved()
+            ))
+        })?;
+        if let Some(fetching) = self
+            .supplied
+            .supplies
+            .and_then(|supplies| supplies.downloads)
+        {
+            return fetching.bytes(pin);
+        }
+        // A test's build, which gives its programs nothing: the file its
+        // sandbox gives, held to the pin all the same.
+        let given = self
+            .supplied
+            .sandbox
+            .downloads()
+            .ok_or_else(|| {
+                Refusal(format!(
+                    "this build gives no step a download, and this one asks for {name}"
+                ))
+            })?
+            .downloaded(name)?;
+        crate::download::held(pin, given)
+    }
+}
+
 impl Sandbox for Watched<'_> {
     fn run(
         &self,
@@ -508,6 +560,11 @@ impl Sandbox for Watched<'_> {
     }
     fn packages(&self) -> Option<&dyn Packages> {
         self.supplied.packages()
+    }
+
+    /// Its own: the step's downloads, as the plan pinned them.
+    fn downloads(&self) -> Option<&dyn Downloads> {
+        Some(self)
     }
 }
 
@@ -827,6 +884,7 @@ fn ran(
                 ..*supplies
             },
         }),
+        downloads: &step.downloads,
     };
     let mut build = Build {
         image,
@@ -1203,6 +1261,7 @@ mod tests {
             epoch: Some(1_796_774_400),
             admitted: None,
             recipes: None,
+            downloads: None,
             usage: &atomos_cache::usage::Usage::new(),
         };
         let supplied = Supplied {
@@ -1255,6 +1314,7 @@ mod tests {
             },
             used: AtomicBool::new(false),
             environment: None,
+            downloads: &[],
         };
         let mut image = Rootfs::new();
         let asking = watched();
@@ -1386,6 +1446,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            downloads: None,
             usage: &usage,
         };
         let keeping = Keeping(at.to_path_buf());
@@ -1452,6 +1513,7 @@ mod tests {
                 epoch: None,
                 admitted: Some(&admitted),
                 recipes: None,
+                downloads: None,
                 usage: &atomos_cache::usage::Usage::new(),
             };
             Supplied {
@@ -1493,6 +1555,7 @@ mod tests {
                 epoch: None,
                 admitted: None,
                 recipes: None,
+                downloads: None,
                 usage: &atomos_cache::usage::Usage::new(),
             };
             Supplied {
@@ -1569,6 +1632,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            downloads: None,
             usage: &atomos_cache::usage::Usage::new(),
         };
         let refused = |sandbox: &dyn Sandbox, wanted: Wanted| {
@@ -1629,6 +1693,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            downloads: None,
             usage: &atomos_cache::usage::Usage::new(),
         };
         let libc6 = Chosen {
@@ -1728,6 +1793,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            downloads: None,
             usage: &atomos_cache::usage::Usage::new(),
         };
         let libc6 = Chosen {

@@ -122,7 +122,7 @@ them, and the first that matches decides:
 
 The names the machine answers from its own data -- its name, its leases,
 the project's machines -- are answered before any zone. A feed's zone is a
-file the fetcher keeps under `/var/lib/atomos-threats`; until its first
+file the fetcher keeps under `/var/lib/atomos-feeds`; until its first
 version is there, Unbound says once that it has no file for it and refuses
 nothing by it; a provider's own zone (URLhaus, ThreatFox) is kept unchanged
 beside it and included by it (`$INCLUDE`). Every refusal is answered
@@ -264,7 +264,7 @@ use at run time, beside Q-402's rule that such things leave an image.
 yet ([M4.9](../planning/roadmap.md)); when they do, it has to let
 `unbound-control`, run by the service that names the leases and by the loader
 of the DNS threat feeds, reach the socket, and Unbound read the feeds' zones,
-`/var/lib/atomos-threats/*.rpz`.
+`/var/lib/atomos-feeds/*.rpz`.
 
 ## Cut to atomos
 

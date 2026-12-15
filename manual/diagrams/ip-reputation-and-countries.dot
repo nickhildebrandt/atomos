@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// IP reputation and countries (manual/src/concepts/ip-reputation-and-countries.md):
+// how a list goes from its publisher into the firewall, and where a
+// packet meets the sets the lists fill.
+
+digraph "From a publisher's list to a dropped packet" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    publishers [label="Feodo Tracker, Spamhaus DROP,\nDB-IP's database\nover HTTPS"];
+    fetcher [label="atomos-feeds fetch\nthe internet, nothing else"];
+    kept [label="The lists kept\nthe last good version of each"];
+    floor [label="The image's floor\nDB-IP's month, pinned in the lock list"];
+    loader [label="atomos-feeds load\nnetlink alone, no network"];
+    transaction [label="One nft transaction\nflush and fill every set"];
+    sets [label="The firewall's sets\nblocked.<feed>, countries.<codes>", class="accent"];
+    early [label="Early chain\nnot in the service's countries"];
+    forward [label="Forward chain\nto or from a listed address"];
+    dropped [label="Dropped, counted\nand, going out, logged", class="refused"];
+    refused [label="Refused whole\nthe version before kept", class="refused"];
+    needed [label="Taken out\nwhat the machine needs"];
+    settle [label="atomos-feeds settle\nconnections the sets cover deleted,\ngauges written"];
+    input [label="Input chain\nfrom a listed address"];
+
+    publishers -> fetcher;
+    fetcher -> kept [label="checked"];
+    fetcher -> refused [label="broken, poisoned,\ntoo large or too wide"];
+    fetcher -> needed;
+    kept -> loader [label="a list changed,\nor the ruleset loaded"];
+    floor -> loader [label="countries, where no\nnewer month is believed"];
+    loader -> transaction [label="read and\nchecked again"];
+    transaction -> sets [label="all or nothing"];
+    transaction -> settle [label="committed"];
+    sets -> early;
+    sets -> forward;
+    sets -> input;
+    early -> dropped;
+    forward -> dropped;
+    input -> dropped;
+}

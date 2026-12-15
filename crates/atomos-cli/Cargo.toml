@@ -29,7 +29,7 @@ assets = [
     ["target/release/atomos-node", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
-    ["target/release/atomos-threats", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-feeds", "usr/lib/atomos/", "644"],
     ["target/release/atomos-update", "usr/lib/atomos/", "644"],
     { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
     ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
@@ -65,6 +65,10 @@ atomos-config = { workspace = true }
 # (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-engine = { workspace = true }
+# `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
+# fetches them, read by its readers, and a name as they read one (decision
+# 0089).
+atomos-feeds = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a
 # machine's hypervisor to disturb it (Q-187): its cables, its reset button
 # and what a reboot does, over QMP.
@@ -93,10 +97,6 @@ atomos-qemu = { workspace = true }
 # `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
 atomos-scan = { workspace = true }
 atomos-settings = { workspace = true }
-# `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
-# fetches them, read by its readers, and a name as they read one (decision
-# 0089).
-atomos-threats = { workspace = true }
 atomos-tui = { workspace = true }
 # The manifest `atomos release` signs, as the machine reads it (decision 0067).
 atomos-update = { workspace = true }
@@ -121,7 +121,7 @@ hex = { workspace = true }
 roff = { workspace = true }
 rustix = { workspace = true, features = ["fs", "process"] }
 secrecy = { workspace = true }
-# The client `atomos dns why` fetches the feeds with, as atomos-threats makes
+# The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
 # it and names it in what it takes: kept, not made, here.
 ureq = { workspace = true }
 zeroize = { workspace = true }

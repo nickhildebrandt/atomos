@@ -37,6 +37,10 @@ mod limits {
     pub(super) const INDEXES: Limit = Limit::minutes(2);
     /// One package of about a mebibyte.
     pub(super) const RESCUE: Limit = Limit::seconds(30);
+    /// The downloads the steps want, asked for or fetched: besides, the
+    /// most bytes each may be at one mebibyte a second, twice, for the month
+    /// before (see [`super::Stages::of`]).
+    pub(super) const DOWNLOADS: Limit = Limit::seconds(30);
     /// The kernel taken out of the tree.
     pub(super) const KERNEL: Limit = Limit::seconds(30);
     /// The vault, the keyring and `atomos-dyndns` written in.
@@ -113,6 +117,9 @@ pub(crate) struct At {
     pub(crate) release: usize,
     pub(crate) indexes: usize,
     pub(crate) rescue: usize,
+    /// Pinning the downloads the steps want, for a plan that wants any
+    /// ([`crate::download`]).
+    pub(crate) downloads: Option<usize>,
     /// The plan's first step; the rest follow it.
     pub(crate) steps: usize,
     pub(crate) kernel: usize,
@@ -141,6 +148,18 @@ impl Stages {
         let release = next("Verify signed Debian archive release", limits::RELEASE);
         let indexes = next("Read package indexes", limits::INDEXES);
         let rescue = next("Fetch rescue shell (busybox-static)", limits::RESCUE);
+        let wanted = plan.downloads();
+        let downloads = (!wanted.is_empty()).then(|| {
+            let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name).collect();
+            let bytes: u64 = wanted
+                .iter()
+                .map(|(wanted, _)| wanted.most.saturating_mul(2))
+                .fold(0, u64::saturating_add);
+            next(
+                &format!("Pin downloads: {}", names.join(", ")),
+                limits::DOWNLOADS.and(std::time::Duration::from_secs(bytes.div_ceil(1 << 20))),
+            )
+        });
         let steps = listed.names.len();
         for planned in &plan.steps {
             let step = &planned.step;
@@ -187,6 +206,7 @@ impl Stages {
                 release,
                 indexes,
                 rescue,
+                downloads,
                 steps,
                 kernel,
                 vault,

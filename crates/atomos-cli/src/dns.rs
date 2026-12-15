@@ -31,12 +31,12 @@ use atomos_config::error::Location;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::Role;
 use atomos_config::threats::{Allowed, Passed, Protection};
+use atomos_feeds::asked::{self, Answer, Code, Kind};
+use atomos_feeds::feed::{Feed, Format};
+use atomos_feeds::name::{self, Name};
+use atomos_feeds::program::Locating;
+use atomos_feeds::{addresses, fetch};
 use atomos_output::{Output, Route, Summary};
-use atomos_threats::asked::{self, Answer, Code, Kind};
-use atomos_threats::feed::{Feed, Format};
-use atomos_threats::name::{self, Name};
-use atomos_threats::program::Locating;
-use atomos_threats::{addresses, fetch};
 
 use crate::reading::{self, Place, Reading};
 
@@ -74,7 +74,7 @@ fn why_asking(name: &str, config: Option<&Path>, output: &Output, asking: &Askin
 type Resolver = fn(SocketAddrV4, &Name, Kind) -> Result<Answer, asked::Error>;
 
 /// How the machine, its resolvers and a feed are asked: each resolver over
-/// atomos-threats' own client of DNS, and Feodo Tracker fetched over the
+/// atomos-feeds' own client of DNS, and Feodo Tracker fetched over the
 /// fetcher's own client of HTTPS.
 pub(crate) struct Asking {
     /// What Feodo Tracker is fetched with.
@@ -91,7 +91,7 @@ impl Asking {
     fn of_the_workstation() -> Self {
         Self {
             agent: fetch::agent(),
-            url: Box::new(Feed::url),
+            url: Box::new(Feed::urls),
             resolver: |server, name, kind| asked::asked(server, name, kind, asked::PATIENCE),
         }
     }
@@ -105,7 +105,8 @@ impl Asking {
         fetch::fetched(
             &self.agent,
             Feed::Feodo,
-            &(self.url)(Feed::Feodo, ""),
+            // Feodo Tracker has one address, and no month in it.
+            &(self.url)(Feed::Feodo, "", now).concat(),
             "",
             None,
             now,
@@ -508,6 +509,7 @@ fn feodo_listed(
         Ok(fetch::Answer::Unchanged(_) | fetch::Answer::Waiting(_)) => {
             Err("its publisher sent no list now, and asks to be left alone a while".to_owned())
         }
+        Ok(fetch::Answer::Absent) => Err("its publisher has no list there now (404)".to_owned()),
         Err(error) => Err(chain(error)),
     }
 }
@@ -757,12 +759,12 @@ mod tests {
 
     use atomos_config::error::Location;
     use atomos_config::threats::{Allowed, Passed, Protection};
+    use atomos_feeds::asked::{self, Answer, Code, Kind};
+    use atomos_feeds::feed::Feed;
+    use atomos_feeds::fetch;
+    use atomos_feeds::name::{self, Name};
     use atomos_output::{Output, Summary};
     use atomos_testkit::published::{Document, Published};
-    use atomos_threats::asked::{self, Answer, Code, Kind};
-    use atomos_threats::feed::Feed;
-    use atomos_threats::fetch;
-    use atomos_threats::name::{self, Name};
 
     use super::{
         Asking, Heard, Reply, Settled, Standing, Verdict, Version, explained, feed_said,
@@ -859,7 +861,7 @@ mod tests {
         Asking {
             agent: atomos_https::agent_trusting_only(fetch::configuration(), published.pem())
                 .expect("an agent"),
-            url: Box::new(move |_, _| url.clone()),
+            url: Box::new(move |_, _, _| vec![url.clone()]),
             resolver,
         }
     }
@@ -1177,6 +1179,10 @@ mod tests {
             feodo_listed(Ok(fetch::Answer::Waiting(SINCE)), &answered),
             Err("its publisher sent no list now, and asks to be left alone a while".to_owned())
         );
+        assert_eq!(
+            feodo_listed(Ok(fetch::Answer::Absent), &answered),
+            Err("its publisher has no list there now (404)".to_owned())
+        );
         let failed = fetch::Error {
             address: Feed::Feodo.address(),
             why: "the server is gone".to_owned(),
@@ -1456,7 +1462,7 @@ mod tests {
     #[test]
     fn the_workstation_asks_feodo_at_its_own_address_and_each_resolver_over_udp() {
         let asking = Asking::of_the_workstation();
-        assert_eq!((asking.url)(Feed::Feodo, ""), Feed::Feodo.url(""));
+        assert_eq!((asking.url)(Feed::Feodo, "", 0), Feed::Feodo.urls("", 0));
         // A port of the loopback held, that nobody answers on: the kernel
         // says so at once, and nothing leaves the machine.
         let (_held, gone) = atomos_testkit::listening::refusing_datagrams();
@@ -1718,8 +1724,7 @@ mod tests {
         let said = format!("{summary:?}");
         for wanted in [
             "not known: gw01 could not be asked",
-            "could not be fetched now: fetching https://feodotracker.abuse.ch/",
-            "404",
+            "could not be fetched now: its publisher has no list there now (404)",
         ] {
             assert!(said.contains(wanted), "{wanted}: {said}");
         }

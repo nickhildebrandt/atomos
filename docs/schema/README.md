@@ -75,13 +75,13 @@ accident — which is how ports get left open.
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls_name`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves and firewall `client_groups` whose clients it is for, every client where neither is written; `feeds_key`, abuse.ch's key as a `vault:` reference, with which URLhaus and ThreatFox are fetched where the project's `use` is `not_for_profit` or `licensed`. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks and never to a group; `threat_protection: false`, the protection off for every machine, a build error until the project acknowledges `threat-protection-off` |
-| `firewall` | map | `client_groups` naming clients, and `routes` saying what is permitted |
+| `firewall` | map | `client_groups` naming clients, and `routes` saying what is permitted. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). **The project's `firewall`**: `threat_protection: false`, that off for every machine, a build error until the project acknowledges `firewall-threat-protection-off` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses, with `access` `read`, the default, or `write` -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
-| `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
+| `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
@@ -526,6 +526,26 @@ for. Every build lists what the internet reaches among its decisions, and
 `atomos validate` lists it for every machine of a project together. Nothing
 else is reached: services, never ports, and never a network -- a route from
 it is refused.
+
+A public service may be narrowed to the countries its senders are in,
+`countries: [DE, AT, CH]` -- ISO 3166 codes in capitals, as a site's
+`country` -- by DB-IP's database, which the machine fetches and keeps
+current (decision 0092). It narrows the network the internet reaches into
+alone, IPv4 alone, and is an additional factor, never the protection: a
+sender abroad behind a VPN at home is let in, and one DB-IP places wrongly
+is not. Until a database is fetched and believed, the month of it the
+image was built with narrows the service, from the first start: the
+service is never reached from the whole internet for want of data. A
+project's lock list pins that month, and `atomos lock update` raises it:
+
+```yaml
+services:
+  - name: booking
+    command: [/usr/bin/booking]
+    ports: [tcp/8443]
+    reachable_from: [lan, uplink]
+    countries: [DE, AT, CH]
+```
 
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.

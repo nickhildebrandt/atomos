@@ -850,7 +850,7 @@ const POOLS: &str = "atomos-pools";
 const UPDATE: &str = "atomos-update";
 
 /// And the one that fetches the machine's DNS threat feeds (decision 0089).
-const THREATS: &str = "atomos-threats";
+const THREATS: &str = "atomos-feeds";
 
 /// And the one that loads the XDP program and keeps it attached (decision
 /// 0086).

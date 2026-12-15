@@ -85,6 +85,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(ceilings(config));
     out.extend(answering(config));
     out.extend(flood_and_forgery(config));
+    out.extend(reputation(config));
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
@@ -114,7 +115,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// loose reverse path -- and what the connection tracker is told, on every
 /// machine.
 fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
-    let proxied = crate::filtering::proxied(config);
+    let proxied = proxied_to_the_prober(config);
     let exposed: Vec<(&Network, _)> = config
         .networks
         .iter()
@@ -189,6 +190,217 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// What the firewall drops by the threat feeds and narrows to countries
+/// (decision 0092), asked of the running machine: each feed it drops by
+/// fetched, kept, loaded into its set -- the set holding the feed's canary,
+/// which the loader adds to every version believed -- and the set dropped
+/// by in the forward chain; each set of countries loaded from a database
+/// believed or the image's floor, and filled from the floor by the ruleset
+/// itself before the loader runs; and where the project turned the
+/// protection off, no set of a feed's in the ruleset.
+fn reputation(config: &Config) -> Vec<Expectation> {
+    use atomos_feeds::sets;
+
+    let mut out = Vec::new();
+    if let Some(off) = crate::threats::firewall_turned_off(config) {
+        out.push(Expectation {
+            // A feed's set and a rule that drops by it, as a version that
+            // fetched one would load.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "nft list ruleset > {SAVED} && nft add set inet atomos blocked.broken '{{ type \
+                     ipv4_addr; flags interval; }}' && nft add rule inet atomos forward ip daddr \
+                     @blocked.broken drop"
+                ),
+                mends: format!("nft flush ruleset && nft -f {SAVED}"),
+            },
+            id: "firewall:blocked/off".to_owned(),
+            level: Level::Two,
+            origin: Origin::declared("firewall.threat_protection", off.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "said=$(nft list ruleset) && ! printf '%s\\n' \"$said\" | grep -qF \
+                     '@blocked.'"
+                        .to_owned(),
+                ],
+            },
+        });
+    }
+    // A machine drops by a feed where a route crosses it: the first one
+    // is where it is said.
+    let feeds = config
+        .firewall
+        .routes
+        .first()
+        .map(|route| (route, crate::threats::blocking(config)));
+    for (route, feed) in feeds
+        .iter()
+        .flat_map(|(route, feeds)| feeds.iter().map(move |feed| (*route, *feed)))
+    {
+        let set = sets::blocked(feed);
+        let canary = sets::canary(feed);
+        let origin = Origin::placed("firewall.routes", &route.from);
+        out.push(Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("nft flush set inet atomos {set}"),
+                mends: format!("systemctl start {}.service", crate::threats::SETS),
+            },
+            id: format!("firewall:blocked/{}", feed.word()),
+            level: Level::Four,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "nft".to_owned(),
+                    "get".to_owned(),
+                    "element".to_owned(),
+                    "inet".to_owned(),
+                    "atomos".to_owned(),
+                    set.clone(),
+                    format!("{{ {canary} }}"),
+                ],
+            },
+        });
+        // The rule that drops, by its counter: the log rule before it names
+        // the set too, and its prefix says " drop".
+        let dropping = format!(
+            "ip daddr @{set} counter name \"dropped.{}\" drop",
+            feed.word()
+        );
+        out.push(Expectation {
+            breaker: without_rules(
+                "forward",
+                &format!("counter name \"dropped.{}\"", feed.word()),
+            ),
+            id: format!("firewall:blocked/{}/dropped", feed.word()),
+            level: Level::Two,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "said=$(nft list chain inet atomos forward) && printf '%s\\n' \"$said\" \
+                         | grep -qF -- {}",
+                        quoted(&dropping)
+                    ),
+                ],
+            },
+        });
+    }
+    out.extend(narrowed_to_countries(config));
+    out
+}
+
+/// Each service narrowed to countries: its set claimed filled from a
+/// version believed or the image's floor, the ruleset claimed to fill it
+/// from the floor by itself -- at a start or a reload, before the loader
+/// runs -- and the early chain's rule that drops what comes from outside
+/// it.
+fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for service in &config.services {
+        let Some(first) = service.countries.first() else {
+            continue;
+        };
+        let set = crate::threats::country_set(&crate::threats::countries_of(service));
+        out.push(Expectation {
+            // The set opened to the whole internet, as the first build
+            // declared it until the loader ran.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "nft flush set inet atomos {set} && nft add element inet atomos {set} '{{ \
+                     0.0.0.0/0 }}'"
+                ),
+                mends: format!("systemctl start {}.service", crate::threats::SETS),
+            },
+            id: format!("firewall:countries/{}", service.name.value),
+            level: Level::Four,
+            origin: Origin::placed("services.countries", first),
+            // Loaded, and narrower than the internet: an address no
+            // country has, which the whole internet holds.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "nft list set inet atomos {set} | grep -q 'elements = ' && ! nft get \
+                         element inet atomos {set} '{{ 255.255.255.254 }}' 2>/dev/null"
+                    ),
+                ],
+            },
+        });
+        out.push(floored(
+            &set,
+            &service.name.value,
+            Origin::placed("services.countries", first),
+        ));
+        let name = &service.name.value;
+        let counted = format!("counter name \"narrowed.{name}\"");
+        let dropping = format!("ip saddr != @{set} {counted} drop");
+        out.push(Expectation {
+            breaker: without_rules("early", &counted),
+            id: format!("firewall:countries/{name}/narrowed"),
+            level: Level::Two,
+            origin: Origin::placed("services.countries", first),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "said=$(nft list chain inet atomos early) && printf '%s\\n' \"$said\" | \
+                         grep -qF -- {}",
+                        quoted(&dropping)
+                    ),
+                ],
+            },
+        });
+    }
+    out
+}
+
+/// Where the breaker of [`floored`] puts the declaration it binds over the
+/// floor's sets.
+const OPENED_DECLARATION: &str = "/run/atomos-broken-countries.nft";
+
+/// That the ruleset as the machine loads it -- at every start and every
+/// reload of the firewall, before the loader runs -- fills `set`, the set
+/// of countries `service` is narrowed to, from the image's floor and never
+/// with the whole internet (decision 0092): the ruleset loaded alone in a
+/// network namespace of the claim's own, and the set asked there for
+/// elements and for an address no country has. Broken by the declaration
+/// before the floor, the whole internet until the loader runs, bound over
+/// the floor's sets.
+fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
+    let floor = atomos_feeds::floor::SETS;
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf 'add element inet atomos {set} {{ 0.0.0.0/0 }}\\n' > {OPENED_DECLARATION} \
+                 && mount --bind {OPENED_DECLARATION} {floor}"
+            ),
+            mends: format!("umount {floor} && rm {OPENED_DECLARATION}"),
+        },
+        id: format!("firewall:countries/{service}/floor"),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "unshare".to_owned(),
+                "--net".to_owned(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "nft -f /etc/nftables.conf && nft list set inet atomos {set} | grep -q \
+                     'elements = ' && ! nft get element inet atomos {set} '{{ 255.255.255.254 }}' \
+                     2>/dev/null"
+                ),
+            ],
+        },
+    }
+}
+
 /// What the window-scale claim's breaker sets `net.core.rmem_max` to: four
 /// times what the scale fits, so that the listener's grows by two.
 const LARGER_BUFFER: u64 = 1 << (17 + WINDOW_SCALE);
@@ -261,7 +473,7 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
     else {
         return out;
     };
-    let proxied = crate::filtering::proxied(config);
+    let proxied = proxied_to_the_prober(config);
     for network in wires
         .iter()
         .filter(|network| network.marked_exposed().is_some())
@@ -287,12 +499,27 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// The ports the SYN proxy answers on that the prober is answered at: none
+/// narrowed to countries, whose rule in the early chain drops the prober's
+/// address, which no country holds, before the proxy, the reverse-path
+/// check, the forgery's check or the bogons hear of it (decision 0092). The narrowing itself is
+/// asked from there ([`super::services`]).
+fn proxied_to_the_prober(config: &Config) -> Vec<crate::filtering::Proxied> {
+    crate::filtering::proxied(config)
+        .into_iter()
+        .filter(|opening| {
+            crate::threats::narrowed_on(config, &opening.network, Protocol::Tcp, opening.port)
+                .is_none()
+        })
+        .collect()
+}
+
 /// That a handshake from afar to the first port the SYN proxy answers on
 /// each of several ways out is answered by that way out, whichever is first
 /// (Q-272): broken by the mark taken off what arrives, so that the
 /// reverse-path check asks the first's table and drops it.
 fn answered_afar(config: &Config) -> Vec<Expectation> {
-    let proxied = crate::filtering::proxied(config);
+    let proxied = proxied_to_the_prober(config);
     config
         .ways_out()
         .into_iter()
@@ -515,6 +742,18 @@ fn answering(config: &Config) -> Vec<Expectation> {
                 // protocol, which a scanner does not speak.
                 .filter(|opening| {
                     !(matches!(opening.of, Of::Service(_)) && opening.protocol == Protocol::Udp)
+                })
+                // A service narrowed to countries answers no scanner at the
+                // prober's address, which no country holds (decision 0092):
+                // `services:narrowed/` asks it refused.
+                .filter(|opening| {
+                    crate::threats::narrowed_on(
+                        config,
+                        &opening.from,
+                        opening.protocol,
+                        opening.port,
+                    )
+                    .is_none()
                 })
                 .map(|opening| Port {
                     protocol: opening.protocol,

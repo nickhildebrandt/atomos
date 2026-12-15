@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Each feed's last good version, as the fetcher keeps it in its state
-//! directory: the zone the resolver reads, `<feed>.rpz`; where the provider
-//! publishes a zone itself, that zone as it was published,
-//! `<feed>.published`, which atomos's includes; and what the fetcher knows of
+//! directory: the zone the resolver reads, `<feed>.rpz`, of a feed it
+//! refuses by; where the provider publishes a zone itself, that zone as it
+//! was published, `<feed>.published`, which atomos's includes; the list
+//! the firewall's sets are loaded from, `<feed>.list`, of a feed the
+//! firewall drops by or narrows by (decision 0092); and what the fetcher knows of
 //! it, `<feed>.kept` -- when it was last confirmed, since when it lists what
 //! it lists, how many entries, and what the publisher said to ask whether it
 //! changed. A publisher that asked to be left alone until a moment is
@@ -20,9 +22,36 @@
 //!   count where that is more ([`Refusal::Grown`]);
 //! - not half of a large list vanished at once ([`Refusal::Vanished`]) --
 //!   what a server that sends an empty or a cut file looks like;
-//! - for a feed of addresses, none the machine needs: an upstream resolver
-//!   of its own, or an address a name it never refuses resolves to
-//!   ([`Refusal::Covers`]) -- what a poisoned version looks like.
+//! - for a feed of networks, no more addresses than it ever holds
+//!   ([`Feed::most_reach`], [`Refusal::Overreaching`]), and no more than
+//!   [`WIDENING`] times those of the version kept, or the feed's usual reach
+//!   where that is more or none is kept ([`Refusal::Widened`]): a list of the
+//!   same count whose networks grew from `/24`s to `/8`s is no list of
+//!   hijacked netblocks, whether a version came before it or not;
+//! - for DB-IP's countries, no set a service is narrowed to losing more
+//!   than [`SHRINKING`] per cent of its addresses at once
+//!   ([`Refusal::Shrunk`]) -- a garbled month that moves a country's largest
+//!   provider elsewhere would shut out its customers -- nor holding more
+//!   than [`WIDENING`] times them ([`Refusal::Opened`]): a month that
+//!   locates the internet in a country opens what is narrowed to it.
+//!
+//! The firewall's loader holds every list to these bounds again where it
+//! can measure them by what it trusts ([`crate::loading`]): the count and
+//! the addresses a feed ever lists, and each set of countries against the
+//! image's floor. The rest are measured against a version the fetcher kept,
+//! which the loader cannot take as a measure.
+//!
+//! An address the machine needs that a version lists -- a resolver it asks,
+//! a server its clock is kept from, an address a name it never refuses
+//! resolves to -- refuses nothing: it is said, and taken out of what the
+//! resolver and the firewall are loaded with, the rest of the version kept.
+//!
+//! Beside the state directory, the image may carry a floor of a feed
+//! ([`packed_file`]): DB-IP's database as the build fetched it and the
+//! project's lock list pins it, with what is known of it, fetched as of the
+//! month it was published ([`crate::floor`]). Where no version fresher is
+//! believed, it is the one
+//! the firewall is loaded with -- never the whole internet for want of data.
 //!
 //! A version is believed for [`Feed::oldest`] after it was last confirmed.
 //! Past it, it is withdrawn: the zone refuses the canary alone
@@ -33,7 +62,6 @@
 
 use std::fmt;
 use std::io::Write as _;
-use std::net::IpAddr;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -43,8 +71,18 @@ use crate::feed::Feed;
 /// resolver's loader is started by.
 pub const CHANGED: &str = "changed";
 
+/// The file the fetcher writes once a run changed a list, which the
+/// firewall's loader is started by.
+pub const LISTED: &str = "listed";
+
 /// The file of the versions' zone ([`crate::zone::VERSIONS`]).
 pub const VERSIONS: &str = "versions.rpz";
+
+/// The file the fetcher writes the addresses the names it never refuses
+/// resolve to in, as `needed` lines of the settings
+/// ([`crate::settings::needed`]), which the firewall's loader takes out of
+/// every set beside the settings' own.
+pub const RESOLVED: &str = "resolved";
 
 /// How many entries a kept version needs before half of them vanishing at
 /// once refuses the next: a small list, as Feodo's is today, changes by
@@ -54,6 +92,23 @@ pub const LARGE: usize = 1000;
 /// How many times the version kept, or the feed's usual count where that is
 /// more, the next may list.
 pub const GROWTH: usize = 2;
+
+/// How many times the addresses the version kept holds, or the feed's usual
+/// reach where that is more, the next version of networks may hold.
+pub const WIDENING: u64 = 2;
+
+/// The share of its addresses, in per cent, a set of countries may lose to
+/// a new database at once.
+pub const SHRINKING: u64 = 25;
+
+/// The fewest addresses a set of countries' growth is measured from: a
+/// `/16`, so that a small country that gains one provider's block is
+/// followed, while a set that opens to the internet is not.
+pub const LEAST: u64 = 1 << 16;
+
+/// The most what is kept of a version, [`kept_file`], may weigh: twice the
+/// lines [`Kept`] writes at their longest.
+const KNOWN_MOST: u64 = 1024;
 
 /// The longest text kept of what a publisher said: an entity tag, a date.
 const LONGEST: usize = 200;
@@ -217,14 +272,59 @@ pub enum Refusal {
         /// How many the kept version lists.
         before: usize,
     },
-    /// An address the machine needs.
-    #[error("it lists {address}, {what}")]
-    Covers {
-        /// The address.
-        address: IpAddr,
-        /// What it is to the machine: `an upstream resolver of the
-        /// machine's`.
-        what: String,
+    /// Networks that hold more addresses than the feed ever holds.
+    #[error("{addresses} addresses, more than the {most} it ever holds")]
+    Overreaching {
+        /// How many addresses it holds.
+        addresses: u64,
+        /// The most it may.
+        most: u64,
+    },
+    /// Networks that hold more than [`WIDENING`] times the addresses of the
+    /// version kept, or of the feed's usual reach where that is more or no
+    /// version is kept.
+    #[error(
+        "{addresses} addresses where the version kept, or the feed's usual reach, holds \
+         {measure}: more than the {bound} it may widen to at once"
+    )]
+    Widened {
+        /// How many addresses it holds.
+        addresses: u64,
+        /// How many it is measured from: the version kept's, or the feed's
+        /// usual reach where that is more.
+        measure: u64,
+        /// The most it may hold after it.
+        bound: u64,
+    },
+    /// A set of countries a service is narrowed to that loses more than
+    /// [`SHRINKING`] per cent of its addresses.
+    #[error(
+        "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
+         than a quarter gone at once"
+    )]
+    Shrunk {
+        /// The set's name, `countries.at.de`.
+        set: String,
+        /// How many addresses the new version locates in it.
+        addresses: u64,
+        /// How many the version before locates in it.
+        before: u64,
+    },
+    /// A set of countries a service is narrowed to that holds more than
+    /// [`WIDENING`] times its addresses, or [`LEAST`]'s where that is more.
+    #[error(
+        "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
+         than the {bound} they may open to at once"
+    )]
+    Opened {
+        /// The set's name, `countries.at.de`.
+        set: String,
+        /// How many addresses the new version locates in it.
+        addresses: u64,
+        /// How many the version before locates in it.
+        before: u64,
+        /// The most it may locate in it.
+        bound: u64,
     },
 }
 
@@ -264,23 +364,94 @@ pub fn checked(feed: Feed, before: Option<&Kept>, now: u64, entries: usize) -> R
     Ok(())
 }
 
-/// Whether `listed`, in order as [`crate::addresses::read`] gives it, names
-/// none of `needed`, each address with what it is to the machine.
+/// Whether networks of `feed` that hold `addresses` stay within the most
+/// it ever holds, [`Feed::most_reach`]: the bound of every version, which
+/// the firewall's loader holds every list to again.
 ///
 /// # Errors
 ///
-/// [`Refusal::Covers`], for the first it names.
-pub fn covering(listed: &[IpAddr], needed: &[(IpAddr, String)]) -> Result<(), Refusal> {
-    match needed
-        .iter()
-        .find(|(address, _)| listed.binary_search(address).is_ok())
-    {
-        Some((address, what)) => Err(Refusal::Covers {
-            address: *address,
-            what: what.clone(),
-        }),
-        None => Ok(()),
+/// [`Refusal::Overreaching`], where they do not.
+pub fn overreaching(feed: Feed, addresses: u64) -> Result<(), Refusal> {
+    let most = feed.most_reach();
+    if addresses > most {
+        return Err(Refusal::Overreaching { addresses, most });
     }
+    Ok(())
+}
+
+/// Whether networks of `feed` that hold `addresses` may replace a version
+/// that holds `before`, where one is believed: within the most it ever
+/// holds ([`overreaching`]), and no more than [`WIDENING`] times `before`,
+/// or the feed's usual reach where that is more -- or where none is
+/// believed, so that a first version made of `/8`s is no more taken than a
+/// version that widened to them.
+///
+/// # Errors
+///
+/// [`Refusal::Overreaching`] or [`Refusal::Widened`], where they may not.
+pub fn widened(feed: Feed, before: Option<u64>, addresses: u64) -> Result<(), Refusal> {
+    overreaching(feed, addresses)?;
+    let measure = before.unwrap_or(0).max(feed.usual_reach());
+    let bound = WIDENING.saturating_mul(measure);
+    if addresses > bound {
+        return Err(Refusal::Widened {
+            addresses,
+            measure,
+            bound,
+        });
+    }
+    Ok(())
+}
+
+/// Whether the set of countries `set`, which holds `before` addresses, may
+/// hold `addresses` after a new database: no more than [`SHRINKING`] per
+/// cent of them gone, and no more than [`WIDENING`] times them, or
+/// [`LEAST`] where that is more.
+///
+/// # Errors
+///
+/// [`Refusal::Shrunk`] or [`Refusal::Opened`], where it may not.
+pub fn resized(set: &str, before: u64, addresses: u64) -> Result<(), Refusal> {
+    if u128::from(addresses) * 100 < u128::from(before) * u128::from(100 - SHRINKING) {
+        return Err(Refusal::Shrunk {
+            set: set.to_owned(),
+            addresses,
+            before,
+        });
+    }
+    let bound = WIDENING.saturating_mul(before.max(LEAST));
+    if addresses > bound {
+        return Err(Refusal::Opened {
+            set: set.to_owned(),
+            addresses,
+            before,
+            bound,
+        });
+    }
+    Ok(())
+}
+
+/// What `place` holds, as text, where it weighs no more than `most` bytes:
+/// what the firewall's loader reads of what the fetcher kept, so that a
+/// file grown without end is refused before the unit's memory is spent.
+///
+/// # Errors
+///
+/// What the system says, or one of the kind `InvalidData` where it is
+/// heavier or no UTF-8.
+pub fn read_within(place: &Path, most: u64) -> std::io::Result<String> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    std::fs::File::open(place)?
+        .take(most.saturating_add(1))
+        .read_to_string(&mut text)?;
+    if u64::try_from(text.len()).unwrap_or(u64::MAX) > most {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("it weighs more than {most} bytes"),
+        ));
+    }
+    Ok(text)
 }
 
 /// Where `feed`'s zone is kept under `directory`.
@@ -301,6 +472,20 @@ pub fn kept_file(directory: &Path, feed: Feed) -> PathBuf {
     directory.join(format!("{}.kept", feed.word()))
 }
 
+/// Where the list the firewall's sets are loaded from is kept.
+#[must_use]
+pub fn list_file(directory: &Path, feed: Feed) -> PathBuf {
+    directory.join(format!("{}.list", feed.word()))
+}
+
+/// Where a feed's floor is under `directory`, the image's: its version as
+/// its publisher packed it, `<feed>.gz` -- what is known of it beside it in
+/// [`kept_file`].
+#[must_use]
+pub fn packed_file(directory: &Path, feed: Feed) -> PathBuf {
+    directory.join(format!("{}.gz", feed.word()))
+}
+
 /// Where the moment its publisher asked to be left alone until is kept.
 #[must_use]
 pub fn waiting_file(directory: &Path, feed: Feed) -> PathBuf {
@@ -315,7 +500,7 @@ pub fn waiting_file(directory: &Path, feed: Feed) -> PathBuf {
 /// it says something else than [`Kept`] writes, as an [`std::io::Error`] of
 /// the kind `InvalidData`.
 pub fn known(directory: &Path, feed: Feed) -> std::io::Result<Option<Kept>> {
-    match std::fs::read_to_string(kept_file(directory, feed)) {
+    match read_within(&kept_file(directory, feed), KNOWN_MOST) {
         Ok(text) => read(&text)
             .map(Some)
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error)),
@@ -389,22 +574,44 @@ pub fn reached(directory: &Path, feed: Feed) -> std::io::Result<()> {
 }
 
 /// A version to keep: the zone the resolver reads, the provider's own where
-/// it includes one, and what is known of it.
+/// it includes one, the list the firewall reads, and what is known of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
-    /// The zone, `<feed>.rpz`.
-    pub zone: String,
+    /// The zone, `<feed>.rpz`: none for a feed the resolver does not
+    /// refuse by.
+    pub zone: Option<String>,
     /// The provider's zone as it was published, `<feed>.published`, which
     /// the zone includes: none where atomos wrote the zone whole.
     pub published: Option<String>,
+    /// The list, `<feed>.list`: none for a feed the firewall does not read,
+    /// or one withdrawn.
+    pub list: Option<String>,
     /// What is known of it.
     pub kept: Kept,
 }
 
+/// What keeping a version changed: whether the resolver is to read its
+/// zones again, and the firewall its sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Changes {
+    /// A zone, or the provider's zone it includes.
+    pub zone: bool,
+    /// A list.
+    pub list: bool,
+}
+
+impl Changes {
+    /// Whether anything did.
+    #[must_use]
+    pub fn any(self) -> bool {
+        self.zone || self.list
+    }
+}
+
 /// Keep `version` as `feed`'s, which replaces `before`: each file only where
-/// it differs from the one kept, which is then whether it changed -- and
-/// where nothing did, it lists what it lists since `before` did. A
-/// publisher's wait is over.
+/// it differs from the one kept, which is then what changed -- and where
+/// nothing did, it lists what it lists since `before` did. A publisher's
+/// wait is over.
 ///
 /// # Errors
 ///
@@ -414,30 +621,34 @@ pub fn keep(
     feed: Feed,
     version: &Version,
     before: Option<&Kept>,
-) -> std::io::Result<bool> {
-    let differs =
-        |place: &Path, text: &str| std::fs::read(place).map_or(true, |was| was != text.as_bytes());
-    let mut changed = false;
-    let published = published_file(directory, feed);
-    match &version.published {
-        Some(text) if differs(&published, text) => {
-            replaced(&published, text.as_bytes())?;
-            changed = true;
-        }
-        Some(_) => {}
-        None => changed |= removed(&published)?,
-    }
-    let zone = zone_file(directory, feed);
-    if differs(&zone, &version.zone) {
-        replaced(&zone, version.zone.as_bytes())?;
-        changed = true;
-    }
+) -> std::io::Result<Changes> {
+    let mut changes = Changes {
+        zone: written(
+            &published_file(directory, feed),
+            version.published.as_deref(),
+        )?,
+        list: written(&list_file(directory, feed), version.list.as_deref())?,
+    };
+    changes.zone |= written(&zone_file(directory, feed), version.zone.as_deref())?;
     let mut kept = version.kept.clone();
-    if let Some(before) = before.filter(|_| !changed) {
+    if let Some(before) = before.filter(|_| !changes.any()) {
         kept.since = before.since;
     }
     confirm(directory, feed, &kept)?;
-    Ok(changed)
+    Ok(changes)
+}
+
+/// `text` kept at `place` where it differs from what is there, and `place`
+/// removed where there is no text: whether it changed.
+fn written(place: &Path, text: Option<&str>) -> std::io::Result<bool> {
+    match text {
+        Some(text) if std::fs::read(place).map_or(true, |was| was != text.as_bytes()) => {
+            replaced(place, text.as_bytes())?;
+            Ok(true)
+        }
+        Some(_) => Ok(false),
+        None => removed(place),
+    }
 }
 
 /// Keep `kept` as what is known of `feed`'s version, its zone as it is: a
@@ -452,14 +663,16 @@ pub fn confirm(directory: &Path, feed: Feed, kept: &Kept) -> std::io::Result<()>
     Ok(())
 }
 
-/// `before`, withdrawn at `now`: the zone `zone` -- the canary alone --
-/// in its place, nothing to ask its publisher with, and no entries since
-/// now. Withdrawn already, it is as it was.
+/// `before`, withdrawn at `now`: the zone `zone` -- the canary alone, for
+/// a feed the resolver refuses by -- in its place, no list, nothing to ask
+/// its publisher with, and no entries since now. Withdrawn already, it is
+/// as it was.
 #[must_use]
-pub fn withdrawn(before: &Kept, zone: String, now: u64) -> Version {
+pub fn withdrawn(before: &Kept, zone: Option<String>, now: u64) -> Version {
     Version {
         zone,
         published: None,
+        list: None,
         kept: Kept {
             fetched: before.fetched,
             since: if before.entries == 0 {
@@ -502,13 +715,13 @@ pub fn replaced(place: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::IpAddr;
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::{
-        Error, Kept, Refusal, Version, checked, covering, keep, kept_file, known, published_file,
-        reached, read, unreachable, unreached, unreached_file, validator, wait, waiting,
-        waiting_file, withdrawn, zone_file,
+        Changes, Error, Kept, Refusal, Version, checked, keep, kept_file, known, list_file,
+        overreaching, packed_file, published_file, reached, read, read_within, resized,
+        unreachable, unreached, unreached_file, validator, wait, waiting, waiting_file, widened,
+        withdrawn, zone_file,
     };
     use crate::feed::Feed;
 
@@ -672,24 +885,124 @@ mod tests {
     }
 
     #[test]
-    fn a_version_that_lists_an_address_the_machine_needs_is_refused() {
-        let address = |text: &str| text.parse::<IpAddr>().expect("an address");
-        let listed = [address("9.9.9.9"), address("45.33.32.156")];
-        let needed = [
-            (address("1.1.1.1"), "an upstream resolver".to_owned()),
-            (address("9.9.9.9"), "an upstream resolver".to_owned()),
-        ];
+    fn networks_that_widen_past_twice_their_addresses_are_refused() {
+        // Twice the usual reach, from a small list.
+        assert_eq!(widened(Feed::Drop, Some(1), 2 << 24), Ok(()));
         assert_eq!(
-            covering(&listed, &needed),
-            Err(Refusal::Covers {
-                address: address("9.9.9.9"),
-                what: "an upstream resolver".to_owned()
+            widened(Feed::Drop, Some(1), (2 << 24) + 1),
+            Err(Refusal::Widened {
+                addresses: (2 << 24) + 1,
+                measure: 1 << 24,
+                bound: 2 << 24
             })
         );
-        assert_eq!(covering(&listed, &needed[..1]), Ok(()));
+        // Twice the kept reach, from a large one.
+        assert_eq!(widened(Feed::Drop, Some(1 << 25), 2 << 25), Ok(()));
         assert_eq!(
-            covering(&listed, &needed).expect_err("refused").to_string(),
-            "it lists 9.9.9.9, an upstream resolver"
+            widened(Feed::Drop, Some(1 << 25), (2 << 25) + 1)
+                .expect_err("refused")
+                .to_string(),
+            format!(
+                "{} addresses where the version kept, or the feed's usual reach, holds {}: more \
+                 than the {} it may widen to at once",
+                (2_u64 << 25) + 1,
+                1_u64 << 25,
+                2_u64 << 25
+            )
+        );
+    }
+
+    #[test]
+    fn a_first_version_of_networks_is_bounded_by_the_feed_s_usual_reach() {
+        // Nothing believed before: measured from the usual reach, as a
+        // version after a small one -- two /8s are taken, three are not.
+        assert_eq!(widened(Feed::Drop, None, 2 << 24), Ok(()));
+        assert_eq!(
+            widened(Feed::Drop, None, 3 << 24),
+            Err(Refusal::Widened {
+                addresses: 3 << 24,
+                measure: 1 << 24,
+                bound: 2 << 24
+            })
+        );
+        // Ten thousand /8s, the most networks a version may list: past the
+        // most it ever holds, whatever came before.
+        let flood = 10_000_u64 << 24;
+        let most = Feed::Drop.most_reach();
+        assert_eq!(
+            widened(Feed::Drop, None, flood),
+            Err(Refusal::Overreaching {
+                addresses: flood,
+                most
+            })
+        );
+        assert_eq!(
+            widened(Feed::Drop, Some(most), most + 1),
+            Err(Refusal::Overreaching {
+                addresses: most + 1,
+                most
+            })
+        );
+        // A history widened at every fetch stops at the most.
+        assert_eq!(widened(Feed::Drop, Some(1 << 26), most), Ok(()));
+        assert_eq!(overreaching(Feed::Drop, most), Ok(()));
+        assert!(overreaching(Feed::Feodo, 5_001).is_err());
+        assert_eq!(
+            overreaching(Feed::Drop, most + 1)
+                .expect_err("refused")
+                .to_string(),
+            "83886081 addresses, more than the 83886080 it ever holds"
+        );
+    }
+
+    #[test]
+    fn a_set_of_countries_that_loses_more_than_a_quarter_or_opens_at_once_is_refused() {
+        assert_eq!(resized("countries.de", 400, 300), Ok(()));
+        assert_eq!(resized("countries.de", 0, 0), Ok(()));
+        assert_eq!(
+            resized("countries.de", 400, 299),
+            Err(Refusal::Shrunk {
+                set: "countries.de".to_owned(),
+                addresses: 299,
+                before: 400
+            })
+        );
+        // A small set may grow to twice a /16; a large one to twice itself.
+        assert_eq!(resized("countries.li", 400, 2 << 16), Ok(()));
+        assert_eq!(
+            resized("countries.li", 400, (2 << 16) + 1),
+            Err(Refusal::Opened {
+                set: "countries.li".to_owned(),
+                addresses: (2 << 16) + 1,
+                before: 400,
+                bound: 2 << 16
+            })
+        );
+        assert_eq!(resized("countries.de", 1 << 26, 2 << 26), Ok(()));
+        // The internet located in Germany.
+        assert_eq!(
+            resized("countries.de", 1 << 26, 3_702_258_432)
+                .expect_err("refused")
+                .to_string(),
+            "the networks of countries.de would hold 3702258432 addresses where they hold \
+             67108864: more than the 134217728 they may open to at once"
+        );
+        assert_eq!(
+            resized("countries.at.de", u64::MAX, 0)
+                .expect_err("refused")
+                .to_string(),
+            format!(
+                "the networks of countries.at.de would hold 0 addresses where they hold {}: more \
+                 than a quarter gone at once",
+                u64::MAX
+            )
+        );
+        assert_eq!(
+            packed_file(
+                std::path::Path::new("/usr/share/atomos-feeds"),
+                Feed::Countries
+            ),
+            std::path::Path::new("/usr/share/atomos-feeds/countries.gz")
         );
     }
 
@@ -704,12 +1017,13 @@ mod tests {
         };
         assert!(known.fresh(Feed::Feodo, 100 + Feed::Feodo.oldest()));
         assert!(!known.fresh(Feed::Feodo, 101 + Feed::Feodo.oldest()));
-        let gone = withdrawn(&known, "canary\n".to_owned(), 9_000);
+        let gone = withdrawn(&known, Some("canary\n".to_owned()), 9_000);
         assert_eq!(
             gone,
             Version {
-                zone: "canary\n".to_owned(),
+                zone: Some("canary\n".to_owned()),
                 published: None,
+                list: None,
                 kept: Kept {
                     fetched: 100,
                     since: 9_000,
@@ -721,7 +1035,7 @@ mod tests {
         );
         // Withdrawn again, it is withdrawn since it first was.
         assert_eq!(
-            withdrawn(&gone.kept, "canary\n".to_owned(), 9_900)
+            withdrawn(&gone.kept, Some("canary\n".to_owned()), 9_900)
                 .kept
                 .since,
             9_000
@@ -734,17 +1048,29 @@ mod tests {
         let at = directory.path();
         assert_eq!(known(at, Feed::Feodo).expect("nothing"), None);
         let version = |zone: &str, published: Option<&str>, fetched| Version {
-            zone: zone.to_owned(),
+            zone: Some(zone.to_owned()),
             published: published.map(str::to_owned),
+            list: None,
             kept: Kept { fetched, ..kept(1) },
         };
-        assert!(keep(at, Feed::Feodo, &version("zone\n", None, 5), None).expect("kept"));
+        let changed = |changes: std::io::Result<Changes>| changes.expect("kept").zone;
+        assert!(changed(keep(
+            at,
+            Feed::Feodo,
+            &version("zone\n", None, 5),
+            None
+        )));
         // Unchanged, it lists what it lists since the version before did.
         let before = Kept {
             since: 2,
             ..kept(1)
         };
-        assert!(!keep(at, Feed::Feodo, &version("zone\n", None, 6), Some(&before)).expect("kept"));
+        assert!(!changed(keep(
+            at,
+            Feed::Feodo,
+            &version("zone\n", None, 6),
+            Some(&before)
+        )));
         assert_eq!(
             known(at, Feed::Feodo)
                 .expect("known")
@@ -756,7 +1082,12 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o644);
-        assert!(keep(at, Feed::Feodo, &version("other\n", None, 7), Some(&before)).expect("kept"));
+        assert!(changed(keep(
+            at,
+            Feed::Feodo,
+            &version("other\n", None, 7),
+            Some(&before)
+        )));
         assert_eq!(
             std::fs::read_to_string(zone_file(at, Feed::Feodo)).expect("the zone"),
             "other\n"
@@ -764,15 +1095,66 @@ mod tests {
         // A provider's zone, kept as published: a change of it alone is a
         // change, and so is its going.
         let urlhaus = |published| version("include\n", published, 8);
-        assert!(keep(at, Feed::Urlhaus, &urlhaus(Some("a\n")), None).expect("kept"));
-        assert!(!keep(at, Feed::Urlhaus, &urlhaus(Some("a\n")), None).expect("kept"));
-        assert!(keep(at, Feed::Urlhaus, &urlhaus(Some("b\n")), None).expect("kept"));
+        assert!(changed(keep(
+            at,
+            Feed::Urlhaus,
+            &urlhaus(Some("a\n")),
+            None
+        )));
+        assert!(!changed(keep(
+            at,
+            Feed::Urlhaus,
+            &urlhaus(Some("a\n")),
+            None
+        )));
+        assert!(changed(keep(
+            at,
+            Feed::Urlhaus,
+            &urlhaus(Some("b\n")),
+            None
+        )));
         assert_eq!(
             std::fs::read_to_string(published_file(at, Feed::Urlhaus)).expect("published"),
             "b\n"
         );
-        assert!(keep(at, Feed::Urlhaus, &urlhaus(None), None).expect("kept"));
+        assert!(changed(keep(at, Feed::Urlhaus, &urlhaus(None), None)));
         assert!(!published_file(at, Feed::Urlhaus).exists());
+    }
+
+    #[test]
+    fn a_list_is_written_only_where_it_changed_and_removed_with_its_version() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let version = |list: Option<&str>| Version {
+            zone: None,
+            published: None,
+            list: list.map(str::to_owned),
+            kept: kept(1),
+        };
+        let kept_now = |list| keep(at, Feed::Drop, &version(list), None).expect("kept");
+        assert_eq!(
+            kept_now(Some("1.10.16.0/20\n")),
+            Changes {
+                zone: false,
+                list: true
+            }
+        );
+        assert_eq!(kept_now(Some("1.10.16.0/20\n")), Changes::default());
+        assert!(!Changes::default().any());
+        assert!(!zone_file(at, Feed::Drop).exists());
+        assert_eq!(
+            std::fs::read_to_string(list_file(at, Feed::Drop)).expect("the list"),
+            "1.10.16.0/20\n"
+        );
+        assert_eq!(
+            kept_now(None),
+            Changes {
+                zone: false,
+                list: true
+            }
+        );
+        assert!(!list_file(at, Feed::Drop).exists());
+        assert_eq!(kept_now(None), Changes::default());
     }
 
     #[test]
@@ -786,8 +1168,9 @@ mod tests {
         assert_eq!(waiting(at, Feed::Threatfox), None);
         wait(at, Feed::Threatfox, 1).expect("remembered");
         let version = Version {
-            zone: "zone\n".to_owned(),
+            zone: Some("zone\n".to_owned()),
             published: None,
+            list: None,
             kept: kept(1),
         };
         keep(at, Feed::Threatfox, &version, None).expect("kept");
@@ -822,6 +1205,41 @@ mod tests {
     }
 
     #[test]
+    fn what_weighs_more_than_its_bound_is_never_read_whole() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = directory.path().join("list");
+        std::fs::write(&place, "12345").expect("written");
+        assert_eq!(read_within(&place, 5).expect("within"), "12345");
+        let heavier = read_within(&place, 4).expect_err("refused");
+        assert_eq!(heavier.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(heavier.to_string(), "it weighs more than 4 bytes");
+        std::fs::write(&place, [0xff, 0xfe]).expect("written");
+        assert_eq!(
+            read_within(&place, 5).expect_err("no text").kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            read_within(&directory.path().join("absent"), 5)
+                .expect_err("absent")
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
+        // What is kept of a version, grown past any it writes, is refused.
+        let known_place = kept_file(directory.path(), Feed::Drop);
+        std::fs::write(
+            &known_place,
+            format!("fetched 1\nsince 1\nentries 1\n{}", "#".repeat(1024)),
+        )
+        .expect("written");
+        assert_eq!(
+            known(directory.path(), Feed::Drop)
+                .expect_err("refused")
+                .kind(),
+            std::io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
     fn what_is_kept_wrongly_or_cannot_be_read_is_said() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
@@ -831,8 +1249,9 @@ mod tests {
         std::fs::create_dir(kept_file(at, Feed::Threatfox)).expect("a directory in its place");
         assert!(known(at, Feed::Threatfox).is_err());
         let version = Version {
-            zone: "zone\n".to_owned(),
+            zone: Some("zone\n".to_owned()),
             published: Some("published\n".to_owned()),
+            list: None,
             kept: kept(0),
         };
         assert!(keep(&at.join("absent"), Feed::Feodo, &version, None).is_err());
@@ -852,6 +1271,21 @@ mod tests {
         );
         std::fs::create_dir(zone_file(at, Feed::Urlhaus)).expect("a directory");
         assert!(keep(at, Feed::Urlhaus, &version, None).is_err());
+        std::fs::create_dir(list_file(at, Feed::Drop)).expect("a directory");
+        assert!(
+            keep(
+                at,
+                Feed::Drop,
+                &Version {
+                    zone: None,
+                    published: None,
+                    list: Some("1.10.16.0/20\n".to_owned()),
+                    kept: kept(1),
+                },
+                None
+            )
+            .is_err()
+        );
         assert!(wait(&at.join("absent"), Feed::Feodo, 1).is_err());
     }
 }

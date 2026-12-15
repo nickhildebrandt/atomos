@@ -349,7 +349,7 @@ pub struct Pulling {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fed {
     /// The feed.
-    pub feed: atomos_threats::feed::Feed,
+    pub feed: atomos_feeds::feed::Feed,
     /// The vault entry its key is in, where it needs one -- never the key.
     pub entry: Option<String>,
 }
@@ -357,24 +357,31 @@ pub struct Fed {
 impl Fed {
     /// Its page as the world serves it, a `page` line: at the feed's host
     /// and path -- `key` in it where the feed needs one -- answering the
-    /// world's list in the feed's format ([`super::world::listed`]).
+    /// world's list in the feed's format ([`super::world::listed`]). DB-IP's
+    /// database is packed with gzip, and a page of the world is text
+    /// (decision 0092): its host answers that there is nothing there, 404,
+    /// at every month's address. The fetcher reached it, and does not ask
+    /// it again within minutes, as a host that never answered would be
+    /// (decision 0089); the sets of countries hold by the image's floor.
     #[must_use]
     pub fn page(&self, key: &str) -> String {
         let host = self.feed.host();
-        let url = self.feed.url(key);
+        // Every feed has an address ([`atomos_feeds::feed::Feed::urls`]);
+        // DB-IP's first is a month's.
+        let url = self
+            .feed
+            .urls(key, 0)
+            .into_iter()
+            .next()
+            .unwrap_or_default();
         let path = url.strip_prefix(&format!("https://{host}")).unwrap_or(&url);
+        let (status, listed) = if self.feed.format() == atomos_feeds::feed::Format::Countries {
+            ("404", String::new())
+        } else {
+            ("200", super::world::listed(self.feed))
+        };
         let mut out = String::new();
-        line(
-            &mut out,
-            &[
-                "page",
-                host,
-                "443",
-                path,
-                "200",
-                &super::world::listed(self.feed),
-            ],
-        );
+        line(&mut out, &["page", host, "443", path, status, &listed]);
         out
     }
 }
@@ -856,10 +863,11 @@ fn pages_asked(out: &mut String, config: &Config) {
     }
 }
 
-/// The DNS threat feeds `config` fetches, a `feed` line each, which the
-/// world serves where the feeds are (decision 0089).
+/// The threat feeds `config` fetches, for its resolver and its firewall, a
+/// `feed` line each, which the world serves where the feeds are (decisions
+/// 0089 and 0092).
 fn fetched_by(out: &mut String, config: &Config) {
-    let Some(protection) = crate::threats::of(config) else {
+    let Some(fetched) = crate::threats::fetched(config) else {
         return;
     };
     let entry = config
@@ -867,7 +875,7 @@ fn fetched_by(out: &mut String, config: &Config) {
         .as_ref()
         .and_then(|dns| dns.value.feeds_key.as_ref())
         .map_or("-", |key| key.value.entry());
-    for feed in protection.feeds {
+    for feed in fetched.feeds {
         world_line(
             out,
             Kind::Feed,
@@ -1835,7 +1843,7 @@ mod tests {
                 radios: Vec::new(),
                 gateways: Vec::new(),
                 feeds: vec![super::Fed {
-                    feed: atomos_threats::feed::Feed::Feodo,
+                    feed: atomos_feeds::feed::Feed::Feodo,
                     entry: None,
                 }],
                 hub: None,
@@ -1868,7 +1876,7 @@ mod tests {
         assert_eq!(
             super::world_read("feed\turlhaus\tabuse-ch").map(|read| read.feeds),
             Ok(vec![super::Fed {
-                feed: atomos_threats::feed::Feed::Urlhaus,
+                feed: atomos_feeds::feed::Feed::Urlhaus,
                 entry: Some("abuse-ch".to_owned()),
             }])
         );
@@ -1878,6 +1886,22 @@ mod tests {
                 line: 1,
                 word: "spamhaus".to_owned(),
             })
+        );
+    }
+
+    #[test]
+    fn the_world_serves_spamhaus_s_list_as_a_page_and_db_ip_s_packed_database_as_nothing_there() {
+        let page = |feed| super::Fed { feed, entry: None }.page("");
+        let drop = page(atomos_feeds::feed::Feed::Drop);
+        assert!(drop.contains("www.spamhaus.org"), "{drop}");
+        assert!(drop.contains("/drop/drop.txt\t200\t"), "{drop}");
+        // Gzip is no text a page of the world's holds: its host answers 404,
+        // so that the fetcher reached it and does not retry it.
+        let countries = page(atomos_feeds::feed::Feed::Countries);
+        assert!(
+            countries.starts_with("page\tdownload.db-ip.com\t443\t/free/dbip-country-lite-")
+                && countries.ends_with("\t404\t\n"),
+            "{countries}"
         );
     }
 

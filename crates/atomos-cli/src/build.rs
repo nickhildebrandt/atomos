@@ -50,14 +50,14 @@ fn update_program(
         .transpose()
 }
 
-/// `atomos-threats`, for a machine whose resolver asks upstream, which
-/// fetches the DNS threat feeds it refuses names by (decision 0089): nothing
-/// for one that asks nobody.
+/// `atomos-feeds`, for a machine that fetches feeds: the DNS threat feeds
+/// its resolver refuses names by (decision 0089), or the lists its firewall
+/// drops and narrows by (decision 0092). Nothing for one that fetches none.
 fn threats_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
 ) -> Result<Option<Vec<u8>>> {
-    atomos_config::threats::of(config)
+    atomos_config::threats::fetched(config)
         .is_some()
         .then(|| crate::shipped_program(named, crate::THREATS))
         .transpose()
@@ -82,7 +82,7 @@ struct Ready {
     display: String,
     read: Read,
     /// The init, `atomos-update` where the machine takes updates,
-    /// `atomos-threats` where it fetches DNS threat feeds, and `atomos-node`
+    /// `atomos-feeds` where it fetches feeds, and `atomos-node`
     /// where it attaches the XDP program.
     booted: Booted,
     /// What the machine's pools take (Q-370).
@@ -127,8 +127,8 @@ struct Signing {
 
 /// The programs a build puts into the image beside the system: the init
 /// that becomes PID 1, `atomos-update`, for a machine that takes its
-/// updates from an address (decision 0067), `atomos-threats`, for one
-/// whose resolver asks upstream (decision 0089), and `atomos-node`, for one
+/// updates from an address (decision 0067), `atomos-feeds`, for one
+/// that fetches feeds (decisions 0089 and 0092), and `atomos-node`, for one
 /// with an interface to attach the XDP program to (decision 0086).
 struct Booted {
     init: Vec<u8>,
@@ -1553,7 +1553,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_asks_upstream_is_built_with_atomos_threats_and_one_without_is_not() {
+    fn a_machine_that_fetches_feeds_is_built_with_atomos_feeds_and_one_that_fetches_none_is_not() {
         use atomos_config::project;
         let bare = project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let read = project::read(
@@ -1580,16 +1580,44 @@ mod tests {
             Some(std::fs::read(&program).expect("a program"))
         );
         // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-threats");
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-feeds");
         let said = super::threats_program(&asking, Some(&missing)).expect_err("missing");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-threats"),
+            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-feeds"),
             "{}",
             atomos_journal::said(said.as_ref())
         );
         assert_eq!(
             super::threats_program(&bare, Some(&missing)).expect("none"),
             None
+        );
+        // A gateway whose project turns the resolver's protection off still
+        // fetches what its firewall drops by (decision 0092), and so is
+        // built with it.
+        let read = project::read(
+            project::FILE,
+            "name: club\ndomain: club.example.org\nnetworks:\n  - name: lan\n    range: \
+             192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: exposed\ndns:\n  \
+             threat_protection: false\nmachines:\n  - name: gw\n    instances: one\n",
+        )
+        .expect("the project reads");
+        let entry = &read.machines[0];
+        let machine = project::machine(
+            &entry.file(),
+            "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
+             consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n",
+        )
+        .expect("the machine reads");
+        let forwarding =
+            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
+                .expect("the machine assembles")
+                .remove(0)
+                .2;
+        assert!(atomos_config::threats::of(&forwarding).is_none());
+        assert_eq!(
+            super::threats_program(&forwarding, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
         );
     }
 

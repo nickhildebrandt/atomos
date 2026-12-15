@@ -27,16 +27,17 @@ accepted, said at every build.
 
 What the build writes for it:
 
-- **The fetcher's settings**, `/etc/atomos/threats`: the feeds, a line each,
-  `feed feodo`; the resolvers the machine asks, `upstream 9.9.9.9`; and the
-  names it never refuses, `passed deb.debian.org`. Never a key.
-- **The fetcher**, `atomos-threats.service`, through
+- **The fetcher's settings**, `/etc/atomos/feeds`: the feeds, a line each,
+  `feed feodo`; every address the machine reaches by its address, with
+  what it is, `needed 9.9.9.9 a resolver the machine asks upstream`; and
+  the names it never refuses, `passed deb.debian.org`. Never a key.
+- **The fetcher**, `atomos-feeds.service`, through
   [`systemd-unit`](systemd-unit.md) and so under the baseline every unit
-  carries: `atomos-threats fetch`, as its own account `atomos-threats`,
-  which owns `/var/lib/atomos-threats` (§12b: the zones outlive each run),
+  carries: `atomos-feeds fetch`, as its own account `atomos-feeds`,
+  which owns `/var/lib/atomos-feeds` (§12b: the zones outlive each run),
   with the internet and nothing else, up once executed (`Type=exec`, so
   the boot never waits for the world), at boot and from
-  `atomos-threats.timer` every quarter of an hour, spread over two minutes;
+  `atomos-feeds.timer` every quarter of an hour, spread over two minutes;
   and again after one, two, four and eight minutes where it could not
   reach a publisher (below).
   Each feed is asked over HTTPS by `atomos-https` whether it changed, read
@@ -46,8 +47,8 @@ What the build writes for it:
   tried. `atomos dns why` likewise asks the machine's resolver and its
   upstream resolvers, which are IPv4 addresses (`dns.upstream`), from an
   IPv4 socket alone.
-- **The loader**, `atomos-threats-load.service`, started by
-  `atomos-threats-load.path` when `changed` is written: a user systemd makes
+- **The loader**, `atomos-feeds-load.service`, started by
+  `atomos-feeds-load.path` when `changed` is written: a user systemd makes
   up for it, in Unbound's group, on local sockets alone, which runs
   `unbound-control auth_zone_reload <zone>` for each feed's zone and the
   versions'.
@@ -68,6 +69,10 @@ What the build writes for it:
 The program is one atomos ships, put into the image by the build -- beside
 the `atomos` binary in a release, or named with `--threats`
 ([the CLI](../cli.md)).
+
+The same program keeps the firewall's lists
+([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)),
+below: [The firewall's sets](#the-firewalls-sets).
 
 ### The feeds
 
@@ -91,7 +96,7 @@ through a zone of atomos's own that includes it and adds the feed's canary:
 ```text
 ; abuse.ch URLhaus: the hosts that serve malware.
 ; Published under abuse.ch's terms of use of 21 October 2026, ...
-$INCLUDE /var/lib/atomos-threats/urlhaus.published
+$INCLUDE /var/lib/atomos-feeds/urlhaus.published
 canary.urlhaus.threats.atomos.ts13.de CNAME .
 ```
 
@@ -260,6 +265,132 @@ one "suitable to monitor the behaviour or performance of employees"
 protection's introduction on a company's network, as it does a category
 filter's. This is information, not legal advice.
 
+## The firewall's sets
+
+A machine one of whose `firewall.routes` crosses it -- one that forwards for
+others -- drops what Feodo Tracker and Spamhaus DROP list, both ways, in its
+firewall; and a public service with `countries` is narrowed to them by
+DB-IP's database
+([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md);
+the manual's
+[IP reputation and countries](../../manual/src/concepts/ip-reputation-and-countries.md)).
+One fetcher keeps every list, the resolver's and the firewall's: Feodo
+Tracker is fetched once for both.
+
+| Feed | Word | Address | Asked | Believed | Bounds | Terms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Spamhaus DROP | `drop` | `https://www.spamhaus.org/drop/drop.txt` | daily at most | 7 days | 2,000 usual, 10,000 at most; no network shorter than a `/8`; in addresses twice the kept version's or 2^24, a first version's too, and 83,886,080 (five times 2^24) whatever came before | Spamhaus's DROP Fair Use Policy: free of charge, revocable, Spamhaus not named in commercial material; a product credits The Spamhaus Project and keeps the list's date and copyright with it |
+| DB-IP IP to Country Lite | `countries` | `https://download.db-ip.com/free/dbip-country-lite-<month>.csv.gz`, this month's, else last month's | daily | 92 days, then the image's floor | 400,000 ranges usual, 2,000,000 at most; 128 MiB unpacked; no range of a country wider than four `/8`s; a country a service names located; no set of countries losing more than a quarter of its addresses, or holding more than twice them (twice a `/16` at least), against the version kept and the image's floor | CC BY 4.0: "IP Geolocation by DB-IP", <https://db-ip.com> |
+
+Spamhaus merged EDROP into DROP in April 2024: one list, kept as Spamhaus
+published it. DB-IP publishes each month's file on its first day; until
+then this month's address answers 404, and last month's is asked.
+
+A version that lists an address the machine needs -- one of the settings'
+`needed`, or what a name it never refuses resolved to when the fetcher
+last asked, kept in `/var/lib/atomos-feeds/resolved`, at most 32 for
+each name -- is said at `warning` and kept: the address is taken out of
+what the resolver and the firewall are loaded with, and the rest holds.
+
+The loader holds every list to the bounds again that it can measure by
+what it trusts: the most entries and addresses a feed ever lists, a single
+address for each of Feodo Tracker's entries, each set of countries against
+the image's floor (one that shrank or opened past its bounds is loaded
+from the floor, said at `error`), and the addresses resolved at most 32 for
+each name never refused; every file it reads is read within a bound of its
+weight. The bounds against the version kept before are the fetcher's
+alone: a measure the loader kept itself would move with every load the
+fetcher starts, and part from the fetcher's at a missed load.
+
+What the build writes for it, beside the fetcher's:
+
+- **The settings' lines** `blocked <feed>` and `countries <codes>`, for the
+  loader; the fetcher reads them to check that it fetches what is loaded.
+- **The loader**, `atomos-feeds-sets.service`: its own account,
+  `atomos-feeds-sets`, with `CAP_NET_ADMIN` and `AF_NETLINK` alone, in the
+  machine's network namespace; `atomos-feeds load` reads each kept list
+  again, holds it to its feed's bounds, takes every needed address out of
+  it, adds the feed's canary (`192.0.2.1` Feodo Tracker, `192.0.2.4`
+  DROP), and writes `/run/atomos-feeds-sets/sets.nft` -- a `flush set`
+  and `add element` lines for every set, one transaction, 2^18 prefixes a
+  set at most -- which the unit then loads with `nft -f`; then
+  `atomos-feeds settle` forgets the connections the kernel tracks to or
+  from a network of a feed's set, over `ctnetlink`, and puts what each set
+  holds where the monitoring reads it. Started by
+  `atomos-feeds-sets.path` once the fetcher wrote
+  `/var/lib/atomos-feeds/listed`, pulled in by Debian's `nftables.service`
+  each time it starts, and restarted by
+  `nftables.service.d/20-atomos-feeds-sets.conf` each time it reloads --
+  both load the ruleset, which empties the sets.
+- **The floor of DB-IP's database**, where a service is narrowed to
+  countries: the month the build fetched and the project's lock list pins
+  by SHA-256, as published, `/usr/share/atomos-feeds/countries.gz`; what is
+  known of it beside it, `countries.kept`, its `fetched` the first second
+  of the month the pinned address names; and the credits of the lists the
+  machine uses -- DB-IP's attribution, Spamhaus's credit -- in
+  `/usr/share/atomos-feeds/ATTRIBUTION`, which a machine that drops by a
+  list and narrows nothing carries too. And the transaction that fills
+  each set of countries from it, `countries.nft`, written by the build
+  with the loader's own functions and included by the firewall's ruleset
+  after its table: every start and every reload of the ruleset narrows by
+  the floor before the loader runs. The build refuses a month that
+  locates no range in a country a service names, or would fill a set
+  with more than 2^18 prefixes.
+- **Debian's zlib** (`zlib1g`), which unpacks DB-IP's database.
+- **The firewall's sets, counters and rules**, through
+  [`firewall`](firewall.md): `blocked.<feed>` empty until the loader
+  fills it, `countries.<codes>` filled from the floor in the ruleset's own
+  transaction, and filled again by the loader.
+
+A feed fails open: one with no version believed leaves its set empty. A
+set of countries falls to the floor and is never opened: where no
+version fetched is believed, it is loaded from the database the image
+carries, said at `notice`, or at `warning` once the floor is older than
+92 days; where no table can be loaded at all -- an image that is broken
+-- the set is left out of the transaction and keeps the floor the
+ruleset filled it with, or the version loaded last, said at `error`. The
+loader says each, and ends well.
+
+What the floor costs, on DB-IP's database of December 2026: the fifteen
+countries of the largest networks, the biggest selection a project
+realistically narrows to, 176,827 prefixes and a `countries.nft` of
+2,969,036 bytes, which the ruleset loads in 0.83 to 0.89 s (5.7 s at
+boot, the network waiting on it) on the gateway's QEMU scenario; the
+European Union's 27, 97,508 prefixes and 1,646,665 bytes; Germany,
+Austria and Switzerland, 38,272 prefixes and 646,072 bytes
+([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)).
+
+### Metrics for monitoring
+
+Every drop is counted in `inet atomos` by a named counter, which
+`nft list counters table inet atomos` prints and the monitoring of roadmap
+M7 reads; no monitoring stack exists yet, so the panels are recorded here
+for it to derive from the configuration:
+
+| Counter | Counts | Panel for M7 |
+| --- | --- | --- |
+| `dropped.<feed>` | packets and bytes a client sent to a listed address | Connections stopped per feed, per hour, beside the logged clients (`atomos-blocked <feed>:` in the journal): which device calls a botnet's controller |
+| `refused.<feed>` | packets and bytes a listed address sent through the machine, to a client (forward chain) | Unsolicited traffic from listed networks to the clients, per feed |
+| `repelled.<feed>` | packets and bytes a listed address sent to the machine itself (input chain) | Unsolicited traffic from listed networks to the gateway, per feed |
+| `narrowed.<service>` | packets from outside a service's countries, and over IPv6 | Share of a public service's traffic dropped by country, per service |
+
+And each set says what it holds, once `nft` committed it, in
+`/run/atomos-feeds-sets/sets.prom` -- the Prometheus text format, read as
+it is by VictoriaMetrics and the OpenTelemetry Collector -- with the label
+`set`:
+
+| Gauge | Says | Panel for M7 |
+| --- | --- | --- |
+| `atomos_feeds_set_elements` | the prefixes the set is loaded with | Size of each list over time; a list emptied stands out |
+| `atomos_feeds_set_addresses` | the addresses it holds | Reach of each list, and of each set of countries |
+| `atomos_feeds_set_version_timestamp_seconds` | when its version was last confirmed by its publisher, or made by the build | Age of each list's belief (`time() -` it), against its feed's 7 or 92 days |
+| `atomos_feeds_set_loaded_timestamp_seconds` | when it was last loaded | Whether the loader runs |
+| `atomos_feeds_set_source{source="believed\|floor\|open\|unchanged"}` | what it was loaded from, `1` for the one that holds; a set left `unchanged` says nothing else | A feed failed open (`open`), a set on the image's floor (`floor`), or one no table could be loaded into (`unchanged`): the alert the journal alone said before |
+
+Nothing of it exists on a machine that loads no set. And from the
+fetcher's and the loader's journal: what each run fetched, refused and
+kept.
+
 ## Parameters
 
 | Field | Kind | Default | Says |
@@ -273,6 +404,8 @@ filter's. This is information, not legal advice.
 | `dns.allowances.because` | text | required | Why it is safe, said wherever it is let through |
 | `dns.allowances.networks` | network names | none | Networks this machine serves whose clients it is let through for |
 | `dns.allowances.client_groups` | firewall client group names | none | The firewall's client groups whose clients it is let through for |
+| `firewall.threat_protection` (project) | boolean | `true` | `false` turns the firewall's lists off for every machine, acknowledged (`firewall-threat-protection-off`) |
+| `services.countries` | ISO 3166 codes | none, the whole internet | The countries a public service is reached from, over the network the internet reaches into |
 
 An allowance with neither networks nor client groups is let through for
 every client. A project's allowance scoped to networks holds on the machines that
@@ -291,9 +424,11 @@ None: the fetcher makes outbound HTTPS requests and answers nothing.
 
 ## Hardening
 
-Both units are written through the unit module, under its baseline. The
+The units are written through the unit module, under its baseline. The
+firewall's loader scores 1.7, held under 2.0
+(`hardening:confined/atomos-feeds-sets.service`). The
 fetcher scores 1.6 in `systemd-analyze security`, held under 1.9
-(`hardening:confined/atomos-threats.service`); the loader 1.0, held under
+(`hardening:confined/atomos-feeds.service`); the loader 1.0, held under
 1.3. Neither is claimed running: each runs once and ends. The fetcher has
 the internet and nothing else, writes its state directory alone, and reads
 abuse.ch's key from its credentials; the loader has Unbound's control socket
@@ -301,7 +436,7 @@ and no network at all -- netlink beside it, over which `unbound-control`
 lists the machine's addresses to resolve Unbound's `control-interface:`, and
 refuses to ask where it cannot. Where AppArmor profiles are loaded (roadmap
 M4.9),
-Debian's profile for Unbound needs `/var/lib/atomos-threats/* r` beside
+Debian's profile for Unbound needs `/var/lib/atomos-feeds/* r` beside
 what it allows.
 
 ## Cut to atomos
@@ -317,10 +452,10 @@ what it allows.
 
 ## Tests
 
-- **Unit and property**: `atomos-threats`'s readers, bounds, withdrawal,
+- **Unit and property**: `atomos-feeds`'s readers, bounds, withdrawal,
   conditional fetches, waits and runs, each failure said, a publisher not
   reached told apart from one that answered and retried four times and
-  alone (`cargo test -p atomos-threats`); the backoff's directives, read
+  alone (`cargo test -p atomos-feeds`); the backoff's directives, read
   by systemd in the unit-shape oracle (`crates/atomos-modules/tests/systemd.rs`);
   the configuration's feeds, names never
   refused, allowances of the machine and the project, the off switch,
@@ -339,21 +474,58 @@ what it allows.
   `systemd-analyze security` scores both units
   (`systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings`).
 - **Fuzz**: `read_threat_feeds` -- a provider's zone, a list of addresses,
-  a `Retry-After`, the settings and what is kept.
-- **Scenario and fault**: the gateway tested beside the prober, whose world
-  serves Feodo Tracker's list: the canary refused, a listed answer refused
-  and logged, an allowed name answered, the versions' TXT answered, a
-  version that lists a clock's address refused whole and the one before
-  kept while the clock's name still answers, and a fetch that fails keeping
-  the version before
+  a `Retry-After`, the settings and what is kept; `read_networks` -- the
+  DROP list, covered, its resolvers taken out, written as the transaction;
+  `read_country_table` -- DB-IP's database, packed and unpacked.
+- **Firewall oracle**: the ruleset and a transaction the loader would
+  write loaded into the kernel's nftables in network namespaces of the
+  test's own: a client's connection to a listed address dropped and
+  counted, an unlisted one answered, a listed address refused at the
+  router's service, a transaction that fails at its end changing nothing,
+  and a service narrowed to countries answering inside them alone -- and,
+  before a database is loaded, everybody
+  (`crates/atomos-modules/tests/reputation.rs`).
+- **Scenario and fault**: the gateway tested beside the prober, every
+  claim broken and mended, whose world serves Feodo Tracker's and DROP's
+  lists: the canary refused, a listed answer refused and logged, an allowed
+  name answered, the versions' TXT answered, a clock's address that a
+  version lists taken out of it -- said, out of the firewall's set, the
+  clock still answered -- a version that would empty a large zone refused,
+  a fetch that fails keeping the version before and the set as it was, and
+  a page narrowed to the fifteen countries of the largest networks by the
+  database the image carries refused to the prober, which stands at an
+  address no country holds, and answered once the set is the whole
+  internet's -- the ruleset loading the floor's 176,827 prefixes alone, as
+  at a start or a reload, three times within systemd's 90 s, each load's
+  time said on the console
   (`a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before`).
+- **Claims of the firewall**: `firewall:blocked/<feed>` (the feed's
+  canary in its set), `firewall:blocked/<feed>/dropped` (the forward
+  chain's rule, by its counter), `firewall:countries/<service>` (filled
+  from a database believed or the image's floor: narrower than the
+  internet), `firewall:countries/<service>/floor` (the ruleset loaded
+  alone in a network namespace of the claim's own fills the set from the
+  floor, never the whole internet; broken by the declaration before the
+  floor bound over `countries.nft`),
+  `firewall:countries/<service>/narrowed` (the early chain's
+  rule, by its counter), `services:narrowed/<service>/<network>/tcp/<port>`
+  (the prober refused where the internet reaches in; the SYN proxy, the
+  window scale, the bogons, a forged source and the scan of open ports are
+  asked of no port narrowed to countries,
+  whose rule drops the prober before them), and `firewall:blocked/off`
+  where the project turned it off. The world serves pages as text and no
+  version of DB-IP's gzip -- its host answers 404, so that the fetcher
+  reached it and does not retry it -- and the countries' claims hold by the
+  floor.
 - **Claims**: `dns:threats/<feed>` (its canary refused and the refusal
   logged), `dns:threats/<feed>/version`, `dns:threats/fetched/<feed>`,
-  `dns:threats/allows/<name>`, `dns:threats/retried` (the fetcher's
-  backoff, as systemd loaded its unit; broken by a drop-in that takes the
-  status away), and the two units' ceilings; where the
+  `dns:threats/allows/<name>`, and the two units' ceilings; where the
   project turns the protection off, `dns:threats/off` alone (no file of the
-  resolver's configuration opens a response policy zone).
+  resolver's configuration opens a response policy zone). And wherever the
+  fetcher runs -- for the resolver, the firewall's sets or a service's
+  countries alone -- `dns:threats/retried` (its backoff, as systemd loaded
+  its unit, from what makes it run; broken by a drop-in that takes the
+  status away).
 
 ## Pitfalls
 
@@ -404,4 +576,7 @@ under the project's own `dns.allowances`.
 - [Decision 0089](../decisions/0089-dns-threat-feeds.md)
 - [`unbound`](unbound.md)
 - [`threat-protection-off`](../warnings/threat-protection-off.md)
+- [Decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)
+- [`firewall-threat-protection-off`](../warnings/firewall-threat-protection-off.md)
+- [IP reputation and countries](../../manual/src/concepts/ip-reputation-and-countries.md)
 - [DNS threat protection](../../manual/src/concepts/dns-threat-protection.md)

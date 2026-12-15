@@ -368,6 +368,32 @@ the SYN proxy holds what a listening socket and the tracker would not
 What these rules cost a packet has not been measured: the namespaces the
 measurement ran in were too loaded to show it, and G7 decides.
 
+## Threat feeds and countries
+
+A machine one of whose routes crosses it declares an IPv4 interval set for
+each threat feed it drops by -- `blocked.feodo`, `blocked.drop` -- and drops
+by it in the forward chain, after what is tracked already: a new connection
+to a listed address, logged ten a second at most (`atomos-blocked <feed>:`)
+and counted (`dropped.<feed>`); one from a listed address, counted
+(`refused.<feed>`); and, beside the bogons, a new conversation from one to
+the machine itself, counted apart (`repelled.<feed>`). A connection tracked
+before a list named one of its ends is forgotten once the sets are loaded,
+so that it is cut too. A public service with `countries` has a set
+`countries.<codes>` and a rule in the early chain that drops what reaches
+its ports over the network the internet reaches into from outside them,
+counted as `narrowed.<service>` -- and beside it one that drops what
+reaches them over IPv6, of which no country is known. Being before the
+tracker, the narrowing is asked of answers too: no service is narrowed on
+a port the machine's own WireGuard sends from, which the configuration
+refuses. The sets are declared empty and filled by
+[`threats`](threats.md#the-firewalls-sets)' loader in one transaction at
+the ruleset's every load and reload; the countries' are filled first in
+the ruleset's own transaction, from the image's floor of DB-IP's
+database, by `/usr/share/atomos-feeds/countries.nft`, which the ruleset
+includes after its table -- so that a narrowed service is never reached
+from the whole internet, not even before the loader runs
+([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)).
+
 ## Cut to atomos
 
 **Checked:** 2026-10-19

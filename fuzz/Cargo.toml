@@ -37,8 +37,9 @@ atomos-template = { path = "../crates/atomos-template" }
 # and a TCP segment as the prober reads it off a wire (`read_tcp_segment`):
 # the test daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
-# What the fetcher of the DNS threat feeds reads (`read_threat_feeds`).
-atomos-threats = { path = "../crates/atomos-threats" }
+# What the fetcher of the threat feeds reads (`read_threat_feeds`,
+# `read_networks`, `read_country_table`).
+atomos-feeds = { path = "../crates/atomos-feeds" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -245,6 +246,18 @@ path = "targets/read_bill_of_materials.rs"
 [[bin]]
 name = "read_vulnerability_feeds"
 path = "targets/read_vulnerability_feeds.rs"
+
+[[bin]]
+name = "read_country_table"
+path = "targets/read_country_table.rs"
+
+[[bin]]
+name = "read_networks"
+path = "targets/read_networks.rs"
+
+[[bin]]
+name = "read_conntrack_dump"
+path = "targets/read_conntrack_dump.rs"
 
 [[bin]]
 name = "read_threat_feeds"

@@ -18,10 +18,13 @@
 
 mod updater_units;
 
+use std::collections::BTreeMap;
+
 use atomos_config::expectations;
 use atomos_config::schema::{Artefact, Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
+use atomos_modulekit::download::Pin;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{self, Rootfs};
 use atomos_modulekit::sandbox::Sandbox;
@@ -251,18 +254,18 @@ pub enum Error {
     )]
     Update(bool),
 
-    /// `atomos-threats` could not be put where the unit that fetches the
+    /// `atomos-feeds` could not be put where the unit that fetches the
     /// DNS threat feeds runs it (decision 0089).
-    #[error("putting atomos-threats into the image, which fetches its DNS threat feeds: {0}")]
+    #[error("putting atomos-feeds into the image, which fetches its DNS threat feeds: {0}")]
     Fetcher(Box<rootfs::Error>),
 
-    /// The configuration fetches DNS threat feeds and the build was handed
-    /// no `atomos-threats` to fetch them with, or the build was handed one
-    /// for a configuration that fetches none.
+    /// The configuration fetches feeds and the build was handed no
+    /// `atomos-feeds` to fetch them with, or the build was handed one for a
+    /// configuration that fetches none.
     #[error(
         "the configuration {}, and the build was handed {}",
-        if *.0 { "fetches DNS threat feeds" } else { "fetches no DNS threat feeds" },
-        if *.0 { "no atomos-threats for it" } else { "an atomos-threats for it" }
+        if *.0 { "fetches feeds" } else { "fetches no feeds" },
+        if *.0 { "no atomos-feeds for it" } else { "an atomos-feeds for it" }
     )]
     Threats(bool),
 
@@ -334,6 +337,10 @@ pub enum Error {
     /// or the image holds what it does not pin ([`crate::lock`]).
     #[error(transparent)]
     Locked(#[from] crate::lock::Unlocked),
+
+    /// A download a step wants could not be pinned ([`crate::download`]).
+    #[error(transparent)]
+    Download(#[from] crate::download::Error),
 }
 
 /// What a build needs that no configuration can say.
@@ -353,7 +360,7 @@ pub struct Delivery<'a> {
     /// `atomos-update`, which writes a newer version into the free slot, for
     /// a machine whose project says where it takes one from (decision 0067).
     pub update: Option<&'a [u8]>,
-    /// `atomos-threats`, which fetches the DNS threat feeds, for a machine
+    /// `atomos-feeds`, which fetches the DNS threat feeds, for a machine
     /// whose resolver asks upstream (decision 0089).
     pub threats: Option<&'a [u8]>,
     /// What signs the manifest that proves the version, for a machine that
@@ -438,6 +445,10 @@ impl std::fmt::Debug for Delivery<'_> {
 pub struct Prepared {
     pub(crate) material: Material,
     pub(crate) plan: plan::Plan,
+    /// What the plan was derived from besides the configuration: the plan is
+    /// derived again from it once the downloads are pinned
+    /// ([`crate::download::pinned`]).
+    pub(crate) aux: plan::Auxiliary,
     /// The record whose inputs a build from one takes (Q-328).
     pub(crate) recorded: Option<crate::recorded::Recorded>,
     /// The project's lock list, and how the build takes it.
@@ -505,6 +516,7 @@ pub fn prepare(
     Ok(Prepared {
         material,
         plan,
+        aux,
         recorded: None,
         locking: None,
     })
@@ -1118,10 +1130,9 @@ fn codename(rootfs: &Rootfs) -> String {
 
 /// What goes into the image once its steps have run and its kernel is out:
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one that
-/// takes its updates from an address, `atomos-threats`, for one whose
-/// resolver asks upstream, `atomos-node`, for one with an interface to
-/// attach the XDP program to, and the vault and the keyring, for a vault
-/// that opens at boot.
+/// takes its updates from an address, `atomos-feeds`, for one that fetches
+/// feeds, `atomos-node`, for one with an interface to attach the XDP program
+/// to, and the vault and the keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
@@ -1609,6 +1620,15 @@ fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
     })
 }
 
+/// The packages every root is laid from, by name, as `universe` resolves
+/// them: none where it does not resolve them.
+fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
+    crate::resolve::root(universe).map_or_else(
+        |_| Vec::new(),
+        |root| root.all().map(|chosen| chosen.name.clone()).collect(),
+    )
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
@@ -1620,7 +1640,12 @@ fn assembled(
 ) -> Result<Assembled, Error> {
     let recorded = prepared.recorded.take();
     let locking = prepared.locking.take();
-    let Prepared { material, plan, .. } = prepared;
+    let Prepared {
+        material,
+        plan,
+        aux,
+        ..
+    } = prepared;
     let from_source = builds_from_source(&plan, registry);
     // Before the archive is asked: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
@@ -1635,14 +1660,7 @@ fn assembled(
     let mut rootfs = Rootfs::new();
     let archive = atomos_oci::archive::Archive::default();
     let fetch = crate::supply::files_from(&archive);
-    let crate::supply::Supply {
-        upstream,
-        origin,
-        catalogue,
-        behind,
-        unread,
-        mut unkept,
-    } = crate::supply::supplied(
+    let mut supply = crate::supply::supplied(
         (recorded.as_ref(), locking.as_ref()),
         (registry, cache),
         crate::supply::Wanted::Plan(&plan),
@@ -1657,36 +1675,37 @@ fn assembled(
     )?;
     // From where this build takes what it installs: the archive, or the
     // imports of snapshot.debian.org a record's state is in.
-    let fetch = |url: &str| origin.fetch(url, &fetch);
+    let fetch = |url: &str| supply.origin.fetch(url, &fetch);
     // What the resolver reads of the indexes: each package's one candidate.
-    let universe = crate::resolve::Universe::of(&catalogue);
-    let root: Vec<String> = crate::resolve::root(&universe).map_or_else(
-        |_| Vec::new(),
-        |root| root.all().map(|chosen| chosen.name.clone()).collect(),
-    );
-    allowed(&plan, (&catalogue, &root), progress, at.steps);
+    let universe = crate::resolve::Universe::of(&supply.catalogue);
+    let root = root_names(&universe);
+    allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&catalogue, cache, &fetch))
+        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
     })?;
-    unkept.extend(rescue_unkept);
-    let cache = match upstream {
+    supply.unkept.extend(rescue_unkept);
+    let cache = match supply.upstream {
         Asked::Nothing => cache.clone(),
-        _ => cache.beyond(upstream.state()),
+        _ => cache.beyond(supply.upstream.state()),
     };
     let downloaded = crate::supply::packages_from(&archive);
-    let packages = crate::recorded::packages(recorded.as_ref(), &origin, &downloaded);
+    let fetching = crate::download::Fetching::new(&cache, &downloaded);
+    let taken = (locking.as_ref(), &fetching);
+    let (plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    let packages = crate::recorded::packages(recorded.as_ref(), &supply.origin, &downloaded);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
     // the store, the db key, and its sources fetched over HTTPS as the
     // packages are. Its environment is laid as every root is.
     let recipes = crate::facility::Recipes::new(&cache, signer, &downloaded);
     let supplies = run::Supplies {
-        catalogue: &catalogue,
+        catalogue: &supply.catalogue,
         universe: &universe,
         fetch: &packages,
-        epoch: upstream.epoch(),
+        epoch: supply.upstream.epoch(),
         admitted: admitted.as_ref(),
         recipes: from_source.then_some(&recipes),
+        downloads: Some(&fetching),
         usage: cache.usage(),
     };
     let started = std::time::Instant::now();
@@ -1706,35 +1725,57 @@ fn assembled(
     // What the resolver read of the indexes is done with: the indexes go on.
     drop(universe);
     let tree = (&rootfs, report.built.as_slice());
-    crate::recorded::held(recorded.as_ref(), tree, &catalogue, rescue.as_ref())?;
-    let shipped = (&catalogue, rescue.as_ref());
-    let lock = crate::lock::held(locking.as_ref(), tree, shipped, &upstream)?;
+    crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue, rescue.as_ref())?;
+    let shipped = (&supply.catalogue, rescue.as_ref());
+    let lock = crate::lock::held(locking.as_ref(), tree, shipped, (&supply.upstream, &pins))?;
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
-    report.unstored.splice(0..0, unkept);
+    report.unstored.splice(0..0, supply.unkept);
 
     let warnings = of_the_configuration(config)
         .into_iter()
-        .chain(upstream.warning())
-        .chain(behind)
-        .chain(unread)
+        .chain(supply.upstream.warning())
+        .chain(supply.behind)
+        .chain(supply.unread)
         .chain(no_rescue)
         .chain(crate::recorded::warning(recorded.as_ref()))
-        .chain(unchecked(&plan, &report, &upstream))
+        .chain(unchecked(&plan, &report, &supply.upstream))
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs))
         .collect();
 
     Ok(Assembled {
         report,
-        upstream,
+        upstream: supply.upstream,
         rescue,
-        catalogue,
+        catalogue: supply.catalogue,
         warnings,
         plan,
         lock,
         rootfs,
         material,
+    })
+}
+
+/// `plan` with the files its steps download pinned, before a step is keyed
+/// -- in the stage `at` gives it, and as it is where it wants none -- and
+/// the pins, taken as `locking` says and fetched by `fetching`.
+fn pinned(
+    (config, registry): (&Config, &Registry),
+    (plan, aux): (plan::Plan, plan::Auxiliary),
+    (locking, fetching): (
+        Option<&crate::lock::Locking>,
+        &crate::download::Fetching<'_>,
+    ),
+    at: &At,
+    progress: &dyn Progress,
+) -> Result<(plan::Plan, BTreeMap<String, Pin>), Error> {
+    let Some(stage) = at.downloads else {
+        return Ok((plan, BTreeMap::new()));
+    };
+    progress::stage(progress, stage, || {
+        let now = std::time::SystemTime::now();
+        crate::download::pinned((config, registry), (&plan, aux), locking, fetching, now)
     })
 }
 

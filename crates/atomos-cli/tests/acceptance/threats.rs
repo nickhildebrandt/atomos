@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A router that refuses what the DNS threat feeds list (decision 0089): the
-//! gateway as it ships, with a name let through and five tests of its
-//! operator's -- a listed name refused with the answer a refusal gives, the
-//! name let through answered, a fetch that fails keeping the version before,
-//! a version that would empty a large zone refused, and a version that
-//! lists the address of a name the machine never refuses refused -- asked
-//! beside every claim, the world serving the feed.
+//! A router that refuses what the DNS threat feeds list (decision 0089),
+//! drops what the firewall's lists name and narrows a page to countries
+//! (decision 0092): the gateway as it ships, with a name let through, a
+//! page reached from the fifteen countries of the largest networks alone
+//! and eight tests of its operator's -- a
+//! listed name refused with the answer a refusal gives, the name let through
+//! answered, a fetch that fails keeping the version before, a version that
+//! would empty a large zone refused, the address of a name the machine never
+//! refuses taken out of a version, the world's DROP list loaded into the
+//! firewall's set, a DROP fetch that fails keeping the set as it was, and
+//! the ruleset loading the floor's 177,000 prefixes in time -- asked beside
+//! every claim, each broken and mended, the world serving the feeds.
 
 use std::path::{Path, PathBuf};
 
@@ -24,12 +29,52 @@ const ALLOWANCE: &str = "  allowances:
       because: the test's own name, at the address the feed lists
 ";
 
+/// A page the internet reaches from the fifteen countries of the largest
+/// networks alone (decision 0092), the biggest selection a project
+/// realistically narrows to -- 176,827 prefixes in DB-IP's database of
+/// December 2026 -- so that every start and reload of the ruleset loads the
+/// most a narrowing asks: socat, Debian's, accepting on the port and
+/// answering nothing -- the set of its countries filled from the database
+/// the image carries, which the world does not serve a version of.
+const NARROWED: &str = "
+services:
+  - name: page
+    package: socat
+    command: [/usr/bin/socat, \"TCP-LISTEN:8443,fork,reuseaddr\", \"OPEN:/dev/null\"]
+    ports: [tcp/8443]
+    reachable_from: [uplink]
+    countries: [AU, BR, CA, DE, ES, FR, GB, HK, IN, JP, NL, PL, RU, SG, US]
+";
+
+/// The set of [`NARROWED`]'s countries.
+const NARROWED_SET: &str = "countries.au.br.ca.de.es.fr.gb.hk.in.jp.nl.pl.ru.sg.us";
+
 /// What the fetcher knows of Feodo Tracker's kept version.
-const KEPT: &str = "/var/lib/atomos-threats/feodo.kept";
+const KEPT: &str = "/var/lib/atomos-feeds/feodo.kept";
 
 /// Until the fetcher has kept its first version, a minute at the most.
-const FETCHED: &str = "n=0; until [ -s /var/lib/atomos-threats/feodo.rpz ]; do n=$((n + 1)); \
+const FETCHED: &str = "n=0; until [ -s /var/lib/atomos-feeds/feodo.rpz ]; do n=$((n + 1)); \
                        [ $n -lt 60 ] || exit 1; sleep 1; done";
+
+/// The fetcher started, and waited for until its run ended. Its count of
+/// starts forgotten first: the tests start it one after another, faster
+/// than systemd's start limit of five in ten seconds allows, which a
+/// machine's timer never does (as testd forgets it before each break).
+const FETCH: &str = "{ systemctl reset-failed atomos-feeds.service; systemctl start --wait \
+                     atomos-feeds.service; }";
+
+/// The firewall's sets filled again, its count of starts forgotten first,
+/// as [`FETCH`]'s.
+const FILL: &str = "{ systemctl reset-failed atomos-feeds-sets.service; systemctl start \
+                    atomos-feeds-sets.service; }";
+
+/// What the fetcher knows of Spamhaus DROP's kept version.
+const DROP_KEPT: &str = "/var/lib/atomos-feeds/drop.kept";
+
+/// Until the firewall's sets were filled from DROP's first version kept, a
+/// minute at the most.
+const LOADED: &str = "n=0; until nft get element inet atomos blocked.drop '{ 192.0.2.4 }' \
+                      >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 60 ] || exit 1; sleep 1; done";
 
 /// The operator's tests the threat protection is asked by.
 fn tests() -> String {
@@ -54,8 +99,8 @@ fn tests() -> String {
          \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; a=$(getent ahostsv4 feodotracker.abuse.ch | \
          head -n 1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && \
-         systemctl start --wait atomos-threats.service; ip rule del to $a unreachable priority 1; \
-         journalctl --boot --unit=atomos-threats.service --output=cat | grep -q 'feodo: .* is \
+         {FETCH}; ip rule del to $a unreachable priority 1; \
+         journalctl --boot --unit=atomos-feeds.service --output=cat | grep -q 'feodo: .* is \
          kept, 1 entries' && dig +time=3 +tries=1 {listed} | grep -q 'status: NXDOMAIN'\"]\n\
          \x20 # The version kept said to be large, and asked for whole: the world's\n\
          \x20 # one entry is half of it vanished at once, refused, and the version\n\
@@ -63,22 +108,59 @@ fn tests() -> String {
          \x20 - name: a-vanished-version-is-refused\n\
          \x20   timeout: 120s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; sed -i -e 's/^entries .*/entries 4000/' -e \
-         '/^tag /d' -e '/^modified /d' {KEPT} && systemctl start --wait atomos-threats.service; sed -i \
-         's/^entries 4000$/entries 1/' {KEPT}; journalctl --boot --unit=atomos-threats.service \
+         '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; sed -i \
+         's/^entries 4000$/entries 1/' {KEPT}; journalctl --boot --unit=atomos-feeds.service \
          --output=cat | grep -qF 'feodo: what was fetched is refused: 1 entries where the version \
          kept has 4000: half or more vanished at once' && dig +time=3 +tries=1 {listed} | grep \
          -q 'status: NXDOMAIN'\"]\n\
          \x20 # A clock's name, never refused, found at the address the feed lists:\n\
-         \x20 # the version is refused whole, and the clock still answered.\n\
-         \x20 - name: a-version-listing-a-passed-names-address-is-refused\n\
-         \x20   timeout: 120s\n\
+         \x20 # the address taken out of the version, said, and out of the\n\
+         \x20 # firewall's set, the clock still answered -- and the version\n\
+         \x20 # fetched again once the name is the world's again.\n\
+         \x20 - name: a-needed-address-is-taken-out-of-a-version\n\
+         \x20   timeout: 180s\n\
          \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; cp /etc/hosts /run/hosts.passed && echo '{address} \
          ptbtime1.ptb.de' >> /run/hosts.passed && mount --bind /run/hosts.passed /etc/hosts && \
-         sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && systemctl start --wait \
-         atomos-threats.service; umount /etc/hosts; rm -f /run/hosts.passed; journalctl --boot \
-         --unit=atomos-threats.service --output=cat | grep -qF 'it lists {address}, an address \
-         of ptbtime1.ptb.de, which the machine never refuses' && dig +time=3 +tries=1 \
-         ptbtime1.ptb.de | grep -q 'status: NOERROR'\"]\n"
+         sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; umount /etc/hosts; rm -f \
+         /run/hosts.passed; journalctl --boot \
+         --unit=atomos-feeds.service --output=cat | grep -qF 'feodo: it lists {address}, an address \
+         of ptbtime1.ptb.de, which the machine never refuses, which is never dropped: the rest of \
+         the version is kept' && dig +time=3 +tries=1 ptbtime1.ptb.de | grep -q 'status: NOERROR' \
+         && n=0 && while nft get element inet atomos blocked.feodo '{{ {address} }}' >/dev/null \
+         2>&1; do n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done && [ $n -lt 60 ]; r=$?; sed \
+         -i -e '/^tag /d' -e '/^modified /d' {KEPT}; {FETCH}; n=0; \
+         until nft get element inet atomos blocked.feodo '{{ {address} }}' >/dev/null 2>&1; do \
+         n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done; exit $r\"]\n\
+         \x20 # The world's DROP list, the listed address a network of its: in the\n\
+         \x20 # firewall's set, beside the canary, and Feodo Tracker's too.\n\
+         \x20 - name: the-drop-list-is-in-the-firewall\n\
+         \x20   timeout: 90s\n\
+         \x20   command: [/usr/bin/sh, -c, \"{LOADED}; nft get element inet atomos blocked.drop \
+         '{{ {address} }}' && nft get element inet atomos blocked.feodo '{{ {address} }}'\"]\n\
+         \x20 # Spamhaus made unreachable, and its version said to be past its\n\
+         \x20 # interval of a day: the fetch fails, the version before is kept, and the\n\
+         \x20 # set filled again holds what it held.\n\
+         \x20 - name: a-failed-fetch-keeps-the-firewall-s-set\n\
+         \x20   timeout: 120s\n\
+         \x20   command: [/usr/bin/sh, -c, \"{LOADED}; a=$(getent ahostsv4 www.spamhaus.org | head -n \
+         1 | cut -d ' ' -f 1) && sed -i \\\"s/^fetched .*/fetched $(($(date +%s) - 86500))/\\\" \
+         {DROP_KEPT} && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule del to $a \
+         unreachable priority 1; {FILL}; journalctl --boot --unit=atomos-feeds.service \
+         --output=cat | grep -q 'drop: .* is kept, 1 entries' && nft get element inet atomos \
+         blocked.drop '{{ {address} }}'\"]\n\
+         \x20 # The ruleset loaded alone, as at a start or a reload of the firewall,\n\
+         \x20 # three times in a network namespace of its own: the floor's sets\n\
+         \x20 # filled -- an address of the floor's in the narrowed set, none of no\n\
+         \x20 # country's -- each load's time said on the console, and within the\n\
+         \x20 # 90 s systemd gives the firewall's unit to start.\n\
+         \x20 - name: the-ruleset-loads-the-floor-in-time\n\
+         \x20   timeout: 120s\n\
+         \x20   command: [/usr/bin/sh, -c, \"for n in 1 2 3; do unshare --net sh -c 's=$(date \
+         +%s%N); nft -f /etc/nftables.conf || exit 1; e=$(date +%s%N); m=$(((e - s) / 1000000)); \
+         echo \\\"atomos-measure: the ruleset with the floor loaded in $m ms\\\" > /dev/kmsg; \
+         nft get element inet atomos {NARROWED_SET} \\\"{{ 8.8.8.8 }}\\\" >/dev/null && ! nft get \
+         element inet atomos {NARROWED_SET} \\\"{{ 255.255.255.254 }}\\\" 2>/dev/null && [ $m -lt \
+         90000 ]' || exit 1; done\"]\n"
     )
 }
 
@@ -90,7 +172,8 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
         let upstream = "  upstream: [9.9.9.9, 149.112.112.112]\n";
         let allowed = edited(&shipped, upstream, &format!("{upstream}{ALLOWANCE}"));
-        edited(&allowed, "\ntests:\n", &format!("\ntests:\n{}", tests()))
+        let tested = edited(&allowed, "\ntests:\n", &format!("\ntests:\n{}", tests()));
+        format!("{tested}{NARROWED}")
     });
     atomos_typed(
         &[
@@ -116,13 +199,17 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
 }
 
 /// The guarding gateway built in `at` and tested beside the prober, whose
-/// world serves Feodo Tracker's list at its address -- one entry, the address
-/// the world answers `listed.example` with -- the disturbances and the
-/// breaking run left out: every claim holds, the feed's canary refused and
-/// its kept version said, a listed answer refused and logged, the name let
-/// through answered at that very address, the version before kept when the
-/// next fetch fails, and a version refused where it would empty a large zone
-/// or lists the address of a name never refused.
+/// world serves Feodo Tracker's and Spamhaus DROP's lists at their
+/// addresses -- one entry, the address the world answers `listed.example`
+/// with -- the disturbances left out, every claim broken and mended: every
+/// claim holds, the feed's canary refused and its kept version said, a
+/// listed answer refused and logged, the name let through answered at that
+/// very address, the version before kept when the next fetch fails, a
+/// version refused where it would empty a large zone, an address the
+/// machine needs taken out of a version, and a page narrowed to fifteen
+/// countries by the database the image carries -- which every load of the
+/// ruleset fills the set from, in time -- refused to the prober, which
+/// stands at an address no country holds.
 pub(crate) fn refused_and_let_through(at: &Path) {
     let (_, own) = guarding_gateway(at);
     let image = output(at, "qcow2");
@@ -141,8 +228,6 @@ pub(crate) fn refused_and_let_through(at: &Path) {
             &keys,
             "--leave-out",
             "disturbing",
-            "--leave-out",
-            "breaking",
         ],
         &[&own],
     );
@@ -152,12 +237,24 @@ pub(crate) fn refused_and_let_through(at: &Path) {
         "dns:threats/feodo/version",
         "tests:a-listed-answer-is-refused",
         "tests:a-vanished-version-is-refused",
-        "tests:a-version-listing-a-passed-names-address-is-refused",
+        "tests:a-needed-address-is-taken-out-of-a-version",
         "tests:an-allowed-name-is-answered",
         "tests:a-failed-fetch-keeps-the-version-before",
-        "hardening:confined/atomos-threats.service",
-        "hardening:confined/atomos-threats-load.service",
+        "tests:the-drop-list-is-in-the-firewall",
+        "tests:a-failed-fetch-keeps-the-firewall-s-set",
+        "tests:the-ruleset-loads-the-floor-in-time",
+        "firewall:blocked/feodo",
+        "firewall:blocked/feodo/dropped",
+        "firewall:blocked/drop",
+        "firewall:blocked/drop/dropped",
+        "hardening:confined/atomos-feeds.service",
+        "hardening:confined/atomos-feeds-load.service",
+        "hardening:confined/atomos-feeds-sets.service",
         "dns:threats/allows/allowed.example",
+        "firewall:countries/page",
+        "firewall:countries/page/floor",
+        "firewall:countries/page/narrowed",
+        "services:narrowed/page/uplink/tcp/8443",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} ")),

@@ -1,12 +1,12 @@
 [package]
-name = "atomos-threats"
+name = "atomos-feeds"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The DNS threat feeds of a machine that serves a network (decision 0089): fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones"
+description = "The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets"
 
 [dependencies]
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
@@ -18,6 +18,14 @@ atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
+# DB-IP's database of countries, packed with gzip (decision 0092), unpacked
+# by Debian's zlib, linked dynamically (decision 0039), as atomos-oci's
+# layers are.
+flate2 = { workspace = true }
+# The kernel's connection tracker asked and told over a netfilter netlink
+# socket, which the standard library has no type for (decision 0092), as
+# atomos-dyndns asks the kernel's addresses.
+rustix = { workspace = true, features = ["net"] }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

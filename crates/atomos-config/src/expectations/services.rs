@@ -173,8 +173,34 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                 .reachable_from
                 .iter()
                 .find(|wanted| wanted.value == *network);
-            match wanted {
-                Some(wanted) if port.protocol == Protocol::Tcp => out.push(Expectation {
+            let narrowed = crate::threats::narrowed_on(config, network, port.protocol, port.number)
+                .and_then(|service| service.countries.first());
+            match (wanted, narrowed) {
+                // Narrowed to countries (decision 0092): the prober stands at
+                // an address no country holds, and is refused before the
+                // service hears it -- answered once the set holds the whole
+                // internet, as it does where no database is loaded.
+                (Some(_), Some(first)) if port.protocol == Protocol::Tcp => {
+                    let set = crate::threats::country_set(&crate::threats::countries_of(service));
+                    out.push(Expectation {
+                        breaker: Breaker::Commands {
+                            breaks: format!(
+                                "nft flush set inet atomos {set} && nft add element inet atomos \
+                                 {set} '{{ 0.0.0.0/0 }}'"
+                            ),
+                            mends: format!("systemctl start {}.service", crate::threats::SETS),
+                        },
+                        id: format!("services:narrowed/{name}/{network}/{}", port.written()),
+                        level: Level::Four,
+                        origin: Origin::placed("services.countries", first),
+                        check: Check::PortNotReachableFrom {
+                            network: network.clone(),
+                            on: network.clone(),
+                            port,
+                        },
+                    });
+                }
+                (Some(wanted), _) if port.protocol == Protocol::Tcp => out.push(Expectation {
                     breaker: Breaker::OfItsKind,
                     id: format!("services:reachable/{name}/{network}/{}", port.written()),
                     level: Level::Four,
@@ -185,8 +211,8 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                         port,
                     },
                 }),
-                Some(_) => {}
-                None => out.push(Expectation {
+                (Some(_), _) => {}
+                (None, _) => out.push(Expectation {
                     breaker: Breaker::OfItsKind,
                     id: format!("services:unreachable/{name}/{network}/{}", port.written()),
                     level: Level::Four,

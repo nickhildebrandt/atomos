@@ -606,6 +606,10 @@ pub enum Network {
     /// 0086). A link that attaches it is made by the `bpf` call; netlink's
     /// way, which outlives the process, is closed.
     Interfaces,
+    /// The kernel's own view of the network, and nothing of the network
+    /// itself: the machine's network namespace, and netlink alone -- what
+    /// changing the firewall's sets is, with no socket a packet leaves by.
+    Kernel,
 }
 
 /// A capability a service was granted.
@@ -736,6 +740,12 @@ pub struct Directories {
     pub logs: Vec<String>,
     /// Under `/run`. Gone at reboot.
     pub runtime: Vec<String>,
+    /// Whether what is under `/run` outlasts each run of the service
+    /// (`RuntimeDirectoryPreserve=yes`), until the machine stops: for a
+    /// oneshot whose last word another program reads after it ended -- the
+    /// firewall's sets' metrics. Never for a user of the moment, whose
+    /// files would be left to whoever is given its uid next (§12b).
+    pub runtime_preserved: bool,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
 }
@@ -973,6 +983,7 @@ impl Network {
             Self::None | Self::Interfaces => "none",
             Self::Unix => "AF_UNIX",
             Self::Internet => "AF_UNIX AF_INET AF_INET6",
+            Self::Kernel => "AF_NETLINK",
         }
     }
 }
@@ -1133,6 +1144,9 @@ fn what_it_does(out: &mut String, service: &Service) {
         if !paths.is_empty() {
             let _ = writeln!(out, "{directive}={}", listed(paths));
         }
+    }
+    if service.directories.runtime_preserved {
+        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
     }
     if !service.writable.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
@@ -1910,8 +1924,8 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
 
 /// What this image changes of a unit a package ships, beside its conditions
 /// ([`Conditions`]): what systemd calls it, what it starts after, the command
-/// it runs, what runs once that has, and the credentials systemd gives it as
-/// it starts — in a drop-in of this project's own, the package's unit as it
+/// it runs, what runs once that has or once it reloaded, and the credentials
+/// systemd gives it as it starts — in a drop-in of this project's own, the package's unit as it
 /// was shipped (§12a).
 ///
 /// A closed set of directives rather than lines a caller writes: the words of
@@ -1952,6 +1966,10 @@ pub struct Changed<'a> {
     /// a socket another daemon opens to its group alone, which this one
     /// speaks to -- Kea's names to Unbound's control socket.
     pub groups: &'a [&'a str],
+    /// What runs once its reload has, in order, each word by word, after
+    /// the package's own: a reload of nftables' ruleset, which empties the
+    /// firewall's sets, has them filled again.
+    pub reloaded: &'a [&'a [&'a str]],
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -2008,7 +2026,8 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
     }
     let commands = std::iter::once(changed.start)
         .filter(|start| !start.is_empty())
-        .chain(changed.then.iter().copied());
+        .chain(changed.then.iter().copied())
+        .chain(changed.reloaded.iter().copied());
     for command in commands {
         match command.first() {
             Some(program) if program.starts_with('/') => {}
@@ -2129,6 +2148,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.credentials.is_empty()
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
+        || !changed.reloaded.is_empty()
     {
         out.push_str("[Service]\n");
         if !changed.start.is_empty() {
@@ -2146,6 +2166,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.groups.is_empty() {
             let _ = writeln!(out, "SupplementaryGroups={}", changed.groups.join(" "));
+        }
+        for reloaded in changed.reloaded {
+            let _ = writeln!(out, "ExecReload={}", command(reloaded));
         }
     }
 

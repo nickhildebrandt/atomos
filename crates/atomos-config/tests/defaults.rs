@@ -446,6 +446,13 @@ fn of_the_project(out: &mut Defaults) {
     );
     let dns: schema::dns::ProjectDns = block("{}\n");
     default_of(out, p, "dns.threat_protection", dns.protects().to_string());
+    let firewall: schema::firewall::ProjectFirewall = block("{}\n");
+    default_of(
+        out,
+        p,
+        "firewall.threat_protection",
+        firewall.protects().to_string(),
+    );
     let backup: schema::backup::Settings = block("{}\n");
     default_of(out, p, "backup.every", format!("{}d", backup.days()));
     default_of(out, p, "backup.keep", format!("{}d", backup.kept()));

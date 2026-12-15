@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The files modules download from publishers that sign nothing, pinned in
+//! the project's lock list ([`atomos_modulekit::download`],
+//! [a pinned download](../../../docs/build/packages.md#a-download-pinned-in-the-lock-list)):
+//! resolved once, after every module planned and before any step is keyed,
+//! and given to a step as it runs.
+//!
+//! - **Resolved** ([`resolved`]). Where the lock list pins a download's name
+//!   at an address its module can want, that file is taken as it is. Where
+//!   it does not, a build held to it (`--locked`) refuses the step that
+//!   wants it, naming the step and the command that pins it; any other build
+//!   fetches it now -- for an address that names the month, this month's
+//!   first and the month before's after it, where the publisher has not
+//!   posted this month's yet (a 404; any other failure fails the build) --
+//!   reads no more than its module takes, keeps it in the blob store by its
+//!   SHA-256, the store pinned sources are kept in ([`crate::facility`]), and
+//!   pins it. `atomos lock update` builds on a lock list that pins nothing,
+//!   so it fetches every download afresh.
+//! - **Keyed** ([`pinned`]). The pin is the step's input `download.<name>`:
+//!   the plan is derived again with it, and a step whose file changed runs
+//!   again while one whose file is the same is taken from the cache.
+//! - **Given** ([`Fetching::bytes`]). The blob from the store, or fetched
+//!   again from the address pinned where the store has it no more; held to
+//!   the pin's SHA-256 and size, and refused otherwise.
+//!
+//! The lock list a build leaves pins what it resolved for the image
+//! ([`crate::lock::held`]), and says what it added, as it says the packages.
+
+use std::collections::BTreeMap;
+use std::time::SystemTime;
+
+use atomos_config::schema::Config;
+use atomos_modulekit::download::{Pin, Wanted};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::sandbox::Refusal;
+use atomos_oci::digest::Digest;
+
+use crate::lock::{Locking, Mode, Unlocked};
+use crate::plan::{Auxiliary, Plan, Planned};
+use crate::store::Cache;
+use crate::upstream::Unfetched;
+
+/// Why a download could not be pinned.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The publisher could not be asked, or answered other than with the
+    /// file or a 404.
+    #[error("the download {name} of {module}, at {url}")]
+    Unfetched {
+        /// The download, by its name.
+        name: String,
+        /// The module that wants it.
+        module: &'static str,
+        /// Where it was asked for.
+        url: String,
+        /// What the fetch said.
+        #[source]
+        source: Unfetched,
+    },
+    /// Every address it may be published at answered 404.
+    #[error(
+        "the download {name} of {module} is published at none of {}: each answered 404 Not \
+         Found -- the publisher has posted nothing there yet, or has moved it",
+        .tried.join(" and ")
+    )]
+    Unpublished {
+        /// The download, by its name.
+        name: String,
+        /// The module that wants it.
+        module: &'static str,
+        /// Each address asked, in the order it was.
+        tried: Vec<String>,
+    },
+    /// The file is larger than its module takes.
+    #[error(
+        "the download {name} of {module}, at {url}, is larger than the {most} bytes its module \
+         takes"
+    )]
+    TooLarge {
+        /// The download, by its name.
+        name: String,
+        /// The module that wants it.
+        module: &'static str,
+        /// Where it was fetched from.
+        url: String,
+        /// The most bytes it may be.
+        most: u64,
+    },
+}
+
+/// What a build gives a step that takes a pinned download, and resolves the
+/// downloads with: the blob store, and a fetch over HTTPS of at most so many
+/// bytes.
+pub struct Fetching<'a> {
+    /// Where a download is kept by its SHA-256.
+    pub cache: &'a Cache,
+    /// Fetching a file of at most this many bytes.
+    pub fetch: &'a crate::run::Download<'a>,
+}
+
+impl<'a> Fetching<'a> {
+    /// Fetching by `fetch`, keeping in `cache`.
+    #[must_use]
+    pub fn new(cache: &'a Cache, fetch: &'a crate::run::Download<'a>) -> Self {
+        Self { cache, fetch }
+    }
+}
+
+impl std::fmt::Debug for Fetching<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Fetching")
+            .field("cache", self.cache)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Fetching<'_> {
+    /// The file `pin` names: from the blob store, where an earlier build kept
+    /// it, or fetched again from its address and kept -- held to its SHA-256
+    /// and size either way.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`]: a SHA-256 that is none, a file that could not be
+    /// fetched, or one that is not the file pinned.
+    pub fn bytes(&self, pin: &Pin) -> Result<Vec<u8>, Refusal> {
+        let digest = digest_of(pin)?;
+        // The store holds it to its digest; its size is the pin's too, or it
+        // is fetched again and held to both.
+        let size = usize::try_from(pin.size).ok();
+        if let Some(kept) = self
+            .cache
+            .blob(&digest)
+            .filter(|kept| Some(kept.len()) == size)
+        {
+            tracing::debug!("{}: from the store", pin.url);
+            return Ok(kept);
+        }
+        let bytes = (self.fetch)(&pin.url, pin.size).map_err(|error| {
+            Refusal(format!(
+                "{}, pinned and kept no more: {}",
+                pin.url,
+                atomos_journal::said(&error)
+            ))
+        })?;
+        crate::facility::kept(
+            self.cache,
+            (&pin.url, &pin.sha256, pin.size),
+            &digest,
+            bytes,
+        )
+    }
+}
+
+/// `bytes`, given for the file `pin` names by the sandbox of a test's build,
+/// which gives its programs nothing ([`crate::run::Supplied`]), once they
+/// are that file: its size and its SHA-256, as a file fetched is held to.
+///
+/// # Errors
+///
+/// A [`Refusal`]: a SHA-256 that is none, or bytes that are not the file
+/// pinned.
+pub(crate) fn held(pin: &Pin, bytes: Vec<u8>) -> Result<Vec<u8>, Refusal> {
+    crate::facility::kept(
+        &Cache::none(),
+        (&pin.url, &pin.sha256, pin.size),
+        &digest_of(pin)?,
+        bytes,
+    )
+}
+
+/// The digest the blob store keeps the file `pin` names under.
+fn digest_of(pin: &Pin) -> Result<Digest, Refusal> {
+    Digest::read(&format!("sha256:{}", pin.sha256)).map_err(|error| {
+        Refusal(format!(
+            "the pinned SHA-256 of {}: {}",
+            pin.url,
+            atomos_journal::said(&error)
+        ))
+    })
+}
+
+/// Keep `bytes`, the file `pin` names, in the blob store `cache`.
+fn keep(cache: &Cache, pin: &Pin, bytes: &[u8]) -> Result<(), Refusal> {
+    cache
+        .keep_blob(&digest_of(pin)?, bytes)
+        .map_err(|error| Refusal(atomos_journal::said(&error)))
+}
+
+/// The plan, keyed with every download its steps want pinned: each resolved
+/// ([`resolved`]) and recorded as its step's input, the plan derived again
+/// with them from `aux` -- and the pins, by name, for the lock list the
+/// build leaves.
+///
+/// # Errors
+///
+/// As [`resolved`]; and a plan that cannot be derived again, as
+/// [`crate::plan::derive`].
+pub fn pinned(
+    (config, registry): (&Config, &Registry),
+    (plan, mut aux): (&Plan, Auxiliary),
+    locking: Option<&Locking>,
+    fetching: &Fetching<'_>,
+    now: SystemTime,
+) -> Result<(Plan, BTreeMap<String, Pin>), crate::build::Error> {
+    let pins = resolved(plan, locking, fetching, now)?;
+    for (name, pin) in &pins {
+        aux.pin(name, pin.clone());
+    }
+    Ok((crate::plan::derive(config, registry, &aux)?, pins))
+}
+
+/// Every download a step of `plan` wants, pinned by name: as the lock list
+/// of `locking` pins it, or fetched as of `now`.
+///
+/// # Errors
+///
+/// For a build held to the lock list, [`Unlocked`] naming the first step
+/// whose download it does not pin; otherwise an [`Error`] of the first
+/// download that could not be fetched.
+pub fn resolved(
+    plan: &Plan,
+    locking: Option<&Locking>,
+    fetching: &Fetching<'_>,
+    now: SystemTime,
+) -> Result<BTreeMap<String, Pin>, crate::build::Error> {
+    let mut pins = BTreeMap::new();
+    for (wanted, planned) in plan.downloads() {
+        let pin = match taken(wanted, planned, locking)? {
+            Some(pin) => {
+                tracing::debug!(
+                    "the download {}: {}, as the lock list pins it",
+                    wanted.name,
+                    pin.url
+                );
+                pin
+            }
+            None => fetched(wanted, planned.module, fetching, now)?,
+        };
+        pins.insert(wanted.name.to_owned(), pin);
+    }
+    Ok(pins)
+}
+
+/// The file the lock list of `locking` pins for `wanted`, which `planned`
+/// wants, where the build takes it as it is: at an address its module can
+/// want -- and, for a build held to it, pinned for the image. None where
+/// the build fetches it now.
+fn taken(
+    wanted: &Wanted,
+    planned: &Planned,
+    locking: Option<&Locking>,
+) -> Result<Option<Pin>, Unlocked> {
+    let Some(locking) = locking else {
+        return Ok(None);
+    };
+    let pinned = locking
+        .lock
+        .download(wanted.name)
+        .filter(|pinned| wanted.admits(&pinned.pin.url));
+    let image = &locking.image;
+    match (locking.mode, pinned) {
+        (Mode::Kept, pinned) => Ok(pinned.map(|pinned| pinned.pin.clone())),
+        (Mode::Held, Some(pinned)) if pinned.images.contains(image) => Ok(Some(pinned.pin.clone())),
+        (Mode::Held, pinned) => {
+            let how = match (pinned, locking.lock.download(wanted.name)) {
+                (Some(pinned), _) => format!(
+                    "pins for {} and not for {image}",
+                    pinned
+                        .images
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                (None, Some(other)) => format!(
+                    "pins at {}, an address its module does not ask for",
+                    other.pin.url
+                ),
+                (None, None) => "does not pin".to_owned(),
+            };
+            Err(Unlocked(format!(
+                "step {:?} of {}{} downloads {}, which the lock list {how}: a build held to it \
+                 (--locked) fetches nothing it does not pin for the image. `atomos build` without \
+                 --locked, or `atomos lock update`, pins it",
+                planned.step.summary,
+                planned.module,
+                crate::plan::declared_as(planned.step.declared.as_ref()),
+                wanted.name
+            )))
+        }
+    }
+}
+
+/// `wanted`, which `module` wants, fetched as of `now` and kept: where its
+/// address names the month, this month's, and the month before's where this
+/// month's is not there.
+fn fetched(
+    wanted: &Wanted,
+    module: &'static str,
+    fetching: &Fetching<'_>,
+    now: SystemTime,
+) -> Result<Pin, Error> {
+    let addresses = if wanted.monthly() {
+        crate::moment::months(now)
+            .iter()
+            .map(|month| wanted.address(month))
+            .collect()
+    } else {
+        vec![wanted.template.to_owned()]
+    };
+    let mut tried = Vec::with_capacity(addresses.len());
+    for url in addresses {
+        match (fetching.fetch)(&url, wanted.most) {
+            Ok(bytes) => return kept((wanted, module), fetching.cache, url, &bytes),
+            Err(Unfetched::Archive(atomos_oci::archive::Error::Refused {
+                status: 404, ..
+            })) => {
+                tracing::debug!("the download {}: {url} is not there", wanted.name);
+                tried.push(url);
+            }
+            Err(source) => {
+                return Err(Error::Unfetched {
+                    name: wanted.name.to_owned(),
+                    module,
+                    url,
+                    source,
+                });
+            }
+        }
+    }
+    Err(Error::Unpublished {
+        name: wanted.name.to_owned(),
+        module,
+        tried,
+    })
+}
+
+/// `bytes`, fetched from `url` for `wanted`, pinned -- once they are no more
+/// than its module takes -- and kept in the blob store by their SHA-256:
+/// never fatal, a download not kept is fetched again when a step needs it.
+fn kept(
+    (wanted, module): (&Wanted, &'static str),
+    cache: &Cache,
+    url: String,
+    bytes: &[u8],
+) -> Result<Pin, Error> {
+    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if size > wanted.most {
+        return Err(Error::TooLarge {
+            name: wanted.name.to_owned(),
+            module,
+            url,
+            most: wanted.most,
+        });
+    }
+    let pin = Pin {
+        url,
+        sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+        size,
+    };
+    if let Err(Refusal(why)) = keep(cache, &pin, bytes) {
+        tracing::info!(
+            "the download {}, {}: not kept, so fetched again when a step needs it: {why}",
+            wanted.name,
+            pin.url
+        );
+    }
+    tracing::info!(
+        "the download {}: {}, {size} bytes, SHA-256 {}, fetched and pinned",
+        wanted.name,
+        pin.url,
+        pin.sha256
+    );
+    Ok(pin)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::download::Pin;
+
+    use super::held;
+
+    #[test]
+    fn what_a_test_s_sandbox_gives_is_held_to_the_pin() {
+        let pin = Pin {
+            url: "https://example.org/month.csv.gz".to_owned(),
+            sha256: hex::encode(atomos_cryptography::digest::sha256(b"the month")),
+            size: 9,
+        };
+        assert_eq!(
+            held(&pin, b"the month".to_vec()).expect("held"),
+            b"the month"
+        );
+        let other = held(&pin, b"the other".to_vec()).expect_err("refused");
+        assert!(
+            other
+                .0
+                .starts_with("https://example.org/month.csv.gz is 9 bytes with the SHA-256 "),
+            "{}",
+            other.0
+        );
+        let unhashed = Pin {
+            sha256: "no hash".to_owned(),
+            ..pin
+        };
+        let refused = held(&unhashed, b"the month".to_vec()).expect_err("refused");
+        assert!(
+            refused
+                .0
+                .starts_with("the pinned SHA-256 of https://example.org/month.csv.gz: "),
+            "{}",
+            refused.0
+        );
+    }
+}

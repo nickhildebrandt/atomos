@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A file a module downloads at build time from a publisher that signs
+//! nothing, pinned by its SHA-256 in the project's lock list ([a pinned
+//! download](../../../docs/build/packages.md#a-download-pinned-in-the-lock-list)).
+//!
+//! What a module says is what it wants ([`Wanted`], given to a step by
+//! [`crate::step::Step::downloading`]): a name, an HTTPS address that may
+//! name the month, and how large the file may be. What it is given is the
+//! engine's to decide, once, after every module planned and before any step
+//! is keyed: the file the lock list pins under that name, or -- for a build
+//! that keeps the lock list -- the file the publisher serves now, fetched,
+//! kept by its SHA-256 and pinned ([`Pin`]). The pin is one of the step's
+//! inputs, `download.<name>` ([`input`]), so the key covers it: a step whose
+//! file changed runs again, and one whose file is the same is taken from the
+//! cache. The module takes the bytes from the build it is handed
+//! ([`crate::build::Build::downloaded`]), held to the pin.
+//!
+//! Nothing here reads the clock. A step records the address as its module
+//! wrote it, the placeholder [`MONTH`] unexpanded, so that what is planned is
+//! the same in every month, and only the pin moves.
+
+use std::fmt;
+
+use crate::sandbox::Refusal;
+
+/// The placeholder an address names the month with: filled with the month
+/// in UTC, `YYYY-MM`, as a publisher that posts monthly names its files.
+pub const MONTH: &str = "{month}";
+
+/// The scheme every download is fetched over: a publisher that signs
+/// nothing is believed for no more than being the host its certificate
+/// names.
+const HTTPS: &str = "https://";
+
+/// The input a step records its download `name` under: `download.<name>`.
+#[must_use]
+pub fn input(name: &str) -> String {
+    format!("download.{name}")
+}
+
+/// A file a module's step downloads, as the module wants it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wanted {
+    /// The name it is pinned under in the lock list, the same in every
+    /// build: lower-case letters, digits and hyphens, `dbip-country-lite`.
+    pub name: &'static str,
+    /// Where it is published: an HTTPS address, which may hold [`MONTH`]
+    /// once, for a publisher that posts a file each month.
+    pub template: &'static str,
+    /// The most bytes it may be: what is read of an answer, and no more.
+    pub most: u64,
+}
+
+/// Why a [`Wanted`] can be no download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Flaw {
+    /// A name that is no word of lower-case letters, digits and hyphens.
+    #[error("a name that is not lower-case letters, digits and hyphens, beginning with either")]
+    Name,
+    /// An address that is not HTTPS, or holds white space.
+    #[error("an address that is not https://, or holds white space or a control character")]
+    Address,
+    /// A brace that is not the one placeholder, or the placeholder twice.
+    #[error("an address whose braces are not {{month}} once")]
+    Placeholder,
+    /// No byte may be read of it.
+    #[error("a file of at most no bytes")]
+    Nothing,
+}
+
+impl Wanted {
+    /// What its input holds until the engine pinned it -- and in a plan
+    /// `atomos validate` makes, which fetches nothing: `unresolved`, the
+    /// address as the module wrote it, and the most bytes it may be.
+    #[must_use]
+    pub fn unresolved(&self) -> String {
+        format!("unresolved {} {}", self.template, self.most)
+    }
+
+    /// Whether its address names the month.
+    #[must_use]
+    pub fn monthly(&self) -> bool {
+        self.template.contains(MONTH)
+    }
+
+    /// Its address in `month`, `YYYY-MM`: the placeholder filled with it --
+    /// the address as it is, where it names no month.
+    #[must_use]
+    pub fn address(&self, month: &str) -> String {
+        self.template.replacen(MONTH, month, 1)
+    }
+
+    /// Whether `url` is an address it can be published at: its address,
+    /// with a month in the placeholder where it names one. A pin at any
+    /// other is a pin of another file than the module wants.
+    #[must_use]
+    pub fn admits(&self, url: &str) -> bool {
+        match self.template.split_once(MONTH) {
+            None => url == self.template,
+            Some((before, after)) => url
+                .strip_prefix(before)
+                .and_then(|rest| rest.strip_suffix(after))
+                .is_some_and(is_month),
+        }
+    }
+
+    /// Whether it can be a download at all: a name that is a word, an
+    /// address over HTTPS whose braces are the placeholder once, and room
+    /// for a byte.
+    ///
+    /// # Errors
+    ///
+    /// The [`Flaw`] it has, the first of these.
+    pub fn checked(&self) -> Result<(), Flaw> {
+        if !is_name(self.name) {
+            return Err(Flaw::Name);
+        }
+        if !is_address(self.template) {
+            return Err(Flaw::Address);
+        }
+        let months = self.template.matches(MONTH).count();
+        if months > 1 || self.template.matches(['{', '}']).count() != 2 * months {
+            return Err(Flaw::Placeholder);
+        }
+        if self.most == 0 {
+            return Err(Flaw::Nothing);
+        }
+        Ok(())
+    }
+}
+
+/// Whether `text` is a download's name: lower-case letters, digits and
+/// hyphens, beginning with a letter or a digit.
+#[must_use]
+pub fn is_name(text: &str) -> bool {
+    text.bytes()
+        .next()
+        .is_some_and(|first| first.is_ascii_lowercase() || first.is_ascii_digit())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// Whether `text` is an address a download is fetched from: HTTPS, with no
+/// white space and no control character in it.
+#[must_use]
+pub fn is_address(text: &str) -> bool {
+    text.len() > HTTPS.len()
+        && text.starts_with(HTTPS)
+        && !text
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+}
+
+/// Whether `text` is a month as the placeholder is filled: `YYYY-MM`, its
+/// month one of twelve.
+#[must_use]
+pub fn is_month(text: &str) -> bool {
+    match text.as_bytes() {
+        [year @ .., b'-', tens, ones] if year.len() == 4 => {
+            year.iter().chain([tens, ones]).all(u8::is_ascii_digit)
+                && (1..=12).contains(&((tens - b'0') * 10 + (ones - b'0')))
+        }
+        _ => false,
+    }
+}
+
+/// A file pinned: where it is, its SHA-256 and its size -- what a step is
+/// given, and what the lock list keeps under the download's name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Pin {
+    /// Its HTTPS address.
+    pub url: String,
+    /// Its SHA-256, sixty-four lower-case hexadecimal digits.
+    pub sha256: String,
+    /// Its size, in bytes.
+    pub size: u64,
+}
+
+impl fmt::Display for Pin {
+    /// As the step's input holds it: the address, the SHA-256 and the size,
+    /// apart by spaces, none of which a field holds.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} {} {}", self.url, self.sha256, self.size)
+    }
+}
+
+/// A download of a step: as its module wants it, and the file the engine
+/// pinned for it -- none until it did, and none in a plan `atomos validate`
+/// makes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Download {
+    /// What the module wants.
+    pub wanted: Wanted,
+    /// The file pinned for it.
+    pub pin: Option<Pin>,
+}
+
+/// Where a step takes the bytes of its downloads from while it runs: the
+/// engine's, handed through the sandbox ([`crate::sandbox::Sandbox::downloads`]).
+pub trait Downloads: Sync {
+    /// The bytes of the step's download `name`: kept where an earlier build
+    /// kept them, or fetched again from the address pinned -- and held to
+    /// the pin's SHA-256 and size either way.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`]: a name the step does not download, a download nothing
+    /// pinned, one that could not be fetched, or bytes that are not the file
+    /// pinned.
+    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Flaw, Pin, Wanted, input, is_address, is_month, is_name};
+
+    /// DB-IP's country list, as its module would want it.
+    const COUNTRIES: Wanted = Wanted {
+        name: "dbip-country-lite",
+        template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
+        most: 64 << 20,
+    };
+
+    #[test]
+    fn a_wanted_download_is_recorded_unresolved_and_filled_with_a_month() {
+        assert_eq!(input(COUNTRIES.name), "download.dbip-country-lite");
+        assert_eq!(
+            COUNTRIES.unresolved(),
+            "unresolved https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz 67108864"
+        );
+        assert!(COUNTRIES.monthly());
+        assert_eq!(
+            COUNTRIES.address("2026-12"),
+            "https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz"
+        );
+        let fixed = Wanted {
+            template: "https://example.org/list.csv",
+            ..COUNTRIES
+        };
+        assert!(!fixed.monthly());
+        assert_eq!(fixed.address("2026-12"), "https://example.org/list.csv");
+    }
+
+    #[test]
+    fn a_pin_is_admitted_only_at_an_address_the_module_can_want() {
+        assert!(COUNTRIES.admits(&COUNTRIES.address("2026-11")));
+        for not in [
+            "https://download.db-ip.com/free/dbip-country-lite-2026-13.csv.gz",
+            "https://download.db-ip.com/free/dbip-country-lite-latest.csv.gz",
+            "https://download.db-ip.com/free/dbip-city-lite-2026-11.csv.gz",
+            "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv",
+            "https://example.org/list.csv",
+        ] {
+            assert!(!COUNTRIES.admits(not), "{not}");
+        }
+        let fixed = Wanted {
+            template: "https://example.org/list.csv",
+            ..COUNTRIES
+        };
+        assert!(fixed.admits("https://example.org/list.csv"));
+        assert!(!fixed.admits("https://example.org/list.csv.gz"));
+    }
+
+    #[test]
+    fn a_wanted_download_that_no_build_could_pin_says_its_flaw() {
+        assert_eq!(COUNTRIES.checked(), Ok(()));
+        let flawed = |name, template, most| {
+            Wanted {
+                name,
+                template,
+                most,
+            }
+            .checked()
+        };
+        let address = COUNTRIES.template;
+        assert_eq!(flawed("DB-IP", address, 1), Err(Flaw::Name));
+        assert_eq!(flawed("-db", address, 1), Err(Flaw::Name));
+        assert_eq!(flawed("", address, 1), Err(Flaw::Name));
+        assert_eq!(flawed("db", "http://example.org/a", 1), Err(Flaw::Address));
+        assert_eq!(
+            flawed("db", "https://example.org/a b", 1),
+            Err(Flaw::Address)
+        );
+        assert_eq!(
+            flawed("db", "https://example.org/{year}", 1),
+            Err(Flaw::Placeholder)
+        );
+        assert_eq!(
+            flawed("db", "https://example.org/{month}/{month}", 1),
+            Err(Flaw::Placeholder)
+        );
+        assert_eq!(
+            flawed("db", "https://example.org/a}", 1),
+            Err(Flaw::Placeholder)
+        );
+        assert_eq!(flawed("db", address, 0), Err(Flaw::Nothing));
+        assert_eq!(
+            Flaw::Placeholder.to_string(),
+            "an address whose braces are not {month} once"
+        );
+    }
+
+    #[test]
+    fn names_addresses_and_months_are_what_a_lock_list_line_can_hold() {
+        assert!(is_name("dbip-country-lite") && is_name("4x"));
+        assert!(!is_name("a_b") && !is_name("A") && !is_name(""));
+        assert!(is_address("https://a"));
+        assert!(!is_address("https://") && !is_address("http://a") && !is_address("https://a\tb"));
+        assert!(is_month("2026-01") && is_month("1999-12"));
+        for not in [
+            "2026-00", "2026-13", "2026-1", "202x-01", "2026/01", "2026-011",
+        ] {
+            assert!(!is_month(not), "{not}");
+        }
+    }
+
+    #[test]
+    fn a_pin_is_said_as_its_step_s_input_holds_it() {
+        let pin = Pin {
+            url: "https://example.org/list.csv".to_owned(),
+            sha256: "a".repeat(64),
+            size: 42,
+        };
+        assert_eq!(
+            pin.to_string(),
+            format!("https://example.org/list.csv {} 42", "a".repeat(64))
+        );
+    }
+}

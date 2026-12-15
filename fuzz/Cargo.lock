@@ -83,9 +83,9 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-feeds",
  "atomos-journal",
  "atomos-node",
- "atomos-threats",
  "atomos-vault",
  "atomos-world",
  "serde",
@@ -153,6 +153,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-feeds"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-version",
+ "flate2",
+ "rustix",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -162,6 +176,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-feeds",
  "atomos-image",
  "atomos-init",
  "atomos-jinja",
@@ -177,7 +192,6 @@ dependencies = [
  "atomos-settings",
  "atomos-template",
  "atomos-testd",
- "atomos-threats",
  "atomos-update",
  "atomos-vault",
  "atomos-world",
@@ -355,18 +369,6 @@ dependencies = [
  "rustix",
  "socket2",
  "thiserror",
-]
-
-[[package]]
-name = "atomos-threats"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-https",
- "atomos-journal",
- "atomos-version",
- "thiserror",
- "ureq",
 ]
 
 [[package]]

@@ -459,6 +459,7 @@ fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
             credentials: &[],
             environment: &[("OPENSSL_CONF", TLS_POLICY)],
             groups: &[],
+            reloaded: &[],
         },
     )
 }
@@ -672,9 +673,9 @@ const PASSED: &str = "passthru.atomos.ts13.de";
 /// tags of the clients it is for: the names never refused, then a zone for
 /// each name let through.
 fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>, Error> {
-    use atomos_threats::zone::{Action, Trigger, written};
+    use atomos_feeds::zone::{Action, Trigger, written};
     let below = |name: &str| {
-        atomos_threats::name::read(name)
+        atomos_feeds::name::read(name)
             .map(Trigger::Below)
             .map_err(|error| Error::Unsupported {
                 module: ID,
@@ -703,7 +704,7 @@ fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>,
         Vec::new(),
     ));
     for (index, allowed) in protected.allowed.iter().enumerate() {
-        let origin = format!("allow-{}.{}", index + 1, atomos_threats::zone::ATOMOS);
+        let origin = format!("allow-{}.{}", index + 1, atomos_feeds::zone::ATOMOS);
         zones.push((
             origin.clone(),
             written(
@@ -793,9 +794,9 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
     // the least -- Feodo Tracker, free for any use -- so there is always a
     // version to say.
     let (zone, directory, file) = (
-        atomos_threats::zone::VERSIONS,
-        atomos_threats::program::DIRECTORY,
-        atomos_threats::kept::VERSIONS,
+        atomos_feeds::zone::VERSIONS,
+        atomos_feeds::program::DIRECTORY,
+        atomos_feeds::kept::VERSIONS,
     );
     let _ = writeln!(
         out,

@@ -306,9 +306,9 @@ pub(crate) fn build_into(
     sandbox: &dyn Sandbox,
 ) {
     let registry = atomos_modules::registry().expect("it registers");
-    let plan =
-        atomos_engine::plan::derive(config, &registry, &atomos_engine::plan::Auxiliary::new())
-            .expect("a plan");
+    let mut auxiliary = atomos_engine::plan::Auxiliary::new();
+    auxiliary.pin(atomos_feeds::floor::NAME, sandboxes::month_pinned());
+    let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
     atomos_engine::run::run(
         &plan,
         &registry,

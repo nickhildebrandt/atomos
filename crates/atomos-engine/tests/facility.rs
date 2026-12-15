@@ -650,6 +650,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         epoch: Some(1_796_256_000),
         admitted: None,
         recipes: Some(&recipes),
+        downloads: None,
         usage: &atomos_cache::usage::Usage::new(),
     };
     let built = |supplies: Option<&atomos_engine::run::Supplies<'_>>| {
@@ -685,6 +686,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     // such step, or a test's.
     let without = atomos_engine::run::Supplies {
         recipes: None,
+        downloads: None,
         usage: &atomos_cache::usage::Usage::new(),
         ..supplies
     };
@@ -725,6 +727,7 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
         epoch: Some(1_796_256_000),
         admitted: None,
         recipes: None,
+        downloads: None,
         usage: &atomos_cache::usage::Usage::new(),
     };
     said();
@@ -746,6 +749,7 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
                 &Asked,
                 Some(&atomos_engine::run::Supplies {
                     recipes: Some(recipes),
+                    downloads: None,
                     ..supplies
                 }),
             ),
@@ -803,6 +807,7 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
                     epoch: Some(1_796_256_000),
                     admitted: None,
                     recipes: Some(&recipes),
+                    downloads: None,
                     usage: cache.usage(),
                 }),
             ),

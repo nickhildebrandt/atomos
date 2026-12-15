@@ -4,7 +4,9 @@
 //! ([`atomos_https`]), OpenSSL with the machine's own trust store, HTTPS
 //! alone, over IPv4 alone -- IPv6 is off as a stack on every atomos
 //! machine, and a publisher's IPv6 address is never tried --, every wait
-//! bounded, and no more than [`HEAVIEST`] bytes read.
+//! bounded, and no more than [`HEAVIEST`] bytes read -- and a version packed
+//! with gzip, DB-IP's, unpacked by Debian's zlib to no more than
+//! [`UNPACKED`].
 //!
 //! Each fetch asks whether the version changed since the one kept (RFC 9110,
 //! 13.1): with its entity tag (`If-None-Match`), or its date where it has no
@@ -17,9 +19,10 @@
 //! fails is said with the address as [`Feed::address`] writes it, and the
 //! key taken out of whatever the client says.
 
+use std::io::Read as _;
 use std::time::Duration;
 
-use crate::feed::{Feed, HEAVIEST};
+use crate::feed::{Feed, Format, HEAVIEST, UNPACKED};
 use crate::kept::{self, Kept};
 
 /// How long a server may take to be reached.
@@ -53,6 +56,9 @@ pub enum Answer {
     },
     /// The version kept, which the publisher says is its own still.
     Unchanged(Kept),
+    /// Nothing at the address (404): DB-IP's database of a month not
+    /// published yet.
+    Absent,
     /// The publisher asks to be left alone until this moment, in seconds
     /// since 1970.
     Waiting(u64),
@@ -72,6 +78,20 @@ pub struct Error {
     /// ([`crate::program::RETRY`]). A retry costs the publisher nothing
     /// where nothing reached it.
     pub reached: bool,
+}
+
+/// Why what was sent packed is no text: DB-IP's database, unpacked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unpacking {
+    /// It is no gzip stream, or a broken one.
+    #[error("what was sent is no file packed with gzip")]
+    NoGzip,
+    /// It unpacks to more than [`UNPACKED`].
+    #[error("what was sent unpacks to more than 128 MiB")]
+    TooLarge,
+    /// It unpacks to bytes that are not UTF-8.
+    #[error("what was sent unpacks to no text")]
+    NoText,
 }
 
 /// The client the fetcher asks with: HTTPS alone, over OpenSSL with the
@@ -101,7 +121,8 @@ pub fn configuration() -> atomos_https::Configuration {
 /// # Errors
 ///
 /// [`Error`] where the server cannot be asked, answers anything but a
-/// version, 304, 429 or 503, sends more than [`HEAVIEST`] bytes or no text.
+/// version, 304, 404, 429 or 503, sends more than [`HEAVIEST`] bytes or no
+/// text -- or, packed, unpacks to more than [`UNPACKED`] or to no text.
 pub fn fetched(
     agent: &ureq::Agent,
     feed: Feed,
@@ -148,12 +169,12 @@ pub fn fetched(
                 kept::validator(said("etag").as_deref()),
                 kept::validator(said("last-modified").as_deref()),
             );
-            let text = answer
-                .body_mut()
-                .with_config()
-                .limit(HEAVIEST)
-                .read_to_string()
-                .map_err(failed)?;
+            let body = answer.body_mut().with_config().limit(HEAVIEST);
+            let text = match feed.format() {
+                Format::Countries => unpacked(&body.read_to_vec().map_err(failed)?)
+                    .map_err(|why| refused(why.to_string()))?,
+                _ => body.read_to_string().map_err(failed)?,
+            };
             Ok(Answer::Version {
                 text,
                 tag,
@@ -167,6 +188,7 @@ pub fn fetched(
                     .to_owned(),
             )),
         },
+        404 => Ok(Answer::Absent),
         429 | 503 => Ok(Answer::Waiting(
             now + said("retry-after")
                 .and_then(|after| retry_after(&after, now))
@@ -175,6 +197,23 @@ pub fn fetched(
         )),
         status => Err(refused(format!("the publisher answered {status}"))),
     }
+}
+
+/// `packed`, a file packed with gzip, unpacked as text.
+///
+/// # Errors
+///
+/// [`Unpacking`]: no gzip, past [`UNPACKED`], or not UTF-8.
+pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(packed)
+        .take(UNPACKED + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Unpacking::NoGzip)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > UNPACKED {
+        return Err(Unpacking::TooLarge);
+    }
+    String::from_utf8(bytes).map_err(|_| Unpacking::NoText)
 }
 
 /// The months as an HTTP date names them.
@@ -217,7 +256,7 @@ pub fn retry_after(text: &str, now: u64) -> Option<u64> {
 
 /// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm: none
 /// for a day its month does not have.
-fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
+pub(crate) fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
     let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
     let length =
@@ -238,7 +277,10 @@ fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
 mod tests {
     use atomos_testkit::published::{Document, Published};
 
-    use super::{Answer, Error, LONGEST_WAIT, PATIENCE, configuration, fetched, retry_after};
+    use super::{
+        Answer, Error, LONGEST_WAIT, PATIENCE, Unpacking, configuration, fetched, retry_after,
+        unpacked,
+    };
     use crate::feed::Feed;
     use crate::kept::Kept;
 
@@ -312,6 +354,78 @@ mod tests {
         );
     }
 
+    /// `text` packed with gzip.
+    fn packed(text: &[u8]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        packing.write_all(text).expect("packed");
+        packing.finish().expect("packed")
+    }
+
+    #[test]
+    fn db_ip_s_packed_database_is_unpacked_as_text() {
+        let published = Published::start();
+        let csv = b"1.0.0.0,1.0.0.255,AU\n";
+        published.publish(
+            "/dbip.csv.gz",
+            Document {
+                body: packed(csv),
+                ..Document::default()
+            },
+        );
+        published.publish(
+            "/plain.csv.gz",
+            Document {
+                body: csv.to_vec(),
+                ..Document::default()
+            },
+        );
+        let asked = |path: &str| {
+            fetched(
+                &agent(&published),
+                Feed::Countries,
+                &published.url(path),
+                "",
+                None,
+                0,
+            )
+        };
+        assert_eq!(
+            asked("/dbip.csv.gz"),
+            Ok(Answer::Version {
+                text: "1.0.0.0,1.0.0.255,AU\n".to_owned(),
+                tag: None,
+                modified: None,
+            })
+        );
+        let error = asked("/plain.csv.gz").expect_err("refused");
+        assert_eq!(error.why, "what was sent is no file packed with gzip");
+        assert_eq!(
+            error.address,
+            "https://download.db-ip.com/free/dbip-country-lite-<month>.csv.gz"
+        );
+    }
+
+    #[test]
+    fn a_packed_file_unpacks_to_text_within_its_bound_or_not_at_all() {
+        assert_eq!(unpacked(&packed(b"a\n")), Ok("a\n".to_owned()));
+        assert_eq!(unpacked(&packed(&[0xff, 0xfe])), Err(Unpacking::NoText));
+        assert_eq!(unpacked(b"plain"), Err(Unpacking::NoGzip));
+        // A bomb: 129 MiB of naughts, packed to a few hundred kilobytes.
+        let bomb = packed(&vec![0; 129 * 1024 * 1024]);
+        assert!(bomb.len() < 1024 * 1024, "{}", bomb.len());
+        assert_eq!(unpacked(&bomb), Err(Unpacking::TooLarge));
+        // Each said as the fetcher's log says it.
+        assert_eq!(
+            Unpacking::TooLarge.to_string(),
+            "what was sent unpacks to more than 128 MiB"
+        );
+        assert_eq!(
+            Unpacking::NoText.to_string(),
+            "what was sent unpacks to no text"
+        );
+    }
+
     #[test]
     fn a_publisher_that_asks_to_be_left_alone_is() {
         let published = Published::start();
@@ -340,8 +454,9 @@ mod tests {
             Ok(Answer::Waiting(1_000 + LONGEST_WAIT))
         );
         assert_eq!(answered(429, Some("soon")), Ok(Answer::Waiting(4_600)));
-        let error = answered(404, None).expect_err("refused");
-        assert_eq!(error.why, "the publisher answered 404");
+        assert_eq!(answered(404, None), Ok(Answer::Absent));
+        let error = answered(410, None).expect_err("refused");
+        assert_eq!(error.why, "the publisher answered 410");
         // An answer, however unwelcome, is the publisher's: it was reached.
         assert!(error.reached);
         // A 304 nobody asked for is no answer.

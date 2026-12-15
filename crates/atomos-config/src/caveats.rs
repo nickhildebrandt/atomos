@@ -149,6 +149,22 @@ fn unproved(config: &Config) -> Vec<Warning> {
             .at("dns.threat_protection", crate::schema::at(off)),
         );
     }
+    // And the firewall's, as the DNS's (decision 0092).
+    if let Some(off) = crate::threats::firewall_turned_off(config) {
+        out.push(
+            Warning::new(
+                &warnings::FIREWALL_THREAT_PROTECTION_OFF,
+                format!(
+                    "the project turns the firewall's threat protection off \
+                     (firewall.threat_protection, line {} of its file): this machine forwards \
+                     every connection to a botnet's controller or a hijacked netblock that the \
+                     feeds would drop, for every client it forwards for",
+                    off.defined.line()
+                ),
+            )
+            .at("firewall.threat_protection", crate::schema::at(off)),
+        );
+    }
     out
 }
 

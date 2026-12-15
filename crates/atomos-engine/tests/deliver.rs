@@ -417,7 +417,7 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
     };
     let fetching = layer("feed\tfeodo\t-\n");
     for said in [
-        "etc/systemd/system/atomos-threats.service.d/95-atomos-test-world.conf",
+        "etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf",
         "the world that serves the DNS threat feeds",
         "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
         "usr/lib/atomos/test-world/authority.pem",
@@ -426,10 +426,7 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
     }
     assert!(!fetching.contains("atomos-testd.service.d"), "no page");
     let unfetched = layer("clock\tptbtime1.ptb.de\n");
-    assert!(
-        !unfetched.contains("atomos-threats.service.d"),
-        "{unfetched}"
-    );
+    assert!(!unfetched.contains("atomos-feeds.service.d"), "{unfetched}");
 }
 
 #[test]

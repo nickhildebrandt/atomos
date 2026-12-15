@@ -495,3 +495,46 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
     );
     eprintln!("{unit}: {score}");
 }
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_service_that_fills_the_firewall_s_sets_under_its_ceiling() {
+    // The loader of the firewall's sets (decision 0092), a unit of atomos's
+    // own under the baseline: the ceiling the booted machine is held to
+    // (`hardening:confined/atomos-feeds-sets.service`).
+    use atomos_config::expectations::THREATS_SETS_EXPOSURE;
+    use atomos_config::threats::{PROGRAM, SETS};
+    let image = common::build_on(
+        &format!("{PROJECT}  - name: uplink\n    internet: exposed\n"),
+        &format!(
+            "{GATEWAY}  - network: uplink\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      to: uplink\n"
+        )
+        .replace("hardware: [wifi]\n", ""),
+        &Nothing,
+    );
+    let unit = format!("{SETS}.service");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-hardened-sets-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let units = root.join("etc/systemd/system");
+    std::fs::create_dir_all(&units).expect("made");
+    std::fs::write(
+        units.join(&unit),
+        text(&image, &format!("/etc/systemd/system/{unit}")),
+    )
+    .expect("the unit");
+    for program in [PROGRAM, "/usr/sbin/nft"] {
+        let at = root.join(&program[1..]);
+        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+        std::fs::write(&at, b"").expect("the program");
+    }
+    let (passes, score, said) = analysed(root, &unit, THREATS_SETS_EXPOSURE);
+    assert!(
+        passes,
+        "{unit} is over its ceiling of {THREATS_SETS_EXPOSURE}: {score}\n{said}"
+    );
+    eprintln!("{unit}: {score}");
+}

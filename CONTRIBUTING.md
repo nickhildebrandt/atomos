@@ -437,7 +437,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
-| `atomos-threats` | The DNS threat feeds of a machine that serves a network (decision 0089): fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones |
+| `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-node` | The agent on every atomos machine (Q-319), and the one process that holds CAP_BPF (decision 0086): today the XDP ingress program, compiled by the build and loaded, configured and kept attached to the interfaces the configuration derives |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
@@ -470,7 +470,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-threats`, `atomos-node`,
+- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-node`,
   `atomos-testd`, `atomos-vault`, `atomos-keyring` and `atomos-dyndns` depend on
   nothing from the build side. They run on the target
   system and must stay small and independently auditable.
@@ -493,13 +493,18 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-init`, whose reader of systemd-boot's variables PID 1 reads the
   entry it started with, and on `atomos-journal`. It runs on the target,
   as the units of the `updates` module ask it (decision 0067).
-- `atomos-threats` depends on `atomos-https`, which it fetches the feeds
+- `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
-  `atomos-journal` and on `atomos-version`. It runs on the target, as the
-  units of the `threats` module ask it (decision 0089). `atomos-config` and
-  `atomos-modules` read its catalogue of feeds, its reader of a name and its
-  writer of a zone -- pure functions, no process and no file system -- so
-  that what the build writes and what the program keeps are one format.
+  `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
+  over Debian's zlib, which unpacks DB-IP's database, and on `rustix`'s
+  netlink, which the kernel's connection tracker is asked over (decision
+  0092). It
+  runs on the target, as the units of the `threats` module ask it
+  (decisions 0089 and 0092). `atomos-config` and `atomos-modules` read its
+  catalogue of feeds, its reader of a name, its writer of a zone and its
+  names of the firewall's sets -- pure functions, no process and no file
+  system -- so that what the build writes and what the program keeps are
+  one format.
 - `atomos-node` depends on `atomos-journal` and `atomos-version`, and on
   aya, the pure-Rust loader of a BPF object. It runs on the target, as the
   unit of the `ingress` module asks it (decision 0086). `atomos-config`,
@@ -645,7 +650,7 @@ release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
 `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-`atomos-pools`, `atomos-update`, `atomos-threats` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
+`atomos-pools`, `atomos-update`, `atomos-feeds` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
@@ -3175,6 +3180,20 @@ It follows that:
   what `Config::never_snapshotted` lists -- a module that snapshots by any
   other list, or recursively over a pool, is refused in review.
 
+**What a program measures is no log line** (Q-461): a state the monitoring
+charts -- what a firewall's set holds, when its list was last confirmed --
+is written by the program that knows it as gauges in the Prometheus text
+exposition format, which VictoriaMetrics and the OpenTelemetry Collector
+read as they are: one file, `<unit>/<what>.prom` in the unit's runtime
+directory, written beside its place and renamed over it, readable by
+every user, kept past the run (`RuntimeDirectoryPreserve=yes`) -- and so
+by an account of the unit's own, never a user of the moment (§12b). A
+moment is said as a time, `_timestamp_seconds`, never as an age, so that
+a file left unchanged says the truth; a state of several values as one
+gauge per value, `1` for the one that holds. A machine without the
+feature writes no file. The journal says what happened; the file says
+what is. The first is the firewall's sets' (decision 0092).
+
 **Enforcement:** the audit of the finished tree refuses an image with an
 installed package that provides `system-log-daemon`, or `logrotate`; every
 booted test machine is asked by `journal:no_log_files` whether anything under
@@ -3257,6 +3276,17 @@ rolled out through the waves (Q-385). A build from a list behind the security
 archive says so loudly. So a pin never becomes a pinned vulnerability: it is
 the record of what was taken, and it is moved by a rule rather than by
 somebody remembering to.
+
+**A file whose publisher signs nothing is pinned in the same list.** A
+module never fetches one itself: its step names it,
+`Step::downloading(Wanted { name, template, most })`, and takes its bytes
+from the build, `Build::downloaded(name)`. The build pins it by address,
+SHA-256 and size before the step is keyed, keeps it by its SHA-256, and
+holds every copy a step is given to that pin; `--locked` fetches nothing it
+does not pin, and `atomos lock update` fetches it afresh. A step's input
+holds the pin, or the template where nothing is fetched -- never a month or
+a date read from the clock ([a download pinned in the lock
+list](docs/build/packages.md#a-download-pinned-in-the-lock-list)).
 
 This replaces the rule that stood here before -- no pinning, builds against
 the packages a mirror serves today -- which made packages a permanent

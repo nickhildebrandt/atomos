@@ -7,6 +7,8 @@
 
 mod common;
 
+use atomos_feeds::feed::Feed;
+use atomos_feeds::zone::{Action, Trigger};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::Module as _;
@@ -14,8 +16,6 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 use atomos_modules::threats::Threats;
-use atomos_threats::feed::Feed;
-use atomos_threats::zone::{Action, Trigger};
 
 use common::files::text;
 use common::oracle::{contained, laid_out, scratch};
@@ -112,7 +112,7 @@ vault:
   unlock: passphrase
 ";
 
-const SETTINGS: &str = "/etc/atomos/threats";
+const SETTINGS: &str = "/etc/atomos/feeds";
 const FRAGMENT: &str = "/etc/unbound/atomos.d/20-threats.conf";
 const PASSED: &str = "/etc/unbound/policies/passthru.atomos.ts13.de.rpz";
 
@@ -127,7 +127,11 @@ fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
         .collect();
     assert_eq!(
         said,
-        ["feed feodo", "upstream 9.9.9.9", "upstream 149.112.112.112"]
+        [
+            "feed feodo",
+            "needed 9.9.9.9 a resolver the machine asks upstream",
+            "needed 149.112.112.112 a resolver the machine asks upstream"
+        ]
     );
     // Each name never refused, whose addresses Feodo Tracker may not list.
     for name in ["office.example.com", "deb.debian.org", "ptbtime1.ptb.de"] {
@@ -140,7 +144,7 @@ fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
     assert!(
         fragment.contains(
             "\nrpz:\n    name: \"feodo.threats.atomos.ts13.de.\"\n    zonefile: \
-             \"/var/lib/atomos-threats/feodo.rpz\"\n    # Whatever a zone says, a refusal: \
+             \"/var/lib/atomos-feeds/feodo.rpz\"\n    # Whatever a zone says, a refusal: \
              NXDOMAIN, logged.\n    rpz-action-override: nxdomain\n"
         ),
         "{fragment}"
@@ -153,7 +157,7 @@ fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
     assert!(
         fragment.contains(
             "\nrpz:\n    name: \"versions.threats.atomos.ts13.de.\"\n    zonefile: \
-             \"/var/lib/atomos-threats/versions.rpz\"\n\nrpz:\n    name: \"feodo."
+             \"/var/lib/atomos-feeds/versions.rpz\"\n\nrpz:\n    name: \"feodo."
         ),
         "{fragment}"
     );
@@ -197,11 +201,11 @@ fn threats_writes_its_goldens() {
 #[test]
 fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     let image = build_config(&on(OFFICE, ROUTER), &Nothing);
-    let fetcher = text(&image, "/etc/systemd/system/atomos-threats.service");
+    let fetcher = text(&image, "/etc/systemd/system/atomos-feeds.service");
     for line in [
-        "\nExecStart=/usr/lib/atomos/atomos-threats fetch\n",
-        "\nUser=atomos-threats\n",
-        "\nStateDirectory=atomos-threats\n",
+        "\nExecStart=/usr/lib/atomos/atomos-feeds fetch\n",
+        "\nUser=atomos-feeds\n",
+        "\nStateDirectory=atomos-feeds\n",
         // Up once executed: the boot never waits for the world, and a run
         // that could not reach a publisher is started again after one, two,
         // four and eight minutes (decision 0089).
@@ -214,9 +218,9 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     }
     assert!(!fetcher.contains("unbound\n"), "{fetcher}");
     assert!(!fetcher.contains("LoadCredential"), "{fetcher}");
-    let timer = text(&image, "/etc/systemd/system/atomos-threats.timer");
+    let timer = text(&image, "/etc/systemd/system/atomos-feeds.timer");
     assert!(timer.contains("\nOnCalendar=*:0/15\n"), "{timer}");
-    let loader = text(&image, "/etc/systemd/system/atomos-threats-load.service");
+    let loader = text(&image, "/etc/systemd/system/atomos-feeds-load.service");
     for (line, zone) in [
         ("ExecStartPre", "feodo.threats.atomos.ts13.de"),
         ("ExecStart", "versions.threats.atomos.ts13.de"),
@@ -242,15 +246,15 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     ] {
         assert!(loader.contains(line), "{line:?} in:\n{loader}");
     }
-    let watching = text(&image, "/etc/systemd/system/atomos-threats-load.path");
+    let watching = text(&image, "/etc/systemd/system/atomos-feeds-load.path");
     assert!(
-        watching.contains("\nPathChanged=/var/lib/atomos-threats/changed\n"),
+        watching.contains("\nPathChanged=/var/lib/atomos-feeds/changed\n"),
         "{watching}"
     );
-    assert!(image.exists("/etc/systemd/system/paths.target.wants/atomos-threats-load.path"));
-    assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-threats.timer"));
-    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-threats.service"));
-    assert!(text(&image, "/etc/passwd").contains("\natomos-threats:x:"));
+    assert!(image.exists("/etc/systemd/system/paths.target.wants/atomos-feeds-load.path"));
+    assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-feeds.timer"));
+    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-feeds.service"));
+    assert!(text(&image, "/etc/passwd").contains("\natomos-feeds:x:"));
 }
 
 #[test]
@@ -280,10 +284,10 @@ fn a_project_that_is_not_commercial_fetches_with_abuse_ch_s_key() {
     );
     let table = text(&image, "/etc/atomos/credentials.d/threats");
     assert!(
-        table.contains("\ngive\tatomos-threats.service\tfeeds_key\tfeeds-key\n"),
+        table.contains("\ngive\tatomos-feeds.service\tfeeds_key\tfeeds-key\n"),
         "{table}"
     );
-    let fetcher = text(&image, "/etc/systemd/system/atomos-threats.service");
+    let fetcher = text(&image, "/etc/systemd/system/atomos-feeds.service");
     assert!(
         fetcher.contains("\nLoadCredential=feeds_key:/run/atomos-keyring/give\n"),
         "{fetcher}"
@@ -397,7 +401,16 @@ fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
 #[test]
 fn a_step_the_planner_does_not_write_is_refused_with_its_reason() {
     let step = step_of(&of_a_project(CLUB, CLUB_ROUTER));
-    for missing in ["feeds", "upstream", "passed", "allowed", "tagged"] {
+    for missing in [
+        "feeds",
+        "resolved",
+        "blocked",
+        "countries",
+        "needed",
+        "passed",
+        "allowed",
+        "tagged",
+    ] {
         let mut without = step.clone();
         without.inputs.remove(missing);
         let why = threats_ran(&without, &mut common::image()).expect_err("refused");
@@ -411,10 +424,16 @@ fn a_step_the_planner_does_not_write_is_refused_with_its_reason() {
     let unknown = step.clone().with("feeds", "feodo spamhaus");
     let why = threats_ran(&unknown, &mut common::image()).expect_err("refused");
     assert!(why.contains("spamhaus"), "{why}");
-    let unaddressed = step.clone().with("upstream", "9.9.9.9 resolver");
+    let unlocated = step.clone().with("countries", "DE de");
+    let why = threats_ran(&unlocated, &mut common::image()).expect_err("refused");
+    assert!(why.contains("\"de\" is no country"), "{why}");
+    let unaddressed = step.clone().with("needed", "resolver\ta resolver");
     let why = threats_ran(&unaddressed, &mut common::image()).expect_err("refused");
+    assert!(why.contains("\"resolver\" is no address"), "{why}");
+    let unsaid = step.clone().with("needed", "9.9.9.9");
+    let why = threats_ran(&unsaid, &mut common::image()).expect_err("refused");
     assert!(
-        why.contains("\"resolver\" is no resolver's address"),
+        why.contains("\"9.9.9.9\" is no address, then what it is"),
         "{why}"
     );
     let unnamed = step.clone().with("passed", "com\tno name of a feed's");
@@ -441,9 +460,9 @@ fn a_keyring_table_that_cannot_be_written_says_which_part() {
 fn kept(feed: Feed, triggers: &[Trigger]) -> String {
     let mut triggers = triggers.to_vec();
     triggers.push(Trigger::Name(feed.canary()));
-    atomos_threats::zone::written(
+    atomos_feeds::zone::written(
         &feed.zone(),
-        &atomos_threats::program::about(feed),
+        &atomos_feeds::program::about(feed),
         Action::Blocked,
         &triggers,
     )
@@ -521,7 +540,7 @@ fn stood_in(at: &std::path::Path) {
 /// lists the instance's domain exactly; ThreatFox's never fetched, which the
 /// resolver starts without; and the versions' zone.
 fn kept_zones(at: &std::path::Path) {
-    let zones = at.join("var/lib/atomos-threats");
+    let zones = at.join("var/lib/atomos-feeds");
     std::fs::create_dir_all(&zones).expect("a directory");
     std::fs::write(
         zones.join("feodo.rpz"),
@@ -542,10 +561,10 @@ fn kept_zones(at: &std::path::Path) {
     std::fs::write(zones.join("urlhaus.published"), published(&listed)).expect("written");
     std::fs::write(
         zones.join("urlhaus.rpz"),
-        atomos_threats::zone::including(
-            &atomos_threats::program::about(Feed::Urlhaus),
-            &atomos_threats::kept::published_file(
-                std::path::Path::new(atomos_threats::program::DIRECTORY),
+        atomos_feeds::zone::including(
+            &atomos_feeds::program::about(Feed::Urlhaus),
+            &atomos_feeds::kept::published_file(
+                std::path::Path::new(atomos_feeds::program::DIRECTORY),
                 Feed::Urlhaus,
             ),
             &Feed::Urlhaus.canary(),
@@ -554,9 +573,9 @@ fn kept_zones(at: &std::path::Path) {
     .expect("written");
     // The versions' zone, as the fetcher says what it keeps.
     std::fs::write(
-        zones.join(atomos_threats::kept::VERSIONS),
-        atomos_threats::zone::stated(
-            atomos_threats::zone::VERSIONS,
+        zones.join(atomos_feeds::kept::VERSIONS),
+        atomos_feeds::zone::stated(
+            atomos_feeds::zone::VERSIONS,
             &[],
             &[(Feed::Feodo.version(), "since=5 entries=2".to_owned())],
         ),
@@ -569,7 +588,7 @@ fn kept_zones(at: &std::path::Path) {
 fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
     let config = of_a_project(CLUB, CLUB_ROUTER);
     let image = build_config(&config, &Nothing);
-    let temporary = scratch("atomos-threats-");
+    let temporary = scratch("atomos-feeds-");
     let at = temporary.path();
     laid_out(&image, &["etc/unbound/"], at);
     stood_in(at);
@@ -594,7 +613,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          echo version=$(dig +short +time=1 +tries=1 -b 192.168.10.5 @192.168.10.1 TXT \
          feodo.versions.threats.atomos.ts13.de)\n\
          sed -i 's/^evil.example.net CNAME .*$/fine.example.net CNAME ./' \
-         /var/lib/atomos-threats/urlhaus.published\n\
+         /var/lib/atomos-feeds/urlhaus.published\n\
          unbound-control auth_zone_reload urlhaus.threats.atomos.ts13.de >/dev/null\n\
          r=0; unbound-control auth_zone_reload threatfox.threats.atomos.ts13.de || r=$?\n\
          echo unfetched-reloaded=$r\n\
@@ -669,7 +688,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
     // The ceilings the booted machine is held to
-    // (`hardening:confined/atomos-threats.service` and its loader's), asked
+    // (`hardening:confined/atomos-feeds.service` and its loader's), asked
     // of the units as the build writes them, with abuse.ch's key and without.
     use atomos_config::expectations::{THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE};
     for (name, config) in [
@@ -677,17 +696,17 @@ fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
         ("keyed", of_a_project(CLUB, CLUB_ROUTER)),
     ] {
         let image = build_config(&config, &Nothing);
-        let temporary = scratch(&format!("atomos-threats-units-{name}-"));
+        let temporary = scratch(&format!("atomos-feeds-units-{name}-"));
         let root = temporary.path();
         laid_out(&image, &["etc/systemd/system/"], root);
-        for program in ["usr/lib/atomos/atomos-threats", "usr/sbin/unbound-control"] {
+        for program in ["usr/lib/atomos/atomos-feeds", "usr/sbin/unbound-control"] {
             let at = root.join(program);
             std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
             std::fs::write(&at, b"").expect("the program");
         }
         for (unit, ceiling) in [
-            ("atomos-threats.service", THREATS_EXPOSURE),
-            ("atomos-threats-load.service", THREATS_LOADER_EXPOSURE),
+            ("atomos-feeds.service", THREATS_EXPOSURE),
+            ("atomos-feeds-load.service", THREATS_LOADER_EXPOSURE),
         ] {
             let out = std::process::Command::new("systemd-analyze")
                 .arg("security")

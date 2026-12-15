@@ -273,16 +273,20 @@ pub struct Config {
     /// project's vault is encrypted to them (decision 0057, Q-384). Never in
     /// a file, taken from the project as the machine is assembled.
     pub recipients: Vec<atomos_vault::administrator::PublicKey>,
+    /// The project's `firewall` block -- whether it turned the firewall's
+    /// threat protection off -- taken from the project as the machine is
+    /// assembled (decision 0092).
+    pub project_firewall: Option<firewall::ProjectFirewall>,
 }
 
 impl Config {
     /// The project's use, as the feeds' terms are held to it: commercial
     /// unless its file says otherwise (decision 0089).
     #[must_use]
-    pub fn usage(&self) -> atomos_threats::feed::Use {
+    pub fn usage(&self) -> atomos_feeds::feed::Use {
         self.usage
             .as_ref()
-            .map_or(atomos_threats::feed::Use::Commercial, |usage| {
+            .map_or(atomos_feeds::feed::Use::Commercial, |usage| {
                 usage.value.of_the_feeds()
             })
     }

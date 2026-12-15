@@ -199,20 +199,31 @@ pub const KEYRING_EXPOSURE: u32 = 12;
 /// systemd update moving a weight needs, as the other ceilings do.
 pub const DYNDNS_EXPOSURE: u32 = 20;
 
-/// The ceiling for `atomos-threats`, the fetcher of the DNS threat feeds
+/// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
 /// (decision 0089), in tenths: a unit of atomos's own, written through the
 /// unit module and so under its baseline, scoring 1.6 -- its own account,
 /// the internet, its state directory alone. 1.9 leaves the room a systemd
 /// update moving a weight needs, as the other ceilings do.
 pub const THREATS_EXPOSURE: u32 = 19;
 
-/// The ceiling for `atomos-threats-load`, which has the resolver read a feed's
+/// The ceiling for `atomos-feeds-load`, which has the resolver read a feed's
 /// zone again, in tenths: a unit of atomos's own, written through the unit
 /// module and so under its baseline, scoring 1.0 -- a user systemd makes up
 /// for it, in Unbound's group, on local sockets alone. 1.3 leaves the room a
 /// systemd update moving a weight needs, as the lease names' does from the
 /// same score.
 pub const THREATS_LOADER_EXPOSURE: u32 = 13;
+
+/// The ceiling for `atomos-feeds-sets`, which fills the firewall's sets
+/// from the lists kept and the image's floor and forgets the connections
+/// they cover (decision 0092), in tenths: a unit of atomos's own, written
+/// through the unit module and so under its baseline, scoring 1.7 -- an
+/// account of its own, whose runtime directory outlasts a run, with netlink
+/// alone in the machine's network namespace and the one capability that
+/// changes the firewall and its connection tracker (systemd 257,
+/// 2026-12-15). 2.0 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do.
+pub const THREATS_SETS_EXPOSURE: u32 = 20;
 
 /// The ceiling for `atomos-node`, which loads the XDP program and keeps it
 /// attached (decision 0086), in tenths: a unit of atomos's own, written
@@ -537,9 +548,13 @@ fn running(config: &Config, unit: &str) -> Check {
 const KEYRING: &str = "atomos-keyring.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
-/// DNS threat feeds, started by its timer, and its loader, by the file the
-/// fetcher touches.
-const ONCE: [&str; 2] = ["atomos-threats.service", "atomos-threats-load.service"];
+/// threat feeds, started by its timer, and its loaders, the resolver's and
+/// the firewall's, by the files the fetcher touches.
+const ONCE: [&str; 3] = [
+    "atomos-feeds.service",
+    "atomos-feeds-load.service",
+    "atomos-feeds-sets.service",
+];
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
@@ -557,11 +572,17 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
     }
-    // And the fetcher of the DNS threat feeds and its loader, where the
-    // resolver asks the internet (decision 0089).
-    if crate::threats::of(config).is_some() {
+    // And the fetcher of the threat feeds, where it fetches any; the
+    // resolver's loader, where the resolver asks the internet (decision
+    // 0089); and the firewall's, where its sets are filled (decision 0092).
+    if let Some(fetched) = crate::threats::fetched(config) {
         daemons.push((ONCE[0].to_owned(), THREATS_EXPOSURE));
-        daemons.push((ONCE[1].to_owned(), THREATS_LOADER_EXPOSURE));
+        if crate::threats::of(config).is_some() {
+            daemons.push((ONCE[1].to_owned(), THREATS_LOADER_EXPOSURE));
+        }
+        if !fetched.blocked.is_empty() || !fetched.countries.is_empty() {
+            daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
+        }
     }
     // And the program that keeps the XDP program attached, where there is
     // an interface to attach it to (decision 0086).

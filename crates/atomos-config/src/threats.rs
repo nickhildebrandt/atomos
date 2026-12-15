@@ -4,7 +4,7 @@
 //! (decision 0089): the feeds it fetches, the names it never blocks, and
 //! the names the operator lets through, for whom and why.
 //!
-//! - **The feeds** are the catalogue's ([`atomos_threats::feed`]) whose terms
+//! - **The feeds** are the catalogue's ([`atomos_feeds::feed`]) whose terms
 //!   allow the project's `use`: Feodo Tracker, free for any use, always;
 //!   URLhaus and ThreatFox, free for not-for-profit use and under Spamhaus's
 //!   licence, where the project's `use` is one of those and the machine
@@ -27,30 +27,64 @@
 //! serves a network and its `dns` block names resolvers -- unless the
 //! project turned it off, a risk it acknowledges ([`turned_off`]). One with
 //! no way out asks nobody, and has nothing to protect a client from.
+//!
+//! The firewall's side (decision 0092) is derived here too, as the one
+//! fetcher keeps both: a machine that forwards for others drops what Feodo
+//! Tracker and Spamhaus's DROP list ([`blocking`]) -- unless the project
+//! turned that off, a risk it acknowledges ([`firewall_turned_off`]) -- and
+//! a machine with a service narrowed to countries fetches DB-IP's database
+//! for it ([`narrowings`]). What the fetcher fetches for all of it is
+//! [`fetched`]; where nothing is, nothing is fetched and no unit written.
 
-use atomos_threats::feed::Feed;
+use std::net::IpAddr;
+
+use atomos_feeds::feed::Feed;
+use atomos_feeds::settings::Needed;
 use serde_saphyr::Spanned;
 
 use crate::error::Location;
 use crate::schema::dns::{Allowance, Dns};
 use crate::schema::networks::Role;
+use crate::schema::services::Service;
 use crate::schema::{Config, at};
 
 /// Where the build puts the fetcher (decision 0089).
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-threats";
+pub const PROGRAM: &str = "/usr/lib/atomos/atomos-feeds";
 
 /// The account the fetcher runs as, which owns the zones it keeps: they
 /// outlive each run, and a user of the moment would leave them to whoever
 /// is given its uid next (§12b).
-pub const ACCOUNT: &str = "atomos-threats";
+pub const ACCOUNT: &str = "atomos-feeds";
 
 /// The fetcher's service, which its timer starts.
-pub const FETCHER: &str = "atomos-threats";
+pub const FETCHER: &str = "atomos-feeds";
 
 /// The service that tells the resolver to read the zones again, once the
 /// fetcher changed one: the one part with the resolver's control socket,
 /// and no network.
-pub const LOADER: &str = "atomos-threats-load";
+pub const LOADER: &str = "atomos-feeds-load";
+
+/// The service that fills the firewall's sets again, once the fetcher
+/// changed a list, and whenever the ruleset is loaded: the one part that
+/// holds the firewall, with netlink to the kernel and no network.
+pub const SETS: &str = "atomos-feeds-sets";
+
+/// What a machine's fetcher fetches, and what its firewall loads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fetched {
+    /// Every feed it fetches: the resolver's, in the order it asks them,
+    /// then the firewall's.
+    pub feeds: Vec<Feed>,
+    /// The feeds whose lists the firewall drops by.
+    pub blocked: Vec<Feed>,
+    /// The sets of countries its services are narrowed to, each once.
+    pub countries: Vec<Vec<String>>,
+    /// The names it never refuses, each with why ([`Protection::passed`]).
+    pub passed: Vec<Passed>,
+    /// The addresses it reaches by their address, each with what it is,
+    /// which no feed's list is loaded with ([`needed`]).
+    pub needed: Vec<Needed>,
+}
 
 /// The hosts atomos's own tools reach from a network a machine serves --
 /// the builder, `atomos scan`, a client's certificate checks -- each with
@@ -242,7 +276,8 @@ fn derived(config: &Config, dns: &Dns) -> Protection {
     let feeds: Vec<Feed> = Feed::ALL
         .into_iter()
         .filter(|feed| {
-            feed.terms().allow(config.usage())
+            feed.resolved()
+                && feed.terms().allow(config.usage())
                 && (!feed.keyed() || (dns.feeds_key.is_some() && key_at_boot(config)))
         })
         .collect();
@@ -273,7 +308,7 @@ fn derived(config: &Config, dns: &Dns) -> Protection {
             allowed
         });
     Protection {
-        passed: passed(config, &feeds),
+        passed: passed(config, &every_feed(config, feeds.clone())),
         feeds,
         allowed: dns
             .allowances
@@ -282,6 +317,144 @@ fn derived(config: &Config, dns: &Dns) -> Protection {
             .chain(project)
             .collect(),
     }
+}
+
+/// Where the project turns the firewall's threat protection off for
+/// `config`, a machine that would have it: the line that says so.
+#[must_use]
+pub fn firewall_turned_off(config: &Config) -> Option<&Spanned<bool>> {
+    if config.firewall.routes.is_empty() {
+        return None;
+    }
+    let project = config.project_firewall.as_ref()?;
+    if project.protects() {
+        None
+    } else {
+        project.threat_protection.as_ref()
+    }
+}
+
+/// The feeds whose lists the firewall of `config` drops by (decision
+/// 0092): on a machine that forwards for others -- one a route crosses --
+/// Feodo Tracker's botnet controllers and Spamhaus's hijacked netblocks,
+/// both free for any use; none where the project turned it off.
+#[must_use]
+pub fn blocking(config: &Config) -> Vec<Feed> {
+    if config.firewall.routes.is_empty() || firewall_turned_off(config).is_some() {
+        return Vec::new();
+    }
+    Feed::ALL
+        .into_iter()
+        .filter(|feed| feed.dropped() && feed.terms().allow(config.usage()))
+        .collect()
+}
+
+/// The networks `service` is reached from that the internet reaches into:
+/// those its countries narrow.
+#[must_use]
+pub fn exposed<'a>(config: &'a Config, service: &'a Service) -> Vec<&'a str> {
+    service
+        .reachable_from
+        .iter()
+        .map(|network| network.value.as_str())
+        .filter(|network| config.is_exposed(network))
+        .collect()
+}
+
+/// The service narrowed to countries that `port` over `protocol` opens
+/// for on `network`, where the internet reaches into it (decision 0092):
+/// the opening the early chain drops what comes from outside the countries
+/// of. None where the port is no such service's.
+#[must_use]
+pub fn narrowed_on<'a>(
+    config: &'a Config,
+    network: &str,
+    protocol: crate::schema::firewall::Protocol,
+    port: u16,
+) -> Option<&'a Service> {
+    config.services.iter().find(|service| {
+        !service.countries.is_empty()
+            && exposed(config, service).contains(&network)
+            && service
+                .ports()
+                .any(|(its, _)| its.protocol == protocol && its.number == port)
+    })
+}
+
+/// The countries `service` is narrowed to, in order, each once: none where
+/// it names none.
+#[must_use]
+pub fn countries_of(service: &Service) -> Vec<String> {
+    let mut countries: Vec<String> = service
+        .countries
+        .iter()
+        .map(|country| country.value.clone())
+        .collect();
+    countries.sort();
+    countries.dedup();
+    countries
+}
+
+/// The firewall's set of `countries`, codes as a service writes them --
+/// `countries.at.ch.de` -- as the loader names it
+/// ([`atomos_feeds::sets::countries`]).
+#[must_use]
+pub fn country_set(countries: &[String]) -> String {
+    let parsed: Vec<atomos_feeds::countries::Country> = countries
+        .iter()
+        .filter_map(|code| code.parse().ok())
+        .collect();
+    atomos_feeds::sets::countries(&parsed)
+}
+
+/// The sets of countries `config`'s services are narrowed to, each once,
+/// in order: what the firewall declares a set for, and DB-IP's database is
+/// fetched for.
+#[must_use]
+pub fn narrowings(config: &Config) -> Vec<Vec<String>> {
+    let mut sets: Vec<Vec<String>> = config
+        .services
+        .iter()
+        .filter(|service| !exposed(config, service).is_empty())
+        .map(countries_of)
+        .filter(|countries| !countries.is_empty())
+        .collect();
+    sets.sort();
+    sets.dedup();
+    sets
+}
+
+/// What `config`'s fetcher fetches, for the resolver and the firewall
+/// together: none where it fetches nothing.
+#[must_use]
+pub fn fetched(config: &Config) -> Option<Fetched> {
+    let resolved = of(config).map_or_else(Vec::new, |protection| protection.feeds);
+    let feeds = every_feed(config, resolved);
+    if feeds.is_empty() {
+        return None;
+    }
+    Some(Fetched {
+        passed: passed(config, &feeds),
+        needed: needed(config),
+        feeds,
+        blocked: blocking(config),
+        countries: narrowings(config),
+    })
+}
+
+/// Every feed `config`'s fetcher fetches: `resolved`, the resolver's, then
+/// those of the firewall's not among them.
+fn every_feed(config: &Config, resolved: Vec<Feed>) -> Vec<Feed> {
+    let mut feeds = resolved;
+    for feed in blocking(config) {
+        if !feeds.contains(&feed) {
+            feeds.push(feed);
+        }
+    }
+    if !narrowings(config).is_empty() {
+        feeds.push(Feed::Countries);
+    }
+    feeds
 }
 
 /// Whether abuse.ch's key reaches the fetcher: it is given from the vault,
@@ -345,13 +518,21 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             format!("where {} is fetched from", feed.provider()),
         ));
     }
+    for link in &config.links {
+        if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
+            wanted.push((
+                host.to_owned(),
+                format!("the other end of the site link {}", link.name),
+            ));
+        }
+    }
     for (host, what) in REACHED {
         wanted.push(((*host).to_owned(), (*what).to_owned()));
     }
-    let mut names: Vec<(atomos_threats::name::Name, String)> = Vec::new();
+    let mut names: Vec<(atomos_feeds::name::Name, String)> = Vec::new();
     for (name, why) in wanted {
         // A name of one label, a test's address: no feed lists either.
-        let Ok(name) = atomos_threats::name::read(&name) else {
+        let Ok(name) = atomos_feeds::name::read(&name) else {
             continue;
         };
         if names.iter().any(|(kept, _)| name.is_within(kept)) {
@@ -368,4 +549,93 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             why,
         })
         .collect()
+}
+
+/// The host of an endpoint, `<host>:<port>`: a name, an IPv4 address, or an
+/// IPv6 address in brackets.
+fn endpoint_host(endpoint: &str) -> Option<&str> {
+    let (host, port) = endpoint.rsplit_once(':')?;
+    port.parse::<u16>().ok()?;
+    Some(host.trim_start_matches('[').trim_end_matches(']'))
+}
+
+/// Every address `config` reaches by its address rather than by a name,
+/// each once, with what it is: the resolvers it asks upstream, the servers
+/// its clock is kept from, the other end of each site link, its backup hub
+/// and the machines it pulls as one, the address it takes its updates from,
+/// the server that keeps its domain and the page its kiosk shows -- what the
+/// firewall never drops, whatever a feed lists (decision 0092). A name the
+/// machine reaches is no address here: it is never refused, and the fetcher
+/// resolves it ([`Fetched::passed`]).
+#[must_use]
+pub fn needed(config: &Config) -> Vec<Needed> {
+    let mut out: Vec<Needed> = Vec::new();
+    let mut add = |written: &str, what: String| {
+        if let Ok(address) = written.parse::<IpAddr>()
+            && !out.iter().any(|known| known.address == address)
+        {
+            out.push(Needed { address, what });
+        }
+    };
+    for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
+        add(
+            &upstream.value,
+            "a resolver the machine asks upstream".to_owned(),
+        );
+    }
+    for server in config.time.iter().flat_map(|time| &time.value.servers) {
+        add(&server.value, "a server the clock is kept from".to_owned());
+    }
+    if let Some(host) = config
+        .kiosk
+        .as_ref()
+        .and_then(|kiosk| kiosk.value.url.as_ref())
+        .and_then(|url| crate::schema::url_host(&url.value))
+    {
+        add(host, "the page the kiosk shows".to_owned());
+    }
+    if let Some(dyndns) = &config.dyndns {
+        let host = match dyndns.protocol.value {
+            crate::schema::dyndns::Protocol::Dyndns2 => {
+                crate::schema::dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host)
+            }
+            crate::schema::dyndns::Protocol::Rfc2136 => {
+                crate::schema::dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host)
+            }
+        };
+        if let Some(host) = host {
+            add(
+                &host,
+                "the server that keeps the instance's domain".to_owned(),
+            );
+        }
+    }
+    for link in &config.links {
+        if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
+            add(
+                host,
+                format!("the other end of the site link {}", link.name),
+            );
+        }
+    }
+    if let Some(backup) = &config.backup {
+        if let Some(hub) = &backup.to {
+            add(&hub.address, format!("the backup hub {}", hub.name));
+        }
+        for source in backup.holding.iter().flat_map(|holding| &holding.sources) {
+            add(
+                &source.address,
+                format!("{}, a machine this backup hub pulls", source.name),
+            );
+        }
+    }
+    if let Some(published) = &config.published
+        && let Some(host) = crate::schema::url_host(&published.from)
+    {
+        add(
+            host.trim_start_matches('[').trim_end_matches(']'),
+            "the address the machine takes its updates from".to_owned(),
+        );
+    }
+    out
 }

@@ -135,7 +135,7 @@ pub enum Command {
         update: Option<PathBuf>,
 
         /// The program that fetches the DNS threat feeds, for a machine
-        /// whose resolver asks upstream. Defaults to `atomos-threats` beside
+        /// whose resolver asks upstream. Defaults to `atomos-feeds` beside
         /// this program.
         #[arg(long)]
         threats: Option<PathBuf>,
@@ -320,7 +320,7 @@ pub enum Command {
         update: Option<PathBuf>,
 
         /// The program that fetches the DNS threat feeds, for a machine
-        /// whose resolver asks upstream. Defaults to `atomos-threats` beside
+        /// whose resolver asks upstream. Defaults to `atomos-feeds` beside
         /// this program.
         #[arg(long)]
         threats: Option<PathBuf>,
@@ -1012,7 +1012,7 @@ pub struct TestArguments {
     pub update: Option<PathBuf>,
 
     /// The program that fetches the DNS threat feeds, for a machine whose
-    /// resolver asks upstream. Defaults to `atomos-threats` beside this
+    /// resolver asks upstream. Defaults to `atomos-feeds` beside this
     /// program.
     #[arg(long)]
     pub threats: Option<PathBuf>,
@@ -1189,7 +1189,7 @@ pub enum Pins {
         update: Option<PathBuf>,
 
         /// The program that fetches the DNS threat feeds, for a machine
-        /// whose resolver asks upstream. Defaults to `atomos-threats` beside
+        /// whose resolver asks upstream. Defaults to `atomos-feeds` beside
         /// this program.
         #[arg(long)]
         threats: Option<PathBuf>,

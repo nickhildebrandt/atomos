@@ -227,6 +227,7 @@ where it does not.
 | `services:reads/<name><path>` | L2 | The path is among what the unit reads | A drop-in emptying the list |
 | `services:reachable/<name>/<network>/tcp/<port>` | L4 | The port answers from each network `reachable_from` names, at the machine's address there -- over TCP: a program that answers in its own protocol over UDP answers a scanner nothing | As its kind is: the prober's own traffic dropped |
 | `services:unreachable/<name>/<network>/<port>` | L4 | And from every other declared network it does not | As its kind is: the port opened from there |
+| `services:narrowed/<name>/<network>/tcp/<port>` | L4 | In place of the first, on a network the internet reaches into where `countries` narrows the service (decision 0092): the prober, at an address no country holds, is refused before the SYN proxy or the service hears it | The set of the countries made the whole internet's; mended by the loader run again |
 
 Beside them the firewall's own claims of every opening: the rule accepted from
 the network's range and no further on a network the internet is behind

@@ -640,6 +640,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          0089)",
     ),
     (
+        "project_firewall",
+        "the project's `firewall` block, taken from it as it is assembled, never written by a \
+         machine's file: its off switch is the reputation tests' (decision 0092)",
+    ),
+    (
         "project_acknowledge",
         "taken from the project's acknowledgements as it is assembled, never written",
     ),

@@ -484,7 +484,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     .iter()
     .any(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains("\n  upstream:")))
     {
-        build.arg("--threats").arg(shipped("atomos-threats"));
+        build.arg("--threats").arg(shipped("atomos-feeds"));
     }
     // A machine on a network, which loads the XDP program (decision 0086):
     // handed always, and read by the build only where there is an

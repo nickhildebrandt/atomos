@@ -78,6 +78,7 @@
   - [The build cache](concepts/the-build-cache.md)
   - [Security model and hardening](concepts/security-model.md)
   - [DNS threat protection](concepts/dns-threat-protection.md)
+  - [IP reputation and countries](concepts/ip-reputation-and-countries.md)
   - [How atomos compares](concepts/atomos-compared.md)
 
 # Reference

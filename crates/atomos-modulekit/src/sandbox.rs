@@ -22,6 +22,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::download::Downloads;
 use crate::facility::Facility;
 use crate::packages::Packages;
 use crate::rootfs::Rootfs;
@@ -156,6 +157,12 @@ pub trait Sandbox: Sync {
     fn packages(&self) -> Option<&dyn Packages> {
         None
     }
+
+    /// The downloads of the step being run ([`crate::download`]): none for
+    /// a sandbox a build gives no step a download through.
+    fn downloads(&self) -> Option<&dyn Downloads> {
+        None
+    }
 }
 
 /// The sandbox a build has when it has none.
@@ -221,6 +228,7 @@ mod tests {
         assert_eq!(Willing.archives(), None);
         assert!(Willing.facility().is_none(), "nothing more than a sandbox");
         assert!(Willing.packages().is_none(), "no index to choose from");
+        assert!(Willing.downloads().is_none(), "no download to give");
         let mut started = None;
         Willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));

@@ -12,7 +12,7 @@
 //! without every module in the standard library changing shape for it.
 
 use crate::rootfs::Rootfs;
-use crate::sandbox::Sandbox;
+use crate::sandbox::{Refusal, Sandbox};
 use crate::sources::Sources;
 
 /// The build, from inside a module.
@@ -35,6 +35,28 @@ pub struct Build<'a> {
     pub written: &'a crate::written::Written,
 }
 
+impl Build<'_> {
+    /// The bytes of the download `name` of the step being run, held to the
+    /// file the engine pinned for it ([`crate::download`]): where an earlier
+    /// build kept them, or fetched again from the address pinned.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`]: a build that gives no step a download, and what
+    /// [`crate::download::Downloads::downloaded`] refuses -- a module maps
+    /// it with [`crate::module::Error::download`].
+    pub fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+        self.sandbox
+            .downloads()
+            .ok_or_else(|| {
+                Refusal(format!(
+                    "this build gives no step a download, and this one asks for {name}"
+                ))
+            })?
+            .downloaded(name)
+    }
+}
+
 impl std::fmt::Debug for Build<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -42,5 +64,72 @@ impl std::fmt::Debug for Build<'_> {
             .field("image", &self.image.len())
             .field("sources", &self.sources.root())
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::Build;
+    use crate::download::Downloads;
+    use crate::rootfs::Rootfs;
+    use crate::sandbox::{Refusal, Refusing, Sandbox};
+    use crate::sources::Sources;
+    use crate::written::Written;
+
+    /// A sandbox that gives one download, `countries`, and refuses every
+    /// program.
+    struct Giving;
+
+    impl Sandbox for Giving {
+        fn run(
+            &self,
+            image: &mut Rootfs,
+            commands: &[Vec<String>],
+            environment: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Refusing.run(image, commands, environment)
+        }
+
+        fn downloads(&self) -> Option<&dyn Downloads> {
+            Some(self)
+        }
+    }
+
+    impl Downloads for Giving {
+        fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+            match name {
+                "countries" => Ok(b"DE,1.0.0.0".to_vec()),
+                other => Err(Refusal(format!("no download {other}"))),
+            }
+        }
+    }
+
+    #[test]
+    fn a_step_takes_its_download_from_the_build_that_gives_one() {
+        let (mut image, sources, written) = (Rootfs::new(), Sources::new("."), Written::default());
+        let given = Build {
+            image: &mut image,
+            sources: &sources,
+            sandbox: &Giving,
+            written: &written,
+        };
+        assert_eq!(
+            given.downloaded("countries").ok(),
+            Some(b"DE,1.0.0.0".to_vec())
+        );
+        assert_eq!(
+            given.downloaded("cities").map_err(|Refusal(why)| why),
+            Err("no download cities".to_owned())
+        );
+        let none = Build {
+            sandbox: &Refusing,
+            ..given
+        };
+        assert_eq!(
+            none.downloaded("countries").map_err(|Refusal(why)| why),
+            Err("this build gives no step a download, and this one asks for countries".to_owned())
+        );
     }
 }

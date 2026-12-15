@@ -68,7 +68,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         }
     }
     if let Some(key) = &dns.value.feeds_key
-        && config.usage() == atomos_threats::feed::Use::Commercial
+        && config.usage() == atomos_feeds::feed::Use::Commercial
     {
         return Err(Contradiction {
             path: path.to_owned(),

@@ -15,6 +15,7 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 
 use common::files::{rules, text};
+use common::oracle::{behaviour, without};
 use common::sandboxes::Recording;
 use common::{build, build_on};
 
@@ -389,6 +390,9 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "fragments",
         "screened",
         "objects",
+        "reputation",
+        "blocked",
+        "floor",
     ] {
         step = step.with(slot, "");
     }
@@ -432,43 +436,6 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         unread.contains("\"half\": neither fixed nor a share"),
         "{unread}"
     );
-}
-
-/// What `behaviour.sh` prints asked `what` of `ruleset`, with `environment`
-/// set for it.
-fn behaviour(ruleset: &str, what: &str, environment: &[(&str, &str)]) -> String {
-    let temporary = tempfile::Builder::new()
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
-    let script = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/filtering/behaviour.sh"
-    );
-    let asked = std::process::Command::new("timeout")
-        .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
-        .arg(temporary.path())
-        .arg(what)
-        .envs(environment.iter().copied())
-        .output()
-        .expect("timeout, unshare and sh are installed");
-    format!(
-        "{}{}",
-        String::from_utf8_lossy(&asked.stdout),
-        String::from_utf8_lossy(&asked.stderr)
-    )
-}
-
-/// The ruleset `written` without its lines holding `needle`: the property
-/// those lines make, broken, so that each answer below is seen to depend on
-/// them.
-fn without(written: &str, needle: &str) -> String {
-    written
-        .lines()
-        .filter(|line| !line.contains(needle))
-        .flat_map(|line| [line, "\n"])
-        .collect()
 }
 
 #[test]

@@ -19,7 +19,15 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         for wanted in &service.reachable_from {
             reached_from_a_declared_network(path, config, service, wanted)?;
         }
+        its_countries_narrow_the_internet(path, config, service)?;
         for (port, written) in service.ports() {
+            its_countries_narrow_no_port_the_machine_sends_from(
+                path,
+                config,
+                service,
+                (port, written),
+                &openings,
+            )?;
             a_port_is_one_thing_s(path, config, (index, service), (port, written), &openings)?;
         }
         its_package_is_said_once(path, config, service)?;
@@ -73,6 +81,102 @@ fn reached_from_a_declared_network(
         .at());
     }
     Ok(())
+}
+
+/// A service's countries narrow what the internet reaches it from: one of
+/// the networks it is reached from is one the internet reaches into, or
+/// the narrowing does nothing where it is written, and is refused (§11b).
+fn its_countries_narrow_the_internet(
+    path: &str,
+    config: &Config,
+    service: &Service,
+) -> Result<(), Error> {
+    let Some(first) = service.countries.first() else {
+        return Ok(());
+    };
+    if !crate::threats::exposed(config, service).is_empty() {
+        return Ok(());
+    }
+    let name = &service.name.value;
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {name} is narrowed to countries, and no network it is reached from is \
+             one the internet reaches into: there is nothing a country could narrow"
+        ),
+        primary: Anchor {
+            location: location(first),
+            field: "services.countries".to_owned(),
+            note: format!("narrows {name} to {}", first.value),
+        },
+        related: service
+            .reachable_from
+            .iter()
+            .map(|network| Anchor {
+                location: location(network),
+                field: "services.reachable_from".to_owned(),
+                note: format!("{} is no network the internet reaches into", network.value),
+            })
+            .collect(),
+        remedy: "take the countries away, or name the network the internet reaches into -- the \
+                 one marked `internet: exposed` -- under reachable_from"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A service's countries narrow no port the machine sends from itself:
+/// the narrowing is asked of every packet to the port before the
+/// connection tracker sees it (decision 0092), so where the machine's own
+/// `WireGuard` -- an access, or a site link, either end of which begins a
+/// handshake as its keys age -- sends from that port to a peer outside the
+/// countries, the peer's answer is dropped as if it were a stranger's.
+/// Refused before the port is found the other thing's, with the reason the
+/// direction gives.
+fn its_countries_narrow_no_port_the_machine_sends_from(
+    path: &str,
+    config: &Config,
+    service: &Service,
+    (port, written): (Port, &serde_saphyr::Spanned<String>),
+    openings: &[Opening],
+) -> Result<(), Error> {
+    let Some(first) = service.countries.first() else {
+        return Ok(());
+    };
+    let Some(sender) = openings.iter().find(|opening| {
+        matches!(opening.of, Of::WireGuard(_) | Of::Link(_))
+            && opening.protocol == port.protocol
+            && opening.port == port.number
+    }) else {
+        return Ok(());
+    };
+    let name = &service.name.value;
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {name} is narrowed to countries on {}, which this machine's {} sends \
+             from itself: the narrowing is asked before the connection tracker, and would drop \
+             the answers of a peer outside the countries",
+            port.written(),
+            sender.because
+        ),
+        primary: Anchor {
+            location: location(first),
+            field: "services.countries".to_owned(),
+            note: format!("narrows {name} to {}", first.value),
+        },
+        related: [Anchor {
+            location: location(written),
+            field: "services.ports".to_owned(),
+            note: format!("{name} answers on it"),
+        }]
+        .into_iter()
+        .chain(whose(config, sender))
+        .collect(),
+        remedy: "give the service a port of its own, which nothing of the machine's sends from"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A port is the machine's for one thing: one program binds it on every

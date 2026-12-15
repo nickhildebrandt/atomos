@@ -42,19 +42,27 @@ pub const NAMES: [(&str, [u8; 4]); 4] = [REACHED, REBINDING, FORGED, LISTED];
 /// What the world serves as `feed`'s list: [`LISTED`], as the feed's format
 /// writes it.
 #[must_use]
-pub fn listed(feed: atomos_threats::feed::Feed) -> String {
+pub fn listed(feed: atomos_feeds::feed::Feed) -> String {
     let (name, address) = LISTED;
     match feed.format() {
-        atomos_threats::feed::Format::Addresses => {
+        atomos_feeds::feed::Format::Addresses => {
             format!(
                 "# The test world's list.\n{}\n",
                 std::net::Ipv4Addr::from(address)
             )
         }
-        atomos_threats::feed::Format::Zone => format!(
+        atomos_feeds::feed::Format::Zone => format!(
             "$TTL 30\n@ SOA rpz.world.example. hostmaster.world.example. 1 300 1800 604800 \
              30\n NS localhost.\n; The test world's zone.\n{name} CNAME .\n"
         ),
+        atomos_feeds::feed::Format::Networks => format!(
+            "; The test world's list.\n{}/32 ; SBL000000\n",
+            std::net::Ipv4Addr::from(address)
+        ),
+        // Before it is packed, which a page of the world's text cannot be.
+        atomos_feeds::feed::Format::Countries => {
+            format!("{0},{0},ZZ\n", std::net::Ipv4Addr::from(address))
+        }
     }
 }
 
@@ -71,24 +79,38 @@ pub const CLOCKS: [(&str, [u8; 4]); 4] = [
 
 #[cfg(test)]
 mod tests {
-    use atomos_threats::feed::Feed;
+    use atomos_feeds::feed::Feed;
 
     #[test]
     fn every_feed_the_world_serves_lists_the_listed_name_as_its_reader_reads_it() {
         for feed in Feed::ALL {
             let listed = super::listed(feed);
             match feed.format() {
-                atomos_threats::feed::Format::Addresses => assert_eq!(
-                    atomos_threats::addresses::read(&listed).expect("a list"),
+                atomos_feeds::feed::Format::Addresses => assert_eq!(
+                    atomos_feeds::addresses::read(&listed).expect("a list"),
                     [std::net::IpAddr::from(super::LISTED.1)]
                 ),
-                atomos_threats::feed::Format::Zone => assert_eq!(
-                    atomos_threats::rpz::read(&listed)
+                atomos_feeds::feed::Format::Zone => assert_eq!(
+                    atomos_feeds::rpz::read(&listed)
                         .expect("a list")
                         .iter()
-                        .map(atomos_threats::name::Name::as_text)
+                        .map(atomos_feeds::name::Name::as_text)
                         .collect::<Vec<_>>(),
                     [super::LISTED.0]
+                ),
+                atomos_feeds::feed::Format::Networks => assert_eq!(
+                    atomos_feeds::networks::read(&listed).expect("a list"),
+                    [atomos_feeds::networks::Network::single(
+                        super::LISTED.1.into()
+                    )]
+                ),
+                atomos_feeds::feed::Format::Countries => assert_eq!(
+                    atomos_feeds::countries::read(&listed)
+                        .expect("a table")
+                        .iter()
+                        .map(|located| (located.first, located.last))
+                        .collect::<Vec<_>>(),
+                    [(super::LISTED.1.into(), super::LISTED.1.into())]
                 ),
             }
         }
@@ -96,8 +118,8 @@ mod tests {
 
     #[test]
     fn no_list_the_world_serves_covers_the_forged_name_or_its_address() {
-        use atomos_threats::feed::Format;
-        use atomos_threats::zone::{self, Action, Trigger};
+        use atomos_feeds::feed::Format;
+        use atomos_feeds::zone::{self, Action, Trigger};
         let (name, address) = super::FORGED;
         let forged = u32::from(std::net::Ipv4Addr::from(address));
         for feed in Feed::ALL {
@@ -105,15 +127,27 @@ mod tests {
             // Each entry as the fetcher makes it a trigger of the feed's
             // zone: an address an `rpz-ip` trigger, a name a name.
             let triggers: Vec<Trigger> = match feed.format() {
-                Format::Addresses => atomos_threats::addresses::read(&listed)
+                Format::Addresses => atomos_feeds::addresses::read(&listed)
                     .expect("a list")
                     .into_iter()
                     .map(Trigger::Address)
                     .collect(),
-                Format::Zone => atomos_threats::rpz::read(&listed)
+                Format::Zone => atomos_feeds::rpz::read(&listed)
                     .expect("a list")
                     .into_iter()
                     .map(Trigger::Name)
+                    .collect(),
+                // What the firewall drops, as a trigger of a zone writes
+                // it: the forged name's address is no network of it.
+                Format::Networks => atomos_feeds::networks::read(&listed)
+                    .expect("a list")
+                    .into_iter()
+                    .map(|network| Trigger::Address(std::net::IpAddr::V4(network.first())))
+                    .collect(),
+                Format::Countries => atomos_feeds::countries::read(&listed)
+                    .expect("a table")
+                    .into_iter()
+                    .map(|located| Trigger::Address(std::net::IpAddr::V4(located.first)))
                     .collect(),
             };
             assert!(!triggers.is_empty(), "{} lists something", feed.word());

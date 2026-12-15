@@ -161,6 +161,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-feeds",
  "atomos-https",
  "atomos-image",
  "atomos-init",
@@ -175,7 +176,6 @@ dependencies = [
  "atomos-scan",
  "atomos-settings",
  "atomos-testkit",
- "atomos-threats",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
@@ -202,10 +202,10 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-feeds",
  "atomos-journal",
  "atomos-node",
  "atomos-testkit",
- "atomos-threats",
  "atomos-vault",
  "atomos-world",
  "indoc",
@@ -290,6 +290,23 @@ version = "0.1.0"
 dependencies = [
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-feeds"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-version",
+ "flate2",
+ "proptest",
+ "rustix",
+ "tempfile",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -397,6 +414,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
+ "atomos-feeds",
  "atomos-init",
  "atomos-journal",
  "atomos-keyring",
@@ -405,7 +423,6 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
- "atomos-threats",
  "atomos-update",
  "atomos-vault",
  "hex",
@@ -617,21 +634,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
-]
-
-[[package]]
-name = "atomos-threats"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-https",
- "atomos-journal",
- "atomos-testkit",
- "atomos-version",
- "proptest",
- "tempfile",
- "thiserror",
- "ureq",
 ]
 
 [[package]]

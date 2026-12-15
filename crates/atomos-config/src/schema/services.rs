@@ -13,6 +13,12 @@
 //!     reads: [/srv/work/releases]
 //! ```
 //!
+//! A service the internet reaches may be narrowed to the countries its
+//! senders are in, `countries: [DE, AT, CH]` (decision 0092): an additional
+//! factor against the internet's noise, never the protection itself -- a
+//! sender abroad behind a VPN at home is let through, and a sender at home
+//! whom DB-IP places abroad is not.
+//!
 //! What a service *is* is said here: its program, where the program comes
 //! from, the ports it answers on and the networks that reach them, and what it
 //! reads beyond the system's own files. How it is confined is not: the unit is
@@ -119,6 +125,15 @@ pub struct Service {
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
 
+    /// The countries the internet reaches its ports from, each ISO 3166's
+    /// code in capitals: a narrowing of a network `reachable_from` names
+    /// that the internet reaches into, by DB-IP's database, fetched and
+    /// kept current by the machine (decision 0092). Absent, the whole
+    /// internet; refused where no network it is reached from is one the
+    /// internet reaches into.
+    #[serde(default)]
+    pub countries: Vec<Spanned<String>>,
+
     /// The paths it reads beyond the system's own files, each of which has to
     /// be there for it to start -- and is waited for, where a mount brings
     /// it. Read-only, as everything is to it.
@@ -195,9 +210,41 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
             super::packages::package_name(path, package, "services.package")?;
         }
         ports(path, service)?;
+        countries(path, service)?;
         reads(path, service)?;
     }
     Ok(())
+}
+
+/// Its countries, each one ISO 3166 knows, in capitals, once -- and none
+/// for a service nothing reaches.
+fn countries(path: &str, service: &Service) -> Result<(), Error> {
+    for country in &service.countries {
+        if country.value.len() != 2 || !crate::country::is_known(&country.value) {
+            return Err(invalid(
+                path,
+                country,
+                "services.countries",
+                "not a country code",
+                "an ISO 3166 alpha-2 code in capitals, such as DE, AT or CH",
+                "a country is named as ISO 3166 writes it, in capitals: de is a language, DE a \
+                 country",
+            ));
+        }
+    }
+    once(path, &service.countries, "services.countries", "country")?;
+    match (service.countries.first(), service.reachable_from.first()) {
+        (Some(country), None) => Err(invalid(
+            path,
+            country,
+            "services.countries",
+            "a narrowing of nothing",
+            "the networks that reach the service, under reachable_from",
+            "countries narrow what the internet reaches the service from; a service nothing \
+             reaches is reached from no country, so take them away or name its networks",
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Its ports, each a port; its networks, each once; and the two together or

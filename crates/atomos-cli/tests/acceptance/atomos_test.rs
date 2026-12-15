@@ -190,7 +190,7 @@ pub(crate) fn atomos_test_run(
         .arg("--pools")
         .arg(shipped("atomos-pools"))
         .arg("--threats")
-        .arg(shipped("atomos-threats"))
+        .arg(shipped("atomos-feeds"))
         .arg("--node")
         .arg(shipped("atomos-node"))
         .args(arguments)

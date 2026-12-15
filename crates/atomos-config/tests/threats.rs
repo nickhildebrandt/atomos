@@ -11,7 +11,7 @@ mod common;
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::threats::{Allowed, of};
-use atomos_threats::feed::Feed;
+use atomos_feeds::feed::Feed;
 
 use common::projects::{alone, machine, on};
 use common::refusals::{expect_contradiction_on, expect_invalid_on};
@@ -99,7 +99,7 @@ fn a_commercial_machine_fetches_feodo_tracker_alone_and_one_that_is_not_more_wit
         "  feeds_key: vault:feeds-key\n",
     )
     .expect("assembled");
-    assert_eq!(club.usage(), atomos_threats::feed::Use::NotForProfit);
+    assert_eq!(club.usage(), atomos_feeds::feed::Use::NotForProfit);
     assert_eq!(
         of(&club).expect("protected").feeds,
         [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]
@@ -119,7 +119,7 @@ fn a_commercial_machine_fetches_feodo_tracker_alone_and_one_that_is_not_more_wit
     // A project that says it is commercial in so many words is; one that
     // holds Spamhaus's licence fetches what a club does.
     let said = of_the_club("use: commercial\n", "passphrase", "").expect("assembled");
-    assert_eq!(said.usage(), atomos_threats::feed::Use::Commercial);
+    assert_eq!(said.usage(), atomos_feeds::feed::Use::Commercial);
     let licensed = of_the_club(
         "use: licensed\n",
         "passphrase",
@@ -520,7 +520,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
         panic!("{:?}", retried.check);
     };
     assert!(
-        argv[2].contains("systemctl show -P \"$property\" atomos-threats.service")
+        argv[2].contains("systemctl show -P \"$property\" atomos-feeds.service")
             && argv[2].ends_with("= '75\n1min\n3\n8min\n.'"),
         "{}",
         argv[2]
@@ -529,7 +529,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
         panic!("{:?}", retried.breaker);
     };
     assert!(
-        breaks.contains("atomos-threats.service.d") && breaks.contains("RestartForceExitStatus="),
+        breaks.contains("atomos-feeds.service.d") && breaks.contains("RestartForceExitStatus="),
         "{breaks}"
     );
     let canary = claims
@@ -626,7 +626,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_s_use_allows_them() {
     assert_eq!(
         told.check,
         Check::FileContains {
-            path: "/etc/atomos/threats".to_owned(),
+            path: "/etc/atomos/feeds".to_owned(),
             needle: "feed threatfox\n".to_owned(),
         }
     );
@@ -835,12 +835,15 @@ fn the_protection_turned_off_is_a_risk_the_project_acknowledges() {
 }
 
 /// Hosts the code base names in an address that no machine reaches: names
-/// RFC 2606 and 6761 keep for examples and tests, the loopback, and
-/// abuse.ch's terms, a page the documentation links to.
+/// RFC 2606 and 6761 keep for examples and tests, the loopback, the feeds'
+/// terms and DB-IP's own page, which a message names and nothing fetches
+/// -- and a feed's host, which the machines that fetch it pass, as the
+/// test above says of those its machine fetches.
 fn reached_by_nobody(host: &str) -> bool {
     let reserved = ["example", "invalid", "test", "localhost", "local"];
     !host.contains('.')
-        || host == "abuse.ch"
+        || ["abuse.ch", "creativecommons.org", "db-ip.com"].contains(&host)
+        || Feed::ALL.iter().any(|feed| feed.host() == host)
         || ["example.com", "example.net", "example.org"]
             .iter()
             .any(|example| host == *example || host.ends_with(&format!(".{example}")))
@@ -905,18 +908,20 @@ fn every_host_atomos_reaches_is_never_refused() {
         "https://images.example.net/club/",
         "  feeds_key: vault:feeds-key\n",
     );
-    let passed: Vec<atomos_threats::name::Name> = of(&config)
+    let passed: Vec<atomos_feeds::name::Name> = of(&config)
         .expect("protected")
         .passed
         .iter()
-        .map(|passed| atomos_threats::name::read(&passed.name).expect("a name"))
+        .map(|passed| atomos_feeds::name::read(&passed.name).expect("a name"))
         .collect();
     let never_refused = |host: &str| {
-        atomos_threats::name::read(host)
+        atomos_feeds::name::read(host)
             .is_ok_and(|host| passed.iter().any(|name| host.is_within(name)))
     };
-    // Each feed's host, the clock's defaults and the update address.
-    for feed in Feed::ALL {
+    // Each feed's host it fetches, the clock's defaults and the update
+    // address.
+    let fetched = atomos_config::threats::fetched(&config).expect("fetched");
+    for feed in fetched.feeds {
         assert!(never_refused(feed.host()), "{feed}");
     }
     for server in atomos_config::schema::time::SERVERS {

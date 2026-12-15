@@ -270,11 +270,11 @@ mod tests {
         assert_eq!(
             including(
                 &["abuse.ch URLhaus".to_owned()],
-                std::path::Path::new("/var/lib/atomos-threats/urlhaus.published"),
+                std::path::Path::new("/var/lib/atomos-feeds/urlhaus.published"),
                 &canary
             ),
             "; abuse.ch URLhaus\n\
-             $INCLUDE /var/lib/atomos-threats/urlhaus.published\n\
+             $INCLUDE /var/lib/atomos-feeds/urlhaus.published\n\
              canary.urlhaus.threats.atomos.ts13.de CNAME .\n"
         );
     }

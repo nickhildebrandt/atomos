@@ -108,6 +108,10 @@ pub struct Project {
     /// is kept and nothing else (the owner, 2026-12-15).
     #[serde(default)]
     pub cache: Option<crate::schema::cache::Cache>,
+    /// What holds for the firewall of every machine of the project: whether
+    /// its threat protection is turned off (decision 0092).
+    #[serde(default)]
+    pub firewall: Option<crate::schema::firewall::ProjectFirewall>,
 }
 
 /// A place machines are at.
@@ -1092,6 +1096,7 @@ fn assemble_one(
         usage: project.usage.clone(),
         project_dns: project.dns.clone(),
         recipients: recipients(project, project_path),
+        project_firewall: project.firewall.clone(),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1360,6 +1365,17 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             at(protection),
             "dns.threat_protection",
             "dns.threat_protection",
+        );
+    }
+    if let Some(protection) = config
+        .project_firewall
+        .as_ref()
+        .and_then(|firewall| firewall.threat_protection.as_ref())
+    {
+        take(
+            at(protection),
+            "firewall.threat_protection",
+            "firewall.threat_protection",
         );
     }
     if let Some(published) = &config.published {

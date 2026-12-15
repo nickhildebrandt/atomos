@@ -14,6 +14,7 @@ use std::fmt;
 
 use atomos_config::error::Location;
 
+use crate::download::{Download, Pin, Wanted};
 use crate::effects::{Place, Places};
 use crate::limit::Limit;
 use crate::sources::{Kind, Need};
@@ -110,6 +111,13 @@ pub struct Step {
     /// the step's inputs or in its module's code, and the code is in the
     /// epoch.
     pub installs: Vec<String>,
+
+    /// The files this step downloads from a publisher that signs nothing
+    /// ([`crate::download`]): each as its module wants it, and the file the
+    /// engine pinned for it. Not part of the key itself: each is an input,
+    /// `download.<name>`, which is -- the address as the module wrote it
+    /// until the engine pinned it, the pin after.
+    pub downloads: Vec<Download>,
 }
 
 impl Step {
@@ -127,6 +135,7 @@ impl Step {
             reads: None,
             writes: None,
             installs: Vec::new(),
+            downloads: Vec::new(),
         }
     }
 
@@ -190,6 +199,38 @@ impl Step {
     pub fn installs<Name: Into<String>>(mut self, names: impl IntoIterator<Item = Name>) -> Self {
         self.installs.extend(names.into_iter().map(Into::into));
         self
+    }
+
+    /// Say that this step downloads `wanted` ([`crate::download`]): its
+    /// input `download.<name>` holds it unresolved -- the address as the
+    /// module wrote it, never a month filled in, so that the plan is the same
+    /// in every month -- until the engine pins it. Wanted again under one
+    /// name, the last stands.
+    #[must_use]
+    pub fn downloading(mut self, wanted: Wanted) -> Self {
+        self.inputs
+            .insert(crate::download::input(wanted.name), wanted.unresolved());
+        self.downloads
+            .retain(|download| download.wanted.name != wanted.name);
+        self.downloads.push(Download { wanted, pin: None });
+        self
+    }
+
+    /// Pin this step's download `name` to `pin`, and its input with it: the
+    /// engine's, once it resolved the download and before it keys the step.
+    /// Whether the step downloads `name` at all.
+    pub fn pin(&mut self, name: &str, pin: &Pin) -> bool {
+        let Some(download) = self
+            .downloads
+            .iter_mut()
+            .find(|download| download.wanted.name == name)
+        else {
+            return false;
+        };
+        download.pin = Some(pin.clone());
+        self.inputs
+            .insert(crate::download::input(name), pin.to_string());
+        true
     }
 
     /// Say that this step runs a program in the sandbox, which can write
@@ -394,6 +435,50 @@ mod tests {
             .reading(Need::tree("./b", true))
             .reading(Need::file("./a"));
         assert_eq!(one.canonical(), other.canonical());
+    }
+
+    #[test]
+    fn a_download_is_an_input_unresolved_until_it_is_pinned() {
+        use crate::download::{Pin, Wanted};
+
+        let wanted = Wanted {
+            name: "dbip-country-lite",
+            template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
+            most: 1 << 26,
+        };
+        let planned = Step::new("geo", "place countries", crate::limit::Limit::minutes(1))
+            .downloading(Wanted { most: 1, ..wanted })
+            .downloading(wanted);
+        assert_eq!(planned.downloads.len(), 1, "wanted again, the last stands");
+        assert_eq!(planned.downloads[0].wanted, wanted);
+        assert_eq!(
+            planned.inputs["download.dbip-country-lite"],
+            wanted.unresolved()
+        );
+        // Pinned: the input is the pin, and the key moves with it.
+        let pin = Pin {
+            url: wanted.address("2026-12"),
+            sha256: "b".repeat(64),
+            size: 4_500_000,
+        };
+        let mut pinned = planned.clone();
+        assert!(pinned.pin("dbip-country-lite", &pin));
+        assert_eq!(pinned.downloads[0].pin.as_ref(), Some(&pin));
+        assert_eq!(pinned.inputs["download.dbip-country-lite"], pin.to_string());
+        assert_ne!(pinned.canonical(), planned.canonical());
+        let mut other = planned.clone();
+        assert!(other.pin(
+            "dbip-country-lite",
+            &Pin {
+                url: wanted.address("2026-11"),
+                ..pin.clone()
+            }
+        ));
+        assert_ne!(pinned.canonical(), other.canonical());
+        // A name the step does not download is no pin of it.
+        let mut unchanged = planned.clone();
+        assert!(!unchanged.pin("dbip-city-lite", &pin));
+        assert_eq!(unchanged, planned);
     }
 
     #[test]

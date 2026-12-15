@@ -34,6 +34,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = vec![host_name(config), timezone(config)];
     out.extend(resolver_and_forwarding(config));
     out.extend(threats(config));
+    out.extend(reputation(config));
     out.push(persistence(config));
     out.extend(filesystem(config));
     out.extend(arc(config));
@@ -237,6 +238,93 @@ fn backed_up(config: &Config) -> impl Iterator<Item = Decision> + '_ {
     })
 }
 
+/// What the firewall drops as a threat, and what it narrows to countries
+/// (decision 0092): the feeds a machine that forwards for others drops by,
+/// the names it never drops when the resolver says none -- or that the
+/// project turned it off -- and each service the internet reaches from
+/// named countries alone.
+fn reputation(config: &Config) -> Vec<Decision> {
+    let mut out = Vec::new();
+    if let Some(off) = crate::threats::firewall_turned_off(config) {
+        out.push(Decision {
+            about: "blocked",
+            decided: "nothing is dropped as a threat: no feed is fetched for the firewall"
+                .to_owned(),
+            because: format!(
+                "the project turns the protection off (firewall.threat_protection, line {} of \
+                 its file), a risk it acknowledges",
+                off.defined.line()
+            ),
+        });
+    }
+    let blocked = crate::threats::blocking(config);
+    if !blocked.is_empty() {
+        let feeds: Vec<String> = blocked
+            .iter()
+            .map(|feed| format!("{} ({})", feed.provider(), feed.terms()))
+            .collect();
+        out.push(Decision {
+            about: "blocked",
+            decided: format!(
+                "dropped and logged as the feeds list them, to and from every network it \
+                 forwards for: {}",
+                feeds.join(", ")
+            ),
+            because: "this machine forwards for others (firewall.routes): a client calling a \
+                      botnet's controller or a hijacked netblock at a literal address, which no \
+                      resolver sees, is stopped here"
+                .to_owned(),
+        });
+    }
+    // The names never refused, where the resolver's decisions do not say
+    // them already.
+    if crate::threats::of(config).is_none()
+        && let Some(fetched) = crate::threats::fetched(config)
+    {
+        let names: Vec<&str> = fetched
+            .passed
+            .iter()
+            .map(|passed| passed.name.as_str())
+            .collect();
+        out.push(Decision {
+            about: "exempt",
+            decided: names.join(", "),
+            because: "what the machine and atomos need themselves -- its domain, the names it \
+                      serves and reaches, where it takes its updates and its feeds from, the \
+                      hosts atomos's own tools reach -- whatever a feed lists"
+                .to_owned(),
+        });
+    }
+    for service in &config.services {
+        let countries = crate::threats::countries_of(service);
+        if countries.is_empty() {
+            continue;
+        }
+        let exposed = crate::threats::exposed(config, service);
+        out.push(Decision {
+            about: "countries",
+            decided: format!(
+                "{} is reached over {} from {} alone",
+                service.name.value,
+                exposed.join(", "),
+                countries.join(", ")
+            ),
+            because: format!(
+                "its countries (services.countries, line {}), by DB-IP's IP to Country Lite \
+                 (CC BY 4.0), fetched daily and kept: an additional factor against the \
+                 internet's noise, never the protection itself; where no version is believed, \
+                 by the month the image carries, which the ruleset is loaded with: never from \
+                 the whole internet for want of data",
+                service
+                    .countries
+                    .first()
+                    .map_or(0, |first| first.defined.line())
+            ),
+        });
+    }
+    out
+}
+
 /// What the resolver refuses as a threat, and what it never refuses
 /// (decision 0089): the feeds the project's use allows, the names the
 /// machine needs itself, and the names the project lets through on every
@@ -277,7 +365,7 @@ fn threats(config: &Config) -> Vec<Decision> {
         },
     );
     let because = match (usage, keyed) {
-        (atomos_threats::feed::Use::Commercial, _) => format!(
+        (atomos_feeds::feed::Use::Commercial, _) => format!(
             "{said}: URLhaus and ThreatFox are free for not-for-profit use, or under Spamhaus's \
              licence, and fetched where the project's `use` says so and the machine gives \
              abuse.ch's key (`dns.feeds_key`)"

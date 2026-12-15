@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-threats` reads (§7: every parser boundary, decision 0089):
+//! What `atomos-feeds` reads (§7: every parser boundary, decision 0089):
 //! a provider's response policy zone and a list of addresses, as a feed's
 //! publisher serves them over the network, with the `Retry-After` it
 //! answers; and the fetcher's settings and what it kept of a feed, as its
@@ -12,8 +12,8 @@
 //! be one: every name in it read back as a name, every address reversed
 //! into a trigger. An answer's texts are printable, whatever its bytes.
 
-use atomos_threats::zone::{Action, Trigger, written};
-use atomos_threats::{addresses, asked, fetch, kept, name, rpz, settings};
+use atomos_feeds::zone::{Action, Trigger, written};
+use atomos_feeds::{addresses, asked, fetch, kept, name, rpz, settings};
 
 /// One run: read the rest as what the first byte says it is.
 fn exercise(data: &[u8]) {
@@ -28,20 +28,41 @@ fn exercise(data: &[u8]) {
                     assert!(name::read(listed.as_text()).is_ok(), "{listed}");
                 }
                 let triggers: Vec<Trigger> = names.into_iter().map(Trigger::Name).collect();
-                let _ = written("urlhaus.threats.atomos.ts13.de", &[], Action::Blocked, &triggers);
+                let _ = written(
+                    "urlhaus.threats.atomos.ts13.de",
+                    &[],
+                    Action::Blocked,
+                    &triggers,
+                );
             }
         }
         (1, Some(text)) => {
             if let Ok(listed) = addresses::read(text) {
                 assert!(listed.iter().all(|address| addresses::routed(*address)));
                 let triggers: Vec<Trigger> = listed.into_iter().map(Trigger::Address).collect();
-                let _ = written("feodo.threats.atomos.ts13.de", &[], Action::Blocked, &triggers);
+                let _ = written(
+                    "feodo.threats.atomos.ts13.de",
+                    &[],
+                    Action::Blocked,
+                    &triggers,
+                );
             }
         }
         (2, Some(text)) => {
             // What reads is written again as it was read.
             if let Ok(read) = settings::read(text) {
                 assert_eq!(settings::read(&read.to_string()).ok(), Some(read));
+            }
+            // And as what the names never refused resolve to, as the loader
+            // reads it from what the fetcher kept, within the most one name
+            // may resolve to: never more lines than that.
+            let (most, _) = settings::resolved_most(1);
+            if let Ok(needed) = settings::needed(text, most) {
+                assert!(needed.len() <= most);
+                assert_eq!(
+                    settings::needed(&settings::written_needed(&[], &needed), most).ok(),
+                    Some(needed)
+                );
             }
         }
         (3, Some(text)) => {
@@ -68,7 +89,8 @@ fn exercise(data: &[u8]) {
                 assert!(asked::read(id ^ 1, rest).is_err());
                 for said in &answer.texts {
                     assert!(
-                        said.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()),
+                        said.bytes()
+                            .all(|byte| byte == b' ' || byte.is_ascii_graphic()),
                         "{said:?}"
                     );
                 }

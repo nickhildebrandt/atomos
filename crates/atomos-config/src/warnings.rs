@@ -223,6 +223,11 @@ entries! {
     /// accepted only by the project's acknowledgement.
     THREAT_PROTECTION_OFF = "threat-protection-off", Security, true, true,
         "The resolver refuses nothing the DNS threat feeds list";
+    /// `firewall.threat_protection: false` in the project: no machine of it
+    /// drops what the threat feeds list (decision 0092), a risk accepted
+    /// only by the project's acknowledgement.
+    FIREWALL_THREAT_PROTECTION_OFF = "firewall-threat-protection-off", Security, true, true,
+        "The firewall drops nothing the threat feeds list";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,
