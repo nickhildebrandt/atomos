@@ -27,6 +27,7 @@ mod audits;
 mod backup;
 pub(crate) mod crossing;
 mod dhcp;
+pub(crate) mod forged;
 mod layout;
 pub(crate) mod lookup;
 mod pages;
@@ -43,10 +44,11 @@ mod world;
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use self::audits::audited;
 use self::crossing::answering;
+use self::forged::source_port;
 use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
 use self::lookup::resolved;
 use self::postgres::postgres_refused;
@@ -629,6 +631,25 @@ impl Prober {
                     Err(why) => unasked(why),
                 }
             }
+            // A handshake from a forged source, and a flood of them, and an
+            // honest one below the SYN proxy's threshold: each SYN of the
+            // prober's own from a port of its own, a new one each time it is
+            // asked.
+            ("synproxied", [network, port, scale]) => self.synproxied(network, port, scale, &run),
+            ("window-scaled", [network, port, scale]) => {
+                self.window_scaled(network, port, scale, (&run, source_port(SystemTime::now())))
+            }
+            ("unspoofed", [network, posed, port]) => self.unspoofed(
+                (network, posed),
+                port,
+                (&run, source_port(SystemTime::now())),
+            ),
+            ("bogon-refused", [network, port]) => {
+                self.bogon_refused(network, port, (&run, source_port(SystemTime::now())))
+            }
+            ("answered-afar", [network, port]) => {
+                self.answered_afar(network, port, (&run, source_port(SystemTime::now())))
+            }
             ("no-route" | "forwards-port", [from, to, written]) => {
                 self.crossing(from, to, written, claim.kind == "forwards-port", None)
             }
@@ -722,7 +743,12 @@ fn port(written: &str) -> Option<(&str, u16)> {
 /// is not: a route's rate is the route's, and a group's the group's
 /// together, and a probe dropped by one shared with a probe beside it would
 /// be a route that held for the wrong reason. Those, and DHCP, whose client
-/// takes the wire's address, are asked by nobody beside.
+/// takes the wire's address, are asked by nobody beside. Nor are the
+/// handshakes from forged sources: a flood of SYNs fills the queues of the
+/// machine and of the wire it is sent on, and what a client asks beside it
+/// would fail for the flood's sake; and the SYN of a source no internet
+/// sender has is sent from an address the prober's wire holds for the
+/// while.
 ///
 /// That rests on the firewall's guards (`guards` in the firewall module)
 /// staying a client's own and an opening's: a limit on all of a sender's new
@@ -1121,6 +1147,11 @@ mod tests {
             ),
             (claim("exposed", &["office", "office", "-"]), Some(Scanner)),
             (claim("ssh-audited", &["office", "office"]), None),
+            (claim("synproxied", &["office", "tcp/443", "7"]), None),
+            (claim("window-scaled", &["office", "tcp/443", "7"]), None),
+            (claim("unspoofed", &["office", "lab", "tcp/443"]), None),
+            (claim("bogon-refused", &["office", "tcp/443"]), None),
+            (claim("answered-afar", &["office", "tcp/443"]), None),
         ];
         for (claim, asker) in &claims {
             assert_eq!(super::asker(claim), *asker, "{}", claim.id);

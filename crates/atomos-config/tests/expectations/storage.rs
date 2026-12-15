@@ -8,7 +8,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, derive};
 use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
-use super::common::claims::claims;
+use super::common::claims::{claim, claims};
 use super::{argv, built, check_of, decides, inside};
 
 /// One pool of two disks, mirrored, with one dataset.
@@ -20,14 +20,6 @@ const MIRRORED: &str = indoc! {"
           - name: srv
             path: /srv
 "};
-
-/// The claim `id` of `claims`.
-fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
-    claims
-        .iter()
-        .find(|expectation| expectation.id == id)
-        .unwrap_or_else(|| panic!("no claim {id}"))
-}
 
 #[test]
 fn integrity_is_claimed_from_whichever_side_was_asked_for() {

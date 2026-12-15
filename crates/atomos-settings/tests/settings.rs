@@ -433,7 +433,7 @@ fn declared_network(name: &str, session: bool) -> Declared {
         },
         vlan: Some(7),
         way_out: true,
-        metric: None,
+        place: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,

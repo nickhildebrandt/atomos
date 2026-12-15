@@ -24,13 +24,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
-use super::{Breaker, Check, Expectation, Level, Member, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Member, Origin, Why, answers, quoted, reassigned};
+use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
 use crate::schema::firewall::{
     Group, Port, Protocol, Rated, Route, Way, bound_set, client_limit, group_limit, group_set,
     nft_named_limit, parse_port, route_limit,
 };
-use crate::schema::networks::Role;
+use crate::schema::networks::{Network, Role};
 
 /// The services atomos runs on a network it provides.
 ///
@@ -83,6 +84,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(within_the_subnet(config));
     out.extend(ceilings(config));
     out.extend(answering(config));
+    out.extend(flood_and_forgery(config));
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
@@ -101,6 +103,387 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(before_the_network());
     }
     out
+}
+
+/// What is dropped or proxied before the connection tracker, asked from
+/// the networks ([`crate::filtering`]): the SYN proxy on each port it
+/// answers, under a flood, and the window scale it announces, the
+/// listener's own; a source forged as another network's on each network
+/// this machine serves; a bogon on a network the internet reaches into at
+/// an address of this machine's that the internet routes to; each tunnel's
+/// loose reverse path -- and what the connection tracker is told, on every
+/// machine.
+fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
+    let proxied = crate::filtering::proxied(config);
+    let exposed: Vec<(&Network, _)> = config
+        .networks
+        .iter()
+        .filter_map(|network| Some((network, network.marked_exposed()?)))
+        .collect();
+    let mut out = Vec::new();
+    for (network, internet) in &exposed {
+        for opening in proxied
+            .iter()
+            .filter(|opening| opening.network == network.name.value)
+        {
+            out.push(Expectation {
+                // The SYN kept from the tracker no longer: the port is then
+                // answered by nothing that offers no window.
+                breaker: without_rules("early", "notrack"),
+                id: format!("firewall:synproxy/{}/{}", opening.network, opening.port),
+                level: Level::Four,
+                origin: Origin::placed("networks.internet", internet),
+                check: Check::Synproxied {
+                    network: opening.network.clone(),
+                    port: Port::tcp(opening.port),
+                    scale: WINDOW_SCALE,
+                },
+            });
+            out.push(Expectation {
+                // A larger buffer a program may ask for: the listener's
+                // scale then grows past the proxy's.
+                breaker: Breaker::Commands {
+                    breaks: format!("sysctl -q -w net.core.rmem_max={LARGER_BUFFER}"),
+                    mends: format!("sysctl -q -w net.core.rmem_max={RECEIVE_BUFFER_ASKED}"),
+                },
+                id: format!("firewall:window_scale/{}/{}", opening.network, opening.port),
+                level: Level::Four,
+                origin: Origin::placed("networks.internet", internet),
+                check: Check::WindowScaled {
+                    network: opening.network.clone(),
+                    port: Port::tcp(opening.port),
+                    scale: WINDOW_SCALE,
+                },
+            });
+        }
+    }
+    out.extend(unspoofed(config));
+    out.extend(answered_afar(config));
+    // The first port proxied there, on a network whose address, written,
+    // is one the internet routes to: elsewhere the filter steps aside.
+    for (network, _) in &exposed {
+        let name = &network.name.value;
+        let reachable = network
+            .address
+            .value
+            .split('/')
+            .next()
+            .and_then(crate::schema::networks::parse_octets)
+            .is_some_and(|octets| crate::filtering::globally_reachable(octets.into()));
+        let first = proxied.iter().find(|opening| opening.network == *name);
+        let (true, Some(opening)) = (reachable, first) else {
+            continue;
+        };
+        out.push(Expectation {
+            breaker: without_rules("input", "@bogons"),
+            id: format!("firewall:bogons/{name}"),
+            level: Level::Four,
+            origin: Origin::placed("networks.address", &network.address),
+            check: Check::BogonRefused {
+                network: name.clone(),
+                port: Port::tcp(opening.port),
+            },
+        });
+    }
+    out.extend(tracking(config));
+    out
+}
+
+/// What the window-scale claim's breaker sets `net.core.rmem_max` to: four
+/// times what the scale fits, so that the listener's grows by two.
+const LARGER_BUFFER: u64 = 1 << (17 + WINDOW_SCALE);
+
+/// That the firewall filters reverse paths loosely on `tunnel` and nowhere
+/// strictly there: its early chain's loose rule names it, and the strict one
+/// leaves it out. Broken by the loose rules taken out. Said of what made the
+/// tunnel, `origin` -- an access's block or a link's name -- by
+/// [`super::wireguard`] and [`super::links`].
+pub(super) fn loosely_filtered(tunnel: &str, origin: Origin) -> Expectation {
+    let named = quoted(&format!("\"{tunnel}\""));
+    Expectation {
+        breaker: without_rules("early", " fib saddr oif missing "),
+        id: format!("firewall:reverse_path/{tunnel}"),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "rules=$(nft list chain inet atomos early) && printf '%s\\n' \"$rules\" | \
+                     grep -F ' fib saddr oif missing ' | grep -qF {named} && printf '%s\\n' \
+                     \"$rules\" | grep -F ' fib saddr . mark . iif oif missing ' | grep -F 'iifname != ' \
+                     | grep -qF {named}"
+                ),
+            ],
+        },
+    }
+}
+
+/// A source forged as another network's, sent from each network of the
+/// provider's that is no tunnel, to the resolver over TCP, which every
+/// such network is answered on -- and from each network the internet
+/// reaches into, to the first port the SYN proxy answers there, as an
+/// address of the first network this machine provides: a client's of its
+/// own, which no packet from the internet carries.
+fn unspoofed(config: &Config) -> Vec<Expectation> {
+    let wires: Vec<&Network> = config
+        .networks
+        .iter()
+        .filter(|network| !config.is_tunnel(network))
+        .collect();
+    let mut out = Vec::new();
+    for network in wires
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+    {
+        let name = &network.name.value;
+        let Some(forged) = wires.iter().find(|other| other.name.value != *name) else {
+            continue;
+        };
+        out.push(Expectation {
+            // Reverse paths unfiltered: the ruleset's rules taken out -- the
+            // kernel's own filter is off, so nothing else drops it.
+            breaker: without_rules("early", "fib saddr"),
+            id: format!("firewall:unspoofed/{name}"),
+            level: Level::Four,
+            origin: Origin::placed("networks.role", &network.role),
+            check: Check::Unspoofed {
+                network: name.clone(),
+                forged: forged.name.value.clone(),
+                port: Port::tcp(53),
+            },
+        });
+    }
+    let Some(served) = wires
+        .iter()
+        .find(|network| network.role.value == Role::Provider)
+    else {
+        return out;
+    };
+    let proxied = crate::filtering::proxied(config);
+    for network in wires
+        .iter()
+        .filter(|network| network.marked_exposed().is_some())
+    {
+        let name = &network.name.value;
+        let Some(opening) = proxied.iter().find(|opening| opening.network == *name) else {
+            continue;
+        };
+        out.push(Expectation {
+            // Reverse paths unfiltered, and bogons let in, which a client's
+            // address of a private range is as well: nothing else drops it.
+            breaker: without_rules_of(&[("early", "fib saddr"), ("input", "@bogons")]),
+            id: format!("firewall:unspoofed/{name}"),
+            level: Level::Four,
+            origin: Origin::placed("networks.role", &served.role),
+            check: Check::Unspoofed {
+                network: name.clone(),
+                forged: served.name.value.clone(),
+                port: Port::tcp(opening.port),
+            },
+        });
+    }
+    out
+}
+
+/// That a handshake from afar to the first port the SYN proxy answers on
+/// each of several ways out is answered by that way out, whichever is first
+/// (Q-272): broken by the mark taken off what arrives, so that the
+/// reverse-path check asks the first's table and drops it.
+fn answered_afar(config: &Config) -> Vec<Expectation> {
+    let proxied = crate::filtering::proxied(config);
+    config
+        .ways_out()
+        .into_iter()
+        .filter(|network| network.route_table().is_some())
+        .filter_map(|network| {
+            let name = &network.name.value;
+            let opening = proxied.iter().find(|opening| opening.network == *name)?;
+            let priority = network.priority.as_ref()?;
+            Some(Expectation {
+                breaker: without_rules("early", "meta mark set iifname"),
+                id: format!("networks:way_back/{name}"),
+                level: Level::Four,
+                origin: Origin::declared("networks.priority", priority.defined.line()),
+                check: Check::AnsweredAfar {
+                    network: name.clone(),
+                    port: Port::tcp(opening.port),
+                },
+            })
+        })
+        .collect()
+}
+
+/// The ruleset saved and the rules of `chain` that hold `needle` taken out,
+/// by their handles -- mended by the ruleset put back.
+fn without_rules(chain: &str, needle: &str) -> Breaker {
+    without_rules_of(&[(chain, needle)])
+}
+
+/// The ruleset saved and, of each chain, the rules that hold its needle
+/// taken out, by their handles -- mended by the ruleset put back.
+fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
+    let taken: Vec<String> = chains
+        .iter()
+        .map(|(chain, needle)| {
+            format!(
+                "nft -a list chain inet atomos {chain} | grep -F -- {} | sed -n 's/.* # handle \
+                 \\([0-9]*\\)$/\\1/p' | while read -r handle; do nft delete rule inet atomos \
+                 {chain} handle \"$handle\" || exit 1; done",
+                quoted(needle)
+            )
+        })
+        .collect();
+    Breaker::Commands {
+        breaks: format!("nft list ruleset > {SAVED} && {}", taken.join(" && ")),
+        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+    }
+}
+
+/// What the connection tracker is told: on every machine the size of its
+/// table -- a share of the memory, worked out on the machine as
+/// `atomos-init` works it out, or the fixed size; where the SYN proxy
+/// answers, that it takes up no connection in its middle, and the
+/// thresholds `atomos-init` derives from the table; and where the machine
+/// carries other machines' connections, how long it remembers an idle one:
+/// the kernel's five days for one it routes, two hours and four minutes for
+/// one it translates (measurement 0097).
+fn tracking(config: &Config) -> Vec<Expectation> {
+    use crate::filtering::{
+        CONNECTION_BUCKETS_PER_PAGE, CONNECTION_ENTRY, CONNECTION_TABLE_MOST,
+        ESTABLISHED_DEFAULT_SECONDS, ESTABLISHED_SECONDS, connection_share, proxied, translated,
+    };
+    use crate::schema::firewall::CONNECTION_TABLE;
+    let origin = Origin::defaulted("firewall");
+    // The size, as `atomos-init` works it out: the share of the memory over
+    // an entry's bytes, held between the least and the most; the buckets as
+    // many, rounded up to a whole page of them, as the kernel rounds them.
+    let share = connection_share(config);
+    let wanted = match share {
+        Some(share) => format!(
+            "entries=$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * \
+             {share} / 100 / {CONNECTION_ENTRY} )); [ \"$entries\" -ge {CONNECTION_TABLE} ] || \
+             entries={CONNECTION_TABLE}; [ \"$entries\" -le {CONNECTION_TABLE_MOST} ] || \
+             entries={CONNECTION_TABLE_MOST}"
+        ),
+        None => format!("entries={CONNECTION_TABLE}"),
+    };
+    let table = "/proc/sys/net/netfilter/nf_conntrack_max";
+    let buckets = "/proc/sys/net/netfilter/nf_conntrack_buckets";
+    let mut out = vec![Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("echo 65536 > {table}"),
+            mends: format!("{wanted}; echo \"$entries\" > {table}"),
+        },
+        id: "firewall:connection_table".to_owned(),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{wanted}; test \"$(cat {table})\" = \"$entries\" && test \"$(cat \
+                     {buckets})\" = \"$(( (entries + {}) / {CONNECTION_BUCKETS_PER_PAGE} * \
+                     {CONNECTION_BUCKETS_PER_PAGE} ))\"",
+                    CONNECTION_BUCKETS_PER_PAGE - 1
+                ),
+            ],
+        },
+    }];
+    let proxied = proxied(config);
+    if !proxied.is_empty() {
+        out.push(Expectation {
+            breaker: reassigned("net.netfilter.nf_conntrack_tcp_loose", "0"),
+            id: "firewall:tracking/whole".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: answers("sysctl -n net.netfilter.nf_conntrack_tcp_loose", "0"),
+        });
+        out.push(thresholds(&wanted, &proxied, origin.clone()));
+    }
+    if share.is_some() {
+        out.push(Expectation {
+            // The global timeout lowered to the translator's, as it was
+            // once: an idle routed connection would end after it.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=\
+                     {ESTABLISHED_SECONDS}"
+                ),
+                mends: format!(
+                    "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=\
+                     {ESTABLISHED_DEFAULT_SECONDS}"
+                ),
+            },
+            id: "firewall:tracking/routed".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: answers(
+                "sysctl -n net.netfilter.nf_conntrack_tcp_timeout_established",
+                &ESTABLISHED_DEFAULT_SECONDS.to_string(),
+            ),
+        });
+    }
+    if !translated(config).is_empty() {
+        out.push(Expectation {
+            // The timeout set on no connection: each would keep the
+            // kernel's five days.
+            breaker: without_rules("translation", "ct timeout set"),
+            id: "firewall:tracking/translated".to_owned(),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "nft list ct timeout inet atomos translated | grep -qF 'established : 2h4m' \
+                     && nft list chain inet atomos translation | grep -qF 'ct timeout set \
+                     \"translated\"'"
+                        .to_owned(),
+                ],
+            },
+        });
+    }
+    out
+}
+
+/// That each port the SYN proxy answers is kept from the tracker above the
+/// threshold `atomos-init` derived from the table it sized, `wanted` --
+/// a [`crate::filtering::FLOOD_SHARE`]th of it over every proxied port, for
+/// [`crate::filtering::HANDSHAKE_SECONDS`] each entry. Broken by every limit
+/// of a SYN a second, written into the ruleset again.
+fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origin) -> Expectation {
+    use crate::filtering::{FLOOD_SHARE, HANDSHAKE_SECONDS};
+    let names: Vec<String> = proxied
+        .iter()
+        .map(|opening| quoted(&opening.limit))
+        .collect();
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "nft list ruleset > {SAVED} && {{ echo 'flush ruleset'; sed 's|^\\(\t*rate over \\)[0-9]*/second$|\\11/second|' {SAVED}; }} | nft -f -"
+            ),
+            mends: format!("nft flush ruleset && nft -f {SAVED}"),
+        },
+        id: "firewall:handshake_thresholds".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{wanted}; rate=$(( entries / {FLOOD_SHARE} / {HANDSHAKE_SECONDS} / {} )); [ \
+                     \"$rate\" -ge 1 ] || rate=1; for limit in {}; do nft list limit inet atomos \
+                     \"$limit\" | grep -qF \"rate over $rate/second\" || exit 1; done",
+                    proxied.len(),
+                    names.join(" ")
+                ),
+            ],
+        },
+    }
 }
 
 /// What answers at this machine's address on each of its networks, asked
@@ -711,25 +1094,11 @@ fn pooled(target: &str, address: &str, kea: bool) -> Breaker {
     }
 }
 
-/// The connection table, as the kernel holds it, and every client's ceiling
-/// in it, as nftables holds them (Q-156, Q-196, measurement 0051): the table
-/// the image sized, everyone's ceilings, and a group's own where it says.
+/// Every client's ceiling in the connection table, as nftables holds them
+/// (Q-156, Q-196, measurement 0051): everyone's, and a group's own where it
+/// says. The table itself is [`tracking`]'s.
 fn ceilings(config: &Config) -> Vec<Expectation> {
-    use crate::schema::firewall::{AT_ONCE, CONCURRENT, CONNECTION_TABLE, PER_SECOND};
-    let held = |setting: &str| Expectation {
-        // Smaller, for a moment, and back.
-        breaker: Breaker::Commands {
-            breaks: format!("sysctl -q -w net.netfilter.{setting}=65536"),
-            mends: format!("sysctl -q -w net.netfilter.{setting}={CONNECTION_TABLE}"),
-        },
-        id: format!("firewall:connection_table/{setting}"),
-        level: Level::Three,
-        origin: Origin::defaulted("firewall"),
-        check: super::answers(
-            &format!("sysctl -n net.netfilter.{setting}"),
-            &CONNECTION_TABLE.to_string(),
-        ),
-    };
+    use crate::schema::firewall::{AT_ONCE, CONCURRENT, PER_SECOND};
     let ruled = |id: String, origin: Origin, needle: String| Expectation {
         breaker: flushed(),
         id,
@@ -741,8 +1110,6 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
         },
     };
     let mut out = vec![
-        held("nf_conntrack_max"),
-        held("nf_conntrack_buckets"),
         ruled(
             "firewall:ceiling/concurrent".to_owned(),
             Origin::defaulted("firewall"),

@@ -416,6 +416,64 @@ pub enum Check {
         /// Whether it is to be answered.
         answered: bool,
     },
+    /// Under a flood of SYNs from forged sources at this TCP port of this
+    /// machine's address on a network the internet reaches into, the SYN
+    /// proxy answers them -- its SYN-ACK offers no window, which a listening
+    /// socket's does, and the window scale `scale` -- and keeps no client of
+    /// the prober's own out.
+    Synproxied {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// The port.
+        port: Port,
+        /// The window scale the proxy announces.
+        scale: u8,
+    },
+    /// A SYN under no flood, at this TCP port of this machine's address on a
+    /// network the internet reaches into, is answered by the listening
+    /// socket itself -- its SYN-ACK offers a window -- with the window scale
+    /// `scale`: the one the SYN proxy announces in its stead under a flood,
+    /// and does not rewrite.
+    WindowScaled {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// The port.
+        port: Port,
+        /// The window scale the listener is to announce.
+        scale: u8,
+    },
+    /// A SYN sent from a network, to this machine's address there at the
+    /// port, whose source is the prober's address on another network of the
+    /// machine's, is dropped as it arrives: no answer reaches that other
+    /// network -- where an honest SYN there is answered.
+    Unspoofed {
+        /// The network it is sent from.
+        network: String,
+        /// The network whose address it is forged as.
+        forged: String,
+        /// A TCP port this machine answers on `network`.
+        port: Port,
+    },
+    /// A handshake from a bogon, 192.0.2.66, to this machine's address on a
+    /// network the internet reaches into, which the internet routes to, is
+    /// refused -- where one from the prober's own address is answered.
+    BogonRefused {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// A TCP port this machine answers there.
+        port: Port,
+    },
+    /// A handshake from afar -- an address of the internet's beyond the
+    /// network, which the prober holds there for the while -- to this
+    /// machine's address on one of its several ways out, is answered by
+    /// that way out, whichever is first (Q-272): the reverse-path check asks
+    /// that one's table, and the answer leaves by it.
+    AnsweredAfar {
+        /// The way out asked from, and the one whose address is asked.
+        network: String,
+        /// A TCP port this machine answers there.
+        port: Port,
+    },
     /// A name, asked from a network of this machine's resolver at its
     /// address on another or the same, is answered with an address -- or is
     /// not ([`NameFrom`]).

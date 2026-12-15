@@ -33,24 +33,29 @@ const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: vpn\n    rol
 const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 
 #[test]
-fn an_access_brings_wg_loose_filtering_on_each_tunnel_and_an_answer_beside_a_wire() {
+fn an_access_brings_wg_and_an_answer_beside_a_wire_and_leaves_reverse_paths_to_the_firewall() {
     let sandbox = Recording::default();
     let image = build_on(PROJECT, GATEWAY, &sandbox);
     let asked = sandbox.installed();
     assert!(asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
     let sysctl = String::from_utf8(image.read(SYSCTL).expect("written").to_vec()).expect("text");
-    for line in [
-        "net.ipv4.conf.vpn.rp_filter = 2\n",
-        // The tunnel beside the office's wire, and the wire answering for
-        // its peers.
-        "net.ipv4.conf.office-wg.rp_filter = 2\n",
-        "net.ipv4.conf.office.proxy_arp = 1\n",
-    ] {
-        assert!(sysctl.contains(line), "{line:?} in:\n{sysctl}");
-    }
+    // The wire the office's tunnel is beside answers for its peers.
     assert!(
-        !sysctl.contains("uplink") && !sysctl.contains("office.rp_filter"),
-        "every other interface keeps the strict mode:\n{sysctl}"
+        sysctl.contains("net.ipv4.conf.office.proxy_arp = 1\n"),
+        "{sysctl}"
+    );
+    // A tunnel's reverse path is the firewall's to filter, loosely.
+    assert!(
+        !sysctl.contains("rp_filter") && !sysctl.contains("uplink"),
+        "{sysctl}"
+    );
+    let ruleset = common::files::rules(&image);
+    assert!(
+        ruleset.contains(
+            "iifname { \"vpn\", \"office-wg\" } meta nfproto ipv4 fib saddr oif missing counter \
+             drop"
+        ),
+        "{ruleset}"
     );
     assert!(
         !sysctl.contains("vpn.proxy_arp"),
@@ -75,7 +80,7 @@ fn a_machine_with_no_access_has_none_of_it() {
 }
 
 #[test]
-fn a_step_that_does_not_say_its_tunnels_is_refused() {
+fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
     use atomos_modulekit::step::Step;
@@ -95,10 +100,10 @@ fn a_step_that_does_not_say_its_tunnels_is_refused() {
             written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
-        panic!("a step with no tunnels in it");
+        panic!("a step with no wires in it");
     };
     assert!(
-        error.to_string().contains("no tunnels"),
+        error.to_string().contains("no wires to answer on"),
         "{}",
         atomos_journal::said(&error)
     );
@@ -150,7 +155,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("links:"))
         .collect();
-    assert_eq!(claims.len(), 6, "{claims:?}");
+    assert_eq!(claims.len(), 5, "{claims:?}");
     let berlin_up = end(
         "192.168.10",
         "192.168.20",
@@ -204,7 +209,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .filter(|line| line.ends_with("=held") == line.contains(" broken="))
         .collect();
     assert!(
-        wrong.is_empty() && said.lines().count() == 18,
+        wrong.is_empty() && said.lines().count() == 15,
         "{said}{}",
         String::from_utf8_lossy(&out.stderr)
     );
@@ -220,7 +225,6 @@ fn end(own: &str, theirs: &str, peer: &str) -> String {
          ip link add ber-ham type wireguard && \
          wg set ber-ham listen-port 51820 private-key /run/key peer {peer} && \
          ip address add {own}.1/32 dev ber-ham && ip link set ber-ham up && \
-         sysctl -q -w net.ipv4.conf.ber-ham.rp_filter=2 && \
          ip route add {theirs}.0/24 dev ber-ham"
     )
 }

@@ -93,3 +93,4 @@ crates/atomos-scan/src/verdict.rs	Duration::from_secs(60)	a feed's age past a wh
 crates/atomos-scan/tests/fetch.rs	Duration::from_secs(1)	the second a moment is recorded to: a feed fetched now is confirmed no earlier
 crates/atomos-testd/src/settling.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-xtask/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed
+crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(95_500)	the least a paced flood takes: its last SYN is due 191 half-milliseconds after its first

@@ -67,7 +67,8 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, with_its_vault,
+    BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
+    with_its_vault,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
@@ -2704,7 +2705,7 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         "links:keyed/ber-ham",
         "links:peer/ber-ham",
         "links:routed/ber-ham",
-        "links:loose/ber-ham",
+        "firewall:reverse_path/ber-ham",
         "links:carries/ber-ham",
         "vault:holds/wireguard_ber-ham_gw-berlin",
     ] {
@@ -2762,13 +2763,7 @@ fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again
         said.contains("its first way out gone and back") && said.contains("out by lte in"),
         "{said}"
     );
-    for claim in [
-        "networks:way_out/fibre",
-        "networks:priority/fibre",
-        "networks:priority/lte",
-        "networks:linkdown_ignored/fibre",
-        "networks:linkdown_ignored/lte",
-    ] {
+    for claim in UPLINKS_CLAIMS {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim}:\n{said}"

@@ -4,7 +4,7 @@
 //! declares, bound by what the settings say, and nothing else.
 
 use atomos_settings::{
-    Address, Authentication, Declared, File, Peer, Settings, Tunnel, Unbound, Wlan, port_of,
+    Address, Authentication, Declared, File, Peer, Place, Settings, Tunnel, Unbound, Wlan, port_of,
     profiles, vlan_of,
 };
 
@@ -21,7 +21,7 @@ fn declared() -> Vec<Declared> {
             address: Address::Manual("192.168.10.1/24".to_owned()),
             vlan: Some(10),
             way_out: false,
-            metric: None,
+            place: None,
             gateway: None,
             resolvers: Vec::new(),
             wlan: None,
@@ -32,7 +32,7 @@ fn declared() -> Vec<Declared> {
             address: Address::Manual("192.168.40.1/24".to_owned()),
             vlan: Some(40),
             way_out: false,
-            metric: None,
+            place: None,
             gateway: None,
             resolvers: Vec::new(),
             wlan: None,
@@ -43,7 +43,7 @@ fn declared() -> Vec<Declared> {
             address: Address::Dhcp,
             vlan: None,
             way_out: true,
-            metric: None,
+            place: None,
             gateway: None,
             resolvers: Vec::new(),
             wlan: Some(wlan("Office 5GHz")),
@@ -61,7 +61,7 @@ fn fixed() -> Vec<Declared> {
         address: Address::Manual("198.51.100.20/24".to_owned()),
         vlan: None,
         way_out: true,
-        metric: None,
+        place: None,
         gateway: Some("198.51.100.1".to_owned()),
         resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
         wlan: None,
@@ -146,7 +146,7 @@ fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
         },
         vlan: Some(7),
         way_out: true,
-        metric: None,
+        place: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,
@@ -196,7 +196,7 @@ fn tunnelled() -> Vec<Declared> {
         }),
         vlan: None,
         way_out: false,
-        metric: None,
+        place: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,
@@ -242,7 +242,7 @@ fn linked() -> Vec<Declared> {
         }),
         vlan: None,
         way_out: false,
-        metric: None,
+        place: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,
@@ -399,7 +399,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         address: Address::Dhcp,
         vlan: None,
         way_out: false,
-        metric: None,
+        place: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,
@@ -916,22 +916,38 @@ fn a_fixed_address_on_the_way_out_leaves_through_the_router_beside_it() {
 }
 
 #[test]
-fn one_of_several_ways_out_routes_at_the_metric_its_place_derives() {
-    // Multi-WAN (Q-272): the second of two ways out, its default route at
-    // 200, under the first's; one that is no way out names none.
+fn one_of_several_ways_out_routes_by_a_table_of_its_own_in_its_place() {
+    // Multi-WAN (Q-272): the second of two ways out, its routes in its own
+    // table at 200, asked for its neighbours, for what the firewall marked
+    // as its own, and whole in its place; one that is no way out names none.
+    let second = Place {
+        metric: 200,
+        table: 1002,
+        neighbours: 33_002,
+        marked: 34_002,
+        in_its_place: 35_002,
+    };
     let mut networks = fixed();
-    networks[2].metric = Some(200);
+    networks[2].place = Some(second);
     let files = profiles(&networks, &settings("gw01")).expect("bound");
     let office = &file(&files, &format!("{KEYFILES}/office.nmconnection")).contents;
     assert!(
-        office.contains("dns=9.9.9.9;149.112.112.112;\nroute-metric=200\n"),
+        office.contains(
+            "dns=9.9.9.9;149.112.112.112;\nroute-metric=200\nroute-table=1002\n\
+             routing-rule1=priority 33002 table 1002 suppress_prefixlength 0\n\
+             routing-rule2=priority 34002 fwmark 1002 table 1002\n\
+             routing-rule3=priority 35002 table 1002\n\n[ipv6]"
+        ),
         "{office}"
     );
-    networks[0].metric = Some(100);
+    networks[0].place = Some(second);
     let files = profiles(&networks, &settings("gw01")).expect("bound");
     let private = &file(&files, &format!("{KEYFILES}/private.nmconnection")).contents;
     assert!(
-        private.contains("never-default=true\n") && !private.contains("route-metric"),
+        private.contains("never-default=true\n")
+            && !private.contains("route-metric")
+            && !private.contains("route-table")
+            && !private.contains("routing-rule"),
         "{private}"
     );
 }

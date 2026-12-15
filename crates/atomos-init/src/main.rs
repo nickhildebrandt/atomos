@@ -332,6 +332,9 @@ fn run() -> Result<(), Failure> {
     // And the most ZFS's cache holds, before anything loads ZFS (decision
     // 0054).
     arc_most(Path::new(MERGED));
+    // And how many connections the kernel tracks, before systemd-sysctl
+    // sizes its table (measurement 0097).
+    connection_table(Path::new(MERGED));
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it
@@ -837,6 +840,53 @@ fn arc_most(root: &Path) {
         Err(why) => say(
             Priority::Warning,
             &format!("atomos-init: the ARC's most is OpenZFS's own, as {why}\n"),
+        ),
+    }
+}
+
+/// How many connections the kernel's table tracks on this machine, written
+/// under `root` for `systemd-sysctl` where the image carries the table's
+/// share of the memory ([`atomos_init::connections`]): a machine that
+/// carries no other machine's connections carries none, and its image says
+/// the size itself. One that cannot be worked out is said, and the table
+/// keeps the kernel's own size -- the claim `firewall:connection_table` fails
+/// there. And the SYN proxy's thresholds again, of the table it sized: the
+/// image carries them for the least.
+fn connection_table(root: &Path) {
+    use atomos_init::connections;
+    let Ok(written) = std::fs::read_to_string(root.join(connections::SHARE)) else {
+        return;
+    };
+    let worked = std::fs::read_to_string("/proc/meminfo")
+        .map_err(|error| format!("/proc/meminfo: {}", atomos_journal::said(&error)))
+        .and_then(|meminfo| {
+            connections::table(&written, &meminfo).map_err(|error| atomos_journal::said(&error))
+        });
+    let settings = root.join(connections::SETTINGS);
+    let handshakes = root.join(connections::HANDSHAKES);
+    match worked.and_then(|table| {
+        let written = |path: &Path, text: String| {
+            std::fs::write(path, text)
+                .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))
+        };
+        written(&settings, table.settings())?;
+        // The SYN proxy's thresholds, where the image proxies a port: of
+        // this table rather than the least the image wrote them for.
+        if let Ok(image) = std::fs::read_to_string(&handshakes) {
+            written(&handshakes, table.handshakes(&image))?;
+        }
+        Ok(table)
+    }) {
+        Ok(table) => say(
+            Priority::Info,
+            &format!(
+                "atomos-init: the connection table holds {} entries, {} % of the memory\n",
+                table.entries, table.share
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!("atomos-init: the connection table is the kernel's own size, as {why}\n"),
         ),
     }
 }

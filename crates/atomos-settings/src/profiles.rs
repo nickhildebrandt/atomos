@@ -62,11 +62,10 @@ pub struct Declared {
     /// Whether it is a way out: the machine's default route leaves through it,
     /// on a network the internet is behind (Q-330).
     pub way_out: bool,
-    /// The metric of its default route, where it is one of several ways out
-    /// (Q-272): the kernel takes the lowest of those it has, the next when
-    /// that one is gone. None for a machine's one way out, which takes
-    /// NetworkManager's own.
-    pub metric: Option<u32>,
+    /// Its place, where it is one of several ways out (Q-272). None for a
+    /// machine's one way out, whose routes are `main`'s at NetworkManager's
+    /// own metric.
+    pub place: Option<Place>,
     /// The router it leaves through, beside a fixed address on a way out
     /// (Q-275).
     pub gateway: Option<String>,
@@ -79,6 +78,28 @@ pub struct Declared {
     /// The `WireGuard` tunnel beside it, when an access joins a network with
     /// a wire (Q-132): the peers' interface, beside the wire's.
     pub joined: Option<Tunnel>,
+}
+
+/// The place of one of several ways out (Q-272): its routes in a table of
+/// their own, and the rules that ask the table -- so that what arrived by
+/// it, and what this machine answers from its address there, is routed by
+/// it, whichever way out is first (the firewall marks both with
+/// [`Place::table`]); and the order the ways out are taken in, the first's
+/// default while its link is up, the next's when it is not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    /// The metric of its default route in its table.
+    pub metric: u32,
+    /// Its routing table, which is also the firewall's mark for it.
+    pub table: u32,
+    /// The priority of the rule that asks its table for its neighbours,
+    /// before any way out's default (`suppress_prefixlength 0`).
+    pub neighbours: u32,
+    /// The priority of the rule that asks its table for what the firewall
+    /// marked as its own.
+    pub marked: u32,
+    /// The priority of the rule that asks its table whole, in its place.
+    pub in_its_place: u32,
 }
 
 /// A wireless network, as the image declares it.
@@ -729,10 +750,25 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     }
     if !network.way_out {
         contents.push_str("never-default=true\n");
-    } else if let Some(metric) = network.metric {
-        // Its place among several ways out (Q-272): the first's route the
-        // one taken, the next's while the first is gone.
-        let _ = writeln!(contents, "route-metric={metric}");
+    } else if let Some(place) = &network.place {
+        // Its place among several ways out (Q-272): its routes in its own
+        // table, `main` holding no default; the first's taken while its link
+        // is up, the next's while it is not; and what the firewall marked as
+        // this one's routed by this one, whichever is first.
+        let Place {
+            metric,
+            table,
+            neighbours,
+            marked,
+            in_its_place,
+        } = place;
+        let _ = writeln!(
+            contents,
+            "route-metric={metric}\nroute-table={table}\n\
+             routing-rule1=priority {neighbours} table {table} suppress_prefixlength 0\n\
+             routing-rule2=priority {marked} fwmark {table} table {table}\n\
+             routing-rule3=priority {in_its_place} table {table}"
+        );
     }
     contents.push_str("\n[ipv6]\nmethod=disabled\n");
     File {

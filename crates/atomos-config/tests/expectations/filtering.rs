@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What is dropped or proxied before the connection tracker, claimed from
+//! the networks, and what the tracker is told on every machine.
+
+use atomos_config::expectations::{Breaker, Check, Expectation, Level};
+use atomos_config::schema::firewall::Port;
+use indoc::indoc;
+
+use super::common::claims::{claim, claims_on};
+
+/// The project of [`PUBLIC`]: `lan`, and `uplink`, which the internet
+/// reaches into.
+const PROJECT: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: lan
+        vlan: 10
+        range: 192.168.10.0/24
+      - name: uplink
+        internet: exposed
+"};
+
+/// A router of [`PROJECT`]: `lan` it serves, `uplink` the internet reaches
+/// at an address it routes to, a page there on tcp/443.
+const PUBLIC: &str = indoc! {"
+    networks:
+      - network: lan
+        role: provider
+      - network: uplink
+        address: 5.1.0.20/24
+        gateway: 5.1.0.1
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
+    services:
+      - name: web
+        command: [/usr/sbin/nginx]
+        ports: [tcp/443]
+        reachable_from: [uplink]
+"};
+
+/// Every claim the router of [`PROJECT`] whose file is `source` is asked.
+fn public(source: &str) -> Vec<Expectation> {
+    claims_on(PROJECT, source)
+}
+
+/// Every claim's id.
+fn ids(claims: &[Expectation]) -> Vec<&str> {
+    claims.iter().map(|claim| claim.id.as_str()).collect()
+}
+
+/// The script a breaker of `claim` breaks it with.
+fn breaks(claim: &Expectation) -> &str {
+    match &claim.breaker {
+        Breaker::Commands { breaks, .. } => breaks,
+        other => panic!("{}: {other:?}", claim.id),
+    }
+}
+
+#[test]
+fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
+    let claims = public(PUBLIC);
+    let proxied = claim(&claims, "firewall:synproxy/uplink/443");
+    assert_eq!(proxied.level, Level::Four);
+    assert_eq!(
+        proxied.check,
+        Check::Synproxied {
+            network: "uplink".to_owned(),
+            port: Port::tcp(443),
+            scale: 7,
+        }
+    );
+    assert_eq!(proxied.origin.field, "networks.internet");
+    // Broken by keeping the SYN from the tracker no longer.
+    assert!(breaks(proxied).contains("nft -a list chain inet atomos early | grep -F -- 'notrack'"));
+    // And the listener's own window scale, under no flood, the proxy's:
+    // broken by a larger buffer a program may ask for, which grows it.
+    let scaled = claim(&claims, "firewall:window_scale/uplink/443");
+    assert_eq!(
+        scaled.check,
+        Check::WindowScaled {
+            network: "uplink".to_owned(),
+            port: Port::tcp(443),
+            scale: 7,
+        }
+    );
+    assert_eq!(scaled.level, Level::Four);
+    assert_eq!(
+        scaled.breaker,
+        Breaker::Commands {
+            breaks: "sysctl -q -w net.core.rmem_max=16777216".to_owned(),
+            mends: "sysctl -q -w net.core.rmem_max=212992".to_owned(),
+        }
+    );
+    // No port of the network the machine serves is proxied.
+    assert!(
+        !ids(&claims)
+            .iter()
+            .any(|id| id.starts_with("firewall:synproxy/lan"))
+    );
+}
+
+#[test]
+fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
+    let claims = public(PUBLIC);
+    let forged = claim(&claims, "firewall:unspoofed/lan");
+    assert_eq!(
+        forged.check,
+        Check::Unspoofed {
+            network: "lan".to_owned(),
+            forged: "uplink".to_owned(),
+            port: Port::tcp(53),
+        }
+    );
+    // Broken by the ruleset's rules alone: the kernel's own filter is off,
+    // so nothing else drops the forged source.
+    let broken = breaks(forged);
+    assert!(broken.contains("grep -F -- 'fib saddr'"), "{broken}");
+    assert!(!broken.contains("rp_filter"), "{broken}");
+    // From the way out the internet reaches into, a source of the
+    // network it serves: broken by reverse paths unfiltered and bogons let
+    // in, as an address of a private range is one as well.
+    let inward = claim(&claims, "firewall:unspoofed/uplink");
+    assert_eq!(
+        inward.check,
+        Check::Unspoofed {
+            network: "uplink".to_owned(),
+            forged: "lan".to_owned(),
+            port: Port::tcp(443),
+        }
+    );
+    assert_eq!(inward.origin.field, "networks.role");
+    let broken = breaks(inward);
+    assert!(
+        broken.contains("list chain inet atomos early | grep -F -- 'fib saddr'")
+            && broken.contains("list chain inet atomos input | grep -F -- '@bogons'"),
+        "{broken}"
+    );
+    // Not where no port is proxied to ask there.
+    let closed = public(&PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [lan]"));
+    assert!(!ids(&closed).contains(&"firewall:unspoofed/uplink"));
+    // A machine of one network has no other to forge.
+    let alone = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
+        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+    );
+    assert!(
+        !ids(&alone)
+            .iter()
+            .any(|id| id.starts_with("firewall:unspoofed"))
+    );
+}
+
+#[test]
+fn a_bogon_is_claimed_refused_only_where_the_internet_routes_to_the_machine() {
+    let claims = public(PUBLIC);
+    let bogons = claim(&claims, "firewall:bogons/uplink");
+    assert_eq!(
+        bogons.check,
+        Check::BogonRefused {
+            network: "uplink".to_owned(),
+            port: Port::tcp(443),
+        }
+    );
+    assert!(breaks(bogons).contains("'@bogons'"));
+    // At an address of the documentation's, the filter steps aside, and
+    // nothing is claimed of it; nor where the address is handed out.
+    for address in [
+        "address: 198.51.100.20/24\n    gateway: 198.51.100.1",
+        "address: dhcp",
+    ] {
+        let elsewhere =
+            public(&PUBLIC.replace("address: 5.1.0.20/24\n    gateway: 5.1.0.1", address));
+        assert!(
+            !ids(&elsewhere).contains(&"firewall:bogons/uplink"),
+            "{address}"
+        );
+        assert!(ids(&elsewhere).contains(&"firewall:synproxy/uplink/443"));
+    }
+    // Nor where no port is proxied to ask.
+    let closed = public(&PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [lan]"));
+    assert!(!ids(&closed).contains(&"firewall:bogons/uplink"));
+}
+
+#[test]
+fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
+    let claims = public(PUBLIC);
+    let Check::CommandSucceeds { argv } = &claim(&claims, "firewall:connection_table").check else {
+        panic!("a command");
+    };
+    let script = &argv[2];
+    // No rounding: the share over an entry's bytes is the size.
+    assert!(script.starts_with("entries=$(( $(sed -n"), "{script}");
+    assert!(script.contains("* 1024 * 6 / 100 / 384 ));"), "{script}");
+    assert!(!script.contains("while"), "{script}");
+    // The buckets as many, rounded up to a whole page of them, as the
+    // kernel rounds them.
+    assert!(
+        script.ends_with("nf_conntrack_buckets)\" = \"$(( (entries + 511) / 512 * 512 ))\""),
+        "{script}"
+    );
+    assert!(
+        script.contains("-ge 131072 ] || entries=131072"),
+        "{script}"
+    );
+    assert!(
+        script.contains("-le 4194304 ] || entries=4194304"),
+        "{script}"
+    );
+    // Fixed, on a machine that carries nobody's connections.
+    let alone = super::common::claims::claims("");
+    let Check::CommandSucceeds { argv } = &claim(&alone, "firewall:connection_table").check else {
+        panic!("a command");
+    };
+    assert!(argv[2].starts_with("entries=131072; test"), "{}", argv[2]);
+    // Where the SYN proxy answers, no connection taken up in its middle;
+    // and where connections are carried, a routed one kept the kernel's
+    // five days -- broken by the translator's, as it once was everywhere.
+    for (id, value) in [
+        ("firewall:tracking/whole", "0\n."),
+        ("firewall:tracking/routed", "432000\n."),
+    ] {
+        let Check::CommandSucceeds { argv } = &claim(&claims, id).check else {
+            panic!("a command");
+        };
+        assert!(
+            argv[2].ends_with(&format!("'{value}'")),
+            "{id}: {}",
+            argv[2]
+        );
+        // Neither on a machine that carries and proxies nothing: the
+        // kernel's own there, a connection forgotten taken up again.
+        assert!(!ids(&alone).contains(&id), "{id}");
+    }
+    assert_eq!(
+        breaks(claim(&claims, "firewall:tracking/routed")),
+        "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=7440"
+    );
+    // Nothing translated without a route out.
+    assert!(!ids(&claims).contains(&"firewall:tracking/translated"));
+    // A router that proxies nothing keeps loose pickup; one that routes out
+    // keeps a translated connection idle for two hours and four minutes.
+    let router = public(
+        &(PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [lan]")
+            + "firewall:\n  routes:\n    - from: lan\n      to: uplink\n"),
+    );
+    assert!(!ids(&router).contains(&"firewall:tracking/whole"));
+    assert!(ids(&router).contains(&"firewall:tracking/routed"));
+    let translated = claim(&router, "firewall:tracking/translated");
+    let Check::CommandSucceeds { argv } = &translated.check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].starts_with(
+            "nft list ct timeout inet atomos translated | grep -qF 'established : 2h4m'"
+        ) && argv[2].ends_with(
+            "nft list chain inet atomos translation | grep -qF 'ct timeout set \"translated\"'"
+        ),
+        "{}",
+        argv[2]
+    );
+    assert!(
+        breaks(translated)
+            .contains("nft -a list chain inet atomos translation | grep -F -- 'ct timeout set'")
+    );
+}
+
+#[test]
+fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_init_derives_them() {
+    let claims = public(&PUBLIC.replace("ports: [tcp/443]", "ports: [tcp/443, tcp/8443]"));
+    let thresholds = claim(&claims, "firewall:handshake_thresholds");
+    assert_eq!(thresholds.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &thresholds.check else {
+        panic!("a command");
+    };
+    // The table as atomos-init works it out, a sixteenth of it over 120 s
+    // over the two ports, never less than one; each port's limit asked.
+    assert!(argv[2].starts_with("entries=$(( $(sed -n"), "{}", argv[2]);
+    assert!(
+        argv[2].contains("rate=$(( entries / 16 / 120 / 2 )); [ \"$rate\" -ge 1 ] || rate=1;"),
+        "{}",
+        argv[2]
+    );
+    assert!(
+        argv[2].contains(
+            "for limit in 'handshakes.uplink.tcp443' 'handshakes.uplink.tcp8443'; do nft list \
+             limit inet atomos \"$limit\" | grep -qF \"rate over $rate/second\" || exit 1; done"
+        ),
+        "{}",
+        argv[2]
+    );
+    // Broken by every limit at one SYN a second, the ruleset loaded again.
+    let broken = breaks(thresholds);
+    assert!(
+        broken.contains(
+            "{ echo 'flush ruleset'; sed 's|^\\(\t*rate over \\)[0-9]*/second$|\\11/second|'"
+        ),
+        "{broken}"
+    );
+    // None where nothing is proxied.
+    let closed = public(&PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [lan]"));
+    assert!(!ids(&closed).contains(&"firewall:handshake_thresholds"));
+}
+
+#[test]
+fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
+    let project = indoc! {"
+        domain: home.arpa
+        networks:
+          - name: fibre
+            internet: exposed
+          - name: lte
+            internet: exposed
+            range: 100.70.0.0/24
+          - name: lan
+            vlan: 10
+            range: 192.168.10.0/24
+    "};
+    let source = indoc! {"
+        networks:
+          - network: fibre
+            address: 5.1.0.20/24
+            gateway: 5.1.0.1
+            priority: 1
+          - network: lte
+            address: dhcp
+            priority: 2
+          - network: lan
+            role: provider
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+        users:
+          - name: ada
+        ssh:
+          reachable_from: [fibre, lte]
+          users:
+            - user: ada
+              keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
+        acknowledge:
+          - warning: reached-from-the-internet
+            because: the test asks SSH from afar by each way out
+    "};
+    let claims = claims_on(project, source);
+    let back = claim(&claims, "networks:way_back/lte");
+    assert_eq!(
+        back.check,
+        Check::AnsweredAfar {
+            network: "lte".to_owned(),
+            port: Port::tcp(22),
+        }
+    );
+    assert_eq!(back.level, Level::Four);
+    assert_eq!(back.origin.field, "networks.priority");
+    assert!(breaks(back).contains("grep -F -- 'meta mark set iifname'"));
+    assert!(ids(&claims).contains(&"networks:way_back/fibre"));
+    // Not where it opens nothing there; nor with one way out.
+    let closed = claims_on(project, &source.replace("[fibre, lte]", "[fibre]"));
+    assert!(!ids(&closed).contains(&"networks:way_back/lte"));
+    assert!(ids(&closed).contains(&"networks:way_back/fibre"));
+    assert!(
+        !ids(&public(PUBLIC))
+            .iter()
+            .any(|id| id.starts_with("networks:way_back/"))
+    );
+}
+
+#[test]
+fn a_tunnel_is_claimed_filtered_loosely_by_the_firewall_and_nowhere_else() {
+    let joined = claims_on(
+        &PROJECT.replace(
+            "range: 192.168.10.0/24\n",
+            "range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: phone\n          \
+             address: 192.168.10.20\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        ),
+        PUBLIC,
+    );
+    let loose = claim(&joined, "firewall:reverse_path/lan-wg");
+    assert_eq!(loose.level, Level::Two);
+    let Check::CommandSucceeds { argv } = &loose.check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].contains("grep -F ' fib saddr oif missing ' | grep -qF '\"lan-wg\"'"),
+        "{}",
+        argv[2]
+    );
+    assert!(
+        argv[2].contains("grep -F 'iifname != ' | grep -qF '\"lan-wg\"'"),
+        "{}",
+        argv[2]
+    );
+    assert!(breaks(loose).contains("grep -F -- ' fib saddr oif missing '"));
+    // The kernel's own loose mode is claimed no more.
+    assert!(!ids(&joined).contains(&"wireguard:loose/lan"));
+    assert!(
+        !ids(&public(PUBLIC))
+            .iter()
+            .any(|id| id.starts_with("firewall:reverse_path/"))
+    );
+}

@@ -25,7 +25,9 @@
 //! `serve-page` ([`page`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
-//! from there as `audit-tls` ([`tls`]).
+//! from there as `audit-tls` ([`tls`]); and a handshake from a forged
+//! source, and a flood of them, it sends and watches for there as
+//! `send-syn`, `watch-segments` and `flood-syns` ([`probe::forged`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -50,6 +52,7 @@ mod provider;
 mod radios;
 mod settling;
 mod tls;
+mod tracked;
 mod tunnels;
 mod way;
 
@@ -82,6 +85,9 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// Where the kernel says how full its connection table is, and how large.
+const TRACKED: &str = "/proc/sys/net/netfilter";
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
@@ -89,37 +95,8 @@ fn main() -> ExitCode {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
         return ExitCode::SUCCESS;
     }
-    // What the prober runs inside a network namespace: this daemon again, to
-    // be the network a machine joins, or to be what a probe reaches.
-    match arguments.get(1).map(String::as_str) {
-        Some("serve-dhcp") => return serving(&arguments[2..]),
-        Some("listen") => return listening(&arguments[2..]),
-        Some("serve-dns") => return answering(&arguments[2..]),
-        Some("serve-update") => return updating(&arguments[2..]),
-        Some("serve-provider") => {
-            let answered =
-                provider::serve_request(&arguments[2..], std::io::stdin(), std::io::stdout());
-            return exited("serve-provider", answered);
-        }
-        Some("serve-page") => {
-            let answered =
-                page::serve_request(&arguments[2..], std::io::stdin(), std::io::stdout());
-            return exited("serve-page", answered);
-        }
-        Some("ask-time") => return asking_the_time(&arguments[2..]),
-        // What a server of the machine's shows a client there (Q-249).
-        Some("audit-tls") => return tls::audit(&arguments[2..]),
-        // And whether PostgreSQL refuses a client that shows none (Q-264).
-        Some("refused-postgres") => return tls::refused_postgres(&arguments[2..]),
-        // And whether a client is let in with its certificate (Q-264).
-        Some("connects-postgres") => return tls::connects_postgres(&arguments[2..]),
-        // And on a machine that joins a WLAN, the access points the test
-        // stands for, before NetworkManager looks for them.
-        Some("air") => return radios::air(&arguments[2..]),
-        // How long a connection to the machine takes, as a client waits for
-        // it (Q-256).
-        Some("time-connections") => return probe::timing::time_connections(&arguments[2..]),
-        _ => {}
+    if let Some(ended) = subcommand(&arguments) {
+        return ended;
     }
     let path = arguments
         .get(1)
@@ -176,7 +153,7 @@ fn main() -> ExitCode {
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken));
         }
-        asked::Command::Break(id) => said(
+        asked::Command::Break(id) => reply(
             "broke",
             &id,
             claim::by_id(&claims, &id).map_or_else(
@@ -184,7 +161,7 @@ fn main() -> ExitCode {
                 |claim| one_by_one.broke(claim),
             ),
         ),
-        asked::Command::Mend(id) => said("mended", &id, one_by_one.mended(&id)),
+        asked::Command::Mend(id) => reply("mended", &id, one_by_one.mended(&id)),
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
         // after.
@@ -198,7 +175,7 @@ fn main() -> ExitCode {
         }
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
-        asked::Command::Aired(on) => said("air", if on { "on" } else { "off" }, radios::aired(on)),
+        asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
         // Each place it writes to full, and emptied again (Q-265).
         asked::Command::Full => full::fill_each(),
         // Its wall clock, for the world to keep the same (Q-266).
@@ -208,6 +185,9 @@ fn main() -> ExitCode {
         ),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
+        // How full the connection table is, around a flood (measurement
+        // 0097).
+        asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
@@ -222,6 +202,54 @@ fn main() -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// What the prober runs inside a network namespace: this daemon again, to
+/// be the network a machine joins, or to be what a probe reaches -- how it
+/// ended, or none where `arguments` name no such command.
+fn subcommand(arguments: &[String]) -> Option<ExitCode> {
+    let rest = arguments.get(2..).unwrap_or_default();
+    Some(match arguments.get(1).map(String::as_str) {
+        Some("serve-dhcp") => serving(rest),
+        Some("listen") => listening(rest),
+        Some("serve-dns") => answering(rest),
+        Some("serve-update") => updating(rest),
+        Some("serve-provider") => {
+            let answered = provider::serve_request(rest, std::io::stdin(), std::io::stdout());
+            exited("serve-provider", answered)
+        }
+        Some("serve-page") => {
+            let answered = page::serve_request(rest, std::io::stdin(), std::io::stdout());
+            exited("serve-page", answered)
+        }
+        Some("ask-time") => asking_the_time(rest),
+        // What a server of the machine's shows a client there (Q-249).
+        Some("audit-tls") => tls::audit(rest),
+        // And whether PostgreSQL refuses a client that shows none (Q-264).
+        Some("refused-postgres") => tls::refused_postgres(rest),
+        // And whether a client is let in with its certificate (Q-264).
+        Some("connects-postgres") => tls::connects_postgres(rest),
+        // And on a machine that joins a WLAN, the access points the test
+        // stands for, before NetworkManager looks for them.
+        Some("air") => radios::air(rest),
+        // How long a connection to the machine takes, as a client waits for
+        // it (Q-256).
+        Some("time-connections") => probe::timing::time_connections(rest),
+        // A SYN from a source of the prober's choosing, what answers one,
+        // and a flood of them while a client connects beside it.
+        Some("send-syn") => probe::forged::send_syn(rest, probe::forged::raw_sender),
+        Some("watch-segments") => probe::forged::watch_segments(
+            rest,
+            probe::forged::packet_receiver,
+            probe::forged::ANSWERED_WITHIN,
+        ),
+        Some("flood-syns") => probe::forged::flood_syns(
+            rest,
+            (probe::forged::raw_sender, probe::forged::packet_receiver),
+            &probe::forged::FLOOD,
+        ),
+        _ => return None,
+    })
 }
 
 /// Whether the claim `id` is one of those [`FAILING`] names: itself, or
@@ -259,13 +287,18 @@ fn say(priority: atomos_journal::Priority, line: &str) {
     eprintln!("{priority}{line}");
 }
 
-/// What came of breaking or mending the claim `id`, said as the daemon says
-/// it: `TESTD <word> <id>`, and after a tab why nothing was, where nothing
-/// was.
-fn said(word: &str, id: &str, came: Result<(), String>) {
+/// What came of breaking or mending the claim `id`, answered on the
+/// daemon's line ([`said`]).
+fn reply(word: &str, id: &str, came: Result<(), String>) {
+    println!("{}", said(word, id, came));
+}
+
+/// What came of breaking or mending the claim `id`, as the daemon says it:
+/// `TESTD <word> <id>`, and after a tab why nothing was, where nothing was.
+fn said(word: &str, id: &str, came: Result<(), String>) -> String {
     match came {
-        Ok(()) => println!("TESTD {word} {id}"),
-        Err(why) => println!("TESTD {word} {id}\t{why}"),
+        Ok(()) => format!("TESTD {word} {id}"),
+        Err(why) => format!("TESTD {word} {id}\t{why}"),
     }
 }
 
@@ -611,6 +644,45 @@ mod tests {
         super::asked_once(&claims, "links:carries/ber-ham");
         super::asked_once(&claims, "links:carries/ber-muc");
         assert_eq!(claims.len(), 1);
+    }
+
+    #[test]
+    fn a_command_the_prober_runs_is_told_apart_from_a_claims_file() {
+        let exit = |code: std::process::ExitCode| format!("{code:?}");
+        let arguments = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|word| (*word).to_owned()).collect()
+        };
+        // Each called without what it needs: said how it is called, and
+        // ended as a failure -- but the servers of one request, which read
+        // it from their standard input.
+        for command in [
+            "serve-dhcp",
+            "listen",
+            "serve-dns",
+            "serve-update",
+            "ask-time",
+            "send-syn",
+            "watch-segments",
+            "flood-syns",
+        ] {
+            assert_eq!(
+                super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
+                Some(exit(std::process::ExitCode::FAILURE)),
+                "{command}"
+            );
+        }
+        // A claims file, or none, is the daemon's own run.
+        assert!(super::subcommand(&arguments(&["atomos-testd", "/claims"])).is_none());
+        assert!(super::subcommand(&arguments(&["atomos-testd"])).is_none());
+    }
+
+    #[test]
+    fn what_came_of_a_break_is_said_with_why_nothing_was() {
+        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
+        assert_eq!(
+            super::said("mended", "dns:x", Err("no such claim".to_owned())),
+            "TESTD mended dns:x\tno such claim"
+        );
     }
 
     #[test]

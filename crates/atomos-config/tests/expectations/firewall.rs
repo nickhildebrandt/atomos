@@ -331,15 +331,13 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
         assert_eq!(find(id).origin.field, field, "{id}");
     }
     // The table's size, as sysctl answers it, on every image.
-    for setting in ["nf_conntrack_max", "nf_conntrack_buckets"] {
-        let held = find(&format!("firewall:connection_table/{setting}"));
-        assert_eq!(held.level, Level::Three);
-        assert!(
-            matches!(&held.breaker, Breaker::Commands { breaks, .. } if breaks.contains(setting)),
-            "{:?}",
-            held.breaker
-        );
-    }
+    let held = find("firewall:connection_table");
+    assert_eq!(held.level, Level::Three);
+    assert!(
+        matches!(&held.breaker, Breaker::Commands { breaks, .. } if breaks.contains("nf_conntrack_max")),
+        "{:?}",
+        held.breaker
+    );
     // A group that says nothing of its own claims nothing of its own.
     let ids: Vec<String> = claims_on(NARROWED_ON, NARROWED)
         .into_iter()

@@ -291,12 +291,13 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
             .iter()
             .any(|claim| claim.id == "wireguard:up/vpn" || claim.id == "wireguard:proxied/vpn")
     );
-    assert_eq!(
-        check_of(&claims, "wireguard:loose/vpn"),
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/conf/vpn/rp_filter".to_owned(),
-            content: "2".to_owned(),
-        }
+    // Its reverse path is the firewall's to filter, loosely, and claimed
+    // there: the kernel's own loose mode is set and claimed no more.
+    assert!(!claims.iter().any(|claim| claim.id == "wireguard:loose/vpn"));
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim.id == "firewall:reverse_path/vpn")
     );
     // The key, asked of a `wg` that answers as the kernel would: one there,
     // and none -- `wg` prints `(none)` for an interface with no key.
@@ -485,12 +486,10 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
             needle: " dev headquarters-wg ".to_owned(),
         }
     );
-    assert_eq!(
-        check_of(&claims, "wireguard:loose/headquarters"),
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/conf/headquarters-wg/rp_filter".to_owned(),
-            content: "2".to_owned(),
-        }
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim.id == "firewall:reverse_path/headquarters-wg")
     );
     // The wire answers for the peers.
     assert_eq!(
@@ -528,15 +527,14 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
             answered: false,
         }
     );
-    // The wire is claimed as a network is, and nothing claims it a tunnel.
+    // The wire is claimed as a network is, and nothing claims it a tunnel;
+    // the tunnel beside it only its loose reverse path.
     assert!(
         claims
             .iter()
             .any(|claim| claim.id == "networks:up/headquarters")
     );
-    assert!(
-        !claims
-            .iter()
-            .any(|claim| claim.id.contains("headquarters-wg"))
-    );
+    assert!(!claims.iter().any(|claim| {
+        claim.id.contains("headquarters-wg") && claim.id != "firewall:reverse_path/headquarters-wg"
+    }));
 }

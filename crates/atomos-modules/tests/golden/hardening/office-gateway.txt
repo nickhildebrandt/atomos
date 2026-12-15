@@ -151,8 +151,8 @@ blacklist vivid
 # Written by atomos: §12, which is not a block in the configuration.
 # Changes here are replaced on the next build; change the configuration instead.
 net.ipv4.tcp_syncookies = 1
-net.ipv4.conf.all.rp_filter = 1
-net.ipv4.conf.default.rp_filter = 1
+net.ipv4.conf.all.rp_filter = 0
+net.ipv4.conf.default.rp_filter = 0
 net.ipv4.conf.all.arp_filter = 1
 net.ipv4.conf.default.arp_filter = 1
 net.ipv4.conf.*.accept_redirects = 0

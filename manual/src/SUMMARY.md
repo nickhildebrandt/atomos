@@ -66,6 +66,7 @@
   - [Projects, machines and settings](concepts/projects-machines-and-settings.md)
   - [The configuration language](concepts/the-configuration-language.md)
   - [Closed by default](concepts/closed-by-default.md)
+  - [Floods and forged senders](concepts/floods-and-forgeries.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
   - [Trust and keys](concepts/trust-and-keys.md)
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)

@@ -871,13 +871,18 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
     out
 }
 
-/// Each of several ways out in its place (Q-272): its default route at the
-/// metric its `priority` derives, so that the kernel takes the first while
-/// it is up and the next when it is not -- and a way out whose cable is out
-/// left aside at once, though it keeps its address, which a fixed one does
+/// Each of several ways out in its place (Q-272): its default route in its
+/// own table at the metric its `priority` derives, the table asked in the
+/// order the priorities say, so that the kernel takes the first while it is
+/// up and the next when it is not -- and a way out whose cable is out left
+/// aside at once, though it keeps its address, which a fixed one does
 /// (`ignore-carrier`).
 fn ordered(network: &Network) -> Vec<Expectation> {
-    let (Some(priority), Some(metric)) = (&network.priority, network.route_metric()) else {
+    let (Some(priority), Some(metric), Some(table)) = (
+        &network.priority,
+        network.route_metric(),
+        network.route_table(),
+    ) else {
         return Vec::new();
     };
     let name = &network.name.value;
@@ -887,7 +892,7 @@ fn ordered(network: &Network) -> Vec<Expectation> {
             // Its default route taken away, and NetworkManager bringing the
             // profile up again, which sets it as before.
             breaker: Breaker::Commands {
-                breaks: format!("ip -4 route del default dev {name} metric {metric}"),
+                breaks: format!("ip -4 route del default dev {name} metric {metric} table {table}"),
                 mends: format!("nmcli connection up {name}"),
             },
             id: format!("networks:priority/{name}"),
@@ -899,7 +904,8 @@ fn ordered(network: &Network) -> Vec<Expectation> {
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "ip -4 route show default dev {name} | grep -Eq ' metric {metric}( |$)'"
+                        "ip -4 route show table {table} default dev {name} | grep -Eq ' metric \
+                         {metric}( |$)'"
                     ),
                 ],
             },

@@ -35,7 +35,7 @@ system's own answer belongs:
 | Setting | Value | Why | Claimed |
 | --- | --- | --- | --- |
 | `net.ipv4.tcp_syncookies` | `1` | Somebody flooding half-open connections does not get to fill the table | yes |
-| `net.ipv4.conf.all.rp_filter`, `.default.rp_filter` | `1` | Strict: a packet claiming to come from a direction it could not have come from is dropped | both |
+| `net.ipv4.conf.all.rp_filter`, `.default.rp_filter` | `0` | Off: the firewall's early chain drops a packet claiming to come from a direction it could not have come from, by the same lookup, once ([below](#hardening)) | both |
 | `net.ipv4.conf.all.arp_filter`, `.default.arp_filter` | `1` | The same reasoning, for ARP | both |
 | `net.ipv4.conf.*.accept_redirects` | `0` | A redirect is being told where to send traffic by somebody who does not get to decide that. On **every** interface, not `all` and `default` alone: on a machine that does not forward the kernel takes one when `all` *or* the interface says so, and an interface that exists when the file is read — `lo`, the network card — was made with the kernel's own `1`, which `default` does not reach. `*` is every one systemd-sysctl finds, `default` among them, so those made later start at `0` too | `all`, and every interface |
 | `net.ipv4.conf.*.send_redirects` | `0` | The same, the other way — sent when `all` or the interface says so, router or not | `all`, and every interface |
@@ -161,12 +161,17 @@ part of it:
   keyboard and console set-up, waiting for the network — needs no entry: it
   has finished before anything could reach it. Every other running service is
   confined, and the running machine is asked.
-- **`rp_filter` is strict** even though asymmetric routing — what WireGuard
-  beside an ordinary network produces — needs the loose mode. That exception
-  is [`wireguard`](wireguard.md)'s, on each tunnel's interface by name: the
-  kernel filters an interface by the larger of `all` and its own value, so a
-  tunnel's `2` loosens that interface and no other, and this list stays as it
-  is.
+- **`rp_filter` is off, because the firewall filters reverse paths.** Its
+  `fib saddr . iif oif missing drop`, before the connection tracker, is the
+  same strict check by the kernel's own route lookup, under every routing
+  table, for IPv4 and IPv6 alike, and loose on a WireGuard tunnel by name
+  ([`firewall`](firewall.md#before-the-connection-tracker)); the kernel's
+  setting would look every forwarded packet's route up a second time for
+  nothing, and on every interface, as the kernel takes the larger of `all`
+  and its own. CIS asks for `1`, and the check it stands for is the
+  firewall's: the claims `firewall:unspoofed/<network>` send the forged
+  source and see it dropped, with nothing else left to drop it. What the
+  kernel logged as a martian the early chain counts.
 
 ## Cut to atomos
 

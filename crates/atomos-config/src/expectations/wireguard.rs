@@ -6,9 +6,9 @@
 //! access: the interface answers on its port; it holds a key — which only the
 //! keyring can have given NetworkManager, since no file holds it; each
 //! peer is let in with its key and from its own address alone, and is routed
-//! to through the tunnel; and the interface filters what arrives on it
-//! loosely, as what a tunnel carries beside an ordinary network has to be
-//! (master prompt §27).
+//! to through the tunnel. What arrives on it the firewall filters loosely,
+//! as what a tunnel carries beside an ordinary network has to be (master
+//! prompt §27), and claims (`firewall:reverse_path/<tunnel>`).
 //!
 //! Beside a network with a wire, the tunnel is an interface of its own: up,
 //! with the machine's address on the network, and the wire's interface
@@ -149,16 +149,11 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             },
         });
     }
-    out.push(Expectation {
-        breaker: reassigned(&format!("net/ipv4/conf/{device}/rp_filter"), "2"),
-        id: format!("wireguard:loose/{network}"),
-        level: Level::Two,
-        origin: written(config, BLOCK, None),
-        check: Check::FileEquals {
-            path: format!("/proc/sys/net/ipv4/conf/{device}/rp_filter"),
-            content: "2".to_owned(),
-        },
-    });
+    // Its reverse path, the firewall's to filter loosely.
+    out.push(super::firewall::loosely_filtered(
+        device,
+        written(config, BLOCK, None),
+    ));
     out
 }
 

@@ -60,7 +60,7 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
             "networks.wireguard.peers.key",
             Some(16),
         ),
-        ("wireguard:loose/vpn", "networks.wireguard", None),
+        ("firewall:reverse_path/vpn", "networks.wireguard", None),
     ] {
         assert_eq!(origin(&claims, id), project_file(field, line), "{id}");
     }

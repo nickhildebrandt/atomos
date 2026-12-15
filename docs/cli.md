@@ -356,7 +356,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  135                                                                                │
+│ Expectations  134                                                                                │
 │ Build steps   17                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -404,64 +404,80 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  263                                                                                │
+│ Expectations  265                                                                                │
 │ Build steps   32                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw01                            because its name in the project, line 33            │
-│ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
-│                                              project file                                        │
-│ resolver     this machine, on the loopback   because it serves private                           │
-│ forwarding   on                              because it serves private                           │
-│ dnssec       every answer checked against    because it serves private, and its clients ask it   │
-│              the root's keys                                                                     │
-│ threats      refused as the feeds list       because the project's file says nothing of its use, │
-│              them: abuse.ch Feodo Tracker    which is taken to be commercial: URLhaus and        │
-│              (CC0 1.0, for any use)          ThreatFox are free for not-for-profit use, or under │
-│                                              Spamhaus's licence, and fetched where the project's │
-│                                              `use` says so and the machine gives abuse.ch's key  │
-│                                              (`dns.feeds_key`)                                   │
+│ host name     gw01                            because its name in the project, line 33           │
+│ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
+│                                               project file                                       │
+│ resolver      this machine, on the loopback   because it serves private                          │
+│ forwarding    on                              because it serves private                          │
+│ dnssec        every answer checked against    because it serves private, and its clients ask it  │
+│               the root's keys                                                                    │
+│ threats       refused as the feeds list       because the project's file says nothing of its     │
+│               them: abuse.ch Feodo Tracker    use, which is taken to be commercial: URLhaus and  │
+│               (CC0 1.0, for any use)          ThreatFox are free for not-for-profit use, or      │
+│                                               under Spamhaus's licence, and fetched where the    │
+│                                               project's `use` says so and the machine gives      │
+│                                               abuse.ch's key (`dns.feeds_key`)                   │
 │ exempt                                                                                           │
 │ deb.debian.org, digicert.com, epss.empiricalsecurity.com, feodotracker.abuse.ch, github.com,     │
 │ globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov, objects.githubusercontent.com,         │
 │ office.example.com, osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de,       │
 │ ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org, │
 │ snapshot.debian.org, sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com, www.cisa.gov         │
-│                                              because what the machine and atomos need themselves │
-│                                              -- its domain, the names it serves and reaches,     │
-│                                              where it takes its updates and its feeds from, the  │
-│                                              hosts atomos's own tools reach -- whatever a feed   │
-│                                              lists                                               │
-│ persistence  on the pool system              because an installation, which is the default       │
-│                                              target, has a pool, so what it keeps there -- its   │
-│                                              journal, its runtime vault, the datasets it mounts  │
-│                                              -- outlives a boot                                  │
-│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
-│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
-│                                              per kernel, and signs its module with the machine's │
-│                                              Secure Boot db key                                  │
-│ arc          at most 50 % of the memory      because half the memory caches the pools, and half  │
-│                                              is left to what the machine runs, whose own caches  │
-│                                              a cache that grows into all of it would push out    │
-│ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
-│              days, a tenth of the pool at    dataset of its own there; the 90 days are atomos's  │
-│              most                            own, as `journal.keep` is not written               │
-│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
-│              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
-│              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
-│              sth2.nts.netnod.se, over NTS    outvoted                                            │
-│ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
-│                                              first host                                          │
-│ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │
-│              external                        is given the address                                │
-│ names        on private: files as            because this machine runs private, and the          │
-│              192.168.10.5                    project's other machines on it are asked for there, │
-│                                              by their names                                      │
-│ exposure     nothing                         because the internet reaches into external, and     │
-│                                              reaches what is named for it there                  │
-│ outputs      uki                             because `outputs` is not written, and a machine is  │
-│                                              booted from that                                    │
+│                                               because what the machine and atomos need           │
+│                                               themselves -- its domain, the names it serves and  │
+│                                               reaches, where it takes its updates and its feeds  │
+│                                               from, the hosts atomos's own tools reach --        │
+│                                               whatever a feed lists                              │
+│ persistence   on the pool system              because an installation, which is the default      │
+│                                               target, has a pool, so what it keeps there -- its  │
+│                                               journal, its runtime vault, the datasets it mounts │
+│                                               -- outlives a boot                                 │
+│ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
+│               image's kernel                  compiles the OpenZFS release this atomos pins,     │
+│                                               once per kernel, and signs its module with the     │
+│                                               machine's Secure Boot db key                       │
+│ arc           at most 50 % of the memory      because half the memory caches the pools, and half │
+│                                               is left to what the machine runs, whose own caches │
+│                                               a cache that grows into all of it would push out   │
+│ journal       kept on the pool system, 90     because it is the first pool, and the journal has  │
+│               days, a tenth of the pool at    a dataset of its own there; the 90 days are        │
+│               most                            atomos's own, as `journal.keep` is not written     │
+│ clock         kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers │
+│               ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's   │
+│               sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is  │
+│               sth2.nts.netnod.se, over NTS    outvoted                                           │
+│ address       192.168.10.1/24 on private      because this machine provides private: its range's │
+│                                               first host                                         │
+│ address       the PPPoE session's on          because its `pppoe` block dials the session, which │
+│               external                        is given the address                               │
+│ names         on private: files as            because this machine runs private, and the         │
+│               192.168.10.5                    project's other machines on it are asked for       │
+│                                               there, by their names                              │
+│ exposure      nothing                         because the internet reaches into external, and    │
+│                                               reaches what is named for it there                 │
+│ idle timeout  7440 s for a connection out of  because a translator forgets an idle connection    │
+│               external, the kernel's 432000   after two hours and four minutes at the least (RFC │
+│               s for every other               5382), longer than TCP's keepalive; one routed or  │
+│                                               to this machine is not taken up again where the    │
+│                                               SYN proxy answers, and is kept                     │
+│ bogons        refused on external             because no sender on the internet has an address   │
+│                                               of the special-purpose blocks (RFC 6890) -- where  │
+│                                               this machine's own address there is one the        │
+│                                               internet routes to                                 │
+│ fragments     to this machine, dropped on     because nothing this machine runs or translates    │
+│               private                         there takes one: no service over UDP of the        │
+│                                               operator's, no WireGuard, no link, no TCP port the │
+│                                               internet reaches, nothing translated out of it     │
+│ connections   6 % of the memory, 131072       because this machine carries other machines'       │
+│               entries at least                connections: it serves a network, or the internet  │
+│                                               reaches something of its (measurement 0097)        │
+│ outputs       uki                             because `outputs` is not written, and a machine is │
+│                                               booted from that                                   │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level        elevated                                                                            │
 │ reach        the internet reaches nothing                                                        │
@@ -566,10 +582,10 @@ its decisions, with what it was derived from.
 $ atomos validate examples/studio
 Validate examples/studio/router.atomos.yaml · 6 steps
 ...
-│ names        on servers: files as            because this machine runs servers, and the          │
-│              192.168.20.14; db as            project's other machines on it are asked for there, │
-│              192.168.20.67; intranet as      by their names                                      │
-│              192.168.20.150                                                                      │
+│ names         on servers: files as            because this machine runs servers, and the         │
+│               192.168.20.14; db as            project's other machines on it are asked for       │
+│               192.168.20.67; intranet as      there, by their names                              │
+│               192.168.20.150                                                                     │
 ...
 Validate examples/studio/files.atomos.yaml · 6 steps
 ...

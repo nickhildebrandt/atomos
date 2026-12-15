@@ -1,0 +1,606 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A TCP segment inside its IPv4 packet, made and read by hand, as the
+//! prober sends one on a raw socket and sees one on a packet socket: the
+//! SYN that opens a
+//! handshake -- from a source of the prober's choosing, which is what a raw
+//! socket is for -- and whatever the machine answers it with
+//! (docs/boot/testd.md: `synproxied`, `unspoofed`, `bogon-refused`). What is
+//! read arrives on a network's wire, from anybody, and the reading ends in a
+//! segment or in a refusal. Fuzzed as `read_tcp_segment` (§7).
+//!
+//! Both headers are RFC 791's and RFC 9293's; both checksums are RFC 1071's.
+//! A SYN carries the options Linux's own client offers, in its order, and of
+//! an answer's options the window scale alone is read (RFC 7323): the SYN
+//! proxy announces one of its own, which a listening socket's has to equal.
+
+use std::net::{Ipv4Addr, SocketAddrV4};
+
+/// The length of a SYN as [`syn`] makes it: an IPv4 header of 20 bytes, and
+/// a TCP header of 40, the 20 of its options among them.
+pub const SYN_LENGTH: usize = 60;
+
+/// The maximum segment size a SYN offers: Ethernet's 1500 bytes less the
+/// IPv4 header and the TCP header, as a client on Ethernet offers it.
+pub const MSS: u16 = 1460;
+
+/// The window a SYN offers: Linux's own client's on Ethernet, 44 segments
+/// of [`MSS`].
+pub const WINDOW: u16 = 64_240;
+
+/// The window scale a SYN offers (RFC 7323): Linux's own client's, whose
+/// receive buffer of at most 6 MiB is 2^7 times the largest window a header
+/// can say.
+pub const SCALE: u8 = 7;
+
+/// The timestamp a SYN sends (RFC 7323), any but 0: a SYN without one is
+/// answered by the kernel's SYN proxy with neither a window scale nor
+/// selective acknowledgements, which it can keep for the connection only
+/// in the timestamp it echoes.
+const TIMESTAMP: u32 = 1;
+
+/// The flag a segment is a SYN by, and a SYN-ACK by with [`ACK`].
+pub const SYN: u8 = 0x02;
+
+/// The flag a segment is a reset by.
+pub const RST: u8 = 0x04;
+
+/// The flag a segment acknowledges by.
+pub const ACK: u8 = 0x10;
+
+/// The IPv4 header's protocol of TCP.
+const TCP: u8 = 6;
+
+/// The least an IPv4 header and a TCP header are, without options.
+const LEAST_HEADER: usize = 20;
+
+/// Why what was read is no whole TCP segment inside an IPv4 packet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Fewer bytes than the headers it says it has.
+    #[error("{length} bytes, fewer than the headers they say they hold")]
+    Truncated {
+        /// How many there were.
+        length: usize,
+    },
+    /// A header shorter than its protocol's least, 20 bytes.
+    #[error("a header of {length} bytes, shorter than 20")]
+    ShortHeader {
+        /// How long it says it is.
+        length: usize,
+    },
+    /// Not IPv4.
+    #[error("an IP packet of version {version}, not 4")]
+    NotIpv4 {
+        /// The version it says.
+        version: u8,
+    },
+    /// Another protocol than TCP.
+    #[error("an IPv4 packet of protocol {protocol}, not TCP's 6")]
+    NotTcp {
+        /// The protocol it says.
+        protocol: u8,
+    },
+    /// A fragment of a packet, which holds no whole segment.
+    #[error("a fragment of an IPv4 packet, which holds no whole segment")]
+    Fragment,
+}
+
+/// A TCP segment as it arrived: from whom, to whom, its flags, the window
+/// it offers and the scale it announces for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Segment {
+    /// Its sender: the packet's source and the segment's port.
+    pub source: SocketAddrV4,
+    /// Whom it is for: the packet's destination and the segment's port.
+    pub destination: SocketAddrV4,
+    /// Its flags, [`SYN`], [`RST`] and [`ACK`] among them.
+    pub flags: u8,
+    /// The window it offers.
+    pub window: u16,
+    /// The window scale its options announce (RFC 7323), if they announce
+    /// one and can be read as far as it.
+    pub scale: Option<u8>,
+}
+
+impl Segment {
+    /// Whether it is the second step of a handshake: a SYN that
+    /// acknowledges.
+    #[must_use]
+    pub fn is_syn_ack(&self) -> bool {
+        self.flags & (SYN | ACK | RST) == SYN | ACK
+    }
+
+    /// Whether it is a reset: a port that refuses.
+    #[must_use]
+    pub fn is_reset(&self) -> bool {
+        self.flags & RST != 0
+    }
+}
+
+impl std::fmt::Display for Segment {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            source,
+            destination,
+            flags,
+            window,
+            scale,
+        } = self;
+        let scaled = scale.map(|scale| format!(", scale {scale}"));
+        let scaled = scaled.as_deref().unwrap_or_default();
+        if self.is_syn_ack() {
+            write!(
+                out,
+                "a SYN-ACK from {source} to {destination}, window {window}{scaled}"
+            )
+        } else if self.is_reset() {
+            write!(out, "a reset from {source} to {destination}{scaled}")
+        } else {
+            write!(
+                out,
+                "a segment of flags {flags:#04x} from {source} to {destination}, window \
+                 {window}{scaled}"
+            )
+        }
+    }
+}
+
+/// A SYN from `source` to `destination` that begins at `sequence`, inside
+/// its IPv4 packet: what a client opens a handshake with -- the window
+/// [`WINDOW`], and not to be fragmented -- with the options Linux's own
+/// client offers, in its order: the maximum segment size [`MSS`], selective
+/// acknowledgements permitted, a timestamp, a no-operation that aligns what
+/// follows, and the window scale [`SCALE`]. Both checksums are made, as a
+/// raw socket sends it whole.
+#[must_use]
+pub fn syn(source: SocketAddrV4, destination: SocketAddrV4, sequence: u32) -> [u8; SYN_LENGTH] {
+    let mut packet = [0_u8; SYN_LENGTH];
+    let (header, segment) = packet.split_at_mut(LEAST_HEADER);
+    // Version 4, five words of header; the whole length; not to be
+    // fragmented; a hop limit of 64; TCP.
+    header[0] = 0x45;
+    header[2..4].copy_from_slice(&[0, 60]);
+    header[6] = 0x40;
+    header[8] = 64;
+    header[9] = TCP;
+    header[12..16].copy_from_slice(&source.ip().octets());
+    header[16..20].copy_from_slice(&destination.ip().octets());
+    let sum = checksum(&[header]);
+    header[10..12].copy_from_slice(&sum.to_be_bytes());
+
+    segment[0..2].copy_from_slice(&source.port().to_be_bytes());
+    segment[2..4].copy_from_slice(&destination.port().to_be_bytes());
+    segment[4..8].copy_from_slice(&sequence.to_be_bytes());
+    // Ten words of header, the options' five among them; SYN alone.
+    segment[12] = 10 << 4;
+    segment[13] = SYN;
+    segment[14..16].copy_from_slice(&WINDOW.to_be_bytes());
+    // The maximum segment size: kind 2, four bytes long.
+    segment[20..22].copy_from_slice(&[2, 4]);
+    segment[22..24].copy_from_slice(&MSS.to_be_bytes());
+    // Selective acknowledgements permitted: kind 4, two bytes long.
+    segment[24..26].copy_from_slice(&[4, 2]);
+    // The timestamp: kind 8, ten bytes long, its own value and none echoed.
+    segment[26..28].copy_from_slice(&[8, 10]);
+    segment[28..32].copy_from_slice(&TIMESTAMP.to_be_bytes());
+    // A no-operation, and the window scale: kind 3, three bytes long.
+    segment[36] = 1;
+    segment[37..40].copy_from_slice(&[3, 3, SCALE]);
+    // RFC 9293, 3.1: over a pseudo-header of the two addresses, the
+    // protocol and the segment's length, then the segment.
+    let mut pseudo = [0_u8; 12];
+    pseudo[0..8].copy_from_slice(&header[12..20]);
+    pseudo[9] = TCP;
+    pseudo[11] = 40;
+    let sum = checksum(&[&pseudo, segment]);
+    segment[16..18].copy_from_slice(&sum.to_be_bytes());
+    packet
+}
+
+/// The Internet checksum of `parts` as one run of 16-bit words (RFC 1071):
+/// the ones' complement of their ones'-complement sum, an odd byte at the
+/// end of a part padded with a zero. Over a header that holds its own
+/// checksum, it is zero.
+fn checksum(parts: &[&[u8]]) -> u16 {
+    let mut sum: u32 = 0;
+    for part in parts {
+        for word in part.chunks(2) {
+            let low = word.get(1).copied().unwrap_or(0);
+            sum += u32::from(u16::from_be_bytes([word[0], low]));
+        }
+    }
+    // Twice is enough: once leaves at most 0x1fffe, and twice 0xffff.
+    sum = (sum & 0xffff) + (sum >> 16);
+    sum = (sum & 0xffff) + (sum >> 16);
+    let [_, _, high, low] = sum.to_be_bytes();
+    !u16::from_be_bytes([high, low])
+}
+
+/// The TCP segment inside an IPv4 packet as a packet socket hands it over:
+/// its addresses and ports, its flags, its window and the window scale its
+/// options announce. Nothing after the headers is read, and neither
+/// checksum is checked -- a card may leave that to the kernel -- and what
+/// follows the packet's own length, the padding of a short Ethernet frame,
+/// is not the packet's. Options that cannot be read are no refusal: the
+/// segment is read without a scale.
+///
+/// # Errors
+///
+/// [`Error`]: no whole TCP segment inside an IPv4 packet -- fewer bytes than
+/// its headers say, a header shorter than its protocol's least, another
+/// version or protocol, or a fragment.
+pub fn read(packet: &[u8]) -> Result<Segment, Error> {
+    let truncated = Error::Truncated {
+        length: packet.len(),
+    };
+    let Some(&first) = packet.first() else {
+        return Err(truncated);
+    };
+    let version = first >> 4;
+    if version != 4 {
+        return Err(Error::NotIpv4 { version });
+    }
+    let header = usize::from(first & 0x0f) * 4;
+    if header < LEAST_HEADER {
+        return Err(Error::ShortHeader { length: header });
+    }
+    if packet.len() < header {
+        return Err(truncated);
+    }
+    if packet[9] != TCP {
+        return Err(Error::NotTcp {
+            protocol: packet[9],
+        });
+    }
+    // More fragments, or an offset: a part of a packet.
+    if u16::from_be_bytes([packet[6], packet[7]]) & 0x3fff != 0 {
+        return Err(Error::Fragment);
+    }
+    let total = usize::from(u16::from_be_bytes([packet[2], packet[3]]));
+    let Some(segment) = packet.get(header..total) else {
+        return Err(truncated);
+    };
+    let Some(&offset) = segment.get(12) else {
+        return Err(truncated);
+    };
+    let offset = usize::from(offset >> 4) * 4;
+    if offset < LEAST_HEADER {
+        return Err(Error::ShortHeader { length: offset });
+    }
+    if segment.len() < offset {
+        return Err(truncated);
+    }
+    let address =
+        |at: usize| Ipv4Addr::new(packet[at], packet[at + 1], packet[at + 2], packet[at + 3]);
+    let word = |at: usize| u16::from_be_bytes([segment[at], segment[at + 1]]);
+    Ok(Segment {
+        source: SocketAddrV4::new(address(12), word(0)),
+        destination: SocketAddrV4::new(address(16), word(2)),
+        flags: segment[13],
+        window: word(14),
+        scale: window_scale(&segment[LEAST_HEADER..offset]),
+    })
+}
+
+/// The window scale `options` announce (RFC 7323, 2.2: kind 3, three bytes
+/// long, the shift its last), read as RFC 9293, 3.1, lays them out: kind 0
+/// ends the list, kind 1 is a byte alone, and every other kind says its
+/// length, two bytes at least, within the header. None where no option
+/// announces one, or where the list cannot be read as far as it.
+fn window_scale(options: &[u8]) -> Option<u8> {
+    let mut at = 0;
+    while let Some(&kind) = options.get(at) {
+        match kind {
+            0 => return None,
+            1 => at += 1,
+            _ => {
+                let length = usize::from(*options.get(at + 1)?);
+                if length < 2 {
+                    return None;
+                }
+                let option = options.get(at..at + length)?;
+                if let &[3, 3, scale] = option {
+                    return Some(scale);
+                }
+                at += length;
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    use super::{ACK, Error, RST, SYN, Segment, checksum, read, syn, window_scale};
+
+    /// The client's and the server's ends of a handshake.
+    fn ends() -> (SocketAddrV4, SocketAddrV4) {
+        (
+            SocketAddrV4::new(Ipv4Addr::new(198, 18, 0, 1), 30_123),
+            SocketAddrV4::new(Ipv4Addr::new(198, 18, 0, 10), 443),
+        )
+    }
+
+    /// A SYN-ACK of `window` from the server to the client, as the kernel
+    /// would answer [`ends`]'s SYN: an IPv4 header and a TCP header of 32
+    /// bytes, its options, and its length said by the IPv4 header.
+    fn answered(flags: u8, window: u16) -> Vec<u8> {
+        let (client, server) = ends();
+        let mut packet = vec![0_u8; 52];
+        packet[0] = 0x45;
+        packet[2..4].copy_from_slice(&52_u16.to_be_bytes());
+        packet[6] = 0x40;
+        packet[9] = 6;
+        packet[12..16].copy_from_slice(&server.ip().octets());
+        packet[16..20].copy_from_slice(&client.ip().octets());
+        packet[20..22].copy_from_slice(&server.port().to_be_bytes());
+        packet[22..24].copy_from_slice(&client.port().to_be_bytes());
+        packet[32] = 8 << 4;
+        packet[33] = flags;
+        packet[34..36].copy_from_slice(&window.to_be_bytes());
+        packet
+    }
+
+    #[test]
+    fn a_syn_is_made_with_linux_s_options_in_linux_s_order_and_both_checksums() {
+        let (client, server) = ends();
+        let made = syn(client, server, 0x0102_0304);
+        // Version 4 of five words, 60 bytes long, not to be fragmented, 64
+        // hops, TCP, from the client to the server.
+        assert_eq!(
+            made[..20],
+            [
+                0x45, 0, 0, 60, 0, 0, 0x40, 0, 64, 6, made[10], made[11], 198, 18, 0, 1, 198, 18,
+                0, 10
+            ]
+        );
+        // From its port to the server's, at the sequence asked, ten words of
+        // header, a SYN alone, the window of Linux's client, no urgent
+        // pointer; then Linux's options as its client sends them: an MSS of
+        // 1460, selective acknowledgements permitted, a timestamp of 1 that
+        // echoes none, a no-operation and a window scale of 7.
+        assert_eq!(
+            made[20..],
+            [
+                0x75, 0xab, 1, 0xbb, 1, 2, 3, 4, 0, 0, 0, 0, 0xa0, SYN, 0xfa, 0xf0, made[36],
+                made[37], 0, 0, 2, 4, 0x05, 0xb4, 4, 2, 8, 10, 0, 0, 0, 1, 0, 0, 0, 0, 1, 3, 3, 7
+            ]
+        );
+        // Both checksums hold: summed again with themselves, they come to
+        // nothing -- the IPv4 header's alone, the segment's with the
+        // pseudo-header of RFC 9293.
+        assert_eq!(checksum(&[&made[..20]]), 0);
+        let pseudo = [198, 18, 0, 1, 198, 18, 0, 10, 0, 6, 0, 40];
+        assert_eq!(checksum(&[&pseudo, &made[20..]]), 0);
+        assert_ne!(u16::from_be_bytes([made[10], made[11]]), 0);
+        // And it reads back as the SYN it is, its scale among it.
+        assert_eq!(
+            read(&made),
+            Ok(Segment {
+                source: client,
+                destination: server,
+                flags: SYN,
+                window: 64_240,
+                scale: Some(7),
+            })
+        );
+    }
+
+    #[test]
+    fn the_internet_checksum_folds_its_carries_and_pads_an_odd_byte() {
+        // RFC 1071's own example, 4.1: the sum 0xddf2, complemented.
+        assert_eq!(
+            checksum(&[&[0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7]]),
+            !0xddf2
+        );
+        // A carry out of the top, folded back in: 0xffff + 0x0002.
+        assert_eq!(checksum(&[&[0xff, 0xff], &[0x00, 0x02]]), !0x0002);
+        // An odd byte is the high half of a word.
+        assert_eq!(checksum(&[&[0x12]]), !0x1200);
+        assert_eq!(checksum(&[]), 0xffff);
+    }
+
+    #[test]
+    fn an_answer_is_read_as_its_ends_its_flags_and_its_window() {
+        let (client, server) = ends();
+        let read_back = read(&answered(SYN | ACK, 0)).expect("a SYN-ACK");
+        assert_eq!(
+            read_back,
+            Segment {
+                source: server,
+                destination: client,
+                flags: SYN | ACK,
+                window: 0,
+                scale: None,
+            }
+        );
+        assert!(read_back.is_syn_ack() && !read_back.is_reset());
+        assert_eq!(
+            read_back.to_string(),
+            "a SYN-ACK from 198.18.0.10:443 to 198.18.0.1:30123, window 0"
+        );
+        let listening = read(&answered(SYN | ACK, 64_240)).expect("a SYN-ACK");
+        assert_eq!(listening.window, 64_240);
+        let refused = read(&answered(RST | ACK, 0)).expect("a reset");
+        assert!(refused.is_reset() && !refused.is_syn_ack());
+        assert_eq!(
+            refused.to_string(),
+            "a reset from 198.18.0.10:443 to 198.18.0.1:30123"
+        );
+        let acknowledged = read(&answered(ACK, 512)).expect("an acknowledgement");
+        assert!(!acknowledged.is_syn_ack() && !acknowledged.is_reset());
+        assert_eq!(
+            acknowledged.to_string(),
+            "a segment of flags 0x10 from 198.18.0.10:443 to 198.18.0.1:30123, window 512"
+        );
+        // Bytes after the packet's length -- a short Ethernet frame's
+        // padding, which a packet socket hands over -- are not the segment's.
+        let mut longer = answered(SYN | ACK, 0);
+        longer.extend_from_slice(&[0xff; 8]);
+        assert_eq!(read(&longer), Ok(read_back));
+    }
+
+    #[test]
+    fn what_is_no_whole_tcp_segment_in_an_ipv4_packet_is_refused_and_said() {
+        let whole = answered(SYN | ACK, 0);
+        let altered = |at: usize, value: u8| {
+            let mut packet = whole.clone();
+            packet[at] = value;
+            packet
+        };
+        for (packet, refused, said) in [
+            (
+                Vec::new(),
+                Error::Truncated { length: 0 },
+                "0 bytes, fewer than the headers they say they hold",
+            ),
+            (
+                altered(0, 0x65),
+                Error::NotIpv4 { version: 6 },
+                "an IP packet of version 6, not 4",
+            ),
+            (
+                altered(0, 0x44),
+                Error::ShortHeader { length: 16 },
+                "a header of 16 bytes, shorter than 20",
+            ),
+            (
+                whole[..19].to_vec(),
+                Error::Truncated { length: 19 },
+                "19 bytes, fewer than the headers they say they hold",
+            ),
+            (
+                altered(9, 17),
+                Error::NotTcp { protocol: 17 },
+                "an IPv4 packet of protocol 17, not TCP's 6",
+            ),
+            (
+                altered(6, 0x60),
+                Error::Fragment,
+                "a fragment of an IPv4 packet, which holds no whole segment",
+            ),
+            (
+                altered(7, 0x01),
+                Error::Fragment,
+                "a fragment of an IPv4 packet, which holds no whole segment",
+            ),
+            (
+                whole[..40].to_vec(),
+                Error::Truncated { length: 40 },
+                "40 bytes, fewer than the headers they say they hold",
+            ),
+            (
+                [&whole[..2], &[0, 30], &whole[4..]].concat(),
+                Error::Truncated { length: 52 },
+                "52 bytes, fewer than the headers they say they hold",
+            ),
+            (
+                altered(32, 4 << 4),
+                Error::ShortHeader { length: 16 },
+                "a header of 16 bytes, shorter than 20",
+            ),
+            (
+                altered(32, 15 << 4),
+                Error::Truncated { length: 52 },
+                "52 bytes, fewer than the headers they say they hold",
+            ),
+        ] {
+            assert_eq!(read(&packet), Err(refused), "{packet:?}");
+            assert_eq!(refused.to_string(), said);
+        }
+    }
+
+    /// [`answered`]'s SYN-ACK of window 0 with `options` in its twelve
+    /// bytes of them, the rest zero.
+    fn optioned(options: &[u8]) -> Vec<u8> {
+        let mut packet = answered(SYN | ACK, 0);
+        packet[40..40 + options.len()].copy_from_slice(options);
+        packet
+    }
+
+    #[test]
+    fn a_window_scale_is_read_where_the_options_announce_one() {
+        let scaled = read(&optioned(&[2, 4, 0x05, 0xb4, 1, 3, 3, 7])).expect("a SYN-ACK");
+        assert_eq!(scaled.scale, Some(7));
+        assert_eq!(
+            scaled.to_string(),
+            "a SYN-ACK from 198.18.0.10:443 to 198.18.0.1:30123, window 0, scale 7"
+        );
+        for (options, scale) in [
+            // The scale first, and after no-operations that align it.
+            (&[3, 3, 14][..], Some(14)),
+            (&[1, 1, 1, 3, 3, 9][..], Some(9)),
+            // A kind 3 of another length is no scale, and is passed over.
+            (&[3, 4, 7, 0, 3, 3, 9][..], Some(9)),
+            // The end of the list, before the scale.
+            (&[0, 3, 3, 7][..], None),
+            // Only no-operations, as far as the header goes.
+            (&[1; 12][..], None),
+            // No scale among them.
+            (&[2, 4, 0x05, 0xb4, 4, 2][..], None),
+        ] {
+            assert_eq!(
+                read(&optioned(options)).map(|segment| segment.scale),
+                Ok(scale),
+                "{options:?}"
+            );
+        }
+        // No options at all: a header of five words.
+        let mut bare = answered(SYN | ACK, 0);
+        bare[32] = 5 << 4;
+        assert_eq!(read(&bare).map(|segment| segment.scale), Ok(None));
+        // The scale of a reset, and of any other segment, is said too.
+        let mut reset = optioned(&[3, 3, 7]);
+        reset[33] = RST | ACK;
+        assert_eq!(
+            read(&reset).map(|segment| segment.to_string()),
+            Ok("a reset from 198.18.0.10:443 to 198.18.0.1:30123, scale 7".to_owned())
+        );
+    }
+
+    #[test]
+    fn options_that_cannot_be_read_as_far_as_a_scale_give_none_and_no_refusal() {
+        for options in [
+            // A length of 0 or 1, which no option but kinds 0 and 1 has.
+            &[2, 0, 3, 3, 7][..],
+            &[2, 1, 3, 3, 7][..],
+            // A length that runs past the header.
+            &[2, 4, 0x05, 0xb4, 8, 10, 0, 0, 0, 1, 3, 3][..],
+            // A kind whose length byte would be past the header.
+            &[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2][..],
+        ] {
+            assert_eq!(window_scale(options), None, "{options:?}");
+            assert_eq!(
+                read(&optioned(options)).map(|segment| segment.scale),
+                Ok(None),
+                "{options:?}"
+            );
+        }
+        // The list is the header's: a scale beyond it is not read.
+        assert_eq!(window_scale(&[3, 3]), None);
+        assert_eq!(window_scale(&[]), None);
+    }
+
+    proptest::proptest! {
+        /// Whatever arrives on the wire is read or refused, and what is
+        /// read is a segment its packet holds whole.
+        #[test]
+        fn any_packet_is_read_or_refused(
+            packet in proptest::collection::vec(proptest::num::u8::ANY, 0..80),
+            ipv4 in proptest::bool::ANY,
+        ) {
+            let packet = if ipv4 {
+                [[0x45_u8, 0, 0, 60, 0, 0, 0, 0, 64, 6].as_slice(), &packet].concat()
+            } else {
+                packet
+            };
+            if let Ok(segment) = read(&packet) {
+                proptest::prop_assert_eq!(packet[0] >> 4, 4);
+                proptest::prop_assert!(segment.flags == packet[usize::from(packet[0] & 0x0f) * 4 + 13]);
+            }
+        }
+    }
+}

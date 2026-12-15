@@ -167,18 +167,18 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
 /// are two halves of one statement: change one and the `mechanism` stage finds
 /// the other.
 ///
-/// `rp_filter` is the strict mode. It breaks asymmetric routing, which is what
-/// `WireGuard` alongside an ordinary network produces — so a `WireGuard`
-/// interface
-/// will need the loose mode, and that exception belongs with `WireGuard` rather
-/// than as a weakening of this list.
+/// `rp_filter` is off: the firewall filters reverse paths before the
+/// connection tracker, strictly on every interface and loosely on a
+/// `WireGuard` tunnel, by the same route lookup -- the kernel's filter would
+/// look every forwarded packet's route up a second time.
 const ALWAYS: &[(&str, &str)] = &[
     // Somebody flooding half-open connections does not get to fill the table.
     ("net.ipv4.tcp_syncookies", "1"),
     // A packet claiming to come from a direction it could not have come from
-    // is dropped rather than answered.
-    ("net.ipv4.conf.all.rp_filter", "1"),
-    ("net.ipv4.conf.default.rp_filter", "1"),
+    // is dropped by the firewall's early chain, once (`fib saddr . iif`): the
+    // kernel's own filter is off, on every interface made later too.
+    ("net.ipv4.conf.all.rp_filter", "0"),
+    ("net.ipv4.conf.default.rp_filter", "0"),
     ("net.ipv4.conf.all.arp_filter", "1"),
     ("net.ipv4.conf.default.arp_filter", "1"),
     // Redirects are a way to be told where to send traffic by somebody who

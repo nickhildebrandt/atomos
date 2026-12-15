@@ -32,14 +32,12 @@ use crate::schema::networks::Role;
 
 /// Settings that hold on every image, whatever it is for.
 ///
-/// `rp_filter` is the strict mode here. It breaks asymmetric routing, which
-/// is what `WireGuard` alongside an ordinary network produces — so `WireGuard`
-/// interfaces will need the loose mode, and that exception belongs with
-/// `WireGuard` rather than as a weakening of this list.
+/// `rp_filter` is off here: the firewall filters reverse paths, once, before
+/// the connection tracker (`firewall:unspoofed/<network>` claims it).
 const ALWAYS: &[(&str, &str, &str)] = &[
     ("syncookies", "net.ipv4.tcp_syncookies", "1"),
-    ("rp_filter/all", "net.ipv4.conf.all.rp_filter", "1"),
-    ("rp_filter/default", "net.ipv4.conf.default.rp_filter", "1"),
+    ("rp_filter/all", "net.ipv4.conf.all.rp_filter", "0"),
+    ("rp_filter/default", "net.ipv4.conf.default.rp_filter", "0"),
     ("arp_filter/all", "net.ipv4.conf.all.arp_filter", "1"),
     (
         "arp_filter/default",

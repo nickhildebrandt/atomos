@@ -89,9 +89,9 @@ Three parts of the build make an access, and this module is the smallest:
 - **The port** is opened by [`firewall`](firewall.md) on the exposed network.
 - **This module** adds what the access needs of the machine itself: `wg`, from
   `wireguard-tools`, which shows what the kernel holds and which the claims ask
-  with; loose reverse-path filtering on each tunnel's interface; and proxy ARP
-  on each wire a tunnel is beside — both in
-  `/etc/sysctl.d/70-atomos-wireguard.conf`.
+  with; and proxy ARP on each wire a tunnel is beside, in
+  `/etc/sysctl.d/70-atomos-wireguard.conf`. A tunnel's reverse path is the
+  firewall's to filter, loosely.
 
 ## Parameters
 
@@ -240,9 +240,12 @@ peers too, which hold the network's addresses and ask at its address, and
 - **Loose reverse-path filtering on the tunnel alone**
   ([master prompt §27](../planning/master-prompt.md#27-kernel-hardening)):
   what a tunnel carries beside an ordinary network is routed asymmetrically by
-  its nature, so its interface filters with `rp_filter = 2`; every other
-  interface keeps [`hardening`](hardening.md)'s strict mode. The line is written
-  for the interface by name, which systemd applies as the interface appears.
+  its nature, so the [`firewall`](firewall.md#before-the-connection-tracker)'s
+  early chain asks only whether any route leads to a source arriving on the
+  tunnel, by its interface's name, and filters every other interface strictly.
+  The kernel's own `rp_filter` is off on every interface
+  ([`hardening`](hardening.md#hardening)), so the tunnel needs no setting of
+  its own; `firewall:reverse_path/<tunnel>` claims it.
 - **Proxy ARP on the wire, for the peers alone.** The kernel answers on the
   wire for an address whose route leaves through another interface; the peers'
   `/32`s are the only routes on the network's range that do, so it answers for
@@ -295,7 +298,6 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:keyed/<network>` | L3 | The interface holds a key — which only the keyring can have handed NetworkManager |
 | `wireguard:peer/<network>/<name>` | L2 | `wg show <tunnel> allowed-ips` lets the peer's key in from exactly its address, as one whole line |
 | `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
-| `wireguard:loose/<network>` | L2 | `/proc/sys/net/ipv4/conf/<tunnel>/rp_filter` is 2 |
 | `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
 | `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
@@ -318,7 +320,6 @@ them, broken and mended, by
 | `links:keyed/<link>` | L3 | The tunnel holds a key -- which only the keyring can have handed NetworkManager |
 | `links:peer/<link>` | L2 | `wg show <link> allowed-ips` lets the other end's key in from each network it provides |
 | `links:routed/<link>` | L2 | `ip route get` the other end's address leaves through the tunnel |
-| `links:loose/<link>` | L2 | `/proc/sys/net/ipv4/conf/<link>/rp_filter` is 2 |
 | `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted

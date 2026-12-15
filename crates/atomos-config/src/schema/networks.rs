@@ -146,6 +146,29 @@ pub struct Network {
 /// wired network.
 pub const METRIC_PER_PLACE: u32 = 100;
 
+/// Where the routing tables of several ways out begin (Q-272): each way out
+/// of several keeps its routes in a table of its own, this and its
+/// `priority` -- the firewall's mark for it is the same number, as
+/// `WireGuard`'s own rule-based routing has it. Above the 255 a table id
+/// was once limited to, and so clear of `main`, `local` and `default`.
+pub const ROUTE_TABLES: u32 = 1_000;
+
+/// The routing rules of a way out of several, each at this and its
+/// `priority`, all after `main` (32,766), which then holds no default route:
+/// its neighbours on its own network, the subnets of its table without its
+/// default (`suppress_prefixlength 0`), before any way out's default --
+pub const RULE_NEIGHBOURS: u32 = 33_000;
+
+/// -- what the firewall marked as its own, by the mark that is its table: a
+/// packet that arrived by it, asked about by the firewall's reverse-path
+/// check, and one this machine sends from its address there, so that it
+/// leaves by the way out it is an answer through --
+pub const RULE_MARKED: u32 = 34_000;
+
+/// -- and its table whole, in the order the priorities say: the first's
+/// default while its link is up, the next's when it is not.
+pub const RULE_IN_ITS_PLACE: u32 = 35_000;
+
 /// What the internet is to a network (Q-330).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -278,6 +301,17 @@ impl Network {
             .as_ref()
             .filter(|_| self.is_way_out())
             .map(|priority| u32::from(priority.value) * METRIC_PER_PLACE)
+    }
+
+    /// The routing table of its own, and the firewall's mark for it, where
+    /// it is one of several ways out: [`ROUTE_TABLES`] and its `priority`
+    /// (Q-272). None for a machine's one way out, whose routes are `main`'s.
+    #[must_use]
+    pub fn route_table(&self) -> Option<u32> {
+        self.priority
+            .as_ref()
+            .filter(|_| self.is_way_out())
+            .map(|priority| ROUTE_TABLES + u32::from(priority.value))
     }
 
     /// The subnet an inward service on it is accepted from where the

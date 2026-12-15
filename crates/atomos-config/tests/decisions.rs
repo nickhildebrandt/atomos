@@ -299,7 +299,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
 #[test]
 fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     // Multi-WAN (Q-272): fibre first, DSL next, each one the internet reaches
-    // into -- its order said with the metrics its places derive, and what
+    // into -- its order said with the tables its places derive, and what
     // the internet reaches said once, though it is opened on each.
     let project = "domain: office.example.com\nnetworks:\n  - name: dsl\n    internet: \
                    exposed\n  - name: fibre\n    internet: exposed\n  - name: lan\n    range: \
@@ -313,10 +313,20 @@ fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     let ways = about(&all, "ways out");
     assert!(
         ways.decided
-            .starts_with("fibre (metric 100), then dsl (metric 200): the first while it is up"),
+            .starts_with("fibre (table 1001), then dsl (table 1002): the first while it is up"),
         "{ways:?}"
     );
     assert!(ways.because.contains("at lines 5 and 3"), "{ways:?}");
+    assert!(
+        ways.because
+            .contains("what arrives by one, and what this machine answers from its address there"),
+        "{ways:?}"
+    );
+    // WireGuard on each way out, kept from the tracker on each.
+    assert_eq!(
+        about(&all, "untracked").decided,
+        "udp/51820 on dsl, udp/51820 on fibre"
+    );
     let exposure = about(&all, "exposure");
     assert_eq!(
         exposure.decided,
@@ -660,4 +670,114 @@ fn each_backup_key_atomos_makes_is_said_with_the_entry_it_keeps_it_in() {
         ),
         Vec::<&Decision>::new()
     );
+}
+
+/// The project of [`PUBLIC`]: an uplink the internet reaches, and `lan`,
+/// with a tunnel of its own beside its wire.
+const PUBLIC_PROJECT: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: uplink
+        internet: exposed
+      - name: lan
+        vlan: 10
+        range: 192.168.10.0/24
+        wireguard:
+          peers:
+            - name: phone
+              address: 192.168.10.30
+              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+"};
+
+/// A router of [`PUBLIC_PROJECT`] whose uplink the internet reaches at an
+/// address it routes to, and a page the internet reaches there: everything
+/// the flood and spoofing protection decides.
+const PUBLIC: &str = indoc! {"
+    networks:
+      - network: uplink
+        address: 5.1.0.20/24
+        gateway: 5.1.0.1
+      - network: lan
+        role: provider
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
+    services:
+      - name: web
+        command: [/usr/sbin/nginx]
+        ports: [tcp/443]
+        reachable_from: [uplink]
+"};
+
+#[test]
+fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() {
+    let decisions = decided_on(PUBLIC_PROJECT, PUBLIC);
+    let proxy = about(&decisions, "syn proxy");
+    assert_eq!(
+        proxy.decided,
+        "tcp/443 on uplink, under a flood, with segments of 1380"
+    );
+    assert!(
+        proxy
+            .because
+            .contains("atomos-init derives from the table at every start"),
+        "{proxy:?}"
+    );
+    assert_eq!(
+        about(&decisions, "untracked").decided,
+        "udp/51820 on uplink"
+    );
+    assert_eq!(about(&decisions, "bogons").decided, "refused on uplink");
+    assert_eq!(
+        about(&decisions, "reverse path").decided,
+        "strict, but loose on lan-wg"
+    );
+    // WireGuard's port on uplink, and no route out: lan alone needs none.
+    assert_eq!(
+        about(&decisions, "fragments").decided,
+        "to this machine, dropped on lan"
+    );
+    let connections = about(&decisions, "connections");
+    assert_eq!(
+        connections.decided,
+        "6 % of the memory, 131072 entries at least"
+    );
+    assert!(
+        connections
+            .because
+            .contains("carries other machines' connections"),
+        "{connections:?}"
+    );
+    // Nothing translated: no route out.
+    assert!(
+        !decisions
+            .iter()
+            .any(|decision| decision.about == "idle timeout"),
+        "{decisions:?}"
+    );
+    let routed = decided_on(
+        PUBLIC_PROJECT,
+        &format!("{PUBLIC}firewall:\n  routes:\n    - from: lan\n      to: uplink\n"),
+    );
+    assert_eq!(
+        about(&routed, "idle timeout").decided,
+        "7440 s for a connection out of uplink, the kernel's 432000 s for every other"
+    );
+    // A machine of nothing derives none of it.
+    let alone = decided("");
+    for what in [
+        "syn proxy",
+        "untracked",
+        "idle timeout",
+        "bogons",
+        "reverse path",
+        "fragments",
+        "connections",
+    ] {
+        assert!(
+            !alone.iter().any(|decision| decision.about == what),
+            "{what}: {alone:?}"
+        );
+    }
 }

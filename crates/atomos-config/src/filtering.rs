@@ -1,0 +1,534 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the firewall decides before it tracks a connection, and how large
+//! its table of them is: flood and spoofing protection, derived from the
+//! configuration and from nothing else (§12, the gateway-security research's
+//! first block).
+//!
+//! The firewall writes its rules from this, and the claims hold the machine
+//! to it; two writers of one decision would be two decisions.
+//!
+//! - **The SYN proxy** answers the handshake of a TCP opening on a network
+//!   the internet reaches into, with a cookie, before the kernel keeps any
+//!   state for it -- once its SYNs come faster than its threshold, a rate
+//!   below which they take the tracked path with every option the client
+//!   offered: a flood of forged SYNs costs a computation and no entry in the
+//!   connection table, and a client loses nothing while there is none
+//!   ([`proxied`], [`threshold`]).
+//! - **Reverse-path filtering** drops a packet whose source this machine
+//!   would not answer through the interface it arrived on: strict on every
+//!   interface, loose on a tunnel, whose peers are routed asymmetrically by
+//!   nature ([`Config::tunnels`]).
+//! - **Bogons**: on a network the internet reaches into, a new conversation
+//!   from an address no internet sender has ([`BOGONS`], RFC 6890) to an
+//!   address of this machine's that the internet routes to is a forgery.
+//! - **Fragments** addressed to this machine on a network where nothing it
+//!   runs or translates can need one are dropped before the kernel
+//!   spends memory reassembling them ([`unfragmented`]).
+//! - **The connection table** is a share of the memory where the machine
+//!   carries other machines' connections ([`connection_share`]), never less
+//!   than the size every client's ceiling is a sixteenth of; a connection
+//!   this machine translates is forgotten idle after [`ESTABLISHED_SECONDS`]
+//!   ([`translated`]), every other after the kernel's five days.
+//! - **`WireGuard` on a network the internet reaches into** is kept from
+//!   the tracker altogether ([`untracked`]): a forged datagram is never an
+//!   entry, and `WireGuard`'s own limit of handshakes per sender guards it.
+//!
+//! IPv6 is off on every machine (`disable_ipv6`, and `method=disabled` in
+//! every profile), so this filters IPv4 alone.
+
+use std::fmt::Write as _;
+use std::net::Ipv4Addr;
+
+use crate::openings::{Of, Opening};
+use crate::schema::Config;
+use crate::schema::firewall::Protocol;
+use crate::schema::networks::Role;
+
+/// The IPv4 ranges no sender on the internet has: every block of the IANA
+/// IPv4 Special-Purpose Address Registry (RFC 6890, as updated by RFC 8190)
+/// marked *globally reachable: false*, less the blocks inside them marked
+/// true -- 192.0.0.9 and 192.0.0.10, the Port Control Protocol's and TURN's
+/// anycast, carved out of 192.0.0.0/24 -- and, beside them, multicast, the
+/// reserved block and the limited broadcast, 224.0.0.0/3, which is never a
+/// source at all (RFC 1112, RFC 1122 3.2.1.3). A fixed table, never a feed:
+/// the registry changes once in years, and a feed that stopped updating
+/// would come to block newly allocated space. A test holds it to a dated
+/// copy of the registry (`tests/fixtures/iana/`), which is refreshed with
+/// it.
+pub const BOGONS: &[([u8; 4], u8)] = &[
+    ([0, 0, 0, 0], 8),
+    ([10, 0, 0, 0], 8),
+    ([100, 64, 0, 0], 10),
+    ([127, 0, 0, 0], 8),
+    ([169, 254, 0, 0], 16),
+    ([172, 16, 0, 0], 12),
+    ([192, 0, 0, 0], 29),
+    ([192, 0, 0, 8], 32),
+    ([192, 0, 0, 11], 32),
+    ([192, 0, 0, 12], 30),
+    ([192, 0, 0, 16], 28),
+    ([192, 0, 0, 32], 27),
+    ([192, 0, 0, 64], 26),
+    ([192, 0, 0, 128], 25),
+    ([192, 0, 2, 0], 24),
+    ([192, 88, 99, 2], 32),
+    ([192, 168, 0, 0], 16),
+    ([198, 18, 0, 0], 15),
+    ([198, 51, 100, 0], 24),
+    ([203, 0, 113, 0], 24),
+    ([224, 0, 0, 0], 3),
+];
+
+/// The sources no packet has on any interface but the loopback: the
+/// loopback's own and multicast, the reserved block and the limited
+/// broadcast. Linux's routing drops them too, but only after the connection
+/// tracker has looked each one up; `0.0.0.0/8` is the kernel's own case and
+/// [`UNSPECIFIED_SOURCE_TO`] says when.
+pub const MARTIANS: &[&str] = &["127.0.0.0/8", "224.0.0.0/3"];
+
+/// Where a packet from `0.0.0.0/8` may go: a client without an address
+/// asking for one, to the limited broadcast, and the local multicast its
+/// group reports go to -- what the kernel itself takes from it
+/// (`ip_route_input_mc`, `ip_route_input_slow`).
+pub const UNSPECIFIED_SOURCE_TO: &[&str] = &["224.0.0.0/24", "255.255.255.255"];
+
+/// The receive buffer of a TCP socket the image gives the kernel, in bytes,
+/// `net.ipv4.tcp_rmem`: the least, the first and the most -- Linux's own
+/// defaults, written where the SYN proxy answers, so that the window scale it
+/// announces is derived from what the image says rather than from what a
+/// kernel happens to default to ([`WINDOW_SCALE`]).
+pub const RECEIVE_BUFFER: [u32; 3] = [4_096, 131_072, 6_291_456];
+
+/// The most receive buffer a program may ask for of any socket, in bytes,
+/// `net.core.rmem_max`: Linux's own default, written beside
+/// [`RECEIVE_BUFFER`] for the same reason.
+pub const RECEIVE_BUFFER_ASKED: u32 = 212_992;
+
+/// The window scale the SYN proxy announces: the server's own, which Linux
+/// derives from the larger of [`RECEIVE_BUFFER`]'s most and
+/// [`RECEIVE_BUFFER_ASKED`] ([`window_scale`]) -- 7, of 6 MiB. The proxy does
+/// not rewrite the scale of what follows, so the two have to agree: a
+/// server that announced more would be sent more than it has room for. A
+/// service that sets its own `SO_RCVBUF` lowers its scale below this, which
+/// the claim `firewall:window_scale` finds on the booted machine.
+pub const WINDOW_SCALE: u8 = window_scale(RECEIVE_BUFFER[2], RECEIVE_BUFFER_ASKED);
+
+/// The window scale Linux announces in a listening socket's SYN-ACK, of the
+/// most of its receive buffer, `most`, and the most a program may ask for,
+/// `asked` (`tcp_select_initial_window`): the least shift at which the
+/// larger of the two fits in a segment's sixteen bits, at most RFC 7323's
+/// 14.
+#[must_use]
+pub const fn window_scale(most: u32, asked: u32) -> u8 {
+    let mut space = if most > asked { most } else { asked };
+    let mut scale = 0;
+    while space > 0xffff && scale < 14 {
+        space >>= 1;
+        scale += 1;
+    }
+    scale
+}
+
+/// What part of the connection table a flood of forged SYNs may hold below
+/// the SYN proxy's thresholds, every port together: a sixteenth, as much as
+/// one client's forwarded connections may hold of it (Q-156) -- 8,192
+/// entries of the least table, 41,943 of a router of 4 GiB.
+pub const FLOOD_SHARE: u64 = 16;
+
+/// How long the tracker keeps the entry of a handshake nobody completes, at
+/// the longest, in seconds: `nf_conntrack_tcp_timeout_syn_sent`, two minutes
+/// -- longer than its `syn_recv` of one, refreshed while the server sends
+/// its SYN-ACK again over 31 seconds.
+pub const HANDSHAKE_SECONDS: u64 = 120;
+
+/// The segment size the SYN proxy announces, which it has to announce
+/// before it knows the path: 1,380 bytes, what a path through a `WireGuard`
+/// tunnel of its default MTU, 1,420, holds -- the narrowest path a client
+/// commonly comes over, and below what a PPPoE session (1,452), DS-Lite's
+/// tunnel (1,420) and a cloud's overlay network (1,410) hold. A
+/// segment too large for the path is lost until path MTU discovery finds
+/// out, which a firewall in its way may never let it; one a little smaller
+/// than the path costs a few per cent, and only under a flood, as the proxy
+/// answers nothing else.
+pub const PROXIED_MSS: u16 = 1_380;
+
+/// A TCP opening the SYN proxy answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proxied {
+    /// The network the internet reaches into.
+    pub network: String,
+    /// The port.
+    pub port: u16,
+    /// The named limit its SYNs are kept from the tracker above
+    /// ([`handshake_limit`]), whose rate `atomos-init` derives from the
+    /// table at every start ([`threshold`]).
+    pub limit: String,
+    /// Why the port is open.
+    pub because: String,
+}
+
+/// Every TCP opening on a network the internet reaches into, which the SYN
+/// proxy answers under a flood -- in the order of the openings.
+#[must_use]
+pub fn proxied(config: &Config) -> Vec<Proxied> {
+    crate::openings::openings(config)
+        .into_iter()
+        .filter(|opening| is_proxied(config, opening))
+        .map(|opening| Proxied {
+            limit: handshake_limit(&opening.from, opening.port),
+            network: opening.from,
+            port: opening.port,
+            because: opening.because,
+        })
+        .collect()
+}
+
+/// The named limit of the SYNs to `port` on `network`: `handshakes.` and
+/// both -- what `atomos-init` finds in [`HANDSHAKE_LIMITS`] by its
+/// `limit <name> {` line.
+#[must_use]
+pub fn handshake_limit(network: &str, port: u16) -> String {
+    format!("handshakes.{network}.tcp{port}")
+}
+
+/// Where the image carries the SYN proxy's thresholds, a named limit for
+/// each port, which the ruleset includes -- written for the least table by
+/// the build, and again by `atomos-init` at every start for the table it
+/// sizes (`atomos_init::connections::HANDSHAKES` names it).
+pub const HANDSHAKE_LIMITS: &str = "/etc/atomos/handshakes.nft";
+
+/// The rate of SYNs, a second, above which the SYN proxy answers those of
+/// one of `openings` proxied openings, on a table of `entries` -- and below
+/// which they are tracked as any other: what keeps the entries a flood
+/// below every threshold leaves in the table, for [`HANDSHAKE_SECONDS`]
+/// each, under its [`FLOOD_SHARE`]th -- 68 for one opening on the least
+/// table, half that for two, 349 for one on a router of 4 GiB -- and never
+/// less than one. A client of a port under no flood keeps every option it
+/// offered; one above it loses its window scale and SACK where it sends no
+/// timestamp, as the cookie has nowhere else to keep them: a public service
+/// that takes more SYNs than this honestly is answered by the proxy all the
+/// time. `atomos-init` works the same out for its table
+/// (`atomos_init::connections::threshold`), and a test holds the two equal.
+#[must_use]
+pub fn threshold(entries: u64, openings: usize) -> u64 {
+    let openings = u64::try_from(openings.max(1)).unwrap_or(u64::MAX);
+    (entries / FLOOD_SHARE / HANDSHAKE_SECONDS / openings).max(1)
+}
+
+/// [`HANDSHAKE_LIMITS`]' named limits, for a table of `entries`, one for
+/// each of `limits` -- the text `atomos-init` writes in its stead, and the
+/// build for the least table.
+#[must_use]
+pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
+    let rate = threshold(entries, limits.len());
+    let mut out = String::new();
+    for name in limits {
+        let _ = write!(out, "limit {name} {{\n\trate over {rate}/second\n}}\n");
+    }
+    out
+}
+
+/// Whether `opening` is one the SYN proxy answers.
+#[must_use]
+pub fn is_proxied(config: &Config, opening: &Opening) -> bool {
+    opening.protocol == Protocol::Tcp && config.is_exposed(&opening.from)
+}
+
+/// A port a `WireGuard` access or a link listens on, on a network the
+/// internet reaches into: kept from the tracker both ways, so that a forged
+/// datagram costs no entry -- one each, unreplied, were it tracked. Its
+/// guard is `WireGuard`'s own: a handshake costs a sender a cookie once the
+/// device is under load, and every sender's handshakes are limited
+/// (`wg_ratelimiter`); a guard of the ruleset's, which counts new
+/// connections, would count nothing that is never tracked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Untracked {
+    /// The network the internet reaches into.
+    pub network: String,
+    /// The UDP port.
+    pub port: u16,
+    /// Why the port is open.
+    pub because: String,
+}
+
+/// Every `WireGuard` port on a network the internet reaches into, in the
+/// order of the openings.
+#[must_use]
+pub fn untracked(config: &Config) -> Vec<Untracked> {
+    crate::openings::openings(config)
+        .into_iter()
+        .filter(|opening| is_untracked(config, opening))
+        .map(|opening| Untracked {
+            network: opening.from,
+            port: opening.port,
+            because: opening.because,
+        })
+        .collect()
+}
+
+/// Whether `opening` is kept from the tracker ([`Untracked`]).
+#[must_use]
+pub fn is_untracked(config: &Config, opening: &Opening) -> bool {
+    opening.protocol == Protocol::Udp
+        && matches!(opening.of, Of::WireGuard(_) | Of::Link(_))
+        && config.is_exposed(&opening.from)
+}
+
+/// The networks this machine translates connections out of, as the
+/// ruleset's `masquerade` names them: each way out a route leads to. A
+/// connection that leaves by one -- another machine's, or this machine's own
+/// -- is remembered idle for [`ESTABLISHED_SECONDS`].
+#[must_use]
+pub fn translated(config: &Config) -> Vec<&str> {
+    config
+        .networks
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .filter(|name| translates_out_of(config, name))
+        .collect()
+}
+
+/// Whether `address` is one the internet routes to: in none of [`BOGONS`].
+#[must_use]
+pub fn globally_reachable(address: Ipv4Addr) -> bool {
+    let address = u32::from(address);
+    !BOGONS.iter().any(|(base, prefix)| {
+        let mask = u32::MAX.checked_shl(32 - u32::from(*prefix)).unwrap_or(0);
+        address & mask == u32::from_be_bytes(*base)
+    })
+}
+
+/// [`BOGONS`] as nftables writes a set's elements.
+#[must_use]
+pub fn bogons() -> Vec<String> {
+    BOGONS
+        .iter()
+        .map(|([a, b, c, d], prefix)| {
+            if *prefix == 32 {
+                format!("{a}.{b}.{c}.{d}")
+            } else {
+                format!("{a}.{b}.{c}.{d}/{prefix}")
+            }
+        })
+        .collect()
+}
+
+/// The networks on which no fragment addressed to this machine is expected:
+/// every network but one where it answers a protocol that may come in
+/// fragments -- an operator's UDP service, whose protocol it does not know;
+/// `WireGuard`, whose peer's path may hold less than its packets; a link's
+/// port, on both of its ends, as each end of a link is on a network the
+/// internet reaches into and answers there (Q-274); any TCP port the
+/// internet reaches, whose clients' paths may clear the don't-fragment bit
+/// -- or one it translates other machines' connections out of, whose
+/// replies arrive addressed to it. The
+/// resolver's, the clock's and DHCP's questions never need one: each fits a
+/// packet many times over.
+#[must_use]
+pub fn unfragmented(config: &Config) -> Vec<&str> {
+    let openings = crate::openings::openings(config);
+    config
+        .networks
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .filter(|name| {
+            !openings.iter().any(|opening| {
+                opening.from == *name
+                    && (is_proxied(config, opening)
+                        || opening.protocol == Protocol::Udp
+                            && matches!(
+                                opening.of,
+                                Of::Service(_) | Of::WireGuard(_) | Of::Link(_)
+                            ))
+            })
+        })
+        .filter(|name| !translates_out_of(config, name))
+        .collect()
+}
+
+/// Whether this machine translates other machines' connections out of the
+/// network `name`: a way out a route leads to.
+#[must_use]
+pub fn translates_out_of(config: &Config, name: &str) -> bool {
+    config
+        .networks
+        .iter()
+        .any(|network| network.name.value == name && network.is_way_out())
+        && config
+            .firewall
+            .routes
+            .iter()
+            .any(|route| route.to.value == name)
+}
+
+/// The share of the memory, in per cent, the connection table may take if
+/// every entry is used, where the machine carries other machines'
+/// connections -- it serves a network, or the internet reaches something of
+/// its -- and `None` elsewhere, where the table keeps its fixed size: a
+/// sixteenth of a gibibyte machine at the most (measurement 0097).
+#[must_use]
+pub fn connection_share(config: &Config) -> Option<u8> {
+    let serves = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider);
+    let reached = crate::openings::openings(config)
+        .iter()
+        .any(|opening| config.is_exposed(&opening.from));
+    (serves || reached).then_some(CONNECTION_SHARE)
+}
+
+/// [`connection_share`]'s share: 6 %, about a sixteenth -- 671,088 entries
+/// on a router of 4 GiB, 246 MiB were every one of them taken, and nothing
+/// while they are not (measurement 0097).
+pub const CONNECTION_SHARE: u8 = 6;
+
+/// What one entry of the connection table takes, in bytes, with its
+/// extensions (measurements 0051 and 0097).
+pub const CONNECTION_ENTRY: u64 = 384;
+
+/// The bucket heads one page holds, which the kernel rounds the number of
+/// buckets up to a multiple of: a 4 KiB page of 8-byte heads, every target
+/// being `x86_64` (decision 0039). The buckets are the entries rounded up
+/// so.
+pub const CONNECTION_BUCKETS_PER_PAGE: u64 = 512;
+
+/// The most entries the table is given, whatever the memory: 4,194,304, a
+/// bucket each, 32 MiB of buckets the kernel allocates at once -- far beyond
+/// what any line this machine is on carries.
+pub const CONNECTION_TABLE_MOST: u32 = 1 << 22;
+
+/// How long an established TCP connection this machine translates
+/// ([`translated`]) is remembered idle: two hours and four minutes, the
+/// least RFC 5382 (REQ-5) allows a translator, and `OpenWrt`'s own -- longer
+/// than TCP's keepalive of two hours, so a connection that keeps itself
+/// alive is never forgotten, and an entry of one that went away is gone in
+/// hours rather than five days. A timeout object of the ruleset's, set on
+/// each such connection as it begins, says it; every other connection --
+/// routed between networks, over a link, or to this machine -- keeps the
+/// kernel's five days ([`ESTABLISHED_DEFAULT_SECONDS`]), since where the SYN
+/// proxy answers the tracker takes up no connection in its middle, and one
+/// forgotten would end.
+pub const ESTABLISHED_SECONDS: u32 = 7_440;
+
+/// How long the kernel remembers an idle established TCP connection,
+/// `nf_conntrack_tcp_timeout_established`'s default: five days, which this
+/// machine leaves as it is.
+pub const ESTABLISHED_DEFAULT_SECONDS: u32 = 432_000;
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::{
+        BOGONS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons, globally_reachable,
+        handshake_limit, handshake_limits, threshold, window_scale,
+    };
+
+    #[test]
+    fn every_bogon_is_a_network_with_no_host_bit_set() {
+        for (base, prefix) in BOGONS {
+            let mask = u32::MAX.checked_shl(32 - u32::from(*prefix)).unwrap_or(0);
+            let base = u32::from_be_bytes(*base);
+            assert_eq!(base & !mask, 0, "{base:#x}/{prefix}");
+        }
+    }
+
+    #[test]
+    fn the_anycast_of_pcp_and_turn_stays_reachable_and_their_neighbours_do_not() {
+        assert!(globally_reachable(Ipv4Addr::new(192, 0, 0, 9)));
+        assert!(globally_reachable(Ipv4Addr::new(192, 0, 0, 10)));
+        for last in [0, 8, 11, 12, 16, 32, 64, 128, 255] {
+            assert!(
+                !globally_reachable(Ipv4Addr::new(192, 0, 0, last)),
+                "{last}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_public_address_is_reachable_and_the_special_ones_are_not() {
+        assert!(globally_reachable(Ipv4Addr::new(9, 9, 9, 9)));
+        assert!(globally_reachable(Ipv4Addr::new(5, 1, 0, 20)));
+        assert!(globally_reachable(Ipv4Addr::new(223, 255, 255, 255)));
+        for address in [
+            Ipv4Addr::UNSPECIFIED,
+            Ipv4Addr::new(10, 1, 2, 3),
+            Ipv4Addr::new(100, 127, 255, 255),
+            Ipv4Addr::LOCALHOST,
+            Ipv4Addr::new(169, 254, 1, 1),
+            Ipv4Addr::new(172, 31, 1, 1),
+            Ipv4Addr::new(192, 168, 1, 1),
+            Ipv4Addr::new(198, 19, 255, 255),
+            Ipv4Addr::new(198, 51, 100, 20),
+            Ipv4Addr::new(203, 0, 113, 2),
+            Ipv4Addr::new(224, 0, 0, 1),
+            Ipv4Addr::BROADCAST,
+        ] {
+            assert!(!globally_reachable(address), "{address}");
+        }
+        // Just outside two of the blocks.
+        assert!(globally_reachable(Ipv4Addr::new(100, 128, 0, 0)));
+        assert!(globally_reachable(Ipv4Addr::new(172, 32, 0, 0)));
+    }
+
+    #[test]
+    fn the_window_scale_is_the_least_at_which_the_larger_buffer_fits_sixteen_bits() {
+        // Linux's defaults: 6 MiB, 2^22, seven bits beyond sixteen.
+        assert_eq!(window_scale(RECEIVE_BUFFER[2], RECEIVE_BUFFER_ASKED), 7);
+        assert_eq!(WINDOW_SCALE, 7);
+        // Whichever is larger decides: 16 MiB asked of a socket is 9.
+        assert_eq!(window_scale(RECEIVE_BUFFER[2], 16 << 20), 9);
+        assert_eq!(window_scale(32 << 20, RECEIVE_BUFFER_ASKED), 10);
+        // Under 2^16 there is nothing to scale, and none at all is none.
+        assert_eq!(window_scale(65_535, 0), 0);
+        assert_eq!(window_scale(131_071, 0), 1);
+        assert_eq!(window_scale(0, 0), 0);
+        // And never past RFC 7323's 14.
+        assert_eq!(window_scale(u32::MAX, 0), 14);
+    }
+
+    #[test]
+    fn the_threshold_keeps_every_proxied_port_s_flood_under_a_sixteenth_of_the_table() {
+        // The least table, 131,072 entries.
+        assert_eq!(threshold(131_072, 1), 68);
+        assert_eq!(threshold(131_072, 2), 34);
+        // A router of 4 GiB, 671,088 entries.
+        assert_eq!(threshold(671_088, 1), 349);
+        // No port is one port's worth; and a great many are one SYN each.
+        assert_eq!(threshold(131_072, 0), 68);
+        assert_eq!(threshold(131_072, 10_000), 1);
+        assert_eq!(threshold(131_072, usize::MAX), 1);
+        assert_eq!(threshold(0, 1), 1);
+        for entries in [131_072_u64, 167_772, 671_088, 1 << 22] {
+            for openings in 1..=68_u64 {
+                let held = threshold(entries, usize::try_from(openings).unwrap_or(1)) * 120;
+                assert!(
+                    held * openings <= entries / 16,
+                    "{entries} {openings}: {held}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn each_port_s_limit_is_written_at_the_threshold_of_all_of_them() {
+        let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
+        assert_eq!(
+            handshake_limits(131_072, &limits),
+            "limit handshakes.fibre.tcp22 {\n\trate over 34/second\n}\n\
+             limit handshakes.fibre.tcp443 {\n\trate over 34/second\n}\n"
+        );
+        assert_eq!(handshake_limits(131_072, &[]), "");
+    }
+
+    #[test]
+    fn a_bogon_is_written_as_nftables_writes_an_element() {
+        let written = bogons();
+        assert_eq!(written.first().map(String::as_str), Some("0.0.0.0/8"));
+        assert!(written.contains(&"192.0.0.8".to_owned()), "{written:?}");
+        assert!(written.contains(&"224.0.0.0/3".to_owned()), "{written:?}");
+        assert_eq!(written.len(), BOGONS.len());
+    }
+}

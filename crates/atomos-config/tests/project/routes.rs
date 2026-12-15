@@ -40,15 +40,17 @@ fn a_router_of_a_project_goes_out_by_its_ways_in_the_order_its_file_says() {
             .map(|network| network.name.value.as_str()),
         Some("fibre")
     );
-    // The priority is the machine's to write, at its line in its file.
+    // The priority is the machine's to write: both ways out the internet
+    // reaches into, one without it is two places a public address comes
+    // from, and no order between them.
     let unordered = router.replace("    priority: 2\n", "");
     let Err(Error::Contradiction(refused)) =
         super::assembled(&read("atomos.project.yaml"), &[&unordered])
     else {
         panic!("refused");
     };
-    assert_eq!(refused.path, "router.atomos.yaml");
-    assert_eq!(refused.primary.note, "\"lte\", a way out with no priority");
+    assert_eq!(refused.path, "atomos.project.yaml");
+    assert_eq!(refused.primary.note, "\"lte\"");
 }
 
 #[test]

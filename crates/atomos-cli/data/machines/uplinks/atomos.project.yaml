@@ -1,7 +1,9 @@
 # A router that goes out by two ways (Q-272, multi-WAN): fibre at the fixed
-# address its provider gave it first, and LTE behind its carrier's address
-# translation next. The test pulls the fibre's cable, sees the router's
-# traffic leave by LTE, plugs it back and sees it leave by the fibre again
+# address its provider gave it first, and LTE, whose carrier hands it an
+# address and forwards to it what the internet sends there, next. The test
+# asks SSH from afar by each while the fibre is up -- each answers by the
+# way it was asked -- pulls the fibre's cable, sees the router's traffic
+# leave by LTE, plugs it back and sees it leave by the fibre again
 # (docs/cli.md#disturbing-it), the prober standing as both providers and the
 # internet behind them.
 
@@ -19,7 +21,7 @@ networks:
     internet: exposed
   # The carrier's addresses, out of the shared space RFC 6598 keeps for it.
   - name: lte
-    internet: outbound
+    internet: exposed
     range: 100.70.0.0/24
   - name: lan
     range: 192.168.42.0/24

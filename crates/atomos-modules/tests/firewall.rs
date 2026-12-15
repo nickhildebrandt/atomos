@@ -18,6 +18,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
 
 use common::build;
+use common::files::rules;
 use common::sandboxes::Recording;
 
 /// A case of a machine in a project: the project file's blocks and `gw`'s
@@ -95,16 +96,6 @@ fn serving(vlan: u16, pool: bool, out: &str, rest: &str) -> Case {
     }
 }
 
-fn rules(image: &Rootfs) -> String {
-    String::from_utf8(
-        image
-            .read("/etc/nftables.conf")
-            .expect("every image has a firewall")
-            .to_vec(),
-    )
-    .expect("a text file")
-}
-
 // --- always ------------------------------------------------------------
 
 #[test]
@@ -158,11 +149,17 @@ fn the_loopback_s_addresses_come_from_the_loopback_alone() {
     // nothing has set route_localnet, and a container runtime does.
     let sandbox = Recording::default();
     let baseline = rules(&build("", &sandbox));
-    let local = baseline
-        .find("iif lo accept")
-        .expect("the loopback accepted");
+    // Before the connection tracker, in the early chain, and so for what
+    // crosses the machine as much as for what reaches it.
+    let early = baseline
+        .find("hook prerouting priority raw;")
+        .expect("the early chain");
+    let local = early
+        + baseline[early..]
+            .find("iif lo accept")
+            .expect("the loopback accepted");
     let spoofed = baseline
-        .find("ip saddr 127.0.0.0/8 drop")
+        .find("ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop")
         .unwrap_or_else(|| panic!("no rule for the loopback's addresses:\n{baseline}"));
     assert!(
         local < spoofed,
@@ -206,7 +203,9 @@ fn no_rule_names_an_address() {
     // moved, and there would be a window in which it was wrong.
     let sandbox = Recording::default();
     let baseline = rules(&serving(10, false, "wan", "").build(&sandbox));
-    assert!(!baseline.contains("192.168"), "{baseline}");
+    // Its own address on the network it serves only: the bogons' set names
+    // the whole private block, which no machine is handed.
+    assert!(!baseline.contains("192.168.10"), "{baseline}");
 }
 
 #[test]
@@ -393,6 +392,15 @@ fn closing() -> atomos_modulekit::step::Step {
     .with("forwarding", "")
     .with("translation", "")
     .with("arrival", "")
+    .with("early", "")
+    .with("early_output", "")
+    .with("ways_out", "")
+    .with("fragments", "")
+    .with("screened", "")
+    .with("objects", "")
+    .with("connections", "fixed")
+    .with("tracking", "")
+    .with("handshakes", "")
 }
 
 #[test]
@@ -1147,13 +1155,13 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     // And the table it is a share of, sized by the image, with its module
     // loaded before the setting is applied.
     let text = |path: &str| String::from_utf8(image.read(path).expect("written").to_vec());
-    let sized = text("/etc/sysctl.d/80-atomos-connections.conf").expect("text");
-    assert!(
-        sized.ends_with(
-            "net.netfilter.nf_conntrack_max = 131072\nnet.netfilter.nf_conntrack_buckets = 131072\n"
-        ),
-        "{sized}"
-    );
+    // A router carries other machines' connections: the table is a share
+    // of its memory, which atomos-init works out at every start, and the
+    // image says no size of its own -- nor anything else to the tracker,
+    // with no SYN proxy to answer.
+    assert!(!image.exists("/etc/sysctl.d/80-atomos-connections.conf"));
+    let share = text("/etc/atomos/connection-share").expect("text");
+    assert!(share.ends_with("\n6\n"), "{share}");
     let loaded = text("/etc/modules-load.d/atomos-conntrack.conf").expect("text");
     assert!(loaded.ends_with("\nnf_conntrack\n"), "{loaded}");
 
@@ -1501,15 +1509,18 @@ fn several_ways_out_each_open_the_access_and_each_translate_what_leaves() {
 fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     let baseline = tunnelled().rules();
     for rule in [
-        // Counted by the flows one address starts: a peer's handshakes and
-        // everything its tunnel carries ride the one it started.
-        "iifname \"external\" udp dport 51821 ct state new update @wireguard.vpn { ip saddr limit \
-         rate over 30/minute } drop",
-        // Accepted whether its set is full or not: see below.
+        // Kept from the tracker both ways, on a network the internet
+        // reaches into: a forged datagram is no entry of its table.
+        "iifname \"external\" udp dport 51821 fib daddr . iif type local notrack\t# WireGuard \
+         into vpn",
+        "oifname \"external\" udp sport 51821 notrack\t# WireGuard into vpn",
         "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
+    // Its guard is WireGuard's own: no sender set, which counts new
+    // connections, and an untracked datagram never is one.
+    assert!(!baseline.contains("@wireguard.vpn"), "{baseline}");
     assert!(
         baseline
             .lines()

@@ -45,8 +45,9 @@ fn every_image_is_hardened_without_being_asked() {
 
     for wanted in [
         "net.ipv4.tcp_syncookies = 1",
-        "net.ipv4.conf.all.rp_filter = 1",
-        "net.ipv4.conf.default.rp_filter = 1",
+        // Off: the firewall filters reverse paths, once.
+        "net.ipv4.conf.all.rp_filter = 0",
+        "net.ipv4.conf.default.rp_filter = 0",
         "net.ipv4.conf.default.arp_filter = 1",
         // Every interface, those there at boot included, which `all` and
         // `default` alone do not reach.

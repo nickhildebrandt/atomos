@@ -347,6 +347,19 @@ impl Config {
         (joined && !self.is_tunnel(network)).then(|| networks::beside_the_wire(&network.name.value))
     }
 
+    /// Every `WireGuard` tunnel's interface on this machine: each access's
+    /// ([`Config::tunnel_of`]) and each link's between sites (Q-274), in that
+    /// order. What a tunnel carries is routed asymmetrically by its nature,
+    /// so each filters by reverse path loosely.
+    #[must_use]
+    pub fn tunnels(&self) -> Vec<String> {
+        self.wireguard
+            .iter()
+            .map(|access| self.tunnel_of(access))
+            .chain(self.links.iter().map(|link| link.name.clone()))
+            .collect()
+    }
+
     /// The pool this machine keeps its runtime vault on (Q-128): its first,
     /// where its vault opens at boot -- the keyring that opens it is what keeps
     /// it. None for a stateless machine, and for one whose vault nothing

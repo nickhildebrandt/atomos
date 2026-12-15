@@ -14,6 +14,7 @@ mod checks;
 mod delivery;
 mod dns;
 mod files;
+mod filtering;
 mod firewall;
 mod hardening;
 mod hardware;

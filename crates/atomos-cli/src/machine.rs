@@ -433,7 +433,7 @@ fn declared(config: &Config) -> Vec<Declared> {
             // A network this machine runs is never its way out.
             way_out: network.role.value == Role::Consumer && network.reaches_internet().is_some(),
             // Its place among several ways out (Q-272).
-            metric: network.route_metric(),
+            place: place(network),
             gateway: network
                 .gateway
                 .as_ref()
@@ -447,6 +447,22 @@ fn declared(config: &Config) -> Vec<Declared> {
         })
         .chain(config.links.iter().map(linked))
         .collect()
+}
+
+/// The place of `network` among several ways out (Q-272): the metric its
+/// `priority` derives, its routing table, and its rules' priorities -- none
+/// for a machine's one way out.
+fn place(network: &atomos_config::schema::networks::Network) -> Option<atomos_settings::Place> {
+    use atomos_config::schema::networks::{RULE_IN_ITS_PLACE, RULE_MARKED, RULE_NEIGHBOURS};
+    let (metric, table) = (network.route_metric()?, network.route_table()?);
+    let priority = u32::from(network.priority.as_ref()?.value);
+    Some(atomos_settings::Place {
+        metric,
+        table,
+        neighbours: RULE_NEIGHBOURS + priority,
+        marked: RULE_MARKED + priority,
+        in_its_place: RULE_IN_ITS_PLACE + priority,
+    })
 }
 
 /// The resolvers a network tells this machine to ask beside a fixed address,
@@ -496,7 +512,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
         }),
         vlan: None,
         way_out: false,
-        metric: None,
+        place: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,
@@ -704,7 +720,7 @@ mod tests {
         };
         let declared = super::linked(&link);
         // Its traffic leaves by the machine's ways out, and is none of them.
-        assert!(!declared.way_out && declared.metric.is_none());
+        assert!(!declared.way_out && declared.place.is_none());
         let Address::Tunnel(tunnel) = declared.address else {
             panic!("a tunnel: {:?}", declared.address);
         };
@@ -1265,8 +1281,9 @@ mod tests {
         .expect("it assembles");
         assert!(super::declared(&behind)[0].way_out, "a way out");
         assert_eq!(super::declared(&behind)[0].resolvers, Vec::<String>::new());
-        assert_eq!(super::declared(&behind)[0].metric, None, "its only one");
-        // Of several, each at the metric its place derives (Q-272).
+        assert_eq!(super::declared(&behind)[0].place, None, "its only one");
+        // Of several, each at the metric, in the table and under the rules
+        // its place derives (Q-272).
         let several = on(
             "networks:\n  - name: home\n    internet: outbound\n  - name: lte\n    internet: \
              outbound\n",
@@ -1277,9 +1294,18 @@ mod tests {
         assert_eq!(
             super::declared(&several)
                 .iter()
-                .map(|network| network.metric)
+                .map(|network| network.place.as_ref().map(|place| (
+                    place.metric,
+                    place.table,
+                    place.neighbours,
+                    place.marked,
+                    place.in_its_place
+                )))
                 .collect::<Vec<_>>(),
-            [Some(200), Some(100)]
+            [
+                Some((200, 1_002, 33_002, 34_002, 35_002)),
+                Some((100, 1_001, 33_001, 34_001, 35_001))
+            ]
         );
         // A fixed address there is told no resolver: it asks its own.
         let fixed = on(

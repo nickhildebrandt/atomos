@@ -220,7 +220,7 @@ The baseline, and why each line is in it:
 | `ct state established,related accept` | A reply to something this machine asked for. nftables has to be told this; a system that does it invisibly is one where nobody knows it is happening |
 | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 | `iif lo accept` | The machine talking to itself, which is most of what a service does |
-| `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558) |
+| `ip saddr { 127.0.0.0/8, 224.0.0.0/3 } drop`, in `early`, after its own `iif lo accept` | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule — and multicast, the reserved block and the limited broadcast are never a source. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558), and only after the connection tracker looked it up. Before the tracker, it holds for what crosses the machine as for what reaches it |
 | No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule. One exception, on an end of a project's link between sites (Q-274): the other end's echo through the link, from its address there to this end's, which is how either asks whether the link carries |
 | A link between sites | Its port on the exposed network, as an access's; between each network the end provides and the link, what is addressed to the other site's networks out, and what comes from them in -- nothing is translated on the way, so each site sees the other's addresses; the link's tunnel asked together with the network whose address it has, as a tunnel beside a wire is |
 
@@ -249,11 +249,42 @@ And what the rest of the ruleset holds to:
   after the client last started one. A group that says its own has sets of its
   own, `atomos_concurrent_<group>` and `atomos_new_<group>`, and its clients are
   left out of everyone's.
-- **The connection table is the image's to size.**
-  `/etc/sysctl.d/80-atomos-connections.conf` sets `nf_conntrack_max` and
-  `nf_conntrack_buckets` to 131072, and `/etc/modules-load.d/atomos-conntrack.conf`
-  loads `nf_conntrack` at boot, before `systemd-sysctl` applies them: a
-  setting of a module that is not loaded yet is not there to be set.
+- **The connection table is the image's to size**
+  ([measurement 0097](../measurements/0097-floods-forgeries-and-the-connection-table.md)).
+  On a machine that carries other machines' connections -- it serves a
+  network, or the internet reaches something of its -- the image carries
+  `/etc/atomos/connection-share`, 6 %, and `atomos-init` works the size out
+  of it and the memory at every start: the share over 384 bytes an entry,
+  between 131,072 and 4,194,304 -- 671,088 on a router of 4 GiB; any size
+  will do, as the kernel spreads entries over its buckets by
+  `reciprocal_scale`, so none is rounded -- written as `nf_conntrack_max`
+  to `/etc/sysctl.d/81-atomos-connection-table.conf`, beside as many buckets
+  rounded up to a whole 4 KiB page of bucket heads, 512 of them, which is
+  what the kernel allocates whatever it is asked (671,232 for 671,088).
+  Elsewhere `/etc/sysctl.d/80-atomos-connections.conf` sets both to
+  131,072, the size every client's ceiling is a sixteenth of. That file also
+  says what the tracker is told beside the size, where it matters and
+  nowhere else. Where a port is proxied
+  ([below](#before-the-connection-tracker)), no connection is taken up in
+  its middle (`nf_conntrack_tcp_loose = 0`, which the SYN proxy needs), TCP
+  timestamps are on, which carry what the proxy's cookie encodes, and the
+  receive buffers its window scale is derived from are written, as Linux's
+  own defaults: `tcp_rmem` `4096 131072 6291456` and `rmem_max` 212,992.
+  **How long an idle connection is kept** is the kernel's five days, which
+  nothing global changes: a connection this machine routes between its
+  networks or over a link, or one to the machine itself, is never
+  forgotten while either end keeps it. A connection it translates -- one
+  that leaves by a way out a route leads to, another machine's or its own
+  -- is given a timeout object of the ruleset's as it is first translated
+  (`ct timeout set "translated"`, in the `translation` chain before each
+  `masquerade`), which forgets it idle after 7,440 seconds: RFC 5382's least for a translator,
+  longer than TCP's two hours of keepalive. Where a port is proxied, a
+  forgotten connection is not taken up again by its next packet; only a
+  translated one without keepalive is forgotten, as a translator would
+  forget it anyway.
+  `/etc/modules-load.d/atomos-conntrack.conf` loads
+  `nf_conntrack` at boot, before `systemd-sysctl` applies them: a setting of
+  a module that is not loaded yet is not there to be set.
 - **Every rate is a named limit each way**: `route.<from>.<to>[.for.<groups>].<way>`,
   `group.<name>.<way>` and `client.<group>.<ip>.<way>`, declared once in the
   table and counted through by every rule that applies it.
@@ -284,6 +315,58 @@ leaves the machine on no network at all — the console says `Dependency failed
 for NetworkManager.service` — rather than on every network with nothing in
 front of it, which is what it did before
 ([measurement 0043](../measurements/0043-firewall.md)).
+
+## Before the connection tracker
+
+What is dropped before the kernel's connection tracker looks at a packet
+costs a flood nothing it can fill: the gateway-security research's first
+block ([`atomos_config::filtering`](../../crates/atomos-config/src/filtering.rs),
+[the manual's explanation](../../manual/src/concepts/floods-and-forgeries.md)).
+All of it is derived; there is no field.
+
+| Where | What | Why |
+| --- | --- | --- |
+| `chain early`, `prerouting` at `raw` (-300), every machine | The loopback accepted; martian sources dropped; `0.0.0.0/8` but to the limited broadcast or local multicast; seven TCP flag combinations no stack sends -- none at all, SYN with FIN or RST, FIN with RST, and FIN, PSH or URG without ACK | The tracker would look each one up only to call it invalid |
+| `chain early`, every machine | `fib saddr . mark . iif oif missing drop`: strict reverse-path filtering; on a `WireGuard` tunnel loose, `fib saddr oif missing`. The unspecified source the kernel's lookup lets by itself. Where there are several ways out, what arrives by one is first marked with that one's routing table, `meta mark set iifname map { ... }`, and the mark taken off after the check: the lookup of a sender on the internet asks the table of the way out the packet came by, not the first's | A client cannot make this machine answer into another network, nor an internet sender pass as an inside one, nor a sender on the internet be refused by the second way out while the first is up. The kernel's own `rp_filter` is off ([`hardening`](hardening.md#hardening)): it would look every forwarded packet's route up a second time |
+| `chain early`, a network the internet reaches into | A SYN, `tcp flags & (fin\|syn\|rst\|ack) == syn`, to each TCP opening there, for an address of the network it came in on (`fib daddr . iif type local`), `limit name "handshakes.<network>.tcp<port>" notrack` -- a limit of its own per opening | The SYN proxy's first half, under pressure alone. The limits are a file the ruleset includes, `/etc/atomos/handshakes.nft`, which `atomos-init` writes at every start for the table it sizes: a sixteenth of the table over 120 s over the machine's proxied openings -- 68 a second for one on the least table, 349 on a router of 4 GiB -- so that a flood below every threshold holds no more of it than one client's forwarded connections may, for `syn_sent`'s two minutes at the longest. The image carries the least table's, should `atomos-init` not work the size out. Below it a SYN is tracked, the service answers it itself, and the client keeps every option it offered -- where the proxy would drop window scaling, SACK and ECN from a client that sends no timestamp, Windows' default. **The ceiling:** a public service that takes more SYNs a second than its threshold honestly is answered by the proxy for as long as it does, its clients without timestamps without window scaling and SACK |
+| `chain early`, a network the internet reaches into | `udp dport <port> fib daddr . iif type local notrack` on each `WireGuard` port there, an access's or a link's; and in `early_output`, `oifname "<network>" udp sport <port> notrack` | A forged datagram is no entry of the table, where each would be one, unreplied. Its guard is `WireGuard`'s own: a handshake costs a sender a cookie once the device is under load, and every sender's handshakes are limited (`wg_ratelimiter`); the ruleset's ceiling counts new connections, which an untracked packet never is, so none is written there |
+| `chain translation`, `postrouting` at `srcnat`, a machine that translates | `oifname { <ways out> } ct timeout set "translated"`, before each `masquerade` | The idle timeout of a translated connection, [above](#hardening). After the tracker, not in `early`: a timeout object binds only to an entry the tracker has made and not yet confirmed, and a rule before it matches and sets nothing -- the oracle `only_a_translated_connection_is_forgotten_idle_in_hours` found it so. A `nat` chain sees each new connection once, forwarded or the machine's own |
+| `chain ways_out`, `output` at `mangle`, `type route`, several ways out | `ip saddr @own.<way out> meta mark set <table>`, the set learnt in `input` from what arrives by the way out asking for an address of the machine's (`update @own.<way out> { ip daddr }`, kept five days) | What this machine sends from its address on one way out leaves by that one, whichever is first: an answer by the way its question came -- the SYN proxy's, the kernel's own and an untracked one alike, as each carries the address. The mark is the way out's table, whose rules ask it ([networks](networks.md)); the address is learnt rather than written, as a way out handed one may be handed another |
+| `chain input`, first, a network the internet reaches into | `ct state { new, untracked } ip saddr @bogons ip daddr != @bogons drop` | A new conversation from an address no internet sender has (RFC 6890), to one of this machine's the internet routes to, is a forgery. A reply is never new: an answer from a bridged modem's 192.168.100.1, a provider's private gateway renewing a lease, an ICMP error from a router of private addresses (RFC 6752) all pass. Where this machine's own address there is itself special-purpose -- a provider's access network, a laboratory -- the filter steps aside |
+| `chain input`, a network the internet reaches into | `meta nfproto ipv4 tcp dport <port> fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm` on each TCP opening, its reason beside it | The SYN proxy's second half, for the network's own addresses alone: the proxied handshake reaches the service over the loopback, past the check of where a packet arrived, so a SYN for an address of another network is left to be tracked and dropped there, flood or not. The handshake is answered with a cookie, the sender's answer checked, and only then the connection made to the service over the loopback. `mss` is 1,380, what a path through a `WireGuard` tunnel of its default MTU holds: the proxy answers before it knows the path, and a segment too large for it is lost until path MTU discovery finds out, which a firewall in the way may never let it -- 1,380 is below a PPPoE session's 1,452, DS-Lite's 1,420 and a cloud overlay's 1,410, and costs a few per cent, under a flood alone. The scale is the server's own, derived from the `tcp_rmem` and `rmem_max` the image writes (`atomos_config::filtering::WINDOW_SCALE`): the proxy does not rewrite the server's, and a server announcing more would be sent more than it has room for. A service that sets `SO_RCVBUF` announces less; `firewall:window_scale` finds it |
+| `chain input`, a network the internet reaches into | Its ceiling twice: on the wire as on any network the internet reaches into, for what comes below the threshold; and `iif lo tcp dport <port> ct state new fib saddr type != local update @<set> { ip saddr limit rate over <rate> } drop` | Above the threshold, counted where the checked handshake reaches the service: only senders that answered the cookie, so a forged flood neither fills the set nor uses up a real client's allowance |
+| `chain fragments`, `prerouting` at -450, before reassembly | A fragment addressed to this machine on a network where nothing it runs or translates needs one: no UDP service of the operator's, no `WireGuard`, no link's port, no TCP port the internet reaches, nothing translated out of it | Reassembly holds every fragment for half a minute waiting for the rest; the resolver's, the clock's and DHCP's questions each fit a packet many times over. A TCP client whose path clears the don't-fragment bit sends fragments, which a public port has to take |
+
+**Why not `netdev ingress`.** The research proposed a chain on each
+device's ingress, earlier still. On Debian 13's Linux 6.12 a `netdev` chain
+names its devices, and a ruleset naming a device that is not there yet --
+a PPPoE session, a VLAN, a bond NetworkManager makes later -- does not load
+at all ([measurement 0043](../measurements/0043-firewall.md)): the machine
+would then be on no network. `prerouting` at `raw` is before the tracker
+just the same, for every device whenever it comes. Kernels from 6.16 hook a
+named device as it appears; atomos moves when Debian's kernel does.
+
+**Bogons after the tracker, on purpose.** The research placed the bogon
+filter before the tracker. It stands in `input`, after it: it refuses only
+a new conversation, which is the tracker's verdict, so that a reply from a
+bridged modem or a provider's private gateway passes; and a flood of forged
+bogons is a flood of SYNs, which the SYN proxy keeps out of the table above
+the threshold anyway.
+
+**Bridged frames, ahead of k3s and KubeVirt.** k3s turns on
+`br_netfilter`, which shows frames a bridge forwards to `inet` prerouting
+with the bridge's port as their interface; the strict reverse-path rule
+would then drop a guest's traffic on a subnet the host does not route.
+Exempting them by `meta ibrname` is not to be had: Linux 6.12 refuses it in
+an `inet` table (`Operation not supported`, tried in a network namespace).
+The exemption is due with the block that brings bridges (roadmap M4.55).
+
+**What it cannot do.** A flood larger than the line fills the line before
+it reaches the machine: only the provider can take it away. Below that,
+the SYN proxy holds what a listening socket and the tracker would not
+([measurement 0097](../measurements/0097-floods-forgeries-and-the-connection-table.md)).
+What these rules cost a packet has not been measured: the namespaces the
+measurement ran in were too loaded to show it, and G7 decides.
 
 ## Cut to atomos
 
@@ -318,6 +401,8 @@ What was decided:
 
 What was left, and why:
 
+- **IPv6 is off, so the ruleset filters IPv4 only**: what is dropped or
+  proxied before the connection tracker is written for IPv4 alone.
 - **`::1` from outside** (CIS's IPv6 half of the loopback rule): IPv6 is off
   on every machine ([hardening](hardening.md)), so there is nothing for it to
   arrive on.
@@ -346,12 +431,12 @@ one, and organised by what can go wrong quietly:
 | Group | Tests prove |
 | --- | --- |
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
-| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
+| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else before the tracker; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; PostgreSQL opens 5432 on its clients' networks alone, counted by address; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and by the IPv6 address -- from the internet by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
-| Refusals | A step missing one of its ten template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
+| Refusals | A step missing one of its fourteen template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
@@ -367,6 +452,28 @@ and with groups named like the ruleset's own sets — each put through `nft --ch
 in a
 user and network namespace of its own. The `mechanism` stage runs it, together
 with the claims oracle below.
+
+`crates/atomos-modules/tests/filtering.rs` holds what is decided before
+the connection tracker: the proxied ports with their segment sizes, their
+ceilings counted over the loopback, bogons only where the internet reaches
+in, reverse paths strict on wires and loose on tunnels, fragments where
+nothing needs one, the flags, and the table fixed or a share. And what a
+packet meets, asked of nftables and the kernel themselves between three
+network namespaces of a user namespace of the test's own
+(`tests/fixtures/filtering/behaviour.sh`), each answer shown to depend on
+its rules by the same run without them: a SYN under no flood is answered
+by the listener itself, at the scale the proxy announces; 30,000 SYNs from
+forged sources leave fewer than a thousand entries in the table -- what
+passes below the threshold -- while a client connects ten times in ten, and
+the proxy's SYN-ACK offers no window at the server's own scale -- without
+the proxy, every forged SYN is an entry; a client that sends no timestamp
+agrees window scaling and SACK under no flood and neither under one, and
+under no flood too where the proxy answers always; a client's
+question as another network's address is never answered there; a bogon's
+connection is refused at a public address and taken where the router's own
+address is special-purpose; a fragment for the router is dropped and one
+through it is not, and flags no stack sends are counted; a client without
+an address still asks for one.
 
 On a booted machine, the acceptance test of the office gateway example waits for
 `Finished nftables.service` — nftables saying the generated file is a ruleset it
@@ -405,7 +512,16 @@ prober asks a pair it stands on both of.
 | `firewall:rate_counts/<pair>[/<groups>]/<way>` | L2 | The entry's rules drop through that limit |
 | `firewall:group_rate/<name>/<way>`, `firewall:member_rate/<name>/<ip>/<way>` | L2 | The group's or the client's named limit that way, as `nft list limit` prints it — one for the group, however many routes are narrowed to it |
 | `firewall:group_rate_counts/<name>/<way>`, `firewall:member_rate_counts/<name>/<ip>/<way>` | L2 | Rules drop through it. Only where a route narrows to the group |
-| `firewall:connection_table/nf_conntrack_max`, `…/nf_conntrack_buckets` | L3 | The kernel holds the connection table at the size the image gave it, as `sysctl -n` says |
+| `firewall:connection_table` | L3 | The kernel holds the connection table, entries and buckets, at the size the image gave it -- on a machine that carries other machines' connections worked out on the machine from `MemTotal` as `atomos-init` works it out, its buckets rounded up to a whole page of them as the kernel rounds them. Broken by a smaller one |
+| `firewall:tracking/whole` | L3 | Where a port is proxied, the tracker takes up no connection in its middle, as `sysctl -n` says |
+| `firewall:handshake_thresholds` | L3 | Where a port is proxied, each port's limit is the rate `atomos-init` derives from the table it sized, worked out on the machine as it works it out: a sixteenth of the table over 120 s over the proxied ports, at least one. Broken by every limit at one a second, the ruleset loaded again |
+| `firewall:tracking/routed` | L3 | Where the machine carries other machines' connections, an idle established one it routes is kept the kernel's five days, as `sysctl -n` says: nothing global lowers it. Broken by the translator's 7,440 seconds, as it once was everywhere |
+| `firewall:tracking/translated` | L3 | Where the machine translates, the timeout object holds 7,440 seconds of an idle established connection, and the `translation` chain sets it on each connection it translates. Broken by the rule taken out of `translation` |
+| `firewall:synproxy/<network>/<port>` | L4 | On a network the internet reaches into, while SYNs from forged sources flood the port, the SYN proxy answers them -- its SYN-ACKs, seen where the machine sends them, offer no window and the scale it announces -- and a client of the prober's own connects ten times in ten ([`synproxied`](../boot/testd.md#the-file-it-reads)); and the flood, asked once more between two counts of the machine's table (`tracked` on its daemon's line), leaves no more in it than a sixteenth of it. Broken by keeping the SYN from the tracker no longer |
+| `firewall:window_scale/<network>/<port>` | L4 | Under no flood, a SYN to the port is answered by the listening socket itself -- its SYN-ACK offers a window -- at the scale the proxy announces in its stead ([`window-scaled`](../boot/testd.md#the-file-it-reads)). Broken by a larger `rmem_max`, which grows the listener's scale |
+| `firewall:unspoofed/<network>` | L4 | On a network this machine serves, a SYN to its resolver over TCP whose source is the prober's address on another network is dropped: nothing reaches that network, where an honest SYN is answered ([`unspoofed`](../boot/testd.md#the-file-it-reads)). Broken by the ruleset's `fib saddr` rules taken out: the kernel's own filter is off, so nothing else drops it. And on a network the internet reaches into, a SYN to its first proxied port whose source is the prober's address on the first network this machine serves -- a client's of its own, which nothing from the internet carries -- is dropped the same; broken there by the `fib saddr` rules and the `@bogons` rules taken out, as an address of a private range is a bogon as well |
+| `firewall:reverse_path/<tunnel>` | L2 | Each `WireGuard` tunnel's interface, an access's or a link's, is filtered loosely: the early chain's loose rule names it and the strict one leaves it out. Broken by the loose rules taken out |
+| `firewall:bogons/<network>` | L4 | On a network the internet reaches into at a written address it routes to, a handshake from 192.0.2.66 to the first proxied port is refused, where the prober's own is answered ([`bogon-refused`](../boot/testd.md#the-file-it-reads)). Broken by the `@bogons` rules taken out |
 | `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings |
 | `firewall:ceiling/<name>/concurrent`, `firewall:ceiling/<name>/new` | L2 | And a group's own, for each it says |
 

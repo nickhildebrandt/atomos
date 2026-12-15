@@ -60,6 +60,10 @@ pub(crate) enum Command {
     /// `address` leaves by, and whether the world answers there -- asked
     /// while one way out fails and is back (Q-272, multi-WAN).
     Way(std::net::Ipv4Addr),
+    /// `tracked`: how many connections the kernel's table holds, and how
+    /// many it may -- asked before and after the prober floods the machine
+    /// (measurement 0097).
+    Tracked,
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -93,6 +97,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
             "clock" => Some(Command::Clock(None)),
+            "tracked" => Some(Command::Tracked),
             _ => None,
         },
         Some(("clock", seconds)) => Some(Command::Clock(Some(seconds.parse().ok()?))),
@@ -211,6 +216,7 @@ mod tests {
                 Some(Command::Clock(None)),
                 Some(Command::Clock(Some(1_793_750_000))),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
+                Some(Command::Tracked),
             ]
         );
     }
@@ -233,6 +239,7 @@ mod tests {
             "mend\ta",
             "touch a",
             "reboot now",
+            "tracked now",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

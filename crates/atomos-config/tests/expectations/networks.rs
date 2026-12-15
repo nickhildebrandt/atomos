@@ -333,13 +333,14 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     // The fibre's route is the one taken, through its router; said of the
     // gateway's line, which names it.
     assert_eq!(claim("networks:way_out/fibre").origin.line, Some(4));
-    // LTE's route is there at 200, and a whole word of the line.
+    // LTE's route is there at 200, in its own table, and a whole word of
+    // the line.
     let Check::CommandSucceeds { argv } = &claim("networks:priority/lte").check else {
         panic!("expected a command");
     };
     assert_eq!(
         argv[2],
-        "ip -4 route show default dev lte | grep -Eq ' metric 200( |$)'"
+        "ip -4 route show table 1002 default dev lte | grep -Eq ' metric 200( |$)'"
     );
     assert_eq!(
         (
@@ -354,7 +355,7 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     assert_eq!(
         (breaks.as_str(), mends.as_str()),
         (
-            "ip -4 route del default dev lte metric 200",
+            "ip -4 route del default dev lte metric 200 table 1002",
             "nmcli connection up lte"
         )
     );

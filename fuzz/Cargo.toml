@@ -27,8 +27,9 @@ atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
 atomos-template = { path = "../crates/atomos-template" }
-# The head of an HTTP answer as the TLS checker reads it (`read_https_head`):
-# the test daemon's library, which holds that alone.
+# The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
+# and a TCP segment as the prober reads it off a wire (`read_tcp_segment`):
+# the test daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # What the fetcher of the DNS threat feeds reads (`read_threat_feeds`).
 atomos-threats = { path = "../crates/atomos-threats" }
@@ -145,6 +146,10 @@ path = "targets/read_pppoe_frame.rs"
 [[bin]]
 name = "read_https_head"
 path = "targets/read_https_head.rs"
+
+[[bin]]
+name = "read_tcp_segment"
+path = "targets/read_tcp_segment.rs"
 
 [[bin]]
 name = "read_server_hello"

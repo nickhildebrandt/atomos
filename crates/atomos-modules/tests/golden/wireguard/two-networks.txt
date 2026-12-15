@@ -1,12 +1,8 @@
 == /etc/sysctl.d/70-atomos-wireguard.conf  file, 0644, 0:0
-# Written by atomos: what a tunnel carries is routed asymmetrically (master prompt §27), and a tunnel beside a wire is answered for on it.
+# Written by atomos: a tunnel beside a wire is answered for on it.
 # Changes here are replaced on the next build; change the configuration instead.
-# Written by atomos: what a WireGuard tunnel carries beside an ordinary
-# network is routed asymmetrically, so its interface filters by reverse
-# path loosely (2); every other interface keeps the strict mode.
-net.ipv4.conf.vpn.rp_filter = 2
-net.ipv4.conf.office-wg.rp_filter = 2
-# A wire a tunnel is beside answers for the peers' addresses, which are
-# routed through the tunnel: a host on the wire reaches a peer as it
-# reaches any neighbour.
+# Written by atomos: a wire a tunnel is beside answers for the peers'
+# addresses, which are routed through the tunnel: a host on the wire
+# reaches a peer as it reaches any neighbour. What a tunnel carries is
+# routed asymmetrically; the firewall filters its reverse path loosely.
 net.ipv4.conf.office.proxy_arp = 1

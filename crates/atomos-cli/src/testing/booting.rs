@@ -706,6 +706,46 @@ fn machines<'a>(
     Ok((image, prober))
 }
 
+/// Whether a claim failed of those `said` answers, by lines beginning
+/// `prefix`.
+fn failed(said: &str, prefix: &str) -> bool {
+    said.lines()
+        .filter_map(|line| report::answered(line, prefix))
+        .any(|claim| matches!(claim.answer, Answer::Failed(_)))
+}
+
+/// The prober started, once it says it stands on its wires.
+fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running> {
+    let mut running = prober.start(run)?;
+    last_said(
+        &mut running,
+        "the prober",
+        "standing on its wires",
+        STANDING,
+        "TESTD probed ",
+        |said| said.contains("TESTD probing"),
+    )?;
+    Ok(running)
+}
+
+/// Each flood of `floods` the prober held, as it said in `prober_said`,
+/// asked again between two counts of the image's table
+/// ([`super::flooding::counted`]): the prober's lines from then on.
+fn floods_counted(
+    (image, prober): (&mut qemu::Running, &mut qemu::Running),
+    floods: &[String],
+    prober_said: &str,
+) -> Result<String> {
+    let held = report::held(prober_said, "TESTD probed ");
+    let image = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
+        image.told(line, patience, answered)
+    };
+    let prober = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
+        prober.told(line, patience, answered)
+    };
+    super::flooding::counted((image, prober), floods, &held)
+}
+
 /// Start both machines, the prober first so that it is on every wire when
 /// the image comes up, and wait for what each says: the image's answers,
 /// where a daemon in it gives them, and the prober's.
@@ -729,22 +769,15 @@ pub(super) fn asked_by_both(
     let answering = route.add("Wait for its answers to what is asked from inside");
     let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
     let testing = operators_step(&route, carried, prober);
+    let floods = super::flooding::flooded(&carried.claims);
+    let flooding = prober
+        .filter(|_| !floods.is_empty())
+        .map(|_| route.add("Count its connection table around each flood"));
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || {
-            let mut running = prober.start(run)?;
-            last_said(
-                &mut running,
-                "the prober",
-                "standing on its wires",
-                STANDING,
-                "TESTD probed ",
-                |said| said.contains("TESTD probing"),
-            )?;
-            Ok::<_, anyhow::Error>(running)
-        })?),
+        (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run))?;
@@ -790,13 +823,17 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
+    let prober_said = match (flooding, prober_running.as_mut()) {
+        (Some(step), Some(prober)) => {
+            let counted = route.run(step, || {
+                floods_counted((&mut running, prober), &floods, &prober_said)
+            })?;
+            prober_said + &counted
+        }
+        _ => prober_said,
+    };
     // Disturbed once every claim held (Q-187): a machine whose claims did not
     // all hold fails as it is, and disturbing it would say nothing more.
-    let failed = |said: &str, prefix: &str| {
-        said.lines()
-            .filter_map(|line| report::answered(line, prefix))
-            .any(|claim| matches!(claim.answer, Answer::Failed(_)))
-    };
     let disturbed = if disturbing.is_empty()
         || failed(&image_said, "TESTD ")
         || failed(&prober_said, "TESTD probed ")
@@ -938,5 +975,52 @@ mod tests {
              # The test world's list.\\n192.88.99.66\\n\nresolver\t9.9.9.9\n"
         );
         assert_eq!(certified, ["feodotracker.abuse.ch"]);
+    }
+
+    #[test]
+    fn a_machine_is_disturbed_only_once_every_claim_of_its_held() {
+        let held = "TESTD ok system:hostname/live [hostname:4]\n\
+                    TESTD probed failed services:ntp/dmz [networks.role:31]\tno answer\n";
+        assert!(!super::failed(held, "TESTD "));
+        assert!(super::failed(held, "TESTD probed "));
+        assert!(!super::failed("", "TESTD "));
+    }
+
+    #[test]
+    fn a_provider_stands_alone_on_a_wire_with_a_password_the_test_opens() {
+        let provider = |network: &str| atomos_config::expectations::wire::Provider {
+            network: network.to_owned(),
+            account: "ada".to_owned(),
+            entry: "dsl_password".to_owned(),
+        };
+        let refused = |carried: &super::Carried| {
+            let error = super::providers(carried, None, Path::new("/nonexistent"))
+                .expect_err("no provider stands");
+            atomos_journal::said(error.as_ref())
+        };
+        let mut carried = wired("", "", vec![wire("52:54:00:00:00:02", "wan")]);
+        assert!(
+            super::providers(&carried, None, Path::new("/nonexistent"))
+                .is_ok_and(|stood| stood.is_empty()),
+            "none dialled, none stands"
+        );
+        carried.providers = vec![provider("dsl")];
+        assert!(
+            refused(&carried).contains("dsl dials a provider, and is on no wire"),
+            "{}",
+            refused(&carried)
+        );
+        carried.providers = vec![provider("wan")];
+        assert!(
+            refused(&carried).contains("does not open"),
+            "{}",
+            refused(&carried)
+        );
+        carried.wires[0].carries.push(("lan".to_owned(), false));
+        assert!(
+            refused(&carried).contains("on a wire that carries 1 more network(s)"),
+            "{}",
+            refused(&carried)
+        );
     }
 }

@@ -5,8 +5,9 @@
 //! Asked of the kernel with `wg`, as an access is: the link's tunnel answers
 //! on its port, holds a key -- which only the keyring can have given
 //! NetworkManager -- lets the other end in from the other site's networks
-//! and from nowhere else, routes the other end through the tunnel, and
-//! filters what arrives on it loosely. And asked of the link itself: the
+//! and from nowhere else, and routes the other end through the tunnel --
+//! whose reverse path the firewall filters loosely, and claims
+//! (`firewall:reverse_path/<tunnel>`). And asked of the link itself: the
 //! other end answers an echo through it, from this end's address there to
 //! its own -- the one thing each end lets the other ask it, which only a
 //! tunnel that carries both ways can answer.
@@ -16,7 +17,7 @@
 //! let in and routed to of where `between` names it, the rest of its name.
 
 use super::wireguard::{again, wg};
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
+use super::{Breaker, Check, Expectation, Level, Origin, quoted, unreachable};
 use crate::project::LinkEnd;
 use crate::schema::Config;
 
@@ -136,16 +137,8 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             },
             unreachable(theirs),
         ),
-        claim(
-            "loose",
-            &origin,
-            Level::Two,
-            Check::FileEquals {
-                path: format!("/proc/sys/net/ipv4/conf/{device}/rp_filter"),
-                content: "2".to_owned(),
-            },
-            reassigned(&format!("net/ipv4/conf/{device}/rp_filter"), "2"),
-        ),
+        // Its reverse path, the firewall's to filter loosely.
+        super::firewall::loosely_filtered(device, origin.clone()),
         claim(
             "carries",
             &origin,

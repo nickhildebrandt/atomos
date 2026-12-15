@@ -27,7 +27,15 @@
 //! | `ct state established,related accept` | A reply to something this machine asked for. nftables needs this said; systems that do it invisibly are systems where nobody knows it is happening |
 //! | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
-//! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
+//! | `ip saddr { 127.0.0.0/8, 224.0.0.0/3 } drop`, in `early` | The loopback's addresses and multicast from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` -- before the connection tracker, and for what crosses as well |
+//! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272) |
+//! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
+//! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-init` writes for the table it sizes |
+//! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table; `WireGuard` limits each sender's handshakes itself |
+//! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
+//! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
+//! | `ip saddr @bogons drop`, on a network the internet reaches into | A new conversation from an address no internet sender has (RFC 6890), where this machine's own address is one the internet routes to |
+//! | Fragments to this machine dropped before reassembly, where none is needed | On a network where nothing it runs or translates takes one |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
@@ -92,6 +100,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Spanned;
+use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::openings::Of;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
@@ -147,6 +156,14 @@ struct Opening {
     /// How much of it one client may have. There is no `None` here: §12 says
     /// every service is rate limited and that nobody has to switch it on.
     flood: Flood,
+    /// Whether the SYN proxy answers it on its network's wire
+    /// ([`filtering::is_proxied`]).
+    proxied: bool,
+    /// Whether it is kept from the connection tracker, a `WireGuard` port on
+    /// a network the internet reaches into ([`filtering::is_untracked`]):
+    /// guarded by `WireGuard` itself, as a guard here counts new connections
+    /// and an untracked packet is never one.
+    untracked: bool,
 }
 
 /// How much one client may have of one opening.
@@ -217,9 +234,17 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ ceiling_sets }}{{ named_limits }}\tchain input {
+{{ sets }}{{ objects }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}\n\tchain early {
+\t\t# What is dropped before the connection tracker looks at it, so that a
+\t\t# flood of it costs no entry in its table and no lookup: sources no
+\t\t# packet has, TCP flags no stack sends, and a source this machine would
+\t\t# not answer through the interface it came in on.
+\t\ttype filter hook prerouting priority raw; policy accept;
+{{ early }}\t}
+{{ early_output }}{{ ways_out }}
+\tchain input {
 \t\ttype filter hook input priority filter; policy drop;
-{{ guards }}
+{{ screened }}{{ guards }}
 \t\t# A reply to something this machine asked for. nftables has to be
 \t\t# told this; systems that do it invisibly are systems where nobody
 \t\t# knows it is happening.
@@ -228,13 +253,11 @@ table inet atomos {
 \t\t# A packet that belongs to no conversation and says it does.
 \t\tct state invalid drop
 
-\t\t# The machine talking to itself, which is most of what a service does.
+\t\t# The machine talking to itself, which is most of what a service does
+\t\t# -- and the handshake the SYN proxy has checked, handed on to the
+\t\t# service as the machine's own. The loopback's addresses from anywhere
+\t\t# else were dropped before (early).
 \t\tiif lo accept
-
-\t\t# And only to itself: the loopback's addresses come from the loopback
-\t\t# and from nowhere else. The kernel drops such a packet too, but only
-\t\t# while nothing has set route_localnet.
-\t\tip saddr 127.0.0.0/8 drop
 
 \t\t# A packet for an address this machine does not have on the interface
 \t\t# it came in on. Linux answers for all its addresses on every
@@ -283,9 +306,16 @@ const SLOTS: &[&str] = &[
     "forwarding",
     "translation",
     "arrival",
+    "early",
+    "early_output",
+    "ways_out",
+    "fragments",
+    "screened",
+    "objects",
 ];
 
-/// Where the image sizes the connection table (measurement 0051).
+/// Where the image sizes the connection table and says how long it keeps
+/// what (measurements 0051 and 0097).
 const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
 
 /// And where it has the table's module loaded before the settings are
@@ -293,10 +323,22 @@ const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
 /// ruleset would load it only later.
 const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
 
-/// The connection table, sized by the image: as many entries and buckets as
-/// every client's ceiling is a share of, whatever the machine's memory
-/// would have the kernel choose (Q-156, Q-196, measurement 0051).
-fn sized(build: &mut Build<'_>) -> Result<(), Error> {
+/// Where the image carries the share of the memory the table may take, on a
+/// machine that carries other machines' connections: `atomos-init` works the
+/// size out of it and the memory at every start
+/// (`atomos_init::connections::SHARE` names it).
+pub const CONNECTION_SHARE: &str = "/etc/atomos/connection-share";
+
+/// What a step says of a table whose size is fixed: a machine that carries
+/// no other machine's connections.
+const FIXED: &str = "fixed";
+
+/// The connection table, sized by the image: on a machine that carries other
+/// machines' connections a share of its memory, which `atomos-init` works out
+/// at every start, and elsewhere the fixed size every client's ceiling is a
+/// sixteenth of (Q-156, Q-196, measurements 0051 and 0097) -- followed by
+/// what the tracker is told beside it, `tracking` ([`tracking`]).
+fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(), Error> {
     systemfile::install(
         build.image,
         &SystemFile {
@@ -307,16 +349,47 @@ fn sized(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
+    let mut settings = String::new();
+    if connections == FIXED {
+        let _ = writeln!(
+            settings,
+            "net.netfilter.nf_conntrack_max = {CONNECTION_TABLE}\n\
+             net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}"
+        );
+    } else {
+        let share: u8 = connections.parse().map_err(|_| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step whose connection table is {connections:?}: neither fixed nor a share of \
+                 the memory in per cent"
+            ),
+        })?;
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: CONNECTION_SHARE.to_owned(),
+                contents: format!(
+                    "# The share of the memory, in per cent, the connection table may take,\n\
+                     # which atomos-init sizes it by at every start (measurement 0097).\n\
+                     {share}\n"
+                ),
+                because: "this machine carries other machines' connections, and how much \
+                          memory it has only the machine knows"
+                    .to_owned(),
+            },
+        )?;
+    }
+    settings.push_str(tracking);
+    if settings.is_empty() {
+        return Ok(());
+    }
     systemfile::install(
         build.image,
         &SystemFile {
             path: TABLE_SETTINGS.to_owned(),
-            contents: format!(
-                "net.netfilter.nf_conntrack_max = {CONNECTION_TABLE}\n\
-                 net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}\n"
-            ),
-            because: "the connection table's size, which every client's ceiling is a share of \
-                      (measurement 0051)"
+            contents: settings,
+            because: "the connection table's size, which every client's ceiling is a share of, \
+                      and how the SYN proxy has it track (measurements 0051 and 0097)"
                 .to_owned(),
         },
     )
@@ -520,6 +593,19 @@ impl Module for Firewall {
 
         Ok(vec![
             apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE])
+                .with("early", early(config))
+                .with("early_output", early_output(config))
+                .with("ways_out", ways_out(config))
+                .with("fragments", fragments(config))
+                .with("screened", screened(config))
+                .with("objects", objects(config))
+                .with("handshakes", handshakes(config))
+                .with(
+                    "connections",
+                    filtering::connection_share(config)
+                        .map_or_else(|| FIXED.to_owned(), |share| share.to_string()),
+                )
+                .with("tracking", tracking(config))
                 .with("arrival", arrival(config))
                 .with("openings", written(config, &openings))
                 .with("guards", guards(config, &openings))
@@ -574,7 +660,50 @@ impl Module for Firewall {
             },
         )?;
 
-        sized(build)?;
+        let connections = step
+            .inputs
+            .get("connections")
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: "a step that does not say how the connection table is sized -- not even \
+                          that it is fixed, which is what the planner produces for a machine that \
+                          carries no other machine's connections"
+                    .to_owned(),
+            })?;
+        let tracking = step
+            .inputs
+            .get("tracking")
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: "a step that does not say what the connection tracker is told beside its \
+                      table's size -- not even nothing"
+                    .to_owned(),
+            })?;
+        sized(build, connections, tracking)?;
+        let handshakes = step
+            .inputs
+            .get("handshakes")
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: "a step that does not say the SYN proxy's thresholds -- not even that no \
+                          port is proxied"
+                    .to_owned(),
+            })?;
+        if !handshakes.is_empty() {
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: filtering::HANDSHAKE_LIMITS.to_owned(),
+                    contents: format!(
+                        "# The SYN proxy's thresholds for the least table, {CONNECTION_TABLE}\n\
+                         # entries, which atomos-init writes again at every start for the\n\
+                         # table it sizes (measurement 0097).\n{handshakes}"
+                    ),
+                    because: "the SYN proxy's thresholds, of the table this machine sizes"
+                        .to_owned(),
+                },
+            )?;
+        }
 
         // The unit is the package's; whether it starts is ours.
         systemd::enable(build.image, UNIT, "multi-user.target")?;
@@ -632,6 +761,418 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
     })
 }
 
+/// What the connection tracker is told beside its table's size (`tracking`
+/// in the step): where the SYN proxy answers, what it needs -- no connection
+/// taken up in its middle (`nf_conntrack_tcp_loose`), or the client's answer
+/// to the proxy's cookie would be taken for one rather than handed to the
+/// proxy as the stranger it is; timestamps, which carry the options the
+/// cookie encodes; and the receive buffers the window scale it announces is
+/// derived from ([`WINDOW_SCALE`]). Elsewhere the kernel's own: a connection
+/// forgotten there is taken up again by its next packet. How long an idle
+/// connection is remembered is the kernel's five days everywhere, but for
+/// what this machine translates ([`timeouts`]).
+fn tracking(config: &Config) -> String {
+    if filtering::proxied(config).is_empty() {
+        return String::new();
+    }
+    let [least, first, most] = filtering::RECEIVE_BUFFER;
+    format!(
+        "net.netfilter.nf_conntrack_tcp_loose = 0\n\
+         net.ipv4.tcp_timestamps = 1\n\
+         net.ipv4.tcp_rmem = {least} {first} {most}\n\
+         net.core.rmem_max = {}\n",
+        filtering::RECEIVE_BUFFER_ASKED
+    )
+}
+
+/// The TCP flag combinations no stack sends, each a mask and what under it
+/// gives the packet away: no flag at all, a handshake that also ends or
+/// resets, an end that also resets, and an end, a push or urgent data
+/// without the acknowledgement every segment after the first carries
+/// (RFC 9293, 3.10.7.4). The scans of nmap's `-sN`, `-sF` and `-sX` among
+/// them; conntrack calls each invalid too, but only once it has looked it
+/// up, and a packet the SYN proxy keeps from it is never looked up.
+const NO_STACK_SENDS: &[(&str, &str)] = &[
+    ("fin|syn|rst|psh|ack|urg", "0x0"),
+    ("fin|syn", "fin|syn"),
+    ("syn|rst", "syn|rst"),
+    ("fin|rst", "fin|rst"),
+    ("fin|ack", "fin"),
+    ("psh|ack", "psh"),
+    ("urg|ack", "urg"),
+];
+
+/// What a SYN is, exactly, under the flags that decide a handshake: neither
+/// an end, a reset nor an acknowledgement -- ECN's two flags beside it left
+/// as they are, which a client that offers ECN sets.
+const ONLY_SYN: &str = "tcp flags & (fin|syn|rst|ack) == syn";
+
+/// What the timeout object of the connections this machine translates is
+/// named in the ruleset ([`filtering::ESTABLISHED_SECONDS`]).
+const TRANSLATED: &str = "translated";
+
+/// What the set of this machine's own addresses on a way out of several is
+/// named, before the way out's name: learnt as what arrives asks for them,
+/// and what a packet it sends from one is marked by ([`ways_out`]).
+const OWN: &str = "own";
+
+/// How long an address of this machine's on a way out is remembered once
+/// nothing asks for it: as long as the tracker remembers an idle connection
+/// to it, the kernel's five days -- whatever is still answered from it.
+const OWN_KEPT: &str = "5d";
+
+/// Each way out of several, by its name, with its routing table: the mark
+/// the firewall gives what is its own (Q-272).
+fn places(config: &Config) -> Vec<(&str, u32)> {
+    config
+        .ways_out()
+        .into_iter()
+        .filter_map(|network| Some((network.name.value.as_str(), network.route_table()?)))
+        .collect()
+}
+
+/// `names` as an nftables set of interface names, `{ "a", "b" }`.
+fn named(names: &[&str]) -> String {
+    let quoted: Vec<String> = names.iter().map(|name| format!("\"{name}\"")).collect();
+    format!("{{ {} }}", quoted.join(", "))
+}
+
+/// The early chain, before the connection tracker (`early` in the
+/// baseline): sources no packet has, TCP flags no stack sends, reverse-path
+/// filtering -- by the table of the way out a packet arrived by, where there
+/// are several -- the first half of the SYN proxy, where a SYN to a port it
+/// answers above the port's threshold is kept from the tracker, which would
+/// otherwise make an entry for every one of a flood; `WireGuard`'s ports on
+/// a network the internet reaches into, kept from it as well; and the
+/// timeout of a connection this machine translates, set as it begins.
+fn early(config: &Config) -> String {
+    let mut out = String::from("\t\t# The machine talking to itself.\n\t\tiif lo accept\n\n");
+    let _ = writeln!(
+        out,
+        "\t\t# Sources no packet has but on the loopback; and the unspecified\n\
+         \t\t# one, but from a client without an address that asks for one.\n\
+         \t\tip saddr {{ {} }} counter drop\n\
+         \t\tip saddr 0.0.0.0/8 ip daddr != {{ {} }} counter drop\n",
+        filtering::MARTIANS.join(", "),
+        filtering::UNSPECIFIED_SOURCE_TO.join(", ")
+    );
+    let _ = writeln!(out, "\t\t# TCP flags no stack sends.");
+    for (mask, value) in NO_STACK_SENDS {
+        let _ = writeln!(out, "\t\ttcp flags & ({mask}) == {value} counter drop");
+    }
+    out.push_str(&reverse_paths(config));
+    let proxied = filtering::proxied(config);
+    if !proxied.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n\t\t# A SYN, to a port the SYN proxy answers, from a network the internet\n\
+             \t\t# reaches into, once they come faster than the port's threshold: kept\n\
+             \t\t# from the tracker until its sender has answered the proxy's cookie.\n\
+             \t\t# Below it, a SYN is tracked as any other, with every option its\n\
+             \t\t# client offered. Each port's threshold is a named limit of\n\
+             \t\t# {}, which atomos-init writes at every\n\
+             \t\t# start for the table it sizes, so that a flood below every threshold\n\
+             \t\t# holds at most a {}th of the table, for {} s each entry. Only a SYN\n\
+             \t\t# for an address of the network it came in on: one for another is\n\
+             \t\t# tracked, and dropped as it arrives, flood or not.",
+            filtering::HANDSHAKE_LIMITS,
+            filtering::FLOOD_SHARE,
+            filtering::HANDSHAKE_SECONDS
+        );
+    }
+    for opening in &proxied {
+        let _ = writeln!(
+            out,
+            "\t\tiifname \"{}\" meta nfproto ipv4 tcp dport {} {ONLY_SYN} fib daddr . iif type \
+             local limit name \"{}\" notrack",
+            opening.network, opening.port, opening.limit
+        );
+    }
+    let untracked = filtering::untracked(config);
+    if !untracked.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n\t\t# WireGuard, on a network the internet reaches into: kept from the\n\
+             \t\t# tracker, so that a forged datagram is no entry of its table.\n\
+             \t\t# WireGuard limits each sender's handshakes itself."
+        );
+    }
+    for port in &untracked {
+        let _ = writeln!(
+            out,
+            "\t\tiifname \"{}\" udp dport {} fib daddr . iif type local notrack\t# {}",
+            port.network, port.port, port.because
+        );
+    }
+    out
+}
+
+/// The early chain's reverse-path filtering: strict on every interface but
+/// a tunnel, whose peers are routed asymmetrically by nature, and loose
+/// there -- and, where there are several ways out, what arrives by one is
+/// asked of that one's table, by the mark its rules ask it by, and the mark
+/// taken off again (Q-272): the lookup of a sender on the internet finds
+/// the way out the packet came by, not only the first, whose default
+/// `main`'s would be.
+fn reverse_paths(config: &Config) -> String {
+    let mut out = String::new();
+    let places = places(config);
+    if !places.is_empty() {
+        let ways: Vec<&str> = places.iter().map(|(name, _)| *name).collect();
+        let marks: Vec<String> = places
+            .iter()
+            .map(|(name, table)| format!("\"{name}\" : {table}"))
+            .collect();
+        let _ = writeln!(
+            out,
+            "\n\t\t# Several ways out: what arrives by one is marked as its own, for\n\
+             \t\t# the check below to ask its table.\n\
+             \t\tiifname {} meta mark set iifname map {{ {} }}",
+            named(&ways),
+            marks.join(", ")
+        );
+    }
+    let tunnels = config.tunnels();
+    let (strict, loose) = if tunnels.is_empty() {
+        (String::new(), None)
+    } else {
+        let tunnels: Vec<&str> = tunnels.iter().map(String::as_str).collect();
+        let named = named(&tunnels);
+        (
+            format!("iifname != {named} "),
+            Some(format!("iifname {named} ")),
+        )
+    };
+    let _ = writeln!(
+        out,
+        "\n\t\t# A source this machine would not answer through the interface the\n\
+         \t\t# packet came in on: strict reverse-path filtering. The unspecified\n\
+         \t\t# source, a client asking for an address, the kernel's lookup lets\n\
+         \t\t# through itself.\n\
+         \t\t{strict}meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop"
+    );
+    if let Some(loose) = loose {
+        let _ = writeln!(
+            out,
+            "\t\t# A tunnel's peers are routed asymmetrically by its nature: there, a\n\
+             \t\t# source no route at all leads to.\n\
+             \t\t{loose}meta nfproto ipv4 fib saddr oif missing counter drop"
+        );
+    }
+    if !places.is_empty() {
+        let _ = writeln!(out, "\t\tmeta mark set 0");
+    }
+    out
+}
+
+/// The chain before the kernel reassembles fragments, where any are dropped
+/// (`fragments` in the baseline): a fragment addressed to this machine on a
+/// network where nothing it runs or translates needs one
+/// ([`filtering::unfragmented`]), before reassembly holds it in memory for
+/// half a minute waiting for the rest. Nothing on a machine where every
+/// network may need one.
+fn fragments(config: &Config) -> String {
+    let unfragmented = filtering::unfragmented(config);
+    if unfragmented.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n\tchain fragments {{\n\
+         \t\t# Before the kernel reassembles fragments, which it does at -400:\n\
+         \t\t# one addressed to this machine on a network where nothing it runs\n\
+         \t\t# or translates needs one.\n\
+         \t\ttype filter hook prerouting priority -450; policy accept;\n\
+         \t\tiifname {} ip frag-off & 0x3fff != 0 fib daddr type local counter drop\n\
+         \t}}\n",
+        named(&unfragmented)
+    )
+}
+
+/// The chain before the connection tracker of what this machine sends
+/// (`early_output` in the baseline): the answers of a `WireGuard` port the
+/// early chain keeps from the tracker. None where there is no such port.
+fn early_output(config: &Config) -> String {
+    let untracked = filtering::untracked(config);
+    if untracked.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "\n\tchain early_output {\n\
+         \t\t# What this machine sends, before the connection tracker looks at it.\n\
+         \t\ttype filter hook output priority raw; policy accept;\n",
+    );
+    for port in untracked {
+        let _ = writeln!(
+            out,
+            "\t\toifname \"{}\" udp sport {} notrack\t# {}",
+            port.network, port.port, port.because
+        );
+    }
+    out.push_str("\t}\n");
+    out
+}
+
+/// The chain that routes what this machine sends from its address on one
+/// of several ways out by that one (`ways_out` in the baseline, Q-272): an
+/// answer leaves by the way out its question arrived by, whichever is first
+/// -- the SYN proxy's, the kernel's own and an untracked one alike, as all
+/// carry the address. Marked with the way out's table, which its rules then
+/// ask, and routed again. None with one way out, whose routes are `main`'s.
+fn ways_out(config: &Config) -> String {
+    let places = places(config);
+    if places.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "\n\tchain ways_out {\n\
+         \t\t# What this machine sends from its address on one of its ways out\n\
+         \t\t# leaves by that one: an answer by the way its question came.\n\
+         \t\ttype route hook output priority mangle; policy accept;\n",
+    );
+    for (name, table) in places {
+        let _ = writeln!(out, "\t\tip saddr @{OWN}.{name} meta mark set {table}");
+    }
+    out.push_str("\t}\n");
+    out
+}
+
+/// What the input chain does before it counts anything (`screened` in the
+/// baseline): where there are several ways out, this machine's address on
+/// each learnt from what arrives asking for it ([`ways_out`]); on each
+/// network the internet reaches into, a new conversation from a bogon to an
+/// address of this machine's the internet routes to dropped; and the SYN
+/// proxy's second half -- the handshake answered with a cookie, and its
+/// sender's answer checked.
+fn screened(config: &Config) -> String {
+    let mut out = String::new();
+    let places = places(config);
+    if !places.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n\t\t# This machine's address on each of its ways out, as what arrives by\n\
+             \t\t# one asks for it: what it sends from there leaves by that one."
+        );
+    }
+    for (name, _) in &places {
+        let _ = writeln!(
+            out,
+            "\t\tiifname \"{name}\" ct state {{ new, untracked }} fib daddr . iif type local \
+             update @{OWN}.{name} {{ ip daddr }}"
+        );
+    }
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.marked_exposed().is_some())
+    {
+        let name = &network.name.value;
+        let _ = writeln!(
+            out,
+            "\n\t\t# On {name}, which the internet reaches into: a new conversation from\n\
+             \t\t# an address no internet sender has, to one of this machine's that\n\
+             \t\t# the internet routes to, is a forgery. Where this machine's own\n\
+             \t\t# address there is one the internet does not route, what is in front\n\
+             \t\t# of it is a private realm -- a provider's own network, a laboratory\n\
+             \t\t# -- whose addresses are its neighbours'.\n\
+             \t\tiifname \"{name}\" ct state {{ new, untracked }} ip saddr @{BOGONS} ip daddr != \
+             @{BOGONS} counter drop"
+        );
+    }
+    let proxied = filtering::proxied(config);
+    if !proxied.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n\t\t# The SYN proxy: a handshake answered with a cookie, and the sender's\n\
+             \t\t# answer to it checked, before the service or the tracker hears of\n\
+             \t\t# it; the checked handshake reaches the service over the loopback.\n\
+             \t\t# Its segment size is one the narrowest common path holds, as it\n\
+             \t\t# answers before it knows the path."
+        );
+    }
+    for opening in proxied {
+        let _ = writeln!(
+            out,
+            "\t\tiifname \"{}\" meta nfproto ipv4 tcp dport {} fib daddr . iif type local ct \
+             state {{ invalid, untracked }} synproxy mss {} wscale {WINDOW_SCALE} timestamp \
+             sack-perm\t# {}",
+            opening.network,
+            opening.port,
+            filtering::PROXIED_MSS,
+            opening.because
+        );
+    }
+    out
+}
+
+/// What the set of bogons is named in the ruleset.
+const BOGONS: &str = "bogons";
+
+/// What the early chains and the input chain refer to, declared on the table
+/// (`objects` in the baseline): the set of bogons, where a network the
+/// internet reaches into is ([`filtering::BOGONS`], intervals); this
+/// machine's own addresses on each of several ways out ([`OWN`]); the
+/// timeout of what it translates ([`TRANSLATED`]); and the SYN proxy's
+/// thresholds, included from [`filtering::HANDSHAKE_LIMITS`].
+fn objects(config: &Config) -> String {
+    let mut out = String::new();
+    if config
+        .networks
+        .iter()
+        .any(|network| network.marked_exposed().is_some())
+    {
+        let _ = writeln!(
+            out,
+            "\t# What no sender on the internet has: the IANA special-purpose\n\
+             \t# registry's blocks that are not globally reachable (RFC 6890), and\n\
+             \t# multicast, which is never a source.\n\
+             \tset {BOGONS} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\telements = {{ {} }}\n\t}}\n",
+            filtering::bogons().join(", ")
+        );
+    }
+    for (name, _) in places(config) {
+        let _ = writeln!(
+            out,
+            "\t# This machine's addresses on {name}, one of its ways out, as what\n\
+             \t# arrives asks for them: one handed out may change.\n\
+             \tset {OWN}.{name} {{\n\t\ttype ipv4_addr\n\t\tsize 16\n\t\tflags dynamic,timeout\n\
+             \t\ttimeout {OWN_KEPT}\n\t}}\n"
+        );
+    }
+    if !filtering::translated(config).is_empty() {
+        let _ = writeln!(
+            out,
+            "\t# A connection this machine translates, remembered idle for two hours\n\
+             \t# and four minutes: the least RFC 5382 allows a translator, and longer\n\
+             \t# than TCP's keepalive. Every other keeps the kernel's five days.\n\
+             \tct timeout {TRANSLATED} {{\n\t\tprotocol tcp\n\t\tl3proto ip\n\
+             \t\tpolicy = {{ established: {} }}\n\t}}\n",
+            filtering::ESTABLISHED_SECONDS
+        );
+    }
+    if !filtering::proxied(config).is_empty() {
+        let _ = writeln!(
+            out,
+            "\t# The SYN proxy's thresholds, a limit for each port, of the table\n\
+             \t# atomos-init sizes at every start.\n\
+             \tinclude \"{}\"\n",
+            filtering::HANDSHAKE_LIMITS
+        );
+    }
+    out
+}
+
+/// The SYN proxy's thresholds, as the image carries them in
+/// [`filtering::HANDSHAKE_LIMITS`] (`handshakes` in the step): for the least
+/// table, which `atomos-init` writes again for the table it sizes -- empty
+/// where no port is proxied.
+fn handshakes(config: &Config) -> String {
+    let limits: Vec<String> = filtering::proxied(config)
+        .into_iter()
+        .map(|opening| opening.limit)
+        .collect();
+    filtering::handshake_limits(u64::from(CONNECTION_TABLE), &limits)
+}
+
 /// Everything the configuration asks to be reachable, and nothing else --
 /// [`atomos_config::openings`], each with how much of it one client may have,
 /// so that the rule in the image says why it exists and the one above it how
@@ -641,7 +1182,11 @@ fn openings(config: &Config) -> Vec<Opening> {
         .into_iter()
         .map(|opening| {
             let flood = flood(&opening);
+            let proxied = filtering::is_proxied(config, &opening);
+            let untracked = filtering::is_untracked(config, &opening);
             Opening {
+                proxied,
+                untracked,
                 from: opening.from,
                 protocol: opening.protocol,
                 port: opening.port,
@@ -923,6 +1468,9 @@ fn written(config: &Config, openings: &[Opening]) -> String {
         for device in reached_over(config, opening) {
             let (protocol, port) = (opening.protocol.word(), opening.port);
             if exposed {
+                // Below the SYN proxy's threshold, and so what a client of a
+                // port under no flood is accepted by; above it, the proxy
+                // hands the handshake on over the loopback.
                 let _ = writeln!(
                     out,
                     "\t\tiifname \"{device}\" {protocol} dport {port} accept\t# {}",
@@ -1146,7 +1694,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     // And one per opening, which is where a rate limit keeps its count. These
     // are written rather than declared by anybody: §12 says every service is
     // rate limited and that nobody has to switch it on.
-    for opening in openings {
+    for opening in openings.iter().filter(|opening| !opening.untracked) {
         out.push_str(&sender_sets(config, opening));
     }
     for network in atomos_config::openings::echoed(config) {
@@ -1294,7 +1842,7 @@ const IDLE: &str = "10m";
 fn guards(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
     let echoed = atomos_config::openings::echoed(config);
-    if openings.is_empty() && echoed.is_empty() {
+    if openings.iter().all(|opening| opening.untracked) && echoed.is_empty() {
         return out;
     }
 
@@ -1310,7 +1858,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
     // `add` lapses ten minutes after its first packet however busy the
     // sender, and an accepted sender could outlive its count -- uncounted,
     // where the ceiling's set had meanwhile filled.
-    for opening in openings {
+    for opening in openings.iter().filter(|opening| !opening.untracked) {
         let new = match opening.flood.counting {
             Counting::EveryPacket => "",
             Counting::NewConnection => " ct state new",
@@ -1320,6 +1868,9 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
             Who::Hardware => "ether saddr",
         };
         for device in reached_over(config, opening) {
+            if opening.proxied && device == opening.from {
+                out.push_str(&proven(opening));
+            }
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{device}\" {} dport {}{new} update @{} {{ {key} limit rate over {} }} drop\t# {}",
@@ -1357,6 +1908,24 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
         }
     }
     out
+}
+
+/// The guards of an opening the SYN proxy answers, beside those on its
+/// network, which count what comes below the proxy's threshold: counted
+/// where the handshake its sender completed reaches the service, over the
+/// loopback, and so only for senders that answered the proxy's cookie -- a
+/// flood of forged ones never fills the set, nor uses up a real client's
+/// allowance. The machine's own connections to itself are not counted.
+fn proven(opening: &Opening) -> String {
+    format!(
+        "\t\tiif lo tcp dport {port} ct state new fib saddr type != local update @{set} {{ ip saddr \
+         limit rate over {rate} }} drop\t# {because}, once the SYN proxy has checked the \
+         handshake\n",
+        port = opening.port,
+        set = opening.flood.set,
+        rate = opening.flood.rate,
+        because = opening.flood.because,
+    )
 }
 
 /// A group's clients, as the two sets they become: the ones named by address
@@ -1890,20 +2459,7 @@ fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
 /// would be stale the moment it did (master prompt section 12).
 fn translation(config: &Config) -> String {
     let mut out = String::new();
-
-    let outward: Vec<&str> = config
-        .networks
-        .iter()
-        .filter(|network| network.reaches_internet().is_some())
-        .filter(|network| {
-            config
-                .firewall
-                .routes
-                .iter()
-                .any(|route| route.to.value == network.name.value)
-        })
-        .map(|network| network.name.value.as_str())
-        .collect();
+    let outward = filtering::translated(config);
 
     if outward.is_empty() {
         return out;
@@ -1913,6 +2469,17 @@ fn translation(config: &Config) -> String {
     let _ = writeln!(
         out,
         "\t\ttype nat hook postrouting priority srcnat; policy accept;\n"
+    );
+    // Here, not before the tracker: the timeout object binds only to an
+    // entry the tracker has made and not yet confirmed, and a chain of
+    // this hook sees each new connection once, whichever path it took.
+    let _ = writeln!(
+        out,
+        "\t\t# A connection that leaves as this machine, remembered idle for as\n\
+         \t\t# long as RFC 5382 asks of a translator; every other connection the\n\
+         \t\t# kernel's five days.\n\
+         \t\toifname {} ct timeout set \"{TRANSLATED}\"\n",
+        named(&outward)
     );
     for network in outward {
         let _ = writeln!(

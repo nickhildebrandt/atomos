@@ -203,6 +203,19 @@ fn services_writes_its_goldens() {
 }
 
 #[test]
+fn a_public_server_answers_its_handshakes_through_the_syn_proxy() {
+    // The page of RELEASE_PAGE on a network the internet reaches into: its
+    // port answered by the SYN proxy, its senders counted once they answered
+    // the cookie, bogons refused there, and the table a share of the memory.
+    let (project, machine) = common::RELEASE_PAGE;
+    let public = project.replace(
+        "internet: outbound\n    range: 192.168.1.0/24",
+        "internet: exposed",
+    );
+    built_on(&public, machine).golden("firewall", "firewall/public-server");
+}
+
+#[test]
 fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall

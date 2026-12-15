@@ -1012,6 +1012,28 @@ fn check(check: &Check) -> Vec<String> {
                 network.clone(),
             ]
         }
+        Check::Synproxied {
+            network,
+            port,
+            scale,
+        } => three("synproxied", network, &port.written(), &scale.to_string()),
+        Check::WindowScaled {
+            network,
+            port,
+            scale,
+        } => three(
+            "window-scaled",
+            network,
+            &port.written(),
+            &scale.to_string(),
+        ),
+        Check::Unspoofed {
+            network,
+            forged,
+            port,
+        } => three("unspoofed", network, forged, &port.written()),
+        Check::BogonRefused { network, port } => two("bogon-refused", network, &port.written()),
+        Check::AnsweredAfar { network, port } => two("answered-afar", network, &port.written()),
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),
@@ -1960,6 +1982,50 @@ mod tests {
     }
 
     #[test]
+    fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
+        let port = crate::schema::firewall::Port::tcp(443);
+        let line = |check: Check| write(&[claim(check)]);
+        assert!(
+            line(Check::Synproxied {
+                network: "uplink".to_owned(),
+                port,
+                scale: 7,
+            })
+            .ends_with("\tsynproxied\tuplink\ttcp/443\t7\n")
+        );
+        assert!(
+            line(Check::WindowScaled {
+                network: "uplink".to_owned(),
+                port,
+                scale: 7,
+            })
+            .ends_with("\twindow-scaled\tuplink\ttcp/443\t7\n")
+        );
+        assert!(
+            line(Check::Unspoofed {
+                network: "private".to_owned(),
+                forged: "uplink".to_owned(),
+                port,
+            })
+            .ends_with("\tunspoofed\tprivate\tuplink\ttcp/443\n")
+        );
+        assert!(
+            line(Check::BogonRefused {
+                network: "uplink".to_owned(),
+                port,
+            })
+            .ends_with("\tbogon-refused\tuplink\ttcp/443\n")
+        );
+        assert!(
+            line(Check::AnsweredAfar {
+                network: "lte".to_owned(),
+                port,
+            })
+            .ends_with("\tanswered-afar\tlte\ttcp/443\n")
+        );
+    }
+
+    #[test]
     fn a_forwarded_port_is_its_two_networks_and_then_the_port() {
         let written = write(&[claim(Check::ForwardsPort {
             from: "private".to_owned(),
@@ -2186,6 +2252,29 @@ mod tests {
                 port: 5432,
                 role: String::new(),
                 database: String::new(),
+            },
+            Check::Synproxied {
+                network: String::new(),
+                port: crate::schema::firewall::Port::tcp(443),
+                scale: 7,
+            },
+            Check::WindowScaled {
+                network: String::new(),
+                port: crate::schema::firewall::Port::tcp(443),
+                scale: 7,
+            },
+            Check::Unspoofed {
+                network: String::new(),
+                forged: String::new(),
+                port: crate::schema::firewall::Port::tcp(53),
+            },
+            Check::BogonRefused {
+                network: String::new(),
+                port: crate::schema::firewall::Port::tcp(443),
+            },
+            Check::AnsweredAfar {
+                network: String::new(),
+                port: crate::schema::firewall::Port::tcp(22),
             },
         ]
     }

@@ -70,7 +70,7 @@ mod text;
 
 pub use check::{Error, Named};
 pub use profiles::{
-    Address, Authentication, Declared, File, Peer, Tunnel, Unbound, Wlan, port_of, profiles,
+    Address, Authentication, Declared, File, Peer, Place, Tunnel, Unbound, Wlan, port_of, profiles,
     vlan_of,
 };
 

@@ -1,3 +1,9 @@
+== /etc/atomos/connection-share  file, 0644, 0:0
+# Written by atomos: this machine carries other machines' connections, and how much memory it has only the machine knows.
+# Changes here are replaced on the next build; change the configuration instead.
+# The share of the memory, in per cent, the connection table may take,
+# which atomos-init sizes it by at every start (measurement 0097).
+6
 == /etc/modules-load.d/atomos-conntrack.conf  file, 0644, 0:0
 # Written by atomos: the connection table is the image's to size, before anything is connected.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -174,6 +180,24 @@ table inet atomos {
 		timeout 10m
 	}
 
+	# What no sender on the internet has: the IANA special-purpose
+	# registry's blocks that are not globally reachable (RFC 6890), and
+	# multicast, which is never a source.
+	set bogons {
+		type ipv4_addr
+		flags interval
+		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/29, 192.0.0.8, 192.0.0.11, 192.0.0.12/30, 192.0.0.16/28, 192.0.0.32/27, 192.0.0.64/26, 192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }
+	}
+
+	# A connection this machine translates, remembered idle for two hours
+	# and four minutes: the least RFC 5382 allows a translator, and longer
+	# than TCP's keepalive. Every other keeps the kernel's five days.
+	ct timeout translated {
+		protocol tcp
+		l3proto ip
+		policy = { established: 7440 }
+	}
+
 	# Each client's forwarded connections, counted (Q-156).
 	set atomos_concurrent {
 		type ipv4_addr
@@ -187,8 +211,55 @@ table inet atomos {
 		flags dynamic,timeout
 		timeout 1m
 	}
+
+	chain fragments {
+		# Before the kernel reassembles fragments, which it does at -400:
+		# one addressed to this machine on a network where nothing it runs
+		# or translates needs one.
+		type filter hook prerouting priority -450; policy accept;
+		iifname { "private" } ip frag-off & 0x3fff != 0 fib daddr type local counter drop
+	}
+
+	chain early {
+		# What is dropped before the connection tracker looks at it, so that a
+		# flood of it costs no entry in its table and no lookup: sources no
+		# packet has, TCP flags no stack sends, and a source this machine would
+		# not answer through the interface it came in on.
+		type filter hook prerouting priority raw; policy accept;
+		# The machine talking to itself.
+		iif lo accept
+
+		# Sources no packet has but on the loopback; and the unspecified
+		# one, but from a client without an address that asks for one.
+		ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop
+		ip saddr 0.0.0.0/8 ip daddr != { 224.0.0.0/24, 255.255.255.255 } counter drop
+
+		# TCP flags no stack sends.
+		tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop
+		tcp flags & (fin|syn) == fin|syn counter drop
+		tcp flags & (syn|rst) == syn|rst counter drop
+		tcp flags & (fin|rst) == fin|rst counter drop
+		tcp flags & (fin|ack) == fin counter drop
+		tcp flags & (psh|ack) == psh counter drop
+		tcp flags & (urg|ack) == urg counter drop
+
+		# A source this machine would not answer through the interface the
+		# packet came in on: strict reverse-path filtering. The unspecified
+		# source, a client asking for an address, the kernel's lookup lets
+		# through itself.
+		meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
+	}
+
 	chain input {
 		type filter hook input priority filter; policy drop;
+
+		# On external, which the internet reaches into: a new conversation from
+		# an address no internet sender has, to one of this machine's that
+		# the internet routes to, is a forgery. Where this machine's own
+		# address there is one the internet does not route, what is in front
+		# of it is a private realm -- a provider's own network, a laboratory
+		# -- whose addresses are its neighbours'.
+		iifname "external" ct state { new, untracked } ip saddr @bogons ip daddr != @bogons counter drop
 
 		# How much one client may have of each of these, before what may be
 		# reached at all is decided below. A ceiling one machine can exhaust
@@ -213,13 +284,11 @@ table inet atomos {
 		# A packet that belongs to no conversation and says it does.
 		ct state invalid drop
 
-		# The machine talking to itself, which is most of what a service does.
+		# The machine talking to itself, which is most of what a service does
+		# -- and the handshake the SYN proxy has checked, handed on to the
+		# service as the machine's own. The loopback's addresses from anywhere
+		# else were dropped before (early).
 		iif lo accept
-
-		# And only to itself: the loopback's addresses come from the loopback
-		# and from nowhere else. The kernel drops such a packet too, but only
-		# while nothing has set route_localnet.
-		ip saddr 127.0.0.0/8 drop
 
 		# A packet for an address this machine does not have on the interface
 		# it came in on. Linux answers for all its addresses on every
@@ -282,15 +351,15 @@ table inet atomos {
 	chain translation {
 		type nat hook postrouting priority srcnat; policy accept;
 
+		# A connection that leaves as this machine, remembered idle for as
+		# long as RFC 5382 asks of a translator; every other connection the
+		# kernel's five days.
+		oifname { "external" } ct timeout set "translated"
+
 		# What leaves through external leaves as this machine.
 		oifname "external" masquerade
 	}
 }
-== /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
-# Written by atomos: the connection table's size, which every client's ceiling is a share of (measurement 0051).
-# Changes here are replaced on the next build; change the configuration instead.
-net.netfilter.nf_conntrack_max = 131072
-net.netfilter.nf_conntrack_buckets = 131072
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.

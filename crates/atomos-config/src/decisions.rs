@@ -46,6 +46,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(trust(config));
     out.extend(ways_out(config));
     out.extend(exposure(config));
+    out.extend(filtering(config));
     out.extend(services(config));
     out.extend(backup_keys(config));
     out.extend(output(config));
@@ -636,7 +637,7 @@ fn trust(config: &Config) -> Option<Decision> {
 
 /// The order a machine with several ways out takes them in (Q-272,
 /// multi-WAN): the first while it is up, the next when it is not, each by
-/// the metric of its default route, which its `priority` derives.
+/// its routing table, which its `priority` derives.
 fn ways_out(config: &Config) -> Option<Decision> {
     if !config.multi_wan() {
         return None;
@@ -647,8 +648,8 @@ fn ways_out(config: &Config) -> Option<Decision> {
     let order: Vec<String> = ways
         .iter()
         .filter_map(|network| {
-            let metric = network.route_metric()?;
-            Some(format!("{} (metric {metric})", network.name.value))
+            let table = network.route_table()?;
+            Some(format!("{} (table {table})", network.name.value))
         })
         .collect();
     Some(Decision {
@@ -659,8 +660,10 @@ fn ways_out(config: &Config) -> Option<Decision> {
             order.join(", then ")
         ),
         because: format!(
-            "`networks.priority` orders them, at lines {}: a default route each, a hundred \
-             apart per place, and one whose link is down left aside",
+            "`networks.priority` orders them, at lines {}: each its routes in a table of its \
+             own, asked in that order, one whose link is down left aside; and what arrives by \
+             one, and what this machine answers from its address there, routed by that one, \
+             whichever is first",
             ways.iter()
                 .filter_map(|network| network.priority.as_ref())
                 .map(|priority| priority.defined.line().to_string())
@@ -714,6 +717,126 @@ fn exposure(config: &Config) -> Option<Decision> {
                 .join(" and ")
         ),
     })
+}
+
+/// The SYN proxy's decision, where a TCP port the internet reaches is
+/// proxied ([`crate::filtering::proxied`]).
+fn syn_proxy(config: &Config) -> Option<Decision> {
+    use crate::filtering;
+    let proxied: Vec<String> = filtering::proxied(config)
+        .iter()
+        .map(|opening| format!("tcp/{} on {}", opening.port, opening.network))
+        .collect();
+    if proxied.is_empty() {
+        return None;
+    }
+    Some(Decision {
+        about: "syn proxy",
+        decided: format!(
+            "{}, under a flood, with segments of {}",
+            proxied.join(", "),
+            filtering::PROXIED_MSS
+        ),
+        because: format!(
+            "the internet reaches it: under a flood, a handshake is answered with a cookie \
+             before the connection table keeps anything of it, so that forged SYNs fill no \
+             table, and a sender is counted once it answered; below the threshold, which \
+             atomos-init derives from the table at every start so that a flood holds at \
+             most a {}th of it, a client keeps every option it offered. The segment size \
+             is one the narrowest common path holds, as the proxy answers before it knows \
+             the path",
+            filtering::FLOOD_SHARE
+        ),
+    })
+}
+
+/// What the firewall decides before it tracks a connection, and how large
+/// its table is, where the configuration decides it
+/// ([`crate::filtering`]): the SYN proxy and bogons where the internet
+/// reaches in, reverse paths loose on a tunnel, fragments where nothing
+/// needs one, the table a share of the memory where the machine carries
+/// other machines' connections.
+fn filtering(config: &Config) -> Vec<Decision> {
+    use crate::filtering;
+    let mut out: Vec<Decision> = syn_proxy(config).into_iter().collect();
+    let untracked: Vec<String> = filtering::untracked(config)
+        .iter()
+        .map(|port| format!("udp/{} on {}", port.port, port.network))
+        .collect();
+    if !untracked.is_empty() {
+        out.push(Decision {
+            about: "untracked",
+            decided: untracked.join(", "),
+            because: "WireGuard, where the internet reaches it: kept from the connection table, \
+                      so that a forged datagram is no entry of it; WireGuard limits each \
+                      sender's handshakes itself"
+                .to_owned(),
+        });
+    }
+    let translated = filtering::translated(config);
+    if !translated.is_empty() {
+        out.push(Decision {
+            about: "idle timeout",
+            decided: format!(
+                "{} s for a connection out of {}, the kernel's {} s for every other",
+                filtering::ESTABLISHED_SECONDS,
+                translated.join(" and "),
+                filtering::ESTABLISHED_DEFAULT_SECONDS
+            ),
+            because: "a translator forgets an idle connection after two hours and four minutes \
+                      at the least (RFC 5382), longer than TCP's keepalive; one routed or to this \
+                      machine is not taken up again where the SYN proxy answers, and is kept"
+                .to_owned(),
+        });
+    }
+    let exposed: Vec<&str> = config
+        .networks
+        .iter()
+        .filter(|network| network.marked_exposed().is_some())
+        .map(|network| network.name.value.as_str())
+        .collect();
+    if !exposed.is_empty() {
+        out.push(Decision {
+            about: "bogons",
+            decided: format!("refused on {}", exposed.join(" and ")),
+            because: "no sender on the internet has an address of the special-purpose blocks \
+                      (RFC 6890) -- where this machine's own address there is one the internet \
+                      routes to"
+                .to_owned(),
+        });
+    }
+    let tunnels = config.tunnels();
+    if !tunnels.is_empty() {
+        out.push(Decision {
+            about: "reverse path",
+            decided: format!("strict, but loose on {}", tunnels.join(" and ")),
+            because: "what a tunnel carries is routed asymmetrically by its nature".to_owned(),
+        });
+    }
+    let unfragmented = filtering::unfragmented(config);
+    if !unfragmented.is_empty() {
+        out.push(Decision {
+            about: "fragments",
+            decided: format!("to this machine, dropped on {}", unfragmented.join(" and ")),
+            because: "nothing this machine runs or translates there takes one: no service over \
+                      UDP of the operator's, no WireGuard, no link, no TCP port the internet \
+                      reaches, nothing translated out of it"
+                .to_owned(),
+        });
+    }
+    if let Some(share) = filtering::connection_share(config) {
+        out.push(Decision {
+            about: "connections",
+            decided: format!(
+                "{share} % of the memory, {} entries at least",
+                crate::schema::firewall::CONNECTION_TABLE
+            ),
+            because: "this machine carries other machines' connections: it serves a network, or \
+                      the internet reaches something of its (measurement 0097)"
+                .to_owned(),
+        });
+    }
+    out
 }
 
 /// What each service of the operator's runs as and is granted (M3.22), none

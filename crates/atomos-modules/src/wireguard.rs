@@ -90,12 +90,6 @@ impl Module for WireGuard {
             (None, Some(link)) => ("links", link.entered),
             (None, None) => return Ok(Vec::new()),
         };
-        let tunnels: Vec<String> = config
-            .wireguard
-            .iter()
-            .map(|access| config.tunnel_of(access))
-            .chain(config.links.iter().map(|link| link.name.clone()))
-            .collect();
         let proxied: Vec<&str> = config
             .networks
             .iter()
@@ -117,7 +111,6 @@ impl Module for WireGuard {
             .with("packages", packages.join(" "))
             .declared(declared.0, declared.1)
             .writes(Place::path(SYSCTL))
-            .with("tunnels", tunnels.join(" "))
             .with("proxied", proxied.join(" ")),
         ])
     }
@@ -130,10 +123,6 @@ impl Module for WireGuard {
                  planner produces where there are none"
             ),
         };
-        let tunnels = step
-            .inputs
-            .get("tunnels")
-            .ok_or_else(|| missing("tunnels"))?;
         let proxied = step
             .inputs
             .get("proxied")
@@ -143,10 +132,8 @@ impl Module for WireGuard {
             build.image,
             &SystemFile {
                 path: SYSCTL.to_owned(),
-                contents: settings(tunnels.split_whitespace(), proxied.split_whitespace()),
-                because: "what a tunnel carries is routed asymmetrically (master prompt §27), \
-                          and a tunnel beside a wire is answered for on it"
-                    .to_owned(),
+                contents: settings(proxied.split_whitespace()),
+                because: "a tunnel beside a wire is answered for on it".to_owned(),
             },
         )
     }
@@ -183,29 +170,17 @@ fn accesses(config: &Config) -> Vec<String> {
         .collect()
 }
 
-/// The sysctl drop-in: loose reverse-path filtering on each tunnel's
-/// interface, proxy ARP on each wire one is beside, and the reasons beside
-/// them.
-fn settings<'a>(
-    tunnels: impl Iterator<Item = &'a str>,
-    proxied: impl Iterator<Item = &'a str>,
-) -> String {
+/// The sysctl drop-in: proxy ARP on each wire a tunnel is beside, and why.
+/// A tunnel's reverse path is the firewall's to filter, loosely, before the
+/// connection tracker (`atomos_config::filtering`); the kernel's own filter
+/// is off on every interface.
+fn settings<'a>(proxied: impl Iterator<Item = &'a str>) -> String {
     let mut out = String::from(
-        "# Written by atomos: what a WireGuard tunnel carries beside an ordinary\n\
-         # network is routed asymmetrically, so its interface filters by reverse\n\
-         # path loosely (2); every other interface keeps the strict mode.\n",
+        "# Written by atomos: a wire a tunnel is beside answers for the peers'\n\
+         # addresses, which are routed through the tunnel: a host on the wire\n\
+         # reaches a peer as it reaches any neighbour. What a tunnel carries is\n\
+         # routed asymmetrically; the firewall filters its reverse path loosely.\n",
     );
-    for tunnel in tunnels {
-        let _ = writeln!(out, "net.ipv4.conf.{tunnel}.rp_filter = 2");
-    }
-    let mut proxied = proxied.peekable();
-    if proxied.peek().is_some() {
-        out.push_str(
-            "# A wire a tunnel is beside answers for the peers' addresses, which are\n\
-             # routed through the tunnel: a host on the wire reaches a peer as it\n\
-             # reaches any neighbour.\n",
-        );
-    }
     for wire in proxied {
         let _ = writeln!(out, "net.ipv4.conf.{wire}.proxy_arp = 1");
     }

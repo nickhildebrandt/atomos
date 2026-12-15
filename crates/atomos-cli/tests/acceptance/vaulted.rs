@@ -193,7 +193,7 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "wireguard:listens/vpn",
     "wireguard:peer/vpn/sensor-hall",
     "wireguard:routed/vpn/sensor-hall",
-    "wireguard:loose/vpn",
+    "firewall:reverse_path/vpn",
     // And beside the office's wire: the tunnel up with the machine's
     // address there alone, the laptop routed through it, and the wire
     // answering for the laptop's address.
@@ -203,7 +203,7 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "wireguard:listens/office",
     "wireguard:peer/office/branch-office",
     "wireguard:routed/office/branch-office",
-    "wireguard:loose/office",
+    "firewall:reverse_path/office-wg",
     "wireguard:proxied/office",
     // And the program that keeps the domain: given its key by the keyring,
     // confined, reading its settings as the build wrote them, and

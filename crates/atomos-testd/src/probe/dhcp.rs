@@ -148,7 +148,7 @@ const ASKED_EVERY: Duration = Duration::from_secs(1);
 
 /// What runs a command and hears what it printed, or why it failed: [`run`],
 /// or a test's stand-in.
-type Runner<'a> = &'a dyn Fn(&[&str]) -> Result<String, String>;
+pub(super) type Runner<'a> = &'a dyn Fn(&[&str]) -> Result<String, String>;
 
 /// What waits: [`std::thread::sleep`], or a test's stand-in.
 type Waiter<'a> = &'a dyn Fn(Duration);

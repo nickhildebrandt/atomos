@@ -132,9 +132,14 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
             "links:keyed/ber-ham",
             "links:peer/ber-ham",
             "links:routed/ber-ham",
-            "links:loose/ber-ham",
             "links:carries/ber-ham",
         ]
+    );
+    // Its reverse path is the firewall's to filter loosely, and to claim.
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim.id == "firewall:reverse_path/ber-ham")
     );
     let carries = claims
         .iter()

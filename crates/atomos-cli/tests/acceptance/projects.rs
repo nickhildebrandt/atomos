@@ -24,6 +24,37 @@ pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
 /// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
 pub(crate) const UPLINKS: &str = "data/machines/uplinks";
 
+/// What [`UPLINKS`]' router is asked beside every other claim: its ways out
+/// in their order, each in its own table and kept while its link is down,
+/// and SSH from afar answered by LTE while the fibre is up -- and, SSH
+/// answering on both, a flood of forged SYNs absorbed by the SYN proxy on
+/// each while a real client connects, leaving no more in the table than its
+/// thresholds allow, the listener's own window scale the proxy's, a source
+/// of a bogon refused on the fibre, one forged as the fibre's on `lan` and
+/// one forged as `lan`'s on the fibre dropped as they arrive; the table, its
+/// thresholds, and how long it keeps a routed and a translated connection
+/// (measurement 0097).
+pub(crate) const UPLINKS_CLAIMS: &[&str] = &[
+    "networks:way_out/fibre",
+    "networks:priority/fibre",
+    "networks:priority/lte",
+    "networks:linkdown_ignored/fibre",
+    "networks:linkdown_ignored/lte",
+    "networks:way_back/fibre",
+    "networks:way_back/lte",
+    "firewall:synproxy/fibre/22",
+    "firewall:synproxy/lte/22",
+    "firewall:window_scale/fibre/22",
+    "firewall:bogons/fibre",
+    "firewall:unspoofed/lan",
+    "firewall:unspoofed/fibre",
+    "firewall:unspoofed/lte",
+    "firewall:connection_table",
+    "firewall:handshake_thresholds",
+    "firewall:tracking/routed",
+    "firewall:tracking/translated",
+];
+
 /// The machine `atomos install` writes onto its disk (V4).
 pub(crate) const INSTALLED: &str = "data/machines/installed";
 

@@ -1,0 +1,702 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the firewall decides before it tracks a connection: the SYN proxy,
+//! reverse-path filtering, bogons, fragments and flags no stack sends
+//! (`atomos_config::filtering`), and how large the table of connections is.
+//!
+//! The ruleset's text is held here, and what a packet meets in it is asked
+//! of nftables and the kernel themselves, in network namespaces of a user
+//! namespace of the test's own: a flood of forged SYNs, a forged source, a
+//! bogon, a fragment, an idle translated connection, and a connection from
+//! afar by a second way out ([`behaviour`]).
+
+mod common;
+
+use atomos_modulekit::rootfs::Rootfs;
+
+use common::files::{rules, text};
+use common::sandboxes::Recording;
+use common::{build, build_on};
+
+/// The project of [`PUBLIC`]: `private`, which hands out addresses, and
+/// `uplink`, which the internet reaches into.
+const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 20\n    \
+     range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: uplink\n    \
+     internet: exposed\n";
+
+/// A router of [`PROJECT`] with a public service: `private` it serves,
+/// `uplink` the internet reaches into at an address the internet routes
+/// to, a route out, and a page on tcp/8080 the internet reaches.
+const PUBLIC: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
+     role: provider\n  - network: uplink\n    address: 5.1.0.20/24\n    gateway: 5.1.0.1\n\
+     dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      \
+     to: uplink\nservices:\n  - name: page\n    package: nginx\n    \
+     command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    ports: [tcp/8080]\n    \
+     reachable_from: [uplink]\n";
+
+/// The machine of `project` whose file is `source`, built.
+fn image_of(project: &str, source: &str) -> Rootfs {
+    build_on(project, source, &Recording::default())
+}
+
+/// The router of [`PROJECT`] whose file is `source`, built.
+fn public(source: &str) -> Rootfs {
+    image_of(PROJECT, source)
+}
+
+/// [`PROJECT`], a tunnel of its own beside `private`'s wire, its one peer
+/// at `peer`.
+fn beside_a_tunnel(peer: &str) -> String {
+    PROJECT.replace(
+        "dhcp: 192.168.10.100-192.168.10.200\n",
+        &format!(
+            "dhcp: 192.168.10.100-192.168.10.200\n    wireguard:\n      peers:\n        - name: {peer}\n          \
+             address: 192.168.10.20\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+        ),
+    )
+}
+
+/// [`PUBLIC`], its way out a PPPoE session.
+fn dialling() -> String {
+    PUBLIC.replace(
+        "address: 5.1.0.20/24\n    gateway: 5.1.0.1\n",
+        "pppoe:\n      username: someone\n      password: vault:pppoe\n",
+    )
+}
+
+#[test]
+fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_line_holds() {
+    let written = rules(&public(PUBLIC));
+    for line in [
+        // A SYN, and nothing but, for an address of the network it came in
+        // on, kept from the tracker once they come faster than the port's
+        // threshold.
+        "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 tcp flags & (fin|syn|rst|ack) == \
+         syn fib daddr . iif type local limit name \"handshakes.uplink.tcp8080\" notrack",
+        // At the threshold of the least table, which atomos-init writes again
+        // for the machine's own.
+        "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n",
+        // And answered with a cookie, a segment the narrowest common path
+        // holds, the server's own window scale -- for that address alone too.
+        "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 fib daddr . iif type local ct \
+         state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm\t# service \
+         page, which this file asked for",
+        // Below it, tracked and accepted as any other.
+        "iifname \"uplink\" tcp dport 8080 accept\t# service page, which this file asked for",
+    ] {
+        assert!(written.contains(line), "{line}\n{written}");
+    }
+    // What the threshold bounds, said beside it.
+    assert!(
+        written.contains(
+            "\t\t# holds at most a 16th of the table, for 120 s each entry. Only a SYN\n"
+        ),
+        "{written}"
+    );
+    // Over a PPPoE session the same: the path is not known either way.
+    let dialled = rules(&public(&dialling()));
+    assert!(dialled.contains("synproxy mss 1380 wscale 7"), "{dialled}");
+    // The image carries the limits for the least table, which the ruleset
+    // includes.
+    let image = public(PUBLIC);
+    assert!(
+        text(&image, "/etc/nftables.conf").contains("\tinclude \"/etc/atomos/handshakes.nft\"\n")
+    );
+    assert!(text(&image, "/etc/atomos/handshakes.nft").ends_with(
+        "# The SYN proxy's thresholds for the least table, 131072\n# entries, which \
+             atomos-init writes again at every start for the\n# table it sizes (measurement \
+             0097).\nlimit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n"
+    ));
+}
+
+#[test]
+fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood() {
+    let two = PUBLIC.replace("ports: [tcp/8080]", "ports: [tcp/8080, tcp/8443]");
+    let written = rules(&public(&two));
+    // Each kept from the tracker by a rule, and a rate, of its own -- half
+    // one port's, so that the two together hold no more of the table --
+    // and answered by the proxy on its own line, with what asked for it.
+    for port in ["8080", "8443"] {
+        for line in [
+            format!(
+                "iifname \"uplink\" meta nfproto ipv4 tcp dport {port} tcp flags & \
+                 (fin|syn|rst|ack) == syn fib daddr . iif type local limit name \
+                 \"handshakes.uplink.tcp{port}\" notrack"
+            ),
+            format!("limit handshakes.uplink.tcp{port} {{\n\trate over 34/second\n}}\n"),
+            format!(
+                "iifname \"uplink\" meta nfproto ipv4 tcp dport {port} fib daddr . iif type local \
+                 ct state {{ invalid, untracked }} synproxy"
+            ),
+        ] {
+            assert!(written.contains(&line), "{line}\n{written}");
+        }
+    }
+}
+
+#[test]
+fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
+    let written = rules(&public(PUBLIC));
+    let proxied = written.find("synproxy mss").expect("the proxy's rule");
+    let counted = written
+        .find(
+            "iif lo tcp dport 8080 ct state new fib saddr type != local update \
+             @service.page.tcp8080.uplink { ip saddr limit rate over 300/second burst 50 packets } \
+             drop",
+        )
+        .unwrap_or_else(|| panic!("counted on the loopback:\n{written}"));
+    // The input chain's, the last; the early chain has one of its own.
+    let accepted = written.rfind("\t\tiif lo accept").expect("the loopback");
+    assert!(proxied < counted && counted < accepted, "{written}");
+    // And on the wire, what comes below the threshold, counted as on any
+    // network the internet reaches into.
+    assert!(
+        written.contains(
+            "iifname \"uplink\" tcp dport 8080 ct state new update @service.page.tcp8080.uplink"
+        ),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_bogon_is_refused_only_from_the_network_the_internet_reaches_into() {
+    let written = rules(&public(PUBLIC));
+    assert!(
+        written.contains(
+            "iifname \"uplink\" ct state { new, untracked } ip saddr @bogons ip daddr != @bogons \
+             counter drop"
+        ),
+        "{written}"
+    );
+    assert!(!written.contains("iifname \"private\" ct state { new, untracked } ip saddr @bogons"));
+    assert!(
+        written.contains("192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16"),
+        "{written}"
+    );
+    // IPv6 is off: no set of its own, nor a rule.
+    assert!(!written.contains("bogons.6"), "{written}");
+    // A machine the internet does not reach has no set of them.
+    let behind = rules(&image_of(
+        &PROJECT.replace(
+            "internet: exposed",
+            "internet: outbound\n    range: 5.1.0.0/24",
+        ),
+        &PUBLIC.replace("address: 5.1.0.20/24", "address: 5.1.0.20"),
+    ));
+    assert!(!behind.contains("set bogons"), "{behind}");
+}
+
+#[test]
+fn reverse_paths_are_strict_on_wires_and_loose_on_tunnels() {
+    let alone = rules(&public(PUBLIC));
+    assert!(
+        alone.contains("\t\tmeta nfproto ipv4 fib saddr . mark . iif oif missing counter drop\n"),
+        "{alone}"
+    );
+    // One way out: nothing marked.
+    assert!(!alone.contains("meta mark set"), "{alone}");
+    let written = rules(&image_of(&beside_a_tunnel("branch-office"), PUBLIC));
+    for line in [
+        "iifname != { \"private-wg\" } meta nfproto ipv4 fib saddr . mark . iif oif missing \
+         counter drop",
+        "iifname { \"private-wg\" } meta nfproto ipv4 fib saddr oif missing counter drop",
+    ] {
+        assert!(written.contains(line), "{line}\n{written}");
+    }
+    // IPv6 is off: no rule of its own.
+    assert!(!written.contains("ip6 saddr != ::"), "{written}");
+    // Before the tracker, after the loopback and the martians.
+    let early = written.find("priority raw;").expect("the early chain");
+    let martians = written
+        .find("ip saddr { 127.0.0.0/8, 224.0.0.0/3 }")
+        .expect("martians");
+    let strict = written
+        .find("fib saddr . mark . iif oif missing")
+        .expect("strict");
+    assert!(early < martians && martians < strict, "{written}");
+}
+
+#[test]
+fn fragments_are_dropped_where_nothing_needs_one() {
+    let written = rules(&public(PUBLIC));
+    // The router translates out of uplink, whose replies may come in
+    // fragments; private's own services never need one.
+    assert!(
+        written.contains(
+            "iifname { \"private\" } ip frag-off & 0x3fff != 0 fib daddr type local counter drop"
+        ),
+        "{written}"
+    );
+    assert!(
+        written.contains("type filter hook prerouting priority -450;"),
+        "{written}"
+    );
+    // WireGuard's port on uplink: its peers' packets may come in pieces --
+    // and with nothing routed out, uplink is no longer translated either.
+    let accessed = rules(&image_of(
+        &beside_a_tunnel("phone"),
+        &PUBLIC.replace(
+            "firewall:\n  routes:\n    - from: private\n      to: uplink\n",
+            "",
+        ),
+    ));
+    assert!(
+        accessed.contains("iifname { \"private\" } ip frag-off"),
+        "{accessed}"
+    );
+    assert!(!accessed.contains("\"uplink\" } ip frag-off"), "{accessed}");
+    // Nor on a network the internet reaches a TCP port on, whose clients'
+    // paths may clear the don't-fragment bit; nor on a link's way out, at
+    // either end -- the one that dials answers there too (Q-274).
+    let served = rules(&public(&PUBLIC.replace(
+        "firewall:\n  routes:\n    - from: private\n      to: uplink\n",
+        "",
+    )));
+    assert!(
+        served.contains("iifname { \"private\" } ip frag-off"),
+        "{served}"
+    );
+    let linked = rules(&common::build_config(
+        &common::linked_router(),
+        &Recording::default(),
+    ));
+    assert!(linked.contains("ip frag-off"), "{linked}");
+    assert!(!linked.contains("uplink-ber\" } ip frag-off"), "{linked}");
+    // A machine on whose every network something may need one has no chain.
+    let none = rules(&image_of(
+        "networks:\n  - name: lan\n    internet: outbound\n    range: 192.168.1.0/24\n",
+        "networks:\n  - network: lan\nservices:\n  - name: voice\n    package: nginx\n    \
+         command: [/usr/sbin/nginx]\n    ports: [udp/5060]\n    reachable_from: [lan]\n",
+    ));
+    assert!(!none.contains("chain fragments"), "{none}");
+}
+
+#[test]
+fn flags_no_stack_sends_are_dropped_before_the_tracker() {
+    let written = rules(&build("", &Recording::default()));
+    for flags in [
+        "tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop",
+        "tcp flags & (fin|syn) == fin|syn counter drop",
+        "tcp flags & (fin|ack) == fin counter drop",
+        "tcp flags & (urg|ack) == urg counter drop",
+    ] {
+        assert!(written.contains(flags), "{flags}\n{written}");
+    }
+    // Nothing is proxied, nor filtered as a bogon, where nothing is public.
+    assert!(!written.contains("synproxy"), "{written}");
+    assert!(!written.contains("notrack"), "{written}");
+}
+
+#[test]
+fn a_machine_that_carries_nobody_s_connections_has_a_table_of_a_fixed_size() {
+    let image = build("", &Recording::default());
+    let sized = text(&image, "/etc/sysctl.d/80-atomos-connections.conf");
+    // The size, and nothing else: the kernel's own pickup and timeouts.
+    assert!(
+        sized.ends_with(
+            "instead.\nnet.netfilter.nf_conntrack_max = 131072\n\
+             net.netfilter.nf_conntrack_buckets = 131072\n"
+        ),
+        "{sized}"
+    );
+    assert!(!image.exists("/etc/atomos/connection-share"));
+    // One the internet reaches carries other machines' connections too.
+    let (project, machine) = common::RELEASE_PAGE;
+    let reached = image_of(
+        &project.replace(
+            "internet: outbound\n    range: 192.168.1.0/24",
+            "internet: exposed",
+        ),
+        machine,
+    );
+    assert!(reached.exists("/etc/atomos/connection-share"));
+}
+
+#[test]
+fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_answers() {
+    let proxied = text(&public(PUBLIC), "/etc/sysctl.d/80-atomos-connections.conf");
+    assert!(
+        proxied.ends_with(
+            "instead.\nnet.netfilter.nf_conntrack_tcp_loose = 0\n\
+             net.ipv4.tcp_timestamps = 1\n\
+             net.ipv4.tcp_rmem = 4096 131072 6291456\n\
+             net.core.rmem_max = 212992\n"
+        ),
+        "{proxied}"
+    );
+    // A router that proxies nothing leaves the tracker as the kernel has
+    // it -- every idle timeout the kernel's own -- and its table to
+    // atomos-init: nothing to say.
+    let routed = public(&PUBLIC.replace("reachable_from: [uplink]", "reachable_from: [private]"));
+    assert!(!routed.exists("/etc/sysctl.d/80-atomos-connections.conf"));
+    assert!(routed.exists("/etc/atomos/connection-share"));
+}
+
+#[test]
+fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
+    use atomos_config::filtering::{
+        CONNECTION_BUCKETS_PER_PAGE, CONNECTION_ENTRY, CONNECTION_SHARE, CONNECTION_TABLE_MOST,
+    };
+    use atomos_config::schema::firewall::CONNECTION_TABLE;
+    use atomos_init::connections::{BUCKETS_PER_PAGE, ENTRY, LEAST, MOST, SHARE};
+
+    // atomos-init links no configuration: the numbers it sizes the table by
+    // at every start are its own, and held here to the build's and the
+    // claim's.
+    assert_eq!(ENTRY, CONNECTION_ENTRY);
+    assert_eq!(BUCKETS_PER_PAGE, CONNECTION_BUCKETS_PER_PAGE);
+    assert_eq!(LEAST, u64::from(CONNECTION_TABLE));
+    assert_eq!(MOST, u64::from(CONNECTION_TABLE_MOST));
+    assert_eq!(
+        format!("/{SHARE}"),
+        atomos_modules::firewall::CONNECTION_SHARE
+    );
+    let image = public(PUBLIC);
+    let share = text(&image, atomos_modules::firewall::CONNECTION_SHARE);
+    assert_eq!(
+        atomos_init::connections::share(&share),
+        Ok(CONNECTION_SHARE)
+    );
+}
+
+#[test]
+fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::sources::Sources;
+
+    let mut image = common::image();
+    let sandbox = Recording::default();
+    let mut step = atomos_modulekit::step::Step::new(
+        "firewall",
+        "close everything",
+        atomos_modulekit::limit::Limit::minutes(1),
+    );
+    for slot in [
+        "openings",
+        "named_limits",
+        "guards",
+        "sets",
+        "ceiling_sets",
+        "limits",
+        "ceilings",
+        "forwarding",
+        "translation",
+        "arrival",
+        "early",
+        "early_output",
+        "ways_out",
+        "fragments",
+        "screened",
+        "objects",
+    ] {
+        step = step.with(slot, "");
+    }
+    let mut built = |step: &atomos_modulekit::step::Step| {
+        atomos_modules::firewall::Firewall
+            .run(
+                step,
+                &mut Build {
+                    image: &mut image,
+                    sources: &Sources::new("/nonexistent"),
+                    sandbox: &sandbox,
+                    written: &atomos_modulekit::written::Written::default(),
+                },
+            )
+            .expect_err("refused")
+            .to_string()
+    };
+    let unthresholded = built(
+        &step
+            .clone()
+            .with("connections", "fixed")
+            .with("tracking", ""),
+    );
+    assert!(
+        unthresholded.contains("say the SYN proxy's thresholds -- not even that no port"),
+        "{unthresholded}"
+    );
+    let step = step.with("handshakes", "");
+    let unsaid = built(&step);
+    assert!(
+        unsaid.contains("how the connection table is sized"),
+        "{unsaid}"
+    );
+    let untold = built(&step.clone().with("connections", "fixed"));
+    assert!(
+        untold.contains("told beside its table's size -- not even nothing"),
+        "{untold}"
+    );
+    let unread = built(&step.with("connections", "half").with("tracking", ""));
+    assert!(
+        unread.contains("\"half\": neither fixed nor a share"),
+        "{unread}"
+    );
+}
+
+/// What `behaviour.sh` prints asked `what` of `ruleset`, with `environment`
+/// set for it.
+fn behaviour(ruleset: &str, what: &str, environment: &[(&str, &str)]) -> String {
+    let temporary = tempfile::Builder::new()
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/filtering/behaviour.sh"
+    );
+    let asked = std::process::Command::new("timeout")
+        .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
+        .arg(temporary.path())
+        .arg(what)
+        .envs(environment.iter().copied())
+        .output()
+        .expect("timeout, unshare and sh are installed");
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&asked.stdout),
+        String::from_utf8_lossy(&asked.stderr)
+    )
+}
+
+/// The ruleset `written` without its lines holding `needle`: the property
+/// those lines make, broken, so that each answer below is seen to depend on
+/// them.
+fn without(written: &str, needle: &str) -> String {
+    written
+        .lines()
+        .filter(|line| !line.contains(needle))
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
+    let written = rules(&public(PUBLIC));
+    let said = behaviour(&written, "synproxy", &[]);
+    // Under no flood the listener answers itself, with its window, at the
+    // scale the proxy announces in its stead.
+    assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
+    assert!(!said.starts_with("synack: flags 0x12 window 0 "), "{said}");
+    assert!(said.contains(" scale 7\nflooded "), "{said}");
+    // Under one, the proxy: no window before the server's connection
+    // exists, and the server's own window scale.
+    assert!(
+        said.contains("flooded synack: flags 0x12 window 0 scale 7"),
+        "{said}"
+    );
+    assert!(said.contains("connected: 10 of 10"), "{said}");
+    let tracked: u32 = said
+        .lines()
+        .find_map(|line| line.strip_prefix("tracked: "))
+        .and_then(|count| count.trim().parse().ok())
+        .unwrap_or_else(|| panic!("{said}"));
+    // What passes below the threshold, 68 a second for the few seconds the
+    // flood lasts, and the client's own.
+    assert!(
+        tracked < 1_000,
+        "{tracked} entries for 30,000 forged SYNs:\n{said}"
+    );
+
+    // Without the proxy -- the port accepted as any other -- the server
+    // answers itself, with its window, at the scale the proxy announces; and
+    // every forged SYN is an entry.
+    let plain = without(&written, "notrack").replace(
+        "fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 \
+         timestamp sack-perm",
+        "accept",
+    );
+    let plain = behaviour(&plain, "synproxy", &[]);
+    assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
+    assert!(!plain.contains(" window 0 "), "{plain}");
+    assert!(plain.contains(" scale 7\nflooded "), "{plain}");
+    let tracked: u32 = plain
+        .lines()
+        .find_map(|line| line.strip_prefix("tracked: "))
+        .and_then(|count| count.trim().parse().ok())
+        .unwrap_or_else(|| panic!("{plain}"));
+    assert!(tracked > 25_000, "{tracked}:\n{plain}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_flood_opens_no_way_to_an_address_of_another_network() {
+    // The SYN proxy answers for the addresses of the network a SYN came in
+    // on alone: under a flood to the public port, a client of the world
+    // asking for the router's address on `private` is tracked, and dropped
+    // as it arrives, as it is under no flood.
+    let written = rules(&public(PUBLIC));
+    let said = behaviour(&written, "elsewhere", &[]);
+    assert!(said.contains("elsewhere connected: 0 of 1"), "{said}");
+    // Without the restriction, the flood carries it past the arrival check:
+    // the proxy answers it, and hands it on over the loopback.
+    let open = written.replace(" fib daddr . iif type local", "");
+    let opened = behaviour(&open, "elsewhere", &[]);
+    assert!(opened.contains("elsewhere connected: 1 of 1"), "{opened}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn only_a_translated_connection_is_forgotten_idle_in_hours() {
+    // The client's connection to the world, translated on its way out,
+    // keeps the translation's timeout of 7440 s; the world's to the router,
+    // translated by nothing, the kernel's five days -- as every routed one.
+    let written = rules(&public(PUBLIC));
+    // Each counts the packets of its established connection the tracker
+    // keeps for hours, and those it keeps for days.
+    let said = behaviour(&written, "timeouts", &[]);
+    assert!(said.contains("translated: hours 2 days 0\n"), "{said}");
+    assert!(said.contains("to the machine: hours 0 days 2\n"), "{said}");
+    // Without the rules that set it, the translated one is kept as long.
+    let unset = behaviour(&without(&written, "ct timeout set"), "timeouts", &[]);
+    assert!(unset.contains("translated: hours 0 days 2\n"), "{unset}");
+}
+
+/// [`PUBLIC`] with a second way out, `second`, after `uplink`, the page
+/// reached from both.
+fn two_ways_out() -> (String, String) {
+    (
+        format!("{PROJECT}  - name: second\n    internet: exposed\n"),
+        PUBLIC
+            .replace(
+                "    gateway: 5.1.0.1\n",
+                "    gateway: 5.1.0.1\n    priority: 1\n  - network: second\n    address: \
+                 5.2.0.20/24\n    gateway: 5.2.0.1\n    priority: 2\n",
+            )
+            .replace(
+                "      to: uplink\n",
+                "      to: uplink\n    - from: private\n      to: second\n",
+            )
+            .replace(
+                "reachable_from: [uplink]",
+                "reachable_from: [uplink, second]",
+            ),
+    )
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_up() {
+    let (project, machine) = two_ways_out();
+    let written = rules(&image_of(&project, &machine));
+    let said = behaviour(&written, "ways", &[]);
+    assert!(said.contains("first from 5.1.0.1: connected"), "{said}");
+    assert!(said.contains("second from 5.3.0.9: connected"), "{said}");
+    // Unmarked as it arrives, the reverse-path check asks the first way
+    // out's table, which leads elsewhere: dropped.
+    let unmarked = behaviour(&without(&written, "meta mark set iifname"), "ways", &[]);
+    assert!(
+        unmarked.contains("second from 5.3.0.9: refused"),
+        "{unmarked}"
+    );
+    // Unmarked as it leaves, the answer goes out by the first, where the
+    // sender never sees it.
+    let astray = behaviour(&without(&written, "ip saddr @own."), "ways", &[]);
+    assert!(astray.contains("second from 5.3.0.9: refused"), "{astray}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
+    let written = rules(&public(PUBLIC));
+    let said = behaviour(&written, "timestamps", &[]);
+    // Under no flood the handshake is the listener's, and agrees every
+    // option the client offered -- window scaling and SACK -- though it
+    // sends no timestamp.
+    assert!(
+        said.contains("calm options: timestamps 0 sack 1 wscale 1"),
+        "{said}"
+    );
+    // Under one the SYN proxy answers, whose cookie keeps no option without
+    // a timestamp to carry it: the cost the manual names.
+    assert!(
+        said.contains("flooded options: timestamps 0 sack 0 wscale 0"),
+        "{said}"
+    );
+    // Proxied always, as the review found it, the client loses them even
+    // under no flood.
+    let always = behaviour(
+        &written.replace(
+            " limit name \"handshakes.uplink.tcp8080\" notrack",
+            " notrack",
+        ),
+        "timestamps",
+        &[],
+    );
+    assert!(
+        always.contains("calm options: timestamps 0 sack 0 wscale 0"),
+        "{always}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_forged_source_is_dropped_before_this_machine_answers_it() {
+    let written = rules(&public(PUBLIC));
+    // The client on private asks the resolver as the world's address: the
+    // answer would go out to the world.
+    let said = behaviour(&written, "spoofed", &[]);
+    assert!(said.contains("answer heard: none"), "{said}");
+    assert!(!said.contains("heard: 8 bytes"), "{said}");
+    let broken = behaviour(
+        &without(&written, "fib saddr . mark . iif oif missing"),
+        "spoofed",
+        &[],
+    );
+    assert!(broken.contains("answer heard: b'answer'"), "{broken}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
+    let written = rules(&public(PUBLIC));
+    let said = behaviour(&written, "bogon", &[]);
+    assert!(said.contains("from 10.66.0.1: refused"), "{said}");
+    assert!(said.contains("from 5.1.0.1: connected"), "{said}");
+    let broken = behaviour(&without(&written, "@bogons"), "bogon", &[]);
+    assert!(broken.contains("from 10.66.0.1: connected"), "{broken}");
+    // Where its own address there is one the internet does not route, the
+    // network in front of it is a private realm, whose addresses are its
+    // neighbours'.
+    let realm = behaviour(
+        &written,
+        "bogon",
+        &[("ADDRESS", "198.51.100.20"), ("GATEWAY", "198.51.100.1")],
+    );
+    assert!(realm.contains("from 10.66.0.1: connected"), "{realm}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
+    let written = rules(&public(PUBLIC));
+    let said = behaviour(&written, "fragments", &[]);
+    assert!(
+        !said.contains("heard: 3000 bytes at 192.168.10.1:53"),
+        "{said}"
+    );
+    assert!(said.contains("heard: 3000 bytes at 5.1.0.1"), "{said}");
+    assert!(said.contains("flags: counter packets 1 "), "{said}");
+    let broken = behaviour(&without(&written, "frag-off"), "fragments", &[]);
+    assert!(
+        broken.contains("heard: 3000 bytes at 192.168.10.1:53"),
+        "{broken}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_client_without_an_address_still_asks_for_one() {
+    let written = rules(&public(PUBLIC));
+    let said = behaviour(&written, "unspecified", &[]);
+    assert!(said.contains("heard: 8 bytes at 0.0.0.0:67"), "{said}");
+    // Where the unspecified source is a martian whatever it is sent to.
+    let broken = behaviour(
+        &written.replace(" ip daddr != { 224.0.0.0/24, 255.255.255.255 }", ""),
+        "unspecified",
+        &[],
+    );
+    assert!(!broken.contains("heard: 8 bytes"), "{broken}");
+}

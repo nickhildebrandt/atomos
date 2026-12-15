@@ -24,6 +24,7 @@ pub mod debian;
 pub mod decisions;
 pub mod error;
 pub mod expectations;
+pub mod filtering;
 pub mod inputs;
 pub mod machine;
 pub mod near;
