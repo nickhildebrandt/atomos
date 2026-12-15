@@ -61,7 +61,9 @@ use acceptance::kiosk::{
 };
 use acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
 use acceptance::manual::every_page_followed;
-use acceptance::pooled::loads_the_openzfs_its_build_signed;
+use acceptance::pooled::{
+    loads_the_openzfs_its_build_signed, seals_its_journal_against_a_changed_file,
+};
 use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
@@ -1379,6 +1381,19 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     loads_the_openzfs_its_build_signed(&workspace("built-pooled"));
 }
 
+#[test]
+fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification() {
+    // Q-439, decision 0083: the journal kept on the pool sealed from its
+    // first file, the verification key escrowed to the project's
+    // administrator at the first start and nowhere else on the machine,
+    // held to the SHA-256 its console showed, opened off it with the
+    // administrator's key, and every file verified with it by journalctl,
+    // sealed to its last entry and continuously -- until an entry's time is
+    // a microsecond off, which the seal alone notices, or the key is
+    // another pair's.
+    seals_its_journal_against_a_changed_file(&workspace("built-sealed"));
+}
+
 // --- atomos test ------------------------------------------------------------
 
 #[test]
@@ -2230,8 +2245,9 @@ fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
     // carries. The breaking run asks each claim broken: the stream a fetch
     // receives with a byte turned, which ZFS refuses; an older snapshot
     // handed back under the newest's name, whose marker names its own
-    // moment, which the check refuses; and a plain send granted to the
-    // endpoint's account, which `send:encrypted` refuses otherwise.
+    // moment, which the check refuses; a plain send granted to the
+    // endpoint's account, which `send:encrypted` refuses otherwise; and a
+    // snapshot of the journal's sealing key, which nothing may take.
     let at = workspace("atomos-test-backup");
     let project = with_its_vault(
         BACKED_UP,
@@ -2257,6 +2273,9 @@ fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
         "backup:raw_only/data",
         "backup:restorable/data",
         "backup:moment/data",
+        // Its journal sealed, and the sealing key's dataset neither listed
+        // nor snapshotted nor delegated: broken by a snapshot of it.
+        "journal:sealing_key_never_snapshotted",
         // Nobody runs `lab`, its way out to nothing, and `files` holds a
         // fixed address on it: told no name server, it asks nobody.
         "dns:the_machine_asks_nobody",

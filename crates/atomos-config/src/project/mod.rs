@@ -1083,6 +1083,7 @@ fn assemble_one(
             .map(|update| published(project, project_path, update)),
         usage: project.usage.clone(),
         project_dns: project.dns.clone(),
+        recipients: recipients(project, project_path),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1124,6 +1125,28 @@ fn published(
             &project.administrators,
         ),
     }
+}
+
+/// Whom what a machine of `project` makes for its administrators alone is
+/// escrowed to: every administrator it admits, and its recovery key where it
+/// has one -- whom the project's vault is encrypted to. A recovery key that
+/// does not read is the project's own check's to refuse, and escrows to
+/// nobody here.
+fn recipients(
+    project: &Project,
+    project_path: &str,
+) -> Vec<atomos_vault::administrator::PublicKey> {
+    crate::schema::administrators::admitted(project_path, &project.administrators)
+        .into_iter()
+        .map(|administrator| administrator.key)
+        .chain(
+            project
+                .recovery
+                .as_ref()
+                .and_then(|recovery| crate::schema::recovery::read(project_path, recovery).ok())
+                .map(|recovery| recovery.key),
+        )
+        .collect()
 }
 
 /// What of a machine's the project file says beyond its fields: a link's

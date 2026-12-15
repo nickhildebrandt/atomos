@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Sealed journals (manual/src/concepts/sealed-journals.md): where the two
+// keys of Forward Secure Sealing are made, where each goes, and where the
+// journal is verified. The verification key never stays on the machine, and
+// the sealing key never where a snapshot or a backup copies it.
+
+digraph "Where the keys of a sealed journal go" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    subgraph cluster_machine {
+        label="The machine, at its first start";
+        setup [label="journalctl --setup-keys"];
+        sealing [label="Sealing key, in a dataset of its own\nchanges every minute, never back;\nnever snapshotted, never backed up"];
+        journald [label="journald\nseals each minute's entries"];
+        files [label="Journal files on the pool"];
+        escrow [label="atomos-keyring escrow\nencrypts, then wipes the key"];
+        envelope [label="The escrow beside the journal\nciphertext only"];
+        console [label="The console\nthe escrow's SHA-256"];
+    }
+
+    subgraph cluster_administrators {
+        label="Off the machine";
+        record [label="The SHA-256, recorded\nat the first start"];
+        administrator [label="An administrator's key,\nor the recovery key", class="accent"];
+        verify [label="journalctl --verify\nwith the verification key"];
+        result [label="Every sealed entry unchanged,\nor the file that was changed"];
+    }
+
+    setup -> sealing [label="stays"];
+    setup -> escrow [label="verification key,\nthrough a pipe"];
+    sealing -> journald;
+    journald -> files;
+    escrow -> envelope;
+    escrow -> console;
+    console -> record [label="off the machine"];
+    envelope -> administrator [label="in backups and evidence"];
+    record -> administrator [label="the escrow held to it"];
+    files -> verify [label="copied"];
+    administrator -> verify [label="opens the escrow"];
+    verify -> result;
+}

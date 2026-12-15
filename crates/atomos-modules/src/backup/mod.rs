@@ -96,7 +96,7 @@ use self::programs::{
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
+    self, Capability, Checked, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
     SystemCalls, Timer, User,
 };
 use crate::systemfile::{self, SystemFile};
@@ -451,7 +451,9 @@ impl<'a> Inputs<'a> {
                     let fine = !text.is_empty()
                         && text.lines().all(|line| {
                             let words: Vec<&str> = line.split(' ').collect();
-                            words.len() == 3 && ["pool", "early"].contains(&words[2])
+                            words.len() == 3
+                                && is_listable(words[0])
+                                && ["pool", "early"].contains(&words[2])
                         });
                     if !fine {
                         return Err(unplanned(&format!(
@@ -529,6 +531,19 @@ impl<'a> Inputs<'a> {
             held,
         })
     }
+}
+
+/// Whether `name` is a dataset a pool's list may name: one dataset right
+/// below the pool's root -- never the root, nor one further down, as every
+/// power the delegation grants over a listed dataset reaches whatever is
+/// below it -- and none whose snapshot would keep the journal's sealing key
+/// (Q-439, [`atomos_config::schema::Config::never_snapshotted`]): what the
+/// list names, the pool's snapshots take, its endpoint sends and its
+/// restore puts back.
+fn is_listable(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('/')
+        && name != atomos_config::schema::journal::SEALING_DATASET
 }
 
 /// A step the planner does not make.
@@ -1037,7 +1052,10 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         service.kind = Kind::Oneshot;
         service.restart = Restart::Never;
         service.succeeding = Succeeding::Restarts;
-        service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
+        service.conditions = vec![(
+            "ConditionPathExists".to_owned(),
+            Checked::Literal(format!("{MARKED}/{pool}")),
+        )];
         service.after = vec![checked];
         systemd::install(build.image, &service)?;
     }
@@ -1220,6 +1238,28 @@ mod tests {
         match order {
             Some((pool, line)) => step.with(format!("order:{pool}"), line),
             None => step,
+        }
+    }
+
+    #[test]
+    fn a_list_that_names_the_pool_s_root_a_dataset_further_down_or_the_sealing_key_s_is_refused() {
+        // Q-439: what a pool's list names, its snapshots take and its
+        // delegation reaches, with whatever is below it.
+        let listed = |text: &str| a_machine_s_step(None).with("datasets:data", text);
+        let both = listed("srv /srv pool\natomos-journal /var/log/journal early");
+        let fine = Inputs::read(&both).expect("read");
+        assert_eq!(fine.sent.expect("sent").pools[0].text.lines().count(), 2);
+        for text in [
+            " /data pool",
+            "srv/below /srv/below pool",
+            "srv /srv pool\natomos-journal-sealing /var/lib/atomos-journal-sealing early",
+        ] {
+            let error = Inputs::read(&listed(text)).map(drop).expect_err(text);
+            let told = atomos_journal::said(&error);
+            assert!(
+                told.contains("the pool data's datasets said as"),
+                "{text}: {told}"
+            );
         }
     }
 

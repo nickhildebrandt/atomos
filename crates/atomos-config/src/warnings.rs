@@ -277,6 +277,10 @@ entries! {
     /// The SSH host key kept in the vault, which is not opened at boot.
     UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true, false,
         "The SSH host key is not kept from one boot to the next";
+    /// A journal kept on a pool that is not sealed: no keyring in the image
+    /// to escrow its verification key, or nobody to escrow it to (Q-439).
+    UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, true, false,
+        "The journal is kept unsealed";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, false, false,

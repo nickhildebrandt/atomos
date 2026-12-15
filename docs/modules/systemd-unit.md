@@ -76,6 +76,8 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0` and `MemoryZSwapMax=0`, for a service whose memory holds a secret a swapped page would leave on a device root reads -- the same agent's key |
 | `after`, `wants`, `requires`, `wanted_by` | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before` alone |
+| `conditions` | What systemd asks before it starts it, each a condition's directive and what it checks (`Checked`): `Literal(value)`, said as it is, a `%` doubled so that no specifier is read; or `AroundMachineId(before, after)`, a path with the machine's ID between the two, said with systemd's `%m` -- the [journal](journal.md)'s sealing unit asks for no escrow in `/var/log/journal/%m/`. A directive that is no condition, or a value systemd would read otherwise, is refused |
+| `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- the SHA-256 of the [journal](journal.md)'s escrow. A unit that halts the machine says its reason there in any case |
 | `exception` | The one named case that cannot run under the baseline — see below |
 
 Every value a caller gives is written so that systemd reads it back as it was
@@ -265,8 +267,8 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   made through [account](account.md).
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
-  ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names the case,
-  never the directive -- one case today:
+  ([§15](../../CONTRIBUTING.md#15-exceptions), items 6 and 13). A caller names
+  the case, never the directive -- two cases today:
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
     compiles the pages' scripts and reads the processor and the memory from
@@ -274,6 +276,11 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     lifted, the three its sandbox confines each page in; and `chroot` allowed
     beyond `@system-service`, which the sandbox shuts each page out of the file
     system with.
+  - `Exception::JournalSealing` (Q-439), measured -- no key is made without
+    it: `ProcSubset` lifted for `atomos-journal-seal` alone, because
+    `journalctl --setup-keys` reads the boot ID from
+    `/proc/sys/kernel/random/boot_id`. Nothing else: `/proc/sys` stays
+    read-only to it, and it runs once, to its end, with no socket.
 
 ### What the build asks of every unit
 
@@ -331,6 +338,7 @@ written there without either breaks it.
 | `a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing`, `a_held_mount_that_cannot_be_said_is_refused` | L1 | A held snapshot's and dataset's mount: bound to its maker, stopped when unneeded, root's directories, no `[Install]` and no link; a relative path, a name that is neither a dataset nor a snapshot, a holder that is no unit and an option that is not one refused |
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
+| `the_journal_s_sealing_is_a_case_with_one_difference_and_no_call_more` | L1 | The journal's sealing case lifts `ProcSubset` alone, says why in the unit, adds no call, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |

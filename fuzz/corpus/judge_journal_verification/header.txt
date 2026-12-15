@@ -1,0 +1,5 @@
+/x/system.journal
+File path: /x/system.journal
+State: ARCHIVED
+Compatible flags: SEALED SEALED_CONTINUOUS TAIL_ENTRY_BOOT_ID
+Incompatible flags: COMPRESSED-ZSTD KEYED-HASH COMPACT

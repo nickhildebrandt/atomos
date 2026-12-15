@@ -29,7 +29,16 @@ the machine's own key (`backup_signer_<machine>`, SSHSIG, namespace
 kept two weeks, its bookmarks ten years, the longest a hub keeps a backup;
 the newest of each is never destroyed, and one a send holds stays. The
 pool's datasets, a line each with where it is mounted and which key opens
-it, are `/etc/atomos/backup/datasets/<pool>`.
+it, are `/etc/atomos/backup/datasets/<pool>`: every one of them, and the
+only ones any program of the backup's snapshots, sends, delegates powers
+over or restores -- by name, never recursively. Each is right below the
+pool's root, which is never listed, so a power granted over one reaches no
+other. **The journal's sealing key is never among them** (Q-439,
+`Config::never_snapshotted`): a snapshot of it would keep an older epoch's
+key, with which an intruder could seal again whatever was written since.
+The build refuses a list that names it, the pool's root or a dataset
+further down, and the claim `journal:sealing_key_never_snapshotted` holds
+the machine to no snapshot of it, no power over it and a list without it.
 
 **Each dataset a restore puts back carries the moment marker** of its
 newest snapshot, `.atomos-backup/moment` below where it is mounted --
@@ -262,8 +271,9 @@ machine's own account with `@mount` refused, the timer weekly, the thinning,
 the delegation and no key of the data it keeps, and nothing of its own pool
 sent to itself; the programs whole; nothing where a TPM opens the vault;
 PostgreSQL's checkpoint before its pool's snapshot. A step said otherwise
-than the planner says it, an order of a pool it does not list, or a key no
-build read, is refused (`tests/build.rs`, the module's own tests). Goldens:
+than the planner says it, an order of a pool it does not list, a list that
+names the pool's root, a dataset further down or the journal's sealing
+key's, or a key no build read, is refused (`tests/build.rs`, the module's own tests). Goldens:
 `backup/hub`, `backup/pulled`.
 
 **The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),

@@ -377,6 +377,49 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
 }
 
 #[test]
+fn a_machine_backed_up_that_seals_its_journal_holds_its_backup_s_list_to_leaving_the_key_out() {
+    // Q-439, Q-454: what the pool's list names is all its snapshots, sends
+    // and restores take; the sealing key's dataset is never among it, and
+    // the machine is held to its list being there and not naming it.
+    let keeper = keeper();
+    let files = files();
+    let mut config = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles")
+        .into_iter()
+        .find(|config| config.name.value == "files")
+        .expect("files");
+    config.recipients = vec![
+        atomos_vault::administrator::PrivateKey::generate()
+            .and_then(|key| key.public())
+            .expect("a key"),
+    ];
+    assert!(config.seals_its_journal());
+    assert_eq!(config.never_snapshotted(), ["data/atomos-journal-sealing"]);
+    let listed: Vec<&str> = config
+        .backed_up("data")
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert!(listed.contains(&"atomos-journal"), "{listed:?}");
+    assert!(!listed.contains(&"atomos-journal-sealing"), "{listed:?}");
+    let claim = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "journal:sealing_key_never_snapshotted")
+        .expect("claimed");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("built: {:?}", claim.check);
+    };
+    assert!(
+        argv[2].ends_with(
+            " && test -f '/etc/atomos/backup/datasets/data' && { ! grep -q \
+             '^atomos-journal-sealing ' '/etc/atomos/backup/datasets/data' || { echo \"the \
+             backup lists data/atomos-journal-sealing\" >&2; exit 1; }; }"
+        ),
+        "{argv:?}"
+    );
+}
+
+#[test]
 fn a_hub_with_no_machine_to_pull_says_so() {
     let keeper = keeper();
     let machines =

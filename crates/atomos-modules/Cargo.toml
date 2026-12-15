@@ -69,6 +69,11 @@ atomos-template = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).
 atomos-threats = { workspace = true }
+# The journal's sealing (Q-439): the keys its verification key is escrowed
+# to, written as the keyring's `escrow` reads them, the escrow's name and
+# the epoch's length -- one format between the module and the program, as
+# the threats module's is with its fetcher.
+atomos-vault = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
@@ -106,9 +111,6 @@ atomos-testkit = { workspace = true }
 # settings and the administrators the module writes, and whose socket and
 # generator the module's units name.
 atomos-update = { workspace = true }
-# The administrators a machine that takes updates is told of, as the
-# project's file admits them.
-atomos-vault = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

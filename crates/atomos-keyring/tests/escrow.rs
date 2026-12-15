@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-keyring escrow`, as the journal's sealing unit runs it (Q-439):
+//! the program over a pipe, and -- the oracle -- journald's own sealing,
+//! verified by `journalctl` with the key the escrow gives back to an
+//! administrator, and refused once a sealed file is changed.
+
+use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use atomos_vault::administrator::PrivateKey;
+use atomos_vault::sealing::{self, ESCROW, SEALING_KEY};
+use secrecy::ExposeSecret as _;
+
+/// A key as Debian 13's journalctl prints it.
+const PRINTED: &str = "3c5e16-32ffb1-c4e329-a4c354/1e78e5-35a4e900\n";
+
+/// A directory of the test's own: the journal's, with what is put in it.
+fn escrow_directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("atomos-escrow-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// The keys `holders` make, listed as the build lists them, in `at`.
+fn listed(at: &Path, holders: &[&PrivateKey]) -> PathBuf {
+    let keys: Vec<_> = holders
+        .iter()
+        .map(|holder| holder.public().expect("public"))
+        .collect();
+    let path = at.join("recipients");
+    std::fs::write(&path, sealing::recipients_written(&keys)).expect("the recipients");
+    path
+}
+
+/// The SHA-256 of the escrow the program said it wrote, as the machine's
+/// console shows it: what is recorded off the machine.
+fn recorded(said: &str) -> String {
+    said.split_once("SHA-256 ")
+        .and_then(|(_, rest)| rest.split_once(','))
+        .map_or_else(
+            || panic!("no SHA-256 said: {said}"),
+            |(digest, _)| digest.to_owned(),
+        )
+}
+
+/// What the program says and does, `input` on its standard input.
+fn escrowed(recipients: &Path, journal: &Path, sealing: &Path, input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos-keyring"))
+        .arg("escrow")
+        .arg(recipients)
+        .arg(journal)
+        .arg(sealing)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the program runs");
+    let mut stdin = child.stdin.take().expect("a pipe");
+    stdin.write_all(input.as_bytes()).expect("it reads");
+    drop(stdin);
+    child.wait_with_output().expect("it ends")
+}
+
+/// A journal's directory with a sealing key in it, as `journalctl` left
+/// it, and the sealing key's own, empty, in `at`.
+fn machine(at: &Path) -> (PathBuf, PathBuf) {
+    let (journal, sealing) = (at.join("journal"), at.join("sealing"));
+    std::fs::create_dir(&journal).expect("the journal's directory");
+    std::fs::create_dir(&sealing).expect("the sealing key's");
+    std::fs::write(journal.join(SEALING_KEY), b"KSHHRHLP").expect("a sealing key");
+    (journal, sealing)
+}
+
+#[test]
+fn the_program_escrows_what_it_reads_and_says_so_at_the_journal_s_notice_level() {
+    let temporary = escrow_directory();
+    let administrator = PrivateKey::generate().expect("a key");
+    let recipients = listed(temporary.path(), &[&administrator]);
+    let (journal, sealing) = machine(temporary.path());
+
+    let out = escrowed(&recipients, &journal, &sealing, PRINTED);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{said}");
+    assert!(
+        said.starts_with("<5>atomos-keyring: the journal is sealed, an epoch every 900 s")
+            && said.contains("to 1 of the project's keys")
+            && said.contains(&format!("kept at {}", sealing.join(SEALING_KEY).display()))
+            && said.contains("Record the SHA-256"),
+        "{said}"
+    );
+    assert!(!said.contains("3c5e16"), "the key was said: {said}");
+    assert!(out.stdout.is_empty(), "nothing on standard output");
+    let escrow = std::fs::read_to_string(journal.join(ESCROW)).expect("the escrow");
+    assert_eq!(recorded(&said), sealing::digest(&escrow));
+    assert_eq!(
+        sealing::opened(&escrow, &recorded(&said), &administrator)
+            .expect("opened")
+            .written()
+            .expose_secret(),
+        PRINTED.trim_end()
+    );
+    assert!(sealing.join(SEALING_KEY).is_file());
+    assert!(journal.join(SEALING_KEY).is_symlink());
+}
+
+#[test]
+fn whatever_fails_all_that_was_made_is_taken_away() {
+    let temporary = escrow_directory();
+    // Nobody to escrow to: the sealing key goes again, at the critical
+    // level, from where it was moved to and from where it was linked.
+    let nobody = listed(temporary.path(), &[]);
+    let (journal, sealing) = machine(temporary.path());
+    let out = escrowed(&nobody, &journal, &sealing, PRINTED);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.starts_with(
+            "<2>atomos-keyring: the journal is not sealed: the escrow could not be made"
+        ) && said.contains("what was made is taken away again"),
+        "{said}"
+    );
+    for path in [journal.join(SEALING_KEY), sealing.join(SEALING_KEY)] {
+        assert!(
+            path.symlink_metadata().is_err(),
+            "{} stayed",
+            path.display()
+        );
+    }
+
+    // What journalctl printed that is no key -- cut short, or in another
+    // form -- takes away the sealing key it wrote all the same.
+    for printed in ["", "3c5e16-32ffb1"] {
+        std::fs::write(journal.join(SEALING_KEY), b"KSHHRHLP").expect("a sealing key");
+        let out = escrowed(&nobody, &journal, &sealing, printed);
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{said}");
+        assert!(said.contains("not a verification key"), "{said}");
+        assert!(
+            !journal.join(SEALING_KEY).exists(),
+            "{printed:?}: the key stayed"
+        );
+    }
+
+    // And what cannot be taken away is said to stay.
+    std::fs::create_dir(journal.join(SEALING_KEY)).expect("in the way");
+    std::fs::write(journal.join(SEALING_KEY).join("x"), b"x").expect("full");
+    let out = escrowed(&nobody, &journal, &sealing, PRINTED);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains("could not all be taken away, so journald may seal with a key"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_escrow_short_of_its_directories_is_no_escrow_and_opens_no_vault() {
+    // `escrow` with its recipients and the journal's directory alone -- no
+    // directory for the sealing key -- is no escrow: nothing is read, made
+    // or taken away, and the program is the keyring it otherwise is, which
+    // with no vault stops at once, saying why.
+    assert!(
+        !Path::new(atomos_keyring::VAULT).exists(),
+        "a vault at {} on the machine that runs the test",
+        atomos_keyring::VAULT
+    );
+    let temporary = escrow_directory();
+    let recipients = listed(temporary.path(), &[]);
+    let (journal, _) = machine(temporary.path());
+    let out = Command::new(env!("CARGO_BIN_EXE_atomos-keyring"))
+        .arg("escrow")
+        .arg(&recipients)
+        .arg(&journal)
+        .stdin(Stdio::null())
+        .output()
+        .expect("the program runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.starts_with(&format!(
+            "<2>atomos-keyring: the vault at {} cannot be read",
+            atomos_keyring::VAULT
+        )),
+        "{said}"
+    );
+    assert!(journal.join(SEALING_KEY).is_file(), "the sealing key went");
+    assert!(!journal.join(ESCROW).exists(), "an escrow was made");
+}
+
+/// What `script` does, run as root of a user namespace with a mount and a
+/// PID namespace of its own, `/run`, `/etc/systemd` and `/var/log` its own
+/// -- `/var/log/journal` the test's `journal` -- and `program`,
+/// `recipients` and the sealing key's directory `sealing` named to it as
+/// `$1`, `$2` and `$4`.
+fn in_a_namespace(
+    journal: &Path,
+    sealing: &Path,
+    program: &Path,
+    recipients: &Path,
+    script: &str,
+) -> Output {
+    Command::new("unshare")
+        .args([
+            "--map-root-user",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+        ])
+        .arg(format!(
+            "set -e; journal=\"$3\"; mount -t tmpfs atomos /run; mount -t tmpfs atomos \
+             /etc/systemd; mount -t tmpfs atomos /var/log; mkdir /var/log/journal; \
+             mount --bind \"$journal\" /var/log/journal; {script}"
+        ))
+        .arg("sh")
+        .arg(program)
+        .arg(recipients)
+        .arg(journal)
+        .arg(sealing)
+        .env("LANG", "C")
+        .output()
+        .expect("unshare runs; the mechanism stage checks that it is installed")
+}
+
+/// What a command said, standard output and error together, and whether it
+/// succeeded.
+fn ran(command: &[std::ffi::OsString]) -> (bool, String) {
+    let out = Command::new(&command[0])
+        .args(&command[1..])
+        .env("LANG", "C")
+        .output()
+        .expect("journalctl runs");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+#[test]
+#[ignore = "an oracle: needs journalctl, systemd-journald and unshare, and the mechanism stage runs it"]
+fn journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_changed_one() {
+    let temporary = escrow_directory();
+    let administrator = PrivateKey::generate().expect("a key");
+    let recipients = listed(temporary.path(), &[&administrator]);
+    let (journal, sealing) = (
+        temporary.path().join("journal"),
+        temporary.path().join("sealing"),
+    );
+    std::fs::create_dir(&journal).expect("the journal's directory");
+    std::fs::create_dir(&sealing).expect("the sealing key's");
+
+    // The unit's own pipe, at a second an epoch, then journald sealing what
+    // it is told on the pool -- reading the sealing key through its link: a
+    // line in each of several epochs, the file rotated, sealed as it is put
+    // away, and more after it. journald writes to the pool from its start,
+    // as after a machine's flush (the flag that says it was): a flush that
+    // copied the journal in memory across an epoch's end, on a loaded
+    // machine, once left an entry of the next epoch before the last tag of
+    // the one before -- "tag/entry realtime timestamp out of
+    // synchronization" in a file nobody changed (stage 2, 2026-12-15).
+    let out = in_a_namespace(
+        &journal,
+        &sealing,
+        Path::new(env!("CARGO_BIN_EXE_atomos-keyring")),
+        &recipients,
+        "set -o pipefail; directory=/var/log/journal/$(cat /etc/machine-id); \
+         mkdir -p \"$directory\"; \
+         journalctl --setup-keys --force --interval=1s | \"$1\" escrow \"$2\" \"$directory\" \"$4\"; \
+         mkdir /etc/systemd/journald.conf.d; \
+         printf '[Journal]\\nStorage=persistent\\nSeal=yes\\n' \
+           > /etc/systemd/journald.conf.d/atomos.conf; \
+         mkdir -p /run/systemd/journal; : > /run/systemd/journal/flushed; \
+         /usr/lib/systemd/systemd-journald & journald=$!; sleep 1; \
+         for line in 1 2 3 4 5; do echo \"atomos-sealed-line $line\" | systemd-cat -t atomos; \
+           sleep 1; done; \
+         journalctl --sync; journalctl --rotate; echo after | systemd-cat -t atomos; \
+         journalctl --sync; kill $journald; wait $journald || true; \
+         stat -c '%a %U' \"$4/fss\"; readlink \"$directory/fss\"",
+    );
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(
+        said.contains("<5>atomos-keyring: the journal is sealed, an epoch every 1 s"),
+        "{said}"
+    );
+    assert!(
+        said.lines().any(|line| line == "600 root"),
+        "the sealing key is not root's alone:\n{said}"
+    );
+    assert!(
+        said.lines()
+            .any(|line| Path::new(line) == sealing.join(SEALING_KEY)),
+        "journald did not read the sealing key through its link:\n{said}"
+    );
+
+    // Off the machine: the escrow held to the SHA-256 the console showed,
+    // opened with the administrator's key, and journalctl asked to verify
+    // every file with it -- each sealed to its last entry, continuously.
+    let machine = std::fs::read_dir(&journal)
+        .expect("the journal")
+        .map(|entry| entry.expect("an entry").path())
+        .find(|path| path.is_dir())
+        .expect("the machine's directory");
+    let escrow = std::fs::read_to_string(machine.join(ESCROW)).expect("the escrow");
+    let key = sealing::opened(&escrow, &recorded(&said), &administrator)
+        .expect("opened by the administrator");
+    let files = journal_files(&machine);
+    assert!(files.len() >= 2, "no file was put away: {files:?}");
+    let every: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+    let (passed, verification) = ran(&sealing::verification_command(&key, &every));
+    assert!(passed, "the sealed journal did not verify:\n{verification}");
+    assert_eq!(
+        sealing::verified(&verification, &every),
+        Ok(()),
+        "{verification}"
+    );
+    for file in &every {
+        let (shown, header) = ran(&sealing::header_command(file));
+        assert!(shown, "{header}");
+        assert!(sealing::sealed_continuously(&header), "{header}");
+    }
+
+    only_the_seal_fails(&key, &every, temporary.path());
+}
+
+/// The breakers, where the seal alone notices: an entry's time a
+/// microsecond off in a copy, in `scratch`, of a file of `every` put away --
+/// journalctl reads it so, and fails the file at its tag -- and a key of
+/// another pair, which verifies none of `every`.
+fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch: &Path) {
+    let archived = every
+        .iter()
+        .copied()
+        .find(|path| path.to_string_lossy().contains('@'))
+        .expect("a file put away");
+    let changed = scratch.join("changed.journal");
+    std::fs::copy(archived, &changed).expect("a copy");
+    std::fs::set_permissions(&changed, std::fs::Permissions::from_mode(0o600)).expect("writable");
+    let flipped = Command::new("sh")
+        .arg("-c")
+        .arg(atomos_testkit::sealed::realtime_flipped(
+            &changed.to_string_lossy(),
+        ))
+        .output()
+        .expect("sh runs");
+    let now = String::from_utf8_lossy(&flipped.stdout).trim().to_owned();
+    assert!(flipped.status.success() && !now.is_empty(), "{flipped:?}");
+    let (_, exported) = ran(&[
+        "journalctl".into(),
+        format!("--file={}", changed.display()).into(),
+        "--output=export".into(),
+    ]);
+    assert!(
+        exported
+            .lines()
+            .any(|line| line == format!("__REALTIME_TIMESTAMP={now}")),
+        "journalctl does not read the changed time {now}:\n{exported}"
+    );
+    let (passed, verification) = ran(&sealing::verification_command(key, &[changed.as_path()]));
+    assert!(!passed, "a changed file verified:\n{verification}");
+    assert!(
+        verification.contains(atomos_testkit::sealed::TAG_FAILED),
+        "not the seal that failed it:\n{verification}"
+    );
+    assert!(matches!(
+        sealing::verified(&verification, &[changed.as_path()]),
+        Err(sealing::Unverified::Failed { .. })
+    ));
+
+    // And another key -- of a pair made anew -- verifies nothing.
+    let other = sealing::VerificationKey::read(&atomos_testkit::sealed::another_key(
+        key.written().expose_secret(),
+    ))
+    .expect("a key");
+    let (passed, verification) = ran(&sealing::verification_command(&other, every));
+    assert!(!passed, "a file verified with another key:\n{verification}");
+    assert!(
+        verification.contains(atomos_testkit::sealed::TAG_FAILED),
+        "{verification}"
+    );
+}
+
+/// The journal files in a machine's directory, in order.
+fn journal_files(machine: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(machine)
+        .expect("the files")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "journal")
+        })
+        .collect();
+    files.sort();
+    files
+}

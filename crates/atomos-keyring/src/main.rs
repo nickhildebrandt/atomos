@@ -27,6 +27,14 @@
 //! unit runs to hand a file over, which is taken from where it was once the
 //! keyring has kept it.
 //!
+//! `atomos-keyring escrow <recipients> <journal> <sealing>` is what the
+//! journal's sealing unit pipes the verification key into at the machine's
+//! first start: it moves the sealing key from the journal's directory
+//! `<journal>` into `<sealing>`, where nothing snapshots it, escrows the key
+//! to the keys `<recipients>` lists beside the journal, and says the
+//! escrow's SHA-256, which the unit puts on the console
+//! ([`atomos_keyring::escrow`]).
+//!
 //! `atomos-keyring early <way> <file>` runs before all of it, as a unit of
 //! its own, on a machine whose first pool is encrypted (Q-399): it opens the
 //! early key the pool keeps sealed in `<file>` with the vault's passphrase,
@@ -59,7 +67,7 @@ use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{VAULT, early, give, issue, keep, networkmanager, peer, say, watch};
+use atomos_keyring::{VAULT, early, escrow, give, issue, keep, networkmanager, peer, say, watch};
 use atomos_vault::Vault;
 use secrecy::SecretBox;
 
@@ -144,6 +152,15 @@ fn main() -> ExitCode {
     {
         return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
     }
+    if let [command, recipients, journal, sealing] = arguments.as_slice()
+        && command == "escrow"
+    {
+        return escrowed(
+            Path::new(recipients),
+            Path::new(journal),
+            Path::new(sealing),
+        );
+    }
     let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
     if let [command, way, sealed] = arguments.as_slice()
         && command == "early"
@@ -218,6 +235,49 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
                 Priority::Error,
                 "the keyring at {} did not answer: {}",
                 socket.display(),
+                atomos_journal::said(&error)
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Escrows the journal's verification key, read from standard input, to the
+/// keys `recipients` lists, beside the journal in `journal`, the sealing key
+/// moved into `sealing` -- or, whatever fails, takes away all that was made:
+/// a journal sealed with a key nobody can verify with proves nothing, and
+/// the next start makes a new pair. The escrow's SHA-256 is said for the
+/// machine's console, from where it is recorded off the machine.
+fn escrowed(recipients: &Path, journal: &Path, sealing: &Path) -> ExitCode {
+    match escrow::escrow(&mut std::io::stdin().lock(), recipients, journal, sealing) {
+        Ok(escrowed) => {
+            say!(
+                Priority::Notice,
+                "the journal is sealed, an epoch every {} s; its verification key is escrowed \
+                 at {}, SHA-256 {}, to {} of the project's keys, and is nowhere else on this \
+                 machine; the sealing key is kept at {}, which nothing snapshots or backs up. \
+                 Record the SHA-256: an escrow is verified only as the one recorded",
+                escrowed.interval.as_secs(),
+                escrowed.path.display(),
+                escrowed.digest,
+                escrowed.recipients,
+                escrowed.sealing_key.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            let withdrawn = match escrow::withdraw(journal, sealing) {
+                Ok(()) => "what was made is taken away again, and the next start makes a new pair"
+                    .to_owned(),
+                Err(withdrawing) => format!(
+                    "and what was made could not all be taken away, so journald may seal with a \
+                     key nobody can verify with: {}",
+                    atomos_journal::said(&withdrawing)
+                ),
+            };
+            say!(
+                Priority::Critical,
+                "the journal is not sealed: {}; {withdrawn}",
                 atomos_journal::said(&error)
             );
             ExitCode::FAILURE

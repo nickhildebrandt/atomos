@@ -51,3 +51,14 @@ pub(crate) fn confined(image: &Rootfs, unit: &str, filter: &std::path::Path) -> 
         .collect();
     atomos_testkit::oracle::confined(&families, filter)
 }
+
+/// What `sshd-keygen.service` asks in Debian: a first boot, and two questions
+/// about `/etc/ssh` that the drop-in has to keep.
+pub(crate) const PACKAGED_KEYGEN: &str = "[Unit]\n\
+    Description=OpenBSD Secure Shell server key generation\n\
+    ConditionFirstBoot=yes\n\
+    ConditionPathIsReadWrite=/etc/ssh\n\
+    ConditionPathIsSymbolicLink=!/etc/ssh\n\
+    [Service]\n\
+    Type=oneshot\n\
+    ExecStart=/usr/bin/ssh-keygen -A\n";

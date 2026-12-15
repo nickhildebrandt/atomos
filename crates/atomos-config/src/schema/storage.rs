@@ -225,6 +225,14 @@ pub fn reserve_unit(pool: &str) -> String {
 /// many times over, and nothing on a pool.
 pub const KEYRING_RESERVATION: u64 = 64 << 20;
 
+/// The room the journal's sealing key's dataset keeps, in bytes (Q-439):
+/// the key is under a kilobyte, rewritten by journald each minute, and on
+/// a full pool ZFS could write no new copy of it -- the key of an epoch
+/// gone would then stay on the disk, where an intruder who becomes root
+/// reads it. 16 MiB holds that rewrite and ZFS's copies of its metadata
+/// many times over.
+pub const SEALING_RESERVATION: u64 = 16 << 20;
+
 /// The most room the journal's dataset keeps where `journal.size` is not
 /// written, in bytes: journald's own most for a journal it sizes itself,
 /// which is otherwise a tenth of the filesystem (Q-136).
@@ -393,7 +401,7 @@ fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> Option<u64> {
 
 /// The unit that loads the early key (Q-399) into the datasets an encrypted
 /// first pool holds for what starts before the vault opens -- the runtime
-/// vault's and the journal's -- given to it as a credential by the early
+/// vault's, the journal's and its sealing key's -- given to it as a credential by the early
 /// unit, [`super::vault::EARLY_UNIT`].
 pub const EARLY_KEY_UNIT: &str = "atomos-early-key.service";
 
@@ -469,6 +477,14 @@ pub const MADE: Owner = Owner {
     mode: 0o755,
 };
 
+/// What the root directory of a dataset that holds a key of root's is:
+/// root's, and nobody else's to enter.
+pub const ROOT_ALONE: Owner = Owner {
+    user: "root",
+    group: "root",
+    mode: 0o700,
+};
+
 /// The key a dataset of an encrypted pool is encrypted with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -536,9 +552,10 @@ impl super::Config {
 impl super::Config {
     /// Every dataset atomos mounts at boot, pool by pool: each one the
     /// configuration declares, at its `path`; and on the first pool, the
-    /// journal's (Q-136) and, where PostgreSQL runs, its databases' (Q-141),
-    /// neither of which anything runs from. Each encrypted where its pool
-    /// is, with the pool's key -- but the journal's, with the early key
+    /// journal's (Q-136), its sealing key's where it is sealed (Q-439) and,
+    /// where PostgreSQL runs, its databases' (Q-141), none of which anything
+    /// runs from. Each encrypted where its pool is, with the pool's key --
+    /// but the journal's and its sealing key's, with the early key
     /// ([`Key::Early`]): journald moves the journal onto it while the
     /// machine starts, before the keyring that gives the pool its key can.
     /// Not the runtime vault's, which the keyring's unit mounts (Q-128), and
@@ -578,6 +595,23 @@ impl super::Config {
                 },
                 because: format!(
                     "The journal, in a dataset of its own on the pool {}",
+                    pool.name.value
+                ),
+            });
+        }
+        if let Some(pool) = self.journal_pool().filter(|_| self.seals_its_journal()) {
+            out.push(MountedDataset {
+                pool,
+                name: super::journal::SEALING_DATASET,
+                path: super::journal::SEALING_DIRECTORY,
+                noexec: true,
+                // journald reads the sealing key as it moves the journal
+                // onto the pool, before the vault is open.
+                encrypted: pool.is_encrypted().then_some(Key::Early),
+                owner: ROOT_ALONE,
+                because: format!(
+                    "The journal's sealing key, in a dataset of its own on the pool {} that \
+                     nothing snapshots or backs up",
                     pool.name.value
                 ),
             });
@@ -635,14 +669,16 @@ impl super::Config {
     /// where it is mounted, in the order [`Self::datasets`] gives them:
     /// every one atomos mounts from it, and the runtime vault's where the
     /// pool keeps it (Q-128) -- every dataset atomos makes there, so that a
-    /// restore gives the machine back all it kept. None for a pool the
-    /// configuration does not declare.
+    /// restore gives the machine back all it kept -- but those
+    /// [`Self::never_snapshotted`] names. None for a pool the configuration
+    /// does not declare.
     #[must_use]
     pub fn backed_up(&self, pool: &str) -> Vec<(&str, &str)> {
+        let never = self.never_snapshotted();
         let mut out: Vec<(&str, &str)> = self
             .datasets()
             .into_iter()
-            .filter(|one| one.pool.name.value == pool)
+            .filter(|one| one.pool.name.value == pool && !never.contains(&one.zfs_name()))
             .map(|one| (one.name, one.path))
             .collect();
         if self
@@ -652,6 +688,27 @@ impl super::Config {
             out.push((super::vault::RUNTIME_DATASET, super::vault::RUNTIME_MOUNT));
         }
         out
+    }
+
+    /// The datasets, as ZFS names them, that nothing atomos runs may ever
+    /// snapshot, back up or send: the journal's sealing key's where the
+    /// journal is sealed (Q-439). A snapshot of it keeps the sealing key of
+    /// its moment, from which every later epoch's key is derived, and a root
+    /// intruder who reads one seals again whatever was written since -- the
+    /// very thing sealing is there to prevent. ZFS has no property that
+    /// forbids a snapshot, so every snapshot and backup atomos takes is held
+    /// to this list: [`Self::backed_up`] leaves them out of the backup's
+    /// lists (Q-454), from which alone its snapshots, sends, delegations and
+    /// restores take their datasets, and the claim
+    /// `journal:sealing_key_never_snapshotted` holds the running machine to
+    /// having no snapshot of them and no power over them delegated.
+    #[must_use]
+    pub fn never_snapshotted(&self) -> Vec<String> {
+        self.journal_pool()
+            .filter(|_| self.seals_its_journal())
+            .map(|pool| dataset(&pool.name.value, super::journal::SEALING_DATASET))
+            .into_iter()
+            .collect()
     }
 
     /// The pool whose early key opens the datasets needed before the vault
@@ -665,8 +722,10 @@ impl super::Config {
     /// The datasets of the first pool that keep room of their own (Q-287),
     /// as ZFS names them, and how much: the journal's, what `journal.size`
     /// says -- none where it says nothing, which the machine sizes as a
-    /// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] -- and the
-    /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`].
+    /// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] -- the
+    /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`],
+    /// and the journal's sealing key's where it is sealed,
+    /// [`SEALING_RESERVATION`].
     /// None without a pool.
     #[must_use]
     pub fn reserved(&self) -> Vec<(String, Option<u64>)> {
@@ -683,6 +742,12 @@ impl super::Config {
             out.push((
                 dataset(name, super::vault::RUNTIME_DATASET),
                 Some(KEYRING_RESERVATION),
+            ));
+        }
+        if self.seals_its_journal() {
+            out.push((
+                dataset(name, super::journal::SEALING_DATASET),
+                Some(SEALING_RESERVATION),
             ));
         }
         out
@@ -729,8 +794,9 @@ impl super::Config {
     }
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the
-    /// journal's, and the runtime vault's where the machine keeps one --
-    /// each needed before the vault is open. None where no pool has an
+    /// journal's, its sealing key's where the journal is sealed (Q-439),
+    /// and the runtime vault's where the machine keeps one -- each needed
+    /// before the vault is open. None where no pool has an
     /// early key.
     #[must_use]
     pub fn early_datasets(&self) -> Vec<String> {
@@ -739,6 +805,9 @@ impl super::Config {
         };
         let name = &pool.name.value;
         let mut out = vec![dataset(name, super::journal::DATASET)];
+        if self.seals_its_journal() {
+            out.push(dataset(name, super::journal::SEALING_DATASET));
+        }
         if self.runtime_vault_pool().is_some() {
             out.push(dataset(name, super::vault::RUNTIME_DATASET));
         }
@@ -793,8 +862,8 @@ fn default_mirrored() -> Spanned<bool> {
 /// a read-only squashfs in RAM, and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
 /// record and every claim about one is read from. And the two places atomos
-/// mounts datasets of its own, the journal's (Q-136) and the runtime
-/// vault's (Q-128).
+/// mounts datasets of its own, the journal's (Q-136), its sealing key's
+/// (Q-439) and the runtime vault's (Q-128).
 const SYSTEM_PATHS: &[&str] = &[
     "/bin",
     "/boot",
@@ -808,6 +877,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/sbin",
     "/sys",
     "/usr",
+    "/var/lib/atomos-journal-sealing",
     "/var/lib/atomos-keyring",
     "/var/lib/dpkg",
     "/var/log/journal",

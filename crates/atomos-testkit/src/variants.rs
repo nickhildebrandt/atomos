@@ -680,6 +680,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "derived from the project's links as it is assembled, never written",
     ),
     (
+        "recipients",
+        "taken from the administrators a project admits as it is assembled, never written; a \
+         variant is a machine of a project that admits nobody, and the journal's tests seal",
+    ),
+    (
         "published",
         "taken from the project's update block as it is assembled, never written; a variant \
          is a machine of no project's update address",

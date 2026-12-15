@@ -124,6 +124,15 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       the machine makes a new host key at every boot",
         });
     }
+    // A journal kept on a pool is sealed where the keyring escrows its
+    // verification key to somebody (Q-439).
+    if config.journal_pool().is_some() && !config.seals_its_journal() {
+        out.push(Unbuilt {
+            entry: &warnings::UNBUILT_JOURNAL_SEALING,
+            about: "journal: sealing",
+            instead: crate::expectations::journal::unsealed(config),
+        });
+    }
     // A backup is given its keys by the keyring, which opens the vault at
     // boot -- one a TPM opens, not until the installer seals it (Q-454).
     if config.backup.is_some() && !opens {

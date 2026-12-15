@@ -183,6 +183,14 @@ name = "read_recovery_key"
 path = "targets/read_recovery_key.rs"
 
 [[bin]]
+name = "read_verification_key"
+path = "targets/read_verification_key.rs"
+
+[[bin]]
+name = "judge_journal_verification"
+path = "targets/judge_journal_verification.rs"
+
+[[bin]]
 name = "read_ssh_signature"
 path = "targets/read_ssh_signature.rs"
 

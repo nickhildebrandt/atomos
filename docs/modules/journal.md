@@ -35,6 +35,7 @@ for the law they operate under.
 | A pool in `pools` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
 | Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no` |
+| A pool, a vault opened at boot and an administrator to escrow to | `Seal=yes`, and the unit that makes the key pair at the first start ([sealed](#sealed)) |
 
 The build says which, among the decisions at the end of every build:
 
@@ -44,9 +45,186 @@ journal      kept on the pool system, 90 days,   because it is the first pool, a
                                                   own, as `journal.keep` is not written
 ```
 
+## Sealed
+
+A journal kept on a pool is sealed with journald's Forward Secure Sealing
+([Q-439](../QUESTIONS.md), [decision 0083](../decisions/0083-the-incident-assistant.md)),
+so that an entry changed after it was sealed fails `journalctl --verify`.
+The principle -- two keys, an epoch that only goes forward, what it proves
+and what it does not -- is the manual's
+[sealed journals](../../manual/src/concepts/sealed-journals.md); what this
+module writes for it is:
+
+- **`Seal=yes`** in `atomos.conf`, said rather than inherited, and
+  **`SyncIntervalSec=1m`**: journald seals an epoch when the next entry
+  comes in a later one, or when it syncs, every five minutes by default --
+  so on a quiet machine the last entries stayed unsealed, and the sealing
+  key unstepped, for up to five epochs. Synced each minute, a seal follows
+  within the next epoch.
+- **`atomos-journal-seal.service`**, at every start whose journal has no
+  escrow in this machine's own directory
+  (`ConditionPathExists=!/var/log/journal/%m/verification-key.vault`: an
+  escrow under another machine ID does not count) -- the first, and one
+  after a pair whose escrow was never written -- before journald moves the
+  journal to the pool (`Before=systemd-journal-flush.service`), so that the
+  first file on the pool is sealed: under `set -o pipefail`, `journalctl
+  --setup-keys --force --interval=60s` makes the pair, the sealing key `fss`
+  in `/var/log/journal/<machine ID>/`, and pipes the verification key into
+  `atomos-keyring escrow /etc/atomos/journal-recipients <directory>
+  /var/lib/atomos-journal-sealing`. The keyring moves `fss` into
+  `/var/lib/atomos-journal-sealing` ([below](#the-sealing-key-is-never-snapshotted)),
+  `0600`, and leaves a link in its place; encrypts the verification key to
+  the keys listed -- every administrator the project admits and its
+  recovery key, as the project's vault is -- writes the escrow
+  `verification-key.vault` beside the journal, last (a project's vault of
+  the one entry `journal-verification-key`), wipes the key, and says the
+  escrow's SHA-256 on the console as well as in the journal
+  (`StandardError=journal+console`). Whatever fails -- `journalctl` itself,
+  a key it printed in a form not read, the move, the escrow -- the keyring
+  takes away all it made, the sealing key, its link and the escrow, says so
+  at the journal's critical level, and the next start makes a new pair.
+- **`/etc/atomos/journal-recipients`**: the keys, one OpenSSH line each.
+- **`libgcrypt20`**, in a step of its own: Debian 13's systemd 257 opens the
+  library it seals and verifies with only when asked to (`dlopen`), so it is no
+  dependency of systemd's, and atomos installs no recommended package --
+  booted without it, `journalctl --setup-keys` failed with "Operation not
+  supported".
+
+**An epoch is a minute** where journald's default is fifteen: the entries an
+intruder who became root changes without trace are those of the epoch they
+arrived in. A tag of 64 bytes a minute in which something was written, and a
+verification that steps through each epoch, measured on systemd 257 at under a
+millisecond each ([`atomos_vault::sealing::INTERVAL`](../../crates/atomos-vault/src/sealing.rs)).
+
+**The sealing key is root's alone.** Debian's rules for the journal's
+directory give the group `adm` read access by a default ACL to whatever is
+made there -- the sealing key `journalctl` writes among it, measured on
+Debian 13: with it, a reader could seal again, from the epoch they took it
+in, what they later changed. The keyring writes it anew `0600` in a
+directory that is root's alone (`0700`).
+
+### The sealing key is never snapshotted
+
+Every older state of the sealing key derives every later epoch's key. A
+copy of it in a snapshot or a backup -- which keeps the key of its moment,
+and which root on the machine can read or restore -- would let an intruder
+seal again whatever was written since that copy, and sealing would prove
+nothing. So the key lives where nothing snapshots it:
+
+- **A dataset of its own**, `<first pool>/atomos-journal-sealing`, mounted
+  at `/var/lib/atomos-journal-sealing`, root's alone, `noexec`, encrypted
+  with the early key as the journal's is (journald reads the key as it
+  moves the journal onto the pool, before the vault opens), and 16 MiB
+  reserved: on a full pool ZFS could write no new copy of the key, and the
+  key of an epoch gone would stay. journald reads `fss` at a path fixed in
+  systemd -- `/var/log/journal/<machine ID>/fss` -- and `journalctl
+  --setup-keys` writes it there whatever `--directory` says (measured on
+  systemd 257), so the keyring moves it and leaves a link, which journald
+  follows; the journal's own dataset, which backups take, holds the link
+  alone.
+- **Left out of every snapshot and backup**: ZFS has no property that
+  forbids a snapshot, so atomos keeps the list, `Config::never_snapshotted`.
+  `Config::backed_up` leaves those datasets out of each pool's list of the
+  [backup](backup.md) (`/etc/atomos/backup/datasets/<pool>`), which is all
+  its snapshots, sends, delegated powers and restores take: no ZFS command
+  of the backup's is recursive, and the dataset sits right below the pool's
+  root, which no list names, so nothing granted over a listed dataset
+  reaches it. The build refuses a list that names it, the pool's root or a
+  dataset further down. The claim `journal:sealing_key_never_snapshotted`
+  holds the running machine to having no snapshot of it, no power of ZFS's
+  delegated over it, and, where it is backed up, a list that leaves it out;
+  its breaker takes a snapshot of it.
+- **Not a tmpfs.** A key in memory alone is lost at every power loss: the
+  machine would make a new pair -- and a new escrow -- at every start that
+  followed one, and an escrow recorded once would no longer say which is the
+  real one.
+
+What ZFS still keeps is said in the manual's limits: the blocks a rewrite
+frees are not overwritten at once (copy-on-write), and the last few
+transaction groups can be rewound to.
+
+**The unit runs as root** (§12b, `Root::JournalSealing`): journald, root,
+reads the sealing key, and a user of the moment would leave it to whoever is
+given its uid next. No capability, no socket of any family, its own PID
+namespace, the journal's directory alone to write. Of the hardening baseline
+it is spared `ProcSubset=pid` alone ([§15](../../CONTRIBUTING.md#15-exceptions)
+item 13, `Exception::JournalSealing`): `journalctl --setup-keys` writes the
+boot it was made in into the sealing key and reads it from
+`/proc/sys/kernel/random/boot_id`, which that directive hides -- booted on
+2026-12-15, no key was made without it. `ProtectProc=invisible` and
+`ProtectKernelTunables` stay, and a test holds that no other unit of an image
+lifts it.
+
+**Verification runs off the machine, never on a schedule on it.** The
+verification key derives every sealing key, old ones too: on the machine --
+even for a scheduled check -- an intruder would take it and seal again what
+they changed. Q-439's "its verification key in the project vault" is kept in
+that sense: the escrow is a project's vault of one entry, encrypted to whom
+the project's vault is, and travels with the journal.
+
+**The escrow is held to the one the machine wrote.** Its recipients are
+public keys in `/etc`, so whoever is root on the machine can write an escrow
+of a key pair of their own and seal the whole journal again with it. The
+escrow's SHA-256 leaves the machine as it is written, on its console --
+where a virtual machine's host keeps the console's log, or the person
+installing it reads it -- and `atomos_vault::sealing::opened` opens an
+escrow only where its SHA-256 is the one recorded. No other channel exists
+yet: the command line never reaches a machine after it is written (it keeps
+no record past the build's), and the management server that takes the
+SHA-256 at enrolment and keeps it is roadmap M17.2.
+
+**What `journalctl --verify` passes is not yet proof.** It passes a file that
+carries no seal at all, and one whose last entries came after its last seal.
+`atomos_vault::sealing::verified` holds what it says to `=> Validated from
+... final 0 entries not sealed.` for every file, and
+`atomos_vault::sealing::sealed_continuously` holds each file's header
+(`journalctl --header`) to the flag `SEALED_CONTINUOUS` -- the one the
+correction of IACR ePrint 2023/867 verifies. Where it is verified:
+
+- **The evidence of an incident** (roadmap M4.45) holds the escrow to its
+  recorded SHA-256 and opens it with an administrator's key
+  (`atomos_vault::sealing::opened`), runs what
+  `atomos_vault::sealing::verification_command` and `header_command` make
+  over the journal's files, and holds what they say to `verified` and
+  `sealed_continuously` -- the interface built here for it.
+- **Scheduled, by the management server**, with a key of its own added to
+  the recipients then: roadmap M17.6, with the other claims asked of a device
+  in operation.
+- **At boot in the acceptance test**
+  `a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification`:
+  the harness takes the escrow's SHA-256 from the machine's console, holds
+  the escrow to it and opens it with the test project's administrator key;
+  the machine's `journalctl --verify` passes every file put away with it,
+  each sealed to its last entry and continuously. Then two controls that
+  only the seal can fail: in a copy of a file put away, the lowest bit of an
+  entry's time flipped -- `journalctl` still reads the entry, a microsecond
+  off, and the verification fails at the tag that seals it, `Tag failed
+  verification` -- and a key of another pair, which fails every file the
+  same way. (A byte of an entry's text changed would fail the file's own
+  hash as well, and prove nothing of the seal; and `journalctl --verify`
+  without the key refuses a sealed file outright, so there is no keyless
+  pass to compare with -- both measured on systemd 257.) The claim
+  `journal:sealed` answers at every boot what holds without the key -- the
+  sealing key root's in its own dataset and linked, no snapshot of that
+  dataset, the escrow beside the journal, every file `SEALED_CONTINUOUS` --
+  and `Seal=no` breaks it.
+- **Not yet from the command line.** `atomos journal verify <machine>
+  [--from <path>]` waits for a decision: it would run `journalctl` on the
+  administrator's computer, an external command §3 forbids without a granted
+  exception, and a verifier of atomos's own would be cryptography written
+  here, which §4 forbids. The command line reaches no machine yet either (no
+  SSH, no evidence, no backup fetch), so `--from`, a copy of the journal's
+  directory, would be its one source until M4.45 and M17.
+
+**Where it is not built**: a machine whose image carries no keyring -- the
+keyring comes with a vault opened at boot -- or whose project admits nobody
+to escrow to keeps its journal unsealed, and every command says so
+([`unbuilt-journal-sealing`](../warnings/unbuilt-journal-sealing.md)).
+
 ## Prerequisites
 
-None to install: journald is systemd's, and every image has it.
+None to install: journald is systemd's, and every image has it. Where the
+journal is sealed, the module installs `libgcrypt20` itself.
 [`storage`](storage.md) mounts the journal's dataset with the pool's others,
 and the machine makes it with its pool at its first start. Until the pool is mounted,
 journald keeps what it is told in memory and moves it there afterwards — what
@@ -163,6 +341,13 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `keep` that is not days, `size` without a unit or under 64 MiB, `size` without a pool, a mount over `/var/log/journal` are refused | Each says what it would have taken |
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
 | After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file no package ships | The package step keeps to the rule |
+| A pool, a vault opened at boot and keys to escrow to: `Seal=yes`, the recipients listed, and the sealing unit early, root, no socket, before the flush | Sealed from the first file on the pool |
+| The sealing unit lacks `ProcSubset=` alone of the baseline, says why, and is the one unit of the image the baseline confines without it | §15.13, and no wider |
+| Where it seals, a step installs `libgcrypt20`; where it does not, none does | systemd 257 opens it only when asked to seal |
+| No keyring, or nobody to escrow to: no `Seal=`, no unit, no list | Nothing sealed with a key nobody can verify with |
+| `atomos-keyring escrow`, over a pipe: the escrow opens with each recipient's key and no other, the key is nowhere in it in the clear, `fss` made `0600`; what is no key leaves `fss` alone; a key not escrowed takes `fss` away | The key leaves the machine encrypted, or the pair goes |
+| The oracle `journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_changed_one`: journald in a namespace of its own seals with the pair `journalctl --setup-keys` made and the keyring escrowed; `journalctl --verify` with the key the administrator opens passes every file, fails the file a byte of a sealed line was flipped in, and fails every file with another key | The whole chain, by the programs that run it |
+| The QEMU test `a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification`: the same on a booted machine, the escrow opened by the harness with the test project's administrator key, every file put away verified, a byte flipped in one failing it and the others still passing (booted 2026-12-15) | On the machine as built |
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
@@ -170,6 +355,8 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:kept` | L3 | With a pool, journald said it moved the journal to `/var/log/journal/`; without one, that it never kept a journal anywhere but in memory |
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
 | `journal:dataset`, `journal:noexec` | L3 | `/var/log/journal` is the dataset `<pool>/atomos-journal`, mounted `noexec` |
+| `journal:sealed` | L3 | Where the journal is sealed: the sealing key `0600` and root's, the escrow beside it a project's vault, and every file of the machine's journal carrying journald's `SEALED` flag. Broken by `Seal=no` in a drop-in, journald restarted and the file rotated; mended by taking it away, restarting and rotating, and removing the file begun unsealed. Not built, and why, where the machine does not seal |
+| `journal:sealing_key_never_snapshotted` | L3 | Where the journal is sealed: no snapshot of `<pool>/atomos-journal-sealing`, no power of ZFS's delegated over it (`zfs allow` says nothing, of it or of its pool), and where the machine is backed up, its pool's list of the backup's there and not naming it. Broken by a snapshot of it, mended by destroying that snapshot. Not built, and why, where the machine does not seal |
 | `journal:boot_kept` | L3 | A line said now, and synced, is in the kept journal under `/var/log/journal`, of this boot: journald writes there still. Broken by `journalctl --relinquish-var`, which sends it to memory; mended by `journalctl --flush` (Q-287) |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
 | `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes`, the days and the size in effect — not only written somewhere in it, where a later file could say otherwise |

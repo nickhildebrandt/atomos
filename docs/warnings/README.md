@@ -154,6 +154,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |
 | [`unbuilt-backup`](unbuilt-backup.md) | not built yet | The machine is not backed up yet | yes |
 | [`unbuilt-ssh-host-key`](unbuilt-ssh-host-key.md) | not built yet | The SSH host key is not kept from one boot to the next | yes |
+| [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is kept unsealed | yes |
 | [`debian-support-ending`](debian-support-ending.md) | the build | The Debian this atomos builds on nears the end of its security support | no |
 | [`no-rescue-shell`](no-rescue-shell.md) | the build | The initramfs carries no rescue shell | no |
 | [`indexes-unread`](indexes-unread.md) | the build | The archive's package indexes could not be read | no |

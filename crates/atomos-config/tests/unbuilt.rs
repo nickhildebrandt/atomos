@@ -45,7 +45,12 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
             .into_iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
-        ["networks", "vault: references", "ssh: host key"]
+        [
+            "networks",
+            "vault: references",
+            "ssh: host key",
+            "journal: sealing"
+        ]
     );
 
     let installer = "outputs: [uki, live_installer]\n";
@@ -160,19 +165,21 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     };
     let virtual_machine = "target: vm\n";
     // The network is bound to no socket, which is said either way; the
-    // pool, plain, is the machine's to create, which is built.
+    // pool, plain, is the machine's to create, which is built. Its journal
+    // is kept unsealed either way: the project admits nobody to escrow its
+    // verification key to (Q-439).
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
-        ["networks"]
+        ["networks", "journal: sealing"]
     );
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
-        ["networks"]
+        ["networks", "journal: sealing"]
     );
     // A TPM is an installation's.
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
-        ["networks", "ssh: host key"]
+        ["networks", "ssh: host key", "journal: sealing"]
     );
 }
 

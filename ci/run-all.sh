@@ -601,8 +601,9 @@ check_dependency_direction() {
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
-        # (decision 0089).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-threats"
+        # (decision 0089). And the keys the journal's verification key is
+        # escrowed to, written as the keyring's escrow reads them (Q-439).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-threats atomos-vault"
         "atomos-cache:"
         "atomos-oci: atomos-https atomos-cryptography"
         # The ESP read and written in place, its long names and the disk it
@@ -5681,6 +5682,11 @@ oracle_tests() {
         # carries the keyring's libraries.
         "atomos-modules:/usr/sbin/pwck /usr/sbin/grpck unshare:shadow_s_own_checkers"
         "atomos-modules:/usr/lib/systemd/systemd-journald unshare:journald_reads_the_drop_ins"
+        # The journal sealed by journald with the key journalctl makes and
+        # the keyring escrows, verified by journalctl with the key an
+        # administrator opens, and refused once a sealed file is changed
+        # (Q-439).
+        "atomos-keyring:journalctl /usr/lib/systemd/systemd-journald unshare:journalctl_"
         "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         # And sshd signing through the host key agent, started as its unit

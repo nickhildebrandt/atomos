@@ -7,7 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Kind, Mounting, Network, Service, Succeeding, SystemCalls, User, families, unloadable,
+    Checked, Device, Kind, Mounting, Network, Service, Succeeding, SystemCalls, User, families,
+    unloadable,
 };
 
 /// What in a service a unit file cannot say so that systemd reads it back as
@@ -332,9 +333,10 @@ fn is_span(time: &str) -> bool {
 
 /// The first of a service's conditions a unit cannot say as it was given,
 /// said, if any.
-fn unsayable_conditions(conditions: &[(String, String)]) -> Option<String> {
+fn unsayable_conditions(conditions: &[(String, Checked)]) -> Option<String> {
     conditions
         .iter()
+        .map(|(directive, value)| (directive, value.said()))
         .find(|(directive, value)| !is_condition(directive) || !sayable_value(value))
         .map(|(directive, value)| {
             format!("{directive}={value:?} is not a condition a unit can say as it is")

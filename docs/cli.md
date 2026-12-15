@@ -404,7 +404,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  265                                                                                │
+│ Expectations  267                                                                                │
 │ Build steps   32                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -490,6 +490,7 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
+warning[unbuilt-journal-sealing]: journal: sealing is not built yet: the verification key is escrowed by the keyring, which an image carries with a vault opened at boot -- until then the journal is kept unsealed
 ```
 
 **Decisions** are everything the configuration implies without saying so — a
@@ -976,6 +977,7 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
+warning[unbuilt-journal-sealing]: journal: sealing is not built yet: the verification key is escrowed by the keyring, which an image carries with a vault opened at boot -- until then the journal is kept unsealed
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and

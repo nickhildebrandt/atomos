@@ -60,6 +60,7 @@ crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(100)	a look'
 crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/watch.rs	Duration::from_millis(100)	a look's length, for as long as the bus is there
 crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	the bound under test, which a keyring that never reads or answers outlasts
+crates/atomos-keyring/src/escrow.rs	Duration::from_mins(15)	a value the code under test answers: the epoch the escrowed key says
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers
@@ -86,6 +87,7 @@ crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	a window: QEMU
 crates/atomos-update/src/source.rs	Duration::from_millis(50)	the fetcher's idle bound under test, which a fetcher that holds its connection and says nothing outlasts
 crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 12)	a moment the day of which is the claim: noon of 2026-12-12
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
+crates/atomos-vault/src/sealing.rs	Duration::from_mins(15)	a value the code under test answers: the epoch the printed key says
 crates/atomos-vault/tests/authority.rs	Duration::from_mins(30)	a time computed with: when a certificate is made
 crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	the claim: a vault too costly to open is refused within it
 crates/atomos-scan/src/verdict.rs	Duration::from_hours(24)	a day, the age a feed is given, which the warning says in days

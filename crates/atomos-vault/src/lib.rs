@@ -38,6 +38,7 @@ pub mod authority;
 mod early;
 mod format;
 pub mod project;
+pub mod sealing;
 
 use std::collections::BTreeMap;
 

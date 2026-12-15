@@ -2978,8 +2978,9 @@ must own what it leaves runs as a service account of its own, made through
 the `account` module — the backup's restore as `atomos-restore`. **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
-module, each argued there and said in the unit it writes: today one, what
-makes a pool or a dataset. Root adds
+module, each argued there and said in the unit it writes: today two, what
+makes a pool or a dataset, and what makes the journal's sealing key, which
+journald reads and nobody else may (Q-439). Root adds
 ownership and nothing else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`). systemd and D-Bus take any process of
@@ -3149,13 +3150,23 @@ It follows that:
 - **Who logs where is written down**, program by program, on the journal
   module's page, and checked on a booted machine. A module that adds a program
   adds its row.
+- **A sealing key is never copied** (Q-439). The journal's sealing key steps
+  forward each minute, and an older state of it seals again everything
+  written since, so it lives in a dataset of its own that no snapshot and no
+  backup ever takes: every snapshot or backup atomos takes, `zfs send`
+  included, takes its datasets from `Config::backed_up`, which leaves out
+  what `Config::never_snapshotted` lists -- a module that snapshots by any
+  other list, or recursively over a pool, is refused in review.
 
 **Enforcement:** the audit of the finished tree refuses an image with an
 installed package that provides `system-log-daemon`, or `logrotate`; every
 booted test machine is asked by `journal:no_log_files` whether anything under
 `/var/log` is a file beside the journal, and by `journal:read_whole` whether
 journald read every line atomos wrote for it; the package step's real install
-checks that installing something leaves no log file.
+checks that installing something leaves no log file; a test of the
+configuration holds that `backed_up` leaves out what `never_snapshotted`
+lists, and `journal:sealed` asks a booted machine whether any snapshot of
+such a dataset exists.
 
 ## §12e Every service is cut to atomos
 
@@ -3695,7 +3706,7 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **ten** granted exceptions, and all ten are named here —
+There are exactly **eleven** granted exceptions, and all eleven are named here —
 under the numbers they were granted with, so that what cites one by its number
 still finds it; the eighth and the tenth places are withdrawn ones. The fourth
 was withdrawn and is granted again, the eleventh and twelfth are granted and
@@ -3874,6 +3885,18 @@ not built yet, and the fifth narrowed to dpkg when apt left:
     was created with is kept on the ESP before it is imported, the import
     taking that GUID alone -- a pool whose GUID is kept is never created
     again.
+13. **`ProcSubset` may be lifted for the unit that makes the journal's key
+    pair**, `atomos-journal-seal`, a named case of its own
+    (`Exception::JournalSealing`; Q-439, decision 0083). `journalctl
+    --setup-keys` writes the boot it was made in into the sealing key, and
+    `sd_id128_get_boot` reads it from `/proc/sys/kernel/random/boot_id`,
+    which `ProcSubset=pid` hides: measured at stage 3 on 2026-12-15, no key
+    is made without it. Nothing else is lifted -- `ProtectProc=invisible`
+    and `ProtectKernelTunables` stay, so `/proc/sys` is read-only to it --
+    and it runs once, to its end, holds no socket and is no service that
+    keeps running. A test holds that it is the one unit of an image that
+    lifts it. Granted 2026-12-15 by the coordinator's decision on the
+    question this block raised.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

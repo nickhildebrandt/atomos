@@ -177,9 +177,15 @@ pub struct Service {
     /// kept on a dataset is the case (Q-093).
     pub mounts: Vec<String>,
     /// What systemd asks before it starts it, each a condition's directive
-    /// and its value: `("ConditionVirtualization", "kvm")`. One that does not
-    /// hold skips the start, which is no failure.
-    pub conditions: Vec<(String, String)>,
+    /// and its value: `("ConditionVirtualization", Literal("kvm"))`. One
+    /// that does not hold skips the start, which is no failure.
+    pub conditions: Vec<(String, Checked)>,
+    /// Where what it says on its standard error goes: the journal, or the
+    /// machine's console as well -- for a word that has to leave the machine
+    /// as it is said, where somebody at the console, or the host of a
+    /// virtual machine that keeps its console's log, reads it. A service
+    /// that halts the machine says its reason there in any case.
+    pub standard_error: Output,
     /// The one case, if any, in which this unit cannot run under the
     /// baseline. A closed list, decided here rather than by the caller.
     pub exception: Option<Exception>,
@@ -226,6 +232,41 @@ pub enum Succeeding {
     /// whether it runs: `ExecCondition=` would end it in success, a condition
     /// of systemd's does not start it at all.
     Restarts,
+}
+
+/// Where what a service says goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Output {
+    /// The journal: systemd's own default.
+    Journal,
+    /// The journal, and the machine's console (`journal+console`).
+    JournalAndConsole,
+}
+
+/// What a condition of a service's checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Checked {
+    /// A value, as it is: a `%` in it is no specifier.
+    Literal(String),
+    /// A path that holds the ID of the machine the unit runs on, which
+    /// systemd puts in as it loads the unit (`%m`): what comes before the
+    /// ID, and what after it -- the same ID `/etc/machine-id` holds.
+    AroundMachineId(String, String),
+}
+
+impl Checked {
+    /// As the unit says it: a `%` the value holds doubled, so that systemd
+    /// reads it as it is, and the machine's ID as its specifier.
+    fn said(&self) -> String {
+        match self {
+            Self::Literal(value) => value.replace('%', "%%"),
+            Self::AroundMachineId(before, after) => format!(
+                "{}%m{}",
+                before.replace('%', "%%"),
+                after.replace('%', "%%")
+            ),
+        }
+    }
 }
 
 /// What a service failing does to the machine.
@@ -330,6 +371,12 @@ pub enum Root {
     /// `/srv/home` or the runtime vault's directory would belong to a uid
     /// systemd hands to the next service it starts.
     Storage,
+    /// What makes the journal's sealing key at the machine's first start
+    /// (Q-439): journald, which is root, reads it, and nobody else may --
+    /// made by a user of the moment it would belong to a uid systemd hands
+    /// the next service, which could then seal again whatever an intruder
+    /// changed in the journal.
+    JournalSealing,
 }
 
 impl Root {
@@ -340,6 +387,10 @@ impl Root {
                 "makes pools and datasets, whose root directories ZFS gives to the user that \
                  makes them: they are root's, never a user's of the moment, whose uid the next \
                  service is given"
+            }
+            Self::JournalSealing => {
+                "makes the journal's sealing key, which journald reads and nobody else may: \
+                 root's, never a user's of the moment, whose uid the next service is given"
             }
         }
     }
@@ -374,6 +425,16 @@ pub enum Exception {
     /// Each was measured: Chromium does not start without any of them, nor
     /// with fewer namespaces.
     Browser,
+    /// The making of the journal's key pair at the machine's first start
+    /// (Q-439, [`atomos_config::schema::journal::SEALING`]). `journalctl
+    /// --setup-keys` writes the boot it was made in into the sealing key,
+    /// and `sd_id128_get_boot` reads it from
+    /// `/proc/sys/kernel/random/boot_id`, which `ProcSubset=pid` hides: so
+    /// `ProcSubset` is lifted, and nothing else. Measured: without it no key
+    /// is made. It runs once, to its end, holds no socket and is no service
+    /// that keeps running; `ProtectKernelTunables` keeps `/proc/sys`
+    /// read-only to it.
+    JournalSealing,
 }
 
 impl Exception {
@@ -384,6 +445,8 @@ impl Exception {
             // much memory the machine has, which /proc says beside the
             // processes.
             Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
+            // The boot ID, which /proc/sys says beside the processes.
+            Self::JournalSealing => directive == "ProcSubset",
         }
     }
 
@@ -393,6 +456,7 @@ impl Exception {
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
+            Self::JournalSealing => &[],
         }
     }
 
@@ -417,6 +481,12 @@ impl Exception {
                               the machine has from /proc; RestrictNamespaces narrowed to user, \
                               pid and net, which its sandbox confines each page in; and chroot \
                               allowed, which it shuts each page out of the file system with"
+                .to_owned(),
+            Self::JournalSealing => "makes the journal's key pair once, at the machine's first \
+                                     start, and therefore has ProcSubset lifted, because \
+                                     journalctl --setup-keys reads the boot it is made in from \
+                                     /proc/sys/kernel/random/boot_id; it runs to its end, holds \
+                                     no socket, and /proc/sys stays read-only to it"
                 .to_owned(),
         }
     }
@@ -680,6 +750,7 @@ impl Service {
             bound_to: Vec::new(),
             mounts: Vec::new(),
             conditions: Vec::new(),
+            standard_error: Output::Journal,
             wanted_by: Vec::new(),
             exception: None,
             session: None,
@@ -897,7 +968,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         }
     }
     for (directive, value) in &service.conditions {
-        let _ = writeln!(out, "{directive}={}", value.replace('%', "%%"));
+        let _ = writeln!(out, "{directive}={}", value.said());
     }
     if let Some(session) = &service.session {
         // The console's getty makes way, and the session starts once logins
@@ -912,8 +983,9 @@ fn what_it_is(out: &mut String, service: &Service) {
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
-    if service.failing == Failing::Halts {
-        // The reason the machine stops, where somebody at it reads it.
+    if service.failing == Failing::Halts || service.standard_error == Output::JournalAndConsole {
+        // The reason the machine stops, or a word that has to leave it,
+        // where somebody at it reads it.
         let _ = writeln!(out, "StandardError=journal+console");
     }
     if matches!(service.kind, Kind::Standing | Kind::Held) {

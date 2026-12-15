@@ -16,6 +16,9 @@
 //!   size: 2GiB
 //! ```
 //!
+//! A journal kept on a pool is sealed (Q-439, decision 0083), and nothing
+//! here turns that off: see [`atomos_vault::sealing`].
+//!
 //! Both are optional. Without `keep`, what is older than [`KEEP`] days goes:
 //! the BSI's minimum standard for logging (2.1, 2024) names ninety days, long
 //! enough to look back at an attack found weeks later, and what the journal
@@ -48,6 +51,28 @@ pub const DATASET: &str = "atomos-journal";
 
 /// Where journald keeps a journal that outlives a boot.
 pub const DIRECTORY: &str = "/var/log/journal";
+
+/// The dataset the journal's sealing key is kept in where the journal is
+/// sealed (Q-439): on the first pool, beside the journal's and never inside
+/// it. journald reads the key at `<`[`DIRECTORY`]`>/<machine ID>/fss`, a
+/// link here. Every copy of the key a snapshot or a backup kept would let a
+/// root intruder take an older epoch's key and seal again whatever was
+/// written since, so nothing snapshots this dataset and no backup takes it
+/// ([`crate::schema::Config::never_snapshotted`]).
+pub const SEALING_DATASET: &str = "atomos-journal-sealing";
+
+/// Where [`SEALING_DATASET`] is mounted: root's alone.
+pub const SEALING_DIRECTORY: &str = "/var/lib/atomos-journal-sealing";
+
+/// Where an image whose journal is sealed lists the keys its verification
+/// key is escrowed to (Q-439): one OpenSSH line each, every administrator
+/// the project admits and its recovery key
+/// ([`atomos_vault::sealing::recipients`]).
+pub const RECIPIENTS: &str = "/etc/atomos/journal-recipients";
+
+/// The unit that makes the journal's sealing key at the machine's first
+/// start and escrows the key that verifies it (Q-439).
+pub const SEALING: &str = "atomos-journal-seal";
 
 /// The group the journal's directory belongs to, which journald writes it
 /// as and its readers read it through: systemd's own rule of `tmpfiles.d`

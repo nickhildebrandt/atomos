@@ -1,0 +1,4 @@
+/e/a.journal
+391e18: Tag failed verification
+File corruption detected at /e/a.journal:3743256 (of 8388608 bytes, 44%).
+FAIL: /e/a.journal (Bad message)

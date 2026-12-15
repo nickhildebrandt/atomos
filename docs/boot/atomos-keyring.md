@@ -117,6 +117,27 @@ as it gives a key it opened. `atomos-early-key.service` keeps the sealed key
 in the pool's property before it makes a dataset with the key, so that a
 start cut short in between opens the same key at the next.
 
+## The journal's verification key
+
+`atomos-keyring escrow <recipients> <journal> <sealing>` is the other end of
+the pipe `journalctl --setup-keys` prints the journal's verification key into,
+at the first start of a machine whose journal is sealed ([the
+journal](../modules/journal.md#sealed), Q-439). It runs in
+`atomos-journal-seal.service`, as root, and needs no open vault: it reads the
+one line; moves the sealing key `fss` from the journal's directory
+`<journal>` into `<sealing>`, the dataset of its own that nothing snapshots
+or backs up, written whole and `0600`, and leaves a link in its place, which
+journald follows; encrypts the line to every key `<recipients>` lists -- the
+administrators the project admits and its recovery key -- and writes the
+escrow `verification-key.vault` beside the journal, last, whole or not at
+all; and wipes the key. What it says is at the journal's notice level, with
+the escrow's SHA-256, which the unit puts on the console to be recorded off
+the machine; never the key. Whatever fails, it takes away all it made -- the
+sealing key in either place, its link, the escrow and any file written
+beside one -- and says so at the critical level, so that journald seals with
+no key nobody can verify with, and the next start makes a new pair. The
+format and its reader are `atomos_vault::sealing`.
+
 ## Its unit
 
 `/etc/systemd/system/atomos-keyring.service`, written by the build: root — what

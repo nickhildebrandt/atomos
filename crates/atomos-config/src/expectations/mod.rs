@@ -26,7 +26,7 @@ mod firewall;
 mod hardening;
 mod hardware;
 mod health;
-mod journal;
+pub(crate) mod journal;
 mod kiosk;
 mod links;
 mod manuals;
