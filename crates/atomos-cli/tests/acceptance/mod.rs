@@ -7,7 +7,6 @@
 //! target of its own.
 
 pub(crate) mod atomos_test;
-pub(crate) mod backup;
 pub(crate) mod booted;
 pub(crate) mod building;
 pub(crate) mod kept;

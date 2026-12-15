@@ -942,7 +942,7 @@ mod tests {
     #[test]
     fn the_world_answers_what_its_neighbours_ask_of_it_once_and_certifies_their_servers() {
         // The desk behind the router: its clocks and its page, beside the
-        // router's own world; the vault and the backup are the desk's own
+        // router's own world; the vault and the keeper are the desk's own
         // test's to stand for, and a line the router's world has is its.
         let own = "resolver\t9.9.9.9\nclock\tptbtime1.ptb.de\n";
         let desk = "resolver\t9.9.9.9\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\

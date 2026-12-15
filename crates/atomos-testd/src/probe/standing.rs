@@ -30,8 +30,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider, logins, clients): (&str, &str, &str, &str, &str),
-        (backup, backup_host_key): (&str, &str),
+        (clock, authority, provider, logins, clients, hub): (&str, &str, &str, &str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         // In the directory the DHCP client's scripts were written to, as
@@ -106,7 +105,7 @@ impl Prober {
         prober.clocked(&beyond.clocks, clock)?;
         prober.paged(&beyond.pages, clock)?;
         prober.provide(provider, clock)?;
-        prober.backed_up(backup, backup_host_key)?;
+        prober.hubbed(hub, &super::hub::on_the_prober())?;
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;

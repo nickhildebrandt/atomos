@@ -108,9 +108,6 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
-            // The target the machine backs up to (V6): what the prober stands
-            // for it with is handed apart, the key's public half among it.
-            [kind, _to, _key] if kind == "backup" => {}
             // A name an operator's test asks for: the world's zone, signed
             // by the machine that runs the test, has it.
             [kind, _name, _address] if kind == "name" => {}
@@ -129,15 +126,18 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // A DNS threat feed: the test hands its page, with the key the
             // test's copy of the vault holds, as a `page` line.
             [kind, _word, _entry] if kind == "feed" => {}
+            // A backup hub that pulls it: what it holds to comes from the
+            // test, with its keys, as `hub` (Q-454).
+            [kind, _, _, _, _, _] if kind == "hub" => {}
             _ => {
                 return Err(format!(
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
                      server, `page` and a page, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
-                     provider, `backup` and its target, `name` and a name a test asks for, \
+                     provider, `name` and a name a test asks for, \
                      `mount` and a file system it mounts, `pool` and a pool it creates, \
-                     `radio` and a WLAN, `feed` and a DNS threat feed, or `vault` and how it \
-                     opens",
+                     `radio` and a WLAN, `feed` and a DNS threat feed, `hub` and the backup hub \
+                     that pulls it, or `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -704,7 +704,7 @@ mod tests {
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
                  gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\n\
-                 vault\thypervisor\n"
+                 hub\tlab\tkeeper\t10.9.0.2\t10.9.0.20\tfiles\nvault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
@@ -733,8 +733,9 @@ mod tests {
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
              the test -- a disk stood in for a mount, which is the machine's own, a WLAN's \
-             access point, which the machine's daemon stands for, nor a DNS threat feed, whose \
-             page the test hands with its key, is the prober's to stand for"
+             access point, which the machine's daemon stands for, a DNS threat feed, whose \
+             page the test hands with its key, nor a backup hub, which the test hands with its \
+             keys, is the prober's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
         assert!(super::world("resolver\tnine").is_err());
@@ -743,6 +744,10 @@ mod tests {
         assert!(super::world("gateway\tuplink\trouter").is_err());
         assert!(super::world("page\tstatus.example.net\t443\t/\tOK\t").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
+        assert!(
+            super::world("hub\tlab\tkeeper\t10.9.0.2").is_err(),
+            "a hub is five fields"
+        );
         assert!(
             super::world("vault\ttpm").is_err(),
             "a TPM is nothing a test hands"

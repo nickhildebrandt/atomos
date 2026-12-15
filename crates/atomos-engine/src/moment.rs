@@ -79,16 +79,18 @@ pub fn of_version(text: &str) -> Option<SystemTime> {
     of_stamp(&format!("{minute}00Z"))
 }
 
-/// As snapshot.debian.org names an import of an archive:
-/// `20261121T093758Z`.
-pub(crate) fn stamped(moment: SystemTime) -> String {
+/// As snapshot.debian.org names an import of an archive, and the backup a
+/// snapshot (Q-454): `20261121T093758Z`.
+#[must_use]
+pub fn stamped(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
     format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}{second:02}Z")
 }
 
 /// The moment snapshot.debian.org's name of an import names, as
 /// [`stamped`] writes one. None for anything else.
-pub(crate) fn of_stamp(text: &str) -> Option<SystemTime> {
+#[must_use]
+pub fn of_stamp(text: &str) -> Option<SystemTime> {
     let digits = |range: std::ops::Range<usize>| {
         text.get(range)
             .filter(|field| field.bytes().all(|byte| byte.is_ascii_digit()))?

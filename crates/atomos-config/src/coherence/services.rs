@@ -184,8 +184,22 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 field: "wireguard.network".to_owned(),
                 note: format!("the WireGuard access into {network} answers on it"),
             }),
-        // A link is the project's, and a service is another service's,
-        // which the caller anchors itself.
+        // A hub's endpoint answers where its pool holds the backups.
+        Of::Backup(_) => config
+            .backup
+            .as_ref()
+            .and_then(|backup| backup.holding.as_ref())
+            .map(|holding| Anchor {
+                location: holding.at,
+                field: "pools.holds".to_owned(),
+                note: format!(
+                    "the backup's endpoint answers on {}",
+                    crate::schema::backup::PORT
+                ),
+            }),
+        // A link is the project's, a machine's backup the project derives,
+        // and a service is another service's, which the caller anchors
+        // itself.
         Of::Link(_) | Of::Service(_) => None,
     }
 }

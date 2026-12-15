@@ -701,47 +701,6 @@ fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
 }
 
 #[test]
-fn a_backup_target_at_a_subdomain_is_refused_naming_the_project_s_line() {
-    let project = |host: &str| {
-        format!(
-            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
-             range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
-             192.168.10.100-192.168.10.200\nbackups:\n  - name: nas\n    url: \
-             sftp://restic@{host}/srv/restic\n    host_key: ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\nmachines:\n  - name: gw\n    \
-             instances: one\n  - name: files\n    instances: one\n"
-        )
-    };
-    let files = format!(
-        "{SERVER}vault:\n  unlock: passphrase\npools:\n  - name: data\n    \
-         disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        \
-         path: /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: \
-         vault:backup-repository\n"
-    );
-    let refused = contradicted(assembled(
-        &project("lan.office.example.com"),
-        &[ROUTER, &files],
-    ));
-    assert_eq!(
-        (
-            refused.related[0].field.as_str(),
-            refused.related[0].location.line
-        ),
-        ("backups.url", 15),
-        "{refused}"
-    );
-    assert!(
-        refused
-            .problem
-            .ends_with("which is the server the machine backs up to: lan.office.example.com"),
-        "{refused}"
-    );
-    assembled(&project("nas.office.example.com"), &[ROUTER, &files])
-        .expect("a target beside the subdomain");
-}
-
-#[test]
 fn a_network_nobody_of_the_project_provides_is_refused_until_it_says_what_the_internet_is_to_it() {
     // `hall`, declared after [`PROJECT`]'s others at line 14: no machine of
     // the project runs it, so only its provider -- somebody else -- knows

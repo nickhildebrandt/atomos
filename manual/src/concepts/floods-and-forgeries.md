@@ -50,6 +50,14 @@ into can reach, the ruleset does two things:
    and a secret, which the proxy can check later without having stored
    anything.
 
+One port is the exception: the backup's endpoint, which the firewall
+accepts from the one address of the machine that pulls the backup
+(see [Backups](backups.md)). A SYN forged from any other address is
+dropped before the tracker records it, and one forged from that address is
+held to its sender's ceiling, so a flood fills no table there either; a
+proxy would only answer forgers with cookies that nothing after it lets
+through.
+
 A real client answers the cookie with an ACK. The proxy checks the cookie,
 and only then opens the connection to the service, over the loopback, and
 joins the two halves. A forged sender never sees the SYN-ACK, so it never

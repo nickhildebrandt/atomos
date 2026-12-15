@@ -368,6 +368,14 @@ pub enum Command {
     /// under `--to`: what the project's update address serves. The build is
     /// held to its record first, as for `atomos install`.
     Release(ReleaseArguments),
+    /// Order a restore of a machine's pools from its hub's backups (Q-300).
+    ///
+    /// Written beside the machine's keys, and carried by its next image --
+    /// `atomos build`, then `atomos release` or `atomos install`: as it
+    /// starts, the machine fetches the backups of one moment, reads each
+    /// whole with the pool's key, starts again and puts them in place,
+    /// keeping what they replace aside until `--confirm`.
+    Restore(RestoreArguments),
 
     /// Keep the project's lock list: every package its images install,
     /// pinned, and the state of Debian's archive they were resolved against.
@@ -789,6 +797,33 @@ pub struct ReleaseArguments {
 
     /// The keys directory the db certificate is in, where it is not the
     /// machine's.
+    #[arg(long)]
+    pub keys: Option<PathBuf>,
+}
+
+/// What `atomos restore` is told.
+#[derive(Debug, clap::Args)]
+pub struct RestoreArguments {
+    /// The machine, as `atomos build` takes it.
+    pub config: Option<PathBuf>,
+
+    /// A pool to restore; every pool of the machine where none is named.
+    #[arg(long)]
+    pub pool: Vec<String>,
+
+    /// The moment to restore, `YYYYMMDDTHHMMSSZ` in UTC, as the hub's
+    /// snapshots name it; the newest at which the hub holds every dataset
+    /// of the pool where none is named.
+    #[arg(long)]
+    pub at: Option<String>,
+
+    /// Confirm the restore ordered last: what it replaced is destroyed as
+    /// the machine starts with the next image.
+    #[arg(long)]
+    pub confirm: bool,
+
+    /// The machine's keys directory, where it is not the project's
+    /// `atomos.project.keys/<machine>/`.
     #[arg(long)]
     pub keys: Option<PathBuf>,
 }

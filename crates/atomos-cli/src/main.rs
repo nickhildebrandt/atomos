@@ -35,6 +35,7 @@ mod placing;
 mod proof;
 mod reading;
 mod release;
+mod restore;
 mod scan;
 mod slot;
 mod testing;
@@ -132,6 +133,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Lock { what } => return lock::command(what, cli.yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Release(arguments) => release::command(arguments, cli.yes, output),
+        Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)
 }
@@ -336,6 +338,7 @@ fn build_and_test(
                     ..*asked
                 },
                 neighbours: &[],
+                hub: None,
                 found: testing::Found::default(),
             },
             output,
@@ -428,6 +431,7 @@ fn tested(
             new_policy_key: false,
         },
         neighbours: &[],
+        hub: None,
         found: testing::Found::default(),
     };
     // Several machines of a project: booted together, each beside the

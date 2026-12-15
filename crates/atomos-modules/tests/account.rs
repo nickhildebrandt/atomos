@@ -15,7 +15,7 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modules::account::{self, Account, Ids};
 
-use common::files::line;
+use common::files::{line, text};
 
 fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
     account::install(rootfs, account)
@@ -373,6 +373,44 @@ fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
         "27",
         "the group keeps its id"
     );
+}
+
+#[test]
+fn an_account_logged_in_at_by_keys_takes_a_program_atomos_writes_as_its_shell_and_no_other() {
+    // CONTRIBUTING "The account pattern": the one case of a shell, the
+    // git-shell pattern -- a program directly below /usr/lib/atomos/, the
+    // account otherwise the six things every service account is.
+    let mut rootfs = common::image();
+    install(
+        &mut rootfs,
+        &Account::service("atomos-backup").restricted_to("/usr/lib/atomos/send-a-backup"),
+    );
+    let passwd = line(&rootfs, "/etc/passwd", "atomos-backup");
+    assert_eq!(passwd[6], "/usr/lib/atomos/send-a-backup");
+    assert_eq!(passwd[5], "/nonexistent");
+    assert_eq!(line(&rootfs, "/etc/shadow", "atomos-backup")[1], "!");
+    for elsewhere in [
+        "/bin/sh",
+        "/usr/lib/atomos/",
+        "/usr/lib/atomos/sub/send-a-backup",
+        "/usr/lib/atomosx/send-a-backup",
+    ] {
+        let mut rootfs = common::image();
+        let refused = account::install(
+            &mut rootfs,
+            &Account::service("atomos-backup").restricted_to(elsewhere),
+        )
+        .expect_err(elsewhere);
+        let said = atomos_journal::said(&refused);
+        assert!(
+            said.contains("an account's one program is a program atomos writes, directly below /usr/lib/atomos/"),
+            "{elsewhere}: {said}"
+        );
+        assert!(
+            !text(&rootfs, "/etc/passwd").contains("atomos-backup"),
+            "{elsewhere}: refused before anything is written"
+        );
+    }
 }
 
 #[test]

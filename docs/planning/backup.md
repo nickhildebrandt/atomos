@@ -3,7 +3,9 @@
 > **Superseded 2026-12-14** by [Q-454](../QUESTIONS.md#settled): restic is
 > dropped for ZFS raw sends pulled by a hub that holds no key
 > ([decision 0058](../decisions/0058-the-backup-role.md), roadmap M10).
-> This decomposition records the restic design built under V6.
+> This decomposition records the restic design built under V6; its code,
+> tests and the test world's SFTP target are removed (2026-12-15), and what
+> replaces it is [the `backup` module](../modules/backup.md).
 
 2 November 2026 · decomposition, built a step at a time · V6
 
@@ -138,10 +140,8 @@ snapshot named, or the newest.
 
 ### 7. The test
 
-**Built** ([`testd`](../boot/testd.md#the-worlds-backup-target)): the
-prober stands for the target, and `atomos test` plays a backup and a restore
-through it, then breaks each claim and mends it
-(`atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target`).
+**Built, and removed with restic (2026-12-15)**: the prober stood for the
+target, and `atomos test` played a backup and a restore through it.
 
 `atomos test` plays it through whole: an SFTP target in the test world, a
 backup of the machine's pools, a restore of them into a pool made empty, and

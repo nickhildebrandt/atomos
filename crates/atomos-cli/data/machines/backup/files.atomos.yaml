@@ -1,0 +1,34 @@
+# A machine its site's hub pulls (Q-454): its encrypted pool snapshotted at
+# one moment every day -- its PostgreSQL's databases among it, written out
+# by a CHECKPOINT first -- each snapshot bookmarked, and sent raw to the hub
+# by its endpoint, which may send nothing else. Its keys are given by the
+# keyring from a vault the hypervisor opens.
+
+target: vm
+
+networks:
+  - network: lab
+    address: 10.9.0.20
+    socket: pci-0000:00:10.0
+    tagged: false
+
+pools:
+  - name: data
+    capacity: 1GiB
+    disks: 1
+    mirrored: false
+    encrypted: true
+    datasets:
+      - name: srv
+        path: /srv
+
+vault:
+  unlock: hypervisor
+
+postgres:
+  databases:
+    - name: notes
+
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage

@@ -50,7 +50,7 @@ every rule below serves:
 - **Where each thing is said** (P2). Where a machine stands and how many
   there are -- its `name`, `file`, `site` and `instances` -- is its entry in
   the project file; what it is and what it does is its own file; the
-  project's nouns -- sites, networks, backup targets, links, administrators,
+  project's nouns -- sites, networks, links, administrators,
   tests between machines -- are the project file's. Nothing is said in both.
 - **A machine's file is named after the machine**, `<name>.atomos.yaml`,
   and its entry writes no `file` where it is.
@@ -84,7 +84,7 @@ every rule below serves:
 
 - **A block that is a list is named by a plural noun** — `networks`, `users`,
   `pools`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
-  `backup`, `postgres`. The one block named for what the file does rather
+  `postgres`, the project's `backup`. The one block named for what the file does rather
   than what it holds is `acknowledge`.
 - **A field sits on the noun whose property it is** (P1). Nesting only where
   something belongs to something: a pool owns its datasets and its size, a
@@ -114,7 +114,7 @@ own with the underscore left out.
 
 **What atomos names itself is told apart by its spelling**: its vault
 entries carry an underscore (`ca_root`, `wireguard_<network>`,
-`backup_login_<machine>`), which no name has; its datasets begin with
+`backup_host_<machine>`), which no name has; its datasets begin with
 `atomos-`, which no dataset's name may;
 a network's WireGuard interface ends in `-wg`, which no network's name may.
 So nothing the operator names is ever one of atomos's own.
@@ -137,7 +137,7 @@ hands addresses out -- as a zone of its own, answering in it its clients'
 leases and nothing else. So a subdomain is refused where it is a name the
 configuration uses -- a machine's, or one a machine serves or reaches by
 name: its tests' sites, pages, audits and asked names, the kiosk's page, a
-time server, the dynamic DNS server, a backup target -- and where it sits
+time server, the dynamic DNS server -- and where it sits
 above a name a machine serves other than its own name there. Every field
 that names a host is collected in one place, `Config::names_in_use`, as
 every secret is in `Config::references`: a field added that names one is
@@ -177,9 +177,8 @@ with one.
 
 - **A field has one type.** Never a text or a list, a number or a map: two
   shapes are two syntaxes to learn and two paths to test. Nor one text read
-  two ways: a machine's `backup.to` is the name of a target the project
-  declares, never an address in its place (Q-271) -- an address written there
-  is refused, told to declare the target in the project and name it.
+  two ways: a link's `between` names machines of the project, never an
+  address in their place (Q-271).
 - **Where a thing comes from one of several sources, each source is a field of
   its own, and exactly one is written**: a variable's `value`, `file` or
   `command`; a mount's `uuid` or `label`; a test's kind. Two are refused, and so is none, naming both.
@@ -225,7 +224,7 @@ marked required, each fails.
 | **Choice with a safe answer** | `mirrored`, `dnssec`, `tunnel`, `access` (`read`), `role` (`consumer`) | The safe answer |
 | **Opening** | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` | Nothing is reached |
 | **Narrowing of an opening** | a route's `ports` and `client_groups` | No narrowing of what its own entry opened (D3) |
-| **Derived** | the host name, a machine's clock and country from its site, a network's subdomain, the backup's keys | The derivation, printed among the decisions (D8) |
+| **Derived** | the host name, a machine's clock and country from its site, a network's subdomain, the backup's hub, the machines it pulls and their keys | The derivation, printed among the decisions (D8) |
 | **Tuning** | `postgres.memory`, `journal.keep`, rates | atomos's measured value; never required |
 
 A field that holds others is a *list* of one noun, a *feature* block that
@@ -254,8 +253,9 @@ to each of these.
 
 - **D1. Absence means the field's one default**, named in [the
   table](fields.md) and in the reference. A feature block (`ssh`, `kiosk`,
-  `postgres`, `backup`, `dyndns`, `dns`, `vault`) absent means the feature
-  is off; a settings block (`journal`, `time`, `firewall`) absent means its
+  `postgres`, `dyndns`, `dns`, `vault`) absent means the feature
+  is off; a settings block (`journal`, `time`, `firewall`, the project's
+  `backup`) absent means its
   defaults; a
   list absent means none. A block or list written empty is refused -- the
   absent field with more letters -- except where emptiness says something
@@ -271,7 +271,7 @@ to each of these.
   3. Where the safe answer depends on context atomos knows, the default is
      derived from it and printed (Q-344): a provider's address is its
      range's first host, a single machine's on a network its project
-     provides follows from its name, the backup's keys are atomos's own.
+     provides follows from its name, the machines a backup hub pulls follow from its site, the backup's keys are atomos's own.
   4. Where the convenient answer is right for nearly everyone but unsafe in a
      context atomos *can be told*, the convenient answer is the default, and
      a fact field (D5) carries that context, so that the analysis warns
@@ -314,8 +314,8 @@ to each of these.
   on the network the project derives it for -- where writing another value
   is refused at its line. A default that rests on what the file says
   elsewhere is said where it is taken, at the line that asked for it: the
-  backup's keys atomos makes are said at the backup's `to`, and a refusal of
-  them points there.
+  backup's keys atomos makes are said at the hub's `holds` and at the
+  pulled machine's `site`, and a refusal of them points there.
 
 And, for every field:
 
@@ -356,16 +356,15 @@ told apart by the installer.
 - **Nothing one device makes for itself is in a class's image** (rule 4). A
   class's vault holds only what every device shares: its file and the
   project's lines it takes reach the vault through the passphrase of a
-  wireless network every device joins and the backup's two keys, and no
-  other field. The entries atomos keeps itself -- the CA's key, a tunnel
+  wireless network every device joins, and no other field. The entries atomos keeps itself -- the CA's key, a tunnel
   end's key, a machine vault's passphrase -- are each one machine's, and no
   reference can name them. A class provides nothing, so it ends no tunnel
   and issues no certificate; it is at no link's end; its host name is its
   class's and its machine ID's, filled at boot; and its settings carry its
   wiring and disks but no `hostname`, which is refused there at its line.
-- **A class's data is each device's** (rule 5): its backup goes to a
-  repository of its own under the target's directory, named as the device
-  named itself at boot.
+- **A class's data is each device's** (rule 5): no hub pulls a class, whose
+  devices have no fixed address to be reached at (Q-454); a device's own
+  backup is M10's, still to be built.
 
 ## Reachability
 
@@ -468,7 +467,7 @@ involves.
 | `port` | A TCP or UDP port: `tcp/22`, WireGuard's `51820` | a machine's connector, which is a `socket` |
 | `socket` | Where a network reaches the machine: a card's hardware address, its PCI slot, or a bond | `port`, `interface`, `nic` |
 | `dataset` | A ZFS dataset of a pool, mounted at its `path` | `subvolume` (but a btrfs filesystem's, which `mounts` names) |
-| `url` | Where something is, as a URL with its scheme: a backup target's | `to`, `address` |
+| `url` | Where something is, as a URL with its scheme: a kiosk's page | `to`, `address` |
 | `reachable` | The ports that answer, in a test | `exposed` |
 | `size` | How much room something may take at most: a journal's | `max_size`, `limit` |
 | `capacity` | The room a disk the build makes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |
@@ -516,4 +515,4 @@ And the values, which are words of the language as much as the keys are:
 | A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |
 | A class provides nothing, has no fixed address, ends no link | The check, as the project assembles the machine (`project::assemble`): the network's `role` and `address`, the link's `between` |
 | Nothing one device makes for itself in a class's image (rule 4) | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a database the CA certifies, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the runtime vault's key, which the installer makes each device's |
-| A class's backup to a repository per device (rule 5) | The backup module: the repository named as the device named itself at boot |
+| No class pulled by a backup hub (rule 5) | The derivation of the hub's machines (`project::backups`): a single machine alone |

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the prober is handed beside what the image carries: the keys and
-//! certificates the build made, the providers and the backup target it stands
-//! for, the devices it joins as, and the copy of the image's vault the test
+//! certificates the build made, the providers it stands for, the devices it
+//! joins as, and the copy of the image's vault the test
 //! opens (Q-170).
 
 use std::path::{Path, PathBuf};
@@ -169,23 +169,77 @@ fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Opti
     Ok(Some(lines))
 }
 
+/// The backup hub that pulls the machine, as the prober stands for it
+/// (Q-454): a `hub` line -- the network, the hub's address, the machine's
+/// address there and its name -- then the hub's private keys, `pull`, which
+/// it pulls with, and `host`, which its endpoint answers with, from `hub`,
+/// the hub's own vault; and the public halves it is configured with,
+/// `admit`, the key the machine fetches its backups back with, and `known`,
+/// the host key the machine's endpoint answers with, from the test's copy of
+/// the machine's: each escaped as a claim's field is. None where nothing
+/// pulls the machine, or where the prober does not stand for its hub -- one
+/// booted beside it, whose vault the run does not open.
+fn pulled_by(
+    carried: &Carried,
+    shadow: Option<&Shadow>,
+    (display, hub_vault): (&str, Option<&atomos_vault::Vault>),
+) -> Result<Option<String>> {
+    use atomos_config::expectations::wire::escape;
+    use atomos_config::schema::backup::{host_entry, pull_entry, restore_entry};
+
+    let (Some(hub), Some(hub_vault)) = (carried.hub.as_ref(), hub_vault) else {
+        return Ok(None);
+    };
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display} is pulled by {}, which the prober stands for with keys from a vault the \
+             test does not open: one a TPM opens, or an image fitted for a test already",
+            hub.name
+        );
+    };
+    let key = |vault: &atomos_vault::Vault, entry: String| -> Result<String> {
+        let held = vault
+            .get(&entry)
+            .with_context(|| format!("the backup's key {entry:?}, in the vault"))?;
+        String::from_utf8(held.expose_secret().clone())
+            .map_err(|_| anyhow!("the backup's key {entry:?} in the vault is not text"))
+    };
+    let public = |entry: String| -> Result<String> {
+        let private = key(&shadow.vault, entry.clone())?;
+        atomos_engine::material::public_half(&entry, &private)
+            .with_context(|| format!("the public half of the backup's key {entry:?}"))
+    };
+    Ok(Some(format!(
+        "hub\t{}\t{}\t{}\t{}\npull\t{}\nhost\t{}\nadmit\t{}\nknown\t{}\n",
+        hub.network,
+        hub.address,
+        hub.machine,
+        hub.pulled,
+        escape(&key(hub_vault, pull_entry(&hub.name))?),
+        escape(&key(hub_vault, host_entry(&hub.name))?),
+        public(restore_entry(&hub.pulled))?,
+        public(host_entry(&hub.pulled))?,
+    )))
+}
+
 /// What of the world the prober stands for with a secret of the test's copy
 /// of the vault's.
 #[derive(Debug)]
 pub(super) struct Stood {
     /// The provider the domain is kept with.
     pub(super) provided: Option<atomos_engine::world::Provided>,
-    /// The SFTP target the machine backs up to (V6).
-    pub(super) backed: Option<atomos_engine::world::Backed>,
     /// The DNS threat feeds it fetches, a `page` line each ([`fed`]).
     pub(super) fed: Option<String>,
+    /// The backup hub that pulls the machine ([`pulled_by`]).
+    pub(super) hub: Option<String>,
 }
 
-/// What the prober stands for of `carried`'s world ([`Stood`]).
+/// What the prober stands for of `carried`'s world ([`Stood`]): with the
+/// vault of the backup hub it stands for, `hub`, where it stands for one.
 pub(super) fn stood_for(
     carried: &Carried,
     shadow: Option<&Shadow>,
-    display: &str,
+    (display, hub): (&str, Option<&atomos_vault::Vault>),
 ) -> Result<Stood> {
     Ok(Stood {
         provided: carried
@@ -193,36 +247,9 @@ pub(super) fn stood_for(
             .as_ref()
             .map(|keeper| provided(keeper, shadow, display))
             .transpose()?,
-        backed: carried
-            .backup
-            .as_ref()
-            .map(|backup| backed(backup, shadow, display))
-            .transpose()?,
         fed: fed(carried, shadow, display)?,
+        hub: pulled_by(carried, shadow, (display, hub))?,
     })
-}
-
-/// The target `backup` names, as the prober stands for it, with the key the
-/// test's copy of the image's vault holds for the machine (V6).
-fn backed(
-    backup: &atomos_config::expectations::wire::BackedUp,
-    shadow: Option<&Shadow>,
-    display: &str,
-) -> Result<atomos_engine::world::Backed> {
-    let Some(shadow) = shadow else {
-        bail!(
-            "{display} backs up to {} with a key in a vault the test does not open: one a TPM \
-             opens, or an image fitted for a test already",
-            backup.to
-        );
-    };
-    let key = shadow.vault.get(&backup.key).with_context(|| {
-        format!(
-            "the key {display} backs up to {} with, {:?} in the vault",
-            backup.to, backup.key
-        )
-    })?;
-    Ok(atomos_engine::world::backed(backup, key.expose_secret())?)
 }
 
 /// The passphrase of each WLAN the image joins, as the test's copy of its
@@ -536,11 +563,11 @@ pub(super) fn handed(
     asking: &str,
     keys: Beside<'_>,
 ) -> Result<Vec<(&'static str, PathBuf)>> {
-    let (provider, backed, fed) = keys.stood.map_or((None, None, None), |stood| {
+    let (provider, fed, hub) = keys.stood.map_or((None, None, None), |stood| {
         (
             stood.provided.as_ref(),
-            stood.backed.as_ref(),
             stood.fed.as_deref(),
+            stood.hub.as_deref(),
         )
     });
     // The provider's hosts and the pages' named and certified as the time
@@ -549,14 +576,6 @@ pub(super) fn handed(
         .clocks
         .iter()
         .chain(provider.iter().flat_map(|provided| &provided.hosts))
-        // A target by its name stands where the zone puts it; one by its
-        // address, there.
-        .chain(
-            backed
-                .iter()
-                .map(|backed| &backed.host)
-                .filter(|host| host.parse::<std::net::Ipv4Addr>().is_err()),
-        )
         .chain(&carried.pages)
         .chain(keys.besides.iter().flat_map(|besides| &besides.certified))
         .cloned()
@@ -593,12 +612,7 @@ pub(super) fn handed(
     .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
     .chain(keys.clients.map(|clients| ("postgres", clients.to_owned())))
     .chain(provider.map(|provided| ("provider", provided.terms.clone())))
-    .chain(backed.into_iter().flat_map(|backed| {
-        [
-            ("backup", backed.terms.clone()),
-            ("backup-host-key", backed.host_key.clone()),
-        ]
-    }))
+    .chain(hub.map(|hub| ("hub", hub.to_owned())))
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
     .chain(keys.unbroken.map(|ids| ("unbroken", ids.to_owned())))
     .chain(keys.unasked.then(|| {
@@ -616,8 +630,7 @@ pub(super) fn handed(
 }
 
 /// `text` written as `name` in `run`, readable by this user alone: what is
-/// handed to the prober holds its logins, the clients' keys and a backup's
-/// terms. The run's directory is this user's alone already (`workspace`),
+/// handed to the prober holds its logins and the clients' keys. The run's directory is this user's alone already (`workspace`),
 /// and a file of its own mode holds where a directory is copied or kept
 /// elsewhere. One handed before under the name is replaced, not reopened,
 /// so that it cannot keep a wider mode it was made with.
@@ -714,10 +727,9 @@ mod tests {
             ),
             "{pages}"
         );
-        // And as the run is handed them: beside no keeper and no backup.
-        let stood = super::stood_for(&carried, Some(&shadow), "gw").expect("stood for");
+        // And as the run is handed them: beside no keeper.
+        let stood = super::stood_for(&carried, Some(&shadow), ("gw", None)).expect("stood for");
         assert!(stood.provided.is_none(), "no keeper");
-        assert!(stood.backed.is_none(), "no backup");
         assert_eq!(stood.fed, Some(pages));
         vault_with_bytes(&carried, shadow);
     }
@@ -734,6 +746,106 @@ mod tests {
             atomos_journal::said(said.as_ref()).contains("is not text"),
             "{}",
             atomos_journal::said(said.as_ref())
+        );
+    }
+
+    #[test]
+    fn the_hub_is_stood_for_with_its_own_keys_and_the_machine_s_public_halves() {
+        // Q-454: the hub's private keys from the hub's own vault, and the
+        // machine's public halves its endpoint and its fetch are known by
+        // from the test's copy of the machine's; nothing where nothing pulls
+        // the machine, or where the prober does not stand for its hub.
+        use atomos_config::expectations::wire::Pulling;
+        use secrecy::SecretBox;
+        let vault_of = |entries: &[&str]| {
+            let mut vault = atomos_vault::Vault::create(
+                &SecretBox::from(String::from("a test's own")),
+                atomos_cryptography::password::Cost::FLOOR,
+            )
+            .expect("a vault");
+            let mut kept = Vec::new();
+            for entry in entries {
+                let pair = atomos_engine::material::made(entry).expect("a pair");
+                vault
+                    .put(
+                        entry,
+                        &SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
+                    )
+                    .expect("kept");
+                kept.push((pair.public().to_owned(), pair.private().to_owned()));
+            }
+            (vault, kept)
+        };
+        let (hub_vault, hubs) = vault_of(&["backup_pull_keeper", "backup_host_keeper"]);
+        let (machine_vault, machines) = vault_of(&["backup_restore_files", "backup_host_files"]);
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        assert_eq!(
+            super::pulled_by(&carried, None, ("files", Some(&hub_vault))).expect("none"),
+            None
+        );
+        carried.hub = Some(Pulling {
+            network: "lab".to_owned(),
+            name: "keeper".to_owned(),
+            address: "10.9.0.2".to_owned(),
+            machine: "10.9.0.20".to_owned(),
+            pulled: "files".to_owned(),
+        });
+        assert_eq!(
+            super::pulled_by(&carried, None, ("files", None)).expect("beside"),
+            None
+        );
+        let refused =
+            super::pulled_by(&carried, None, ("files", Some(&hub_vault))).expect_err("no vault");
+        assert!(
+            atomos_journal::said(refused.as_ref()).contains("a vault the test does not open"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
+        let mut shadow = super::Shadow {
+            written: String::new(),
+            passphrase: SecretBox::from(String::from("another")),
+            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            vault: machine_vault,
+        };
+        let handed = super::pulled_by(&carried, Some(&shadow), ("files", Some(&hub_vault)))
+            .expect("handed")
+            .expect("a hub");
+        let lines: Vec<&str> = handed.lines().collect();
+        let escaped = atomos_config::expectations::wire::escape;
+        assert_eq!(lines[0], "hub\tlab\t10.9.0.2\t10.9.0.20\tfiles");
+        assert_eq!(lines[1], format!("pull\t{}", escaped(&hubs[0].1)));
+        assert_eq!(lines[2], format!("host\t{}", escaped(&hubs[1].1)));
+        assert_eq!(lines[3], format!("admit\t{}", machines[0].0));
+        assert_eq!(lines[4], format!("known\t{}", machines[1].0));
+        // A key missing from a vault, one that is not text, and one that is
+        // no key.
+        let missing = super::pulled_by(&carried, Some(&shadow), ("files", Some(&shadow.vault)))
+            .expect_err("the machine's vault holds no hub's key");
+        assert!(
+            atomos_journal::said(missing.as_ref()).contains("\"backup_pull_keeper\""),
+            "{}",
+            atomos_journal::said(missing.as_ref())
+        );
+        shadow
+            .vault
+            .put("backup_host_files", &SecretBox::new(Box::new(vec![0xff])))
+            .expect("kept");
+        let bytes = super::pulled_by(&carried, Some(&shadow), ("files", Some(&hub_vault)))
+            .expect_err("bytes");
+        assert!(atomos_journal::said(bytes.as_ref()).contains("is not text"));
+        shadow
+            .vault
+            .put(
+                "backup_host_files",
+                &SecretBox::new(Box::new(b"no key".to_vec())),
+            )
+            .expect("kept");
+        let unread = super::pulled_by(&carried, Some(&shadow), ("files", Some(&hub_vault)))
+            .expect_err("no key");
+        assert!(
+            atomos_journal::said(unread.as_ref()).contains("the public half"),
+            "{}",
+            atomos_journal::said(unread.as_ref())
         );
     }
 

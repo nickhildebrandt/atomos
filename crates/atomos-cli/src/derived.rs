@@ -3,13 +3,14 @@
 //! What a project derives rather than a person types (round 16, M3.5): the
 //! internal CA's root (Q-134, as Q-201 changed it), the `WireGuard` keys --
 //! each access's server key (Q-132 3a) and each end's of a link (Q-274) --
-//! and a machine's backup keys where its file names none: the key it is let
-//! in at its target with, and its repository's.
+//! and the backup's SSH keys (Q-454): each backup endpoint's host key, the
+//! key a hub pulls with, and the key a machine fetches its backups back
+//! with.
 //!
-//! Each is an entry of the project's vault, and most a public file beside
-//! the project's keys: the root's certificate, which a device is given to
-//! trust, or a key's public half, which its peers -- or the backup target --
-//! are configured with. A repository's key has no public part. A build makes
+//! Each is an entry of the project's vault and a public file beside the
+//! project's keys: the root's certificate, which a device is given to
+//! trust, or a key's public half, which its peers -- or the other end of a
+//! backup -- are configured with. A build makes
 //! what the machine it builds needs and the vault lacks, once, and says so in
 //! its summary; `atomos vault rotate` makes one anew in place of the one the
 //! vault holds. Nobody puts one in by hand -- `vault set` refuses their names
@@ -38,10 +39,9 @@ enum Form {
     Root,
     /// A `WireGuard` pair.
     WireGuard,
-    /// An SSH pair a machine is let in at its backup target with.
-    Login,
-    /// A repository's key: random, with no public part.
-    Repository,
+    /// An SSH pair of the backup's: an endpoint's host key, or a key that
+    /// logs in at one.
+    Ssh,
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -50,9 +50,8 @@ enum Form {
 pub(crate) struct Key {
     /// Its entry in the project's vault.
     pub(crate) entry: String,
-    /// The file its public part is kept in, beside the project's keys:
-    /// none for a repository's key, which has none.
-    pub(crate) file: Option<String>,
+    /// The file its public part is kept in, beside the project's keys.
+    pub(crate) file: String,
     /// The name it is rotated by besides its entry's: the network an access
     /// is to, the link an end is of, or the entry itself for the root.
     pub(crate) by: String,
@@ -67,7 +66,7 @@ impl Key {
     fn root() -> Self {
         Self {
             entry: CA_ROOT.to_owned(),
-            file: Some(CA_ROOT_FILE.to_owned()),
+            file: CA_ROOT_FILE.to_owned(),
             by: CA_ROOT.to_owned(),
             what: "the internal CA's root".to_owned(),
             form: Form::Root,
@@ -78,7 +77,7 @@ impl Key {
     fn access(network: &str) -> Self {
         Self {
             entry: format!("wireguard_{network}"),
-            file: Some(format!("wireguard-{network}.pub")),
+            file: format!("wireguard-{network}.pub"),
             by: network.to_owned(),
             what: format!("the server key of the access to {network}"),
             form: Form::WireGuard,
@@ -89,47 +88,28 @@ impl Key {
     fn end(link: &str, end: &str) -> Self {
         Self {
             entry: LinkEnd::entry_of(link, end),
-            file: Some(LinkEnd::public_file(link, end)),
+            file: LinkEnd::public_file(link, end),
             by: link.to_owned(),
             what: format!("{end}'s key of the link {link}"),
             form: Form::WireGuard,
         }
     }
 
-    /// The key `machine` is let in at its backup target with: its public
-    /// half is what the target is told to admit.
-    fn login(machine: &str) -> Self {
-        let entry = backup::login_entry(machine);
+    /// An SSH key of the backup's, kept under `entry`: an endpoint's host
+    /// key, or a key that logs in at one, as `what` says.
+    fn backup(entry: String, what: String) -> Self {
         Self {
-            file: Some(format!("backup-{machine}.pub")),
+            file: backup::public_file(&entry),
             by: entry.clone(),
             entry,
-            what: format!("the key {machine} is let in at its backup target with"),
-            form: Form::Login,
-        }
-    }
-
-    /// `machine`'s repository key, which restic encrypts its backups with.
-    fn repository(machine: &str) -> Self {
-        let entry = backup::repository_entry(machine);
-        Self {
-            file: None,
-            by: entry.clone(),
-            entry,
-            what: format!("the key {machine}'s backups are encrypted with"),
-            form: Form::Repository,
+            what,
+            form: Form::Ssh,
         }
     }
 
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
         self.form == Form::Root
-    }
-
-    /// Whether making it anew loses what it keeps: a repository's key, which
-    /// every backup in the repository is encrypted with.
-    pub(crate) fn keeps_data(&self) -> bool {
-        self.form == Form::Repository
     }
 
     /// A new one for the project whose file is `project`: what goes into the
@@ -153,21 +133,12 @@ impl Key {
                     format!("{}\n", pair.public()),
                 ))
             }
-            Form::Login => {
+            Form::Ssh => {
                 let pair = atomos_engine::material::made(&self.entry).context("making the key")?;
                 Ok((
                     SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
                     format!("{}\n", pair.public()),
                 ))
-            }
-            Form::Repository => {
-                // 256 bits, written as text: restic reads its password from
-                // a file, a line of it.
-                let mut random = zeroize::Zeroizing::new([0u8; 32]);
-                atomos_cryptography::random::private(random.as_mut_slice())
-                    .context("randomness for the key")?;
-                let text = atomos_cryptography::base64::encode(random.as_slice());
-                Ok((SecretBox::new(Box::new(text.into_bytes())), String::new()))
             }
         }
     }
@@ -198,13 +169,46 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
         out.push(Key::end(&link.name, &config.name.value));
         out.push(Key::end(&link.name, &link.peer.name));
     }
+    // The backup's keys (Q-454): of both ends of each pull, as of both ends
+    // of a link, the other end's public half being what this end is
+    // configured with.
     if let Some(backup) = &config.backup {
         let machine = config.name.value.as_str();
-        if backup.login_key.is_none() {
-            out.push(Key::login(machine));
+        let host = |name: &str| {
+            Key::backup(
+                backup::host_entry(name),
+                format!("the host key {name}'s backup endpoint answers with"),
+            )
+        };
+        let pull = |hub: &str| {
+            Key::backup(
+                backup::pull_entry(hub),
+                format!("the key {hub} pulls its site's backups with"),
+            )
+        };
+        let restore = |name: &str| {
+            Key::backup(
+                backup::restore_entry(name),
+                format!("the key {name} fetches its backups back with"),
+            )
+        };
+        out.push(host(machine));
+        if let Some(hub) = &backup.to {
+            out.extend([
+                restore(machine),
+                Key::backup(
+                    backup::signer_entry(machine),
+                    format!("the key {machine} signs its snapshots with"),
+                ),
+                host(&hub.name),
+                pull(&hub.name),
+            ]);
         }
-        if backup.repository_key.is_none() {
-            out.push(Key::repository(machine));
+        if let Some(holding) = &backup.holding {
+            out.push(pull(machine));
+            for source in &holding.sources {
+                out.extend([host(&source.name), restore(&source.name)]);
+            }
         }
     }
     out
@@ -250,10 +254,7 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>> {
         if held.contains(&key.entry) || out.contains(&key) {
             continue;
         }
-        let Some(file) = key.file.as_ref().map(|file| keys.join(file)) else {
-            out.push(key);
-            continue;
-        };
+        let file = keys.join(&key.file);
         anyhow::ensure!(
             !file.exists(),
             "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
@@ -299,7 +300,7 @@ pub(crate) fn renewed(
     project: &Path,
     keys: &[Key],
     asking: &crate::vault::Asking,
-) -> Result<Vec<Option<PathBuf>>> {
+) -> Result<Vec<PathBuf>> {
     let path = crate::vault::beside(project);
     let directory = crate::material::beside(project);
     let entries = keys
@@ -321,11 +322,8 @@ pub(crate) fn renewed(
     keys.iter()
         .zip(public)
         .map(|(key, shown)| {
-            let Some(file) = &key.file else {
-                return Ok(None);
-            };
-            crate::material::replace_file(&directory, file, &shown, 0o644)?;
-            Ok(Some(directory.join(file)))
+            crate::material::replace_file(&directory, &key.file, &shown, 0o644)?;
+            Ok(directory.join(&key.file))
         })
         .collect()
 }
@@ -336,8 +334,8 @@ pub(crate) struct Made {
     key: Key,
     /// The vault its entry is in.
     vault: PathBuf,
-    /// Its public file, where it has a public part.
-    file: Option<PathBuf>,
+    /// Its public file.
+    file: PathBuf,
 }
 
 /// Of `wanted`, what the vault of the project whose file is `project` still
@@ -356,7 +354,7 @@ fn made_under_lock(
     keys: &Path,
     wanted: Vec<Key>,
     asking: &crate::vault::Asking,
-) -> Result<Vec<(Key, Option<PathBuf>)>> {
+) -> Result<Vec<(Key, PathBuf)>> {
     let vault = crate::vault::beside(project);
     let _lock = crate::vault::locked(&vault, crate::vault::LOCK_WAIT)?;
     let still = missing(&vault, keys, wanted)?;
@@ -486,13 +484,14 @@ pub(crate) fn told(made: &[Made], summary: &mut Summary) {
     }
     summary.section("Made by this build");
     for Made { key, vault, file } in made {
-        let public = file.as_ref().map_or_else(
-            || ", and nowhere else".to_owned(),
-            |file| format!(", its public part in {}", file.display()),
-        );
         summary.row([
             key.entry.clone(),
-            format!("{}, made now: in {}{public}", key.what, vault.display()),
+            format!(
+                "{}, made now: in {}, its public part in {}",
+                key.what,
+                vault.display(),
+                file.display()
+            ),
         ]);
     }
 }
@@ -548,10 +547,7 @@ mod tests {
         let files = renewed(&project, &lacking, &passphrase).expect("made");
         assert_eq!(
             files,
-            [
-                Some(keys.join(CA_ROOT_FILE)),
-                Some(keys.join("wireguard-vpn.pub"))
-            ]
+            [keys.join(CA_ROOT_FILE), keys.join("wireguard-vpn.pub")]
         );
         let root = std::fs::read_to_string(keys.join(CA_ROOT_FILE)).expect("the certificate");
         assert!(root.starts_with("-----BEGIN CERTIFICATE-----\n"), "{root}");
@@ -567,58 +563,42 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_s_keys_are_made_where_its_file_names_none_and_the_login_s_public_half_beside() {
+    fn a_backup_s_keys_are_ssh_pairs_with_their_public_halves_beside() {
         let (_at, project, passphrase, key) = a_project();
         let keys = crate::material::beside(&project);
-        let wanted = vec![Key::login("gw"), Key::repository("gw")];
-        // Both lacking before: the repository's key has no public half.
+        let wanted = vec![
+            Key::backup("backup_host_files".to_owned(), "a host key".to_owned()),
+            Key::backup("backup_pull_keeper".to_owned(), "a pulling key".to_owned()),
+        ];
         assert_eq!(
             missing(&crate::vault::beside(&project), &keys, wanted.clone()).expect("read"),
             wanted
         );
         let files = renewed(&project, &wanted, &passphrase).expect("made");
-        assert_eq!(files, [Some(keys.join("backup-gw.pub")), None]);
-        let public = std::fs::read_to_string(keys.join("backup-gw.pub")).expect("the half");
+        assert_eq!(
+            files,
+            [
+                keys.join("backup-host-files.pub"),
+                keys.join("backup-pull-keeper.pub")
+            ]
+        );
+        let public = std::fs::read_to_string(keys.join("backup-pull-keeper.pub")).expect("half");
         assert!(
-            public.starts_with("ssh-ed25519 ") && public.ends_with(" backup_login_gw\n"),
-            "the line the target admits: {public}"
+            public.starts_with("ssh-ed25519 ") && public.ends_with(" backup_pull_keeper\n"),
+            "the line an endpoint admits: {public}"
         );
         let opened = opened(&crate::vault::beside(&project), &key);
-        let login = opened.get("backup_login_gw").expect("held");
+        let pulling = opened.get("backup_pull_keeper").expect("held");
         assert!(
-            std::str::from_utf8(login.expose_secret())
+            std::str::from_utf8(pulling.expose_secret())
                 .expect("text")
                 .starts_with("-----BEGIN OPENSSH PRIVATE KEY-----\n"),
             "OpenSSH's private key file, which the SSH client reads"
         );
-        let repository = opened.get("backup_repository_gw").expect("held");
-        assert_eq!(
-            repository.expose_secret().len(),
-            44,
-            "256 random bits as base64, a line restic reads"
-        );
-        // Nothing lacking a second time, and the repository's key is never
-        // made anew: every backup is encrypted with it.
+        // Nothing lacking a second time.
         assert_eq!(
             missing(&crate::vault::beside(&project), &keys, wanted).expect("read"),
             []
-        );
-        assert!(Key::repository("gw").keeps_data() && !Key::login("gw").keeps_data());
-        let mut summary = Summary::new("Build complete");
-        told(
-            &[Made {
-                key: Key::repository("gw"),
-                vault: "atomos.project.vault".into(),
-                file: None,
-            }],
-            &mut summary,
-        );
-        assert!(
-            format!("{summary:?}").contains(
-                "the key gw's backups are encrypted with, made now: in atomos.project.vault, \
-                 and nowhere else"
-            ),
-            "{summary:?}"
         );
     }
 
@@ -637,7 +617,7 @@ mod tests {
     fn two_derivations_at_once_make_one_root_that_both_find() {
         let (_at, project, passphrase, key) = a_project();
         let keys = crate::material::beside(&project);
-        let made: Vec<Vec<(Key, Option<std::path::PathBuf>)>> = std::thread::scope(|both| {
+        let made: Vec<Vec<(Key, std::path::PathBuf)>> = std::thread::scope(|both| {
             let racing: Vec<_> = (0..2)
                 .map(|_| {
                     both.spawn(|| {
@@ -734,7 +714,7 @@ mod tests {
             &[Made {
                 key: Key::access("vpn"),
                 vault: "atomos.project.vault".into(),
-                file: Some("atomos.project.keys/wireguard-vpn.pub".into()),
+                file: "atomos.project.keys/wireguard-vpn.pub".into(),
             }],
             &mut summary,
         );
@@ -750,36 +730,65 @@ mod tests {
         );
     }
 
-    /// A machine of a project with a backup target, `backup` as written.
-    fn backed_up(backup: &str) -> atomos_config::schema::Config {
-        let source = "name: office\nmachines:\n  - name: files\n    instances: one\nbackups:\n  \
-                      - name: nas\n    url: sftp://restic@nas.example.com/srv/restic\n    \
-                      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+    /// A site of two machines, `keeper` holding the backups and `files`
+    /// pulled by it: the one called `name`, assembled.
+    fn of_a_site(name: &str) -> atomos_config::schema::Config {
+        let source = "name: office\nnetworks:\n  - name: lan\n    range: 10.9.0.0/24\n    \
+                      internet: none\nmachines:\n  - name: keeper\n    instances: one\n  - \
+                      name: files\n    instances: one\n";
         let project = atomos_config::project::read("atomos.project.yaml", source).expect("reads");
-        let entry = &project.machines[0];
-        let file = entry.file();
-        let machine = format!(
-            "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n{backup}"
-        );
-        let read = atomos_config::project::machine(&file, &machine).expect("the machine");
-        let (_, _, config) = atomos_config::project::assemble_every(
-            &project,
-            "atomos.project.yaml",
-            vec![(entry, file, read)],
-        )
-        .expect("assembles")
-        .remove(0);
-        config
+        let mut read = Vec::new();
+        for entry in &project.machines {
+            let (address, holds) = if entry.name.value == "keeper" {
+                ("10.9.0.2", "    holds: backups\n")
+            } else {
+                ("10.9.0.20", "")
+            };
+            let text = format!(
+                "networks:\n  - network: lan\n    address: {address}\nvault:\n  unlock: \
+                 passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                 encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
+            );
+            let file = entry.file();
+            read.push((
+                entry,
+                file.clone(),
+                atomos_config::project::machine(&file, &text).expect("the machine"),
+            ));
+        }
+        atomos_config::project::assemble_every(&project, "atomos.project.yaml", read)
+            .expect("assembles")
+            .into_iter()
+            .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+            .expect("there")
     }
 
     #[test]
-    fn a_backup_needs_atomos_s_keys_where_its_file_names_none() {
-        let made = super::needed(&backed_up("backup:\n  to: nas\n"));
-        assert_eq!(made, [Key::login("files"), Key::repository("files")]);
-        let named = super::needed(&backed_up(
-            "backup:\n  to: nas\n  login_key: vault:nas-login\n  repository_key: vault:nas-repo\n",
-        ));
-        assert_eq!(named, []);
+    fn each_end_of_a_pull_needs_both_ends_keys() {
+        let entries = |name: &str| -> Vec<String> {
+            super::needed(&of_a_site(name))
+                .into_iter()
+                .map(|key| key.entry)
+                .collect()
+        };
+        assert_eq!(
+            entries("files"),
+            [
+                "backup_host_files",
+                "backup_restore_files",
+                "backup_signer_files",
+                "backup_host_keeper",
+                "backup_pull_keeper"
+            ]
+        );
+        assert_eq!(
+            entries("keeper"),
+            [
+                "backup_host_keeper",
+                "backup_pull_keeper",
+                "backup_host_files",
+                "backup_restore_files"
+            ]
+        );
     }
 }

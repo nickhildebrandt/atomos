@@ -125,7 +125,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         });
     }
     // A backup is given its keys by the keyring, which opens the vault at
-    // boot -- one a TPM opens, not until the installer seals it (V6).
+    // boot -- one a TPM opens, not until the installer seals it (Q-454).
     if config.backup.is_some() && !opens {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_BACKUP,

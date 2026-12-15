@@ -48,7 +48,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(exposure(config));
     out.extend(filtering(config));
     out.extend(services(config));
-    out.extend(backup_keys(config));
+    out.extend(backed_up(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -164,34 +164,46 @@ fn way_out(config: &Config) -> Option<Decision> {
     })
 }
 
-/// The backup's two keys, where its file names neither (round 15, V6):
-/// atomos's own vault entries, made where the vault lacks them.
-fn backup_keys(config: &Config) -> impl Iterator<Item = Decision> + '_ {
-    let machine = config.name.value.as_str();
-    config.backup.iter().flat_map(move |backup| {
-        let login = backup.login_key.is_none().then(|| Decision {
+/// Where the machine is backed up, or whom it pulls as its site's hub
+/// (Q-454): derived from the pool that holds the backups, never written.
+fn backed_up(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config.backup.iter().flat_map(|backup| {
+        let sent = backup.to.as_ref().map(|hub| Decision {
             about: "backup",
             decided: format!(
-                "logs in with {}, a key atomos makes and keeps in the vault",
-                crate::schema::backup::login_entry(machine)
+                "pulled by {} every {} d, as ZFS raw sends of its encrypted pools; kept there {} d",
+                hub.name, backup.every, backup.keep
             ),
             because: format!(
-                "`backup.login_key` is not written: its public half is put beside the \
-                 project's keys, for the target `{}` to admit",
-                backup.to.value
+                "{} holds the backups of the machine's site, and reaches it on a network both \
+                 are on",
+                hub.name
             ),
         });
-        let repository = backup.repository_key.is_none().then(|| Decision {
+        let held = backup.holding.as_ref().map(|holding| Decision {
             about: "backup",
-            decided: format!(
-                "encrypts with {}, a key atomos makes, keeps in the vault and never renews",
-                crate::schema::backup::repository_entry(machine)
-            ),
-            because: "`backup.repository_key` is not written: the repository's data is \
-                      encrypted with it for as long as it is kept"
+            decided: if holding.sources.is_empty() {
+                format!(
+                    "the pool {} holds the site's backups, and pulls no machine",
+                    holding.pool
+                )
+            } else {
+                format!(
+                    "the pool {} holds the site's backups, pulled from {}",
+                    holding.pool,
+                    holding
+                        .sources
+                        .iter()
+                        .map(|source| source.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            },
+            because: "its `holds: backups`: every single machine of its site with a pool, and \
+                      a vault that opens at boot, is pulled, never a class and never itself"
                 .to_owned(),
         });
-        login.into_iter().chain(repository)
+        sent.into_iter().chain(held)
     })
 }
 

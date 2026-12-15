@@ -301,6 +301,9 @@ pools:
     encrypted: true
     # Whether its members may be on disks anybody can take out. Default: false.
     external: true
+    # What it holds besides its datasets: `backups` makes the machine its
+    # site's backup hub. Default: nothing.
+    holds: backups
     datasets:
       - name: archive
         path: /srv-archive
@@ -376,19 +379,6 @@ services:
     reachable_from: [lan]
     # The paths it reads beyond the system's own. Default: none.
     reads: [/opt/reference/site]
-
-# Where the pools are backed up, only on a machine with one. Default: nowhere.
-backup:
-  # A target the project's `backups` declares, by its name. Required.
-  to: offsite
-  # The SSH key the target is reached with, a vault reference. Default: one
-  # atomos makes and keeps in the vault, backup_login_<machine>.
-  login_key: vault:backup-key
-  # The repository's password, a vault reference. Default: one atomos makes
-  # and keeps in the vault, backup_repository_<machine>, and never renews.
-  repository_key: vault:backup-repository
-  # How often, in whole days, 1d to 30d. Default: 1d.
-  every: 7d
 
 # What the machine shows on its screen. Default: nothing.
 kiosk:

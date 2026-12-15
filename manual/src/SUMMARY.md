@@ -71,6 +71,7 @@
   - [Trust and keys](concepts/trust-and-keys.md)
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
   - [Rate limits and floods](concepts/rate-limits-and-floods.md)
+  - [Backups](concepts/backups.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [Security model and hardening](concepts/security-model.md)
   - [DNS threat protection](concepts/dns-threat-protection.md)

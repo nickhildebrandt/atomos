@@ -72,6 +72,12 @@ pub struct Pool {
     /// pools are as large as the disks the installer finds.
     #[serde(default)]
     pub capacity: Option<Spanned<super::units::Size>>,
+
+    /// What the pool holds besides its datasets: `backups`, which makes its
+    /// machine the backup hub of its site (Q-454, decision 0058). Nothing
+    /// unless written.
+    #[serde(default)]
+    pub holds: Option<Spanned<super::backup::Holds>>,
 }
 
 impl Pool {

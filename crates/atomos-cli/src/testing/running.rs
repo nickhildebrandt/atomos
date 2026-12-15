@@ -96,7 +96,7 @@ pub(super) fn tested(
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let clients = postgres_clients(&carried.claims, shadow.as_ref(), &display)?;
-    let stood = stood_for(carried, shadow.as_ref(), &display)?;
+    let stood = stood_for(carried, shadow.as_ref(), (&display, asked.hub))?;
     let boot = Boot {
         path,
         display: &display,

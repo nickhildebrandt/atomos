@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Who backs up where ([Q-454](../../../../docs/QUESTIONS.md),
+//! [decision 0058](../../../../docs/decisions/0058-the-backup-role.md)):
+//! derived as the project is assembled, never written.
+//!
+//! A pool that `holds: backups` makes its machine its site's hub. Every
+//! other single machine of that site with a pool is backed up there: the hub
+//! pulls it, at its fixed address on a network both are on, and the machine
+//! fetches its own backups back from the hub's address there. A class is not
+//! pulled -- its devices have no fixed address a hub could reach them at --
+//! and a hub's own data never goes to itself. One hub per site, until a hub
+//! has members (roadmap M10.10).
+//!
+//! What a hub receives is ciphertext only if what it is sent is: every pool
+//! of a machine its hub pulls is encrypted, or the project is refused.
+
+use super::{Entry, Instances, Project, at, refused};
+use crate::error::{Error, Location};
+use crate::schema::Config;
+use crate::schema::backup::{
+    Backup, EVERY_DAYS, Holding, Hub, KEEP_DAYS, Settings, Source, invalid, receive_account,
+};
+
+/// A hub as found: the index of its machine, its pool, and its `holds`'s
+/// place in the hub's file.
+struct Found {
+    index: usize,
+    pool: String,
+    at: Location,
+}
+
+/// Each machine of the project told what it is to the backup: the hub it is
+/// backed up to, or what it holds as one.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a class that holds backups, a second hub on a
+/// site, a pool of a machine a hub pulls that is not encrypted, a machine a
+/// hub reaches on no network, and -- where every machine is read -- the
+/// project's `backup` where no pool holds one.
+pub(super) fn derived(
+    project: &Project,
+    project_path: &str,
+    machines: &mut [(&Entry, String, Config)],
+) -> Result<(), Error> {
+    let hubs = hubs(project, project_path, machines)?;
+    if hubs.is_empty() {
+        return unheld(project, project_path, machines.len());
+    }
+    let settings = project.backup.as_ref().map(|backup| &backup.value);
+    let told = |entry: &Entry| Backup {
+        every: settings.map_or(EVERY_DAYS, Settings::days),
+        keep: settings.map_or(KEEP_DAYS, Settings::kept),
+        every_at: settings.and_then(|settings| settings.every.as_ref().map(at)),
+        keep_at: settings.and_then(|settings| settings.keep.as_ref().map(at)),
+        to: None,
+        holding: None,
+        entered: at(&entry.name),
+        signer: None,
+        orders: Vec::new(),
+    };
+    for found in &hubs {
+        let (hub_entry, _, hub) = &machines[found.index];
+        let site = project
+            .site_of(project_path, hub_entry)?
+            .map(|site| &site.name.value);
+        let mut sources = Vec::new();
+        let mut reached = Vec::new();
+        for (index, (entry, path, config)) in machines.iter().enumerate() {
+            let here = project
+                .site_of(project_path, entry)?
+                .map(|site| &site.name.value);
+            if index == found.index
+                || here != site
+                || entry.instances.value == Instances::Many
+                || config.pools.is_empty()
+            {
+                continue;
+            }
+            encrypted(path, config, &hub.name.value)?;
+            let Some((network, address, hub_address)) = shared(config, hub) else {
+                return Err(refused(
+                    project_path,
+                    at(&entry.name),
+                    "machines.site",
+                    (
+                        "a machine its site's backup hub reaches on no network",
+                        "a network both are on, each with a fixed address",
+                    ),
+                    format!(
+                        "{:?} and its hub {:?} share no network on which both have one",
+                        entry.name.value, hub.name.value
+                    ),
+                    "the hub pulls the machine at its address: put both on one network of the \
+                     project, each with a fixed address there",
+                ));
+            };
+            // A machine whose vault opens nothing at boot has no key to give
+            // its endpoint: its own claims say so, and the hub leaves it.
+            if opens(config) {
+                sources.push(Source {
+                    name: entry.name.value.clone(),
+                    account: receive_account(sources.len() + 1),
+                    address,
+                    network: network.clone(),
+                    pools: config
+                        .pools
+                        .iter()
+                        .map(|pool| pool.name.value.clone())
+                        .collect(),
+                    host_key: None,
+                    key: None,
+                });
+            }
+            reached.push((
+                index,
+                Hub {
+                    name: hub.name.value.clone(),
+                    address: hub_address,
+                    network,
+                    key: None,
+                    host_key: None,
+                },
+            ));
+        }
+        for (index, to) in reached {
+            let (entry, _, config) = &mut machines[index];
+            let mut backup = told(entry);
+            backup.to = Some(to);
+            config.backup = Some(backup);
+        }
+        let (entry, _, hub) = &mut machines[found.index];
+        let mut backup = told(entry);
+        backup.holding = Some(Holding {
+            pool: found.pool.clone(),
+            at: found.at,
+            sources,
+        });
+        hub.backup = Some(backup);
+    }
+    Ok(())
+}
+
+/// Settings of a backup nobody holds, which do nothing: refused where every
+/// machine of the project -- `read` of them -- is there to say that none
+/// does.
+fn unheld(project: &Project, project_path: &str, read: usize) -> Result<(), Error> {
+    match &project.backup {
+        Some(backup) if read == project.machines.len() => Err(refused(
+            project_path,
+            at(backup),
+            "backup",
+            (
+                "the settings of a backup no machine holds",
+                "a pool of one of the project's machines that holds the backups",
+            ),
+            "no pool says `holds: backups`".to_owned(),
+            "give the pool that is to keep the site's backups `holds: backups` in its \
+             machine's file, or take `backup` out",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Every pool that holds backups: none on a class, and one on a site.
+fn hubs(
+    project: &Project,
+    project_path: &str,
+    machines: &[(&Entry, String, Config)],
+) -> Result<Vec<Found>, Error> {
+    let mut out: Vec<(Found, Option<String>)> = Vec::new();
+    for (index, (entry, path, config)) in machines.iter().enumerate() {
+        for pool in &config.pools {
+            let Some(holds) = &pool.holds else {
+                continue;
+            };
+            if entry.instances.value == Instances::Many {
+                return Err(invalid(
+                    path,
+                    at(holds),
+                    "pools.holds",
+                    "a class that holds the backups",
+                    "`holds` on a pool of a single machine",
+                    format!("{:?}, a class", entry.name.value),
+                    "a hub pulls its site's machines and is reached for their restores at its \
+                     fixed address, which a class's devices do not have: let a single machine \
+                     hold the backups",
+                ));
+            }
+            let site = project
+                .site_of(project_path, entry)?
+                .map(|site| site.name.value.clone());
+            if let Some((first, _)) = out.iter().find(|(_, other)| *other == site) {
+                let (other, ..) = &machines[first.index];
+                return Err(invalid(
+                    path,
+                    at(holds),
+                    "pools.holds",
+                    "a second pool that holds the backups of one site",
+                    "one pool per site that holds its backups",
+                    format!(
+                        "the pool {:?} of {:?}, where the pool {:?} of {:?} holds them",
+                        pool.name.value, entry.name.value, first.pool, other.name.value
+                    ),
+                    "a site has one hub until a hub has members (roadmap M10.10): take \
+                     `holds` off all but one",
+                ));
+            }
+            out.push((
+                Found {
+                    index,
+                    pool: pool.name.value.clone(),
+                    at: at(holds),
+                },
+                site,
+            ));
+        }
+    }
+    Ok(out.into_iter().map(|(found, _)| found).collect())
+}
+
+/// Every pool of a machine `hub` pulls is encrypted: a hub holds ciphertext
+/// alone (decision 0058), and ZFS sends a dataset raw -- as it lies on the
+/// disk -- only where it is encrypted there.
+fn encrypted(path: &str, config: &Config, hub: &str) -> Result<(), Error> {
+    let Some(pool) = config.pools.iter().find(|pool| !pool.is_encrypted()) else {
+        return Ok(());
+    };
+    Err(invalid(
+        path,
+        at(&pool.name),
+        "pools.encrypted",
+        "a pool its site's backup hub pulls, and not encrypted",
+        "`encrypted: true` on every pool of a machine a hub pulls",
+        format!("the pool {:?}, which {hub:?} pulls", pool.name.value),
+        "a hub holds ciphertext alone, which it can neither read nor be made to give away \
+         (decision 0058, Q-454): write `encrypted: true` on the pool",
+    ))
+}
+
+/// The network on which `source` and `hub` reach each other, and the two
+/// addresses there: each one's fixed address, without its prefix length, on
+/// the first network of `source`'s that both are on with one.
+fn shared(source: &Config, hub: &Config) -> Option<(String, String, String)> {
+    source.networks.iter().find_map(|network| {
+        let mine = fixed(&network.address.value)?;
+        let theirs = hub
+            .networks
+            .iter()
+            .find(|other| other.name.value == network.name.value)
+            .and_then(|other| fixed(&other.address.value))?;
+        Some((
+            network.name.value.clone(),
+            mine.to_owned(),
+            theirs.to_owned(),
+        ))
+    })
+}
+
+/// An address with its prefix length, without it: none for `dhcp` or
+/// `pppoe`, which are no fixed address.
+fn fixed(address: &str) -> Option<&str> {
+    address.split_once('/').map(|(address, _)| address)
+}
+
+/// Whether the machine's vault opens at boot, which is what gives the
+/// backup's units their keys.
+fn opens(config: &Config) -> bool {
+    config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+}

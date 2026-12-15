@@ -1,0 +1,15 @@
+#!/bin/sh
+# A stand-in for `mount -t zfs -o ro <snapshot> <directory>` in the tests of
+# the backup's programs: the files the test says the snapshot holds,
+# "$S/content/<snapshot, / written %>", put there -- and one that cannot be
+# read where it says the snapshot is torn, as a block whose MAC does not
+# hold reads.
+set -eu
+echo "mount $*" >> "$S/calls"
+for one; do from=${to:-}; to=$one; done
+content="$S/content/$(printf '%s' "$from" | tr / %)"
+[ ! -d "$content" ] || cp -R "$content/." "$to"
+if [ -e "$content.torn" ]; then
+    : > "$to/torn"
+    chmod 000 "$to/torn"
+fi

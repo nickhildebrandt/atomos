@@ -29,9 +29,8 @@ dns:
 # Who reaches whom through the router. A server says which of its ports
 # answer on `servers`; this says who outside it may reach them: the desks
 # and the laptops the files and the intranet. The database is reached on
-# `servers` alone (db.atomos.yaml). The servers go out by SFTP, for their
-# backups: to any host on the internet by its port 22, as a route names a
-# network and ports, never a host.
+# `servers` alone (db.atomos.yaml); the intranet pulls the servers' backups
+# on `servers` too, which no route crosses (intranet.atomos.yaml).
 firewall:
   routes:
     - from: staff
@@ -45,9 +44,6 @@ firewall:
     - from: remote
       to: servers
       ports: [tcp/22, tcp/80]
-    - from: servers
-      to: uplink
-      ports: [tcp/22]
 
 users:
   - name: lena

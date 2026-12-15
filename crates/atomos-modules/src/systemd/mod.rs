@@ -137,7 +137,7 @@ pub struct Service {
     /// Groups of system calls it is refused by name, beside the baseline's
     /// list of what it may make: said in the unit, so that a reader -- and a
     /// claim -- sees that a service which reaches the network and reads what
-    /// a remote sends can never mount anything (M19.6).
+    /// a remote sends can never mount anything (Q-454).
     pub refused_calls: Vec<SystemCalls>,
     /// A `/dev` of its own, with the pseudo devices in it and nothing else:
     /// for a service granted no device, which then cannot even see what the
@@ -196,6 +196,36 @@ pub struct Service {
     pub early: bool,
     /// What its failing does to the machine.
     pub failing: Failing,
+    /// What its succeeding does to the machine.
+    pub succeeding: Succeeding,
+    /// Whether it mounts a filesystem ([`Mounting`]).
+    pub mounting: Mounting,
+}
+
+/// Whether a service mounts a filesystem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mounting {
+    /// It mounts nothing.
+    Never,
+    /// In a mount namespace of its own (`PrivateMounts=yes`), so that nothing
+    /// it mounts is the machine's, with `@mount` added to the calls the
+    /// baseline allows: for a check that reads a snapshot whole (Q-454),
+    /// root's alone: a service of any other account that mounts is refused
+    /// as it is installed.
+    OwnNamespace,
+}
+
+/// What a service succeeding does to the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Succeeding {
+    /// Nothing: it is done.
+    Said,
+    /// The machine starts again (`SuccessAction=reboot`): for what is put in
+    /// place only as the machine starts, once what it needs is ready -- a
+    /// restore (Q-300). Only a unit with no command of its own that decides
+    /// whether it runs: `ExecCondition=` would end it in success, a condition
+    /// of systemd's does not start it at all.
+    Restarts,
 }
 
 /// What a service failing does to the machine.
@@ -483,13 +513,9 @@ pub enum Capability {
     SignalOthers,
     /// Write to the audit log: what a daemon that logs a session in does.
     WriteAudit,
-    /// Administer the system: what snapshotting a pool for its backup and
-    /// asking a solid-state disk for its health take (Q-218).
+    /// Administer the system: what granting ZFS's powers, making a pool's
+    /// datasets and asking a solid-state disk for its health take (Q-218).
     Administer,
-    /// Act on a file as its owner, whoever owns it.
-    ActAsOwner,
-    /// Keep a file's set-user-id bit when changing it.
-    KeepSetId,
     /// Speak to a device's hardware in its own commands: what asking a disk
     /// for its health through SCSI and ATA pass-through is (V5).
     ReachHardware,
@@ -554,8 +580,8 @@ impl Device {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SystemCalls {
     /// `@mount`: mounting a filesystem and taking it away again. Refused to
-    /// what reads a backup's snapshots, which systemd mounts for it
-    /// (M19.6).
+    /// the backup's units that reach the network, though a receive takes
+    /// ZFS's delegated power to mount (Q-454).
     Mount,
 }
 
@@ -659,6 +685,8 @@ impl Service {
             session: None,
             early: false,
             failing: Failing::Said,
+            succeeding: Succeeding::Said,
+            mounting: Mounting::Never,
         }
     }
 
@@ -777,8 +805,6 @@ impl Capability {
             Self::SignalOthers => "CAP_KILL",
             Self::WriteAudit => "CAP_AUDIT_WRITE",
             Self::Administer => "CAP_SYS_ADMIN",
-            Self::ActAsOwner => "CAP_FOWNER",
-            Self::KeepSetId => "CAP_FSETID",
             Self::ReachHardware => "CAP_SYS_RAWIO",
             Self::ReadEverything => "CAP_DAC_READ_SEARCH",
         }
@@ -851,6 +877,9 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
     if service.failing == Failing::Halts {
         let _ = writeln!(out, "FailureAction=halt");
+    }
+    if service.succeeding == Succeeding::Restarts {
+        let _ = writeln!(out, "SuccessAction=reboot");
     }
     if service.kind == Kind::Held {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
@@ -1225,6 +1254,13 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 .filter(|calls| !calls.is_empty())
         {
             let _ = writeln!(out, "SystemCallFilter={}", calls.join(" "));
+        }
+        if *directive == "SystemCallFilter" && service.mounting == Mounting::OwnNamespace {
+            let _ = writeln!(
+                out,
+                "SystemCallFilter={}\nPrivateMounts=yes",
+                SystemCalls::Mount.group()
+            );
         }
         if *directive == "SystemCallFilter" {
             // Refused groups, sorted and deduplicated as capabilities are.

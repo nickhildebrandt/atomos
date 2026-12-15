@@ -1225,15 +1225,6 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
         },
         project.display()
     );
-    if let Some(keeping) = keys.iter().find(|key| key.keeps_data()) {
-        anyhow::bail!(
-            "{} is {}: every backup in the repository is encrypted with it, and one made anew \
-             opens none of them. restic changes a repository's key itself, with the old one at \
-             hand (`restic key add`, then `restic key remove`)",
-            keeping.entry,
-            keeping.what
-        );
-    }
     let mut machines: Vec<String> = machines.into_iter().flatten().collect();
     machines.sort();
     machines.dedup();
@@ -1257,9 +1248,7 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
     for (key, file) in keys.iter().zip(&files) {
         summary.section(&key.what);
         summary.row(["Entry", &key.entry]);
-        if let Some(file) = file {
-            summary.row(["File", &file.display().to_string()]);
-        }
+        summary.row(["File", &file.display().to_string()]);
     }
     summary.section("Build again");
     summary.row(["Machines", &machines.join(", ")]);

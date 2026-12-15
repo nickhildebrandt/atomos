@@ -65,11 +65,6 @@ row of each.
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
-| `backup` | feature | nowhere |
-| `backup.every` | tuning | 1d |
-| `backup.login_key` | derived | backup_login_<machine>, which atomos makes and keeps in the vault, its public half beside the project's keys, and says among the decisions |
-| `backup.repository_key` | derived | backup_repository_<machine>, which atomos makes and keeps in the vault, never renews, and says among the decisions |
-| `backup.to` | fact | Refused: which target; atomos cannot know where the operator keeps backups |
 | `bonds` | list | none |
 | `bonds.mode` | fact | lacp: what the switch the bond is plugged into is set to |
 | `bonds.name` | identity | Refused: how a network's `socket` names the bond |
@@ -168,6 +163,7 @@ row of each.
 | `pools.disks` | fact | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
 | `pools.encrypted` | choice | false |
 | `pools.external` | fact | false |
+| `pools.holds` | fact | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
 | `pools.mirrored` | choice | true |
 | `pools.name` | identity | Refused: the pool's name, which the installer and the settings name it by |
 | `postgres` | feature | none |
@@ -281,10 +277,9 @@ row of each.
 | `administrators.renewed.expires` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed.key` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
-| `backups` | list | none |
-| `backups.host_key` | fact | Refused: the key the target proves itself with; a target taken on trust is one anybody can be |
-| `backups.name` | identity | Refused: how a machine's `backup.to` names the target |
-| `backups.url` | fact | Refused: where the target is; atomos cannot know it |
+| `backup` | settings | a backup every day, kept 90 days, where a pool of the project holds the backups |
+| `backup.every` | tuning | 1d |
+| `backup.keep` | tuning | 90d |
 | `description` | fact | none |
 | `dns` | settings | its defaults: no name let through, and every machine that asks upstream refuses what the threat feeds list |
 | `dns.allowances` | list | none |

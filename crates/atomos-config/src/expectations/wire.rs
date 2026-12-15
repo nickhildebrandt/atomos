@@ -287,8 +287,6 @@ pub struct World {
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
     pub keeper: Option<Keeper>,
-    /// The SFTP target it backs up to, which the prober stands for (V6).
-    pub backup: Option<BackedUp>,
     /// The networks of its own `WireGuard` makes, which the prober stands on
     /// as a device does (Q-159, Q-251).
     pub tunnels: Vec<Tunnel>,
@@ -320,6 +318,28 @@ pub struct World {
     /// entry abuse.ch's key is in where the feed needs it: the world serves
     /// each at its address, its list naming [`super::world::LISTED`].
     pub feeds: Vec<Fed>,
+    /// The backup hub that pulls it and that it fetches its backups back
+    /// from (Q-454), which the prober stands for where no machine of the
+    /// project is booted as it.
+    pub hub: Option<Pulling>,
+}
+
+/// The backup hub a machine is pulled by, as the prober stands for it: the
+/// network both are on, the hub's name -- which its keys in the vault are
+/// named for -- and its address, and the machine's own address there and
+/// its name, which its keys are named for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pulling {
+    /// The network the hub reaches the machine on.
+    pub network: String,
+    /// The hub, by its name.
+    pub name: String,
+    /// The hub's address there.
+    pub address: String,
+    /// The machine's address there.
+    pub machine: String,
+    /// The machine, by its name.
+    pub pulled: String,
 }
 
 /// A DNS threat feed the machine fetches, as the world serves it.
@@ -416,17 +436,6 @@ pub struct Keeper {
     pub entry: String,
     /// What the machine asks for its address, behind somebody else's NAT.
     pub address_from: Option<String>,
-}
-
-/// The target a machine backs up to, as the prober stands for it: its SFTP
-/// address, and the vault entry of the key the machine is let in by -- never
-/// the key.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BackedUp {
-    /// `sftp://user@host[:port]/directory`.
-    pub to: String,
-    /// The vault entry the machine's private key is in.
-    pub key: String,
 }
 
 /// A file system a machine mounts, as a test stands a blank disk in for it:
@@ -558,12 +567,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             [kind, word, entry] if kind == "feed" => {
                 read.feeds.push(fed_read(index + 1, word, entry)?);
             }
-            [kind, to, key] if kind == "backup" => {
-                read.backup = Some(BackedUp {
-                    to: to.clone(),
-                    key: key.clone(),
-                });
-            }
+            [kind, hub @ ..] if kind == "hub" && hub.len() == 5 => read.hub = Some(pulling(hub)),
             [kind, way] if kind == "vault" => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -645,7 +649,10 @@ fn page_read(
 /// `-`, which the prober stands for the provider of (Q-135) -- where the
 /// program is built, which needs a vault opened at boot; for each DNS
 /// threat feed it fetches, `feed`, its word and the vault entry abuse.ch's
-/// key is in or `-`, which the world serves (decision 0089); for each name
+/// key is in or `-`, which the world serves (decision 0089); for a machine a
+/// backup hub pulls, `hub`, the network, the hub's name and address, and the
+/// machine's address there and its name, whose hub the prober stands for
+/// (Q-454); for each name
 /// an operator's test asks its resolver for, `name`, the name and the
 /// address the test names or `-`, which the world has (Q-186); for each
 /// page a test of the project asks it for over HTTPS, `page`, the host, the
@@ -703,18 +710,7 @@ pub fn world(config: &Config) -> String {
     }
     kept_with(&mut out, config);
     fetched_by(&mut out, config);
-    // The target the machine backs up to, where it backs up: its vault opens
-    // at boot to give it its keys.
-    let opens = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
-    if let Some(backup) = config.backup.as_ref().filter(|_| opens)
-        && let Some(target) = &backup.target
-    {
-        let to = target.url.value.as_str();
-        line(&mut out, &["backup", to, &backup.login(&config.name.value)]);
-    }
+    pulled_by(&mut out, config);
     for test in &config.tests {
         if let Some(name) = &test.resolves {
             let address = test
@@ -848,6 +844,49 @@ fn fetched_by(out: &mut String, config: &Config) {
             out,
             &["feed", feed.word(), if feed.keyed() { entry } else { "-" }],
         );
+    }
+}
+
+/// The backup hub that pulls `config` (Q-454), a `hub` line: the network,
+/// the hub's name, its address, and the machine's own address there and its
+/// name -- which
+/// the prober stands for the hub at, where no machine of the project is
+/// booted as it.
+fn pulled_by(out: &mut String, config: &Config) {
+    let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
+        return;
+    };
+    let Some((own, _)) = config
+        .networks
+        .iter()
+        .find(|network| network.name.value == hub.network)
+        .and_then(|network| network.address.value.split_once('/'))
+    else {
+        return;
+    };
+    line(
+        out,
+        &[
+            "hub",
+            &hub.network,
+            &hub.name,
+            &hub.address,
+            own,
+            &config.name.value,
+        ],
+    );
+}
+
+/// A `hub` line's five fields: the network, the hub's name and address, the
+/// machine's address and its name.
+fn pulling(fields: &[String]) -> Pulling {
+    let field = |at: usize| fields.get(at).cloned().unwrap_or_default();
+    Pulling {
+        network: field(0),
+        name: field(1),
+        address: field(2),
+        machine: field(3),
+        pulled: field(4),
     }
 }
 
@@ -1760,53 +1799,6 @@ mod tests {
     }
 
     #[test]
-    fn the_project_s_backup_target_is_a_backup_line_of_the_world_where_the_vault_opens() {
-        // The target the machine names, by the address the project declares
-        // for it, and the vault entry of the key it is let in by -- never the
-        // name, and nothing where the vault does not open at boot.
-        use crate::project;
-        let read = project::read(
-            project::FILE,
-            "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
-             keeper\n    instances: one\nbackups:\n  - name: nas\n    url: \
-             sftp://restic@192.0.2.10:2222/srv/restic\n    host_key: ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n",
-        )
-        .expect("the project reads");
-        let entry = &read.machines[0];
-        let file = entry.file();
-        let assembled = |unlock: &str| {
-            let source = format!(
-                "vault:\n  unlock: {unlock}\npools:\n  - name: data\n    disks: \
-                 1\n    mirrored: false\n    datasets:\n      - name: srv\n        \
-                 path: /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: \
-                 vault:backup-repository\n"
-            );
-            let machine = project::machine(&file, &source).expect("the machine reads");
-            project::assemble_every(&read, project::FILE, vec![(entry, file.clone(), machine)])
-                .expect("assembles")
-                .remove(0)
-                .2
-        };
-        let world = super::world(&assembled("passphrase"));
-        assert!(
-            world.contains("backup\tsftp://restic@192.0.2.10:2222/srv/restic\tbackup-ssh\n"),
-            "{world}"
-        );
-        assert_eq!(
-            super::world_read(&world).map(|read| read.backup),
-            Ok(Some(super::BackedUp {
-                to: "sftp://restic@192.0.2.10:2222/srv/restic".to_owned(),
-                key: "backup-ssh".to_owned(),
-            }))
-        );
-        assert!(
-            !super::world(&assembled("tpm")).contains("backup\t"),
-            "nothing gives the unit its keys"
-        );
-    }
-
-    #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted = |target: &str, unlock: &str| {
             on(
@@ -1852,7 +1844,6 @@ mod tests {
                     .map(|server| (*server).to_owned())
                     .collect(),
                 keeper: None,
-                backup: None,
                 tunnels: Vec::new(),
                 names: Vec::new(),
                 pages: Vec::new(),
@@ -1864,6 +1855,7 @@ mod tests {
                     feed: atomos_threats::feed::Feed::Feodo,
                     entry: None,
                 }],
+                hub: None,
             })
         );
         // A fixed public address's router, where the world stands on its

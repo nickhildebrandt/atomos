@@ -854,15 +854,10 @@ fn rotation(entry: &str, generated: bool) -> String {
              anew when {machine} is installed anew"
         );
     }
-    if entry.starts_with("backup_repository_") {
-        return "made by atomos, and never anew: every backup in the repository is encrypted \
-                with it -- restic changes it, with the old one at hand"
-            .to_owned();
-    }
     if generated
         || entry == "ca_root"
         || entry.starts_with("wireguard_")
-        || entry.starts_with("backup_login_")
+        || entry.starts_with("backup_")
     {
         return format!("made by atomos: `atomos vault rotate {entry}`");
     }
@@ -1308,8 +1303,8 @@ mod tests {
         assert!(rotation("passphrase_gw", true).contains("gw's own passphrase"));
         assert!(rotation("ca_root", true).contains("atomos vault rotate ca_root"));
         assert!(rotation("wireguard_vpn", false).contains("atomos vault rotate"));
-        assert!(rotation("backup_login_gw", false).contains("atomos vault rotate"));
-        assert!(rotation("backup_repository_gw", false).contains("never anew"));
+        assert!(rotation("backup_pull_keeper", false).contains("atomos vault rotate"));
+        assert!(rotation("backup_host_gw", false).contains("atomos vault rotate"));
         assert!(rotation("isp", false).contains("atomos vault set isp"));
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),

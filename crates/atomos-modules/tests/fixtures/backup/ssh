@@ -1,0 +1,24 @@
+#!/bin/sh
+# A stand-in for `ssh` in the tests of the backup's programs: it reaches the
+# machine of the test named for the host -- "$S/far/<host>", the path of
+# that machine's stand-ins and the scope its key is forced to -- and runs
+# that machine's endpoint as sshd does, the request as the client asked it.
+# A stream it is told to tamper with ("$S/far/<host>.tampered") has its
+# first word changed on the way; a list it is told ("$S/far/<host>.listed")
+# is answered in place of the endpoint's.
+set -eu
+for one; do at=${request:-}; request=$one; done
+host=${at#*@}
+echo "ssh $at $request" >> "$S/calls"
+far="$S/far/$host"
+[ -f "$far" ] || { echo "ssh: connect to host $host port 2022: No route to host" >&2; exit 255; }
+read -r there scope < "$far"
+if [ "$request" = list ] && [ -f "$far.listed" ]; then
+    cat "$far.listed"
+    exit 0
+fi
+if [ -f "$far.tampered" ]; then
+    S=$there PATH="$there/bin:$PATH" SSH_ORIGINAL_COMMAND=$request "$there/bin/send-a-backup" -c "$scope" | sed 's/^stream/tampered/'
+else
+    S=$there PATH="$there/bin:$PATH" SSH_ORIGINAL_COMMAND=$request exec "$there/bin/send-a-backup" -c "$scope"
+fi

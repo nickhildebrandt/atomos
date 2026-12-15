@@ -483,7 +483,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ reach        the internet reaches nothing                                                        │
 │ traffic      it serves private, 1 route through it                                               │
 │ data         it keeps the pool system                                                            │
-│ recommended  backup: it keeps data, and nothing backs it up: `backup` sends it elsewhere         │
+│ recommended  backup: it keeps data, and nothing backs it up: a pool of another machine of its    │
+│              site that `holds: backups` pulls it                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
@@ -2169,6 +2170,47 @@ the version before, or this one whole.
 | `--to <directory>` | The directory the project's update address serves |
 | `--keys <dir>` | The keys directory the db certificate is in, where it is not the machine's |
 
+## `atomos restore [config]`
+
+Orders a restore of a machine's pools from its site's backup hub (Q-300,
+Q-454, [`backup`](modules/backup.md#a-restore)): it writes the order beside
+the machine's keys, `restore.order` in the machine's keys directory, and the
+machine's next image carries it -- built by `atomos build`, put on the
+machine by `atomos release` or `atomos install`. The order is exactly as
+authentic as the image; atomos opens no other way into a machine for it.
+
+As the machine starts with the order, it fetches the pool's backups of one
+moment, holds each to being a snapshot it took and reads every file with the
+pool's key, starts again, and -- before anything of the pool is mounted --
+puts them in the place of the live datasets, which it keeps aside as
+`<pool>/atomos-replaced`, never mounted. `--confirm` orders what the last
+restore kept aside destroyed, in a later image; nothing else destroys it.
+
+```console
+$ atomos restore examples/studio/files.atomos.yaml --at 20261214T020000Z
+note: The order [..] restores the pool projects of files as it was at 20261214T020000Z, from intranet's backups
+note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos build`, then `atomos release` or `atomos install`
+note: As it starts, files fetches the backups, holds each to being a snapshot it took and reads it whole, starts again and puts them in place; what they replace stays in projects/atomos-replaced, never mounted, until `atomos restore --confirm`
+$ atomos restore examples/studio/files.atomos.yaml --confirm
+note: It confirms the restore [..] of the pool projects: what that kept aside in projects/atomos-replaced is destroyed
+note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos build`, then `atomos release` or `atomos install`
+$ atomos restore examples/studio/files.atomos.yaml --at yesterday
+? failed
+error: "yesterday" is not a moment as a backup's snapshot names one: YYYYMMDDTHHMMSSZ, in UTC, as `atomos restore` and the hub's list say them -- 20261214T020000Z
+```
+
+A moment is one the hub holds a backup of every dataset of the pool at; the
+machine refuses one it does not, and says the moments it holds. An order
+for a pool replaces the one before it; a restore waits while an earlier
+one's replaced datasets are kept unconfirmed.
+
+| Option | Meaning |
+| --- | --- |
+| `--pool <pool>` | The pool to restore, given again for each; every pool of the machine where none is named |
+| `--at <moment>` | The moment, `YYYYMMDDTHHMMSSZ` in UTC, as a backup's snapshot names it; the newest the hub holds of every dataset where none is named |
+| `--confirm` | Confirms the restore ordered last: what it kept aside is destroyed |
+| `--keys <dir>` | The machine's keys directory, where it is not the project's |
+
 ## How it speaks
 
 Every command takes the same two options, and no others for the same purpose
@@ -2298,7 +2340,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, backup, postgres, services, vault, pools, mounts, journal, time, target, acknowledge, outputs
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, postgres, services, vault, pools, mounts, journal, time, target, acknowledge, outputs
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

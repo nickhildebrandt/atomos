@@ -348,6 +348,26 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         assert!(!joining.contains(id), "{id}: {joining:?}");
     }
 
+    // A fixed address on a network nobody runs, which is no way out, and no
+    // `dns` block: told nothing, it asks nobody, and that alone is claimed;
+    // given resolvers of its own, it is told them.
+    let lab = "networks:\n  - name: lab\n    range: 10.9.0.0/24\n    internet: none\n";
+    let fixed = "networks:\n  - network: lab\n    address: 10.9.0.20\n";
+    let untold = ids(lab, fixed);
+    assert_eq!(
+        untold,
+        BTreeSet::from(["dns:the_machine_asks_nobody".to_owned()])
+    );
+    let upstream = ids(
+        lab,
+        &format!("{fixed}dns:\n  upstream: [10.9.0.1, 10.9.0.2]\n"),
+    );
+    for id in told {
+        assert!(upstream.contains(id), "{id}: {upstream:?}");
+    }
+    assert!(!upstream.contains("dns:the_machine_asks_nobody"));
+    assert!(!joining.contains("dns:the_machine_asks_nobody"));
+
     // On no network, nothing to say of either.
     let alone = ids("", "");
     for id in asks_itself.iter().chain(&told) {

@@ -421,6 +421,32 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
 }
 
 #[test]
+fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused() {
+    // Each says how the breaking run goes, and the two cannot both hold:
+    // refused before anything is read or built.
+    let at = Workspace::new("unbroken");
+    let (ended, said) = unattended(
+        &at,
+        &[
+            "test",
+            "gw.img",
+            "--leave-out",
+            "breaking",
+            "--unbroken",
+            "firewall:answers/",
+        ],
+    );
+    assert_eq!(ended, Some(false), "{said}");
+    assert!(
+        said.contains(
+            "--unbroken names claims the breaking run does not break, and --leave-out breaking \
+             leaves the run out: give one or the other"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
     std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
@@ -483,6 +509,9 @@ fn every_command_runs_to_its_end_without_a_person() {
             "--bill-of-materials",
             "gw.cdx.json",
         ],
+        // Ends at the configuration, a machine of no project: a restore is
+        // of a machine of a project, refused before any order is written.
+        &["restore", "gw.atomos.yaml"],
         // Ends at the configuration, a machine of no project: a release is
         // of a machine of a project, refused before any key is asked for.
         &[

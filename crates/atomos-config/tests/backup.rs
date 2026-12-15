@@ -1,575 +1,458 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A machine's backup, as its file and its project write it (round 15, V6):
-//! a target declared once in the project and named by the machine, never an
-//! address of the machine's own (Q-271), the keys from the vault, and only
-//! where there is a pool.
-
-mod common;
+//! Who backs up where (Q-454, decision 0058): a pool that `holds: backups`
+//! makes its machine its site's hub, which pulls every single machine of the
+//! site with a pool -- derived, never written -- and the project's `backup`
+//! says how often and how long.
 
 use atomos_config::error::Error;
 use atomos_config::project;
-use atomos_config::schema::backup::sftp_parts;
+use atomos_config::schema::Config;
+use atomos_config::schema::backup::{Source, host_entry, pull_entry, restore_entry, signer_entry};
 
-use common::projects::machine;
-
-const PROJECT: &str = "\
-name: office
-sites:
-  - name: berlin
-    timezone: Europe/Berlin
-machines:
-  - name: files
-    instances: one
-backups:
-  - name: nas
-    url: sftp://restic@nas.example.com/srv/restic
-    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
-";
-
-/// A machine with a pool, its vault opened by a passphrase, and `backup`
-/// as `written` says.
-fn files(written: &str) -> String {
+/// A project of one site: a hub, `keeper`, a machine it pulls, `files`, a
+/// class, `desks`, and `blocks` -- the project's `backup`, say -- before
+/// its machines.
+fn site_project(blocks: &str) -> String {
     format!(
-        "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
-         mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n\
-         {written}"
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+         name: lan\n    range: 192.168.10.0/24\n    internet: none\n{blocks}machines:\n  - name: \
+         keeper\n    instances: one\n  - name: files\n    instances: one\n  - name: desks\n    \
+         instances: many\n"
     )
 }
 
-fn refused_field(result: Result<atomos_config::schema::Config, Error>) -> String {
+/// A machine's file: on `lan` at `address`, its vault opened as `unlock` --
+/// none where that is empty --
+/// and a pool `data` -- encrypted unless `plain` -- with `extra` after its
+/// datasets.
+fn file(address: &str, unlock: &str, plain: bool, extra: &str) -> String {
+    let encrypted = if plain { "" } else { "    encrypted: true\n" };
+    let vault = if unlock.is_empty() {
+        String::new()
+    } else {
+        format!("vault:\n  unlock: {unlock}\n")
+    };
+    format!(
+        "networks:\n  - network: lan\n    address: {address}\n{vault}pools:\n  \
+         - name: data\n    disks: 1\n    mirrored: false\n{encrypted}    datasets:\n      - name: \
+         srv\n        path: /srv\n{extra}"
+    )
+}
+
+/// The hub's file: its pool holds the backups.
+fn keeper() -> String {
+    file("192.168.10.2", "passphrase", false, "    holds: backups\n")
+}
+
+/// The machine it pulls.
+fn files() -> String {
+    file("192.168.10.20", "passphrase", false, "")
+}
+
+/// Every machine of `project_source`, each read from its text in
+/// `sources` -- empty where it is not there -- and assembled.
+fn site_assembled(project_source: &str, sources: &[(&str, &str)]) -> Result<Vec<Config>, Error> {
+    let project = project::read(project::FILE, project_source)?;
+    let mut read = Vec::new();
+    for entry in &project.machines {
+        let file = entry.file();
+        let text = sources
+            .iter()
+            .find_map(|(name, text)| (*name == entry.name.value).then_some(*text))
+            .unwrap_or("");
+        read.push((entry, file.clone(), project::machine(&file, text)?));
+    }
+    Ok(project::assemble_every(&project, project::FILE, read)?
+        .into_iter()
+        .map(|(_, _, config)| config)
+        .collect())
+}
+
+/// The machine named `name` of `machines`.
+fn machine_named<'a>(machines: &'a [Config], name: &str) -> &'a Config {
+    machines
+        .iter()
+        .find(|config| config.name.value == name)
+        .unwrap_or_else(|| panic!("no machine {name}"))
+}
+
+/// The refusal `result` is: its field and its problem.
+fn refusal_said<T: std::fmt::Debug>(result: Result<T, Error>) -> (String, String) {
     match result {
-        Err(Error::Invalid(invalid)) => invalid.field,
-        Err(Error::Contradiction(contradiction)) => contradiction.primary.field,
+        Err(Error::Invalid(invalid)) => (invalid.field, invalid.problem),
         other => panic!("expected a refusal, got {other:?}"),
     }
 }
 
-const NAMED: &str = "backup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: vault:backup-repository\n";
-
 #[test]
-fn a_machine_backs_up_to_the_target_its_project_names() {
-    let config = machine(PROJECT, "files", &files(NAMED)).expect("assembles");
-    let backup = config.backup.as_ref().expect("a backup");
-    assert_eq!(backup.days(), 1, "every day unless written");
-    assert_eq!(backup.calendar(), "daily");
-    // The project's target, by the name the machine wrote.
-    let target = backup.target.as_ref().expect("the target found");
+fn a_pool_that_holds_the_backups_makes_its_machine_the_hub_that_pulls_its_site() {
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    // The machine pulled: by the hub, at the hub's address on their network,
+    // every day, kept for ninety, unless the project says otherwise.
+    let sent = machine_named(&machines, "files")
+        .backup
+        .as_ref()
+        .expect("backed up");
+    let hub = sent.to.as_ref().expect("to a hub");
     assert_eq!(
-        (
-            target.name.value.as_str(),
-            target.url.value.as_str(),
-            target.host_key.value.as_str()
-        ),
-        (
-            "nas",
-            "sftp://restic@nas.example.com/srv/restic",
-            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll"
-        )
+        (hub.name.as_str(), hub.address.as_str()),
+        ("keeper", "192.168.10.2")
     );
-    // Both keys are the vault's, and asked for as any reference is.
-    let referenced: Vec<&str> = config
-        .references()
-        .iter()
-        .map(|reference| reference.field)
-        .collect();
-    assert!(referenced.contains(&"backup.login_key"), "{referenced:?}");
-    assert!(
-        referenced.contains(&"backup.repository_key"),
-        "{referenced:?}"
+    assert_eq!(
+        (sent.every, sent.keep, sent.calendar().as_str()),
+        (1, 90, "daily")
     );
-    // Built where the vault opens at boot: it takes ZFS's snapshots (M19.6).
+    assert!(sent.holding.is_none());
+    // The hub: what it holds, and whom it pulls, at which address -- a class
+    // never, and its own data never to itself.
+    let held = machine_named(&machines, "keeper")
+        .backup
+        .as_ref()
+        .expect("a hub");
+    assert!(held.to.is_none(), "a hub's own data never goes to itself");
+    let holding = held.holding.as_ref().expect("holding");
+    assert_eq!(holding.pool, "data");
+    assert_eq!(
+        holding.sources,
+        [Source {
+            name: "files".to_owned(),
+            account: "atomos-receive-1".to_owned(),
+            address: "192.168.10.20".to_owned(),
+            network: "lan".to_owned(),
+            pools: vec!["data".to_owned()],
+            host_key: None,
+            key: None,
+        }]
+    );
     assert!(
-        !atomos_config::unbuilt::derive(&config)
+        machine_named(&machines, "desks").backup.is_none(),
+        "a class is not pulled"
+    );
+    // The keys each machine's units are given: atomos's own entries, which
+    // the build makes where the vault lacks them.
+    let entries = |config: &Config| -> Vec<String> {
+        config
+            .references()
             .iter()
-            .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
-    );
-}
-
-#[test]
-fn a_backup_s_keys_are_references_to_entries_a_person_names() {
-    // The secret itself written where its reference belongs, and an entry
-    // atomos keeps for one machine -- the CA's key -- each refused at its
-    // field, the secret not repeated.
-    for (written, field) in [
-        ("login_key: vault:backup-ssh", "backup.login_key"),
-        (
-            "repository_key: vault:backup-repository",
-            "backup.repository_key",
-        ),
-    ] {
-        let (name, _) = written.split_once(": ").unwrap_or_default();
-        for (instead, problem) in [
-            ("hunter2secret", "a value where a vault reference belongs"),
-            ("vault:ca_root", "not a usable entry name"),
-        ] {
-            let source = files(&NAMED.replace(written, &format!("{name}: {instead}")));
-            let Err(Error::Invalid(refused)) = machine(PROJECT, "files", &source) else {
-                panic!("{field} as {instead} is refused");
-            };
-            assert_eq!(
-                (refused.field.as_str(), refused.problem.as_str()),
-                (field, problem)
-            );
-            assert!(
-                !refused.found.contains("hunter2secret"),
-                "{}",
-                refused.found
-            );
-        }
-    }
-}
-
-#[test]
-fn a_target_the_project_does_not_declare_is_refused_at_the_name() {
-    // A host key beside the name is no field of a machine's backup at all:
-    // the target's, in the project (tests/spellings.rs).
-    let elsewhere = NAMED.replace("to: nas", "to: offsite");
-    assert_eq!(
-        refused_field(machine(PROJECT, "files", &files(&elsewhere))),
-        "backup.to"
-    );
-}
-
-#[test]
-fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_target() {
-    // As a machine's file wrote it before every machine was one of a project
-    // (Q-271): the address. Refused at it, with what to write instead -- the
-    // target in the project, the name here.
-    let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  login_key: \
-                   vault:backup-ssh\n  repository_key: vault:backup-repository\n";
-    let refused = |source: &str| match machine(PROJECT, "files", &files(source)) {
-        Err(Error::Invalid(invalid)) => invalid,
-        other => panic!("expected a refusal, got {other:?}"),
+            .map(|reference| reference.entry.to_string())
+            .collect()
     };
-    let invalid = refused(written);
     assert_eq!(
-        (
-            invalid.field.as_str(),
-            invalid.location.line,
-            invalid.location.column
-        ),
-        ("backup.to", 11, 7),
-        "at the address"
-    );
-    assert_eq!(invalid.problem, "an address where a target's name belongs");
-    assert_eq!(
-        invalid.expected,
-        "the name of a target in the project's `backups`: nas"
-    );
-    assert_eq!(
-        invalid.found,
-        "\"sftp://restic@192.0.2.10:2222/srv/restic/files\""
-    );
-    assert!(
-        invalid
-            .remedy
-            .contains("declare the target once in the project file"),
-        "{}",
-        invalid.remedy
-    );
-    assert!(invalid.remedy.contains("`to: nas`"), "{}", invalid.remedy);
-    // Without the keys, and with an address of another scheme alike: an
-    // address is never a name.
-    for to in [
-        "sftp://restic@nas.example.com/srv/restic",
-        "rest:https://backup.example.com/files",
-    ] {
-        let bare = format!("backup:\n  to: {to}\n");
-        let invalid = refused(&bare);
-        assert_eq!(
-            (invalid.field.as_str(), invalid.location.line),
-            ("backup.to", 11),
-            "{to}"
-        );
-        assert_eq!(invalid.problem, "an address where a target's name belongs");
-    }
-}
-
-#[test]
-fn a_backup_of_a_machine_with_no_pool_is_a_contradiction() {
-    let source = format!("vault:\n  unlock: passphrase\n{NAMED}");
-    assert_eq!(
-        refused_field(machine(PROJECT, "files", &source)),
-        "backup.to"
-    );
-}
-
-#[test]
-fn a_project_s_target_is_held_to_an_address_a_host_key_and_one_name() {
-    for (from, to, field) in [
-        (
-            "url: sftp://restic@nas.example.com/srv/restic",
-            "url: https://nas.example.com/restic",
-            "backups.url",
-        ),
-        (
-            "host_key: ssh-ed25519",
-            "host_key: ssh-dss",
-            "backups.host_key",
-        ),
-    ] {
-        let project_source = PROJECT.replace(from, to);
-        match project::read("atomos.project.yaml", &project_source) {
-            Err(Error::Invalid(invalid)) => assert_eq!(invalid.field, field),
-            other => panic!("{to}: {other:?}"),
-        }
-    }
-    let twice = format!(
-        "{PROJECT}  - name: nas\n    url: sftp://restic@other.example.com/srv\n    host_key: \
-         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnly\n"
-    );
-    assert!(project::read("atomos.project.yaml", &twice).is_err());
-}
-
-#[test]
-fn an_sftp_address_is_its_user_its_host_its_port_and_its_directory() {
-    assert_eq!(
-        sftp_parts("sftp://restic@nas.example.com/srv/restic"),
-        Some(("restic", "nas.example.com", 22, "/srv/restic"))
-    );
-    assert_eq!(
-        sftp_parts("sftp://restic@192.0.2.10:2222/srv"),
-        Some(("restic", "192.0.2.10", 2222, "/srv"))
-    );
-    for refused in [
-        "sftp://nas.example.com/srv",
-        "sftp://restic@nas.example.com",
-        "sftp://restic@nas.example.com/",
-        "sftp://restic@nas.example.com:0/srv",
-        "sftp://Restic@nas.example.com/srv",
-        "sftp://restic@nas.example.com/srv//x",
-        "sftp://restic@nas.example.com/srv restic",
-        "sftp://restic@nas.example.com/$(id)",
-    ] {
-        assert_eq!(sftp_parts(refused), None, "{refused}");
-    }
-}
-
-#[test]
-fn every_claim_of_the_backup_is_built_where_the_vault_opens_at_boot() {
-    use atomos_config::expectations::{Check, derive};
-    // Where the vault opens at boot, each claim is asked as it is (M19.6).
-    let opened = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
-    let ids: Vec<&str> = opened
-        .iter()
-        .filter(|claim| claim.id.starts_with("backup:"))
-        .map(|claim| claim.id.as_str())
-        .collect();
-    assert_eq!(
-        ids,
+        entries(machine_named(&machines, "files")),
         [
-            "backup:scheduled/data",
-            "backup:ran/data",
-            "backup:released/data",
-            "backup:from_snapshots/data",
-            "backup:unprivileged/data",
-            "backup:restorable/data",
-            "backup:restorer/data",
-            "backup:key/data",
-            "backup:repository/data",
-            "backup:target",
-            "backup:host_key",
+            host_entry("files"),
+            restore_entry("files"),
+            signer_entry("files")
         ]
     );
-    for claim in opened
-        .iter()
-        .filter(|claim| claim.id.starts_with("backup:"))
-    {
-        assert!(
-            !matches!(claim.check, Check::Unbuilt { .. }),
-            "{} is said to be not built",
-            claim.id
-        );
-    }
+    assert_eq!(
+        entries(machine_named(&machines, "keeper")),
+        [host_entry("keeper"), pull_entry("keeper")]
+    );
+    // Said among the decisions, each with its reason.
+    let decided: Vec<String> = atomos_config::decisions::derive(machine_named(&machines, "files"))
+        .into_iter()
+        .filter(|decision| decision.about == "backup")
+        .map(|decision| decision.decided)
+        .collect();
+    assert_eq!(
+        decided,
+        ["pulled by keeper every 1 d, as ZFS raw sends of its encrypted pools; kept there 90 d"]
+    );
+    let decided: Vec<String> = atomos_config::decisions::derive(machine_named(&machines, "keeper"))
+        .into_iter()
+        .filter(|decision| decision.about == "backup")
+        .map(|decision| decision.decided)
+        .collect();
+    assert_eq!(
+        decided,
+        ["the pool data holds the site's backups, pulled from files"]
+    );
 }
 
 #[test]
-fn a_restore_is_claimed_to_run_as_its_own_account_and_never_as_root() {
-    use atomos_config::expectations::{Breaker, Check, derive};
-    let claims = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
-    let restorer = claims
-        .iter()
-        .find(|claim| claim.id == "backup:restorer/data")
-        .expect("claimed");
-    let Check::CommandSucceeds { argv } = &restorer.check else {
-        panic!("a yes or no: {:?}", restorer.check);
-    };
-    // Broken by giving the restore back to root.
-    let Breaker::Commands { breaks, .. } = &restorer.breaker else {
-        panic!("{:?}", restorer.breaker);
-    };
-    assert!(breaks.contains("User=root"), "{breaks}");
-    // What systemd says of each unit and what the account is decide it.
-    let holds = |user: &str, dynamic: &str, account: &str| {
-        let temporary = tempfile::tempdir().expect("a directory");
-        let at = temporary.path();
-        for (tool, script) in [
-            (
-                "systemctl",
-                format!(
-                    "case \"$*\" in \
-                     'show --property=User --value atomos-restore-data.service'|\
-                     'show --property=User --value atomos-restore-check-data.service') \
-                     echo {user} ;; \
-                     'show --property=DynamicUser --value '*) echo {dynamic} ;; \
-                     *) exit 2 ;; esac"
-                ),
-            ),
-            (
-                "getent",
-                format!("[ \"$*\" = 'passwd atomos-restore' ] && echo '{account}'"),
-            ),
-        ] {
-            atomos_testkit::executable::write(
-                at.join(tool),
-                format!("#!/bin/sh\n{script}\n"),
-                0o755,
-            );
-        }
-        std::process::Command::new(&argv[0])
-            .args(&argv[1..])
-            .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
-            .status()
-            .expect("sh runs")
-            .success()
-    };
-    let account = "atomos-restore:x:944:944:atomos-restore:/nonexistent:/usr/sbin/nologin";
-    assert!(holds("atomos-restore", "no", account));
-    assert!(!holds("root", "no", account));
-    assert!(!holds("", "yes", account));
-    assert!(!holds(
-        "atomos-restore",
-        "no",
-        "atomos-restore:x:944:944:atomos-restore:/home/r:/bin/sh"
-    ));
-}
-
-#[test]
-fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_open() {
-    use atomos_config::expectations::{Check, derive};
-    let opened = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
-    // The address is the target's, said of its line in the project file --
-    // not of the name the machine's `to` says.
-    let target = opened
-        .iter()
-        .find(|claim| claim.id == "backup:target")
-        .expect("claimed");
-    assert_eq!(
-        (
-            target.origin.field.as_str(),
-            target.origin.line,
-            target.origin.file()
-        ),
-        ("backups.url", Some(10), "atomos.project.yaml: ".to_owned())
-    );
-    // The host key is the target's, said of its line in the project file.
-    let pinned = opened
-        .iter()
-        .find(|claim| claim.id == "backup:host_key")
-        .expect("claimed");
-    assert_eq!(
-        (
-            pinned.origin.field.as_str(),
-            pinned.origin.line,
-            pinned.origin.file()
-        ),
-        (
-            "backups.host_key",
-            Some(11),
-            "atomos.project.yaml: ".to_owned()
-        )
-    );
-    assert_eq!(
-        pinned.check,
-        Check::FileContains {
-            path: "/etc/atomos/backup/known_hosts".to_owned(),
-            needle: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll".to_owned(),
-        }
-    );
-    // Where a TPM opens it, nothing gives the unit its keys: not built.
-    let config = machine(
-        PROJECT,
-        "files",
-        &files(NAMED).replace("unlock: passphrase", "unlock: tpm"),
+fn the_project_s_backup_says_how_often_and_how_long() {
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(
+        &site_project("backup:\n  every: 7d\n  keep: 365d\n"),
+        &[("keeper", &keeper), ("files", &files)],
     )
-    .expect("assembles");
+    .expect("the project assembles");
+    let sent = machine_named(&machines, "files")
+        .backup
+        .as_ref()
+        .expect("backed up");
+    assert_eq!(
+        (sent.every, sent.keep, sent.calendar().as_str()),
+        (7, 365, "weekly")
+    );
+    assert_eq!(sent.every_at.map(|at| at.line), Some(10));
+    assert_eq!(sent.keep_at.map(|at| at.line), Some(11));
+}
+
+#[test]
+fn an_interval_or_a_keeping_that_is_no_whole_days_in_bounds_is_refused() {
+    for (written, field) in [
+        ("every: 12h", "backup.every"),
+        ("every: 31d", "backup.every"),
+        ("every: 7d\n  keep: 3d", "backup.keep"),
+        ("keep: 3651d", "backup.keep"),
+        ("keep: 36h", "backup.keep"),
+    ] {
+        let source = site_project(&format!("backup:\n  {written}\n"));
+        assert_eq!(
+            refusal_said(project::read(project::FILE, &source)).0,
+            field,
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn the_settings_of_a_backup_no_pool_holds_are_refused() {
+    let files = files();
+    let other = file("192.168.10.3", "passphrase", false, "");
+    let (field, problem) = refusal_said(site_assembled(
+        &site_project("backup:\n  every: 7d\n"),
+        &[("keeper", &other), ("files", &files)],
+    ));
+    assert_eq!(
+        (field.as_str(), problem.as_str()),
+        ("backup", "the settings of a backup no machine holds")
+    );
+    // And without them, nobody is backed up, and nothing is refused.
+    let machines =
+        site_assembled(&site_project(""), &[("files", &files)]).expect("the project assembles");
+    assert!(machines.iter().all(|config| config.backup.is_none()));
+}
+
+#[test]
+fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
+    let keeper = keeper();
+    let files = files();
+    // A class holds no backups: it has no fixed address.
+    let class = file("dhcp", "passphrase", false, "    holds: backups\n")
+        .replace("    address: dhcp\n", "");
+    assert_eq!(
+        refusal_said(site_assembled(&site_project(""), &[("desks", &class)])),
+        (
+            "pools.holds".to_owned(),
+            "a class that holds the backups".to_owned()
+        )
+    );
+    // One hub to a site.
+    let second = file("192.168.10.20", "passphrase", false, "    holds: backups\n");
+    assert_eq!(
+        refusal_said(site_assembled(
+            &site_project(""),
+            &[("keeper", &keeper), ("files", &second)]
+        ))
+        .1,
+        "a second pool that holds the backups of one site"
+    );
+    // A pool a hub pulls is encrypted: it holds ciphertext alone.
+    let plain = file("192.168.10.20", "", true, "");
+    assert_eq!(
+        refusal_said(site_assembled(
+            &site_project(""),
+            &[("keeper", &keeper), ("files", &plain)]
+        )),
+        (
+            "pools.encrypted".to_owned(),
+            "a pool its site's backup hub pulls, and not encrypted".to_owned()
+        )
+    );
+    // A machine the hub reaches on no network at a fixed address.
+    let away = files.replace("    address: 192.168.10.20\n", "");
+    let unaddressed = away.replace(
+        "  - network: lan\n",
+        "  - network: lan\n    address: dhcp\n",
+    );
+    assert_eq!(
+        refusal_said(site_assembled(
+            &site_project(""),
+            &[("keeper", &keeper), ("files", &unaddressed)]
+        )),
+        (
+            "machines.site".to_owned(),
+            "a machine its site's backup hub reaches on no network".to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_machine_whose_vault_opens_nothing_at_boot_is_not_pulled_and_its_claims_say_so() {
+    let keeper = keeper();
+    let sealed = file("192.168.10.20", "tpm", false, "");
+    let machines = site_assembled(
+        &site_project(""),
+        &[("keeper", &keeper), ("files", &sealed)],
+    )
+    .expect("the project assembles");
+    let holding = machine_named(&machines, "keeper")
+        .backup
+        .as_ref()
+        .and_then(|backup| backup.holding.as_ref())
+        .expect("a hub");
+    assert!(holding.sources.is_empty(), "nothing to pull from");
+    let files = machine_named(&machines, "files");
     assert!(
-        atomos_config::unbuilt::derive(&config)
+        files
+            .backup
+            .as_ref()
+            .is_some_and(|backup| backup.to.is_some())
+    );
+    assert!(
+        atomos_config::unbuilt::derive(files)
             .iter()
             .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
     );
-    let claims = derive(&config);
-    for id in [
-        "backup:scheduled/data",
-        "backup:ran/data",
-        "backup:key/data",
-        "backup:repository/data",
-        "backup:target",
-        "backup:host_key",
-    ] {
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("no {id}"));
-        assert!(
-            matches!(claim.check, Check::Unbuilt { .. }),
-            "{id} is said to be not built: {:?}",
-            claim.check
-        );
-    }
-    let target = claims
-        .iter()
-        .find(|claim| claim.id == "backup:target")
-        .expect("there");
-    let Check::Unbuilt { claim, .. } = &target.check else {
-        panic!("unbuilt");
+}
+
+#[test]
+fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let ids = |name: &str| -> Vec<String> {
+        atomos_config::expectations::derive(machine_named(&machines, name))
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| id.starts_with("backup:"))
+            .collect()
     };
     assert_eq!(
-        **claim,
-        Check::FileContains {
-            path: "/etc/atomos/backup/settings".to_owned(),
-            needle: "to=sftp://restic@nas.example.com/srv/restic\n".to_owned(),
-        },
-        "the project's address, not the name"
-    );
-}
-
-#[test]
-fn the_timer_is_asked_for_the_calendar_its_interval_is_as_systemd_shows_it() {
-    use atomos_config::expectations::{Check, derive};
-    for (written, shown) in [
-        ("", "OnCalendar=*-*-* 00:00:00"),
-        ("  every: 7d\n", "OnCalendar=Mon *-*-* 00:00:00"),
-        ("  every: 3d\n", "OnCalendar=*-*-01/3 00:00:00"),
-    ] {
-        let claims = derive(
-            &machine(PROJECT, "files", &files(&format!("{NAMED}{written}"))).expect("assembles"),
-        );
-        let scheduled = claims
-            .iter()
-            .find(|claim| claim.id == "backup:scheduled/data")
-            .expect("claimed");
-        let Check::CommandSucceeds { argv } = &scheduled.check else {
-            panic!("asked by a command: {:?}", scheduled.check);
-        };
-        assert!(
-            argv.last().is_some_and(|script| script.contains(shown)),
-            "{shown} in {argv:?}"
-        );
-    }
-}
-
-#[test]
-fn a_backup_takes_every_dataset_atomos_makes_on_its_pool_and_breaks_each_new_claim() {
-    use atomos_config::expectations::{Breaker, Check, derive};
-    // The declared dataset, the journal's, PostgreSQL's and the runtime
-    // vault's on the first pool, each at its place (M19.6); none of a pool
-    // the configuration does not declare.
-    let written = files(NAMED).replace(
-        "\nbackup:",
-        "\npostgres:\n  databases:\n    - name: notes\nbackup:",
-    );
-    let config = machine(PROJECT, "files", &written).expect("assembles");
-    assert_eq!(
-        config.backed_up("data"),
+        ids("files"),
         [
-            ("srv", "/srv"),
-            ("atomos-journal", "/var/log/journal"),
-            ("atomos-postgresql", "/var/lib/postgresql"),
-            ("atomos-keyring", "/var/lib/atomos-keyring/vault"),
+            "backup:endpoint",
+            "backup:scheduled/data",
+            "backup:snapshotted/data",
+            "backup:raw_only/data",
+            "backup:restorable/data",
+            "backup:moment/data",
         ]
     );
-    assert_eq!(config.backed_up("elsewhere"), []);
-    let claims = derive(&config);
-    let breaks = |id: &str| {
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("no {id}"));
-        let Breaker::Commands { breaks, .. } = &claim.breaker else {
-            panic!("{id} is broken by commands");
-        };
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("{id} is asked by a command");
-        };
-        (breaks.clone(), argv.join(" "))
+    // The moment asked, as the marker says it; broken by a snapshot handed
+    // back under the newest's name, as a hub that renames one would.
+    let moment = atomos_config::expectations::derive(machine_named(&machines, "files"))
+        .into_iter()
+        .find(|claim| claim.id == "backup:moment/data")
+        .expect("claimed");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &moment.check else {
+        panic!("a script: {:?}", moment.check);
     };
-    // Snapshots taken and never let go, the live dataset where its snapshot
-    // belongs, and restic given the power to administer and to mount.
-    let (broken, asked) = breaks("backup:released/data");
     assert!(
-        broken.contains("atomos-backup-snapshot-data.service.d'")
-            && broken.contains("[Service]\nExecStopPost='"),
-        "{broken}"
+        argv[2].contains("its moment marker names it")
+            && argv[2].contains("systemctl start atomos-restore-fetch-data.service"),
+        "{argv:?}"
     );
-    assert!(
-        asked.contains("systemctl start atomos-backup-data.service")
-            && asked.contains("--property=ActiveState --value atomos-backup-snapshot-data.service")
-            && asked.contains("zfs list -H -t snapshot -o name -r 'data'")
-            && asked.contains("' /run/atomos-backup/data/'"),
-        "{asked}"
-    );
-    let (broken, asked) = breaks("backup:unprivileged/data");
-    assert!(
-        broken.contains("atomos-backup-data.service.d'")
-            && broken.contains("CapabilityBoundingSet=CAP_SYS_ADMIN")
-            && broken.contains("SystemCallFilter=@mount"),
-        "{broken}"
-    );
-    assert!(
-        asked.contains("grep -qiw cap_sys_admin")
-            && asked.contains("grep -q /dev/zfs")
-            && asked.contains("mount|umount|umount2|move_mount")
-            && asked.ends_with("systemctl start atomos-backup-data.service"),
-        "{asked}"
-    );
-    let (broken, asked) = breaks("backup:from_snapshots/data");
-    assert!(
-        broken.contains("BindReadOnlyPaths=/srv:/run/atomos-backup/data/srv"),
-        "{broken}"
-    );
-    assert!(
-        asked.contains("_SYSTEMD_INVOCATION_ID=$run")
-            && asked
-                .contains("snapshots alone, each mounted read-only at /run/atomos-backup/data:"),
-        "{asked}"
+    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &moment.breaker else {
+        panic!("commands: {:?}", moment.breaker);
+    };
+    for needle in [
+        "ExecStartPost=+/bin/sh /run/atomos-replayed/replay",
+        "zfs rename \"$1\" \"$2\"",
+        "/etc/atomos/backup/datasets/data",
+    ] {
+        assert!(breaks.contains(needle), "{needle}: {breaks}");
+    }
+    assert!(mends.contains("rm -f /run/systemd/system/"), "{mends}");
+    assert_eq!(
+        ids("keeper"),
+        [
+            "backup:endpoint",
+            "backup:thinned/data",
+            "backup:append_only/files",
+            "backup:bounded/files",
+            "backup:pulled/files",
+            "backup:current/files",
+        ]
     );
 }
 
 #[test]
-fn a_backup_is_made_every_whole_day_to_every_thirtieth_and_at_no_other_interval() {
-    for every in ["7d", "30d"] {
-        let written = format!("backup:\n  to: nas\n  every: {every}\n");
-        assert!(
-            machine(PROJECT, "files", &files(&written)).is_ok(),
-            "{every}"
-        );
-    }
-    for every in ["12h", "31d", "36h"] {
-        let written = format!("backup:\n  to: nas\n  every: {every}\n");
-        let refused = machine(PROJECT, "files", &files(&written));
-        assert_eq!(refused_field(refused), "backup.every", "{every}");
-    }
+fn a_hub_with_no_machine_to_pull_says_so() {
+    let keeper = keeper();
+    let machines =
+        site_assembled(&site_project(""), &[("keeper", &keeper)]).expect("the project assembles");
+    let decided: Vec<String> = atomos_config::decisions::derive(machine_named(&machines, "keeper"))
+        .into_iter()
+        .filter(|decision| decision.about == "backup")
+        .map(|decision| decision.decided)
+        .collect();
+    assert_eq!(
+        decided,
+        ["the pool data holds the site's backups, and pulls no machine"]
+    );
 }
 
 #[test]
-fn a_key_atomos_would_keep_under_a_name_the_vault_cannot_take_is_refused() {
-    // Fifty characters: `backup_login_` and the name fit the vault's 64,
-    // `backup_repository_` and the name do not; fifty-two, neither does.
-    for (length, field) in [(50, "backup.repository_key"), (52, "backup.login_key")] {
-        let long = format!("files-{}", "x".repeat(length - 6));
-        let project = PROJECT.replace("  - name: files\n", &format!("  - name: {long}\n"));
-        let refused = machine(&project, &long, &files("backup:\n  to: nas\n"));
-        let Err(Error::Invalid(invalid)) = refused else {
-            panic!("expected a refusal, got {refused:?}");
-        };
-        assert_eq!(invalid.field, field, "{length}");
-        assert!(
-            invalid.to_string().contains("shorten the machine's name"),
-            "{invalid}"
-        );
-        // Written by a person, the entry is theirs to name.
-        assert!(machine(&project, &long, &files(NAMED)).is_ok());
-    }
+fn a_service_on_the_backup_s_port_of_a_hub_is_refused_naming_its_pool() {
+    let keeper = format!(
+        "{}services:\n  - name: echo\n    command: [/usr/bin/socat, \"TCP-LISTEN:2022,fork\", \
+         \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/2022]\n    reachable_from: [lan]\n",
+        keeper()
+    );
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let hub = machine_named(&machines, "keeper");
+    let Err(Error::Contradiction(refused)) = hub.validate("keeper.atomos.yaml") else {
+        panic!("a service on the endpoint's port taken");
+    };
+    assert!(
+        refused.problem.contains("answers on tcp/2022"),
+        "{}",
+        refused.problem
+    );
+    assert_eq!(refused.related.len(), 1, "{:?}", refused.related);
+    assert_eq!(refused.related[0].field, "pools.holds");
+    assert_eq!(
+        refused.related[0].note,
+        "the backup's endpoint answers on 2022"
+    );
+}
+
+#[test]
+fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_stands_for() {
+    use atomos_config::expectations::wire::{Pulling, world, world_read};
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let written = world(machine_named(&machines, "files"));
+    assert!(
+        written
+            .lines()
+            .any(|line| line == "hub\tlan\tkeeper\t192.168.10.2\t192.168.10.20\tfiles"),
+        "{written}"
+    );
+    assert_eq!(
+        world_read(&written).map(|read| read.hub),
+        Ok(Some(Pulling {
+            network: "lan".to_owned(),
+            name: "keeper".to_owned(),
+            address: "192.168.10.2".to_owned(),
+            machine: "192.168.10.20".to_owned(),
+            pulled: "files".to_owned(),
+        }))
+    );
+    // The hub's own world names none: nobody pulls it.
+    assert!(!world(machine_named(&machines, "keeper")).contains("hub\t"));
+    // Nor one whose hub is on a network it has no address on: there is no
+    // address of its own the prober could pull it at.
+    let mut again = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let apart = again
+        .iter_mut()
+        .find(|config| config.name.value == "files")
+        .expect("files");
+    apart.networks.clear();
+    assert!(!world(apart).contains("hub\t"), "{}", world(apart));
 }

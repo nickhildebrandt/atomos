@@ -4,13 +4,16 @@
 //! account where it owns what it leaves, root only as one of the cases the
 //! unit module argues -- without a socket, in a PID namespace of its own and
 //! for what runs to its end -- and a user of the moment that leaves nothing
-//! behind it.
+//! behind it. What reaches beyond the service's own processes is root's
+//! alone, and narrower still: a mount, in a namespace of its own; a start of
+//! the machine again, after `/bin/true` alone.
 
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Capability, Device, Kind, Network, Restart, Root, Service, User,
+    self, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
+    SystemCalls, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -345,3 +348,53 @@ fn a_named_account_is_rendered_for_a_service_that_owns_files() {
 }
 
 // --- what the caller can say -------------------------------------------
+
+#[test]
+fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() {
+    for (service, named) in [
+        // Mounting, by an account that is not root, or by root refused every
+        // call that mounts.
+        (
+            Service {
+                mounting: Mounting::OwnNamespace,
+                ..plain()
+            },
+            "it mounts, which only root does",
+        ),
+        (
+            Service {
+                mounting: Mounting::OwnNamespace,
+                user: User::Root(Root::Storage),
+                kind: Kind::Oneshot,
+                restart: Restart::Never,
+                refused_calls: vec![SystemCalls::Mount],
+                ..plain()
+            },
+            "only where it is not refused every call that mounts",
+        ),
+        // Starting the machine again after a command that decides: its own,
+        // or one before or after `/bin/true`.
+        (
+            Service {
+                succeeding: Succeeding::Restarts,
+                ..plain()
+            },
+            "it starts the machine again as it succeeds",
+        ),
+        (
+            Service {
+                succeeding: Succeeding::Restarts,
+                start_before: vec![vec!["/usr/bin/thing".to_owned()]],
+                ..plain().running(&["/bin/true"])
+            },
+            "its one command is `/bin/true`",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::install(&mut rootfs, &service)
+            .expect_err("it cannot be said")
+            .to_string();
+        assert!(said.contains("thing") && said.contains(named), "{said}");
+        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+    }
+}

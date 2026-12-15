@@ -2935,11 +2935,21 @@ thing everywhere in this project, made the way Debian makes one:
 - a system account, with an id from the system range;
 - **a group of the same name**, created with it and containing only it;
 - no password, and none possible;
-- no login shell;
+- no login shell, but in the one case below;
 - no home directory — `/nonexistent`, because a service that needs somewhere to
   write is given a state directory, and a home is a place things accumulate;
 - nothing in it that would let anybody log in, which the check step refuses to
   express in the first place.
+
+**An account logged in at by keys alone takes its one program as its
+shell**, and that is the one case of a shell: the git-shell pattern
+(`Account::restricted_to`, `Shell::Restricted`). OpenSSH runs a key's forced
+command through the account's shell, so the shell is the last word on what a
+login may run; a program that answers a fixed set of requests and refuses
+everything else, never an interpreter, makes it so whatever the server's
+settings or a key's options say. Today one: the backup's endpoint,
+`atomos-backup` (Q-454), whose shell sends a snapshot raw and nothing else.
+It has no password and no home, like every other.
 
 **It is one line to ask for.** The point of the pattern is that nobody assembles
 those six properties by hand — not in the standard library, where

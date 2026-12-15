@@ -1,0 +1,30 @@
+#!/bin/sh
+# A stand-in for `ssh-keygen -Y` in the tests of the backup's programs: a
+# signature in the armour OpenSSH writes, whose body is the signing key's
+# first line and the message, base64; verified where the message is the one
+# signed and the allowed signers name that key for the identity and the
+# backup's namespace. What it does not sign is what OpenSSH's own test, an
+# oracle, asks.
+set -eu
+echo "ssh-keygen $*" >> "$S/calls"
+action= key= allowed= identity= signature=
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -Y) action=$2; shift ;; -f) key=$2; allowed=$2; shift ;;
+        -I) identity=$2; shift ;; -s) signature=$2; shift ;; -n) shift ;; -q) ;;
+    esac
+    shift
+done
+message=$(cat)
+case $action in
+    sign)
+        echo '-----BEGIN SSH SIGNATURE-----'
+        printf '%s|%s' "$(head -n 1 "$key")" "$message" | base64 -w 60
+        echo '-----END SSH SIGNATURE-----' ;;
+    verify)
+        decoded=$(sed '1d;$d' "$signature" | tr -d '\n' | base64 -d 2>/dev/null) || exit 255
+        [ "${decoded#*|}" = "$message" ] || exit 255
+        grep -qxF "$identity namespaces=\"atomos-backup\" ${decoded%%|*}" "$allowed" || exit 255
+        echo "Good \"atomos-backup\" signature for $identity" ;;
+    *) exit 2 ;;
+esac

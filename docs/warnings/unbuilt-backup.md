@@ -6,16 +6,17 @@ warning](README.md#acknowledging-a-warning).
 
 ## What it says
 
-The configuration names where the machine's pools are backed up -- and its
-vault is opened by a TPM, which only the installer seals.
+A pool of its site holds the backups, whose hub would pull the machine --
+and its vault is opened by a TPM, which only the installer seals.
 
 ## Why it warns
 
 The backup is given its keys by the keyring, which opens the vault at boot
 ([`backup`](../modules/backup.md)); a vault a TPM opens is not opened until the
 installer seals it to the machine, and the installer is not built. So nothing
-of the backup is written, and a file that says the machine is backed up, and
-a machine that is not, is a decision made silently unless it is said.
+of the backup is written and the hub does not pull it, and a site whose hub
+pulls every machine but this one is a decision made silently unless it is
+said.
 
 ## What to do
 

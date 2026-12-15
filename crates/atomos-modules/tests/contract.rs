@@ -385,25 +385,34 @@ const ROWS: &[Row] = &[
     Row {
         id: "backup",
         claims: Claimed::Ids(&["backup:"]),
-        // What it writes is read by the programs that use it, in the
-        // scenarios: the settings and the programs by the shell that runs
-        // them, the host key by ssh against a real SFTP server, the
-        // repository by restic -- on the machine, and on the host, where
-        // restic reads the backup back.
-        oracle: Not(
-            "read by sh, ssh and restic themselves in the scenarios, against a real SFTP server, \
-             and by restic again on the host",
-        ),
-        scenario: Tests(&[
-            "a_virtual_machine_backs_its_pool_up_to_an_sftp_target",
-            "a_backup_taken_while_a_service_writes_holds_its_datasets_at_one_moment",
+        // OpenSSH verifying the signature a snapshot carries, as the
+        // snapshot's program makes it; and real ZFS and a real sshd running
+        // what this writes, in the scenario.
+        oracle: Tests(&[
+            "openssh_verifies_the_signature_a_snapshot_carries_and_refuses_one_changed",
+            "a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole",
         ]),
-        // The making of a backup's snapshots, or of a check's dataset, cut
-        // short at every change it makes, and what is left let go; a backup
-        // damaged on its target, and the restore's check that fails for it.
+        // A machine with a pool and a hub stood for by the prober: pulled
+        // raw from bookmarks, fetched back and read whole, a restore order
+        // carried out across its starts.
+        scenario: Tests(&["a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole"]),
+        // A stream tampered with, a plain send, a list that is none of the
+        // backup's, a snapshot received as another, every request and scope
+        // the endpoint does not have, a send cut short, a dataset in the
+        // clear or with a property of its own, and what was checked received
+        // onto afterwards, an older snapshot handed back under a newer name
+        // or GUID, and a link where a moment marker's directory belongs.
         faults: Tests(&[
-            "a_run_cut_short_at_any_change_leaves_nothing_the_next_does_not_let_go",
-            "a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it",
+            "a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole",
+            "an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker",
+            "the_marker_s_directory_is_made_its_own_anew_and_a_link_in_its_place_never_followed",
+            "a_list_that_is_none_a_snapshot_that_is_another_and_a_clone_fail_the_pull",
+            "it_refuses_a_login_a_scope_and_a_request_it_does_not_have",
+            "a_send_cut_short_lets_its_hold_go_and_an_unknown_base_is_sent_whole",
+            "a_fetch_held_to_what_the_hub_listed_and_a_tampered_stream_refused",
+            "a_dataset_in_the_clear_under_another_root_or_key_or_with_a_property_of_its_own_is_neither_checked_nor_restored",
+            "a_restore_order_is_fetched_checked_and_marked_where_only_root_marks",
+            "a_checked_restore_is_put_in_place_as_the_machine_starts_and_confirmed_once",
         ]),
     },
     Row {
@@ -521,6 +530,7 @@ fn sources() -> String {
     let mut found = String::new();
     for directory in [
         "src",
+        "src/backup",
         "tests",
         "tests/common",
         "../atomos-settings/tests",
@@ -536,6 +546,47 @@ fn sources() -> String {
         }
     }
     found
+}
+
+/// Every source file below `directory`, with its path.
+fn every_source(directory: &Path, found: &mut Vec<(std::path::PathBuf, String)>) {
+    for entry in std::fs::read_dir(directory).expect("a directory").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            every_source(&path, found);
+        } else if path.extension().is_some_and(|kind| kind == "rs") {
+            let text = std::fs::read_to_string(&path).expect("readable");
+            found.push((path, text));
+        }
+    }
+}
+
+#[test]
+fn only_the_backup_s_endpoint_is_an_account_that_logs_in_to_a_program_of_its_own() {
+    // CONTRIBUTING "The account pattern": an account logged in at by keys
+    // alone takes its one program as its shell, and that is the one case of
+    // a shell -- today the backup's endpoint alone (Q-454). A second is a
+    // decision, and this row with it.
+    let mut found = Vec::new();
+    every_source(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
+    let asking: Vec<String> = found
+        .iter()
+        .flat_map(|(path, text)| {
+            text.lines()
+                .filter(|line| line.contains(".restricted_to("))
+                .map(move |line| format!("{}: {}", path.display(), line.trim()))
+        })
+        .collect();
+    assert_eq!(asking.len(), 1, "{asking:#?}");
+    assert!(
+        asking[0].contains("backup/mod.rs")
+            && asking[0]
+                .contains("Account::service(ENDPOINT_ACCOUNT).restricted_to(ENDPOINT_PROGRAM)"),
+        "{asking:#?}"
+    );
 }
 
 #[test]

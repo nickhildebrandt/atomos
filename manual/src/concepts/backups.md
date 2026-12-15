@@ -1,0 +1,185 @@
+---
+type: explanation
+area: storage
+---
+
+# Backups
+
+atomos backs a machine's pools up by ZFS raw sends, pulled by the backup hub
+of its site. The hub keeps a copy of every pool and can read none of them:
+what it receives is the pool's own ciphertext, and the key that opens it
+never leaves the machine. This page explains how that works, why the hub
+needs no key, and what it costs.
+
+## The flow at a glance
+
+Each machine snapshots its pools on its own. The hub asks each machine for
+what it lacks and keeps it; a machine that needs its data again asks the hub
+for its own and opens it with its own key.
+
+{{#diagram backups}}
+
+## The hub
+
+A pool with `holds: backups` makes its machine the backup hub of its site.
+The hub pulls every single machine of the site that has a pool and reaches
+it on a network both share at a fixed address. It never pulls itself, and a
+site has one hub. The project says how often and how long, once for all:
+`backup.every`, a whole number of days, one by default, and `backup.keep`,
+ninety days by default.
+
+Every pool of a machine the hub pulls must be encrypted. atomos refuses the
+configuration otherwise, because ZFS sends a dataset that is not encrypted only in
+the clear, and the hub would hold the data itself.
+
+## Snapshots, at one moment
+
+On each machine, one `zfs snapshot` takes every dataset of a pool at once,
+so that each service's data is as it stood together with every other's. Each
+snapshot is bookmarked, and signed with a key of the machine's own over the
+machine's name, the snapshot's and its GUID -- ZFS's own number for it --
+so that the machine can know its own snapshots again where it lost
+everything else. The machine keeps its snapshots for two weeks and the
+bookmarks, which hold no data, for as long as a hub keeps a backup at the
+most. PostgreSQL writes out what it holds just before its pool's snapshot,
+and recovers the rest from its write-ahead log as after a power cut.
+
+## Raw sends, pulled
+
+The hub connects to the machine's backup endpoint, an SSH server of the
+backup's own on port 2022, with a key of its own and from its own address
+alone. The endpoint runs one program, which answers two requests: the list
+of the backup's snapshots, and one snapshot as a raw stream, whole or from an
+earlier snapshot or bookmark. A raw stream, `zfs send -w`, is the blocks as
+they lie on the disk, encrypted and authenticated with the dataset's key.
+The endpoint's account holds ZFS's delegated power `send:encrypted` and no
+other way of sending: the kernel itself refuses a stream in the clear,
+whatever the hub asks.
+
+The hub receives each stream into a dataset of its own with `zfs receive`,
+never with `-F`, so a machine can add to its history and never roll it back.
+It checks that each snapshot it received is the one the machine listed, by
+its GUID, and keeps its newest snapshot of each dataset under a hold. A hub
+that was away, or a machine that thinned the snapshot the hub last had,
+continues from the bookmark of it. A machine that holds neither -- a pool
+made anew, a restore -- begins a new *generation* on the hub, sent whole;
+the old one is kept as long as any backup is, and thinned away after.
+
+The hub thins by its own clock, never the machine's: a backup received
+longer ago than the project keeps is destroyed, never the newest. Each
+machine's part of the hub's pool is held to a quota, its share of nine
+tenths of the pool, so that one machine sending without end fills its own
+share and no other's.
+
+Every part runs as an account of its own, given exactly its powers over ZFS
+by `zfs allow`: sending on the machine, snapshotting there; on the hub,
+receiving -- one account for each machine, which reaches that machine's part
+alone -- and thinning. None of them is root. The one unit of root's that
+grants those powers as the machine starts reaches no network.
+
+## Why the hub needs no key
+
+ZFS encrypts each block and its metadata with the dataset's key and keeps a
+message authentication code with it. A raw send carries those blocks as they
+are, so receiving, holding, thinning by `zfs destroy` and scrubbing need no
+key, because ZFS checks a block's checksum without decrypting it. The hub scrubs its
+pool every month, as every pool. The key comes into play only on the machine,
+when it opens what it fetched back.
+
+## What a compromised hub can and cannot do
+
+Someone who controls the hub can:
+
+- Destroy or withhold the backups it holds, and stop pulling.
+- See what ZFS keeps in the clear about each dataset: its name and its
+  snapshots' -- and so when each was taken -- their sizes and how much
+  changed between two, their GUIDs and the machine's signatures over them,
+  and how they are encrypted (the algorithm and the key's format).
+- See what a raw stream leaves in the clear for the receiver to place each
+  block: how many objects -- files and directories -- a dataset holds, how
+  large each is, to the block, and between two snapshots which of them
+  changed and where. File names, directories' contents, every file's data
+  and the files' attributes are encrypted.
+- Send a machine something other than its backup when it fetches one back.
+
+They cannot read a backup, or reach the machine's data: the hub's key lets
+it ask a machine's endpoint for raw sends of the backup's snapshots, and
+nothing else. A stream altered on its way is refused by `zfs receive`, and a
+block altered where the hub keeps it fails its authentication code when the
+machine reads it with its key.
+
+They cannot hand back an older backup **as** a newer one. A snapshot's
+name, and the GUID a raw stream carries, are the hub's word, which no
+authentication code covers: a hub can rename its copy of Monday's snapshot
+to Tuesday's, or write Tuesday's GUID into its stream. So the machine writes
+a **moment marker** into each dataset as it takes the snapshot --
+`atomos-backup <machine> <pool>/<dataset>@<snapshot>`, in
+`.atomos-backup/moment` below where the dataset is mounted. The marker is
+part of the encrypted data, under the same authentication codes, which the
+hub cannot forge without the key; the check reads it with the pool's key
+and refuses a backup whose marker names another moment than the one asked.
+
+What they **can** still do is **withhold**: keep the newest backups back and
+offer the older ones as all there is. A restore of `newest` then takes the
+newest the hub admits to. The check says how many snapshots behind the
+machine's own newest the backup is, from the machine's bookmarks -- a
+restore much further behind than expected is the sign -- but a pool made
+anew has no bookmarks left to compare. What the restore replaced is kept
+until it is confirmed, so nothing written since is lost.
+A second copy at another site, which atomos does not build yet, is what
+survives a hub that is lost or turned.
+
+The machine trusts the hub's streams as far as the kernel's `zfs receive`
+parses them; atomos runs no validator of its own in front of it. A hub that
+sends a crafted stream reaches the kernel's parser of a machine that fetches
+from it, which is the risk this design accepts.
+
+## Restoring
+
+A restore is ordered by the operator and carried out by the machine:
+`atomos restore` writes the order beside the machine's keys, and the
+machine's next image carries it. The order is exactly as authentic as the
+image -- signed and checked as an update is -- and no other way into the
+machine is opened for it.
+
+{{#diagram restore}}
+
+As the machine starts with the order, it fetches the pool's backups from the
+hub, all of one moment: the one the order names (`--at`), or the newest at
+which the hub holds every dataset. It checks each, as root and with no
+network, beside the pool: that it is encrypted under a key of its own, as
+atomos makes every dataset; that it is a snapshot this machine took -- one a
+bookmark of its own has the GUID of, or, on a pool made anew, one its own
+signature holds; and that every file reads with the pool's key, which
+verifies every block's authentication code. Then it starts again. Early in
+that start, before the pool's key is loaded or anything of the pool is
+mounted, it puts each fetched dataset in the place of the live one, which it
+keeps aside, never mounted, as `atomos-replaced`.
+
+What a restore replaced is kept until the operator confirms the restore,
+with `atomos restore --confirm` in a later image; nothing else destroys it.
+A pool lost with its disks is restored the same way, once the installer has
+made it anew.
+
+## Limits
+
+- **One ZFS release on both ends.** A raw stream is OpenZFS's own format;
+  every atomos image carries the same release, but a hub and a machine on
+  different releases may not understand each other's streams.
+- **A pull cut short starts that step again.** atomos uses no resumable
+  receive: a resume token is one more input a hub would have to trust.
+- **Classes are not pulled.** A laptop or another device of a class has no
+  fixed address for the hub to reach.
+- **The datasets of the early key** -- the journal and the runtime vault --
+  are backed up, and never put back: a pool made anew has another early key,
+  under which they would not open.
+- **A restore takes two starts of the machine**, and a third image to give
+  back the room what it replaced takes.
+- **A machine whose vault a TPM opens** is not backed up yet: nothing would
+  give the backup its keys.
+
+## Related
+
+- [Trust and keys](trust-and-keys.md)
+- [Add a ZFS pool](../guides/storage/add-a-zfs-pool.md)
+- [Expectations and claims](expectations-and-claims.md)

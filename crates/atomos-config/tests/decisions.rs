@@ -622,56 +622,6 @@ fn a_way_out_the_project_derives_is_said_and_one_of_the_machine_s_own_is_not() {
     );
 }
 
-#[test]
-fn each_backup_key_atomos_makes_is_said_with_the_entry_it_keeps_it_in() {
-    // Round 15, V6: a key the file does not name is atomos's own, made in
-    // the vault where it lacks it.
-    let project = "name: office\nmachines:\n  - name: files\n    instances: one\nbackups:\n  - \
-                   name: nas\n    url: sftp://restic@nas.example.com/srv/restic\n    host_key: \
-                   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
-    let pooled = |backup: &str| {
-        let source = format!(
-            "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: \
-             false\n    datasets:\n      - name: srv\n        path: /srv\nbackup:\n  to: nas\n\
-             {backup}"
-        );
-        derive(&machine(project, "files", &source).expect("assembles"))
-    };
-    let neither = pooled("");
-    let said: Vec<(&str, &str)> = all_about(&neither, "backup")
-        .into_iter()
-        .map(|decision| (decision.decided.as_str(), decision.because.as_str()))
-        .collect();
-    assert_eq!(
-        said,
-        [
-            (
-                "logs in with backup_login_files, a key atomos makes and keeps in the vault",
-                "`backup.login_key` is not written: its public half is put beside the \
-                 project's keys, for the target `nas` to admit"
-            ),
-            (
-                "encrypts with backup_repository_files, a key atomos makes, keeps in the vault \
-                 and never renews",
-                "`backup.repository_key` is not written: the repository's data is encrypted \
-                 with it for as long as it is kept"
-            ),
-        ]
-    );
-    // A key the file names is the person's, and no decision.
-    let login = pooled("  login_key: vault:backup-ssh\n");
-    let said = all_about(&login, "backup");
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].decided.starts_with("encrypts with "), "{said:?}");
-    assert_eq!(
-        all_about(
-            &pooled("  login_key: vault:backup-ssh\n  repository_key: vault:backup-repository\n"),
-            "backup"
-        ),
-        Vec::<&Decision>::new()
-    );
-}
-
 /// The project of [`PUBLIC`]: an uplink the internet reaches, and `lan`,
 /// with a tunnel of its own beside its wire.
 const PUBLIC_PROJECT: &str = indoc! {"

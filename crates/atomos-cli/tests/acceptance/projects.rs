@@ -21,6 +21,10 @@ pub(crate) const LINKED: &str = "data/machines/linked";
 /// Q-272).
 pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
 
+/// A site's backup hub and a machine it pulls (Q-454): tested as the
+/// machine alone, the prober standing for the hub.
+pub(crate) const BACKED_UP: &str = "data/machines/backup";
+
 /// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
 pub(crate) const UPLINKS: &str = "data/machines/uplinks";
 

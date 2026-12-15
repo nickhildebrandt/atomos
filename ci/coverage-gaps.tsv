@@ -6,7 +6,7 @@ crates/atomos-cli/src/build.rs	181
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	102
 crates/atomos-cli/src/machine.rs	20
-crates/atomos-cli/src/main.rs	70
+crates/atomos-cli/src/main.rs	68
 crates/atomos-cli/src/material.rs	9
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
@@ -15,7 +15,7 @@ crates/atomos-cli/src/testing/booting.rs	520
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	73
 crates/atomos-cli/src/testing/disturbing.rs	220
-crates/atomos-cli/src/testing/handing.rs	230
+crates/atomos-cli/src/testing/handing.rs	203
 crates/atomos-cli/src/testing/mod.rs	189
 crates/atomos-cli/src/testing/plan.rs	16
 crates/atomos-cli/src/testing/qemu.rs	87
@@ -25,7 +25,7 @@ crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	8
-crates/atomos-cli/src/vault.rs	39
+crates/atomos-cli/src/vault.rs	38
 crates/atomos-cli/src/write_image.rs	133
 crates/atomos-config/src/expectations/wire.rs	26
 crates/atomos-config/src/project/links.rs	4
@@ -39,7 +39,7 @@ crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	2
 crates/atomos-engine/src/build/mod.rs	5
-crates/atomos-engine/src/deliver.rs	18
+crates/atomos-engine/src/deliver.rs	7
 crates/atomos-engine/src/images.rs	30
 crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1
@@ -83,7 +83,6 @@ crates/atomos-keyring/src/networkmanager.rs	5
 crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	5
 crates/atomos-modulekit/src/build.rs	7
-crates/atomos-modules/src/backup.rs	3
 crates/atomos-modules/src/dyndns.rs	4
 crates/atomos-modules/src/files.rs	7
 crates/atomos-modules/src/identity.rs	2
@@ -111,7 +110,6 @@ crates/atomos-testd/src/json.rs	5
 crates/atomos-testd/src/main.rs	108
 crates/atomos-testd/src/nft.rs	13
 crates/atomos-testd/src/probe/audits.rs	111
-crates/atomos-testd/src/probe/backup.rs	82
 crates/atomos-testd/src/probe/crossing.rs	71
 crates/atomos-testd/src/probe/dhcp.rs	173
 crates/atomos-testd/src/probe/layout.rs	3
@@ -122,7 +120,7 @@ crates/atomos-testd/src/probe/ports.rs	75
 crates/atomos-testd/src/probe/postgres.rs	111
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62
-crates/atomos-testd/src/probe/standing.rs	327
+crates/atomos-testd/src/probe/standing.rs	326
 crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	72
 crates/atomos-testd/src/probe/tunnels.rs	179

@@ -103,6 +103,10 @@ pub(crate) struct Asked<'a> {
     /// How the prober finds the machine under test where another machine
     /// runs a network.
     pub(crate) found: Found<'a>,
+    /// The vault of the backup hub that pulls the machine under test, where
+    /// the prober stands for it rather than its being booted beside it
+    /// (Q-454): the hub's keys.
+    pub(crate) hub: Option<&'a atomos_vault::Vault>,
 }
 
 /// How the prober finds the machine under test on a network another machine
@@ -193,8 +197,6 @@ struct Carried {
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
-    /// The SFTP target it backs up to, which the prober stands for (V6).
-    backup: Option<atomos_config::expectations::wire::BackedUp>,
     /// The networks of its own `WireGuard` makes, which the prober stands on
     /// as a device (Q-159, Q-251).
     tunnels: Vec<atomos_config::expectations::wire::Tunnel>,
@@ -208,6 +210,9 @@ struct Carried {
     /// The DNS threat feeds it fetches, which the world serves at their
     /// hosts (decision 0089).
     feeds: Vec<atomos_config::expectations::wire::Fed>,
+    /// The backup hub that pulls it, which the prober stands for where no
+    /// machine of the project is booted as it (Q-454).
+    hub: Option<atomos_config::expectations::wire::Pulling>,
     wires: Vec<plan::Wire>,
 }
 
@@ -409,7 +414,7 @@ impl Built {
     fn tested(
         &self,
         run: &Path,
-        (neighbours, named): (&[Neighbour], Option<&str>),
+        (neighbours, named, hub): (&[Neighbour], Option<&str>, Option<&atomos_vault::Vault>),
         asked: &Asked<'_>,
         output: &Output,
     ) -> Result<()> {
@@ -430,6 +435,7 @@ impl Built {
                 named,
                 class: self.made.class.is_some(),
             },
+            hub,
             ..*asked
         };
         let path = &self.path;
@@ -515,6 +521,20 @@ impl Built {
     }
 }
 
+/// Whether the prober stands for the neighbour `name`, whose image carries
+/// `networks`, rather than its being booted beside the machine under test,
+/// whose backup hub is `hub` (Q-454): where it is that hub, and runs no
+/// network of the two -- a hub pulls on its own clock, and the machine's
+/// claims ask a hub that pulls as it is asked; one that runs the network the
+/// machine is on is booted beside it, as the network is its.
+fn stood_for(
+    hub: Option<&atomos_config::expectations::wire::Pulling>,
+    name: &str,
+    networks: &str,
+) -> bool {
+    hub.is_some_and(|hub| hub.name == name && !runs(networks, &hub.network))
+}
+
 /// `atomos test <configuration>` (Q-185): the image it describes built as
 /// `atomos build` builds it, then tested in the directory it was built in --
 /// removed with the run's other files once the test passed; kept with them,
@@ -526,7 +546,7 @@ fn built_then_tested(
 ) -> Result<()> {
     let built = built_for_a_test(place, asked, output)?;
     let neighbours = built.sampled(Vec::new(), output)?;
-    built.tested(&built.run, (&neighbours, None), asked, output)
+    built.tested(&built.run, (&neighbours, None, None), asked, output)
 }
 
 /// `atomos test <project>`: every machine of the project built once, then
@@ -565,15 +585,27 @@ pub(crate) fn project(
         if under_test.is_some_and(|only| only != *name) {
             continue;
         }
-        let neighbours = built
+        let own = machine.made.first.as_deref().map(carried).transpose()?;
+        let hub = own.as_ref().and_then(|own| own.hub.as_ref());
+        let mut neighbours = built
             .iter()
             .enumerate()
             .filter(|(other, _)| *other != index)
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>>>()?;
+        neighbours.retain(|beside| !stood_for(hub, &beside.name, &beside.carried.networks));
         let neighbours = machine.sampled(neighbours, output)?;
+        // The hub stood for: its own vault, which holds its keys, opened
+        // with the passphrase its build had.
+        let hub_vault = hub
+            .and_then(|hub| built.iter().find(|(other, _)| *other == hub.name))
+            .filter(|(other, _)| !neighbours.iter().any(|beside| beside.name == *other))
+            .and_then(|(_, other)| other.made.vault.as_ref())
+            .map(|(vault, passphrase)| crate::vault::open(vault, passphrase))
+            .transpose()?;
         let run = workspace(&crate::cache_root(asked.building.cache)?)?;
-        if let Err(error) = machine.tested(&run, (&neighbours, Some(name)), asked, output) {
+        let hubbed = (&neighbours[..], Some(*name), hub_vault.as_ref());
+        if let Err(error) = machine.tested(&run, hubbed, asked, output) {
             output.note(&format!("{name}: {}", atomos_journal::said(error.as_ref())));
             failed.get_or_insert(error);
         }
@@ -660,8 +692,8 @@ struct Beside<'a> {
     /// connects as (Q-264).
     clients: Option<&'a str>,
     /// What of the world the prober stands for with the test's copy of the
-    /// vault: the provider, the SFTP target the machine backs up to (V6),
-    /// and the DNS threat feeds it fetches (decision 0089).
+    /// vault: the provider, and the DNS threat feeds it fetches (decision
+    /// 0089).
     stood: Option<&'a handing::Stood>,
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
@@ -841,7 +873,6 @@ fn carried(path: &Path) -> Result<Carried> {
         mounts: stood_in.mounts,
         members: stand_in::drawn(&stood_in.pools, &own)?,
         keeper: stood_in.keeper,
-        backup: stood_in.backup,
         tunnels: stood_in.tunnels,
         names: stood_in
             .names
@@ -859,6 +890,7 @@ fn carried(path: &Path) -> Result<Carried> {
             .collect::<Result<_>>()?,
         radios,
         feeds: stood_in.feeds,
+        hub: stood_in.hub,
         wires,
     })
 }
@@ -979,11 +1011,11 @@ mod tests {
             mounts: Vec::new(),
             members: Vec::new(),
             keeper: None,
-            backup: None,
             tunnels: Vec::new(),
             names: Vec::new(),
             radios: Vec::new(),
             feeds: Vec::new(),
+            hub: None,
             wires,
         }
     }
@@ -996,6 +1028,27 @@ mod tests {
             prober: prober.to_owned(),
             carries: vec![(network.to_owned(), false)],
         }
+    }
+
+    #[test]
+    fn the_prober_stands_for_a_machine_s_hub_unless_the_hub_runs_the_network_between_them() {
+        // Q-454: a hub that pulls on its own clock is stood for by the
+        // prober, which pulls as it is asked; one that runs the network the
+        // machine is on is booted beside it all the same, and another
+        // neighbour is never stood for.
+        let hub = atomos_config::expectations::wire::Pulling {
+            network: "lab".to_owned(),
+            name: "keeper".to_owned(),
+            address: "10.9.0.2".to_owned(),
+            machine: "10.9.0.20".to_owned(),
+            pulled: "files".to_owned(),
+        };
+        let joined = "lab\tconsumer\t10.9.0.2/24\n";
+        let runs = "lab\tprovider\t10.9.0.2/24\n";
+        assert!(super::stood_for(Some(&hub), "keeper", joined));
+        assert!(!super::stood_for(Some(&hub), "keeper", runs));
+        assert!(!super::stood_for(Some(&hub), "router", joined));
+        assert!(!super::stood_for(None, "keeper", joined));
     }
 
     #[test]
@@ -1088,44 +1141,97 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
+    /// A UKI in `directory` as `image.efi` whose world is `world`, the
+    /// system its command line names beside it as a build writes it
+    /// (decision 0061): a UKI that carries `world`, for any world; and what
+    /// the system is held to.
+    fn an_image_carrying(
+        directory: &Path,
+    ) -> (impl Fn(&str) -> Vec<u8>, atomos_image::verity::Verity) {
         use atomos_image::uki::{Payload, Section, open};
         let stub = crate::slot::tests::stub();
-        let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
-        let directory = tempfile::tempdir().expect("a directory");
-        // The system its command line names, beside it as a build writes it
-        // (decision 0061).
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
-        std::fs::write(directory.path().join("image.root.raw"), &image).expect("written");
+        std::fs::write(directory.join("image.root.raw"), &image).expect("written");
+        std::fs::write(directory.join("image.root-verity.raw"), &written.partition)
+            .expect("written");
+        crate::slot::tests::booted_beside(directory, "image");
+        let verity = written.verity;
+        let uki_of = move |world: &str| {
+            let (mut uki, last) = open(
+                &stub,
+                &[
+                    Payload {
+                        section: Section::Claims,
+                        data: b"storage:imported/data\n",
+                    },
+                    Payload {
+                        section: Section::Networks,
+                        data: b"",
+                    },
+                    Payload {
+                        section: Section::World,
+                        data: world.as_bytes(),
+                    },
+                ],
+                Section::Cmdline,
+            )
+            .expect("opened");
+            uki.extend_from_slice(format!("quiet {}\0", written.verity.cmdline()).as_bytes());
+            last.close(uki).expect("closed")
+        };
+        (uki_of, verity)
+    }
+
+    #[test]
+    fn an_image_s_world_names_what_its_tests_ask_for_and_the_hub_that_pulls_it() {
+        // The names its operator's tests ask for, one at an address of its
+        // own; and the hub that pulls it (Q-454).
+        let directory = tempfile::tempdir().expect("a directory");
+        let (uki_of, _) = an_image_carrying(directory.path());
+        let path = directory.path().join("image.efi");
         std::fs::write(
-            directory.path().join("image.root-verity.raw"),
-            &written.partition,
+            &path,
+            uki_of(
+                "name\tportal.example.net\t-\nname\tfiles.example.net\t192.0.2.7\n\
+                 hub\tlab\tkeeper\t10.9.0.2\t10.9.0.20\tfiles\n",
+            ),
         )
         .expect("written");
-        crate::slot::tests::booted_beside(directory.path(), "image");
-        let (mut uki, last) = open(
-            &stub,
-            &[
-                Payload {
-                    section: Section::Claims,
-                    data: b"storage:imported/data\n",
-                },
-                Payload {
-                    section: Section::Networks,
-                    data: b"",
-                },
-                Payload {
-                    section: Section::World,
-                    data: world.as_bytes(),
-                },
-            ],
-            Section::Cmdline,
-        )
-        .expect("opened");
-        uki.extend_from_slice(format!("quiet {}\0", written.verity.cmdline()).as_bytes());
-        let uki = last.close(uki).expect("closed");
+        let carried = super::carried(&path).expect("carried");
+        assert_eq!(
+            carried.names,
+            [
+                ("portal.example.net".to_owned(), None),
+                (
+                    "files.example.net".to_owned(),
+                    Some(std::net::Ipv4Addr::new(192, 0, 2, 7))
+                ),
+            ]
+        );
+        assert_eq!(
+            carried
+                .hub
+                .as_ref()
+                .map(|hub| (hub.name.as_str(), hub.pulled.as_str())),
+            Some(("keeper", "files"))
+        );
+        // A name it puts at what is no address: refused, and said.
+        std::fs::write(&path, uki_of("name\tfiles.example.net\tsomewhere\n")).expect("written");
+        let refused = super::carried(&path).map(drop).expect_err("no address");
+        let told = atomos_journal::said(refused.as_ref());
+        assert!(
+            told.contains("its world names files.example.net at \"somewhere\", no address"),
+            "{told}"
+        );
+    }
+
+    #[test]
+    fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
+        let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
+        let directory = tempfile::tempdir().expect("a directory");
+        let (uki_of, verity) = an_image_carrying(directory.path());
+        let uki = uki_of(world);
         let path = directory.path().join("image.efi");
         std::fs::write(&path, &uki).expect("written");
 
@@ -1169,7 +1275,7 @@ mod tests {
                 .expect("its system")
                 .in_its_slot()
                 .held,
-            written.verity
+            verity
         );
         let disk = super::carried(&started).expect("a disk");
         assert_eq!(disk.image.format, atomos_image::read::Format::Qcow2);

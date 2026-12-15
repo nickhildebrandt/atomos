@@ -1,38 +1,26 @@
-# A virtual machine that backs its pool up (V6): its vault opened at boot by
-# the passphrase its hypervisor hands it, which gives the backup its two
-# keys, and its pool snapshotted and backed up with restic to the project's
-# target, over SFTP, through the host's address on QEMU's network -- its
-# PostgreSQL's databases among it, written out by a CHECKPOINT first.
+# The site's backup hub (Q-454): its pool holds the backups, so it pulls
+# `files` every day, keeps what it received under a hold on the newest and
+# thins it by `zfs destroy` -- ciphertext all of it, for which it has no key.
+# Its own key, the one it pulls with, is given by the keyring from a vault
+# the hypervisor opens.
 
 target: vm
 
 networks:
-  - network: uplink
-    role: consumer
-    address: dhcp
+  - network: lab
+    address: 10.9.0.2
     socket: pci-0000:00:10.0
     tagged: false
 
 pools:
-  - name: data
-    capacity: 1GiB
+  - name: backups
+    capacity: 2GiB
     disks: 1
     mirrored: false
-    datasets:
-      - name: srv
-        path: /srv
+    holds: backups
 
 vault:
   unlock: hypervisor
-
-postgres:
-  databases:
-    - name: notes
-
-backup:
-  to: host
-  login_key: vault:backup-ssh
-  repository_key: vault:backup-repository
 
 acknowledge:
   - warning: pool-without-integrity

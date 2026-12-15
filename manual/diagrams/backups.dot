@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Backups (manual/src/concepts/backups.md): how a machine's encrypted pool
+// reaches its site's hub as ciphertext, who holds which key, and how it
+// comes back. A dashed edge is decided and not built yet.
+
+digraph "A machine's pool pulled raw to its site's hub, and fetched back" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    subgraph cluster_machine {
+        label="The machine backed up";
+        pool [label="Encrypted pool\nits key from the vault"];
+        snapshots [label="Snapshots, bookmarks, signatures\nall datasets at one moment"];
+        endpoint [label="Backup endpoint\nsends raw, nothing else"];
+        restore [label="Restore\nfetch one moment, read it whole\nwith the key, put in place"];
+    }
+
+    subgraph cluster_hub {
+        label="The site's hub";
+        pull [label="Pull\nan account per machine,\nreceive without rollback"];
+        received [label="Received datasets\nciphertext alone, newest held,\neach machine below its quota", class="accent"];
+        thin [label="Thinning by the hub's clock, scrub\nno key needed"];
+        hub_endpoint [label="Hub endpoint\nsends a machine its own"];
+    }
+
+    vault [label="The project's vault\nthe pool's key, never the hub's"];
+    offsite [label="A copy at another site\nimmutable"];
+
+    vault -> pool [label="keyring derives"];
+    pool -> snapshots [label="every day"];
+    pull -> endpoint [label="asks over SSH"];
+    endpoint -> received [label="zfs send -w"];
+    pull -> received [label="zfs receive"];
+    thin -> received [label="destroys the old"];
+    restore -> hub_endpoint [label="asks over SSH"];
+    hub_endpoint -> restore [label="zfs send -w"];
+    vault -> restore [label="opens with the pool's key"];
+    received -> offsite [label="planned", style=dashed];
+}

@@ -1,0 +1,1259 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `backup` — a project's machines backed up by ZFS raw sends, pulled by the
+//! backup hub of their site, which holds no key ([Q-454], [decision 0058]).
+//!
+//! Each machine the hub pulls snapshots every dataset of a pool at one
+//! moment, bookmarks each snapshot and signs it with a key of its own, and
+//! keeps its own snapshots for two weeks. The hub reaches it through the
+//! machine's backup endpoint -- an SSH server of the backup's own -- and asks
+//! for each snapshot it lacks as a raw stream: the blocks as they lie on the
+//! disk, encrypted with the dataset's key, which neither the hub nor the
+//! endpoint ever holds. The hub receives them into a dataset of its own,
+//! holds the newest, and thins the rest by `zfs destroy`, none of which
+//! needs the key. A machine fetches its own backups back the same way, from
+//! the hub's endpoint, all of one moment, and reads them whole with its own
+//! key: that is the check of a restore; a restore order the image carries
+//! ([`atomos_config::schema::backup::Order`], written by `atomos restore`)
+//! puts them in the place of the live datasets as the machine starts again.
+//!
+//! ## What this module decides, and no configuration can
+//!
+//! - **Nothing of the backup that reaches a network holds root's power over
+//!   the pool.** Each part is an account of its own, given exactly the
+//!   powers of ZFS's its part takes by `zfs allow` -- the kernel's own
+//!   delegation -- and nothing of root's: the endpoint's may send a
+//!   snapshot raw and hold it while it does; the snapshots' may snapshot,
+//!   bookmark, sign and destroy what is past keeping, and reaches no
+//!   network; a hub's receives each machine's backups as an account of that
+//!   machine's alone, which may add a dataset and a snapshot below that
+//!   machine's part and never roll one back or destroy one, under a quota;
+//!   its thinning's may destroy, and reaches no network. What opens a
+//!   backup -- the check, with the pool's key -- and what puts one in place
+//!   are root's, and reach no network.
+//! - **Only ciphertext leaves the machine**: the endpoint's power is
+//!   `send:encrypted`, by which the kernel refuses a stream in the clear --
+//!   and the stream of a dataset that is not encrypted at all -- whatever a
+//!   receiver asks, a resume token it crafted among it (OpenZFS #14153).
+//! - **A machine can add to what its hub holds and never rewrite it**: the
+//!   hub receives without `-F`, which ZFS's `receive:append` does not even
+//!   allow, keeps its newest snapshot of each dataset under a hold, checks
+//!   that each snapshot it received is the one it asked for, by its GUID,
+//!   and that it is no clone; a chain the machine broke -- a pool made anew,
+//!   a restore -- begins a new generation, and the old one is thinned by
+//!   keeping.
+//! - **A machine takes back only what it took**: a backup fetched is
+//!   accepted where a bookmark of the live dataset has its GUID, and where
+//!   the pool lost its bookmarks, where the machine's own signature holds
+//!   it; then read whole with the pool's key, every block's MAC checked.
+//! - **Incrementals survive the machine's thinning**: every snapshot is
+//!   bookmarked, and a bookmark -- a few hundred bytes, no block -- is kept
+//!   as long as a hub keeps a backup at the most, so a hub that was away
+//!   continues its chain from the bookmark of what it last received.
+//! - **A snapshot is held while it is sent**, the hold let go however the
+//!   send ends, and any a crash left let go as the machine starts.
+//! - **No resumable receive**: a pull cut short leaves nothing, and the next
+//!   one starts that step again -- a resume token is one more input a
+//!   receiver could forge.
+//! - **Each endpoint knows who may ask it, by key and by address**: the
+//!   hub's key, from the hub's address alone, on a machine it pulls; each
+//!   machine's own key, from its address alone, on the hub -- and each key
+//!   runs one fixed scope of the one program, which is the account's shell.
+//! - **A restore replaces nothing for good**: what it replaces is moved
+//!   aside, never mounted, until the operator confirms the restore.
+//! - **Where the vault does not open at boot, nothing is written**: nothing
+//!   would give the units their keys, and the claims say the backup is not
+//!   built.
+//!
+//! [Q-454]: ../../../docs/QUESTIONS.md
+//! [decision 0058]: ../../../docs/decisions/0058-the-backup-role.md
+
+pub mod programs;
+
+use std::fmt::Write as _;
+
+use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
+use atomos_config::schema::Config;
+use atomos_config::schema::backup::{
+    ALLOWED_SIGNERS, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS,
+    Order, PORT, RESTORE_ACCOUNT, SETTINGS, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit,
+    fetch_unit, host_entry, mark_unit, marker_directory, order_check_unit, order_fetch_unit,
+    order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry, restore_unit,
+    signer_entry, snapshot_unit,
+};
+use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
+use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
+
+use self::programs::{
+    CHECK_PROGRAM, DELEGATION_PROGRAM, ENDPOINT_PROGRAM, FETCH_PROGRAM, HOST, KEY, KNOWN_HOSTS,
+    MARK_PROGRAM, MARKED, PROGRAMS, PULL_PROGRAM, RELEASE_PROGRAM, RESTORE_PROGRAM,
+    SNAPSHOT_PROGRAM, SOURCES, THIN_PROGRAM, program,
+};
+use crate::account::{self, Account};
+use crate::apt::{self, Request};
+use crate::systemd::{
+    self, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
+    SystemCalls, Timer, User,
+};
+use crate::systemfile::{self, SystemFile};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "backup";
+
+/// What the endpoint answers with, what reaches another's, and what signs a
+/// snapshot and verifies a signature (`ssh-keygen -Y`).
+const PACKAGES: [&str; 2] = ["openssh-client", "openssh-server"];
+
+/// Who may log in at this machine's endpoint: each key with the one scope
+/// of the endpoint's program it runs, and the address it may come from.
+pub const AUTHORISED: &str = "/etc/atomos/backup/authorized_keys";
+
+/// The endpoint's SSH server's settings.
+pub const SERVER_SETTINGS: &str = "/etc/atomos/backup/sshd_config";
+
+/// The input a pool's datasets are under: `datasets:<pool>`, a line each,
+/// its name, where it is mounted and the key that opens it.
+const LISTED: &str = "datasets:";
+
+/// The input a hub's machine is under: `source:<machine>`, its address, its
+/// endpoint's host key, the key it fetches its backups back with and the
+/// account the hub receives it as, a line each, then its pools apart by
+/// spaces.
+const SOURCE: &str = "source:";
+
+/// The input a pool's restore order is under: `order:<pool>`, the order's
+/// line ([`Order::line`]).
+const ORDER: &str = "order:";
+
+/// Whether the machine is backed up: a hub pulls it, and its vault opens at
+/// boot to give its units their keys -- nothing else would, and where
+/// nothing does, nothing of it is written and its claims say it is not
+/// built.
+#[must_use]
+pub fn runs(config: &Config) -> bool {
+    config
+        .backup
+        .as_ref()
+        .is_some_and(|backup| backup.to.is_some())
+        && opens(config)
+}
+
+/// Whether the machine's vault opens at boot.
+fn opens(config: &Config) -> bool {
+    config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+}
+
+/// The days between two pulls as `OnCalendar=` says them: two hours after
+/// the machines' snapshots, which their timers spread over the first.
+fn pulled_at(days: u64) -> String {
+    match days {
+        1 => "*-*-* 02:00:00".to_owned(),
+        7 => "Mon *-*-* 02:00:00".to_owned(),
+        _ => format!("*-*-1/{days} 02:00:00"),
+    }
+}
+
+/// The module.
+#[derive(Debug)]
+pub struct Backup;
+
+impl Module for Backup {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        let Some(backup) = config.backup.as_ref().filter(|_| opens(config)) else {
+            return Ok(Vec::new());
+        };
+        let machine = config.name.value.as_str();
+        let mut step = apt::installing(
+            Step::new(ID, said(config, backup), crate::limits::INSTALLS),
+            PACKAGES,
+        )
+        .declared(
+            if backup.holding.is_some() {
+                "pools.holds"
+            } else {
+                "machines.site"
+            },
+            backup
+                .holding
+                .as_ref()
+                .map_or(backup.entered, |holding| holding.at),
+        )
+        .with("machine", machine.to_owned())
+        .with("every", backup.every.to_string())
+        .with("keep", backup.keep.to_string());
+        if let Some(hub) = &backup.to {
+            step = step
+                .with("hub", hub.address.clone())
+                .with("hub_key", hub.key.clone().unwrap_or_default())
+                .with("hub_host_key", hub.host_key.clone().unwrap_or_default())
+                .with("signer", backup.signer.clone().unwrap_or_default());
+            let early = config.early_datasets();
+            let pools: Vec<&str> = config
+                .pools
+                .iter()
+                .map(|pool| pool.name.value.as_str())
+                .collect();
+            for pool in &pools {
+                let listed: Vec<String> = config
+                    .backed_up(pool)
+                    .into_iter()
+                    .map(|(name, path)| {
+                        let key = if early.contains(&format!("{pool}/{name}")) {
+                            "early"
+                        } else {
+                            "pool"
+                        };
+                        format!("{name} {path} {key}")
+                    })
+                    .collect();
+                step = step.with(format!("{LISTED}{pool}"), listed.join("\n"));
+            }
+            step = step.with("pools", pools.join(" "));
+            if let Some(pool) = config.postgres_pool() {
+                step = step.with("checkpointed", pool.name.value.clone());
+            }
+            for order in &backup.orders {
+                step = step.with(format!("{ORDER}{}", order.pool()), order.line());
+            }
+        }
+        if let Some(holding) = &backup.holding {
+            step = step.with("holding", holding.pool.clone());
+            for source in &holding.sources {
+                step = step.with(
+                    format!("{SOURCE}{}", source.name),
+                    format!(
+                        "{}\n{}\n{}\n{}\n{}",
+                        source.address,
+                        source.host_key.clone().unwrap_or_default(),
+                        source.key.clone().unwrap_or_default(),
+                        source.account,
+                        source.pools.join(" ")
+                    ),
+                );
+            }
+        }
+        Ok(vec![step])
+    }
+
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let inputs = Inputs::read(step)?;
+        apt::install(build, &Request::of(PACKAGES)?)?;
+        let mut accounts = vec![
+            SNAPSHOT_ACCOUNT.to_owned(),
+            THIN_ACCOUNT.to_owned(),
+            RESTORE_ACCOUNT.to_owned(),
+        ];
+        if let Some(held) = &inputs.held {
+            accounts.extend(held.sources.iter().map(|source| source.account.to_owned()));
+        }
+        for name in &accounts {
+            account::install(build.image, &Account::service(name))?;
+        }
+        account::install(
+            build.image,
+            &Account::service(ENDPOINT_ACCOUNT).restricted_to(ENDPOINT_PROGRAM),
+        )?;
+        for (path, text) in PROGRAMS {
+            build
+                .image
+                .write(path, program(text).as_bytes(), 0o755)
+                .map_err(|error| Error::tree(ID, "a program of the backup's", error))?;
+        }
+        install_settings(build, &inputs)?;
+        let mut table = String::from(
+            "# Written by atomos: the backup's units, each given the vault's entry it logs\n\
+             # in, answers or signs with, or its pool's key (Q-454).\n",
+        );
+        let _ = writeln!(
+            table,
+            "give\t{ENDPOINT_UNIT}\t{HOST}\t{}",
+            host_entry(inputs.machine)
+        );
+        endpoint(build)?;
+        if let Some(sent) = &inputs.sent {
+            backed_up(build, &inputs, sent, &mut table)?;
+        }
+        // A hub's own data never goes to itself (decision 0058): a machine is
+        // pulled, or it pulls, and never both.
+        if let Some(held) = &inputs.held {
+            for source in &held.sources {
+                pulled(build, source, inputs.every, held.pool)?;
+                let pull = pull_entry(inputs.machine);
+                let _ = writeln!(table, "give\t{}\t{KEY}\t{pull}", pull_unit(source.name));
+            }
+            thinned(build, held.pool)?;
+            delegation(
+                build,
+                &["hub".to_owned(), held.pool.to_owned()],
+                &[held.pool],
+            )?;
+        }
+        build
+            .image
+            .write(
+                &format!("{CREDENTIAL_TABLES}/backup"),
+                table.as_bytes(),
+                0o600,
+            )
+            .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))
+    }
+}
+
+/// What the step says it does: snapshots and their pull, or pulling.
+fn said(config: &Config, backup: &atomos_config::schema::backup::Backup) -> String {
+    match (&backup.to, &backup.holding) {
+        (Some(hub), _) => format!(
+            "Snapshot the pools for {} to pull: {}",
+            hub.name,
+            config
+                .pools
+                .iter()
+                .map(|pool| pool.name.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        (None, Some(holding)) => format!(
+            "Pull the site's backups into the pool {}: {}",
+            holding.pool,
+            holding
+                .sources
+                .iter()
+                .map(|source| source.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        (None, None) => "Back nothing up".to_owned(),
+    }
+}
+
+/// What a step says, read before anything is written.
+struct Inputs<'a> {
+    /// The machine's name.
+    machine: &'a str,
+    /// Days between two backups.
+    every: u64,
+    /// Days a hub keeps a backup.
+    keep: u64,
+    /// What it is as a machine backed up.
+    sent: Option<Sent<'a>>,
+    /// What it holds as a hub.
+    held: Option<Held<'a>>,
+}
+
+/// A machine backed up, as its step says it.
+struct Sent<'a> {
+    /// The hub's address.
+    hub: &'a str,
+    /// The public half of the hub's pulling key.
+    hub_key: &'a str,
+    /// The public half of the hub's endpoint's host key.
+    hub_host_key: &'a str,
+    /// The public half of the key the machine signs its snapshots with.
+    signer: &'a str,
+    /// Each pool, with its datasets.
+    pools: Vec<Listed<'a>>,
+    /// The pool PostgreSQL keeps its databases on, if it runs.
+    checkpointed: Option<&'a str>,
+    /// The restore orders the image carries, a pool's at most each.
+    orders: Vec<Order>,
+}
+
+/// A pool's datasets as its step says them.
+struct Listed<'a> {
+    /// The pool's name.
+    pool: &'a str,
+    /// The lines: each dataset's name, where it is mounted, and its key.
+    text: &'a str,
+}
+
+impl Listed<'_> {
+    /// Where each dataset a restore puts back -- those of the pool's key --
+    /// is mounted: where its moment marker is.
+    fn marked(&self) -> Vec<String> {
+        self.text
+            .lines()
+            .filter_map(|line| {
+                let words: Vec<&str> = line.split(' ').collect();
+                (words.get(2) == Some(&"pool")).then(|| words[1].to_owned())
+            })
+            .collect()
+    }
+}
+
+/// A hub, as its step says it.
+struct Held<'a> {
+    /// The pool that holds the backups.
+    pool: &'a str,
+    /// Each machine it pulls.
+    sources: Vec<Pulled<'a>>,
+}
+
+/// A machine a hub pulls, as its step says it.
+struct Pulled<'a> {
+    /// Its name.
+    name: &'a str,
+    /// Its address.
+    address: &'a str,
+    /// The public half of its endpoint's host key.
+    host_key: &'a str,
+    /// The public half of the key it fetches its backups back with.
+    key: &'a str,
+    /// The account the hub receives it as.
+    account: &'a str,
+    /// Its pools.
+    pools: Vec<&'a str>,
+}
+
+impl<'a> Inputs<'a> {
+    /// What `step` says: refused where it lacks what the planner gives, or a
+    /// key nothing read from beside the project.
+    fn read(step: &'a Step) -> Result<Self, Error> {
+        let input = |key: &str| {
+            step.inputs
+                .get(key)
+                .map(String::as_str)
+                .ok_or_else(|| unplanned(&format!("a step without its {key}")))
+        };
+        let number = |key: &str| {
+            input(key)?
+                .parse::<u64>()
+                .map_err(|_| unplanned(&format!("a step whose {key} is no number")))
+        };
+        let sent = match step.inputs.get("hub") {
+            None => None,
+            Some(hub) => {
+                let mut pools = Vec::new();
+                for pool in input("pools")?.split(' ') {
+                    let text = input(&format!("{LISTED}{pool}"))?;
+                    let fine = !text.is_empty()
+                        && text.lines().all(|line| {
+                            let words: Vec<&str> = line.split(' ').collect();
+                            words.len() == 3 && ["pool", "early"].contains(&words[2])
+                        });
+                    if !fine {
+                        return Err(unplanned(&format!(
+                            "the pool {pool}'s datasets said as {text:?}"
+                        )));
+                    }
+                    pools.push(Listed { pool, text });
+                }
+                let mut orders = Vec::new();
+                for (key, value) in &step.inputs {
+                    let Some(pool) = key.strip_prefix(ORDER) else {
+                        continue;
+                    };
+                    let order = Order::read(value).map_err(|unordered| {
+                        unplanned(&format!(
+                            "the restore order of the pool {pool}, {}",
+                            atomos_journal::said(&unordered)
+                        ))
+                    })?;
+                    if order.pool() != pool || !pools.iter().any(|listed| listed.pool == pool) {
+                        return Err(unplanned(&format!(
+                            "a restore order of the pool {pool} said as {value:?}"
+                        )));
+                    }
+                    orders.push(order);
+                }
+                Some(Sent {
+                    hub,
+                    hub_key: public(input("hub_key")?, "the hub's key it pulls with")?,
+                    hub_host_key: public(input("hub_host_key")?, "the hub's endpoint's host key")?,
+                    signer: public(
+                        input("signer")?,
+                        "the key the machine signs its snapshots with",
+                    )?,
+                    pools,
+                    checkpointed: step.inputs.get("checkpointed").map(String::as_str),
+                    orders,
+                })
+            }
+        };
+        let held = match step.inputs.get("holding") {
+            None => None,
+            Some(pool) => {
+                let mut sources = Vec::new();
+                for (key, value) in &step.inputs {
+                    let Some(name) = key.strip_prefix(SOURCE) else {
+                        continue;
+                    };
+                    let lines: Vec<&str> = value.split('\n').collect();
+                    let [address, host_key, key, account, pools] = lines[..] else {
+                        return Err(unplanned(&format!("the machine {name} said as {value:?}")));
+                    };
+                    if !account.starts_with(atomos_config::schema::backup::RECEIVE_ACCOUNTS) {
+                        return Err(unplanned(&format!(
+                            "the machine {name} received as {account:?}"
+                        )));
+                    }
+                    sources.push(Pulled {
+                        name,
+                        address,
+                        host_key: public(host_key, "a machine's endpoint's host key")?,
+                        key: public(key, "a machine's key it fetches its backups with")?,
+                        account,
+                        pools: pools.split(' ').collect(),
+                    });
+                }
+                Some(Held { pool, sources })
+            }
+        };
+        Ok(Self {
+            machine: input("machine")?,
+            every: number("every")?,
+            keep: number("keep")?,
+            sent,
+            held,
+        })
+    }
+}
+
+/// A step the planner does not make.
+fn unplanned(what: &str) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!("{what}, which the planner does not make"),
+    }
+}
+
+/// `text`, an OpenSSH public key `what` is: refused where it is none, as a
+/// build that did not read it from beside the project leaves it.
+fn public<'a>(text: &'a str, what: &str) -> Result<&'a str, Error> {
+    let mut words = text.split(' ');
+    let fine = words.next() == Some("ssh-ed25519")
+        && words.next().is_some_and(|body| {
+            body.len() > 60
+                && body
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
+        })
+        && !text.contains('\n');
+    if fine {
+        return Ok(text);
+    }
+    Err(Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "{what} is not one the build read from beside the project ({text:?}): `atomos \
+             build` makes it in the vault and writes its public half there"
+        ),
+    })
+}
+
+/// What a machine backed up writes of each of its pools (Q-454): the pool's
+/// list of datasets, its snapshots and their timer, its restore's units --
+/// and its restore order's, where its image carries one -- each unit's line
+/// of the keyring's `table`, and the delegation of its pools.
+fn backed_up(
+    build: &mut Build<'_>,
+    inputs: &Inputs<'_>,
+    sent: &Sent<'_>,
+    table: &mut String,
+) -> Result<(), Error> {
+    let mut arguments = vec!["machine".to_owned()];
+    for pool in &sent.pools {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: format!("{DATASETS}/{}", pool.pool),
+                contents: format!("{}\n", pool.text),
+                because: format!(
+                    "the datasets of the pool {} its backup takes, where each is \
+                         mounted and the key that opens it (backup)",
+                    pool.pool
+                ),
+            },
+        )?;
+        snapshotted(
+            build,
+            pool,
+            inputs.every,
+            sent.checkpointed == Some(pool.pool),
+        )?;
+        let _ = writeln!(
+            table,
+            "give\t{}\t{KEY}\t{}",
+            snapshot_unit(pool.pool),
+            signer_entry(inputs.machine)
+        );
+        let order = sent.orders.iter().find(|order| order.pool() == pool.pool);
+        restored(build, pool.pool, order)?;
+        let restore = restore_entry(inputs.machine);
+        let mut fetching = vec![fetch_unit(pool.pool)];
+        let mut opening = vec![check_unit(pool.pool)];
+        if matches!(order, Some(Order::Restore { .. })) {
+            fetching.push(order_fetch_unit(pool.pool));
+            opening.push(order_check_unit(pool.pool));
+        }
+        for unit in fetching {
+            let _ = writeln!(table, "give\t{unit}\t{KEY}\t{restore}");
+        }
+        for unit in opening {
+            let _ = writeln!(table, "pool\t{unit}\t{KEY}\t{}", pool.pool);
+        }
+        arguments.push(pool.pool.to_owned());
+    }
+    delegation(
+        build,
+        &arguments,
+        &sent.pools.iter().map(|pool| pool.pool).collect::<Vec<_>>(),
+    )
+}
+
+/// The settings, the host keys this machine accepts, who may log in at its
+/// endpoint, whose signature its snapshots carry, and the restore orders
+/// the image carries.
+fn install_settings(build: &mut Build<'_>, inputs: &Inputs<'_>) -> Result<(), Error> {
+    let mut settings = format!("machine={}\nkeep={}\n", inputs.machine, inputs.keep);
+    let mut known = String::new();
+    let mut authorised = String::new();
+    if let Some(sent) = &inputs.sent {
+        let _ = writeln!(settings, "hub={}", sent.hub);
+        let _ = writeln!(known, "[{}]:{PORT} {}", sent.hub, sent.hub_host_key);
+        let _ = writeln!(
+            authorised,
+            "restrict,from=\"{}\",command=\"own\" {}",
+            sent.hub, sent.hub_key
+        );
+        signed_and_ordered(build, inputs.machine, sent)?;
+    }
+    if let Some(held) = &inputs.held {
+        let _ = writeln!(settings, "holding={}", held.pool);
+        for source in &held.sources {
+            let _ = writeln!(known, "[{}]:{PORT} {}", source.address, source.host_key);
+            let _ = writeln!(
+                authorised,
+                "restrict,from=\"{}\",command=\"returned {}\" {}",
+                source.address, source.name, source.key
+            );
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: format!("{SOURCES}/{}", source.name),
+                    contents: format!(
+                        "address={}\npools=\"{}\"\naccount={}\n",
+                        source.address,
+                        source.pools.join(" "),
+                        source.account
+                    ),
+                    because: format!(
+                        "where the hub pulls {} from, and as whom (backup)",
+                        source.name
+                    ),
+                },
+            )?;
+        }
+    }
+    for (path, contents, because) in [
+        (
+            SETTINGS,
+            settings,
+            "the backup's names and addresses (backup)",
+        ),
+        (
+            KNOWN_HOSTS,
+            known,
+            "the host keys of the backup endpoints this machine reaches (backup)",
+        ),
+        (
+            AUTHORISED,
+            authorised,
+            "who may log in at the backup endpoint, from where, and to what (backup)",
+        ),
+        (
+            SERVER_SETTINGS,
+            server_settings(),
+            "the backup endpoint's SSH server, keys alone (backup, Q-454)",
+        ),
+    ] {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: path.to_owned(),
+                contents: if contents.is_empty() {
+                    "# Nothing: no key logs in here.\n".to_owned()
+                } else {
+                    contents
+                },
+                because: because.to_owned(),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Whose signature a machine's snapshots carry -- its own -- and the restore
+/// orders its image carries, a file a pool.
+fn signed_and_ordered(build: &mut Build<'_>, machine: &str, sent: &Sent<'_>) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: ALLOWED_SIGNERS.to_owned(),
+            contents: format!("{machine} namespaces=\"{NAMESPACE}\" {}\n", sent.signer),
+            because: "whose signature a snapshot of this machine's carries: its own (backup)"
+                .to_owned(),
+        },
+    )?;
+    for order in &sent.orders {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: format!("{ORDERS}/{}", order.pool()),
+                contents: format!("{}\n", order.carried()),
+                because: format!(
+                    "the restore order of the pool {} this image carries, as `atomos restore` \
+                     wrote it (backup)",
+                    order.pool()
+                ),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The endpoint's SSH server's settings: keys alone, the account alone, the
+/// file of who may log in alone, nothing forwarded, nothing kept, and the
+/// algorithms the machine's own SSH takes.
+fn server_settings() -> String {
+    let mut out = String::new();
+    for (key, value) in [
+        ("Port", PORT.to_string()),
+        (
+            "HostKey",
+            format!("/run/credentials/{ENDPOINT_UNIT}/{HOST}"),
+        ),
+        ("AuthorizedKeysFile", AUTHORISED.to_owned()),
+        ("AuthorizedPrincipalsFile", "none".to_owned()),
+        ("AllowUsers", ENDPOINT_ACCOUNT.to_owned()),
+        ("AuthenticationMethods", "publickey".to_owned()),
+        ("PubkeyAuthentication", "yes".to_owned()),
+        ("PasswordAuthentication", "no".to_owned()),
+        ("KbdInteractiveAuthentication", "no".to_owned()),
+        ("HostbasedAuthentication", "no".to_owned()),
+        ("UsePAM", "no".to_owned()),
+        ("PermitRootLogin", "no".to_owned()),
+        ("PermitTTY", "no".to_owned()),
+        ("PermitUserRC", "no".to_owned()),
+        ("PermitUserEnvironment", "no".to_owned()),
+        ("AllowTcpForwarding", "no".to_owned()),
+        ("AllowAgentForwarding", "no".to_owned()),
+        ("AllowStreamLocalForwarding", "no".to_owned()),
+        ("X11Forwarding", "no".to_owned()),
+        ("PermitTunnel", "no".to_owned()),
+        ("GatewayPorts", "no".to_owned()),
+        ("StrictModes", "yes".to_owned()),
+        ("PidFile", "none".to_owned()),
+        ("KexAlgorithms", SSH_KEX.to_owned()),
+        ("Ciphers", SSH_CIPHERS.to_owned()),
+        ("MACs", SSH_MACS.to_owned()),
+        ("HostKeyAlgorithms", "ssh-ed25519".to_owned()),
+        ("PubkeyAcceptedAlgorithms", "ssh-ed25519".to_owned()),
+        ("Compression", "no".to_owned()),
+        ("MaxAuthTries", "2".to_owned()),
+        ("LoginGraceTime", "20".to_owned()),
+        ("MaxSessions", "4".to_owned()),
+        ("MaxStartups", "4:50:16".to_owned()),
+        ("ClientAliveInterval", "30".to_owned()),
+        ("LogLevel", "VERBOSE".to_owned()),
+    ] {
+        let _ = writeln!(out, "{key} {value}");
+    }
+    out
+}
+
+/// The endpoint: its SSH server, as its account, given its host key by the
+/// keyring, reaching the network, holding no capability -- what it may do
+/// to ZFS is what the account was granted -- and the one device it opens,
+/// `/dev/zfs`.
+fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
+    let mut service = Service::new(
+        ENDPOINT_UNIT.trim_end_matches(".service"),
+        "Answer the backup's hub, or a machine fetching its backups back".to_owned(),
+    )
+    .running(&["/usr/sbin/sshd", "-D", "-e", "-f", SERVER_SETTINGS])
+    .reaching(Network::Internet)
+    .wanted_by("multi-user.target");
+    service.user = User::Fixed(ENDPOINT_ACCOUNT.to_owned());
+    service.devices = vec![Device::Zfs];
+    // What a remote asks reaches it: it can never mount anything.
+    service.refused_calls = vec![SystemCalls::Mount];
+    service.credentials = vec![(HOST.to_owned(), GIVE.to_owned())];
+    service.after = vec![
+        "network-online.target".to_owned(),
+        "atomos-keyring.service".to_owned(),
+        DELEGATION_UNIT.to_owned(),
+    ];
+    service.wants = vec!["network-online.target".to_owned()];
+    service.requires = vec![DELEGATION_UNIT.to_owned()];
+    systemd::install(build.image, &service)
+}
+
+/// The unit of root's that grants the backup's accounts their powers, as the
+/// machine starts once each of `pools` is imported: no network, the power to
+/// administer the system, which `zfs allow` takes, and `/dev/zfs`.
+fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Result<(), Error> {
+    let mut argv = vec![DELEGATION_PROGRAM];
+    argv.extend(arguments.iter().map(String::as_str));
+    let mut service = Service::new(
+        DELEGATION_UNIT.trim_end_matches(".service"),
+        "Grant the backup's accounts their powers over ZFS, and nothing more".to_owned(),
+    )
+    .running(&argv)
+    .wanted_by("multi-user.target");
+    service.kind = Kind::Standing;
+    service.restart = Restart::Never;
+    // It makes the datasets the backup needs, whose roots are root's.
+    service.user = User::Root(Root::Storage);
+    service.capabilities = vec![Capability::Administer];
+    service.devices = vec![Device::Zfs];
+    service.requires = pools.iter().map(|pool| import_unit(pool)).collect();
+    service.after.clone_from(&service.requires);
+    // A machine's: after its datasets are there, which the units that load
+    // its pools' keys make at its first start -- the pool's, and the early
+    // key's, where the pool holds the journal and the runtime vault.
+    if arguments.first().map(String::as_str) == Some("machine") {
+        for pool in pools {
+            service.requires.push(key_unit(pool));
+            service.after.push(key_unit(pool));
+        }
+        service.after.push(EARLY_KEY_UNIT.to_owned());
+    }
+    systemd::install(build.image, &service)
+}
+
+/// The units that snapshot one pool: the one its timer starts, as the
+/// snapshots' account, with no network, given the key it signs with,
+/// writing the moment markers' directories alone -- after PostgreSQL's
+/// checkpoint where the pool holds its databases -- and the one it starts
+/// first, which makes those directories its own.
+fn snapshotted(
+    build: &mut Build<'_>,
+    listed: &Listed<'_>,
+    every: u64,
+    checkpointed: bool,
+) -> Result<(), Error> {
+    let pool = listed.pool;
+    let marked = listed.marked();
+    marking(build, pool, &marked)?;
+    let unit = snapshot_unit(pool);
+    let name = unit.trim_end_matches(".service");
+    let mut service = Service::new(name, format!("Snapshot the pool {pool} for its backup"))
+        .running(&[SNAPSHOT_PROGRAM, pool]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
+    service.devices = vec![Device::Zfs];
+    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    service.writable = marked.iter().map(|path| marker_directory(path)).collect();
+    service.mounts = marked;
+    service.requires = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
+    service.after = vec![
+        DELEGATION_UNIT.to_owned(),
+        mark_unit(pool),
+        "atomos-keyring.service".to_owned(),
+    ];
+    // PostgreSQL's pool: its server writes out what it holds first. Wanted,
+    // not required: a server that does not answer leaves a snapshot as a
+    // power cut would, which it recovers from, and better that than none.
+    if checkpointed {
+        let checkpoint = format!("{}.service", crate::postgres::CHECKPOINT);
+        service.wants.push(checkpoint.clone());
+        service.after.push(checkpoint);
+    }
+    systemd::install(build.image, &service)?;
+    systemd::timer(
+        build.image,
+        &Timer {
+            service: name,
+            description: &format!("Snapshot the pool {pool} every {every} d"),
+            calendar: &atomos_config::schema::backup::calendar(every),
+            spread: "1h",
+        },
+    )
+}
+
+/// The unit that makes the directories of a pool's moment markers, where
+/// each of `marked` is mounted, as its snapshot unit starts: as the
+/// snapshots' account, so that what it makes is that account's, with no
+/// network and no device, writing where those datasets are mounted alone --
+/// past their roots' permissions, which are their services' (`CAP_DAC_OVERRIDE`
+/// alone, never root's: no owner to change, and nothing of ZFS's).
+fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), Error> {
+    let unit = mark_unit(pool);
+    let mut service = Service::new(
+        unit.trim_end_matches(".service"),
+        format!("Make the directories of the pool {pool}'s moment markers the snapshots' own"),
+    )
+    .running(&[MARK_PROGRAM, pool]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
+    service.capabilities = vec![Capability::OverridePermissions];
+    service.writable = marked.to_vec();
+    service.mounts = marked.to_vec();
+    systemd::install(build.image, &service)
+}
+
+/// A fetch of one pool's backups (Q-454): as the restore's account, reaching
+/// the network with the key it logs in at the hub with, refused every call
+/// that mounts -- a receive takes ZFS's delegated power to mount, which it
+/// can never use.
+fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
+    let mut service = Service::new(name, description)
+        .running(argv)
+        .reaching(Network::Internet);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
+    service.devices = vec![Device::Zfs];
+    service.refused_calls = vec![SystemCalls::Mount];
+    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    service.requires = vec![DELEGATION_UNIT.to_owned()];
+    service.after = vec![
+        DELEGATION_UNIT.to_owned(),
+        "network-online.target".to_owned(),
+        "atomos-keyring.service".to_owned(),
+    ];
+    service.wants = vec!["network-online.target".to_owned()];
+    service
+}
+
+/// A check of what a fetch received (Q-454): as root -- it loads the pool's
+/// key, which the keyring gives it, and mounts what it reads, in a mount
+/// namespace of its own -- with no network.
+fn checking(name: &str, description: String, argv: &[&str]) -> Service {
+    let mut service = Service::new(name, description).running(argv);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Root(Root::Storage);
+    // To mount a snapshot, and to read every file of it whatever its
+    // permissions say: a service's own directory is its account's alone.
+    service.capabilities = vec![Capability::Administer, Capability::ReadEverything];
+    service.devices = vec![Device::Zfs];
+    service.mounting = Mounting::OwnNamespace;
+    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    service
+}
+
+/// The units that restore one pool (Q-300, Q-454): the fetch of its newest
+/// backups, the check of them, and the release of what both leave, which a
+/// person or a claim starts; and where the image carries the pool's restore
+/// order, `order`, what carries it out: for a restore, its fetch and check as
+/// the machine starts, the restart once they marked what they checked, and
+/// the restore itself early in the next start; for a confirmation, the last
+/// alone.
+fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<(), Error> {
+    let release = release_unit(pool);
+    let mut service = Service::new(
+        release.trim_end_matches(".service"),
+        format!("Take away what a fetch of the pool {pool}'s backups left"),
+    )
+    .running(&[RELEASE_PROGRAM, pool])
+    .wanted_by("multi-user.target");
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
+    service.devices = vec![Device::Zfs];
+    service.requires = vec![DELEGATION_UNIT.to_owned()];
+    service.after = vec![DELEGATION_UNIT.to_owned()];
+    systemd::install(build.image, &service)?;
+
+    let fetch = fetch_unit(pool);
+    systemd::install(
+        build.image,
+        &fetching(
+            fetch.trim_end_matches(".service"),
+            format!("Fetch the pool {pool}'s newest backups back from the hub"),
+            &[FETCH_PROGRAM, pool, "newest"],
+        ),
+    )?;
+    let check = check_unit(pool);
+    let mut service = checking(
+        check.trim_end_matches(".service"),
+        format!("Check that the pool {pool}'s backups fetched are its own, and read them whole"),
+        &[CHECK_PROGRAM, pool, "asked"],
+    );
+    service.after = vec![fetch, "atomos-keyring.service".to_owned()];
+    systemd::install(build.image, &service)?;
+
+    let Some(order) = order else {
+        return Ok(());
+    };
+    if matches!(order, Order::Restore { .. }) {
+        let ordered = order_fetch_unit(pool);
+        let mut service = fetching(
+            ordered.trim_end_matches(".service"),
+            format!("Fetch what the pool {pool}'s restore order asks for from the hub"),
+            &[FETCH_PROGRAM, pool, "ordered"],
+        )
+        .wanted_by("multi-user.target");
+        service.after.push(release);
+        systemd::install(build.image, &service)?;
+
+        let checked = order_check_unit(pool);
+        let mut service = checking(
+            checked.trim_end_matches(".service"),
+            format!("Check what the pool {pool}'s restore order fetched, and mark it for it"),
+            &[CHECK_PROGRAM, pool, "ordered"],
+        )
+        .wanted_by("multi-user.target");
+        // Standing, so that its word to the restart lasts while it does.
+        service.kind = Kind::Standing;
+        service.directories.runtime = vec![MARKED.trim_start_matches("/run/").to_owned()];
+        service.requires = vec![ordered.clone()];
+        service.after = vec![ordered, "atomos-keyring.service".to_owned()];
+        systemd::install(build.image, &service)?;
+
+        let restart = order_restart_unit(pool);
+        let mut service = Service::new(
+            restart.trim_end_matches(".service"),
+            format!("Start the machine again to put the pool {pool}'s checked backups in place"),
+        )
+        .running(&["/bin/true"])
+        .wanted_by("multi-user.target");
+        service.kind = Kind::Oneshot;
+        service.restart = Restart::Never;
+        service.succeeding = Succeeding::Restarts;
+        service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
+        service.after = vec![checked];
+        systemd::install(build.image, &service)?;
+    }
+
+    let restore = restore_unit(pool);
+    let mut service = Service::new(
+        restore.trim_end_matches(".service"),
+        format!("Carry out the pool {pool}'s restore order before its datasets are mounted"),
+    )
+    .running(&[RESTORE_PROGRAM, pool])
+    .wanted_by("local-fs.target");
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    // It renames into the pool what the fetch received, and destroys what a
+    // confirmed restore replaced: root's, as every dataset atomos makes is.
+    service.user = User::Root(Root::Storage);
+    service.capabilities = vec![Capability::Administer];
+    service.devices = vec![Device::Zfs];
+    service.early = true;
+    service.requires = vec![import_unit(pool)];
+    service.after = vec![import_unit(pool)];
+    service.before = vec![key_unit(pool)];
+    systemd::install(build.image, &service)
+}
+
+/// The unit by which a hub pulls the machine `source`, and its timer: as the
+/// account the hub receives that machine as, reaching the network with the
+/// key it pulls with.
+fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) -> Result<(), Error> {
+    let machine = source.name;
+    let unit = pull_unit(machine);
+    let name = unit.trim_end_matches(".service");
+    let mut service = Service::new(name, format!("Pull the backups of {machine}"))
+        .running(&[PULL_PROGRAM, machine])
+        .reaching(Network::Internet);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Fixed(source.account.to_owned());
+    service.devices = vec![Device::Zfs];
+    // It receives what a machine sends, holding ZFS's power to mount, which
+    // a receive takes: it can never use it.
+    service.refused_calls = vec![SystemCalls::Mount];
+    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    service.requires = vec![DELEGATION_UNIT.to_owned()];
+    service.after = vec![
+        DELEGATION_UNIT.to_owned(),
+        import_unit(pool),
+        "network-online.target".to_owned(),
+        "atomos-keyring.service".to_owned(),
+    ];
+    service.wants = vec!["network-online.target".to_owned()];
+    systemd::install(build.image, &service)?;
+    systemd::timer(
+        build.image,
+        &Timer {
+            service: name,
+            description: &format!("Pull the backups of {machine} every {every} d"),
+            calendar: &pulled_at(every),
+            spread: "1h",
+        },
+    )
+}
+
+/// The unit that thins what a hub received, and its timer: daily, as the
+/// thinning account, with no network.
+fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
+    let name = THIN_UNIT.trim_end_matches(".service");
+    let mut service = Service::new(name, format!("Thin the backups the pool {pool} holds"))
+        .running(&[THIN_PROGRAM]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = User::Fixed(THIN_ACCOUNT.to_owned());
+    service.devices = vec![Device::Zfs];
+    service.requires = vec![DELEGATION_UNIT.to_owned()];
+    service.after = vec![DELEGATION_UNIT.to_owned()];
+    systemd::install(build.image, &service)?;
+    systemd::timer(
+        build.image,
+        &Timer {
+            service: name,
+            description: &format!("Thin the backups the pool {pool} holds, daily"),
+            calendar: "*-*-* 04:00:00",
+            spread: "1h",
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_config::error::Location;
+    use atomos_config::schema::backup::Backup;
+    use atomos_modulekit::step::Step;
+
+    use super::{Inputs, pulled_at};
+
+    #[test]
+    fn a_hub_pulls_two_hours_after_its_machines_snapshot_on_their_interval() {
+        assert_eq!(pulled_at(1), "*-*-* 02:00:00");
+        assert_eq!(pulled_at(7), "Mon *-*-* 02:00:00");
+        assert_eq!(pulled_at(3), "*-*-1/3 02:00:00");
+    }
+
+    #[test]
+    fn a_backup_that_neither_pulls_nor_is_pulled_says_it_backs_nothing_up() {
+        let config = atomos_config::project::alone("lone.atomos.yaml", "lone", "").expect("read");
+        let backup = Backup {
+            every: 1,
+            keep: 90,
+            every_at: None,
+            keep_at: None,
+            to: None,
+            holding: None,
+            entered: Location { line: 1, column: 1 },
+            signer: None,
+            orders: Vec::new(),
+        };
+        assert_eq!(super::said(&config, &backup), "Back nothing up");
+    }
+
+    /// A key as the build reads one from beside the project.
+    const KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+    /// A step of a hub's, as the planner writes one, the machine it pulls
+    /// said as `source`, and its interval as `every`.
+    fn a_hub_s_step(every: &str, source: &str) -> Step {
+        Step::new(
+            "backup",
+            "pull the site's backups",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("machine", "keeper")
+        .with("every", every)
+        .with("keep", "90")
+        .with("holding", "backups")
+        .with("source:files", source)
+    }
+
+    #[test]
+    fn a_hub_s_step_said_otherwise_than_the_planner_says_it_is_refused() {
+        let fine = format!("10.9.0.20\n{KEY}\n{KEY}\natomos-receive-1\ndata");
+        assert!(Inputs::read(&a_hub_s_step("1", &fine)).is_ok());
+        for (step, said) in [
+            (
+                a_hub_s_step("daily", &fine),
+                "a step whose every is no number",
+            ),
+            (
+                a_hub_s_step("1", "10.9.0.20\ndata"),
+                "the machine files said as",
+            ),
+            (
+                a_hub_s_step("1", &format!("10.9.0.20\n{KEY}\n{KEY}\nroot\ndata")),
+                "the machine files received as \"root\"",
+            ),
+        ] {
+            let error = Inputs::read(&step).map(drop).expect_err(said);
+            let told = atomos_journal::said(&error);
+            assert!(told.contains(said), "{told}");
+        }
+    }
+
+    /// A step of a machine's its hub pulls, its pool `data` and a restore
+    /// order said as `order`.
+    fn a_machine_s_step(order: Option<(&str, &str)>) -> Step {
+        let step = Step::new(
+            "backup",
+            "snapshot the pools",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("machine", "files")
+        .with("every", "1")
+        .with("keep", "90")
+        .with("hub", "10.9.0.2")
+        .with("hub_key", KEY)
+        .with("hub_host_key", KEY)
+        .with("signer", KEY)
+        .with("pools", "data")
+        .with("datasets:data", "srv /srv pool");
+        match order {
+            Some((pool, line)) => step.with(format!("order:{pool}"), line),
+            None => step,
+        }
+    }
+
+    #[test]
+    fn a_restore_order_said_otherwise_than_the_build_reads_one_is_refused() {
+        let step = a_machine_s_step(Some(("data", "restore data 20261215T103000Z newest")));
+        let fine = Inputs::read(&step).expect("read");
+        assert_eq!(fine.sent.expect("sent").orders.len(), 1);
+        for (pool, line, said) in [
+            ("data", "restore data yesterday newest", "is not a moment"),
+            (
+                "data",
+                "restore tank 20261215T103000Z newest",
+                "a restore order of the pool data said as",
+            ),
+            (
+                "tank",
+                "restore tank 20261215T103000Z newest",
+                "a restore order of the pool tank said as",
+            ),
+        ] {
+            let step = a_machine_s_step(Some((pool, line)));
+            let error = Inputs::read(&step).map(drop).expect_err(line);
+            let told = atomos_journal::said(&error);
+            assert!(told.contains(said), "{told}");
+        }
+        let unsigned = a_machine_s_step(None).with("signer", "");
+        let error = Inputs::read(&unsigned)
+            .map(drop)
+            .expect_err("a machine without its signing key");
+        let told = atomos_journal::said(&error);
+        assert!(
+            told.contains("the key the machine signs its snapshots with"),
+            "{told}"
+        );
+    }
+}

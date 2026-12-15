@@ -872,13 +872,13 @@ const PURPOSES: [Row; 30] = [
     },
     Row {
         purpose: Purpose::BackupEncryption,
-        primary: "restic's format, its key 256 random bits from the vault",
-        parameters: "the device's data key wrapped by HPKE to the project's backup key",
-        sources: &["decision 0058"],
-        exception: Some(Exception::Ex6),
-        status: Status::Planned {
-            item: "phase 2, item 17",
-            today: None,
+        primary: "the pool's own ZFS encryption, sent raw: the hub holds ciphertext alone",
+        parameters: "no key of the backup's own; the pool's key, derived from the vault, \
+                     never leaves the machine (Q-454)",
+        sources: &["Q-454", "decision 0058"],
+        exception: None,
+        status: Status::Delegated {
+            to: "OpenZFS, which sends each dataset's blocks as its encryption wrote them",
         },
     },
     Row {
@@ -943,7 +943,7 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     ExceptionRow {
         exception: Exception::Ex6,
         place: "programs with a library of their own: chrony (GnuTLS), Chromium (BoringSSL), \
-                restic and the cluster stack (Go)",
+                the cluster stack (Go)",
         algorithm: "configured to the strongest each supports",
         constraint: "upstream's choice of library",
         ends: "never by itself",

@@ -451,12 +451,16 @@ fn ready(
         .collect();
     reading::trusting(&mut read.config, &given)?;
     reading::linking(&display, &mut read.config, &given)?;
+    reading::backing_up(&display, &mut read.config, &given)?;
     // What the operator already has, before anything is built: a second image
     // of one machine is an update, and an update that rotates the identity
     // every client trusts is an update that breaks them all (§13). Made
     // before the configuration is bound, as a generated peer's public half
     // is in the profiles that binding writes (Q-158).
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
+    // The restore orders `atomos restore` wrote beside the machine's keys,
+    // which the image carries (Q-300).
+    reading::restoring(&display, &mut read.config, &kept_in)?;
     let wants = atomos_engine::material::Material::wanted(&read.config);
     let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
     bound_where_asked(route, &display, &mut read, asked.settings)?;

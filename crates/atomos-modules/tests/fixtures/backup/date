@@ -1,0 +1,8 @@
+#!/bin/sh
+# A stand-in for `date` in the tests of the backup's programs: the moment
+# the test says it is, "$S/now" in seconds and "$S/moment" as a snapshot's
+# name says it.
+case "$*" in
+    *%s*) cat "$S/now" ;;
+    *) cat "$S/moment" ;;
+esac

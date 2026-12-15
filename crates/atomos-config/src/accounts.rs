@@ -56,10 +56,25 @@ pub const LEAVES_NOTHING: &str = "X-AtomosLeavesNothing";
 /// by systemd, as [`LEAVES_NOTHING`] is, and read by the build's audit.
 pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 
-/// The service accounts atomos's own modules make, which no configuration
-/// declares (§12b): a declared account of the same name would be the same
-/// account only by coincidence.
-pub const ATOMOS: &[&str] = &[crate::schema::backup::ACCOUNT];
+/// The service accounts atomos's own modules make under a fixed name, which
+/// no configuration declares (§12b): a declared account of the same name
+/// would be the same account only by coincidence.
+pub const ATOMOS: &[&str] = &crate::schema::backup::ACCOUNTS;
+
+/// What the names of a family of service accounts atomos's own modules make
+/// begin with, numbered after it: a hub's receiving accounts, one a machine
+/// it pulls ([`crate::schema::backup::receive_account`]).
+pub const ATOMOS_FAMILIES: &[&str] = &[crate::schema::backup::RECEIVE_ACCOUNTS];
+
+/// Whether `name` is one atomos's own modules give a service account:
+/// one of [`ATOMOS`], or a family's of [`ATOMOS_FAMILIES`].
+#[must_use]
+pub fn is_atomos(name: &str) -> bool {
+    ATOMOS.contains(&name)
+        || ATOMOS_FAMILIES
+            .iter()
+            .any(|family| name.starts_with(family))
+}
 
 /// base-passwd's accounts, as it ships them.
 const PASSWD: &str = include_str!("../data/base-passwd/passwd.master");

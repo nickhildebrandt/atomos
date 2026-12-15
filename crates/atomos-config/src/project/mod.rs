@@ -10,6 +10,7 @@
 //! the project's blocks it is on -- [`assemble_every`] -- and the rest of atomos
 //! reads it as it always read one.
 
+mod backups;
 mod introduce;
 mod links;
 mod network_plan;
@@ -74,10 +75,10 @@ pub struct Project {
     /// 15, Q-274).
     #[serde(default)]
     pub links: Vec<Link>,
-    /// Where the project's machines back up, each named once (round 15,
-    /// Q-297).
+    /// How often the project's machines are backed up, and how long their
+    /// hub keeps a backup (Q-454): settings, each with its default.
     #[serde(default)]
-    pub backups: Vec<crate::schema::backup::Destination>,
+    pub backup: Option<Spanned<crate::schema::backup::Settings>>,
     /// The project's administrators, each with their key: the one list of
     /// who is one (decision 0057).
     #[serde(default)]
@@ -291,9 +292,6 @@ pub struct MachineFile {
     /// The instance's domain kept pointing at the machine (Q-135).
     #[serde(default)]
     pub dyndns: Option<crate::schema::dyndns::Dyndns>,
-    /// Where the machine's pools are backed up, and how often.
-    #[serde(default)]
-    pub backup: Option<crate::schema::backup::Backup>,
     /// The machine's PostgreSQL and its databases (Q-141, Q-257).
     #[serde(default)]
     pub postgres: Option<Spanned<crate::schema::postgres::Postgres>>,
@@ -473,7 +471,9 @@ impl Project {
         self.check_machines(path)?;
         self.names_apart(path)?;
         self.check_links(path)?;
-        crate::schema::backup::validate_targets(path, &self.backups)?;
+        if let Some(backup) = &self.backup {
+            crate::schema::backup::validate_settings(path, &backup.value)?;
+        }
         crate::schema::administrators::validate(
             path,
             &self.administrators,
@@ -1058,7 +1058,8 @@ fn assemble_one(
         ssh: machine.ssh,
         wireguard,
         dyndns: machine.dyndns,
-        backup: machine.backup.map(|backup| backed_up(project, backup)),
+        // Derived once every machine is assembled (`backups::derived`).
+        backup: None,
         postgres: machine.postgres,
         services: machine.services,
         vault: machine.vault,
@@ -1123,21 +1124,6 @@ fn published(
             &project.administrators,
         ),
     }
-}
-
-/// A machine's backup, with the target its `to` names in the project, if one
-/// does: a name nothing declares, or an address written where the name
-/// belongs, is refused by the backup's own check.
-fn backed_up(
-    project: &Project,
-    mut backup: crate::schema::backup::Backup,
-) -> crate::schema::backup::Backup {
-    backup.target = project
-        .backups
-        .iter()
-        .find(|target| target.name.value == backup.to.value)
-        .cloned();
-    backup
 }
 
 /// What of a machine's the project file says beyond its fields: a link's
@@ -1388,14 +1374,6 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
                 "networks.wifi.passphrase",
             );
         }
-    }
-    // The target a backup names is the project's.
-    if let Some(target) = config
-        .backup
-        .as_ref()
-        .and_then(|backup| backup.target.as_ref())
-    {
-        take(at(&target.url), "backup.target", "backups.url");
     }
     // A tunnel is its network's, every line of it.
     for access in &config.wireguard {
@@ -1843,6 +1821,7 @@ pub fn assemble_every<'p>(
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
+    backups::derived(project, project_path, &mut assembled)?;
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
     }

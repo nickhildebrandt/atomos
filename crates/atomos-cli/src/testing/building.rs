@@ -529,7 +529,7 @@ mod tests {
         let mode = |at: &std::path::Path| {
             std::fs::metadata(at).expect("there").permissions().mode() & 0o777
         };
-        // What it is handed -- logins, keys, a backup's terms -- and what a
+        // What it is handed -- logins, keys, a provider's terms -- and what a
         // failed run keeps there are read by no one else.
         assert_eq!(mode(&run), 0o700);
         assert!(run.starts_with(temporary.path().join("test")));

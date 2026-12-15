@@ -74,6 +74,10 @@ const LOCKED: &str = "!";
 /// The shell an account that is not for a person gets.
 const NOLOGIN: &str = "/usr/sbin/nologin";
 
+/// Where the one program an account restricted to one lives
+/// ([`Shell::Restricted`]): among the programs atomos writes.
+pub const RESTRICTED: &str = "/usr/lib/atomos/";
+
 /// The home directory an account that has none gets.
 ///
 /// A path that does not exist, which is what Debian's own system accounts
@@ -102,6 +106,14 @@ pub enum Shell {
     Login(String),
     /// None: `nologin`, which refuses and says so.
     None,
+    /// The one program an SSH endpoint of atomos's own runs for the account
+    /// that logs in there, by absolute path below [`RESTRICTED`] -- a program
+    /// atomos writes, and never one of the image's shells or interpreters:
+    /// OpenSSH runs even a forced command through the account's shell
+    /// (`$SHELL -c`), which `nologin` refuses, so the program takes the
+    /// shell's place, as `git-shell` does for Git. It does what it was
+    /// written for and refuses everything else, whatever a client asks.
+    Restricted(&'static str),
 }
 
 /// Where an account's home is.
@@ -180,6 +192,14 @@ impl Account {
         self
     }
 
+    /// The same account, logged into by an SSH endpoint of atomos's own
+    /// that runs `program` and nothing else ([`Shell::Restricted`]).
+    #[must_use]
+    pub fn restricted_to(mut self, program: &'static str) -> Self {
+        self.shell = Shell::Restricted(program);
+        self
+    }
+
     /// The same account, in these groups as well as its own.
     #[must_use]
     pub fn in_groups(mut self, groups: impl IntoIterator<Item = String>) -> Self {
@@ -215,6 +235,7 @@ impl Account {
     fn login_shell(&self) -> &str {
         match &self.shell {
             Shell::Login(path) => path,
+            Shell::Restricted(path) => path,
             Shell::None => NOLOGIN,
         }
     }
@@ -246,6 +267,20 @@ impl From<Ids> for Owner {
 /// [`Error::Unsupported`] if the name is taken, a group it joins is not in the
 /// image, or the id range is full; [`Error::Tree`] if a path is refused.
 pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
+    if let Shell::Restricted(program) = account.shell
+        && !program
+            .strip_prefix(RESTRICTED)
+            .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{} would log in to {program:?}, and an account's one program is a program \
+                 atomos writes, directly below {RESTRICTED}",
+                account.name
+            ),
+        });
+    }
     let passwd = read(rootfs, PASSWD);
     let group = read(rootfs, GROUP);
 

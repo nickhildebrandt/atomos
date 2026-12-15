@@ -376,39 +376,18 @@ fn dyndns_s_protocol_and_server_are_no_keys_and_the_kind_s_own_field_is_said() {
     no_key(source, "protocol", 2, "dyndns2");
 }
 
-/// A machine's backup to the project's target `nas`, `lines` more of it at
-/// two spaces.
-fn backed_up(lines: &str) -> String {
-    format!("backup:\n  to: nas\n{lines}")
-}
-
 #[test]
-fn a_backup_s_key_and_repository_are_no_keys_and_its_two_keys_are_said() {
-    no_key(&backed_up("  key: vault:backup\n"), "key", 3, "login_key");
-    no_key(
-        &backed_up("  repository: vault:backup\n"),
-        "repository",
-        3,
-        "repository_key",
-    );
-}
-
-#[test]
-fn a_backup_s_host_key_is_no_key_and_the_target_is_said() {
-    // The host key is the target's, written once in the project.
-    no_key(
-        &backed_up("  host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnly\n"),
-        "host_key",
-        3,
-        "to",
-    );
+fn a_machine_s_backup_is_no_key_and_a_pool_that_holds_the_backups_is_said() {
+    // Q-454: nobody writes where a machine backs up; a pool that `holds:
+    // backups` makes its site's hub, which pulls it.
+    no_key("backup:\n  to: nas\n", "backup", 1, "pools");
 }
 
 #[test]
 fn a_backup_every_day_is_written_as_days() {
-    let (message, line) = refused_as_read(&backed_up("  every: daily\n"));
+    let (message, line) = project_refused_as_read(&project_with("backup:\n  every: daily\n"));
     assert!(message.contains("a duration"), "{message}");
-    assert_eq!(line, 3, "{message}");
+    assert_eq!(line, 15, "{message}");
 }
 
 /// A machine's test, `lines` its fields at four spaces.
@@ -556,14 +535,15 @@ fn a_project_s_test_s_machine_is_no_key_and_by_is_said() {
 }
 
 #[test]
-fn a_project_s_target_s_to_is_no_key_and_url_is_said() {
+fn a_project_s_backup_targets_are_no_key_and_its_backup_settings_are_said() {
+    // Q-454: restic's SFTP targets are gone; the project's `backup` says how
+    // often and how long its hubs keep what they pull.
     no_project_key(
         &project_with(
-            "backups:\n  - name: nas\n    to: sftp://restic@nas.example.com/srv/restic\n    \
-             host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n",
+            "backups:\n  - name: nas\n    url: sftp://restic@nas.example.com/srv/restic\n",
         ),
-        "to",
-        16,
-        "url",
+        "backups",
+        14,
+        "backup",
     );
 }

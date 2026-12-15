@@ -260,6 +260,10 @@ which `atomos test` stands in a disk marked as its member (Q-370, Q-287,
 for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
+for a machine a backup hub pulls, `hub`, the network both are on, the hub's
+name and address, and the machine's own address there and its name, whose hub
+the prober stands for where no machine of the project is booted as it (Q-454,
+[the world's backup hub](#the-worlds-backup-hub));
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
@@ -635,7 +639,9 @@ the build wrote any there (Q-159), `logins`, the private halves of the SSH
 keys the build made the accounts, an account and its key a line, escaped as
 a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
-(Q-135), `left-out`, the claims the run leaves out (Q-187), and `unasked`
+(Q-135), `hub`, the backup hub that pulls the machine, its keys among it,
+where the prober stands for one (Q-454), `left-out`, the claims the run
+leaves out (Q-187), and `unasked`
 on the boot that breaks what the machine claims, where it asks no round of
 its own -- the first boot's answered it -- says `TESTD probed summary 0
 answered, 0 failed` once it stands on its wires, and asks only what it is
@@ -914,34 +920,44 @@ pages, in a drop-in of the test's own over its unit. A neighbour's feeds
 that need no key are served beside the image's own; one that needs a key is
 not, as its vault is not the test's to open.
 
-### The world's backup target
+### The world's backup hub
 
-Where the machine backs up (V6, [`backup`](../modules/backup.md)), the prober
-is its SFTP target too, on the side of its way out, at the address the world's
-zone gives the target's name -- or the one it is written as. `atomos test`
-hands it two files more: `backup`, made from the world file's `backup` line
-and the key the test's copy of the vault holds for the entry it names --
-read off the key's own header, the public half alone -- a line each, the
-fields apart by tabs:
+A machine a backup hub pulls (Q-454, [`backup`](../modules/backup.md)) is
+tested with the prober standing for its hub: a hub pulls on its own clock,
+and the machine's claims ask one that pulls as it is asked. Its project's
+test boots every other machine beside it, and the hub too where it runs the
+network between them. `atomos test` hands the prober one more file, `hub`,
+made from the world file's `hub` line, the hub's own vault -- which the
+project's test opens with the passphrase the hub's build had -- and the
+test's copy of the machine's, a line each, the fields apart by tabs:
 
 ```
-target	nas.example.com	22	restic	/srv/restic
-allow	ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
+hub	lab	10.9.0.2	10.9.0.20	files
+pull	<the hub's key it pulls with, escaped>
+host	<the hub's host key, escaped>
+admit	<the public half of the key the machine fetches its backups with>
+known	<the public half of the host key the machine's endpoint answers with>
 ```
 
-and `backup-host-key`, the private half of the host key the world's target
-answers with, made from a seed of the world's and so the same at every run.
-The daemon makes the account the address names, without a password and not
-locked, the directory it writes, and runs Debian's `sshd` in the namespace,
-listening at the address alone, letting the account in by that key alone and
-serving it SFTP and nothing else (`ForceCommand internal-sftp`). A test image
-is told the world's host key beside the one its configuration pins, in
-`/etc/atomos/backup/known_hosts.test`, which the backup's SSH reads after its
-own; an image that ships has no such file. The machine's claims
-`backup:ran/<pool>`, `backup:released/<pool>`, `backup:from_snapshots/<pool>`,
-`backup:unprivileged/<pool>`
-and `backup:restorable/<pool>` are then a backup and a restore played through
-against it.
+On the network's side, the prober takes the hub's address beside its own,
+and runs Debian's `sshd` there on port 2022, as the hub's endpoint: in a
+mount namespace of its own, over the prober's accounts with the hub's,
+`atomos-backup`, laid on them, letting in the key the machine fetches with
+and running one program for it. Asked to list, that program pulls first,
+with the hub's key, from the hub's address, through the machine's own
+endpoint: of each dataset the machine lists two snapshots of, the newest as
+a step from the one before -- which the machine's endpoint sends from that
+one's bookmark -- and whole; a step that fails fails the list. It lists
+what it holds whole and sends it as it was received; each pull and each
+send is a line of the prober's console, `TESTD probed hub ...`. Nothing
+holds ZFS on the prober: what the hub keeps is the streams themselves,
+and what is asked of them is the machine's to ask --
+`backup:restorable` and `backup:moment`, which snapshot the pool first, so
+that there is a step to pull. A hub that hands an older snapshot back under
+a newer name -- `backup:moment`'s breaker -- is therefore made where ZFS is:
+on the machine, each new snapshot replaced by the one before under its name
+as soon as it is taken, which the stand-in is then sent, holds and lists as
+such a hub would.
 
 ### The world's disks
 

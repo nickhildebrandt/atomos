@@ -9,6 +9,10 @@
 # operator's has no certificate of the internal CA to serve HTTPS with until
 # host service certificates are built (roadmap M18.12). Never reachable from
 # the internet like this.
+#
+# And the site's backup hub: its pool holds the backups, so it pulls the
+# file server and the database -- ZFS raw sends of their encrypted pools,
+# which it keeps and thins without ever holding their keys (Q-454).
 
 description: The studio's intranet
 
@@ -30,3 +34,13 @@ services:
     ports: [tcp/80]
     reachable_from: [servers]
     reads: [/srv/intranet]
+
+pools:
+  - name: backups
+    disks: 2
+    holds: backups
+
+# The key it pulls with is kept in the vault, opened at boot by its
+# passphrase until the TPM is (roadmap M8.4).
+vault:
+  unlock: passphrase

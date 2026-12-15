@@ -807,6 +807,143 @@ pub(crate) fn linking(
     Ok(())
 }
 
+/// The backup's public halves the machine is configured with (Q-454), read
+/// from the first of `keys` holding each: the hub's pulling and host keys a
+/// machine it pulls admits and knows, and its own signing key it verifies
+/// its snapshots by; and each pulled machine's host and fetching keys its
+/// hub knows and admits.
+///
+/// One in none of them, naming the command that makes it, or one that is no
+/// SSH key.
+pub(crate) fn backing_up(
+    display: &str,
+    config: &mut atomos_config::schema::Config,
+    keys: &[&Path],
+) -> Result<()> {
+    use atomos_config::schema::backup;
+    let Some(backed) = config.backup.as_mut() else {
+        return Ok(());
+    };
+    if let Some(hub) = backed.to.as_mut() {
+        hub.key = Some(public_half(display, keys, &backup::pull_entry(&hub.name))?);
+        hub.host_key = Some(public_half(display, keys, &backup::host_entry(&hub.name))?);
+        backed.signer = Some(public_half(
+            display,
+            keys,
+            &backup::signer_entry(&config.name.value),
+        )?);
+    }
+    if let Some(holding) = backed.holding.as_mut() {
+        for source in &mut holding.sources {
+            source.host_key = Some(public_half(
+                display,
+                keys,
+                &backup::host_entry(&source.name),
+            )?);
+            source.key = Some(public_half(
+                display,
+                keys,
+                &backup::restore_entry(&source.name),
+            )?);
+        }
+    }
+    Ok(())
+}
+
+/// The restore orders `atomos restore` wrote beside the machine's keys, in
+/// `keys`, which the image carries (Q-300): none where it wrote none.
+///
+/// A file that cannot be read, a line that is no order, an order of a pool
+/// the machine does not have or of a machine no hub backs up, and two of
+/// one pool, each refused, naming the file and the command that writes it.
+pub(crate) fn restoring(
+    display: &str,
+    config: &mut atomos_config::schema::Config,
+    keys: &Path,
+) -> Result<()> {
+    use atomos_config::schema::backup::{ORDER_FILE, Order};
+    let file = keys.join(ORDER_FILE);
+    let text = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).with_context(|| format!("reading {}", file.display())),
+    };
+    let mut orders: Vec<Order> = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let order = Order::read(line).map_err(|unordered| {
+            anyhow::anyhow!(
+                "line {} of {} is no restore order: {}; `atomos restore` writes it",
+                index + 1,
+                file.display(),
+                atomos_journal::said(&unordered)
+            )
+        })?;
+        let pool = order.pool().to_owned();
+        if !config.pools.iter().any(|known| known.name.value == pool) {
+            anyhow::bail!(
+                "{} orders a restore of the pool {pool}, which {display} does not have:                  `atomos restore` writes it, for one of the machine's pools",
+                file.display()
+            );
+        }
+        if orders.iter().any(|earlier| earlier.pool() == pool) {
+            anyhow::bail!(
+                "{} holds two restore orders of the pool {pool}: `atomos restore` writes one                  a pool",
+                file.display()
+            );
+        }
+        orders.push(order);
+    }
+    match config.backup.as_mut() {
+        Some(backed) if backed.to.is_some() => {
+            backed.orders = orders;
+            Ok(())
+        }
+        _ if orders.is_empty() => Ok(()),
+        _ => anyhow::bail!(
+            "{} orders a restore of {display}, which no hub backs up: there is nothing to              restore it from",
+            file.display()
+        ),
+    }
+}
+
+/// The public half of the backup's key `entry`, as `authorized_keys` and
+/// `known_hosts` take it: its type and key, without the comment.
+fn public_half(display: &str, keys: &[&Path], entry: &str) -> Result<String> {
+    let name = atomos_config::schema::backup::public_file(entry);
+    for keys in keys {
+        let file = keys.join(&name);
+        match std::fs::read_to_string(&file) {
+            Ok(public) => {
+                let mut words = public.split_whitespace();
+                return match (words.next(), words.next()) {
+                    (Some(kind @ "ssh-ed25519"), Some(key)) => Ok(format!("{kind} {key}")),
+                    _ => anyhow::bail!(
+                        "{} is not the one public SSH key the build writes: `atomos vault \
+                         rotate {entry}` makes the key anew",
+                        file.display()
+                    ),
+                };
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", file.display()));
+            }
+        }
+    }
+    anyhow::bail!(
+        "{display}: its backup is configured with the public half of {entry}, and {name} is not \
+         where the build looks for it ({}), though the project's vault holds the key: `atomos \
+         vault rotate {entry}` makes it anew and writes it there",
+        keys.iter()
+            .map(|keys| keys.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
 /// A settings file, read and checked -- and held to who names the machine,
 /// where `naming` says it, as the image does: where a refusal is, the way
 /// every other error says it -- file, line and column (§6).
@@ -997,8 +1134,8 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Place, Reading, Saying, assembled, checked, hand_written, linking, named_by_its_file,
-        places, saying, warned,
+        Place, Reading, Saying, assembled, backing_up, checked, hand_written, linking,
+        named_by_its_file, places, restoring, saying, warned,
     };
 
     #[test]
@@ -1205,5 +1342,154 @@ mod tests {
             said.starts_with(&format!("reading {}", keys.join(file).display())),
             "{said}"
         );
+    }
+
+    /// A site of two -- `keeper`, whose pool holds the backups, and `files`,
+    /// which it pulls (Q-454) -- in a directory of the test's own; that
+    /// directory, and the project's file.
+    fn backed_up_project() -> (tempfile::TempDir, PathBuf) {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-backed-up-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        std::fs::write(
+            at.join("atomos.project.yaml"),
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+             - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: \
+             keeper\n    instances: one\n  - name: files\n    instances: one\n",
+        )
+        .expect("a project");
+        for (machine, address, pool) in [
+            ("keeper", "10.9.0.2", "    holds: backups\n"),
+            (
+                "files",
+                "10.9.0.20",
+                "    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
+            ),
+        ] {
+            std::fs::write(
+                at.join(format!("{machine}.atomos.yaml")),
+                format!(
+                    "networks:\n  - network: lab\n    address: {address}\nvault:\n  unlock: \
+                     passphrase\npools:\n  - name: data\n    disks: 2\n{pool}"
+                ),
+            )
+            .expect("a machine");
+        }
+        let project = at.join("atomos.project.yaml");
+        (temporary, project)
+    }
+
+    #[test]
+    fn a_restore_order_beside_the_machine_s_keys_is_carried_and_one_that_cannot_be_refused() {
+        let (_directory, project) = backed_up_project();
+        let keys = project.with_file_name("files-keys");
+        std::fs::create_dir_all(&keys).expect("a keys directory");
+        let order = keys.join("restore.order");
+        let restored = |name: &str| {
+            let (mut config, _) = assembled(&project, name).expect("assembled");
+            restoring(name, &mut config, &keys).map(|()| config.backup)
+        };
+        // None written: nothing carried.
+        let none = restored("files").expect("read").expect("pulled");
+        assert_eq!(none.orders, []);
+        std::fs::write(
+            &order,
+            "# Written by atomos restore.\nrestore data 20261215T103000Z 20261214T020000Z\n",
+        )
+        .expect("written");
+        let carried = restored("files").expect("read").expect("pulled");
+        assert_eq!(
+            carried
+                .orders
+                .iter()
+                .map(atomos_config::schema::backup::Order::line)
+                .collect::<Vec<_>>(),
+            ["restore data 20261215T103000Z 20261214T020000Z"]
+        );
+        for (written, said) in [
+            ("restore data yesterday newest\n", "line 1 of"),
+            (
+                "restore tank 20261215T103000Z newest\n",
+                "the pool tank, which files",
+            ),
+            (
+                "restore data 20261215T103000Z newest\nconfirm data 20261215T103000Z\n",
+                "two restore orders of the pool data",
+            ),
+        ] {
+            std::fs::write(&order, written).expect("written");
+            let said_here = format!("{:#}", restored("files").expect_err(written));
+            assert!(said_here.contains(said), "{said_here}");
+        }
+        // The hub: no hub backs it up, so nothing restores it.
+        std::fs::write(&order, "restore data 20261215T103000Z newest\n").expect("written");
+        let said = format!("{:#}", restored("keeper").expect_err("a hub"));
+        assert!(said.contains("which no hub backs up"), "{said}");
+        // And a place that cannot be read is said, not passed over.
+        std::fs::remove_file(&order).expect("removed");
+        std::fs::create_dir(&order).expect("a folder");
+        let said = format!("{:#}", restored("files").expect_err("unread"));
+        assert!(said.starts_with("reading "), "{said}");
+    }
+
+    #[test]
+    fn both_ends_of_a_backup_are_configured_with_the_public_halves_written_beside_the_project() {
+        let (_directory, project) = backed_up_project();
+        let keys = project.with_file_name("keys");
+        std::fs::create_dir_all(&keys).expect("a keys directory");
+        let key =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+        let backed = |name: &str| {
+            let (mut config, _) = assembled(&project, name).expect("assembled");
+            backing_up(name, &mut config, &[&keys]).map(|()| config.backup)
+        };
+        // In none of the places it is looked for: the command that makes it.
+        let said = format!("{:#}", backed("files").expect_err("not there"));
+        assert!(
+            said.contains("backup-pull-keeper.pub")
+                && said.contains("`atomos vault rotate backup_pull_keeper`"),
+            "{said}"
+        );
+        // Something there that is no key: refused, naming it.
+        std::fs::write(keys.join("backup-pull-keeper.pub"), "not a key\n").expect("written");
+        let said = format!("{:#}", backed("files").expect_err("no key"));
+        assert!(
+            said.starts_with(&keys.join("backup-pull-keeper.pub").display().to_string()),
+            "{said}"
+        );
+        // Each half as the build wrote it, its comment left behind.
+        for file in [
+            "backup-pull-keeper.pub",
+            "backup-host-keeper.pub",
+            "backup-host-files.pub",
+            "backup-restore-files.pub",
+            "backup-signer-files.pub",
+        ] {
+            std::fs::write(keys.join(file), format!("{key} {file}\n")).expect("written");
+        }
+        let sent = backed("files").expect("read").expect("pulled");
+        assert_eq!(sent.signer.as_deref(), Some(key));
+        let hub = sent.to.expect("a hub");
+        assert_eq!(
+            (hub.key.as_deref(), hub.host_key.as_deref()),
+            (Some(key), Some(key))
+        );
+        let held = backed("keeper").expect("read").expect("a hub");
+        let source = &held.holding.expect("holding").sources[0];
+        assert_eq!(
+            (source.key.as_deref(), source.host_key.as_deref()),
+            (Some(key), Some(key))
+        );
+        // A machine of no backup is told nothing.
+        let (mut config, _) = assembled(&project, "files").expect("assembled");
+        config.backup = None;
+        backing_up("files", &mut config, &[&keys]).expect("nothing to read");
+        // And a place that cannot be read is said, not passed over.
+        std::fs::remove_file(keys.join("backup-pull-keeper.pub")).expect("removed");
+        std::fs::create_dir(keys.join("backup-pull-keeper.pub")).expect("a folder");
+        let said = format!("{:#}", backed("files").expect_err("unread"));
+        assert!(said.starts_with("reading "), "{said}");
     }
 }

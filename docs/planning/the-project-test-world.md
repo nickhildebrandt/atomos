@@ -92,8 +92,15 @@ with what each machine says, until a segment can be told its ports' modes.
    (`a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root`).
    And `atomos test` of one machine of a project of several -- named, or by
    its file -- tests that one alone, with the others built and booted beside
-   it, so that what it is to reach of them is there. A machine booted
-   without its project, as the flagship's boot is, excuses the claim.
+   it, so that what it is to reach of them is there -- but for the backup
+   hub that pulls it (Q-454), which pulls on its own clock where the
+   machine's claims ask one that pulls as it is asked: the prober stands
+   for it, with the keys of the hub's own vault, unless the hub runs the
+   network between them ([the world's backup
+   hub](../boot/testd.md#the-worlds-backup-hub),
+   `a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole`).
+   A machine booted without its project, as the flagship's boot is,
+   excuses the claim.
    The name is built too: `networks:named/<network>` on every single
    machine on a network another machine of the project runs -- its name
    asked of that network's resolver alone, the router's address there, and

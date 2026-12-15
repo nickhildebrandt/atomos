@@ -103,6 +103,31 @@ fn the_studio_validates_each_machine_told_of_the_others() {
 }
 
 #[test]
+fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
+    // Q-454: the pool that `holds: backups` makes its machine the site's
+    // hub, which pulls every other machine of the site with a pool, and
+    // each machine says who pulls it.
+    let out = atomos()
+        .args(["validate", "data/machines/backup"])
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(stdout.matches("Configuration valid").count(), 2, "{stdout}");
+    for said in [
+        "backup       the pool backups holds the",
+        "backup       pulled by keeper every 1 d, as",
+        "it holds its site's backups, whose one copy is here",
+    ] {
+        assert!(stdout.contains(said), "{said}: {stdout}");
+    }
+}
+
+#[test]
 fn a_missing_file_says_which_file() {
     let out = atomos()
         .args(["validate", "nowhere/absent.yaml"])

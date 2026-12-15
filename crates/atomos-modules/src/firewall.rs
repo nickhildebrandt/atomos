@@ -30,7 +30,7 @@
 //! | `ip saddr { 127.0.0.0/8, 224.0.0.0/3 } drop`, in `early` | The loopback's addresses and multicast from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` -- before the connection tracker, and for what crosses as well |
 //! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272) |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
-//! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-init` writes for the table it sizes |
+//! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-init` writes for the table it sizes |
 //! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table; `WireGuard` limits each sender's handshakes itself |
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
@@ -164,6 +164,9 @@ struct Opening {
     /// guarded by `WireGuard` itself, as a guard here counts new connections
     /// and an untracked packet is never one.
     untracked: bool,
+    /// The one IPv4 address it is accepted from, where it is narrowed to
+    /// one: the backup's endpoint, which one peer alone logs in at.
+    peer: Option<String>,
 }
 
 /// How much one client may have of one opening.
@@ -1187,6 +1190,10 @@ fn openings(config: &Config) -> Vec<Opening> {
             let flood = flood(&opening);
             let proxied = filtering::is_proxied(config, &opening);
             let untracked = filtering::is_untracked(config, &opening);
+            let peer = match &opening.of {
+                atomos_config::openings::Of::Backup(address) => Some(address.clone()),
+                _ => None,
+            };
             Opening {
                 proxied,
                 untracked,
@@ -1195,6 +1202,7 @@ fn openings(config: &Config) -> Vec<Opening> {
                 port: opening.port,
                 because: opening.because,
                 flood,
+                peer,
             }
         })
         .collect()
@@ -1253,6 +1261,14 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             format!("postgres.{from}"),
             Who::Address,
             DATABASE_RATE,
+            "connections from one client",
+        ),
+        // The hub, or a machine fetching back: a pull is a connection a
+        // dataset and a few listings, never a flood.
+        Of::Backup(_) => (
+            format!("backup.{from}"),
+            Who::Address,
+            SSH_RATE,
             "connections from one client",
         ),
         // The ceiling counts the flows a peer starts, never what they carry.
@@ -1473,32 +1489,40 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             if exposed {
                 // Below the SYN proxy's threshold, and so what a client of a
                 // port under no flood is accepted by; above it, the proxy
-                // hands the handshake on over the loopback.
+                // hands the handshake on over the loopback. The backup's
+                // endpoint, which the proxy never answers, from its one
+                // address alone, as on any network.
+                let from = opening
+                    .peer
+                    .as_ref()
+                    .map_or_else(String::new, |peer| format!(" ip saddr {peer}"));
                 let _ = writeln!(
                     out,
-                    "\t\tiifname \"{device}\" {protocol} dport {port} accept\t# {}",
+                    "\t\tiifname \"{device}\"{from} {protocol} dport {port} accept\t# {}",
                     opening.because
                 );
                 continue;
             }
-            let (from_ipv4, from_ipv6) = match &within {
-                Some(subnet) => (
+            let (from_ipv4, from_ipv6) = match (&opening.peer, &within) {
+                (Some(peer), _) => (format!(" ip saddr {peer}"), String::new()),
+                (None, Some(subnet)) => (
                     format!(" ip saddr {subnet}"),
                     format!(" ip6 saddr {}", atomos_config::openings::LINK_LOCAL),
                 ),
-                None => (String::new(), String::new()),
+                (None, None) => (String::new(), String::new()),
             };
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{device}\"{from_ipv4} {protocol} dport {port} {ipv4} accept\t# {}{}",
                 opening.because,
-                if within.is_some() {
+                if within.is_some() && opening.peer.is_none() {
                     ", from the network's own subnet"
                 } else {
                     ""
                 }
             );
-            if let Some(ipv6) = &ipv6 {
+            // One peer is one IPv4 address: nothing of IPv6 is accepted.
+            if let Some(ipv6) = ipv6.as_ref().filter(|_| opening.peer.is_none()) {
                 let _ = writeln!(
                     out,
                     "\t\tiifname \"{device}\"{from_ipv6} {protocol} dport {port} {ipv6} accept\t# the \

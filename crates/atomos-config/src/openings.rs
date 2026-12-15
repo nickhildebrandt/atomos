@@ -36,6 +36,10 @@ pub enum Of {
     Link(String),
     /// A service of the operator's own, by its name (M3.22).
     Service(String),
+    /// The backup's endpoint, for the one address that may log in there:
+    /// its hub pulling, or a machine of the hub's fetching its backups back
+    /// (Q-454). Accepted from that address alone.
+    Backup(String),
 }
 
 /// One port, on one network, for one reason.
@@ -206,6 +210,32 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                     of: Of::Service(service.name.value.clone()),
                 });
             }
+        }
+    }
+
+    // The backup's endpoint, on each network its hub or a machine it pulls
+    // reaches it from, and from that one address alone (Q-454): the key
+    // that may log in there says the same, and the endpoint is reached by
+    // nobody else.
+    if let Some(backup) = &config.backup {
+        let reached = backup
+            .to
+            .iter()
+            .map(|hub| (hub.network.clone(), hub.address.clone()))
+            .chain(backup.holding.iter().flat_map(|holding| {
+                holding
+                    .sources
+                    .iter()
+                    .map(|source| (source.network.clone(), source.address.clone()))
+            }));
+        for (network, address) in reached {
+            out.push(Opening {
+                from: network,
+                protocol: Protocol::Tcp,
+                port: crate::schema::backup::PORT,
+                because: format!("the backup's endpoint, for {address} alone"),
+                of: Of::Backup(address),
+            });
         }
     }
 

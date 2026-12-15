@@ -18,7 +18,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 }
 
 /// What needs a vault, and where it is written: the first secret
-/// referenced, the host key SSH keeps on a machine with a pool, or an
+/// referenced, the host key SSH keeps on a machine with a pool, a pool that
+/// holds the backups, whose hub pulls with a key the vault keeps, or an
 /// encrypted pool -- each kept in the vault, or given by it at boot.
 fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String)> {
     if let Some(first) = config.references().into_iter().next() {
@@ -33,6 +34,13 @@ fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String
             "ssh",
             location(&ssh.users),
             "answers with a host key it keeps in the vault (Q-128)".to_owned(),
+        ));
+    }
+    if let Some(holds) = config.pools.iter().find_map(|pool| pool.holds.as_ref()) {
+        return Some((
+            "pools.holds",
+            location(holds),
+            "pulls its site's backups with a key it keeps in the vault (Q-454)".to_owned(),
         ));
     }
     config
@@ -102,8 +110,8 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
         },
         related: Vec::new(),
         remedy: "take the block out until a field references a secret with `vault:`, SSH on \
-                 a machine with a pool keeps its host key in it, or a pool is encrypted; a \
-                 vault opened for nothing is one more way in to keep"
+                 a machine with a pool keeps its host key in it, a pool holds the backups, or a \
+                 pool is encrypted; a vault opened for nothing is one more way in to keep"
             .to_owned(),
     }
     .at())

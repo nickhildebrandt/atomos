@@ -41,10 +41,6 @@ use acceptance::atomos_test::{
     tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     zfs_loaded_under_secure_boot,
 };
-use acceptance::backup::{
-    BACKED_UP_CONFIGURATION, held_as_one_moment, keeper_booted, kept_and_checked,
-    restored_then_damaged, the_backup_is_on_its_target_and_restores, written_while_backed_up,
-};
 use acceptance::booted::{
     NOT_BUILT_YET, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
     pool_disks, pool_listed, reported, tail, the_system_came_up,
@@ -71,8 +67,8 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
-    with_its_vault,
+    BACKED_UP, BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS,
+    UPLINKS_CLAIMS, with_its_vault,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
@@ -645,95 +641,6 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
             "{claim} did not hold:\n{said}"
         );
     }
-}
-
-#[test]
-fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
-    // V6, step 2, and M19.6 on a booted machine: its pool's datasets
-    // snapshotted at one moment, each mounted read-only at its place,
-    // restic run over the places alone into the machine's repository on the
-    // project's SFTP target -- checked by its host key, reached by a key
-    // from the vault, the repository's key from it too, by a unit that
-    // holds no power over the pool -- and the snapshots let go after,
-    // nothing stopped.
-    let at = workspace("built-backup");
-    let (_machine, said, target) = keeper_booted(&at, str::to_owned, false);
-    // Its timer waits for its date: the backup ran when its claim asked for
-    // it, and not before the daemon that asks was started -- which answers
-    // every claim first and says the answers after, so it is the daemon's
-    // start that the backup's is held to, not the lines it prints.
-    let started = said
-        .lines()
-        .position(|line| line.contains("Starting atomos-backup-data.service"));
-    let asking = said
-        .lines()
-        .position(|line| line.contains("Starting atomos-testd.service"));
-    let (Some(started), Some(asking)) = (started, asking) else {
-        panic!(
-            "the machine never started {}:\n{}",
-            if asking.is_none() {
-                "its daemon"
-            } else {
-                "its backup"
-            },
-            tail(&said)
-        );
-    };
-    assert!(
-        started > asking,
-        "the backup started before anything asked for it, at boot:\n{}",
-        tail(&said)
-    );
-    for claim in [
-        "backup:ran/data",
-        "backup:released/data",
-        "backup:from_snapshots/data",
-        "backup:unprivileged/data",
-        "backup:restorable/data",
-        "backup:restorer/data",
-        "backup:scheduled/data",
-        "backup:target",
-        "backup:host_key",
-        "backup:key/data",
-        "backup:repository/data",
-        // PostgreSQL's databases, written out before the snapshot and
-        // whole in their dataset (round 15).
-        "backup:checkpointed",
-        "backup:postgres_whole",
-    ] {
-        assert!(
-            reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
-        );
-    }
-    the_backup_is_on_its_target_and_restores(&said, &target);
-    nothing_failed_to_start(&said);
-}
-
-#[test]
-fn a_backup_taken_while_a_service_writes_holds_its_datasets_at_one_moment() {
-    // M19.6: a ledger written to two datasets of the pool, a line to the one
-    // and then to the other, while the pool is backed up -- and the backup,
-    // read back on the host by restic, holds both as they stood at one
-    // moment, read from the snapshots' place alone.
-    let at = workspace("backup-written");
-    let (_machine, said, target) = keeper_booted(&at, written_while_backed_up, false);
-    held_as_one_moment(&said, &target, &at);
-    nothing_failed_to_start(&said);
-}
-
-#[test]
-fn a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it() {
-    // M19.6: a file of known content kept and backed up, the newest backup
-    // restored beside the pool and checked on the machine, and the file
-    // restored on the host as it was kept; then every pack of the
-    // repository damaged on the target, and the check asked again fails.
-    let at = workspace("backup-checked");
-    let (mut machine, said, target) = keeper_booted(&at, kept_and_checked, true);
-    restored_then_damaged(&mut machine, &said, &target, &at);
 }
 
 #[test]
@@ -1740,89 +1647,6 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
 }
 
 #[test]
-fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
-    // V6, step 7: `atomos test` stands for the target a machine backs up to
-    // -- the prober serving SFTP for its address, letting in the machine's
-    // key from the test's copy of the vault, answering with the world's host
-    // key, which the test image is told beside the one the configuration
-    // pins -- and the machine backs its pool up there and restores it beside
-    // itself, every file verified; then breaks each claim and mends it.
-    let at = workspace("atomos-test-backup");
-    in_its_project(&at, BACKED_UP_CONFIGURATION);
-    let configuration = at.join("keeper.atomos.yaml");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(BACKED_UP_CONFIGURATION),
-        &configuration,
-    )
-    .expect("the machine's file");
-    let key = at.join("machine-key");
-    let made = Command::new("ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-C", "keeper", "-f"])
-        .arg(&key)
-        .status()
-        .expect("ssh-keygen runs");
-    assert!(made.success(), "ssh-keygen made no key");
-    let folder = at.as_os_str();
-    atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), folder, "tester".as_ref()],
-        &[PASSPHRASE, PASSPHRASE],
-    );
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            "--file".as_ref(),
-            key.as_os_str(),
-            folder,
-            "backup-ssh".as_ref(),
-        ],
-        &[PASSPHRASE],
-    );
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            folder,
-            "backup-repository".as_ref(),
-        ],
-        &[PASSPHRASE, "the repository's own key"],
-    );
-    let (said, passed) = atomos_test_told(
-        &configuration,
-        &at,
-        &[
-            "--yes",
-            "--unbroken",
-            FIREWALL_ANSWERS,
-            "--leave-out",
-            "disturbing",
-        ],
-        &[PASSPHRASE],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
-    assert!(said.contains("Breaking passed"), "{said}");
-    zfs_loaded_under_secure_boot(&said);
-    for claim in [
-        "backup:ran/data",
-        "backup:restorable/data",
-        "backup:scheduled/data",
-        "backup:target",
-        "backup:host_key",
-        "backup:released/data",
-        "backup:from_snapshots/data",
-        "backup:unprivileged/data",
-        "backup:restorer/data",
-        "backup:checkpointed",
-        "backup:postgres_whole",
-    ] {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} [")),
-            "{claim} did not hold:\n{said}"
-        );
-    }
-}
-
-#[test]
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // Q-170 from the command line: a machine whose vault opens at boot,
     // tested as `atomos test` tests a configuration -- the vault's passphrase
@@ -2390,6 +2214,55 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     });
     let failed = failed.into_inner().expect("nothing else holds it");
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+#[test]
+fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
+    // Q-454 on real ZFS and a real sshd: `files`, its pool encrypted, tested
+    // as its project's test tests it, the prober standing for `keeper`, its
+    // hub -- with the hub's own keys from its vault. Asked to list, the
+    // prober pulls through the machine's endpoint, an sshd run as its own
+    // account whose one program sends raw: the newest snapshot as a step
+    // from the one before's bookmark, and whole. `backup:restorable` takes a
+    // snapshot, fetches the pool back as of one moment from the prober,
+    // holds each dataset to a bookmark of its own and reads every file with
+    // the pool's key; `backup:moment` holds each to the moment marker it
+    // carries. The breaking run asks each claim broken: the stream a fetch
+    // receives with a byte turned, which ZFS refuses; an older snapshot
+    // handed back under the newest's name, whose marker names its own
+    // moment, which the check refuses; and a plain send granted to the
+    // endpoint's account, which `send:encrypted` refuses otherwise.
+    let at = workspace("atomos-test-backup");
+    let project = with_its_vault(
+        BACKED_UP,
+        &[
+            "atomos.project.yaml",
+            "keeper.atomos.yaml",
+            "files.atomos.yaml",
+        ],
+        &at.join("backed-up"),
+    );
+    let (said, passed) = atomos_test_told(
+        &project.join("files.atomos.yaml"),
+        &at,
+        &["--yes", "--leave-out", "disturbing"],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Test passed"), "{said}");
+    assert!(said.contains("Breaking passed"), "{said}");
+    for claim in [
+        "backup:endpoint",
+        "backup:snapshotted/data",
+        "backup:raw_only/data",
+        "backup:restorable/data",
+        "backup:moment/data",
+        // Nobody runs `lab`, its way out to nothing, and `files` holds a
+        // fixed address on it: told no name server, it asks nobody.
+        "dns:the_machine_asks_nobody",
+    ] {
+        assert_eq!(held_when_first_told(&said, claim), 1, "{claim}:\n{said}");
+    }
 }
 
 #[test]

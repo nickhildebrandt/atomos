@@ -10,6 +10,7 @@ networks:
 pools:
   - name: data
     disks: 2
+    encrypted: true
     datasets:
       - name: srv
         path: /srv
@@ -35,9 +36,6 @@ postgres:
       databases:
         - database: hours
           access: write
-
-backup:
-  to: offsite
 
 # The keyring issues the server's certificate at every start from a vault
 # opened at boot: here by its passphrase, typed at the console. The TPM is to

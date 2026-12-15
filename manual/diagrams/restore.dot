@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// A restore (manual/src/concepts/backups.md): the order `atomos restore`
+// writes, carried by the machine's next image, and carried out across two
+// starts of the machine -- the backups fetched and read whole in the first,
+// put in place before anything of the pool is mounted in the second -- and
+// what it replaced kept until it is confirmed.
+
+digraph "A restore order, from the operator to the machine's pool" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    operator [label="atomos restore\nthe order, beside the machine's keys"];
+    image [label="The next image\natomos build, then release or install"];
+
+    subgraph cluster_first {
+        label="The machine's first start with the order";
+        fetch [label="Fetch\none moment for the whole pool"];
+        check [label="Check, as root, no network\na snapshot this machine took,\nevery file read with the pool's key"];
+        mark [label="Marked on the pool itself\nthe order, the moment, each GUID", class="accent"];
+    }
+
+    subgraph cluster_second {
+        label="Its next start, before the pool's key is loaded";
+        put [label="Put in place\nthe live datasets to atomos-replaced"];
+    }
+
+    hub [label="The site's hub\nsends what it holds, raw"];
+    confirm [label="atomos restore --confirm\nin a later image"];
+
+    operator -> image [label="carried"];
+    image -> fetch [label="as it starts"];
+    hub -> fetch [label="zfs send -w"];
+    fetch -> check;
+    check -> mark [label="read whole"];
+    mark -> put [label="restart"];
+    put -> confirm [label="kept until"];
+}

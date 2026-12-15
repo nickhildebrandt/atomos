@@ -6,7 +6,9 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{Device, Kind, Network, Service, User, families, unloadable};
+use super::{
+    Device, Kind, Mounting, Network, Service, Succeeding, SystemCalls, User, families, unloadable,
+};
 
 /// What in a service a unit file cannot say so that systemd reads it back as
 /// it was given, if anything.
@@ -78,6 +80,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     {
         return Some(problem);
     }
+    if let Some(problem) = unsayable_effects(service) {
+        return Some(problem);
+    }
     if service.private_devices && (!service.devices.is_empty() || service.session.is_some()) {
         return Some(
             "a /dev of its own would hide the devices it was granted, or its session's console"
@@ -101,6 +106,36 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// What of what a service does beyond its process a unit may not say, if
+/// anything: mounting, by any but root, or where every call that mounts is
+/// refused; and starting the machine again, by a unit with a command of its
+/// own that decides.
+fn unsayable_effects(service: &Service) -> Option<String> {
+    if service.mounting == Mounting::OwnNamespace
+        && (!matches!(service.user, User::Root(_))
+            || service.refused_calls.contains(&SystemCalls::Mount))
+    {
+        return Some(
+            "it mounts, which only root does, and only where it is not refused every call that \
+             mounts"
+                .to_owned(),
+        );
+    }
+    if service.succeeding == Succeeding::Restarts
+        && (service.start_before.len() + service.start_after.len() > 0
+            || service.start.first().map(String::as_str) != Some("/bin/true"))
+    {
+        return Some(
+            "it starts the machine again as it succeeds, which a unit does only where systemd's \
+             own conditions decide whether it runs and its one command is `/bin/true`: a \
+             command that decides would end it in success, and start the machine again \
+             whatever it said"
+                .to_owned(),
+        );
+    }
+    None
 }
 
 /// What in who a service runs as a unit may not say, if anything: root by a

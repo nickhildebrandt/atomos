@@ -24,10 +24,10 @@
 //! (Q-330) — and a neighbour with an address of its own beside a static one.
 
 mod audits;
-mod backup;
 pub(crate) mod crossing;
 mod dhcp;
 pub(crate) mod forged;
+mod hub;
 mod layout;
 pub(crate) mod lookup;
 mod pages;
@@ -278,12 +278,10 @@ pub(crate) struct Handed {
     /// What the provider of the machine's domain holds to, its secret among
     /// it (Q-135, Q-170): empty where the machine keeps no domain.
     pub(crate) provider: String,
-    /// The SFTP target the machine backs up to, as the prober stands for it
-    /// (V6): its host, port, account and directory, and the key it lets the
-    /// machine in by; empty where the machine backs up nowhere.
-    pub(crate) backup: String,
-    /// The host key it answers with, as OpenSSH writes the private half.
-    pub(crate) backup_host_key: String,
+    /// The backup hub that pulls the machine, its keys among it (Q-454):
+    /// empty where nothing pulls it, or a machine of the project is booted
+    /// beside it as its hub.
+    pub(crate) hub: String,
     /// The private halves of the SSH keys the build made the accounts, as
     /// the operator logs in with them (Q-159): an account and its key a
     /// line, the key escaped as the claims are; empty where it made none.
@@ -334,8 +332,7 @@ fn read_handed(from: &Path, run: &Path) -> Option<Handed> {
         authority: read("authority").unwrap_or_default(),
         devices: read("devices").unwrap_or_default(),
         provider: read("provider").unwrap_or_default(),
-        backup: read("backup").unwrap_or_default(),
-        backup_host_key: read("backup-host-key").unwrap_or_default(),
+        hub: read("hub").unwrap_or_default(),
         logins: read("logins").unwrap_or_default(),
         postgres: read("postgres").unwrap_or_default(),
         left_out: read("left-out").unwrap_or_default(),
@@ -914,8 +911,8 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.provider,
                     &handed.logins,
                     &handed.postgres,
+                    &handed.hub,
                 ),
-                (&handed.backup, &handed.backup_host_key),
                 devices,
             )
         });
@@ -1015,7 +1012,7 @@ mod tests {
 
     /// A prober standing on no wire, handed no provider: what it answers it
     /// answers from what it holds, asking nothing of a network.
-    fn standing_nowhere() -> Prober {
+    pub(super) fn standing_nowhere() -> Prober {
         Prober {
             sides: Vec::new(),
             targets: BTreeMap::new(),
@@ -1325,7 +1322,7 @@ mod tests {
         assert!(read_handed(&from, &run).is_none());
         assert!(!run.exists(), "no scripts for a machine handed nothing");
         hand("wires", "the wires");
-        hand("backup-host-key", "a host key");
+        hand("logins", "a login");
         hand("unasked", "");
         let handed = read_handed(&from, &run).expect("handed");
         assert_eq!(
@@ -1336,7 +1333,7 @@ mod tests {
             ),
             ("the claims", "the networks", "the wires")
         );
-        assert_eq!(handed.backup_host_key, "a host key");
+        assert_eq!(handed.logins, "a login");
         assert_eq!((handed.world.as_str(), handed.unasked), ("", true));
         assert_eq!(handed.scripts, Ok(()));
         assert!(run.join("bound").is_file() && run.join("handed.sh").is_file());

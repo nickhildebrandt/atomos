@@ -823,49 +823,53 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
 }
 
 #[test]
-fn a_backup_s_login_key_is_rotated_and_its_repository_s_key_never() {
-    // Unwritten, the backup's two keys are atomos's own: the build makes
-    // them; the login key is made anew like a tunnel's, and the repository's
-    // never -- every backup in the repository is encrypted with it.
-    let at = project_of_gw("backup-keys");
+fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
+    // Q-454: the hub pulls with a key of its own, and each endpoint answers
+    // with one; atomos makes each, and makes it anew as a tunnel's, its
+    // public half beside the project for the other end.
+    let at = Workspace::new("vault-backup-keys");
     std::fs::write(
         at.join("atomos.project.yaml"),
-        format!(
-            "{PROJECT}backups:\n  - name: offsite\n    url: sftp://gw@backup.example.net/srv\n    \
-             host_key: ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ\n"
-        ),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+         name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: keeper\n    \
+         instances: one\n  - name: files\n    instances: one\n",
     )
-    .expect("a project with a target");
-    let machine = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("the machine");
+    .expect("a project");
     std::fs::write(
-        at.join("gw.atomos.yaml"),
-        format!(
-            "{machine}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: \
-             srv\n        path: /srv\nbackup:\n  to: offsite\n"
-        ),
+        at.join("keeper.atomos.yaml"),
+        "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
+         passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n",
     )
-    .expect("a machine that backs up");
+    .expect("the hub");
+    std::fs::write(
+        at.join("files.atomos.yaml"),
+        "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: \
+         passphrase\npools:\n  - name: data\n    disks: 2\n    encrypted: true\n    \
+         datasets:\n      - name: srv\n        path: /srv\n",
+    )
+    .expect("a machine it pulls");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run(
-        &at,
-        &["--yes", "vault", "rotate", "backup_login_gw"],
-        &[PHRASE],
-    );
-    assert!(ok, "{said}");
+    let public = at.join("atomos.project.keys/backup-pull-keeper.pub");
+    let mut halves = Vec::new();
+    for _ in 0..2 {
+        let (ok, said) = run(
+            &at,
+            &["--yes", "vault", "rotate", "backup_pull_keeper"],
+            &[PHRASE],
+        );
+        assert!(ok, "{said}");
+        let half = std::fs::read_to_string(&public).expect("the public half, for the endpoint");
+        assert!(half.starts_with("ssh-ed25519 "), "{half}");
+        halves.push(half);
+    }
+    assert_ne!(halves[0], halves[1], "made anew");
+    // Every one of the backup's keys is the project's to make.
+    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "token"], &[]);
     assert!(
-        std::fs::read_to_string(at.join("atomos.project.keys/backup-gw.pub"))
-            .expect("the public half, for the target")
-            .starts_with("ssh-ed25519 "),
-    );
-    let (ok, said) = run(
-        &at,
-        &["--yes", "vault", "rotate", "backup_repository_gw"],
-        &[],
-    );
-    assert!(
-        !ok && said.contains("one made anew opens none of them") && said.contains("restic key add"),
+        !ok && said.contains("backup_host_files")
+            && said.contains("backup_host_keeper")
+            && said.contains("backup_restore_files"),
         "{said}"
     );
 }

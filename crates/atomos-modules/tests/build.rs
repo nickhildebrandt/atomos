@@ -465,25 +465,43 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             atomos_journal::said(&error)
         );
     }
-    // A backup's target that is no SFTP address, which the check refuses
-    // before a step is made.
-    let step = Step::new(
-        "backup",
-        "check the target",
-        atomos_modulekit::limit::Limit::minutes(1),
-    )
-    .with("machine", "gw")
-    .with("to", "rest:https://backup.example.com/gw")
-    .with("host_key", "ssh-ed25519 AAAA");
+    // A backup whose hub's key no build read from beside the project:
+    // refused before anything is written (Q-454).
+    let step = backup_step("ssh-ed25519 AAAA")
+        .with("pools", "data")
+        .with("datasets:data", "srv /srv pool");
     let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs()) else {
-        panic!("a REST target taken for SFTP");
+        panic!("a key no build read taken");
     };
     assert!(
-        error.to_string().contains("is not an SFTP address"),
+        error
+            .to_string()
+            .contains("is not one the build read from beside the project"),
         "{}",
         atomos_journal::said(&error)
     );
 }
+
+/// A backup step of a machine its hub pulls, the hub's keys `key`, as the
+/// planner writes one but for its pools.
+fn backup_step(key: &str) -> atomos_modulekit::step::Step {
+    atomos_modulekit::step::Step::new(
+        "backup",
+        "snapshot the pools",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("machine", "gw")
+    .with("every", "1")
+    .with("keep", "90")
+    .with("hub", "10.9.0.2")
+    .with("hub_key", key)
+    .with("hub_host_key", key)
+    .with("signer", key)
+}
+
+/// An OpenSSH public key, as the build reads one from beside the project.
+const PUBLIC: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
 #[test]
 fn a_step_installs_what_it_declared_and_nothing_where_it_declared_nothing() {
@@ -525,22 +543,13 @@ fn a_step_installs_what_it_declared_and_nothing_where_it_declared_nothing() {
 
 #[test]
 fn a_backup_step_whose_pool_s_datasets_are_not_the_planner_s_is_refused() {
-    use atomos_modulekit::step::Step;
-
     let mut workspace = Tree::new();
-    // A pool's datasets said without where each is mounted, and said as
-    // none: refused before anything is installed (M19.6).
-    for listed in ["srv /srv\nnowhere", ""] {
-        let step = Step::new(
-            "backup",
-            "list the datasets",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-        .with("machine", "gw")
-        .with("to", "sftp://restic@192.0.2.10/srv/restic")
-        .with("host_key", "ssh-ed25519 AAAA")
-        .with("pools", "data")
-        .with("datasets:data", listed);
+    // A pool's datasets said without where each is mounted, without the key
+    // that opens it, and as none: refused before anything is installed.
+    for listed in ["srv /srv pool\nnowhere", "srv /srv", "srv /srv other", ""] {
+        let step = backup_step(PUBLIC)
+            .with("pools", "data")
+            .with("datasets:data", listed);
         let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs())
         else {
             panic!("a pool's datasets taken as {listed:?}");
@@ -557,34 +566,24 @@ fn a_backup_step_whose_pool_s_datasets_are_not_the_planner_s_is_refused() {
 
 #[test]
 fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
-    use atomos_modulekit::step::Step;
-
     // Where the pool's unit would go is taken by a directory: the step stops
-    // there, naming it, rather than leaving a backup with no unit (M19.6).
+    // there, naming it, rather than leaving a backup with no unit.
     let mut workspace = Tree::new();
-    let taken = "/etc/systemd/system/atomos-backup-data.service";
+    let taken = "/etc/systemd/system/atomos-backup-snapshot-data.service";
     workspace
         .rootfs()
         .directory(taken, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
         .expect("a directory in the way");
-    let step = Step::new(
-        "backup",
-        "back the pool up",
-        atomos_modulekit::limit::Limit::minutes(1),
-    )
-    .with("machine", "gw")
-    .with("to", "sftp://restic@192.0.2.10/srv/restic")
-    .with("host_key", "ssh-ed25519 AAAA")
-    .with("pools", "data")
-    .with("datasets:data", "srv /srv")
-    .with("key", "backup-ssh")
-    .with("repository", "backup-repository")
-    .with("every", "daily");
+    let step = backup_step(PUBLIC)
+        .with("pools", "data")
+        .with("datasets:data", "srv /srv pool");
     let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs()) else {
         panic!("a unit written over a directory");
     };
     assert!(
-        error.to_string().contains("atomos-backup-data.service"),
+        error
+            .to_string()
+            .contains("atomos-backup-snapshot-data.service"),
         "{}",
         atomos_journal::said(&error)
     );

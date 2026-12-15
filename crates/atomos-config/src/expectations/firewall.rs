@@ -506,7 +506,11 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| &opening.from == name)
-                .filter(|opening| !matches!(opening.of, Of::WireGuard(_) | Of::Link(_)))
+                // The backup's endpoint answers its one peer alone, never the
+                // scanner's address.
+                .filter(|opening| {
+                    !matches!(opening.of, Of::WireGuard(_) | Of::Link(_) | Of::Backup(_))
+                })
                 // A service of the operator's over UDP answers in its own
                 // protocol, which a scanner does not speak.
                 .filter(|opening| {

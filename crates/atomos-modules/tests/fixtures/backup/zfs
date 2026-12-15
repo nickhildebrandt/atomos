@@ -1,0 +1,234 @@
+#!/bin/sh
+# A model of `zfs` for the tests of the backup's programs (Q-454): the
+# datasets, snapshots and bookmarks of one machine, kept below "$S/z" a
+# directory each -- its name with `/` written `%` -- with its type, GUID,
+# transaction group, creation, properties and holds. A snapshot holds what
+# its dataset's mountpoint held as it was taken, "$S/content/<snapshot, /
+# written %>", which a mount of it shows. Raw sends are a line naming what
+# they carry, the content among it; a receive holds a stream to what ZFS
+# holds one.
+# Every call is a line of "$S/calls"; one whose arguments a file of
+# "$S/fails" is named for is refused with what it says.
+set -eu
+z="$S/z"
+mkdir -p "$z"
+echo "zfs $*" >> "$S/calls"
+key=$(printf '%s' "$*" | tr -c 'a-zA-Z0-9.-' '_')
+[ ! -e "$S/fails/$key" ] || { cat "$S/fails/$key" >&2; exit 1; }
+
+at() { printf '%s/%s' "$z" "$(printf '%s' "$1" | tr / %)"; }
+held() { printf '%s/content/%s' "$S" "$(printf '%s' "$1" | tr / %)"; }
+there() { [ -d "$(at "$1")" ]; }
+gone() { echo "cannot open '$1': dataset does not exist" >&2; exit 1; }
+counted() { n=$(cat "$S/counter" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$S/counter"; echo "$n"; }
+now() { cat "$S/now" 2>/dev/null || echo 1797292800; }
+names() { for d in "$z"/*; do [ -d "$d" ] && printf '%s\n' "${d##*/}" | tr % /; done | sort; }
+made() {
+    d=$(at "$1"); mkdir -p "$d/holds"
+    echo "$2" > "$d/type"; echo "$3" > "$d/guid"
+    echo "${4:-$(counted)}" > "$d/createtxg"; echo "${5:-$(now)}" > "$d/creation"
+}
+value() {
+    d=$(at "$1")
+    case $2 in
+        name) echo "$1" ;;
+        type|guid|createtxg|creation) cat "$d/$2" ;;
+        userrefs) ls "$d/holds" | grep -c . || true ;;
+        *) if [ -f "$d/p.$2" ]; then cat "$d/p.$2"; else
+               case $2 in
+                   encryption) echo off ;; mounted) echo no ;; *) echo - ;;
+               esac
+           fi ;;
+    esac
+}
+source_of() { d=$(at "$1"); if [ -f "$d/s.$2" ]; then cat "$d/s.$2"; elif [ -f "$d/p.$2" ]; then echo local; else echo -; fi; }
+set_value() { d=$(at "$1"); printf '%s\n' "$3" > "$d/p.$2"; echo "${4:-local}" > "$d/s.$2"; }
+depth_below() {
+    # How far $2 is below $1, or nothing where it is not.
+    case $2 in
+        "$1") echo 0 ;;
+        "$1"@*|"$1"#*) echo 1 ;;
+        "$1"/*) rest=${2#"$1"/}; slashes=$(printf '%s' "${rest%%[@#]*}" | tr -cd / | wc -c)
+                case $rest in *@*|*#*) echo $((slashes + 2)) ;; *) echo $((slashes + 1)) ;; esac ;;
+    esac
+}
+
+verb=$1; shift
+case $verb in
+    list)
+        header=yes columns=name types= sorted=name depth=0 recursive=
+        while [ "$#" -gt 0 ]; do
+            case $1 in
+                -H) header= ;; -p) ;;
+                -o) columns=$2; shift ;; -t) types=$2; shift ;; -s) sorted=$2; shift ;;
+                -d) depth=$2; recursive=yes; shift ;; -r) depth=999; recursive=yes ;;
+                *) break ;;
+            esac
+            shift
+        done
+        for named; do there "$named" || gone "$named"; done
+        [ "$#" -gt 0 ] || { set -- $(names | grep -v '[/@#]' || true); depth=999; recursive=yes; }
+        for named; do
+            for one in $(names); do
+                deep=$(depth_below "$named" "$one")
+                [ -n "$deep" ] || continue
+                [ "$deep" -le "$depth" ] || continue
+                type=$(value "$one" type)
+                if [ -n "$types" ]; then
+                    case ",$types," in *",$type,"*) ;; *) continue ;; esac
+                elif [ "$deep" -gt 0 ] && [ "$type" != filesystem ]; then
+                    continue
+                fi
+                printf '%s\t%s\n' "$(value "$one" "$sorted")" "$one"
+            done
+        done | if [ "$sorted" = name ]; then sort; else sort -n; fi | while IFS='	' read -r _ one; do
+            line=
+            for column in $(printf '%s' "$columns" | tr , ' '); do
+                line="$line${line:+	}$(value "$one" "$column")"
+            done
+            printf '%s\n' "$line"
+        done ;;
+    get)
+        fields=name,property,value,source only= recursive= types=
+        while [ "$#" -gt 0 ]; do
+            case $1 in
+                -H|-p) ;; -o) fields=$2; shift ;; -s) only=$2; shift ;;
+                -r) recursive=yes ;; -t) types=$2; shift ;; *) break ;;
+            esac
+            shift
+        done
+        property=$1; shift
+        for named; do
+            there "$named" || gone "$named"
+            if [ -n "$recursive" ]; then
+                targets=$(names | while read -r one; do [ -z "$(depth_below "$named" "$one")" ] || echo "$one"; done)
+            else
+                targets=$named
+            fi
+            for one in $targets; do
+                [ -z "$types" ] || [ "$(value "$one" type)" = "$types" ] || continue
+                if [ "$property" = all ]; then
+                    properties=$(ls "$(at "$one")" | sed -n 's/^p\.//p')
+                else
+                    properties=$property
+                fi
+                for each in $properties; do
+                    src=$(source_of "$one" "$each")
+                    [ -z "$only" ] || [ "$src" = "$only" ] || continue
+                    line=
+                    for field in $(printf '%s' "$fields" | tr , ' '); do
+                        case $field in
+                            name) part=$one ;; property) part=$each ;;
+                            value) part=$(value "$one" "$each") ;; source) part=$src ;;
+                        esac
+                        line="$line${line:+	}$part"
+                    done
+                    printf '%s\n' "$line"
+                done
+            done
+        done ;;
+    set)
+        there "$2" || gone "$2"
+        set_value "$2" "${1%%=*}" "${1#*=}" ;;
+    inherit)
+        there "$2" || gone "$2"
+        rm -f "$(at "$2")/p.$1" "$(at "$2")/s.$1" ;;
+    snapshot)
+        for one; do there "${one%@*}" || gone "${one%@*}"; ! there "$one" || { echo "cannot create snapshot '$one': dataset already exists" >&2; exit 1; }; done
+        txg=$(counted)
+        for one; do
+            made "$one" snapshot "$(( $(counted) * 7919 + 100000 ))" "$txg"
+            mountpoint=$(value "${one%@*}" mountpoint)
+            if [ -d "$mountpoint" ]; then mkdir -p "$(held "$one")"; cp -R "$mountpoint/." "$(held "$one")"; fi
+        done ;;
+    bookmark)
+        there "$1" || gone "$1"
+        made "$2" bookmark "$(value "$1" guid)" "$(value "$1" createtxg)" "$(value "$1" creation)" ;;
+    create)
+        parents= options=
+        while [ "$#" -gt 1 ]; do
+            case $1 in -u) ;; -p) parents=yes ;; -o) options="$options $2"; shift ;; esac
+            shift
+        done
+        ! there "$1" || { echo "cannot create '$1': dataset already exists" >&2; exit 1; }
+        case $1 in */*) [ -n "$parents" ] || there "${1%/*}" || gone "${1%/*}" ;; esac
+        if [ -n "$parents" ]; then
+            above=
+            for part in $(printf '%s' "${1%/*}" | tr / ' '); do
+                above="$above${above:+/}$part"
+                there "$above" || made "$above" filesystem "$(( $(counted) * 7919 + 100000 ))"
+            done
+        fi
+        made "$1" filesystem "$(( $(counted) * 7919 + 100000 ))"
+        for option in $options; do set_value "$1" "${option%%=*}" "${option#*=}"; done ;;
+    destroy)
+        whole=; [ "$1" != -r ] || { whole=yes; shift; }
+        there "$1" || gone "$1"
+        below=$(names | while read -r one; do d=$(depth_below "$1" "$one"); [ -z "$d" ] || [ "$d" -eq 0 ] || echo "$one"; done)
+        [ -z "$below" ] || [ -n "$whole" ] || { echo "cannot destroy '$1': filesystem has children" >&2; exit 1; }
+        for one in $below $1; do
+            [ -z "$(ls "$(at "$one")/holds")" ] || { echo "cannot destroy '$one': dataset is busy" >&2; exit 1; }
+        done
+        for one in $below $1; do rm -r "$(at "$one")"; rm -rf "$(held "$one")"; done ;;
+    rename)
+        there "$1" || gone "$1"
+        ! there "$2" || { echo "cannot rename to '$2': dataset already exists" >&2; exit 1; }
+        there "${2%/*}" || gone "${2%/*}"
+        for one in $(names); do
+            d=$(depth_below "$1" "$one")
+            [ -n "$d" ] || continue
+            mv "$(at "$one")" "$(at "$2${one#"$1"}")"
+            [ ! -d "$(held "$one")" ] || mv "$(held "$one")" "$(held "$2${one#"$1"}")"
+            # An encryption root is one under its new name.
+            [ "$(value "$2${one#"$1"}" encryptionroot)" != "$one" ] || set_value "$2${one#"$1"}" encryptionroot "$2${one#"$1"}" received
+        done ;;
+    hold)
+        there "$2" || gone "$2"
+        [ ! -e "$(at "$2")/holds/$1" ] || { echo "cannot hold '$2': tag already exists" >&2; exit 1; }
+        : > "$(at "$2")/holds/$1" ;;
+    release)
+        there "$2" || gone "$2"
+        [ -e "$(at "$2")/holds/$1" ] || { echo "cannot release '$1' from '$2': no such tag" >&2; exit 1; }
+        rm "$(at "$2")/holds/$1" ;;
+    holds)
+        [ "$1" != -H ] || shift
+        for one; do for tag in $(ls "$(at "$one")/holds"); do printf '%s\t%s\tMon Dec 14 02:00 2026\n' "$one" "$tag"; done; done ;;
+    send)
+        raw= from=
+        while [ "$#" -gt 1 ]; do
+            case $1 in -w) raw=yes ;; -i) from=$2; shift ;; esac
+            shift
+        done
+        there "$1" || gone "$1"
+        dataset=${1%@*}
+        [ -n "$raw" ] || [ "$(value "$dataset" encryption)" = off ] ||
+            { echo "cannot send '$1': encrypted dataset may not be sent without -w" >&2; exit 1; }
+        [ -z "$from" ] || there "$from" || gone "$from"
+        printf 'stream %s %s %s %s %s %s\n' "${1#*@}" "$(value "$1" guid)" \
+            "$( [ -n "$from" ] && value "$from" guid || echo -)" \
+            "$(value "$dataset" encryption)" "$(value "$dataset" keyformat)" "$(held "$1")" ;;
+    receive)
+        [ "$1" != -u ] || shift
+        read -r word name guid from encryption keyformat content || { echo "cannot receive: failed to read from stream" >&2; exit 1; }
+        [ "$word" = stream ] || { echo "cannot receive: invalid stream (checksum mismatch)" >&2; exit 1; }
+        if [ "$from" = - ]; then
+            ! there "$1" || { echo "cannot receive new filesystem stream: destination '$1' exists" >&2; exit 1; }
+            there "${1%/*}" || gone "${1%/*}"
+            made "$1" filesystem "$(( $(counted) * 7919 + 100000 ))"
+            if [ "$encryption" != off ]; then
+                set_value "$1" encryption "$encryption" received
+                set_value "$1" keyformat "$keyformat" received
+                set_value "$1" encryptionroot "$1" received
+            fi
+        else
+            there "$1" || gone "$1"
+            newest=$(names | while read -r one; do
+                case $one in "$1"@*) printf '%s %s\n' "$(value "$one" createtxg)" "$(value "$one" guid)" ;; esac
+            done | sort -n | tail -n 1 | cut -d' ' -f2)
+            [ "$newest" = "$from" ] || { echo "cannot receive incremental stream: most recent snapshot of '$1' does not match incremental source" >&2; exit 1; }
+        fi
+        made "$1@$name" snapshot "$guid"
+        if [ -d "$content" ]; then mkdir -p "$(held "$1@$name")"; cp -R "$content/." "$(held "$1@$name")"; fi ;;
+    load-key|unload-key|allow|unallow) ;;
+    *) echo "zfs: the model has no $verb" >&2; exit 2 ;;
+esac

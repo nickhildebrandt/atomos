@@ -206,7 +206,6 @@ fn no_example_writes_a_default() {
         ("networks.role", "consumer"),
         ("pools.mirrored", "true"),
         ("target", "installation"),
-        ("backup.every", "1d"),
         ("postgres.clients.databases.access", "read"),
     ] {
         assert_eq!(machine.get(path).map(String::as_str), Some(value), "{path}");
@@ -322,10 +321,9 @@ fn of_either_file(out: &mut Defaults) {
 
 /// What the fields of a machine's blocks default to.
 fn of_a_machine_s_blocks(out: &mut Defaults) {
-    use atomos_config::schema::{self, backup, bonds, dns, dyndns, firewall, journal};
+    use atomos_config::schema::{self, bonds, dns, dyndns, firewall, journal};
     let m = "machine";
     let file: schema::FileCopy = block("from: a\nto: /b\n");
-    default_of(out, m, "backup.every", format!("{}d", backup::EVERY_DAYS));
     let bond: bonds::Bond = block("name: uplink\nsockets: [eth0, eth1]\n");
     default_of(
         out,
@@ -448,6 +446,9 @@ fn of_the_project(out: &mut Defaults) {
     );
     let dns: schema::dns::ProjectDns = block("{}\n");
     default_of(out, p, "dns.threat_protection", dns.protects().to_string());
+    let backup: schema::backup::Settings = block("{}\n");
+    default_of(out, p, "backup.every", format!("{}d", backup.days()));
+    default_of(out, p, "backup.keep", format!("{}d", backup.kept()));
     let alone =
         atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("a machine of nothing");
     default_of(out, p, "use", alone.usage().word().to_owned());

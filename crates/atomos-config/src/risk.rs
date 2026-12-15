@@ -238,14 +238,36 @@ fn data(config: &Config) -> Factor {
     }
 }
 
+/// Whether a hub pulls the machine's pools (Q-454).
+fn sent(config: &Config) -> bool {
+    config
+        .backup
+        .as_ref()
+        .is_some_and(|backup| backup.to.is_some())
+}
+
 /// What the analysis recommends: never required, and said with why.
 fn recommendations(config: &Config) -> Vec<Recommendation> {
     let mut out = Vec::new();
     let keeps = data(config).weight > 0;
-    if keeps && config.backup.is_none() {
+    let holds = config
+        .backup
+        .as_ref()
+        .is_some_and(|backup| backup.holding.is_some());
+    if holds {
         out.push(Recommendation {
             what: "backup",
-            why: "it keeps data, and nothing backs it up: `backup` sends it elsewhere".to_owned(),
+            why: "it holds its site's backups, whose one copy is here: a second, at another \
+                  site, keeps them through the loss of this one (3-2-1), which atomos does not \
+                  build yet"
+                .to_owned(),
+        });
+    } else if keeps && !sent(config) {
+        out.push(Recommendation {
+            what: "backup",
+            why: "it keeps data, and nothing backs it up: a pool of another machine of its \
+                  site that `holds: backups` pulls it"
+                .to_owned(),
         });
     }
     for pool in &config.pools {
@@ -407,7 +429,7 @@ pub fn without_dnssec(config: &Config) -> Weighed {
 /// keeps another copy of it.
 #[must_use]
 pub fn without_integrity(config: &Config) -> Weighed {
-    let backed_up = config.backup.is_some();
+    let backed_up = sent(config);
     Weighed {
         weight: weights::without_integrity(2, backed_up),
         ..Weighed::of(vec![

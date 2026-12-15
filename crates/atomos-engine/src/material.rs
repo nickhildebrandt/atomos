@@ -236,6 +236,17 @@ fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
     })
 }
 
+/// The public half of the OpenSSH private key file `private`, kept under
+/// `name`, as `authorized_keys` and `known_hosts` take it: what a test hands
+/// the prober of a key a vault holds whole.
+///
+/// # Errors
+///
+/// [`Error::NotAKey`] where `private` is no OpenSSH ed25519 key file.
+pub fn public_half(name: &str, private: &str) -> Result<String, Error> {
+    Ok(kept(name, &Zeroizing::new(private.to_owned()))?.public)
+}
+
 /// A pair nobody has seen before: an account's (Q-250), or the key a
 /// machine is let in at its backup target with, where its file names none.
 ///
@@ -632,7 +643,17 @@ fn public_of(private: &[u8; 32]) -> Result<[u8; 32], openssl::error::ErrorStack>
 
 #[cfg(test)]
 mod tests {
-    use super::{WireGuardPair, clamped, openssh, public_of};
+    use super::{WireGuardPair, clamped, openssh, public_half, public_of};
+
+    #[test]
+    fn the_public_half_of_a_key_file_is_the_one_made_with_it() {
+        let pair = super::made("backup_pull_keeper").expect("made");
+        assert_eq!(
+            public_half("backup_pull_keeper", pair.private()).expect("read"),
+            pair.public()
+        );
+        assert!(public_half("backup_pull_keeper", "no key").is_err());
+    }
 
     fn bytes(hex: &str) -> [u8; 32] {
         let mut out = [0u8; 32];

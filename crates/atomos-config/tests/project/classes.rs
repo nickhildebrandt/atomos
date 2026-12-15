@@ -188,10 +188,6 @@ networks:
     wifi:
       ssid: OfficeAir
       passphrase: vault:office-air
-backups:
-  - name: nas
-    url: sftp://restic@192.0.2.10/srv/restic
-    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
 machines:
   - name: gw
     instances: one
@@ -222,22 +218,21 @@ fn of_shared(
         .unwrap_or_else(|| panic!("no machine called {name:?}")))
 }
 
-/// A kiosk of [`SHARED`]: on the wireless network, with a pool its vault
-/// opens at boot for, backed up -- and `rest` after.
+/// A kiosk of [`SHARED`]: on the wireless network, with an encrypted pool
+/// its vault opens at boot for -- and `rest` after.
 fn kiosk(rest: &str) -> String {
     format!(
         "hardware: [wifi]\nnetworks:\n  - network: air\n    role: consumer\nvault:\n  unlock: \
          passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: \
-         false\n    datasets:\n      - name: srv\n        path: /srv\nbackup:\n  to: \
-         nas\n  login_key: vault:backup-ssh\n  repository_key: vault:backup-repository\n{rest}"
+         false\n    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{rest}"
     )
 }
 
 #[test]
 fn a_class_s_vault_holds_only_what_every_device_shares() {
-    // Rule 4: the passphrase of the network every device joins, and the
-    // backup's credentials, with which each device keeps a repository of its
-    // own (rule 5) -- nothing one device makes for itself.
+    // Rule 4: the passphrase of the network every device joins -- nothing
+    // one device makes for itself. A class is pulled by no backup hub: its
+    // devices have no fixed address one could reach them at (Q-454).
     let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("a class that shares");
     let fields: Vec<(&str, String)> = class
         .references()
@@ -246,37 +241,31 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
         .collect();
     assert_eq!(
         fields,
-        [
-            ("networks.wifi.passphrase", "office-air".to_owned()),
-            ("backup.login_key", "backup-ssh".to_owned()),
-            ("backup.repository_key", "backup-repository".to_owned()),
-        ]
+        [("networks.wifi.passphrase", "office-air".to_owned()),]
     );
-    // No tunnel's key and no link's, which the build would derive.
-    assert!(class.wireguard.is_empty() && class.links.is_empty());
+    // No tunnel's key, no link's and no backup's, which the build would
+    // derive.
+    assert!(class.wireguard.is_empty() && class.links.is_empty() && class.backup.is_none());
 }
 
 #[test]
 fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
     // The entries atomos keeps itself are each one machine's: the CA's key,
     // a tunnel end's key, a machine's vault's passphrase. Their names have an
-    // underscore, which no reference may name -- in a class's file, or in the
-    // project's lines it takes.
+    // underscore, which no reference may name -- in the project's lines a
+    // class takes as much as anywhere.
     for entry in ["ca_root", "wireguard_vpn", "passphrase_kiosk"] {
-        let source = kiosk("").replace("vault:backup-ssh", &format!("vault:{entry}"));
-        let refused = super::refused(of_shared(SHARED, "kiosk", &source));
+        let refused = super::refused(of_shared(
+            &SHARED.replace("vault:office-air", &format!("vault:{entry}")),
+            "kiosk",
+            &kiosk(""),
+        ));
         assert_eq!(
             (refused.field.as_str(), refused.problem.as_str()),
-            ("backup.login_key", "not a usable entry name"),
+            ("networks.wifi.passphrase", "not a usable entry name"),
             "{entry}"
         );
     }
-    let refused = super::refused(of_shared(
-        &SHARED.replace("vault:office-air", "vault:wireguard_vpn"),
-        "kiosk",
-        &kiosk(""),
-    ));
-    assert_eq!(refused.field, "networks.wifi.passphrase");
 }
 
 #[test]
@@ -305,7 +294,7 @@ fn a_class_s_file_is_refused_a_host_name_of_its_own() {
         panic!("a host name in a class's file");
     };
     assert_eq!(path, "kiosk.atomos.yaml");
-    assert_eq!(location.map(|at| at.line), Some(18));
+    assert_eq!(location.map(|at| at.line), Some(15));
     assert!(message.contains("unknown field `hostname`"), "{message}");
     let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("named by the project");
     assert_eq!(class.hostname_or_default(), "kiosk-????????");

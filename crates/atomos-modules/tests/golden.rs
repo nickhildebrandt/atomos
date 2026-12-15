@@ -164,16 +164,35 @@ fn dyndns_writes_its_goldens() {
 
 #[test]
 fn backup_writes_its_goldens() {
-    // The project's SFTP target, which the machine names.
-    let project = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
-                   keeper\n    instances: one\nbackups:\n  - name: nas\n    url: \
-                   sftp://restic@nas.example.com/srv/restic\n    host_key: ssh-ed25519 \
-                   AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
-    let keeper = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    \
-                  disks: 1\n    mirrored: false\n    datasets:\n      - name: \
-                  srv\n        path: /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  \
-                  repository_key: vault:backup-repository\n";
-    built_assembled(common::of_a_project(project, keeper)).golden("backup", "backup/sftp");
+    // A site of two: `keeper`, whose pool holds the backups, and `files`,
+    // which it pulls (Q-454) -- each public half of the backup's keys read
+    // as the build reads them from beside the project.
+    let project = "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - \
+                   name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: \
+                   keeper\n    instances: one\n  - name: files\n    instances: one\n";
+    let keeper = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
+                  passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n";
+    let files = "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: \
+                 passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                 encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n";
+    let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+    let machines = common::projects::every(project, &[keeper, files]).expect("assembled");
+    for (mut config, case) in machines.into_iter().zip(["backup/hub", "backup/pulled"]) {
+        if let Some(backup) = config.backup.as_mut() {
+            if let Some(hub) = backup.to.as_mut() {
+                hub.key = Some(public.to_owned());
+                hub.host_key = Some(public.to_owned());
+                backup.signer = Some(public.to_owned());
+            }
+            if let Some(holding) = backup.holding.as_mut() {
+                for source in &mut holding.sources {
+                    source.key = Some(public.to_owned());
+                    source.host_key = Some(public.to_owned());
+                }
+            }
+        }
+        built_assembled(config).golden("backup", case);
+    }
 }
 
 #[test]

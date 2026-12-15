@@ -574,6 +574,14 @@ fn validated(block: Origin) -> Vec<Expectation> {
     ]
 }
 
+/// The file NetworkManager writes where to ask into, which the machine's
+/// `/etc/resolv.conf` of a machine that only joins networks links to.
+const TOLD: &str = "/run/NetworkManager/resolv.conf";
+
+/// The name server the breaker of `dns:the_machine_asks_nobody` writes: an
+/// address of TEST-NET-1 (RFC 5737), which nothing answers.
+const UNTOLD: &str = "192.0.2.53";
+
 /// How **this machine** resolves a name, which follows from the roles and from
 /// nothing else ([Q-053](../../../../docs/QUESTIONS.md)).
 ///
@@ -596,6 +604,32 @@ fn itself(config: &Config) -> Vec<Expectation> {
     let origin = Origin::declared("networks.role", decided_by.role.defined.line());
 
     if decided_by.role.value != Role::Provider {
+        // Told nothing -- a fixed address on networks nobody runs, none its
+        // way out, which validate takes -- it asks nobody: no name server is
+        // written where the machine looks for one, so that no lookup leaves
+        // it for a resolver nothing in the configuration names. Broken by
+        // writing one into the file NetworkManager keeps there.
+        if !config.is_told_a_resolver() {
+            return vec![Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "mkdir -p /run/NetworkManager && printf 'nameserver {UNTOLD}\\n' >> \
+                         {TOLD}"
+                    ),
+                    mends: format!("sed -i '/^nameserver {UNTOLD}$/d' {TOLD}"),
+                },
+                id: "dns:the_machine_asks_nobody".to_owned(),
+                level: Level::Three,
+                origin,
+                check: Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        "! grep -qs '^nameserver' /etc/resolv.conf".to_owned(),
+                    ],
+                },
+            }];
+        }
         // Told where to ask, by whoever runs the network it joined, in the
         // file NetworkManager writes under /run -- readable by every program,
         // which is why its confinement lifts the baseline's umask (Q-091).

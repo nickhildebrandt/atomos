@@ -161,8 +161,9 @@ pub struct Config {
     /// (Q-135). Absent means it is kept by nobody here.
     pub dyndns: Option<dyndns::Dyndns>,
 
-    /// Where the machine's pools are backed up, and how often (round 15, V6).
-    /// Absent means nowhere.
+    /// What the machine is to the backup (Q-454): the hub it is backed up
+    /// to, or what it holds as its site's hub. Never in a file, derived as
+    /// the project is assembled; absent, the machine is backed up nowhere.
     pub backup: Option<backup::Backup>,
 
     /// The machine's PostgreSQL and its databases (Q-141, Q-257). Absent
@@ -314,6 +315,24 @@ impl Config {
                 .wireguard
                 .iter()
                 .any(|access| access.network.value == network.name.value)
+    }
+
+    /// Whether somebody tells this machine a resolver to ask (Q-053): it runs
+    /// a network, and so its own; a DHCP server or a PPPoE session names one;
+    /// the project's provider of a network it holds a fixed address on tells
+    /// its address; or its own `dns.upstream` names them. A machine with a
+    /// fixed address on networks nobody runs, and no `dns` block, is told
+    /// none -- right where none of them is its way out, as it then asks
+    /// nothing beyond its networks; refused where one is (`validate`).
+    #[must_use]
+    pub fn is_told_a_resolver(&self) -> bool {
+        self.dns.is_some()
+            || self.networks.iter().any(|network| {
+                network.role.value == Role::Provider
+                    || matches!(network.address.value.as_str(), "dhcp" | "pppoe")
+                        && !self.is_tunnel(network)
+                    || network.named_by.is_some()
+            })
     }
 
     /// The interface an access's tunnel is (Q-132): the network's own, for a
@@ -552,9 +571,6 @@ impl Config {
         wireguard::validate(path, &self.wireguard)?;
         if let Some(dyndns) = &self.dyndns {
             dyndns::validate(path, dyndns)?;
-        }
-        if let Some(backup) = &self.backup {
-            backup::validate(path, backup, &self.name.value)?;
         }
         if let Some(kiosk) = &self.kiosk {
             kiosk::validate(path, &kiosk.value)?;
@@ -807,7 +823,8 @@ impl Reference<'_> {
 
 impl Config {
     /// The secrets the program that keeps the domain and the backup are
-    /// given: their vault references, each with the field it is written in.
+    /// given: their vault references, each with the field it is written in
+    /// -- or, for the backup's, the field it is derived from.
     fn secrets_of_dyndns_and_backup(&self) -> Vec<Reference<'_>> {
         let dyndns = self.dyndns.iter().flat_map(|dyndns| {
             [
@@ -824,21 +841,14 @@ impl Config {
                 })
             })
             .collect();
-        // The backup's two keys: each as written, or atomos's own entry,
-        // which the build makes where the vault lacks it -- said at `to`.
+        // The backup's keys, each atomos's own entry, which the build makes
+        // where the vault lacks it -- said where the machine is entered, or
+        // at the hub's `holds`.
         if let Some(backup) = &self.backup {
-            let machine = self.name.value.as_str();
-            for (field, written, entry) in [
-                ("backup.login_key", &backup.login_key, backup.login(machine)),
-                (
-                    "backup.repository_key",
-                    &backup.repository_key,
-                    backup.repository(machine),
-                ),
-            ] {
+            for (field, at, entry) in backup.entries(&self.name.value) {
                 out.push(Reference {
                     field,
-                    at: written.as_ref().map_or_else(|| at(&backup.to), at),
+                    at,
                     entry: entry.into(),
                 });
             }
@@ -1019,18 +1029,6 @@ impl Config {
                 &dyndns.server,
                 field,
                 "the server that keeps the instance's domain",
-            ));
-        }
-        if let Some(target) = self
-            .backup
-            .as_ref()
-            .and_then(|backup| backup.target.as_ref())
-        {
-            out.extend(reached(
-                backup::sftp_parts(&target.url.value).map(|(_, host, ..)| host),
-                &target.url,
-                "backup.target",
-                "the server the machine backs up to",
             ));
         }
         out

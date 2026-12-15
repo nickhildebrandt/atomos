@@ -13,6 +13,9 @@ users:
 pools:
   - name: projects
     disks: 2
+    # Encrypted, as every pool the site's hub pulls is: the hub holds the
+    # drawings as ciphertext it has no key to.
+    encrypted: true
     datasets:
       - name: projects
         path: /srv/projects
@@ -26,12 +29,9 @@ ssh:
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk
 
-# The project's target, by its name. Its two keys -- the SFTP login's and the
-# repository's -- atomos makes in the vault, and keeps.
-backup:
-  to: offsite
-
-# The backup's keys and the SSH host key are kept in the vault, which opens
-# with a key the installer seals to this machine's TPM.
+# The pool's key, the backup's keys and the SSH host key are kept in the
+# vault, which opens with a key the installer seals to this machine's TPM --
+# until it is built, the intranet pulls nothing from here, and the claims
+# say so.
 vault:
   unlock: tpm

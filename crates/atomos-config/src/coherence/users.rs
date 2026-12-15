@@ -152,7 +152,7 @@ fn an_account_is_not_one_atomos_makes(path: &str, config: &Config) -> Result<(),
     let Some(user) = config
         .users
         .iter()
-        .find(|user| accounts::ATOMOS.contains(&user.name.value.as_str()))
+        .find(|user| accounts::is_atomos(&user.name.value))
     else {
         return Ok(());
     };
@@ -161,7 +161,11 @@ fn an_account_is_not_one_atomos_makes(path: &str, config: &Config) -> Result<(),
         location: location(&user.name),
         field: "users.name".to_owned(),
         problem: "a name atomos gives a service account of its own".to_owned(),
-        expected: format!("a name none of {} is", accounts::ATOMOS.join(", ")),
+        expected: format!(
+            "a name none of {} is, nor one beginning with {}",
+            accounts::ATOMOS.join(", "),
+            accounts::ATOMOS_FAMILIES.join(" or ")
+        ),
         found: format!("{:?}", user.name.value),
         remedy: format!(
             "atomos makes the service account {:?} for a service of its own, and an account \

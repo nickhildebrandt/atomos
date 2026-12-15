@@ -2,291 +2,385 @@
 
 ## Summary
 
-> **What is built here, not what is decided.** restic is dropped
-> ([Q-454](../QUESTIONS.md#settled), 2026-12-14): the sender of roadmap
-> M10.24 replaces it with ZFS raw sends pulled by the hub, and this page
-> changes with that block.
+A site's machines backed up by **ZFS raw sends, pulled by the site's backup
+hub, which holds no key** ([Q-454](../QUESTIONS.md#settled), [decision
+0058](../decisions/0058-the-backup-role.md), roadmap M10.24), and restored by
+**`atomos restore`**, an order the machine's next image carries (Q-300,
+M10.7). The principle, the diagrams and the caveats for a reader of the
+manual: [Backups](../../manual/src/concepts/backups.md).
 
-The machine's pools backed up from ZFS's snapshots, with nothing stopped
-(round 15, [the backup](../planning/backup.md), V6, M19.6). restic, Debian's,
-backs each pool up to the target the configuration names, over SFTP: every
-dataset of the pool snapshotted by one `zfs snapshot`, which takes them all
-at one moment ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md));
-each snapshot mounted read-only by systemd at a fixed place of its own,
-`/run/atomos-backup/<pool>/<dataset>`; restic run over those places alone,
-never over the live data, by a unit that holds no power over the pool; and
-the snapshots let go again, however the run ended. The system runs on
-throughout. Each run says in the journal that it read the snapshots alone,
-and how many snapshots of the machine the repository holds.
+**The hub is the machine with a pool that `holds: backups`.** It pulls every
+single machine of its site (`instances: one`) that has a pool and reaches it
+at a fixed address on a network both are on; never a class's device, never
+itself; one hub per site. Every pool of a machine it pulls must be encrypted
+(refused otherwise: ZFS sends a dataset that is not encrypted only in the
+clear). A machine whose vault does not open at boot is not pulled: nothing
+would give its units their keys, and its claims say the backup is not built.
 
-**Every dataset atomos makes on the pool** is backed up: the ones the
-configuration declares, the journal's, PostgreSQL's and the runtime vault's,
-each a service's data whole -- a dataset holds no other, the name grammar
-having no `/`. The pool's datasets, a line each with where it is mounted,
-are `/etc/atomos/backup/datasets/<pool>`.
+**On a machine pulled**, every dataset atomos makes on a pool -- the
+declared ones, the journal's, PostgreSQL's and the runtime vault's -- is
+snapshotted by one `zfs snapshot`, at one moment
+([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)), under the
+name `atomos-<UTC moment>`. Each snapshot is bookmarked, and **signed** with
+the machine's own key (`backup_signer_<machine>`, SSHSIG, namespace
+`atomos-backup`) over `atomos-backup <machine> <pool>/<dataset>@<snapshot>
+<guid>`, the signature kept in the snapshot's property
+`atomos:backup-signed`, which the hub receives with it. Its snapshots are
+kept two weeks, its bookmarks ten years, the longest a hub keeps a backup;
+the newest of each is never destroyed, and one a send holds stays. The
+pool's datasets, a line each with where it is mounted and which key opens
+it, are `/etc/atomos/backup/datasets/<pool>`.
 
-**A backup is three parts, and only the one that reaches no network holds
-power over the pool** (privilege separation). restic parses what a remote
-sends, so it holds nothing it could do harm with:
+**Each dataset a restore puts back carries the moment marker** of its
+newest snapshot, `.atomos-backup/moment` below where it is mounted --
+`atomos-backup <machine> <pool>/<dataset>@<snapshot>`, the line a signature
+covers but for the GUID -- written right before the one `zfs snapshot`.
+Its directory is the snapshots' account's own, made right before each
+snapshot by `atomos-backup-mark-<pool>.service` (`mark-a-pool`), as that
+account with `CAP_DAC_OVERRIDE` alone -- past the permissions of the
+dataset's root, which is its service's -- and made anew wherever anything
+else stands there: a directory systemd gave a service's account with the
+rest of its state directory, or a link, which is never followed.
 
-| Unit | What it does | What it holds |
-| --- | --- | --- |
-| `atomos-backup-snapshot-<pool>.service` | `prepare-a-backup <pool>`: what a run cut short left let go, then every dataset snapshotted by one `zfs snapshot`; `release-a-backup <pool> snapshots` as it stops or fails (`ExecStopPost=`). After PostgreSQL's checkpoint, where the pool holds its databases | `CAP_SYS_ADMIN`, `/dev/zfs`; no network, no credential |
-| `run-atomos\x2dbackup-<pool>-<dataset>.mount`, one per dataset | systemd mounts the snapshot read-only (`ro,nodev,nosuid,noexec`), bound to the unit above (`BindsTo=`) | -- |
-| `atomos-backup-<pool>.service`, started by the timer | `backup-a-pool <pool>`: restic over the places, into the repository | `CAP_DAC_READ_SEARCH` alone; no device; `SystemCallFilter=~@mount` beside the baseline's list |
+**The hub asks the machine's endpoint** -- an SSH server of the backup's own,
+port 2022, run as the account `atomos-backup` -- for the list of the
+backup's snapshots, each with its GUID and its signature, and the bookmarks,
+and for each snapshot it lacks a raw stream (`zfs send -w`): a step per
+snapshot from the one before, from its bookmark where the machine has one;
+whole where it holds nothing. It receives each with `zfs receive -u`, never
+`-F`, into a **generation**:
+`<pool>/atomos-backups/<machine>/<its pool>/<dataset>/<generation>`, named
+for the snapshot it began with. A machine that holds neither the snapshot
+nor the bookmark the newest generation goes on from -- a pool made anew, a
+restore -- begins a new generation, whole, and says so in its journal
+(`<4>`). Each snapshot received is held to the GUID it was listed with and
+to being no clone, given the time the hub received it
+(`atomos:backup-received`, the hub's clock) and the signature it was listed
+with, and the newest held (`atomos-newest`), every earlier hold of the
+pull's let go.
 
-The snapshots are mounted by systemd rather than by the backup's own units
-because a unit under the baseline has a mount namespace of its own, and a
-mount made there is seen by nothing else: mounted by mount units, they are
-in the machine's namespace, where restic's unit finds them as it starts --
-and restic needs no power to mount. They are mounted below
-`/run/atomos-backup`, which systemd makes root's alone (`DirectoryMode=0700`):
-below a place, each file is guarded by its own mode alone, not by the
-directories above where the dataset is mounted, so nobody but root and the
-backup reaches them there.
+**The hub thins by its own clock**: a snapshot received longer ago than
+`backup.keep` is destroyed, never the newest of the newest generation; an
+earlier generation is thinned whole, and destroyed once it holds nothing.
+**Each machine's part is bounded** by a quota, its share of nine tenths of
+the pool (`used + available`, split evenly between the machines pulled), so
+that a machine sending without end fills its own share and no other's. The
+pool is scrubbed monthly, as every pool ([`storage`](storage.md)), which
+needs no key.
 
-**The snapshots never outlive the run.** Once restic's unit has ended,
-however it ended, nothing needs the mounts, and systemd stops them and then
-the unit that took the snapshots (`StopWhenUnneeded=`), which lets them go;
-the next run lets go what a lost power left before it takes its own; and
-`atomos-backup-release-<pool>.service` does as the machine starts, after
-the pool's import. A snapshot ZFS still holds busy is tried again, ten times
-a second apart.
+**Every part is an account of its own, given exactly its powers over ZFS by
+`zfs allow`**, and none is root but the delegation, the check and the
+restore:
 
-**Where the vault opens at boot alone**: the keyring gives each pool's unit
-its two keys as it starts (decision 0033), and nothing else would. Where a TPM
-opens the vault -- not until the installer seals it -- nothing of the backup is
-written, the claims say it is not built, and `unbuilt-backup` warns.
+| Unit | Account | What it does | Its powers (`zfs allow`) |
+| --- | --- | --- | --- |
+| `atomos-backup-delegation.service`, as the machine starts | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), the backup's datasets made where they are not, never mounted, each account's powers granted where it needs them, and on a hub each machine's quota | -- |
+| `atomos-backup-endpoint.service` | `atomos-backup`, its shell `send-a-backup` | `sshd` with `/etc/atomos/backup/sshd_config`: keys alone, `authorized_keys` its own, every key forced to one scope | `hold,release,send:encrypted` on each of the machine's datasets; on a hub, on what it received |
+| `atomos-backup-snapshot-<pool>.service`, by its timer | `atomos-snapshot`, no network | `snapshot-a-pool <pool>`: the snapshots, their bookmarks and signatures, and what is past keeping | `bookmark,destroy,mount,snapshot,userprop` on each dataset |
+| `atomos-backup-pull-<machine>.service`, by its timer, on the hub | `atomos-receive-<n>`, one per machine | `pull-a-backup <machine>` | `create,hold,mount,receive:append,release,userprop` below that machine's part alone |
+| `atomos-backup-thin.service`, daily, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount` below `atomos-backups` |
+| `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the newest at which the hub holds every one -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
+| `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `check-a-restore <pool> asked`: each dataset fetched held to being sealed, to being a snapshot this machine took, and read whole | -- |
+| `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
+| `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order | as the fetch and the check; the restart `/bin/true` | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
+| `atomos-restore-<pool>.service`, early, after the pool is imported and before its key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
 
-**And its restore** ([Q-300](../QUESTIONS.md#settled),
-built as recommended): `atomos-restore-<pool>.service` gives each dataset of
-the pool the files of the newest backup of it, and nothing else -- `restic
-restore --delete`, so that the dataset is what it was. Nothing starts it but
-the operator, with the services stopped, or the installer, before them, into a
-pool it made from the configuration.
+`send:encrypted` is the kernel's: a stream in the clear is refused whatever
+a receiver asks, a resume token it crafted among it (OpenZFS #14153).
+`receive:append` is a receive that cannot roll back (`-F`). `mount` is what
+ZFS asks beside snapshot, destroy and receive; on Linux it is not the power
+to mount, and every unit of an account is refused every call that mounts
+besides (`SystemCallFilter=~@mount`). The check alone mounts, as root, in a
+mount namespace of its own (`PrivateMounts=yes`, `SystemCallFilter=@mount`),
+and only a snapshot, read-only; it reads every file whatever its permissions
+say (`CAP_DAC_READ_SEARCH`), as a service's own directory is its account's
+alone, and writes none.
 
-**A restore is checked** (M19.6), split as the backup is:
-`atomos-restore-check-staging-<pool>.service` (`stage-a-restore-check
-<pool>`, as root with `CAP_SYS_ADMIN` alone, `/dev/zfs`, no network) makes
-a dataset beside the pool's, never mounted by ZFS (`-u`),
-`<pool>/atomos-restore-check`, encrypted with a key of the moment that is
-never written, and destroys it as it stops; systemd mounts it at
-`/run/atomos-restore-check/<pool>`; and `atomos-restore-check-<pool>.service`
--- the owners' and modes' powers a restore takes, none to administer the
-system, `@mount` refused -- has restic check the repository, its index, its
-packs and its trees, then restores the newest backup of each dataset into
-it; restic verifies every file it wrote against the hashes the backup holds
-for it, and the paths restored are held to the paths the backup lists, none
-missing and none more. What a check cut short leaves is destroyed before the
-next one and as the machine starts, and nobody can read it. It touches
-nothing the machine runs on.
+**Each endpoint knows who may ask it, by key and by address**
+(`/etc/atomos/backup/authorized_keys`), and the firewall opens port 2022 to
+that address alone: on a machine, the hub's key, from the hub's address,
+forced to `own`, the machine's datasets; on the hub, each machine's key,
+from its address, forced to `returned <machine>`, what the hub holds of that
+machine, in every generation, and nothing else. OpenSSH runs a key's forced
+command through the account's shell, and that shell is the endpoint's one
+program -- `Shell::Restricted`, a program of `/usr/lib/atomos/`, which only
+the backup's endpoint has (CONTRIBUTING §12b): it answers `list` and
+`send <pool>/<dataset> <snapshot> [<guid>]`, holds the snapshot while it
+sends and lets it go however the send ends -- the end, a signal, a client
+gone -- and refuses everything else. The clients hold the one host key they
+accept for each address (`/etc/atomos/backup/known_hosts`,
+`StrictHostKeyChecking=yes`).
+
+**The keys are the vault's, and atomos makes them** (`atomos vault rotate`
+makes each anew): `backup_host_<machine>`, the host key each endpoint
+answers with; `backup_pull_<hub>`, the key the hub pulls with;
+`backup_restore_<machine>`, the key a machine fetches its own backups back
+with; `backup_signer_<machine>`, the key it signs its snapshots with, whose
+public half is its `/etc/atomos/backup/allowed_signers`. Each public half is
+a file beside the project's keys (`backup-host-<machine>.pub`, ...), which
+the build reads into the other end's files. The keyring gives each to the
+one unit that uses it; the pool's key, to the check alone. The hub holds no
+key of the data it keeps.
+
+### A restore
+
+**`atomos restore <machine> [--pool <pool>]... [--at <moment>]`** writes a
+restore order beside the machine's keys (`restore.order`, the keys
+directory of [`atomos build`](../cli.md#atomos-restore-config)); the next
+image of the machine carries it (`/etc/atomos/backup/restore/<pool>`), built
+by `atomos build` and put on the machine by `atomos release` or
+`atomos install`. The order is exactly as authentic as the image: no other
+way into a machine is opened for it. As the machine starts with it:
+
+1. **The order's fetch** takes the moment the order names -- refused, with
+   the moments the hub holds, where it holds no backup of every dataset at
+   it -- or the newest; the same moment for every dataset of the pool's key.
+2. **The order's check**, as root, holds each to being *sealed* --
+   encrypted, its own encryption root, under a raw key, no property received
+   with it -- and to being a snapshot this machine took: its GUID one a
+   bookmark of the live dataset has (and says how many snapshots behind the
+   newest it is), or, where the dataset keeps no bookmark of the backup's --
+   a pool made anew -- a signature by the machine's own key over its GUID.
+   Then the pool's key is loaded into it, its snapshot mounted read-only in
+   the unit's own mount namespace and every file read (`files read whole`),
+   which verifies the MAC of every block; the key is let go however it
+   ends. Done for the order, it takes the fetching account's powers over
+   what was fetched back, marks the order, the moment and each GUID it read
+   on the pool's own dataset (`atomos:restore-order`, which only root sets),
+   and the restart unit restarts the machine.
+3. **Early in the next start**, after the pool is imported and before its
+   key is loaded or anything of it mounted, `restore-a-pool` holds each
+   fetched dataset to what the check marked -- the snapshot of its GUID, and
+   nothing received onto it since -- gives it the live dataset's own
+   properties, renames the live one to `<pool>/atomos-replaced/<name>`,
+   never mounted (`canmount=off`), and the fetched one into its place. A
+   start cut short is taken up where it was left. It is refused while an
+   earlier restore's replaced datasets are kept unconfirmed.
+
+**What a restore replaced is kept** until
+**`atomos restore <machine> --confirm`** orders it destroyed, in the next
+image again; nothing else destroys it. The early key's datasets -- the
+journal and the runtime vault -- are sent to the hub as every dataset is,
+and never put back: a pool made anew has another early key.
+
+A pool lost with its disks is made anew by the installer
+([`atomos install`](../cli.md#atomos-install-config---settings-file)) and
+restored by the same order: no bookmark of it is left, and the signature
+holds each dataset to this machine's key. `atomos restore` takes the first
+pool -- the system's own -- as any other: the restore runs before the pool's
+key is loaded, and nothing of the pool is mounted yet.
 
 ## Parameters
 
-[`backup`](../schema/README.md) on the machine, naming a target the
-project's `backups` declares once -- its `name`, its SFTP address `url` and its
-`host_key` ([Q-297](../QUESTIONS.md#settled)). `to` is that name and nothing
-else: every machine is one of a project ([Q-271](../QUESTIONS.md#settled)),
-and an address written there is refused, told to declare the target in the
-project and name it. A `host_key` in the machine's `backup` is refused too:
-it is the target's ([Pitfalls](#pitfalls)).
-
 | Field | What it decides here |
 | --- | --- |
-| `to`, and the target's `url` | Where: the target's address, which `/etc/atomos/backup/settings` names as the account, the host, the port and the directory; the machine's repository is the directory's `<machine>`; a class's device's is the name it made itself at boot, `<class>-<eight digits of its machine ID>`, written as `<class>-????????` and filled by the programs from `/etc/hostname` (rule 5) |
-| `backups[].host_key`, the target's | `/etc/atomos/backup/known_hosts`, the only host key the SSH client accepts there |
-| `login_key`, `repository_key` | The vault's entries the keyring gives each pool's unit, as the credentials `key` and `repository`. Unwritten, atomos makes each and keeps it in the vault as `backup_login_<machine>` and `backup_repository_<machine>`; the repository's key is never made anew by atomos: every backup in the repository is encrypted under it, and restic changes it only with the old one at hand |
-| `every` | Each pool's timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>` -- the first of each month and every so many days after, so that two backups are never further apart than written. A duration that is not whole days, or longer than 30, is refused |
+| `pools[].holds: backups`, a machine's | Its machine is the site's hub, and that pool holds the backups |
+| `pools[].encrypted`, of a machine pulled | Must be `true`: refused otherwise, at the field |
+| `backup.every`, the project's | Each pool's snapshot timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>`. The hub's pulls two hours after: `02:00` daily, `Mon 02:00` weekly, `*-*-1/<days> 02:00` |
+| `backup.keep`, the project's | How long the hub keeps a backup, by the time it received it: `90d` by default, from `every` to `3650d` |
+
+A restore is no field: `atomos restore` writes its order, which the build
+reads beside the machine's keys.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/prepare-a-backup`, `stage-a-restore-check`, `backup-a-pool`, `restore-a-pool` and `release-a-backup`, its part of the keyring's table, and per pool its datasets' list, `atomos-backup-snapshot-<pool>.service`, a mount unit per dataset, `atomos-backup-<pool>.service` and its timer, `atomos-backup-release-<pool>.service`, `atomos-restore-<pool>.service`, `atomos-restore-check-staging-<pool>.service`, its mount unit and `atomos-restore-check-<pool>.service` |
+| a machine pulled, its vault opened at boot | `openssh-client`, `openssh-server`, the accounts, the nine programs below `/usr/lib/atomos`, the settings, `known_hosts`, `authorized_keys`, `allowed_signers`, `sshd_config`, its part of the keyring's table, the units above, and the restore order's file and units where its image carries one |
+| a hub, its vault opened at boot | the same, with `/etc/atomos/backup/sources/<machine>` -- its address, its pools and the account it is received as -- per machine it pulls, the pulls and the thinning in place of the snapshots and the restore |
 | the vault opened by a TPM | Nothing |
 
 ## Prerequisites
 
-[`apt`](apt.md) installs the packages; [`systemd-unit`](systemd-unit.md)
-writes the units and the timer; [`storage`](storage.md) makes and mounts the
-pool's datasets; the [keyring](../boot/atomos-keyring.md) gives the keys.
+[`apt`](apt.md) installs the packages; [`account`](account.md) makes the
+accounts; [`systemd-unit`](systemd-unit.md) writes the units and the
+timers; [`storage`](storage.md) imports the pools and makes their datasets;
+the [keyring](../boot/atomos-keyring.md) gives the keys.
 
 ## Declared ports
 
-None: it reaches out, to the target's SSH port.
+`tcp/2022`, the endpoint, opened on a machine pulled to its hub's address
+alone, on the network both are on, and on the hub to each machine's address
+alone; held to the SSH rate of the flood filters.
 
 ## Hardening
 
-**The target is checked by its host key**, pinned from the configuration: the
-first connection trusts nobody who answers (`StrictHostKeyChecking=yes`,
-`known_hosts` the module's alone, no global one, `BatchMode`). **A key, never
-a password**, reaches it; the repository's key is the vault's too. Both are
-given by the keyring as credentials and written nowhere on the machine.
-**One repository per machine** under the target's directory, each encrypted
-with its own key. What else the machine's account may reach on an SFTP target
-is the target's to confine -- a chroot for the account, or `restrict` and a
-forced `internal-sftp -d` in its `authorized_keys` -- and not atomos's to
-promise: two machines backing up there as one account can each read, and
-delete, the other's repository files, though not decrypt them. The atomos
-target confines each machine to its own (the backup's step 4).
+Every unit runs under the baseline. The three of root's reach no network
+and open no socket; the check mounts only in a namespace of its own. The
+endpoint's SSH server runs as its account, with no capability, keys alone
+(`AuthenticationMethods publickey`, no password, no keyboard-interactive,
+no PAM), no TTY, no forwarding of any kind, the algorithms the machine's own
+SSH takes. A hub's endpoint sends a machine its own backups and nothing of
+another's; each machine is received as an account of its own, which reaches
+that machine's part alone.
 
-**A class's devices each back up to a repository of their own**
-([rule 5](../planning/projects.md#a-single-machine-or-a-class)), never to one
-all write into: under the name each made itself at boot. Their keys are the
-class's, as everything its image carries is every device's (rule 4): one
-device can decrypt another's repository, and only a key the installer makes
-per device would change that.
-
-Every unit runs **under the baseline**, as a user of the moment -- but
-three. The one that makes the dataset a check restores into runs as root
-(the unit module's case `Root::Storage`, said in the unit: ZFS gives a
-dataset's root to whoever makes it), with no socket of any family. The
-restore and its check run as **`atomos-restore`**, a service account of
-their own the module makes through the account module (§12b): never root,
-whose process that reaches systemd or D-Bus -- as one reaching the target
-may -- is an administrator, whatever its capabilities, and could ask the
-keyring for its credentials again; and never a user of the moment, whose
-uid the next service is given with whatever a restore cut short left.
-What a restore cut short leaves belongs to that account, and to nothing
-else that runs. Each holds what it holds below and nothing more. The one
-that takes the snapshots keeps `CAP_SYS_ADMIN` and `/dev/zfs`, which a
-snapshot takes, and reaches no network; a snapshot belongs to nobody, and
-the program it runs makes no dataset. It and the unit that lets go what a
-run cut short left say so in their units (`X-AtomosLeavesNothing=`), as a
-user of the moment that reaches ZFS must; and the unit module refuses one
-whose commands make a dataset whatever it says, which holds of them by
-construction: making the check's dataset is `stage-a-restore-check`, a
-program of its own, run as root. restic's keeps `CAP_DAC_READ_SEARCH`, to read
-everything, which is what backing up is, and nothing else: it writes no data
-of the machine -- restic's cache is a cache directory of its own -- opens no
-device, and is refused every call that mounts. The restore's check keeps
-the powers writing owners and modes as they were takes (`CAP_CHOWN`,
-`CAP_FOWNER`, `CAP_DAC_OVERRIDE`, `CAP_FSETID`), and writes only the dataset
-made for it. `CAP_CHOWN` and `CAP_FOWNER` are what restic needs as an
-account of its own: run by anybody but root, it takes a change of owner the
-kernel refuses for one it need not make and goes on -- Debian's restic 0.18
-says "not running as root, ignoring permission error" to its debug log
-alone -- so without them every restored file would be the account's, said
-by nothing; and once a file is another's, its mode, its times and its
-extended attributes are the owner's to set. The restore itself keeps `CAP_SYS_ADMIN` beside those, for the
-extended attributes of the system's namespaces; nothing starts it but a
-person.
-
-**The run holds itself to what it read.** It refuses to run where its
-bounding set holds the power to administer the system; it reads back what is
-mounted at each dataset's place and refuses unless it is that dataset's
-snapshot, read-only; and it refuses a backup restic made that names more
-than the snapshots' place. The check refuses to restore where what is
-mounted is not the dataset made for it.
+**What a hub that is taken over can do**: destroy or withhold what it holds;
+see what ZFS keeps in the clear -- the datasets' and snapshots' names, and so
+when each was taken, their sizes and what changed between two, their GUIDs,
+the signatures, the encryption's algorithm and key format -- and what a raw
+stream's records leave in the clear for a receiver to place each block: how
+many objects a dataset holds, each one's size to the block, and which
+changed between two snapshots, never a file's name, data or attributes; and
+send a machine fetching its backup something else -- which reaches that
+machine's kernel's `zfs receive`. It cannot read a backup. It cannot alter one
+unnoticed where the check reads it: a stream altered on its way is refused
+by `zfs receive`, and a block altered in what the hub keeps fails its MAC
+when the check reads it with the pool's key. **It cannot hand an older
+backup back as a newer one**: a snapshot's name and the GUID a raw stream
+carries are the hub's word, which no MAC covers -- a hub can rename its
+copy of an earlier snapshot to a later one's name, whose GUID a bookmark of
+the machine's has, or write a later one's GUID into the stream -- so every
+dataset of the pool's key carries a **moment marker**
+(`<mountpoint>/.atomos-backup/moment`, `atomos-backup <machine>
+<pool>/<dataset>@<snapshot>`), written by the snapshot program right before
+the one `zfs snapshot`. It is part of the encrypted data, under the MACs a
+hub without the key can neither forge nor alter; the check reads it from the
+mounted snapshot, never through a link, and refuses a dataset whose marker
+names another moment, machine or dataset (`its moment marker names it`
+otherwise). **What it can do unnoticed is withhold**: keep the newest
+backups back and admit only older ones, so that `newest` is older than the
+machine's own newest; the check says how many snapshots behind the newest
+bookmark it is, and a pool made anew, which keeps no bookmark, cannot tell.
+What the restore replaced is kept until confirmed either way. A service
+that owns its dataset's root can, by racing the snapshot, give its own
+dataset a marker of a moment to come, which only makes that one dataset's
+replay pass where that service and the hub are both turned -- and such a
+service can spoil its own data anyway. atomos puts no validator of its own
+in front of `zfs receive` (Q-454).
 
 ## Tests
 
-**Mechanism (L1).** `crates/atomos-modules/tests/backup.rs`: the settings, the
-host key under the port it is reached on, the pool's datasets, the keyring's
-two lines and no other; the split -- the snapshot unit's program, release,
-capability, device and no network, each snapshot's mount bound to it, and
-restic's unit with its credentials, the mounts it requires, reading alone,
-no device and `@mount` refused -- the timer's interval, the release as the
-machine starts, the restore's writable datasets, and the check split the
-same way; a class's repository, named in the settings as its device is
-before boot and filled by both programs before they use it; and where a TPM
-opens the vault, none of it. The restore's account made through the account
-module, and the built image held to the audit of who its services run as
--- every unit the keyring gives a credential to unable to ask it again as
-root, which a restore given back to root breaks. A pool's datasets said
-otherwise than the planner says them are refused
-(`crates/atomos-modules/tests/build.rs`).
+**Mechanism (L1).** `crates/atomos-modules/tests/backup.rs`: on a machine
+pulled, the settings, `authorized_keys` with the hub's key from its address
+forced to `own`, `known_hosts`, `allowed_signers`, the datasets with their
+keys, the keyring's lines -- the signer's to the snapshot alone; the
+endpoint's `sshd_config` and unit, its account's shell the endpoint's
+program, the other accounts without one; the snapshot unit as its account
+with no network and no capability, its timer every three days; the
+delegation; the check as root, mounting in a namespace of its own, with no
+network; a restore order carried as its file and its units, the restore
+early, before the pool's key; on a hub, the sources, each pull as its
+machine's own account with `@mount` refused, the timer weekly, the thinning,
+the delegation and no key of the data it keeps, and nothing of its own pool
+sent to itself; the programs whole; nothing where a TPM opens the vault;
+PostgreSQL's checkpoint before its pool's snapshot. A step said otherwise
+than the planner says it, an order of a pool it does not list, or a key no
+build read, is refused (`tests/build.rs`, the module's own tests). Goldens:
+`backup/hub`, `backup/pulled`.
 
-**The programs, run** (`crates/atomos-modules/src/backup.rs`, beside them):
-each under a stand-in machine -- `zfs` and `restic` that keep what they did
-in files, and a mount table written as systemd mounts -- every dataset
-snapshotted by one call, a leftover let go first; restic given the
-snapshots' place alone, and the run touching no dataset; a run holding the
-power to administer the system, a place with nothing or the live dataset
-mounted, a backup of another place, none made, a list of none, an unknown
-word, each refused; the making of the snapshots or of the check's dataset
-cut short at every change, after which the release and the next start leave
-nothing; a snapshot held busy tried again; a restore's check that holds,
-and one refused where its dataset is not mounted, for a path more than the
-backup lists and for a damaged repository; and a restore into each
-dataset's place.
+**The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),
+against a model of `zfs` -- datasets, snapshots, bookmarks, holds,
+properties, generations and streams, every call kept -- and stand-ins of
+`ssh`, `ssh-keygen`, `mount` and `date` -- a snapshot holding what its
+mountpoint held, carried by its streams: each dataset of the pool's key
+given its moment marker before the one snapshot, and none snapshotted where
+a marker cannot be written; the marker's directory made anew, a link in its
+place never followed; every dataset snapshotted by one
+call, bookmarked, signed, thinned but the newest; the endpoint's list with
+signatures and bookmarks and its raw send held while it runs and let go when
+it is cut short, from the bookmark whose GUID it is asked for, an unknown
+base said, the hub's endpoint sending a machine its own alone, and every
+login, scope and request it does not have refused; a first pull whole, a
+pull step by step from bookmarks, its newest alone held, a broken chain
+beginning a new generation; a list that is none of the backup's, a snapshot
+received as another than listed and a clone each refused; the thinning by
+the hub's clock, never the newest, an earlier generation whole; a fetch of
+one moment for the whole pool, the newest or the one asked, a tampered
+stream and a GUID other than listed refused; an older snapshot handed back
+under a newer name, or under a newer GUID besides, and one without its
+marker or with a link in its place, refused by the check; the check reading every file
+with the pool's key, letting the key go on a block that fails, refusing a
+snapshot no bookmark has the GUID of, taking one a lost pool's signature
+holds and refusing another's or none; a dataset in the clear, under another
+root or key, or with a property of its own, refused by the check and the
+restore; a restore order fetched, checked, marked where only root marks, the
+fetching account's powers taken back, refused once received onto after the
+check, put in place with the live datasets kept aside, a second one waiting
+for the first's confirmation, a confirmation destroying what it replaced, a
+restore cut short taken up; the delegation taking every power back before
+it grants, letting a send's stale hold go, and bounding each machine by its
+share. OpenSSH itself verifies the signature the snapshot's program makes,
+and refuses one changed (the mechanism stage's oracle).
 
-**Derived claims**, per pool that holds a dataset:
-`backup:scheduled/<pool>`, the timer active on the interval written
-(`TimersCalendar`, as systemd normalises it), broken by stopping it;
-`backup:ran/<pool>`, a backup started and run to its end under its
-confinement, broken by a drop-in that makes it fail;
-`backup:released/<pool>`, a run and, once the snapshot unit has stopped,
-no snapshot of the backup's on the pool and nothing mounted at its places,
-broken by a drop-in that takes the snapshot unit's release away;
-`backup:from_snapshots/<pool>`, the run's own word, in the journal of that
-run, that it read the snapshots alone, broken by a drop-in that binds the
-live dataset where its snapshot belongs; `backup:unprivileged/<pool>`,
-restic's unit keeping no `CAP_SYS_ADMIN`, no `/dev/zfs` and no call of
-`@mount`, as systemd reads it, and its run, broken by a drop-in that gives
-it `CAP_SYS_ADMIN` and `@mount`;
-`backup:restorable/<pool>`, the newest backup restored beside the pool and
-checked, broken by a drop-in that makes it fail; `backup:restorer/<pool>`,
-both units that restore it running as `atomos-restore`, as systemd reads
-them, and the account one with no home and no shell, broken by a drop-in
-that gives the restore back to root; `backup:key/<pool>` and
-`backup:repository/<pool>`, each credential given by the keyring, as it says
-in this boot's journal. Once: `backup:target` and `backup:host_key`, what
-the settings and `known_hosts` say -- each said of its line in the project
-file, the target's address and its host key, where the target declares
-them. Where PostgreSQL runs, `backup:checkpointed`, systemd's word that this
-boot's checkpoint finished, and `backup:postgres_whole`, its write-ahead log
-in its data directory and no tablespace of its own. Where the vault does not
-open at boot, each is said to be not built.
+**Derived claims.** On a machine pulled: `backup:endpoint`, the endpoint
+running as its account and refusing a password (broken by giving it back to
+root); per pool `backup:scheduled/<pool>`, the timer on the interval
+written; `backup:snapshotted/<pool>`, a run that snapshots, bookmarks and
+signs every dataset, the signature verified with `allowed_signers`;
+`backup:raw_only/<pool>`, a raw send as the endpoint's account that the
+kernel takes and a plain one it refuses, and the powers as `zfs allow` lists
+them (broken by granting `send` besides); `backup:restorable/<pool>`, the
+pool snapshotted, its newest backups fetched back as of one moment, checked
+and read whole and released (broken by turning a byte of each stream the
+fetch receives, which ZFS refuses); `backup:moment/<pool>`, the same run,
+each dataset's moment marker naming the moment fetched (broken by handing an
+older snapshot back under the newest's name, as a hub that renames one
+would: the prober holds streams, not datasets, so each new snapshot is
+replaced on the machine, as soon as it is taken, by the one before under its
+name, which is what the hub is then sent, holds and lists). Where PostgreSQL runs,
+`backup:checkpointed` and `backup:postgres_whole`. On a hub, per machine:
+`backup:append_only/<machine>`, its receiving account's powers on its part
+alone, without `receive` whole or `destroy`, the part read-only;
+`backup:bounded/<machine>`, its quota below the pool (broken by taking it
+away); `backup:pulled/<machine>`; `backup:current/<machine>`, the newest
+backup the hub received of each of its datasets no older than the interval
+and a day, by the hub's clock -- the age monitoring asks; and
+`backup:thinned/<pool>`.
 
-**Scenario (L3–L4).** `a_virtual_machine_backs_its_pool_up_to_an_sftp_target`:
-the test runs `sshd` on the host, as its own account, on a port of the
-loopback, with a host key and a client key it makes; the project names it as
-the target at QEMU's address for the host; the machine's vault holds the
-client key and a repository key, and the hypervisor hands it the vault's
-passphrase. The machine boots, every claim holds, the backup ran when its claim
-asked and not before, the run said what the repository holds, and on the host
-the machine's repository is restic's -- its `config` and a snapshot. What it
-cost: [measurement 0080](../measurements/0080-the-first-backup.md).
-`a_backup_taken_while_a_service_writes_holds_its_datasets_at_one_moment`
-(M19.6): a ledger written to two datasets, a line to the one and then to the
-other, while the pool is backed up; read back on the host by restic, the
-newest backup names the snapshots' place alone and holds both ledgers as at
-one moment -- each without a gap, the first at most a line ahead.
-`a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it`
-(M19.6): a file of known content and its hash backed up, the restore's check
-holding on the machine and the file restored on the host as it was kept;
-then every pack damaged on the target, and the check asked again fails.
-
-**And through `atomos test`**
-(`atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target`):
-the prober stands for the target ([the world's backup target](../boot/testd.md#the-worlds-backup-target)),
-the machine backs its pool up there and restores it beside itself, and the
-breaking run breaks each claim and mends it.
+**Scenario (L3-L4).** `a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole`
+(`crates/atomos-cli/tests/qemu.rs`): `files` of
+`crates/atomos-cli/data/machines/backup`, tested by `atomos test`, the
+prober standing for `keeper`, its hub, with the hub's own keys from the
+hub's vault ([the world's backup
+hub](../boot/testd.md#the-worlds-backup-hub)). Real OpenZFS and real
+OpenSSH on both ends: the prober pulls through the machine's endpoint the
+newest snapshot as a step from the one before's bookmark, and whole;
+`backup:restorable` fetches it back and reads it whole, and
+`backup:moment` holds it to its moment marker; the breaking run turns a
+byte of the stream, which `zfs receive` refuses, hands an older snapshot
+back under the newest's name, which the check refuses by its marker, and
+grants the endpoint's account a plain send, which the claim then finds.
+`files` holds a fixed address on `lab`, which nobody runs and which is no
+way out: told no name server, it claims `dns:the_machine_asks_nobody`. A restore
+order carried out across the machine's starts is run against the model
+alone: a scenario of its own, which a test that restarts a machine twice
+asks, is left (roadmap M10.7).
 
 ## Pitfalls
 
 **A snapshot is the dataset as it was at that moment**: what a service had
 not written out is not in it, as after a power cut. PostgreSQL is told to
-write out what it holds first -- `atomos-backup-checkpoint.service`, a
-`CHECKPOINT` as its superuser over the socket, which the databases' pool's
-backup wants and waits for -- and recovers the rest from its write-ahead log
-as it starts, as after a power cut. Wanted, not required: a server that does
-not answer leaves a power cut's snapshot, which is better than none.
+write out what it holds first -- `atomos-backup-checkpoint.service`, which
+the databases' pool's snapshot wants and waits for -- and recovers the rest
+from its write-ahead log as it starts.
 
-**The first run makes the repository**: a target that already has one under
-the machine's name, made with another key, refuses the run.
+**One ZFS release on both ends**: a raw stream is OpenZFS's own; every atomos
+image carries the same release, and a hub and a machine on different
+releases may not take each other's streams.
 
-**An address in the machine's `backup.to` is refused**, at its line -- as a
-machine's file wrote it before every machine was one of a project (Q-271);
-a `host_key` beside it is no field of a machine's file at all. It is not translated: the target it
-would become is a declaration of the project's, under a name the machine's
-file does not have, and a file only refers to what the project declares.
-Declare the target once in the project's `backups` -- `name`, `url`,
-`host_key` -- and name it here:
+**A pull cut short starts that step again**: no resumable receive, as a
+resume token is one more input a receiver could forge.
 
-```yaml refused backup.to
+**A broken chain is a new generation**: a machine that holds neither the
+snapshot nor the bookmark the hub's newest generation goes on from -- a pool
+made anew, a restore -- is sent whole into a new generation, which costs a
+whole copy's room until keeping thins the old one. The quota counts both.
+
+**A restore is two starts of the machine**, the second before anything of
+the pool is mounted; and a third image, with `--confirm`, before what it
+replaced is given back to the pool's room.
+
+**A signing key made anew leaves what it signed unverifiable**: a pool made
+anew checks each dataset by the signature over its GUID, with the key the
+machine holds then. After `atomos vault rotate backup_signer_<machine>`,
+take a snapshot, and let the hub pull it, before the backups signed with the
+key before are what a lost pool would be restored from.
+
+**A machine's backup block is no field**: who pulls a machine is derived from
+its site's hub.
+
+```yaml refused syntax
 # archive.atomos.yaml
 backup:
-  to: sftp://restic@nas.example.com/srv/restic
+  to: nas
 ```
 
 ## Example
@@ -297,25 +391,39 @@ name: office
 sites:
   - name: berlin
     timezone: Europe/Berlin
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    internet: none
 machines:
-  - name: files
+  - name: keeper
     instances: one
-backups:
-  - name: nas
-    url: sftp://restic@nas.example.com/srv/restic
-    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
+backup:
+  every: 1d
+  keep: 180d
 ```
 
-The machine's file names it; atomos makes its two keys and keeps them in the
-vault, `backup_login_files` and `backup_repository_files`:
+The hub, whose pool holds the backups -- every single machine with a pool
+added to the site at a fixed address on `lan` is pulled by it, each of its
+pools `encrypted: true`:
 
-```text
-backup:
-  to: nas
+```yaml
+# keeper.atomos.yaml
+networks:
+  - network: lan
+    address: 192.168.10.2
+vault:
+  unlock: passphrase
+pools:
+  - name: backups
+    disks: 2
+    holds: backups
 ```
 
 ## See also
 
-- [the backup](../planning/backup.md) — the plan, step by step
+- [Backups](../../manual/src/concepts/backups.md) — the principle, for the
+  reader of the manual
+- [`atomos restore`](../cli.md#atomos-restore-config) — the order a restore is
 - [`storage`](storage.md) — the pools and their datasets
 - [the keyring](../boot/atomos-keyring.md) — who gives the keys

@@ -67,7 +67,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
     the_journal_is_sized_where_it_is_kept(path, config)?;
-    a_backup_has_a_pool_to_back_up(path, config)?;
     mounts::validate(path, config)?;
 
     files_do_not_overwrite_each_other(path, config)?;
@@ -220,12 +219,6 @@ fn fixed(config: &Config, network: &crate::schema::networks::Network) -> bool {
 ///
 /// [`Error::Contradiction`] at the first fixed address.
 pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> {
-    let told = config.dns.is_some()
-        || config.networks.iter().any(|network| {
-            network.role.value == Role::Provider
-                || !fixed(config, network) && !config.is_tunnel(network)
-                || network.named_by.is_some()
-        });
     let Some(first) = config
         .networks
         .iter()
@@ -233,7 +226,7 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
     else {
         return Ok(());
     };
-    if told {
+    if config.is_told_a_resolver() {
         return Ok(());
     }
     Err(Contradiction {
@@ -843,10 +836,12 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
     Ok(())
 }
 
-/// A pool with no datasets is formatted, assigned a disk, and never mounted.
+/// A pool with no datasets is formatted, assigned a disk, and never mounted
+/// -- but one that holds the backups, whose datasets are the ones its hub
+/// receives (Q-454).
 fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
     for pool in &config.pools {
-        if !pool.datasets.is_empty() {
+        if !pool.datasets.is_empty() || pool.holds.is_some() {
             continue;
         }
         return Err(Contradiction {
@@ -859,7 +854,8 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
             },
             related: Vec::new(),
             remedy: "the installer would claim disks for this pool and nothing would ever use \
-                     it. Add a dataset with a mount point, or remove the pool"
+                     it. Add a dataset with a mount point, let it hold the site's backups \
+                     (`holds: backups`), or remove the pool"
                 .to_owned(),
         }
         .at());
@@ -892,32 +888,6 @@ fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<
         remedy: "without a pool the journal is kept in memory for the boot, at most 64 MiB, \
                  which is not a field: memory is the machine's. Take `size` out, or give the \
                  machine a pool under `pools`"
-            .to_owned(),
-    }
-    .at())
-}
-
-/// A backup of a machine with no pool: what a backup backs up is the pools'
-/// datasets (round 15, V6), and a machine without one keeps nothing from
-/// one boot to the next to back up.
-fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), Error> {
-    let Some(backup) = &config.backup else {
-        return Ok(());
-    };
-    if !config.pools.is_empty() {
-        return Ok(());
-    }
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: "a backup of a machine with no pool".to_owned(),
-        primary: Anchor {
-            location: location(&backup.to),
-            field: "backup.to".to_owned(),
-            note: "backs the machine's pools up".to_owned(),
-        },
-        related: Vec::new(),
-        remedy: "a machine without a pool keeps nothing from one boot to the next, and has \
-                 nothing to back up. Take `backup` out, or give the machine a pool under `pools`"
             .to_owned(),
     }
     .at())

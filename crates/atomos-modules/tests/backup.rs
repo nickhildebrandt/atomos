@@ -1,479 +1,744 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A machine's pools backed up (V6, M19.6): restic and the SSH client
-//! installed, the target and its host key written down, each pool's datasets
-//! listed, each pool's unit given the vault's two keys by the keyring and
-//! the grants its snapshots take -- and nothing of it where the vault does
-//! not open at boot.
+//! A site's machines backed up by ZFS raw sends, pulled by the hub (Q-454):
+//! each pulled machine's endpoint, snapshots and restore units, each hub's
+//! pulls and thinning, every part an account of its own given exactly its
+//! powers over ZFS -- and nothing of it where the vault does not open at
+//! boot.
 
 mod common;
 
+use atomos_config::schema::Config;
 use atomos_modulekit::rootfs::Rootfs;
 
 use common::files::text;
 use common::sandboxes::Nothing;
 
-/// The project `keeper` is a machine of, and the target it declares once.
-const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - \
-                       name: keeper\n    instances: one\nbackups:\n  - name: nas\n    url: \
-                       sftp://restic@192.0.2.10:2222/srv/restic\n    host_key: ssh-ed25519 \
-                       AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+/// The site: `keeper`, whose pool `backups` holds the backups, and `files`,
+/// which it pulls.
+const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - \
+                       name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - \
+                       name: keeper\n    instances: one\n  - name: files\n    instances: one\n";
 
-/// A machine with a pool, its vault opened at boot by `unlock`, backing up to
-/// the project's target.
-fn source(unlock: &str) -> String {
+/// An OpenSSH public key, as the build reads one from beside the project.
+const PUBLIC: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+/// `keeper`, the hub, its vault opened at boot.
+const KEEPER: &str = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
+                      passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n";
+
+/// `files`, its vault opened at boot by `unlock`, with `more` at its end.
+fn files(unlock: &str, more: &str) -> String {
     format!(
-        "vault:\n  unlock: {unlock}\npools:\n  - name: data\n    disks: 1\n    \
-         mirrored: false\n    datasets:\n      - name: srv\n        path: \
-         /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: \
-         vault:backup-repository\n  every: 7d\n"
+        "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: {unlock}\npools:\n  \
+         - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    datasets:\n      \
+         - name: srv\n        path: /srv\n{more}"
     )
 }
 
-/// `source`, the one machine of [`PROJECT`], built against the stand-in image.
-fn build_machine(source: &str) -> Rootfs {
-    common::build_config(&common::of_a_project(PROJECT, source), &Nothing)
+/// The site's two machines, assembled, the project's `backup` settings
+/// `settings`, and every public half of the backup's keys read as the build
+/// reads them.
+fn site(files: &str, settings: &str) -> (Config, Config) {
+    let mut machines = common::projects::every(&format!("{PROJECT}{settings}"), &[KEEPER, files])
+        .expect("assembled");
+    for config in &mut machines {
+        if let Some(backup) = config.backup.as_mut() {
+            if let Some(hub) = backup.to.as_mut() {
+                hub.key = Some(PUBLIC.to_owned());
+                hub.host_key = Some(PUBLIC.to_owned());
+                backup.signer = Some(PUBLIC.to_owned());
+            }
+            if let Some(holding) = backup.holding.as_mut() {
+                for source in &mut holding.sources {
+                    source.key = Some(PUBLIC.to_owned());
+                    source.host_key = Some(PUBLIC.to_owned());
+                }
+            }
+        }
+    }
+    let files = machines.swap_remove(1);
+    (machines.swap_remove(0), files)
 }
 
-#[test]
-fn a_pool_is_backed_up_from_its_snapshots_by_a_unit_given_its_keys() {
-    let image = build_machine(&source("passphrase"));
-    let settings = text(&image, "/etc/atomos/backup/settings");
-    for line in [
-        "to=sftp://restic@192.0.2.10:2222/srv/restic\n",
-        "user=restic\n",
-        "host=192.0.2.10\n",
-        "port=2222\n",
-        "directory=/srv/restic\n",
-        "machine=keeper\n",
-    ] {
-        assert!(settings.contains(line), "{line:?} in:\n{settings}");
-    }
-    // The host key, under the port it is reached on.
-    let known = text(&image, "/etc/atomos/backup/known_hosts");
-    assert!(
-        known.contains(
-            "[192.0.2.10]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n"
-        ),
-        "{known}"
-    );
-    // The pool's datasets, each where it is mounted: the declared one, the
-    // journal's, and the runtime vault's.
-    let listed = text(&image, "/etc/atomos/backup/datasets/data");
-    assert!(
-        listed.ends_with(
-            "srv /srv\natomos-journal /var/log/journal\natomos-keyring \
-             /var/lib/atomos-keyring/vault\n"
-        ),
-        "{listed}"
-    );
-    // The two keys, the vault's entries the block names, and nothing else.
-    let table = text(&image, "/etc/atomos/credentials.d/backup");
-    assert!(
-        table.contains("give\tatomos-backup-data.service\tkey\tbackup-ssh\n"),
-        "{table}"
-    );
-    assert!(
-        table.contains("give\tatomos-backup-data.service\trepository\tbackup-repository\n"),
-        "{table}"
-    );
-    let timer = text(&image, "/etc/systemd/system/atomos-backup-data.timer");
-    assert!(timer.contains("OnCalendar=weekly\n"), "{timer}");
-    // What a run cut short by a lost power left, let go as the machine starts.
-    let release = text(
-        &image,
-        "/etc/systemd/system/atomos-backup-release-data.service",
-    );
-    for line in [
-        "ExecStart=/usr/lib/atomos/release-a-backup data everything\n",
-        "Requires=atomos-pool-import-data.service\n",
-        "WantedBy=multi-user.target\n",
-    ] {
-        assert!(release.contains(line), "{line:?} in:\n{release}");
-    }
-    assert!(
-        image
-            .entry("/etc/systemd/system/multi-user.target.wants/atomos-backup-release-data.service")
-            .is_some()
-    );
+/// `config` built against the stand-in image.
+fn imaged(config: &Config) -> Rootfs {
+    common::build_config(config, &Nothing)
 }
 
-/// The lines a unit holds, each asserted, and the ones it must not.
-fn written_with(unit: &str, lines: &[&str], never: &[&str]) {
+/// The lines a file holds, each asserted, and the ones it must not.
+fn written_with(file: &str, lines: &[&str], never: &[&str]) {
     for line in lines {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+        assert!(file.contains(line), "{line:?} in:\n{file}");
     }
     for line in never {
-        assert!(!unit.contains(line), "{line:?} in:\n{unit}");
+        assert!(!file.contains(line), "{line:?} in:\n{file}");
     }
 }
 
 #[test]
-fn a_backup_s_power_over_the_pool_is_a_unit_s_that_reaches_no_network_and_restic_holds_none() {
-    let image = build_machine(&source("passphrase"));
-    // The snapshots: taken, and let go however it stops, by the one unit
-    // that may administer the system and open /dev/zfs -- reaching no
-    // network, and stopped once nothing needs it.
-    let taking = text(
-        &image,
-        "/etc/systemd/system/atomos-backup-snapshot-data.service",
+fn the_endpoint_is_reached_from_its_hub_alone_and_never_through_the_syn_proxy() {
+    // On a network the internet does not reach: the hub's IPv4 address,
+    // counted, and nothing of IPv6.
+    let (_, files_config) = site(&files("passphrase", ""), "");
+    let ruleset = common::files::rules(&imaged(&files_config));
+    let accepted: Vec<&str> = ruleset
+        .lines()
+        .filter(|line| line.contains("dport 2022") && line.contains("accept"))
+        .collect();
+    assert_eq!(accepted.len(), 1, "{ruleset}");
+    assert!(
+        accepted[0].starts_with("\t\tiifname \"lab\" ip saddr 10.9.0.2 tcp dport 2022 update @"),
+        "{ruleset}"
     );
-    written_with(
-        &taking,
+    // On a network the internet reaches into, the same one address, and
+    // no SYN proxy: a SYN forged from anyone else is dropped untracked.
+    let exposed = PROJECT.replacen("internet: none", "internet: exposed", 1);
+    let routed = |machine: &str, address: &str| {
+        machine.replacen(
+            &format!("address: {address}\n"),
+            &format!(
+                "address: {address}\n    gateway: 10.9.0.1\ndns:\n  upstream: [10.9.0.1, \
+                 9.9.9.9]\n"
+            ),
+            1,
+        )
+    };
+    let mut machines = common::projects::every(
+        &exposed,
         &[
-            "StopWhenUnneeded=yes\n",
-            "Requires=atomos-pool-import-data.service\n",
-            "After=atomos-pool-import-data.service atomos-backup-release-data.service\n",
-            "RequiresMountsFor=/srv /var/log/journal /var/lib/atomos-keyring/vault\n",
-            "Type=oneshot\n",
-            "RemainAfterExit=yes\n",
-            "ExecStart=/usr/lib/atomos/prepare-a-backup data\n",
-            "ExecStopPost=/usr/lib/atomos/release-a-backup data snapshots\n",
-            "DynamicUser=yes\n",
-            "PrivateNetwork=yes\n",
-            "RestrictAddressFamilies=none\n",
-            "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
-            "DeviceAllow=/dev/zfs rw\n",
+            &routed(KEEPER, "10.9.0.2"),
+            &routed(&files("passphrase", ""), "10.9.0.20"),
         ],
-        // A snapshot belongs to nobody: taking one makes nothing a user
-        // owns, so the user of the moment stays.
-        &["LoadCredential=", "WantedBy=", "@mount", "User=root"],
-    );
-    // Each snapshot mounted read-only by systemd, bound to that unit.
-    for (name, escaped) in [
-        ("srv", "srv"),
-        ("atomos-journal", "atomos\\x2djournal"),
-        ("atomos-keyring", "atomos\\x2dkeyring"),
-    ] {
-        let mount = text(
-            &image,
-            &format!("/etc/systemd/system/run-atomos\\x2dbackup-data-{escaped}.mount"),
-        );
-        written_with(
-            &mount,
-            &[
-                "BindsTo=atomos-backup-snapshot-data.service\n",
-                "StopWhenUnneeded=yes\n",
-                &format!("What=data/{name}@atomos-backup\n"),
-                &format!("Where=/run/atomos-backup/data/{name}\n"),
-                "Options=nodev,nosuid,ro,noexec\n",
-                "DirectoryMode=0700\n",
-            ],
-            &["WantedBy="],
-        );
+    )
+    .expect("assembled");
+    for config in &mut machines {
+        if let Some(hub) = config.backup.as_mut().and_then(|backup| backup.to.as_mut()) {
+            hub.key = Some(PUBLIC.to_owned());
+            hub.host_key = Some(PUBLIC.to_owned());
+        }
+        if let Some(backup) = config.backup.as_mut() {
+            backup.signer = Some(PUBLIC.to_owned());
+        }
     }
-    // restic: given the keys, reaching the target, reading and nothing more
-    // -- no power to administer the system, no device, no mount.
-    let unit = text(&image, "/etc/systemd/system/atomos-backup-data.service");
+    let ruleset = common::files::rules(&imaged(&machines[1]));
+    let accepted: Vec<&str> = ruleset
+        .lines()
+        .filter(|line| line.contains("dport 2022") && line.contains("accept"))
+        .collect();
+    assert_eq!(
+        accepted,
+        [
+            "\t\tiifname \"lab\" ip saddr 10.9.0.2 tcp dport 2022 accept\t# the backup's endpoint, \
+          for 10.9.0.2 alone"
+        ],
+        "{ruleset}"
+    );
+    assert!(!ruleset.contains("synproxy"), "{ruleset}");
+    assert!(!ruleset.contains("tcp2022"), "{ruleset}");
+}
+
+#[test]
+fn a_pulled_machine_admits_its_hub_s_key_alone_from_its_address_to_its_own_datasets() {
+    let (_, files) = site(&files("passphrase", ""), "");
+    let image = imaged(&files);
     written_with(
-        &unit,
-        &[
-            "ExecStart=/usr/lib/atomos/backup-a-pool data\n",
-            "Type=oneshot\n",
-            "DynamicUser=yes\n",
-            "LoadCredential=key:/run/atomos-keyring/give\n",
-            "LoadCredential=repository:/run/atomos-keyring/give\n",
-            "Requires=run-atomos\\x2dbackup-data-srv.mount \
-             run-atomos\\x2dbackup-data-atomos\\x2djournal.mount \
-             run-atomos\\x2dbackup-data-atomos\\x2dkeyring.mount\n",
-            "CapabilityBoundingSet=CAP_DAC_READ_SEARCH\n",
-            "AmbientCapabilities=CAP_DAC_READ_SEARCH\n",
-            "SystemCallFilter=@system-service\nSystemCallFilter=~@mount\n",
-        ],
-        &[
-            "CAP_SYS_ADMIN",
-            "DeviceAllow=",
-            "ExecStopPost=",
-            "ReadWritePaths=",
-            "SystemCallFilter=@mount",
-        ],
+        &text(&image, "/etc/atomos/backup/settings"),
+        &["machine=files\n", "keep=90\n", "hub=10.9.0.2\n"],
+        &["holding="],
     );
     assert!(
-        unit.contains("After=network-online.target atomos-keyring.service"),
-        "{unit}"
+        text(&image, "/etc/atomos/backup/authorized_keys").ends_with(&format!(
+            "restrict,from=\"10.9.0.2\",command=\"own\" {PUBLIC}\n"
+        )),
+        "{}",
+        text(&image, "/etc/atomos/backup/authorized_keys")
+    );
+    assert!(
+        text(&image, "/etc/atomos/backup/known_hosts")
+            .ends_with(&format!("[10.9.0.2]:2022 {PUBLIC}\n")),
+        "{}",
+        text(&image, "/etc/atomos/backup/known_hosts")
+    );
+    // The pool's datasets, each with where it is mounted and its key: the
+    // declared one the pool's, the journal's and the runtime vault's the
+    // early key's.
+    let listed = text(&image, "/etc/atomos/backup/datasets/data");
+    written_with(
+        &listed,
+        &["srv /srv pool\n", "atomos-journal /var/log/journal early\n"],
+        &[],
+    );
+    // Its keys, each to the one unit that uses it: the pool's to the
+    // check alone, which reaches no network.
+    written_with(
+        &text(&image, "/etc/atomos/credentials.d/backup"),
+        &[
+            "give\tatomos-backup-endpoint.service\thost\tbackup_host_files\n",
+            "give\tatomos-backup-snapshot-data.service\tkey\tbackup_signer_files\n",
+            "give\tatomos-restore-fetch-data.service\tkey\tbackup_restore_files\n",
+            "pool\tatomos-restore-check-data.service\tkey\tdata\n",
+        ],
+        &["backup_pull_", "atomos-restore-data.service", "order"],
+    );
+    // Whose signature its snapshots carry: its own key's.
+    assert_eq!(
+        text(&image, "/etc/atomos/backup/allowed_signers")
+            .lines()
+            .last(),
+        Some(format!("files namespaces=\"atomos-backup\" {PUBLIC}").as_str())
+    );
+    // No restore order: none carried, and none of its units.
+    assert!(image.entry("/etc/atomos/backup/restore/data").is_none());
+    assert!(
+        image
+            .entry("/etc/systemd/system/atomos-restore-data.service")
+            .is_none()
     );
 }
 
 #[test]
-fn a_pool_is_restored_by_units_nothing_starts_and_its_check_lets_go_what_it_made() {
-    let image = build_machine(&source("passphrase"));
-    let table = text(&image, "/etc/atomos/credentials.d/backup");
-    // Its restore (Q-300): the restore itself, nothing starts but the
-    // operator or the installer, writing each dataset at its place; and its
-    // check, on the pool, letting go what it made after.
-    for unit in [
-        "atomos-restore-data.service",
-        "atomos-restore-check-data.service",
-    ] {
+fn the_endpoint_is_an_ssh_server_of_keys_alone_run_as_its_account_whose_shell_sends() {
+    let (_, files) = site(&files("passphrase", ""), "");
+    let image = imaged(&files);
+    written_with(
+        &text(&image, "/etc/atomos/backup/sshd_config"),
+        &[
+            "Port 2022\n",
+            "HostKey /run/credentials/atomos-backup-endpoint.service/host\n",
+            "AuthorizedKeysFile /etc/atomos/backup/authorized_keys\n",
+            "AllowUsers atomos-backup\n",
+            "AuthenticationMethods publickey\n",
+            "PasswordAuthentication no\n",
+            "PermitTTY no\n",
+            "AllowTcpForwarding no\n",
+            "UsePAM no\n",
+        ],
+        &[],
+    );
+    written_with(
+        &text(&image, "/etc/systemd/system/atomos-backup-endpoint.service"),
+        &[
+            "ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config\n",
+            "User=atomos-backup\n",
+            "DeviceAllow=/dev/zfs rw\n",
+            "Requires=atomos-backup-delegation.service\n",
+        ],
+        &["User=root", "CAP_SYS_ADMIN", "DynamicUser=yes"],
+    );
+    let accounts = text(&image, "/etc/passwd");
+    assert!(
+        accounts
+            .lines()
+            .any(|line| line.starts_with("atomos-backup:")
+                && line.ends_with(":/usr/lib/atomos/send-a-backup")),
+        "the endpoint's one program is its account's shell:\n{accounts}"
+    );
+    for account in ["atomos-snapshot", "atomos-thin", "atomos-restore"] {
         assert!(
-            table.contains(&format!("give\t{unit}\tkey\tbackup-ssh\n")),
-            "{table}"
-        );
-        let written = text(&image, &format!("/etc/systemd/system/{unit}"));
-        assert!(
-            written.contains("ExecStart=/usr/lib/atomos/restore-a-pool data"),
-            "{written}"
-        );
-        assert!(
-            !written.contains("WantedBy="),
-            "nothing starts it:\n{written}"
+            accounts
+                .lines()
+                .any(|line| line.starts_with(&format!("{account}:"))
+                    && line.ends_with(":/usr/sbin/nologin")),
+            "{account}:\n{accounts}"
         );
     }
-    // An account of its own (§12b): never root, which reaching the target
-    // could reach systemd as, and never a user of the moment, whose uid the
-    // next service is given with what a restore cut short left. With the
-    // powers giving each file its owner takes, which restic, run by anybody
-    // but root, would otherwise go on without, said by nothing.
-    let restore = text(&image, "/etc/systemd/system/atomos-restore-data.service");
+}
+
+#[test]
+fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability() {
+    let (_, files) = site(&files("passphrase", ""), "backup:\n  every: 3d\n");
+    let image = imaged(&files);
     written_with(
-        &restore,
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-snapshot-data.service",
+        ),
         &[
-            "ReadWritePaths=/srv /var/log/journal /var/lib/atomos-keyring/vault\n",
-            "User=atomos-restore\nGroup=atomos-restore\n",
-            "CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER \
-             CAP_FSETID\n",
-        ],
-        &["DynamicUser="],
-    );
-    // The check split as the backup is: the dataset it restores into made
-    // and destroyed by a unit that reaches no network, mounted by systemd,
-    // and restic writing into it with no power to administer the system.
-    let staging = text(
-        &image,
-        "/etc/systemd/system/atomos-restore-check-staging-data.service",
-    );
-    written_with(
-        &staging,
-        &[
-            "StopWhenUnneeded=yes\n",
-            "ExecStart=/usr/lib/atomos/stage-a-restore-check data\n",
-            "ExecStopPost=/usr/lib/atomos/release-a-backup data staging\n",
-            "User=root\nGroup=root\n",
+            "ExecStart=/usr/lib/atomos/snapshot-a-pool data\n",
+            "User=atomos-snapshot\n",
             "PrivateNetwork=yes\n",
-            "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
             "DeviceAllow=/dev/zfs rw\n",
+            "Requires=atomos-backup-delegation.service atomos-backup-mark-data.service\n",
+            // The key it signs each snapshot with.
+            "LoadCredential=key:",
+            // Where it writes the moment marker, and nowhere else.
+            "RequiresMountsFor=/srv\n",
+            "ReadWritePaths=/srv/.atomos-backup\n",
         ],
-        &["LoadCredential=", "WantedBy=", "DynamicUser="],
+        &["CAP_SYS_ADMIN", "CAP_DAC_OVERRIDE", "User=root"],
     );
-    let mount = text(
-        &image,
-        "/etc/systemd/system/run-atomos\\x2drestore\\x2dcheck-data.mount",
-    );
+    // What makes the marker's directory its own first: as its account,
+    // past the permissions of the dataset's root alone, with no network and
+    // nothing of ZFS's.
     written_with(
-        &mount,
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-mark-data.service",
+        ),
         &[
-            "BindsTo=atomos-restore-check-staging-data.service\n",
-            "What=data/atomos-restore-check\n",
-            "Where=/run/atomos-restore-check/data\n",
-            "Options=nodev,nosuid,noexec\n",
+            "ExecStart=/usr/lib/atomos/mark-a-pool data\n",
+            "User=atomos-snapshot\n",
+            "PrivateNetwork=yes\n",
+            "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n",
+            "AmbientCapabilities=CAP_DAC_OVERRIDE\n",
+            "RequiresMountsFor=/srv\n",
+            "ReadWritePaths=/srv\n",
         ],
-        &["WantedBy="],
-    );
-    let check = text(
-        &image,
-        "/etc/systemd/system/atomos-restore-check-data.service",
-    );
-    written_with(
-        &check,
         &[
-            "Requires=run-atomos\\x2drestore\\x2dcheck-data.mount\n",
-            "ReadWritePaths=/run/atomos-restore-check/data\n",
-            "User=atomos-restore\nGroup=atomos-restore\n",
-            "CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID\n",
+            "User=root",
+            "DeviceAllow=/dev/zfs",
+            "LoadCredential",
+            "WantedBy",
+        ],
+    );
+    let timer = text(
+        &image,
+        "/etc/systemd/system/atomos-backup-snapshot-data.timer",
+    );
+    written_with(&timer, &["OnCalendar=*-*-1/3\n"], &[]);
+    // The one unit of root's: no network, granting the powers at boot.
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-delegation.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/delegate-the-backup machine data\n",
+            "PrivateNetwork=yes\n",
+            "Requires=atomos-pool-import-data.service atomos-pool-key-data.service\n",
+            "After=atomos-pool-import-data.service atomos-pool-key-data.service \
+             atomos-early-key.service\n",
+        ],
+        &["LoadCredential"],
+    );
+}
+
+#[test]
+fn a_pool_is_checked_by_units_nothing_starts_but_a_person_and_its_check_reaches_no_network() {
+    let (_, files) = site(&files("passphrase", ""), "");
+    let image = imaged(&files);
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-restore-fetch-data.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/fetch-a-restore data newest\n",
+            "User=atomos-restore\n",
             "SystemCallFilter=~@mount\n",
         ],
         &[
-            "DynamicUser=",
-            "CAP_SYS_ADMIN",
-            "DeviceAllow=",
-            "ExecStopPost=",
-            "SystemCallFilter=@mount",
+            "WantedBy=",
+            "PrivateNetwork=yes",
+            "User=root",
+            "@mount\nPrivateMounts",
         ],
+    );
+    // The check, root's: it loads the pool's key and mounts what it reads,
+    // in a mount namespace of its own, and reaches no network.
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-restore-check-data.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/check-a-restore data asked\n",
+            "User=root\n",
+            "CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH\n",
+            "PrivateNetwork=yes\n",
+            "SystemCallFilter=@mount\n",
+            "PrivateMounts=yes\n",
+            "After=atomos-restore-fetch-data.service atomos-keyring.service\n",
+        ],
+        &["WantedBy=", "SuccessAction", "~@mount"],
+    );
+    // What a fetch left, taken away as the machine starts.
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-restore-release-data.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/release-a-restore data\n",
+            "WantedBy=multi-user.target\n",
+        ],
+        &[],
     );
 }
 
 #[test]
-fn the_restore_s_account_is_made_and_the_keyring_is_asked_by_systemd_alone() {
-    let image = build_machine(&source("passphrase"));
-    // Made through the account module: a service account, no way in.
-    let passwd = text(&image, "/etc/passwd");
-    let line = passwd
-        .lines()
-        .find(|line| line.starts_with("atomos-restore:"))
-        .unwrap_or_else(|| panic!("no account in:\n{passwd}"));
-    let fields: Vec<&str> = line.split(':').collect();
-    assert_eq!(
-        (fields[4], fields[5], fields[6]),
-        ("atomos-restore", "/nonexistent", "/usr/sbin/nologin"),
-        "{line}"
+fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_the_pool_mounts() {
+    let (_, mut files) = site(&files("passphrase", ""), "");
+    files.backup.as_mut().expect("backed up").orders.push(
+        atomos_config::schema::backup::Order::Restore {
+            pool: "data".to_owned(),
+            order: "20261215T103000Z".to_owned(),
+            moment: Some("20261214T020000Z".to_owned()),
+        },
     );
-    let uid: u32 = fields[2].parse().expect("a number");
-    assert!((100..1000).contains(&uid), "{line}");
-    // Every unit the keyring gives a credential to is one whose own program
-    // cannot ask it again as root -- the keyring's assumption about who
-    // asks (atomos-keyring's give) -- and no user of the moment leaves
-    // anything behind: the image's audit of who its services run as.
-    atomos_engine::audit::who_the_services_run_as(&image)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    // A restore given back to root is what that audit refuses.
-    let path = "/etc/systemd/system/atomos-restore-check-data.service";
-    let mut rooted = image;
-    let unit = text(&rooted, path).replace("User=atomos-restore\nGroup=atomos-restore\n", "");
-    rooted.write(path, unit.as_bytes(), 0o644).expect("written");
-    let Err(atomos_engine::audit::Carries::RootAsksTheKeyring { unit, socket, .. }) =
-        atomos_engine::audit::who_the_services_run_as(&rooted)
-    else {
-        panic!("a restore of root's that reaches the network is refused");
-    };
-    assert_eq!((unit.as_str(), socket), (path, "/run/atomos-keyring/give"));
+    let image = imaged(&files);
+    assert!(
+        text(&image, "/etc/atomos/backup/restore/data")
+            .ends_with("restore 20261215T103000Z 20261214T020000Z\n")
+    );
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-restore-order-fetch-data.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/fetch-a-restore data ordered\n",
+            "User=atomos-restore\n",
+            "After=atomos-backup-delegation.service network-online.target \
+             atomos-keyring.service atomos-restore-release-data.service\n",
+            "WantedBy=multi-user.target\n",
+        ],
+        &["PrivateNetwork=yes"],
+    );
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-restore-order-check-data.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/check-a-restore data ordered\n",
+            "User=root\n",
+            "RemainAfterExit=yes\n",
+            "RuntimeDirectory=atomos-restore\n",
+            "Requires=atomos-restore-order-fetch-data.service\n",
+        ],
+        &["SuccessAction"],
+    );
+    // The restart: no command of its own decides, a condition does.
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-restore-order-restart-data.service",
+        ),
+        &[
+            "SuccessAction=reboot\n",
+            "ConditionPathExists=/run/atomos-restore/data\n",
+            "After=atomos-restore-order-check-data.service\n",
+            "ExecStart=/bin/true\n",
+        ],
+        &["ExecCondition", "ExecStartPre"],
+    );
+    // Put in place early, after the pool's import and before its key.
+    written_with(
+        &text(&image, "/etc/systemd/system/atomos-restore-data.service"),
+        &[
+            "DefaultDependencies=no\n",
+            "ExecStart=/usr/lib/atomos/restore-a-pool data\n",
+            "After=atomos-pool-import-data.service\n",
+            "Before=atomos-pool-key-data.service\n",
+            "User=root\n",
+            "PrivateNetwork=yes\n",
+            "WantedBy=local-fs.target\n",
+        ],
+        &["LoadCredential"],
+    );
+    written_with(
+        &text(&image, "/etc/atomos/credentials.d/backup"),
+        &[
+            "give\tatomos-restore-order-fetch-data.service\tkey\tbackup_restore_files\n",
+            "pool\tatomos-restore-order-check-data.service\tkey\tdata\n",
+        ],
+        &["atomos-restore-data.service", "order-restart"],
+    );
+    // A confirmation: the early unit alone.
+    files.backup.as_mut().expect("backed up").orders =
+        vec![atomos_config::schema::backup::Order::Confirm {
+            pool: "data".to_owned(),
+            order: "20261215T103000Z".to_owned(),
+        }];
+    let image = imaged(&files);
+    assert!(
+        text(&image, "/etc/atomos/backup/restore/data").ends_with("confirm 20261215T103000Z\n")
+    );
+    assert!(
+        image
+            .entry("/etc/systemd/system/atomos-restore-data.service")
+            .is_some()
+    );
+    assert!(
+        image
+            .entry("/etc/systemd/system/atomos-restore-order-fetch-data.service")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
+    let (keeper, _) = site(
+        &files("passphrase", ""),
+        "backup:\n  every: 7d\n  keep: 180d\n",
+    );
+    let image = imaged(&keeper);
+    written_with(
+        &text(&image, "/etc/atomos/backup/settings"),
+        &["machine=keeper\n", "keep=180\n", "holding=backups\n"],
+        &["hub="],
+    );
+    assert!(
+        text(&image, "/etc/atomos/backup/sources/files")
+            .ends_with("address=10.9.0.20\npools=\"data\"\naccount=atomos-receive-1\n"),
+        "{}",
+        text(&image, "/etc/atomos/backup/sources/files")
+    );
+    assert!(
+        text(&image, "/etc/atomos/backup/authorized_keys").ends_with(&format!(
+            "restrict,from=\"10.9.0.20\",command=\"returned files\" {PUBLIC}\n"
+        )),
+        "{}",
+        text(&image, "/etc/atomos/backup/authorized_keys")
+    );
+    assert!(
+        text(&image, "/etc/atomos/backup/known_hosts")
+            .ends_with(&format!("[10.9.0.20]:2022 {PUBLIC}\n")),
+        "{}",
+        text(&image, "/etc/atomos/backup/known_hosts")
+    );
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-pull-files.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/pull-a-backup files\n",
+            "User=atomos-receive-1\n",
+            "DeviceAllow=/dev/zfs rw\n",
+            // A receive holds ZFS's power to mount; the unit never can.
+            "SystemCallFilter=~@mount\n",
+        ],
+        &["CAP_SYS_ADMIN", "User=root", "PrivateNetwork=yes"],
+    );
+    written_with(
+        &text(&image, "/etc/systemd/system/atomos-backup-pull-files.timer"),
+        &["OnCalendar=Mon *-*-* 02:00:00\n"],
+        &[],
+    );
+    written_with(
+        &text(&image, "/etc/systemd/system/atomos-backup-thin.service"),
+        &[
+            "ExecStart=/usr/lib/atomos/thin-the-backups\n",
+            "User=atomos-thin\n",
+            "PrivateNetwork=yes\n",
+        ],
+        &["LoadCredential"],
+    );
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-delegation.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/delegate-the-backup hub backups\n",
+            "Requires=atomos-pool-import-backups.service\n",
+        ],
+        &[],
+    );
+    written_with(
+        &text(&image, "/etc/atomos/credentials.d/backup"),
+        &[
+            "give\tatomos-backup-endpoint.service\thost\tbackup_host_keeper\n",
+            "give\tatomos-backup-pull-files.service\tkey\tbackup_pull_keeper\n",
+        ],
+        // The hub holds no key of the data it keeps.
+        &["pool\t"],
+    );
+    // Each machine received as an account of its own, which logs in nowhere.
+    assert!(
+        text(&image, "/etc/passwd")
+            .lines()
+            .any(|line| line.starts_with("atomos-receive-1:")
+                && line.ends_with(":/usr/sbin/nologin"))
+    );
+    // A hub's own data never goes to itself.
+    assert!(image.entry("/etc/atomos/backup/datasets/backups").is_none());
+    assert!(
+        image
+            .entry("/etc/systemd/system/atomos-backup-snapshot-backups.service")
+            .is_none()
+    );
 }
 
 #[test]
 fn the_backup_s_programs_are_written_whole() {
-    let image = build_machine(&source("passphrase"));
-    let program = text(&image, "/usr/lib/atomos/backup-a-pool");
-    assert!(program.starts_with("#!/bin/sh\n"), "{program}");
-    assert!(!program.contains("zfs snapshot"), "{program}");
-    assert!(!program.contains("zfs destroy"), "{program}");
-    assert!(!program.contains("@REACHED@"), "{program}");
-    assert!(!program.contains("@ON_TOP@"), "{program}");
-    let preparing = text(&image, "/usr/lib/atomos/prepare-a-backup");
-    assert!(preparing.contains("zfs snapshot \"$@\""), "{preparing}");
-    assert!(!preparing.contains("restic"), "{preparing}");
-    // Taking snapshots and making a dataset are two programs: the one that
-    // takes them runs as a user of the moment, which never makes a dataset.
-    assert!(!preparing.contains("zfs create"), "{preparing}");
-    let staging = text(&image, "/usr/lib/atomos/stage-a-restore-check");
-    assert!(
-        staging.contains("zfs create -u -o encryption=aes-256-gcm"),
-        "{staging}"
-    );
-    assert!(!staging.contains("zfs snapshot"), "{staging}");
-    assert!(!staging.contains('@'), "{staging}");
-    let restoring = text(&image, "/usr/lib/atomos/restore-a-pool");
-    assert!(
-        restoring.contains("--delete --overwrite always"),
-        "{restoring}"
-    );
-    assert!(restoring.contains("--verify"), "{restoring}");
-    let releasing = text(&image, "/usr/lib/atomos/release-a-backup");
-    assert!(releasing.contains("@atomos-backup)"), "{releasing}");
-}
-
-#[test]
-fn each_device_of_a_class_backs_up_to_a_repository_of_its_own() {
-    // Rule 5: a class's data is each device's. Its settings name the
-    // repository as the build writes the device's name, and both programs
-    // take the name the device filled from its machine ID at boot.
-    let class = common::of_a_project(
-        &PROJECT.replace("instances: one", "instances: many"),
-        &source("passphrase"),
-    );
-    let image = common::build_config(&class, &Nothing);
-    let settings = text(&image, "/etc/atomos/backup/settings");
-    assert!(settings.contains("machine=keeper-????????\n"), "{settings}");
-    let named = "case $machine in *'?'*) machine=$(cat /etc/hostname) ;; esac\n";
-    for program in [
-        "/usr/lib/atomos/backup-a-pool",
-        "/usr/lib/atomos/restore-a-pool",
-    ] {
-        let written = text(&image, program);
-        let read = written.find(". /etc/atomos/backup/settings").expect("read");
-        let filled = written
-            .find(named)
-            .unwrap_or_else(|| panic!("{program}:\n{written}"));
-        let used = written.find("RESTIC_REPOSITORY=").expect("used");
-        assert!(read < filled && filled < used, "{program}:\n{written}");
+    let (keeper, files) = site(&files("passphrase", ""), "");
+    for image in [imaged(&keeper), imaged(&files)] {
+        for program in [
+            "snapshot-a-pool",
+            "send-a-backup",
+            "pull-a-backup",
+            "thin-the-backups",
+            "fetch-a-restore",
+            "check-a-restore",
+            "restore-a-pool",
+            "release-a-restore",
+            "delegate-the-backup",
+        ] {
+            let text = text(&image, &format!("/usr/lib/atomos/{program}"));
+            assert!(
+                text.starts_with("#!/bin/sh\n# Written by atomos"),
+                "{program}"
+            );
+            for placeholder in [
+                "@SETTINGS@",
+                "@DATASETS@",
+                "@REACHED@",
+                "@PORT@",
+                "@PREFIX@",
+                "@SENDS@",
+                "@ACCOUNTS@",
+            ] {
+                assert!(!text.contains(placeholder), "{placeholder} in {program}");
+            }
+        }
     }
-    // A single machine's is its own name, which has nothing to fill.
-    let single = text(
-        &build_machine(&source("passphrase")),
-        "/etc/atomos/backup/settings",
-    );
-    assert!(single.contains("machine=keeper\n"), "{single}");
-}
-
-#[test]
-fn a_backup_every_few_days_starts_on_the_first_of_the_month_and_so_many_days_after() {
-    // A day and a week are systemd's own words; any other number of days
-    // counts from each month's first, so that two backups are never further
-    // apart than written.
-    let image = build_machine(&source("passphrase").replace("every: 7d", "every: 3d"));
-    let timer = text(&image, "/etc/systemd/system/atomos-backup-data.timer");
-    assert!(timer.contains("OnCalendar=*-*-1/3\n"), "{timer}");
-    assert!(
-        timer.contains("Description=Back the pool data up on the days *-*-1/3\n"),
-        "{timer}"
-    );
-    let daily = build_machine(&source("passphrase").replace("  every: 7d\n", ""));
-    let timer = text(&daily, "/etc/systemd/system/atomos-backup-data.timer");
-    assert!(timer.contains("OnCalendar=daily\n"), "{timer}");
-    assert!(
-        timer.contains("Description=Back the pool data up daily\n"),
-        "{timer}"
-    );
 }
 
 #[test]
 fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
-    let image = build_machine(&source("tpm"));
+    let (_, files) = site(&files("tpm", ""), "");
+    let image = imaged(&files);
     for path in [
         "/etc/atomos/backup/settings",
+        "/usr/lib/atomos/send-a-backup",
+        "/etc/systemd/system/atomos-backup-endpoint.service",
         "/etc/atomos/credentials.d/backup",
-        "/etc/systemd/system/atomos-backup-data.service",
-        "/etc/systemd/system/atomos-backup-release-data.service",
-        "/etc/systemd/system/atomos-backup-snapshot-data.service",
-        "/usr/lib/atomos/backup-a-pool",
-        "/usr/lib/atomos/prepare-a-backup",
-        "/usr/lib/atomos/stage-a-restore-check",
-        "/usr/lib/atomos/release-a-backup",
-        "/etc/atomos/backup/datasets/data",
     ] {
-        assert!(image.read(path).is_none(), "{path} is written");
+        assert!(image.entry(path).is_none(), "{path}");
     }
 }
 
 #[test]
 fn postgresql_writes_out_what_it_holds_before_its_pool_is_snapshotted() {
-    let image = build_machine(&format!(
-        "{}postgres:\n  databases:\n    - name: notes\n",
-        source("passphrase")
-    ));
-    let checkpoint = text(
-        &image,
-        "/etc/systemd/system/atomos-backup-checkpoint.service",
+    let (_, files) = site(
+        &files("passphrase", "postgres:\n  databases:\n    - name: notes\n"),
+        "",
     );
-    for line in [
-        "Type=oneshot\n",
-        "User=postgres\n",
-        "Requires=atomos-postgresql.service\n",
-        "--command=CHECKPOINT",
+    let image = imaged(&files);
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-snapshot-data.service",
+        ),
+        &[
+            "After=atomos-backup-delegation.service atomos-backup-mark-data.service \
+             atomos-keyring.service atomos-backup-checkpoint.service\n",
+            // Its moment marker written where PostgreSQL's databases are too.
+            "RequiresMountsFor=/srv /var/lib/postgresql\n",
+            "ReadWritePaths=/srv/.atomos-backup /var/lib/postgresql/.atomos-backup\n",
+        ],
+        &[],
+    );
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-checkpoint.service",
+        ),
+        &["User=postgres\n", "Requires=atomos-postgresql.service\n"],
+        &[],
+    );
+}
+
+#[test]
+fn a_hub_that_pulls_nobody_admits_no_key_and_knows_no_host() {
+    let alone = "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
+                 lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: keeper\n    \
+                 instances: one\n";
+    let keeper = common::projects::every(alone, &[KEEPER])
+        .expect("assembled")
+        .swap_remove(0);
+    let image = imaged(&keeper);
+    for file in [
+        "/etc/atomos/backup/authorized_keys",
+        "/etc/atomos/backup/known_hosts",
     ] {
-        assert!(checkpoint.contains(line), "{line:?} in:\n{checkpoint}");
+        assert!(
+            text(&image, file).ends_with("# Nothing: no key logs in here.\n"),
+            "{file}: {}",
+            text(&image, file)
+        );
     }
-    // Wanted by what takes the databases' pool's snapshots, and ordered
-    // before it -- not required: a server that does not answer leaves a
-    // power cut's snapshot.
-    let unit = text(
-        &image,
-        "/etc/systemd/system/atomos-backup-snapshot-data.service",
+}
+
+#[test]
+fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
+    let second = "  - name: media\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \
+                  datasets:\n      - name: photos\n        path: /var/lib/photos\n";
+    let (keeper, files) = site(&files("passphrase", second), "");
+    let image = imaged(&files);
+    written_with(
+        &text(&image, "/etc/atomos/backup/datasets/media"),
+        &["photos /var/lib/photos pool\n"],
+        &["atomos-journal", "atomos-keyring"],
     );
-    assert!(
-        unit.contains("Wants=atomos-backup-checkpoint.service\n"),
-        "{unit}"
+    written_with(
+        &text(&image, "/etc/atomos/backup/datasets/data"),
+        &[
+            "srv /srv pool\n",
+            "atomos-keyring /var/lib/atomos-keyring/vault early\n",
+        ],
+        &["photos"],
     );
+    // The hub pulls both.
     assert!(
-        unit.contains("atomos-backup-release-data.service atomos-backup-checkpoint.service\n"),
-        "{unit}"
+        text(&imaged(&keeper), "/etc/atomos/backup/sources/files")
+            .ends_with("pools=\"data media\"\naccount=atomos-receive-1\n")
     );
-    assert!(
-        !unit.contains("Requires=atomos-backup-checkpoint"),
-        "{unit}"
-    );
-    // And nothing pulls it in but the backup.
-    assert!(
+}
+
+#[test]
+fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::sources::Sources;
+
+    // A directory where the module writes a file: what it was writing is
+    // said, rather than that something went wrong.
+    let (_, files) = site(&files("passphrase", ""), "");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan =
+        atomos_engine::plan::derive(&files, &registry, &atomos_engine::plan::Auxiliary::new())
+            .expect("a plan");
+    let step = &plan
+        .steps
+        .iter()
+        .find(|planned| planned.module == "backup")
+        .expect("the backup's step")
+        .step;
+    for (in_the_way, said) in [
+        (
+            "/usr/lib/atomos/snapshot-a-pool/x",
+            "a program of the backup's",
+        ),
+        (
+            "/etc/atomos/backup/settings/x",
+            "/etc/atomos/backup/settings",
+        ),
+        (
+            "/etc/atomos/credentials.d/backup/x",
+            "its part of the keyring's table",
+        ),
+    ] {
+        let mut image = common::image();
         image
-            .entry("/etc/systemd/system/multi-user.target.wants/atomos-backup-checkpoint.service")
-            .is_none()
-    );
+            .write(in_the_way, b"in the way", 0o644)
+            .expect("a directory in the way");
+        let mut build = Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Nothing,
+            written: &atomos_modulekit::written::Written::default(),
+        };
+        let error = atomos_modules::backup::Backup
+            .run(step, &mut build)
+            .map(drop)
+            .expect_err(in_the_way);
+        let told = atomos_journal::said(&error);
+        assert!(told.contains(said), "{in_the_way}: {told}");
+    }
 }
