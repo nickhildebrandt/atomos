@@ -63,7 +63,7 @@ accident — which is how ports get left open.
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block: the console's keyboard layout (default `us`), the locale (default `C.UTF-8`), and `sleep` (`allowed`, the default, or `never`: the lid, the keys and idling ignored, [sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
-| `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
+| `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; required for an absolute `from`), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
 | `pools` | list | Pools of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name` and the `path` it is mounted at — and, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
@@ -1021,19 +1021,17 @@ directory into the image. Writing `recursive: true` without an answer is an
 error, and so is answering without recursing — one file is one file, and a
 field that decides nothing reads as though it does.
 
-The input check walks the tree it is about to copy and applies the same
-privilege rule as for a single file: an inherited setuid or setgid bit is
-refused. Buried in a tree it is worse than on its own, because nobody reading
-the configuration can see how many files the copy covers. The dot-file answer
-decides what the walk looks at, so a tree is never refused for a file that was
-never going to be copied.
+The input check walks the tree it is about to copy, for anything in it that
+would land where the hardening lives and anything it cannot read. The dot-file
+answer decides what the walk looks at, so a tree is never refused for a file
+that was never going to be copied.
 
 What it claims afterwards is two things — the destination is a directory, and
 its contents match the source tree with that answer — rather than one claim per
 file. Deriving a claim per file would mean reading the tree while deriving, and
 the expectation set would then depend on the machine that derived it (§13).
 
-### The mode, and the one thing that is refused
+### The mode, and what is never carried
 
 Write it octally, and quoted: `"0644"` (Q-337). YAML reads an unquoted
 `0644` as octal or as decimal by its version, so a number is refused as the
@@ -1043,16 +1041,32 @@ need a starting value, and here that would be whatever the source file happens
 to have — a mode that means something different depending on a file nobody
 looked at.
 
-**There is no default mode.** A copy without one keeps what its source had,
-which is what a filesystem does anyway. The claim derived from it changes
-shape accordingly: with a mode, that the file has those bits; without one, that
-nothing altered the source's.
+**A mode not written is Git's.** A file copied without one is `0644`, or
+`0755` where its owner may execute it, and every directory a copy makes is
+`0755`. Git records nothing else of a mode — no group or other bits, no
+directory's — so the rest of a mode on the build machine is the umask of
+whoever checked the project out: the same `motd` is `0664` under umask 002 and
+`0644` under 022. An image that carried it would differ by who built it, and a
+reproducible image does not depend on the builder's umask (§13). A declared
+mode reaches a tree's directories as `chmod X` takes it, a search bit for each
+read bit: `"0600"` makes them `0700`. **Git's mode never widens what a source
+withholds**, so two kinds of source declare their mode or the check refuses
+them. One outside the project -- at an absolute path, or through a link that
+leads out of the configuration's directory, judged where the link leads: Git
+holds nothing there, and the mode such a file has on the build machine --
+`0600` for a token -- is a decision Git's rule would widen without a word. And
+one private on disk: a file not everybody may read (`mode & 0444 != 0444`), a
+directory not everybody may list and enter (`0555`), which a checkout under
+umask 002 or 022 never is ([files](../modules/files.md#parameters)). The claim derived from it changes shape accordingly: with a mode, that the file has
+those bits; without one, that it has the mode its source's executable bit
+gives it.
 
-The exception is the one that matters. A setuid or setgid bit is **never
-inherited silently**: copying a source that carries one without writing a mode
-is an error. An explicit `"4755"` is permitted — it is visible in the file
-and reviewable. An inherited one reaches the image without appearing anywhere
-in the configuration, and that is the dangerous case, not the loud one.
+A setuid or setgid bit is therefore **never inherited**: Git cannot record one,
+and a privilege bit that reached the image without appearing anywhere in the
+configuration would be the dangerous case. An explicit `"4755"` is permitted —
+it is visible in the file and reviewable. A file whose bytes are not
+everybody's to read writes its mode too, `"0600"`; private key material is
+refused in the image whatever its mode, and belongs in the vault.
 
 An owner or group is a **name**, checked against the accounts this image
 creates (C-4, Q-337). A numeric id is refused: there is nothing in the

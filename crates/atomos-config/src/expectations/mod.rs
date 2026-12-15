@@ -295,13 +295,14 @@ pub enum Check {
         /// The entry.
         entry: String,
     },
-    /// The file's permission bits match the source it was copied from.
+    /// The file's permission bits are the ones its source gives it: `0755`
+    /// where the source's owner may execute it, `0644` otherwise.
     ///
-    /// Derived when no mode was declared, because the claim is then about
-    /// inheritance rather than about a value. Like
+    /// Derived when no mode was declared, because which of the two it is
+    /// depends on the source, which the derivation does not read (§13). Like
     /// [`Check::FileMatchesSource`] it needs the build tree, and reports as
     /// not run without it rather than as passed.
-    FileModeMatchesSource {
+    FileModeFromSource {
         /// Absolute path inside the image.
         path: String,
         /// Source path, as written in the configuration.

@@ -23,6 +23,24 @@
 //! program the operator runs, and a tree whose root is named through a link
 //! is walked where the link points.
 //!
+//! ## A source's mode is Git's, never the checkout's
+//!
+//! What a copy takes from the source's permissions is what Git records of
+//! them and nothing more: whether the owner may execute a file. A file is
+//! given [`FILE_MODE`] or, executable, [`EXECUTABLE_MODE`] ([`file_mode`]).
+//! The rest of a mode on the build machine is the umask of whoever checked
+//! the project out -- 0664 under 002, 0644 under 022, 0600 under 077 -- and
+//! an image that carried it would differ by who built it (§13). A setuid,
+//! setgid or sticky bit is not carried either: Git cannot record one, and a
+//! privilege bit reaching the image by inheritance is the one mode that must
+//! always be written down. A mode the configuration declares is the
+//! configuration's, and wins over all of this; an absolute source, which Git
+//! does not hold, has to declare one (`atomos_config` refuses it otherwise).
+//!
+//! A directory a copy makes has no mode of its own to take, because Git
+//! records none: [`directory_mode`] gives it the declared mode the way
+//! `chmod X` would, or [`crate::rootfs::IMPLIED_DIRECTORY_MODE`].
+//!
 //! ## What a step reads, it declares
 //!
 //! A step that reads a file says so, as a [`Need`], and what the file contains
@@ -32,6 +50,8 @@
 //! it worked.
 
 use std::path::{Path, PathBuf};
+
+use crate::rootfs::IMPLIED_DIRECTORY_MODE;
 
 /// Something a step reads, and therefore something its key depends on.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,27 +98,80 @@ pub enum Kind {
     },
 }
 
+/// The mode a file copied without a declared one has in the image: Git's
+/// `100644`.
+pub const FILE_MODE: u32 = 0o644;
+
+/// The mode an executable file copied without a declared one has in the
+/// image: Git's `100755`.
+pub const EXECUTABLE_MODE: u32 = 0o755;
+
+/// The owner's executable bit, the one bit of a mode Git records
+/// (`S_IXUSR`).
+const OWNER_EXECUTES: u32 = 0o100;
+
 /// One thing found in the source tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// A regular file, with its contents and the mode it has.
+    /// A regular file, with its contents and whether it is executable.
     File {
         /// What is in it.
         contents: Vec<u8>,
-        /// Permission bits.
-        mode: u32,
+        /// Whether its owner may execute it: the one bit of its mode Git
+        /// records, and the one a copy carries ([`file_mode`]).
+        executable: bool,
     },
     /// A directory.
-    Directory {
-        /// Permission bits.
-        mode: u32,
-    },
+    Directory,
     /// A symbolic link, with its target exactly as it is stored.
     Symlink {
         /// What it points at, unresolved.
         target: String,
     },
 }
+
+/// The mode a file has in the image when the configuration declares none:
+/// [`EXECUTABLE_MODE`] where its owner may execute it, [`FILE_MODE`]
+/// otherwise. The one place that decides it, for the copy and for the cache
+/// key alike.
+#[must_use]
+pub const fn file_mode(executable: bool) -> u32 {
+    if executable {
+        EXECUTABLE_MODE
+    } else {
+        FILE_MODE
+    }
+}
+
+/// The mode a directory a copy makes has in the image.
+///
+/// Git records no mode for a directory, so nothing of the source's decides
+/// it. With a mode declared, it is that mode with a search bit wherever it
+/// has a read bit, as `chmod X` gives one: a tree declared `0600` has `0700`
+/// directories, `0640` `0750`, so that what the files keep from others the
+/// directories keep too, their names included, and what may read a file may
+/// reach it. The setuid, setgid and sticky bits are a file's and are not
+/// carried: on a directory they would mean something else. With none
+/// declared it is [`IMPLIED_DIRECTORY_MODE`], as for every directory nothing
+/// described.
+#[must_use]
+pub const fn directory_mode(declared: Option<u32>) -> u32 {
+    match declared {
+        Some(bits) => {
+            let permissions = bits & PERMISSION_BITS;
+            permissions | ((permissions & READ_BITS) >> 2)
+        }
+        None => IMPLIED_DIRECTORY_MODE,
+    }
+}
+
+/// The read, write and execute bits of owner, group and others: a mode
+/// without its setuid, setgid and sticky bits.
+const PERMISSION_BITS: u32 = 0o777;
+
+/// The read bit of owner, group and others, each two places above the
+/// execute bit it grants on a directory.
+const READ_BITS: u32 = 0o444;
 
 /// Why a name that is not UTF-8 is refused rather than read as text.
 const NOT_TEXT: &str = "its name is not UTF-8: read as text it would change, and two such \
@@ -169,8 +242,6 @@ impl Sources {
     /// [`Error`], naming the path as the configuration wrote it, for a
     /// root that cannot be read or is not a directory.
     pub fn tree_root(&self, path: &str) -> Result<Source, Error> {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let resolved = self.resolve(path)?;
         let metadata = std::fs::metadata(&resolved).map_err(|source| Error::Io {
             path: path.to_owned(),
@@ -182,9 +253,7 @@ impl Sources {
                 why: "a tree is copied from a directory, and this is not one",
             });
         }
-        Ok(Source::Directory {
-            mode: metadata.permissions().mode() & 0o7777,
-        })
+        Ok(Source::Directory)
     }
 
     /// Everything in a tree, in path order, named relative to its root.
@@ -246,7 +315,7 @@ impl Sources {
                 // sits in the tree: the person reading the message has the
                 // configuration in front of them and not this walk.
                 let found = source_at(&format!("{path}/{relative}"), &child)?;
-                if matches!(found, Source::Directory { .. }) {
+                if found == Source::Directory {
                     pending.push((relative.clone(), child));
                 }
                 out.push((relative, found));
@@ -300,7 +369,6 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, Error> {
     };
 
     let metadata = resolved.symlink_metadata().map_err(unreadable)?;
-    let mode = metadata.permissions().mode() & 0o7777;
 
     if metadata.is_symlink() {
         let target = std::fs::read_link(resolved).map_err(unreadable)?;
@@ -316,11 +384,16 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, Error> {
         });
     }
     if metadata.is_dir() {
-        return Ok(Source::Directory { mode });
+        return Ok(Source::Directory);
     }
     if metadata.is_file() {
         let contents = std::fs::read(resolved).map_err(unreadable)?;
-        return Ok(Source::File { contents, mode });
+        // The owner's executable bit alone, as Git reads it: the group's
+        // and the others' bits are the checkout's umask, not the project.
+        return Ok(Source::File {
+            contents,
+            executable: metadata.permissions().mode() & OWNER_EXECUTES != 0,
+        });
     }
     Err(Error::Unsupported {
         path: path.to_owned(),

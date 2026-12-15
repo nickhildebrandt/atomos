@@ -3233,6 +3233,29 @@ the loader, the OpenZFS modules) is part of the image -- and fails when the two
 images differ in one byte or their records in anything but when they were
 built: `built`, and `version`, the minute the system was packed (Q-325).
 
+### The builder's umask reaches nothing
+
+**A file taken from the project has Git's mode, never the checkout's.** Git
+records one bit of a file's mode, its owner's executable bit, and nothing of a
+directory's; every other bit on the build machine is the umask of whoever
+checked the project out -- the same `motd` is `0664` under 002 and `0644`
+under 022. So a copy without a declared mode is `0644`, or `0755` where the
+owner's executable bit is set, every directory it makes is `0755` -- or, with
+a mode declared, that mode with a search bit for each read bit, as `chmod X`
+gives one -- and the cache key reads the same bit and nothing more
+([files](docs/modules/files.md#parameters); one module owns the rule,
+`atomos_modulekit::sources`, with `file_mode` and `directory_mode`). **Git's
+mode never widens what a source withholds**: a source outside the project --
+at an absolute path, or through a link leading out of it, judged where the link
+leads -- and one private on disk -- a file not everybody may read, a directory
+not everybody may enter, which no checkout under umask 002 or 022 is --
+declare their mode, or the input check refuses them (`atomos_config::inputs`).
+The check refuses; it never carries a mode across. The programs the build runs work
+under Debian's umask for the same reason ([the
+sandbox](docs/build/sandbox.md#why-there-is-one-at-all)). A test that writes a
+source at `0664`, `0600` and `0775` in a directory of its own holds it; a mode
+read off the working tree anywhere else is a defect.
+
 ### What the build relies on, it carries
 
 **Facts the check step or the build relies on are embedded in atomos and

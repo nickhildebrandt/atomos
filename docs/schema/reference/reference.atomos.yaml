@@ -50,7 +50,8 @@ files:
   - from: ./motd
     # Where it goes in the image, an absolute path. Required.
     to: /etc/motd
-    # Its mode, octal and quoted. Default: the source's own.
+    # Its mode, octal and quoted. Default: Git's -- 0644, or 0755 where
+    # the source's owner may execute it; required for an absolute `from`.
     mode: "0644"
     # Its owner, an account the image has. Default: root.
     owner: root

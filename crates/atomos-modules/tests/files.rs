@@ -3,7 +3,8 @@
 //! Copying what the operator shipped.
 //!
 //! The properties are the ones a person would check by hand after a build: the
-//! bytes are the bytes, the mode is what was asked for or what the source had,
+//! bytes are the bytes, the mode is what was asked for or Git's -- never the
+//! umask the project was checked out under --
 //! the owner is somebody the image knows about, and a tree arrived whole.
 
 mod common;
@@ -122,17 +123,42 @@ fn a_file_that_is_not_text_survives_being_copied() {
 }
 
 #[test]
-fn a_copy_keeps_its_sources_mode_when_none_was_declared() {
-    // What a filesystem does. A default here would be atomos deciding
-    // something the operator already decided.
-    let shipped = Shipped::new("mode-kept");
-    shipped.file("hook", b"#!/bin/sh\n", 0o755);
+fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
+    // The umask of whoever checked the project out made these modes; an
+    // image that carried them would differ by who built it (§13). What a
+    // copy takes is the one bit Git records, the owner's executable bit, and
+    // a privilege bit never comes along unwritten. The 077 sources are
+    // private on disk, which the input check refuses before any build
+    // (`atomos-config`'s tests/inputs.rs); here is the module's rule alone.
+    let shipped = Shipped::new("mode-of-git");
+    let cases = [
+        ("motd-002", 0o664, 0o644),
+        ("motd-022", 0o644, 0o644),
+        ("motd-077", 0o600, 0o644),
+        ("hook-002", 0o775, 0o755),
+        ("hook-077", 0o700, 0o755),
+        ("hook-setuid", 0o4755, 0o755),
+    ];
+    for (name, on_disk, _) in cases {
+        shipped.file(name, b"#!/bin/sh\n", on_disk);
+    }
+    let copies = cases
+        .iter()
+        .map(|(name, _, _)| format!("  - from: {name}\n    to: /usr/local/bin/{name}\n"))
+        .collect::<Vec<_>>()
+        .concat();
 
-    let image = shipped.build(&copy("  - from: hook\n    to: /usr/local/bin/hook\n"));
-    assert_eq!(
-        image.entry("/usr/local/bin/hook").expect("the copy").mode,
-        0o755
-    );
+    let image = shipped.build(&copy(&copies));
+    for (name, on_disk, in_image) in cases {
+        assert_eq!(
+            image
+                .entry(&format!("/usr/local/bin/{name}"))
+                .expect("the copy")
+                .mode,
+            in_image,
+            "{name}, checked out at {on_disk:04o}"
+        );
+    }
 }
 
 #[test]
@@ -181,7 +207,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     .with("to", "/var/lib/thing")
     .with("owner", "_apt")
     .with("group", "nogroup")
-    .with("mode", "from the source")
+    .with("mode", "the source's executable bit")
     .with("recursive", "false")
     .reading(Need::file("thing"));
 
@@ -300,7 +326,7 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
         shipped.path().join("releases/42"),
         fs::Permissions::from_mode(0o750),
     )
-    .expect("a mode of its own");
+    .expect("a mode of the checkout's own");
     shipped.link("site", "releases/42");
 
     let image = shipped.build(&copy(
@@ -310,8 +336,8 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
     let root = image.entry("/srv/www").expect("the tree's top");
     assert_eq!(root.content, Content::Directory, "a directory, not a link");
     assert_eq!(
-        root.mode, 0o750,
-        "with the mode of the directory it leads to"
+        root.mode, 0o755,
+        "with the mode every copied directory has, not the one it leads to"
     );
     assert_eq!(image.read("/srv/www/index.html").expect("a file"), b"<h1>");
 }
@@ -344,6 +370,49 @@ fn a_recursive_copy_brings_the_tree_with_its_shape() {
         Content::Symlink("index.html".to_owned()),
         "a link is copied as a link: following one would pull in whatever it points at"
     );
+}
+
+#[test]
+fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
+    // A tree declared private keeps its file names private too: its
+    // directories take the declared mode as `chmod X` does, a search bit for
+    // each read bit, whatever mode the checkout gave them.
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let shipped = Shipped::new("tree-declared");
+    shipped.file("keys/host/id", b"material", 0o644);
+    for directory in ["keys", "keys/host"] {
+        fs::set_permissions(
+            shipped.path().join(directory),
+            fs::Permissions::from_mode(0o775),
+        )
+        .expect("a mode of the checkout's own");
+    }
+
+    let tree = |mode: &str| {
+        shipped.build(&copy(&format!(
+            "  - from: keys\n    to: /etc/keys\n    recursive: true\n    \
+             dot_files: false\n{mode}"
+        )))
+    };
+    let mode = |image: &Rootfs, path: &str| image.entry(path).expect("in the image").mode;
+
+    let private = tree("    mode: \"0600\"\n");
+    assert_eq!(mode(&private, "/etc/keys"), 0o700, "the tree's top");
+    assert_eq!(mode(&private, "/etc/keys/host"), 0o700, "a directory in it");
+    assert_eq!(mode(&private, "/etc/keys/host/id"), 0o600, "a file in it");
+
+    let shared = tree("    mode: \"0640\"\n");
+    assert_eq!(mode(&shared, "/etc/keys/host"), 0o750);
+    assert_eq!(mode(&shared, "/etc/keys/host/id"), 0o640);
+
+    let undeclared = tree("");
+    assert_eq!(
+        mode(&undeclared, "/etc/keys/host"),
+        0o755,
+        "not the checkout's 0775"
+    );
+    assert_eq!(mode(&undeclared, "/etc/keys/host/id"), 0o644);
 }
 
 #[test]
@@ -405,7 +474,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     .with("to", "/srv/thing")
     .with("owner", "nobody-here")
     .with("group", "root")
-    .with("mode", "from the source")
+    .with("mode", "the source's executable bit")
     .with("recursive", "false")
     .reading(Need::file("thing"));
 
@@ -450,7 +519,7 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
     .with("to", "/srv/thing")
     .with("owner", "postgres")
     .with("group", "root")
-    .with("mode", "from the source")
+    .with("mode", "the source's executable bit")
     .with("recursive", "false")
     .reading(Need::file("thing"));
 
@@ -538,7 +607,7 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
     .with("to", to)
     .with("owner", "root")
     .with("group", "root")
-    .with("mode", "from the source")
+    .with("mode", "the source's executable bit")
     .with("recursive", "false")
     .reading(atomos_modulekit::sources::Need::file("thing"));
     if replaces {

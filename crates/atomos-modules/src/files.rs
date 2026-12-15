@@ -7,17 +7,16 @@
 //!
 //! **This does not go through [`crate::systemfile`]**, and that is the point of
 //! the distinction between them. A system file is one atomos decided the
-//! contents of, so it carries a header saying where it came from and a mode
-//! nobody chooses. These are the operator's bytes, copied exactly: a header
-//! would corrupt a certificate, and a mode of our choosing would be us
-//! deciding something they already decided.
+//! contents of, so it carries a header saying where it came from. These are
+//! the operator's bytes, copied exactly: a header would corrupt a certificate.
 //!
 //! ## What the copy carries
 //!
 //! | | |
 //! | --- | --- |
 //! | Contents | Byte for byte, including for a file nothing can read as text |
-//! | Mode | The declared one, or the source's — a filesystem keeps a mode, and so does this |
+//! | Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise -- never the umask of whoever checked the project out |
+//! | Directories | The declared mode with a search bit wherever it has a read bit, as `chmod X` gives one (`0600` makes `0700`), or `0755` |
 //! | Owner | The declared one, resolved against the image's own accounts, or `root` |
 //! | Links | As links. Following one would let a tree pull in whatever it points at |
 //!
@@ -35,7 +34,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
-use atomos_modulekit::sources::{Kind, Need, Source};
+use atomos_modulekit::sources::{self, Kind, Need, Source};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 
@@ -89,14 +88,16 @@ impl Module for Files {
                 .with("to", to)
                 .with("owner", file.owner_or_default())
                 .with("group", file.group_or_default())
-                // The declared mode, or the word that says there is none:
-                // a copy that keeps its source's mode and one that sets
-                // 0644 are different work, and an empty value would make
-                // them look alike.
+                // The declared mode, or the words that say there is none:
+                // a copy whose mode the source's executable bit decides and
+                // one that sets 0644 are different work, and an empty value
+                // would make them look alike.
                 .with(
                     "mode",
-                    file.declared_mode()
-                        .map_or_else(|| "from the source".to_owned(), |bits| format!("{bits:o}")),
+                    file.declared_mode().map_or_else(
+                        || "the source's executable bit".to_owned(),
+                        |bits| format!("{bits:o}"),
+                    ),
                 )
                 .with("recursive", file.is_recursive().to_string());
                 // Only when it says so, so that every other copy keeps its key.
@@ -161,9 +162,9 @@ impl Module for Files {
                     .walk(from, dot_files)
                     .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
 
-                // The directory itself first, with the mode its source has:
-                // a tree copied into a destination that does not exist is a
-                // tree with nowhere to go.
+                // The directory itself first: a tree copied into a
+                // destination that does not exist is a tree with nowhere to
+                // go.
                 let root = sources
                     .tree_root(from)
                     .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
@@ -219,18 +220,24 @@ fn place(
     let refuse = |source| Error::tree(ID, format!("writing {to}"), source);
 
     match source {
-        Source::File { contents, mode } => image
+        Source::File {
+            contents,
+            executable,
+        } => image
             .put(
                 to,
-                Entry::file(contents.clone(), declared.unwrap_or(*mode)).owned_by(owner),
+                Entry::file(
+                    contents.clone(),
+                    declared.unwrap_or(sources::file_mode(*executable)),
+                )
+                .owned_by(owner),
             )
             .map_err(refuse),
-        Source::Directory { mode } => {
-            // A declared mode is about the files: a directory that is not
-            // executable is a directory nothing can enter, so it keeps what
-            // the source gave it.
-            image.directory(to, *mode, owner).map_err(refuse)
-        }
+        // A declared mode reaches a directory as `chmod X` would take it:
+        // a directory without its search bit is one nothing can enter.
+        Source::Directory => image
+            .directory(to, sources::directory_mode(declared), owner)
+            .map_err(refuse),
         Source::Symlink { target } => image.link(to, target).map_err(refuse),
     }
 }

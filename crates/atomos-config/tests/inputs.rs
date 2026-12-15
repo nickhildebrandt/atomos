@@ -35,14 +35,6 @@ impl Workspace {
         path
     }
 
-    /// A file with an execute bit in its mode, written by the harness's
-    /// writer rather than through a descriptor of the test process.
-    fn executable(&self, name: &str, contents: &str, mode: u32) -> PathBuf {
-        let path = self.path().join(name);
-        atomos_testkit::executable::write(&path, contents, mode);
-        path
-    }
-
     fn config(&self, body: &str) -> PathBuf {
         self.write("gw.atomos.yaml", body)
     }
@@ -151,33 +143,6 @@ fn a_recursive_copy_of_something_that_is_not_a_directory_is_refused() {
 }
 
 #[test]
-fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
-    // On its own it is visible in the configuration's one source path. In a
-    // tree nobody reading the file can see how many files the copy covers,
-    // which makes it worse rather than the same.
-    let ws = Workspace::new("tree-setuid");
-    fs::create_dir_all(ws.path().join("stuff/bin")).expect("create dirs");
-    ws.executable("stuff/bin/helper", "x", 0o4755);
-
-    let invalid = expect_invalid_inputs(&ws.config(
-        "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
-         recursive: true\n    dot_files: false\n",
-    ));
-    assert!(
-        invalid.problem.contains("setuid or setgid"),
-        "{}",
-        invalid.problem
-    );
-    // Which file, and its permissions as `chmod` takes them: nothing of the
-    // file's type around them.
-    assert!(
-        invalid.found.ends_with("helper is mode 4755"),
-        "{}",
-        invalid.found
-    );
-}
-
-#[test]
 fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     // Q-099: the copy's own place is checked with the file; a file deep in a
     // tree landing in sshd's directory is the same switch, out of sight -- and
@@ -214,44 +179,26 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     // check covers too -- otherwise a tree is refused for a file that was
     // never going to be copied.
     let ws = Workspace::new("tree-dot");
-    fs::create_dir_all(ws.path().join("stuff")).expect("create dirs");
-    ws.executable("stuff/.helper", "x", 0o4755);
+    let closed = ws.path().join("stuff/.closed");
+    fs::create_dir_all(&closed).expect("create dirs");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
 
     let body = "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
                 recursive: true\n    dot_files: ";
-    ws.passes(&format!("{body}false\n"));
-    let invalid = expect_invalid_inputs(&ws.config(&format!("{body}true\n")));
-    assert!(invalid.found.contains(".helper"), "{}", invalid.found);
-}
+    let without = check(&ws.config(&format!("{body}false\n")));
+    let with = check(&ws.config(&format!("{body}true\n")));
 
-#[test]
-fn an_inherited_setuid_bit_is_refused() {
-    // The one case where the inherited default is dangerous: the bit would
-    // reach the image without appearing anywhere in the configuration.
-    let ws = Workspace::new("setuid");
-    ws.executable("tool", "#!/bin/sh\n", 0o4755);
-    let config = ws.config("files:\n  - from: ./tool\n    to: /usr/bin/tool\n");
-    let invalid = expect_invalid_inputs(&config);
-    assert!(invalid.problem.contains("setuid"), "{}", invalid.problem);
-    assert!(invalid.found.contains("4755"), "{}", invalid.found);
-}
+    // Put it back before anything can fail, or the workspace cannot be
+    // removed afterwards.
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
 
-#[test]
-fn an_inherited_setgid_bit_is_refused_too() {
-    let ws = Workspace::new("setgid");
-    ws.executable("tool", "x", 0o2755);
-    let config = ws.config("files:\n  - from: ./tool\n    to: /usr/bin/tool\n");
-    let invalid = expect_invalid_inputs(&config);
-    assert!(invalid.problem.contains("setgid"), "{}", invalid.problem);
-}
-
-#[test]
-fn writing_the_mode_out_makes_the_setuid_bit_acceptable() {
-    // An explicit bit is visible and reviewable. That is the whole difference.
-    let ws = Workspace::new("explicit");
-    ws.executable("tool", "x", 0o4755);
-    let config = ws.config("files:\n  - from: ./tool\n    to: /usr/bin/tool\n    mode: \"4755\"\n");
-    check(&config).expect("an explicit setuid mode is permitted");
+    without.unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)));
+    match with {
+        Err(Error::Invalid(invalid)) => {
+            assert!(invalid.found.contains(".closed"), "{}", invalid.found);
+        }
+        other => panic!("expected the inputs to be rejected, got {other:?}"),
+    }
 }
 
 #[test]
@@ -271,7 +218,7 @@ fn an_absolute_source_is_taken_as_written() {
     let ws = Workspace::new("absolute");
     let file = ws.write("shared.conf", "x");
     let config = ws.config(&format!(
-        "files:\n  - from: {}\n    to: /etc/shared.conf\n",
+        "files:\n  - from: {}\n    to: /etc/shared.conf\n    mode: \"0644\"\n",
         file.display()
     ));
     check(&config).expect("an absolute source resolves to itself");
@@ -280,7 +227,9 @@ fn an_absolute_source_is_taken_as_written() {
 #[test]
 fn an_absolute_source_that_is_missing_is_reported_as_written() {
     let ws = Workspace::new("absolute-missing");
-    let config = ws.config("files:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n");
+    let config = ws.config(
+        "files:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n    mode: \"0644\"\n",
+    );
     let invalid = expect_invalid_inputs(&config);
     assert!(
         invalid.found.starts_with("/nonexistent/atomos/shared.conf"),
@@ -293,6 +242,7 @@ fn an_absolute_source_that_is_missing_is_reported_as_written() {
 fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     // The build copies what it can see. A directory it cannot read would
     // become an empty one in the image, which is a worse answer than this.
+    // With a mode declared, since without one it is private on disk first.
     let ws = Workspace::new("tree-unreadable");
     let closed = ws.path().join("stuff/closed");
     fs::create_dir_all(&closed).expect("create dirs");
@@ -301,7 +251,7 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
 
     let invalid = expect_invalid_inputs(&ws.config(
         "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
-         recursive: true\n    dot_files: false\n",
+         recursive: true\n    dot_files: false\n    mode: \"0644\"\n",
     ));
 
     // Put it back, or the workspace cannot be removed afterwards.
@@ -328,7 +278,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
 
     let invalid = expect_invalid_inputs(&ws.config(
         "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
-         recursive: true\n    dot_files: false\n",
+         recursive: true\n    dot_files: false\n    mode: \"0644\"\n",
     ));
 
     // Put it back, or the workspace cannot be removed afterwards.
@@ -336,4 +286,221 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
 
     assert_eq!(invalid.problem, "something inside the tree cannot be read");
     assert!(invalid.found.contains("listed/inside"), "{}", invalid.found);
+}
+
+/// Set a path's permission bits, without following a link.
+fn chmod(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+}
+
+#[test]
+fn a_link_out_of_the_project_on_the_way_to_a_source_needs_a_declared_mode() {
+    // `./outside/token` is spelled like a file of the project; through the
+    // link it is the absolute path level two refuses without a mode, and is
+    // judged where it leads, not by how it is written.
+    let ws = Workspace::new("link-out");
+    let elsewhere = Workspace::new("link-out-elsewhere");
+    let token = elsewhere.write("token", "secret\n");
+    chmod(&token, 0o644);
+    std::os::unix::fs::symlink(elsewhere.path(), ws.path().join("outside")).expect("link");
+
+    let invalid = expect_invalid_inputs(
+        &ws.config("files:\n  - from: ./outside/token\n    to: /etc/app/token\n"),
+    );
+    assert_eq!(invalid.field, "files.mode");
+    assert_eq!(
+        invalid.problem,
+        "a source outside the project without a declared mode"
+    );
+    let resolved = fs::canonicalize(&token).expect("canonical");
+    assert!(
+        invalid.found.contains(&resolved.display().to_string()),
+        "the message names where the link leads: {}",
+        invalid.found
+    );
+    assert!(
+        invalid.remedy.contains("Write the mode you mean"),
+        "{}",
+        invalid.remedy
+    );
+
+    ws.passes("files:\n  - from: ./outside/token\n    to: /etc/app/token\n    mode: \"0600\"\n");
+}
+
+#[test]
+fn a_tree_named_through_a_link_out_of_the_project_needs_a_declared_mode() {
+    // A tree is walked where its root leads, so that is where it is judged.
+    let ws = Workspace::new("tree-link-out");
+    let elsewhere = Workspace::new("tree-link-out-elsewhere");
+    elsewhere.write("index.html", "page");
+    chmod(elsewhere.path(), 0o755);
+    std::os::unix::fs::symlink(elsewhere.path(), ws.path().join("site")).expect("link");
+    let body = "files:\n  - from: ./site\n    to: /srv/site\n    recursive: true\n    \
+                dot_files: false\n";
+
+    let invalid = expect_invalid_inputs(&ws.config(body));
+    assert_eq!(
+        invalid.problem,
+        "a source outside the project without a declared mode"
+    );
+
+    ws.passes(&format!("{body}    mode: \"0644\"\n"));
+}
+
+#[test]
+fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
+    // A link on the way that leads to another directory of the project keeps
+    // the source in it. A link named as the source is copied as a link --
+    // whatever it points at, no bytes of it reach the image -- so where it
+    // points is no mode's business.
+    let ws = Workspace::new("link-in");
+    let elsewhere = Workspace::new("link-in-elsewhere");
+    let token = elsewhere.write("token", "secret\n");
+    fs::create_dir(ws.path().join("real")).expect("mkdir");
+    ws.write("real/motd", "hello\n");
+    std::os::unix::fs::symlink("real", ws.path().join("alias")).expect("link");
+    std::os::unix::fs::symlink(&token, ws.path().join("pointer")).expect("link");
+
+    ws.passes("files:\n  - from: ./alias/motd\n    to: /etc/motd\n");
+    ws.passes("files:\n  - from: pointer\n    to: /etc/pointer\n");
+}
+
+#[test]
+fn a_file_private_on_disk_needs_a_declared_mode() {
+    // 0600 is somebody's decision, and Git's 0644 would undo it in the image
+    // without a word; so is 0640, which nothing on disk tells apart from a
+    // checkout under umask 027.
+    for on_disk in [0o600, 0o640, 0o604] {
+        let ws = Workspace::new("private-file");
+        let token = ws.write("token", "secret\n");
+        chmod(&token, on_disk);
+
+        let invalid =
+            expect_invalid_inputs(&ws.config("files:\n  - from: ./token\n    to: /etc/token\n"));
+        assert_eq!(invalid.field, "files.mode", "{on_disk:04o}");
+        assert_eq!(
+            invalid.problem,
+            "a source private on disk without a declared mode"
+        );
+        assert!(
+            invalid
+                .found
+                .ends_with(&format!("token is a file at {on_disk:04o} on disk")),
+            "{}",
+            invalid.found
+        );
+        assert!(
+            invalid
+                .remedy
+                .starts_with("this file is private on disk; declare the mode you mean"),
+            "{}",
+            invalid.remedy
+        );
+
+        ws.passes("files:\n  - from: ./token\n    to: /etc/token\n    mode: \"0600\"\n");
+    }
+}
+
+#[test]
+fn a_checkout_under_umask_002_or_022_is_never_private() {
+    // 0664 and 0644, 0775 and 0755: what Git checks out under the two common
+    // umasks, the executable bit either way. Each becomes Git's mode in the
+    // image (`atomos-modules`' tests/files.rs); none is refused here.
+    let ws = Workspace::new("ordinary-umask");
+    for (name, on_disk) in [
+        ("motd-002", 0o664),
+        ("motd-022", 0o644),
+        ("hook-002", 0o775),
+        ("hook-022", 0o755),
+    ] {
+        chmod(&ws.write(name, "x\n"), on_disk);
+        ws.passes(&format!("files:\n  - from: {name}\n    to: /etc/{name}\n"));
+    }
+    for (directory, on_disk) in [("site-002", 0o775), ("site-022", 0o755)] {
+        fs::create_dir(ws.path().join(directory)).expect("mkdir");
+        chmod(&ws.write(&format!("{directory}/index.html"), "page"), 0o664);
+        chmod(&ws.path().join(directory), on_disk);
+        ws.passes(&format!(
+            "files:\n  - from: ./{directory}\n    to: /srv/{directory}\n    \
+             recursive: true\n    dot_files: false\n"
+        ));
+    }
+}
+
+#[test]
+fn a_directory_private_on_disk_in_a_tree_needs_a_declared_mode() {
+    // A 0700 directory keeps its names and everything in it from everybody
+    // else; the 0755 a copy gives it without a mode would hand them out.
+    let ws = Workspace::new("private-directory");
+    let keys = ws.path().join("site/keys");
+    fs::create_dir_all(&keys).expect("mkdir");
+    chmod(&ws.write("site/keys/host", "material"), 0o644);
+    chmod(&keys, 0o700);
+    let body = "files:\n  - from: ./site\n    to: /srv/site\n    recursive: true\n    \
+                dot_files: false\n";
+
+    let invalid = expect_invalid_inputs(&ws.config(body));
+    assert_eq!(invalid.field, "files.mode");
+    assert_eq!(
+        invalid.problem,
+        "a source private on disk without a declared mode"
+    );
+    assert!(
+        invalid
+            .found
+            .ends_with("site/keys is a directory at 0700 on disk"),
+        "{}",
+        invalid.found
+    );
+    assert!(
+        invalid
+            .remedy
+            .starts_with("this directory is private on disk; declare the mode you mean"),
+        "{}",
+        invalid.remedy
+    );
+
+    ws.passes(&format!("{body}    mode: \"0640\"\n"));
+}
+
+#[test]
+fn a_tree_whose_root_is_private_on_disk_needs_a_declared_mode() {
+    let ws = Workspace::new("private-root");
+    let site = ws.path().join("site");
+    fs::create_dir(&site).expect("mkdir");
+    chmod(&ws.write("site/index.html", "page"), 0o644);
+    chmod(&site, 0o750);
+
+    let invalid = expect_invalid_inputs(&ws.config(
+        "files:\n  - from: ./site\n    to: /srv/site\n    recursive: true\n    \
+         dot_files: false\n",
+    ));
+    assert!(
+        invalid
+            .found
+            .ends_with("site is a directory at 0750 on disk"),
+        "{}",
+        invalid.found
+    );
+}
+
+#[test]
+fn a_private_file_in_a_tree_needs_a_declared_mode_unless_the_copy_leaves_it_out() {
+    // The dot-file answer decides what the copy covers, so it decides what
+    // is judged: a private `.env` the copy leaves behind is nobody's concern.
+    let ws = Workspace::new("private-in-tree");
+    fs::create_dir(ws.path().join("site")).expect("mkdir");
+    chmod(&ws.write("site/index.html", "page"), 0o644);
+    chmod(&ws.write("site/.env", "TOKEN=x"), 0o600);
+    let body = "files:\n  - from: ./site\n    to: /srv/site\n    recursive: true\n    dot_files: ";
+
+    ws.passes(&format!("{body}false\n"));
+    let invalid = expect_invalid_inputs(&ws.config(&format!("{body}true\n")));
+    assert!(
+        invalid
+            .found
+            .ends_with("site/.env is a file at 0600 on disk"),
+        "{}",
+        invalid.found
+    );
 }

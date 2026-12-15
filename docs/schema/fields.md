@@ -91,7 +91,7 @@ row of each.
 | `files.dot_files` | fact | none; beside `recursive: true`, which needs it, refused without |
 | `files.from` | fact | Refused: what is copied; nothing else says it |
 | `files.group` | fact | root |
-| `files.mode` | fact | the source's own |
+| `files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
 | `files.owner` | fact | root |
 | `files.recursive` | fact | false, one file |
 | `files.replaces_atomos` | choice | false |

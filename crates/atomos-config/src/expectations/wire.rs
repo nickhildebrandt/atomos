@@ -1042,7 +1042,7 @@ fn check(check: &Check) -> Vec<String> {
             address,
         ),
         Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
-        Check::FileModeMatchesSource { path, source } => two("mode-matches-source", path, source),
+        Check::FileModeFromSource { path, source } => two("mode-from-source", path, source),
         Check::TreeMatchesSource {
             path,
             source,
@@ -2155,7 +2155,7 @@ mod tests {
                 path: String::new(),
                 source: String::new(),
             },
-            Check::FileModeMatchesSource {
+            Check::FileModeFromSource {
                 path: String::new(),
                 source: String::new(),
             },

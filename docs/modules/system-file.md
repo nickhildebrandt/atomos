@@ -126,8 +126,9 @@ the system read what this module wrote belong to its callers — for example
 
 - **Editing a system file on a running machine changes nothing for long.** The
   header says so: the next build replaces it. Change the configuration.
-- **A copy under `files` does not go through this module.** It keeps the mode,
-  owner and group the configuration gave it, and it is refused when it lands on
+- **A copy under `files` does not go through this module.** It has the mode,
+  owner and group the configuration gave it -- or, for a mode not written,
+  Git's ([files](files.md#parameters)) -- and it is refused when it lands on
   a path a module writes — [the complete list](files.md#pitfalls) is on the
   `files` page. `/etc/hostname` is refused even without `hostname`,
   because the hostname defaults to `name` and is always written. A copy onto

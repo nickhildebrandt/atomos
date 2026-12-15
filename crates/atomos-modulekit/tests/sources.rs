@@ -9,7 +9,9 @@
 use std::fs;
 use std::path::Path;
 
-use atomos_modulekit::sources::{Error, Source, Sources};
+use atomos_modulekit::sources::{
+    EXECUTABLE_MODE, Error, FILE_MODE, Source, Sources, directory_mode, file_mode,
+};
 
 /// A directory of its own per test, cleaned up afterwards.
 struct Workspace(tempfile::TempDir);
@@ -50,7 +52,7 @@ impl Workspace {
 }
 
 #[test]
-fn a_file_comes_back_with_its_contents_and_its_mode() {
+fn a_file_comes_back_with_its_contents_and_whether_it_is_executable() {
     let workspace = Workspace::new("file");
     workspace.file("motd", "welcome\n", 0o644);
 
@@ -58,9 +60,101 @@ fn a_file_comes_back_with_its_contents_and_its_mode() {
         workspace.sources().read("motd").expect("a file"),
         Source::File {
             contents: b"welcome\n".to_vec(),
-            mode: 0o644,
+            executable: false,
         }
     );
+}
+
+#[test]
+fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
+    // The same file checked out under umask 002, 022 and 077, and the same
+    // script under 002 and 022: one mode in the image each. The group's and
+    // the others' bits are the umask of whoever checked the project out, and
+    // an image that carried them would differ by who built it (§13).
+    // A privilege bit is not carried either: Git cannot record one, and
+    // inherited, it would reach the image without being written anywhere.
+    let workspace = Workspace::new("umask");
+    for (mode, expected) in [
+        (0o664, 0o644),
+        (0o644, 0o644),
+        (0o600, 0o644),
+        (0o400, 0o644),
+        // Git reads the owner's executable bit alone, and so does this.
+        (0o654, 0o644),
+        (0o775, 0o755),
+        (0o755, 0o755),
+        (0o700, 0o755),
+        (0o4755, 0o755),
+        (0o2775, 0o755),
+    ] {
+        let name = format!("checked-out-{mode:o}");
+        workspace.file(&name, "contents", mode);
+        let Source::File { executable, .. } = workspace.sources().read(&name).expect("a file")
+        else {
+            panic!("{name} is a file");
+        };
+        assert_eq!(file_mode(executable), expected, "a source at {mode:04o}");
+    }
+
+    // A directory has no mode in Git at all.
+    let closed = workspace.path().join("closed");
+    fs::create_dir(&closed).expect("a directory");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).expect("set the mode");
+    }
+    assert_eq!(
+        workspace.sources().read("closed").expect("a directory"),
+        Source::Directory
+    );
+    assert_eq!(directory_mode(None), 0o755, "whatever the source's was");
+}
+
+#[test]
+fn a_declared_mode_reaches_a_directory_as_chmod_x_takes_it() {
+    // Every read bit brings its search bit: what the files keep from others
+    // the directories keep too, names included, and what may read a file may
+    // reach it. A file's privilege bits mean something else on a directory.
+    for (declared, directory) in [
+        (0o600, 0o700),
+        (0o640, 0o750),
+        (0o644, 0o755),
+        (0o400, 0o500),
+        (0o664, 0o775),
+        (0o755, 0o755),
+        (0o200, 0o200),
+        (0o000, 0o000),
+        (0o4755, 0o755),
+        (0o2750, 0o750),
+        (0o1644, 0o755),
+    ] {
+        assert_eq!(
+            directory_mode(Some(declared)),
+            directory,
+            "declared {declared:04o}"
+        );
+    }
+
+    // And every one of the 4096 modes there are, class by class: the read and
+    // write bits stay, search is there exactly where read or execute was, and
+    // nothing above the three classes survives.
+    for declared in 0..=0o7777 {
+        let directory = directory_mode(Some(declared));
+        assert_eq!(directory & !0o777, 0, "declared {declared:04o}");
+        for shift in [6, 3, 0] {
+            let (had, got) = ((declared >> shift) & 0o7, (directory >> shift) & 0o7);
+            assert_eq!(got & 0o6, had & 0o6, "declared {declared:04o}");
+            assert_eq!(got & 0o1 != 0, had & 0o5 != 0, "declared {declared:04o}");
+        }
+    }
+}
+
+#[test]
+fn the_two_modes_a_file_can_have_are_gits_two() {
+    // `100644` and `100755`: the only modes Git records of a file.
+    assert_eq!(file_mode(false), FILE_MODE);
+    assert_eq!(file_mode(true), EXECUTABLE_MODE);
+    assert_eq!((FILE_MODE, EXECUTABLE_MODE), (0o644, 0o755));
 }
 
 #[test]
@@ -93,7 +187,7 @@ fn a_tree_comes_back_sorted_with_its_directories_in_it() {
     let walked = workspace.sources().walk("site", false).expect("a tree");
     let names: Vec<&str> = walked.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["a.html", "assets", "assets/style.css", "z.html"]);
-    assert!(matches!(walked[1].1, Source::Directory { .. }));
+    assert_eq!(walked[1].1, Source::Directory);
 }
 
 #[test]
@@ -141,6 +235,8 @@ fn a_source_that_climbs_out_of_the_configurations_directory_is_refused() {
 #[test]
 fn an_absolute_source_is_read_where_it_says() {
     // A certificate in /etc/ssl is a real case, and the schema allows it.
+    // Its mode is given by the same rule as a project's file: one rule says
+    // what every copy is.
     let workspace = Workspace::new("absolute");
     workspace.file("certificate.pem", "----- BEGIN", 0o600);
 
@@ -153,7 +249,7 @@ fn an_absolute_source_is_read_where_it_says() {
         read,
         Source::File {
             contents: b"----- BEGIN".to_vec(),
-            mode: 0o600,
+            executable: false,
         }
     );
 }
@@ -275,19 +371,10 @@ fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
     std::os::unix::fs::symlink("releases/42", workspace.path().join("site")).expect("a link");
     let sources = workspace.sources();
 
-    // Its permissions, as the copy's top directory takes them: not its type.
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(
-            workspace.path().join("releases/42"),
-            fs::Permissions::from_mode(0o750),
-        )
-        .expect("set the mode");
-    }
-    assert!(matches!(
+    assert_eq!(
         sources.tree_root("site").expect("a directory"),
-        Source::Directory { mode: 0o750 }
-    ));
+        Source::Directory
+    );
     let Err(error) = sources.tree_root("releases/42/index.html") else {
         panic!("a file is not a tree");
     };

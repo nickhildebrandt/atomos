@@ -14,7 +14,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | --- | --- | --- | --- | --- |
 | `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
-| `files[].mode` | string | the source's | no | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
+| `files[].mode` | string | Git's: `0644`, or `0755` where the source's owner may execute it | for a source outside the project or private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
 | `files[].owner` | name or numeric id | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is taken as it is |
 | `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
@@ -26,19 +26,62 @@ What a copy carries:
 | | |
 | --- | --- |
 | Contents | Byte for byte, including a file nothing can read as text |
-| Mode | The declared one, or the source's — a filesystem keeps a mode, and so does this |
+| Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise — never the umask of whoever checked the project out |
 | Owner and group | The declared ones, resolved against the **image's** accounts rather than the build machine's, or `root` |
 | Links | As links. Following one would let a tree pull in whatever it points at |
 
-In a tree, a declared `mode` applies to every **file**. Directories keep the
-mode their source has, because a directory that is not executable is one
-nothing can enter. Owner and group apply to files and directories alike.
+In a tree, a declared `mode` applies to every **file** as written, and to every
+**directory** as `chmod X` takes it: a search bit wherever the mode has a read
+bit, because a directory that cannot be searched is one nothing can enter. A
+tree declared `"0600"` has `0700` directories and `"0640"` `0750`, so what the
+files keep from others the directories keep too, their names included; a
+setuid, setgid or sticky bit is a file's and does not reach a directory.
+Without a declared mode every directory a copy makes is `0755`. Owner and
+group apply to files and directories alike.
+
+**A reproducible image does not depend on the builder's umask.** Git records
+one bit of a file's mode, its owner's executable bit, and nothing of a
+directory's; every other bit on the build machine is the umask of whoever
+checked the project out. The same `motd` is `0664` under umask 002 and `0644`
+under 022, and an image that carried those bits would differ by who built it
+([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). So a copy takes
+that one bit and nothing else, and the cache key does the same: a checkout
+under another umask builds nothing again. A source's setuid, setgid or sticky
+bit never reaches the image; a mode that means one writes it.
+
+**Git's mode never widens what a source withholds.** Two kinds of source
+**declare their mode**, or the check refuses them before anything is built:
+
+- **One outside the project.** A source at an absolute path is not in the
+  project and not Git's to describe; its mode on the build machine is
+  somebody's decision -- `0600` for a token -- that Git's rule would widen
+  without a word. A relative `from` whose links lead out of the
+  configuration's directory -- a directory on the way, or a tree's root,
+  linked to somewhere else -- is the same case spelled another way, and is
+  judged where the links lead, not by its spelling. A link named as the source
+  is copied as a link, so where it points is nobody's mode; nothing inside a
+  tree is followed, so nothing in a tree is anywhere but below its root.
+- **One private on disk.** A file not everybody may read -- the group's or
+  the others' read bit missing, `mode & 0444 != 0444` -- and a directory not
+  everybody may list and enter, `mode & 0555 != 0555`, anywhere in a tree the
+  copy covers. Git's `0644` or `0755` would hand out in the image what its
+  owner keeps from somebody here, an untracked `0600` key or a `0700`
+  directory of them.
+
+The test for "private" is chosen so that **a checkout under umask 002 or 022
+never meets it**: Git writes `0664` and `0775`, or `0644` and `0755`, all of
+which grant everybody read and search. It is strict at the edge: a group-only
+`0640` is refused with `0600`, because nothing on disk tells a file meant for
+one group from a checkout under umask 027, and of the two mistakes -- a refused
+build that says why, and a file the image gives everybody -- only the first is
+seen. A builder under umask 027 checks the project out under 022 or declares
+the modes. The default stays `0644` or `0755` either way, so the image never
+depends on the umask: the check refuses, it never carries a mode across.
 
 **This does not go through [system-file](system-file.md)**, and that is the
 point of the distinction. A system file is one atomos decided the contents of,
-so it carries a header and a mode nobody chooses. These are the operator's
-bytes: a header would corrupt a certificate, and a mode of our choosing would be
-us deciding something the operator already decided.
+so it carries a header saying where it came from. These are the operator's
+bytes: a header would corrupt a certificate.
 
 ## Prerequisites
 
@@ -58,8 +101,9 @@ kernel included, in 65 to 70 seconds
 
 The source is read twice. The check step's third level, which `atomos
 validate` and `atomos build` both run, looks at it before anything is built —
-it is there, it is a file or a directory as `recursive` says, and it
-carries no setuid or setgid bit nobody wrote down — and the step reads it into
+it is there, it is a file or a directory as `recursive` says, nothing in a
+tree lands where the hardening lives, and a copy without a `mode` is neither
+outside the project nor private on disk — and the step reads it into
 its cache key, so editing the file runs the step again rather than serving what
 the last build produced ([the cache key](../build/plan.md#the-cache-key)).
 
@@ -69,13 +113,13 @@ None.
 
 ## Hardening
 
-Nothing here loosens anything on its own, and three things are refused:
+Nothing here loosens anything on its own:
 
-- **An inherited privilege bit.** A source with setuid or setgid and no `mode`
-  is refused before anything is built — anywhere in a tree as well, where it is
-  worse, because nobody reading the configuration can see how many files the
-  copy covers. A mode that writes the bit, `"4755"`, is allowed: it is
-  visible in the file and reviewable.
+- **No privilege bit by inheritance.** A copy without a `mode` takes only the
+  owner's executable bit from its source, so a setuid or setgid bit on the
+  build machine never reaches the image — anywhere in a tree either. A mode
+  that writes the bit, `"4755"`, is allowed: it is visible in the file and
+  reviewable.
 - **Anything anybody may write to.** When every step has run, the build looks
   through the finished tree and refuses a file or directory with the
   world-write bit and no sticky bit
@@ -92,7 +136,7 @@ For a single file:
 | --- | --- | --- | --- |
 | `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
 | `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
-| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, the source's | The filesystem holds the permissions asked for |
+| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where the source's owner may execute it and `0644` otherwise (`mode-from-source`, answered where the source is) | The filesystem holds the permissions asked for |
 | `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
 | `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
 
@@ -116,12 +160,21 @@ them as answered **elsewhere** — never as passed
 than through `test`, whose silence would have read the same either way.
 
 The module's own tests (`crates/atomos-modules/tests/files.rs`) are L1: the
-bytes are the bytes, a file that is not text survives, the source's mode is kept
-and a declared one wins, a copy belongs to `root` unless given to somebody, an
+bytes are the bytes, a file that is not text survives, a mode not declared is
+Git's whatever umask the source was checked out under (0664, 0600, setuid
+4755 and the rest, written in the test's own directory) and a declared one
+wins, a copy belongs to `root` unless given to somebody, an
 owner is resolved in the image rather than on the build machine, a numeric id
 is taken as it is, a tree arrives with its shape and only the dot files it was
-told to bring, and an owner the image does not have is refused rather than
-guessed at.
+told to bring, its directories take a declared mode as `chmod X` does (every
+one of the 4096 modes, in `atomos-modulekit`'s tests), and an owner the image does not have is refused rather than
+guessed at. The input check's tests (`crates/atomos-config/tests/inputs.rs`)
+write the sources it judges: a link on the way and a tree's root linked out of
+the project, refused without a mode and passed with one; a link that stays in
+the project and a link named as the source, passed; files at `0600`, `0640` and
+`0604`, a `0700` directory in a tree, a `0750` root and a private dot file the
+copy leaves out or takes along; and a checkout under umask 002 and 022,
+`0664`, `0644`, `0775` and `0755`, passed.
 
 ## Pitfalls
 
@@ -206,12 +259,29 @@ files:
 **World-writable passes the check and fails the build.** `mode: "0666"` has the
 right shape; the look through the finished tree is what refuses it.
 
-**An absolute `from` is accepted**, and makes the build depend on that path
+**An absolute `from` without a `mode` is refused**, and so, by the input
+check, is a relative one whose links lead out of the project. Git's mode rests
+on Git holding the file, and it holds nothing outside the project:
+
+```yaml refused files.mode
+# gw01.atomos.yaml
+files:
+  - from: /etc/app/token
+    to: /etc/app/token
+```
+
+With its mode written it is accepted, and makes the build depend on that path
 existing on whichever machine builds it.
+
+**A source private on disk without a `mode` is refused**: `ssh-keygen`'s
+`0600`, a `0700` directory in a tree, a group-only `0640`. The message says
+`this file is private on disk; declare the mode you mean`, and names the
+file and its bits. Writing `mode: "0600"` copies it as it was meant; making it
+everybody's on disk (`chmod 0644`) says that it is.
 
 ## Example
 
-The minimum: one file, root's, with the mode its source has.
+The minimum: one file, root's, with Git's mode: `0644`.
 
 ```yaml
 # gw01.atomos.yaml

@@ -7,12 +7,17 @@
 //! There is no templating and no content in the file itself, because a
 //! configuration that carries payload stops being readable at a glance.
 //!
-//! **There is no default mode.** A file copied without one keeps what its
-//! source had, which is what a filesystem does anyway. The one exception is
-//! the one that matters: a source carrying setuid or setgid may not be copied
-//! without saying so, because an inherited privilege bit reaches the image
-//! without appearing anywhere in the configuration. That check needs to look
-//! at the source, so it lives in [`crate::inputs`].
+//! **A mode not written is Git's.** A file copied without one is `0644`, or
+//! `0755` where its owner may execute it -- the one bit of a mode Git records
+//! -- and a directory `0755`. The rest of the source's mode is the umask of
+//! whoever checked the project out, so an image that carried it would differ
+//! by who built it (§13); a setuid or setgid bit is therefore never carried
+//! either, and is written down where it is meant
+//! (`atomos_modulekit::sources` reads the bit, in one place). A source at an
+//! absolute path is not Git's to describe, and declares its mode or is
+//! refused. So, where [`crate::inputs`] looks at the machine, is one whose
+//! links lead out of the project, and one its owner keeps private on disk:
+//! Git's mode never widens what a source withholds.
 //!
 //! ## A directory is copied only when it is asked for
 //!
@@ -45,7 +50,10 @@ pub struct FileCopy {
 
     /// Permission bits, octal and quoted: `"0644"` (Q-337). An unquoted
     /// number is refused as it is read -- YAML reads `0644` as octal or as
-    /// decimal by its version. Absent means the source's mode is kept.
+    /// decimal by its version. Absent means `0644`, or `0755` for a source
+    /// its owner may execute; required for a `from` outside the project and
+    /// for a source private on disk ([`crate::inputs`]). A tree's
+    /// directories take it as `chmod X` does.
     #[serde(default, deserialize_with = "quoted")]
     pub mode: Option<Spanned<String>>,
 
@@ -232,8 +240,12 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
             }
             .at());
         }
-        if let Some(mode) = &file.mode {
-            validate_mode(path, mode)?;
+        match &file.mode {
+            Some(mode) => validate_mode(path, mode)?,
+            None if file.from.value.starts_with('/') => {
+                return Err(unstated_mode_of_an_absolute_source(path, &file.from));
+            }
+            None => {}
         }
         for (field, value) in [("files.owner", &file.owner), ("files.group", &file.group)] {
             if let Some(value) = value {
@@ -475,6 +487,34 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), Error> {
     }
     .at())
 }
+
+/// The refusal for an absolute source without a `mode`.
+///
+/// A mode not written is Git's, read from the one bit Git records, and that
+/// rule rests on the source being in the project. A file at an absolute path
+/// is not: its mode on the build machine is a decision of whoever put it
+/// there -- `0600` for a token -- and Git's rule would widen it to `0644`
+/// without a word. Said in the configuration, it is visible and reviewable;
+/// taken from the build machine, it would differ by who built the image.
+fn unstated_mode_of_an_absolute_source(path: &str, from: &Spanned<String>) -> Error {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(from),
+        field: "files.mode".to_owned(),
+        problem: "an absolute source without a declared mode".to_owned(),
+        expected: "a `mode`, octal and quoted: \"0600\", \"0644\"".to_owned(),
+        found: format!("from: {:?} and no `mode`", from.value),
+        remedy: OUTSIDE_THE_PROJECT.to_owned(),
+    }
+    .at()
+}
+
+/// Why a source outside the project declares its mode: one remedy for the
+/// absolute path refused here and for the relative one whose links lead out,
+/// refused by [`crate::inputs`], because they are one case.
+pub(crate) const OUTSIDE_THE_PROJECT: &str = "a mode not written is Git's, and Git does not hold a file outside the project: its \
+     mode on the build machine may keep it private, and the copy would make it everybody's \
+     to read. Write the mode you mean";
 
 /// `recursive` and `dot_files` are one decision written in two fields, so
 /// neither may be there without the other.

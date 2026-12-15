@@ -276,8 +276,42 @@ fn an_absent_mode_stays_absent_rather_than_defaulting() {
     assert_eq!(
         config.files[0].declared_mode(),
         None,
-        "there is no default mode; the source's is kept"
+        "nothing is filled in: the copy decides by the source's executable bit"
     );
+}
+
+#[test]
+fn an_absolute_source_without_a_mode_is_refused() {
+    // Git's rule rests on Git holding the file, and Git holds nothing outside
+    // the project: a token kept at 0600 on the build machine would reach the
+    // image as 0644 without a word.
+    for recursive in ["", "    recursive: true\n    dot_files: false\n"] {
+        let invalid = expect_invalid(&format!(
+            "files:\n  - to: /etc/app/token\n    from: /etc/app/token\n{recursive}"
+        ));
+        assert_eq!(invalid.field, "files.mode");
+        assert_eq!(
+            invalid.problem,
+            "an absolute source without a declared mode"
+        );
+        assert_eq!(
+            (invalid.location.line, invalid.location.column),
+            (3, 11),
+            "at the source, since the mode is not there to point at"
+        );
+        assert_eq!(invalid.found, "from: \"/etc/app/token\" and no `mode`");
+        assert!(
+            invalid.remedy.ends_with("Write the mode you mean"),
+            "{}",
+            invalid.remedy
+        );
+    }
+
+    // Written, it is the configuration's, and accepted.
+    let config =
+        alone("files:\n  - from: /etc/app/token\n    to: /etc/app/token\n    mode: \"0600\"\n")
+            .expect("a declared mode");
+    assert_eq!(config.files[0].declared_mode(), Some(0o600));
 }
 
 #[test]

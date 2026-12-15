@@ -19,13 +19,18 @@
 //! engine's own reader, and `validate` runs that reader too before it says
 //! anything. One reader, so the two cannot disagree about what a source is.
 //!
+//! It is also where a copy without a declared mode is held to the one thing
+//! Git's mode, `0644` or `0755`, may never do: widen what its source
+//! withholds. A relative source whose links lead out of the configuration's
+//! directory, and one private on disk -- a file not everybody may read, a
+//! directory not everybody may enter -- declare their mode.
+//!
 //! The boundary that stays: [`crate::project::read`],
 //! [`crate::project::machine`], [`crate::project::assemble_every`] and
 //! [`crate::expectations::derive`] remain pure and touch no filesystem. §13
 //! requires a byte-identical expectation set from the same configuration, so
 //! nothing here may reach the derivation.
 
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Invalid, Location};
@@ -41,7 +46,12 @@ use crate::schema::Config;
 ///
 /// Returns the first [`Error::Invalid`] found.
 pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
-    let base = config_path.parent().unwrap_or(Path::new("."));
+    // A configuration named without a directory is in `.`, whose parent is the
+    // empty path rather than none -- and the empty path resolves to nothing.
+    let base = config_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let display = config_path.display().to_string();
 
     for file in &config.files {
@@ -51,8 +61,8 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
             column: file.from.defined.column(),
         };
 
-        let metadata = match std::fs::metadata(&resolved) {
-            Ok(metadata) => metadata,
+        let found = match Found::at(base, &resolved) {
+            Ok(found) => found,
             Err(error) => {
                 return Err(Invalid {
                     path: display,
@@ -68,6 +78,7 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
                 .at());
             }
         };
+        let metadata = &found.metadata;
 
         if metadata.is_dir() != file.is_recursive() {
             let (problem, expected, remedy) = if metadata.is_dir() {
@@ -97,40 +108,178 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
             .at());
         }
 
+        if file.mode.is_none() {
+            undeclared(&display, location, file, &found)?;
+        }
         if file.is_recursive() {
             check_tree(&display, location, &resolved, file)?;
-            continue;
-        }
-
-        // The one case where an inherited default is genuinely dangerous. An
-        // explicit setuid mode is visible in the configuration and reviewable;
-        // an inherited one reaches the image without appearing anywhere.
-        if file.mode.is_none() && metadata.mode() & 0o6000 != 0 {
-            let bits = metadata.mode() & 0o7777;
-            return Err(Invalid {
-                path: display,
-                location,
-                field: "files.from".to_owned(),
-                problem: "the source carries setuid or setgid and no mode is declared".to_owned(),
-                expected: "an explicit `mode`, or a source without those bits".to_owned(),
-                found: format!("{} is mode {bits:04o}", resolved.display()),
-                remedy: "a privilege bit must not reach the image by inheritance. Write the \
-                         mode you mean -- including the bit, if you mean it"
-                    .to_owned(),
-            }
-            .at());
         }
     }
 
     Ok(())
 }
 
-/// Walk a directory that is about to be copied whole.
+/// What a source is, and where the copy really reads it.
+struct Found {
+    /// What the path leads to, a link followed: what says whether it is a
+    /// file or a tree.
+    metadata: std::fs::Metadata,
+    /// What the copy takes: for a tree its root, where a link named leads;
+    /// for one file the file itself, not followed, since a link named is
+    /// copied as a link and its mode is nobody's.
+    copied: std::fs::Metadata,
+    /// Where it is, every link on the way resolved: for a tree its root, for
+    /// one file the directory it is in, with its own name.
+    place: PathBuf,
+    /// The configuration's directory, resolved the same way.
+    project: PathBuf,
+}
+
+impl Found {
+    /// Look at a source, where the build will read it.
+    ///
+    /// One look, failing as one: whatever about a source cannot be looked at,
+    /// it is not there for the build either.
+    fn at(base: &Path, resolved: &Path) -> std::io::Result<Self> {
+        let metadata = std::fs::metadata(resolved)?;
+        let (copied, place) = if metadata.is_dir() {
+            (metadata.clone(), std::fs::canonicalize(resolved)?)
+        } else {
+            // The directories above a named file are resolved by the
+            // operating system, as for every program; the file itself is
+            // not, and neither is its name.
+            let above = resolved
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            (
+                std::fs::symlink_metadata(resolved)?,
+                std::fs::canonicalize(above)?.join(resolved.file_name().unwrap_or_default()),
+            )
+        };
+        Ok(Self {
+            metadata,
+            copied,
+            place,
+            project: std::fs::canonicalize(base)?,
+        })
+    }
+}
+
+/// The two cases in which a copy without a declared mode would widen what its
+/// source withholds, refused before anything is built.
 ///
-/// The same question as for a single file, asked of everything the copy will
-/// bring: a privilege bit that reaches the image by inheritance is worse
-/// buried in a tree than it is on its own, because nobody reading the
-/// configuration can see how many files it covers.
+/// A mode not written is Git's, `0644` or `0755`, and that rule rests on two
+/// things the text cannot show: that Git holds the source, and that the
+/// source keeps nothing private Git's mode would open. A relative `from`
+/// whose links lead out of the configuration's directory is the absolute
+/// path level two refuses, written another way, so it is refused as that
+/// one is -- judged where the links lead, not by its spelling. A source its
+/// owner keeps from somebody on disk ([`withheld`]) is refused so that the
+/// copy does not give it to everybody without a word. A tree's root is judged
+/// here, everything below it in [`check_tree`]: nothing in a tree is followed,
+/// so nothing in it is anywhere but below its root.
+fn undeclared(
+    display: &str,
+    location: Location,
+    file: &crate::schema::FileCopy,
+    found: &Found,
+) -> Result<(), Error> {
+    if !found.place.starts_with(&found.project) {
+        return Err(Invalid {
+            path: display.to_owned(),
+            location,
+            field: "files.mode".to_owned(),
+            problem: "a source outside the project without a declared mode".to_owned(),
+            expected: "a `mode`, octal and quoted: \"0600\", \"0644\"".to_owned(),
+            found: format!(
+                "from: {:?} leads to {}, outside {}, and no `mode`",
+                file.from.value,
+                found.place.display(),
+                found.project.display()
+            ),
+            remedy: crate::schema::files::OUTSIDE_THE_PROJECT.to_owned(),
+        }
+        .at());
+    }
+    match withheld(&found.copied) {
+        Some(mode) => Err(private(
+            display,
+            location,
+            &found.place,
+            &found.copied,
+            mode,
+        )),
+        None => Ok(()),
+    }
+}
+
+/// What Git's mode grants everybody of a file: reading it (`0644` and
+/// `0755` alike).
+const FILE_GRANTS: u32 = 0o444;
+
+/// What Git's mode grants everybody of a directory: listing it and entering
+/// it (`0755`).
+const DIRECTORY_GRANTS: u32 = 0o555;
+
+/// A source's mode, when its owner keeps from somebody what a copy without a
+/// declared mode would grant everybody: [`FILE_GRANTS`] of a file,
+/// [`DIRECTORY_GRANTS`] of a directory.
+///
+/// The test is the widening itself, and it is the strict one: a group-only
+/// `0640` is refused with `0600`, since nothing on disk tells a file meant
+/// for one group from a checkout under umask 027, and of the two mistakes a
+/// refusal is the one that is seen. A checkout under 002 or 022 -- `0664` and
+/// `0644`, `0775` and `0755` -- is never refused, nor is a link, whose own
+/// mode grants everything and means nothing.
+fn withheld(metadata: &std::fs::Metadata) -> Option<u32> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let mode = metadata.permissions().mode() & 0o7777;
+    let grants = if metadata.is_dir() {
+        DIRECTORY_GRANTS
+    } else {
+        FILE_GRANTS
+    };
+    (mode & grants != grants).then_some(mode)
+}
+
+/// The refusal of a source private on disk, copied without a declared mode.
+fn private(
+    display: &str,
+    location: Location,
+    path: &Path,
+    metadata: &std::fs::Metadata,
+    mode: u32,
+) -> Error {
+    let (what, git) = if metadata.is_dir() {
+        ("directory", "0755")
+    } else {
+        ("file", "0644, or 0755 where its owner may execute it")
+    };
+    Invalid {
+        path: display.to_owned(),
+        location,
+        field: "files.mode".to_owned(),
+        problem: "a source private on disk without a declared mode".to_owned(),
+        expected: "a `mode`, octal and quoted: \"0600\", \"0640\"".to_owned(),
+        found: format!("{} is a {what} at {mode:04o} on disk", path.display()),
+        remedy: format!(
+            "this {what} is private on disk; declare the mode you mean. A mode not written \
+             is Git's, {git}, and the copy would open to everybody in the image what its \
+             owner keeps from somebody here. A checkout under umask 002 or 022 never meets \
+             this; one under 027 does, and is checked out again under 022 or declares its \
+             modes"
+        ),
+    }
+    .at()
+}
+
+/// Walk a directory that is about to be copied whole, for anything in it
+/// that would land where the hardening lives (Q-099): something deep in the
+/// tree landing there is the same switch as a copy named there, out of sight.
+/// And, for a copy without a declared mode, for anything private on disk
+/// ([`withheld`]), which Git's mode would open.
 ///
 /// Symbolic links are not followed. A link inside the tree is copied as a
 /// link; following one would let a tree pull in whatever it points at, which
@@ -188,27 +337,13 @@ fn check_tree(
                     place,
                 ));
             }
+            if file.mode.is_none()
+                && let Some(mode) = withheld(&metadata)
+            {
+                return Err(private(display, location, &child, &metadata, mode));
+            }
             if metadata.is_dir() {
                 pending.push(child);
-                continue;
-            }
-            if file.mode.is_none() && metadata.mode() & 0o6000 != 0 {
-                let bits = metadata.mode() & 0o7777;
-                return Err(Invalid {
-                    path: display.to_owned(),
-                    location,
-                    field: "files.from".to_owned(),
-                    problem: "something in the tree carries setuid or setgid and no mode is \
-                              declared"
-                        .to_owned(),
-                    expected: "an explicit `mode`, or a tree without those bits".to_owned(),
-                    found: format!("{} is mode {bits:04o}", child.display()),
-                    remedy: "a privilege bit must not reach the image by inheritance, and \
-                             buried in a tree it is worse: nobody reading the configuration \
-                             can see how many files the copy covers"
-                        .to_owned(),
-                }
-                .at());
             }
         }
     }

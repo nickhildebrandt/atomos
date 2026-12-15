@@ -131,7 +131,9 @@ impl Entry {
     }
 }
 
-/// The mode a directory gets when nothing declared it and a write needed it.
+/// The mode a directory gets when nothing declared it: one a write needed,
+/// and one a copy makes without a declared mode
+/// ([`crate::sources::directory_mode`]).
 ///
 /// The same as the packer's implied directory, and for the same reason: a
 /// directory nobody described should be the least surprising thing it can be.

@@ -124,7 +124,7 @@ a carriage return is part of the field it is in.
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
 | `file-matches-source` | path, source |
-| `mode-matches-source` | path, source |
+| `mode-from-source` | path, source |
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
 | `artefact` | kind |
 
@@ -411,7 +411,7 @@ The kinds the prober asks are broken when the daemon is told to, [on its
 line](#asked-on-its-line), while the prober asks. Every other kind it
 answers or the prober asks needs its module's line. The kinds nobody asks on
 a running machine are not broken at all: `file-matches-source`,
-`mode-matches-source`, `tree-matches-source`, `artefact`.
+`mode-from-source`, `tree-matches-source`, `artefact`.
 
 ### Two implementations, one specification
 

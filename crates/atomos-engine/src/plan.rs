@@ -279,10 +279,11 @@ pub fn gather(
 /// A digest of what a need refers to.
 ///
 /// Everything that changes what a copy of it would produce is in it — names,
-/// modes, link targets and contents, each length-prefixed, so that two
-/// different trees cannot produce one stream of bytes. A tree's own top
-/// directory too, under the empty name nothing below it can have: its copy is
-/// made with that directory's mode.
+/// whether a file is executable, link targets and contents, each
+/// length-prefixed, so that two different trees cannot produce one stream of
+/// bytes. A tree's own top directory too, under the empty name nothing below
+/// it can have. The rest of a mode is not, because no copy carries it: the
+/// key is the same whatever umask the project was checked out under.
 fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], sources::Error> {
     let mut bytes = Vec::new();
     match need.kind {
@@ -305,15 +306,15 @@ fn fold(out: &mut Vec<u8>, name: &str, source: &Source) {
     };
     field(name.as_bytes());
     match source {
-        Source::File { contents, mode } => {
+        Source::File {
+            contents,
+            executable,
+        } => {
             field(b"file");
-            field(&mode.to_le_bytes());
+            field(&[u8::from(*executable)]);
             field(contents);
         }
-        Source::Directory { mode } => {
-            field(b"directory");
-            field(&mode.to_le_bytes());
-        }
+        Source::Directory => field(b"directory"),
         Source::Symlink { target } => {
             field(b"symlink");
             field(target.as_bytes());

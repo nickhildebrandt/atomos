@@ -128,8 +128,8 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
         });
     }
 
-    // With a mode declared the claim is a value; without one it is that
-    // nothing changed the source's. Both are checkable, and saying which
+    // With a mode declared the claim is a value; without one it is the mode
+    // the source's executable bit gives it. Both are checkable, and saying which
     // is which is the difference between a default and a guess (§6a).
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
@@ -144,7 +144,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
                 path: to.clone(),
                 bits,
             },
-            None => Check::FileModeMatchesSource {
+            None => Check::FileModeFromSource {
                 path: to.clone(),
                 source: file.from.value.clone(),
             },

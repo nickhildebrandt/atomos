@@ -93,25 +93,49 @@ fn a_file_in_a_tree_changes_the_trees_digest() {
 }
 
 #[test]
-fn the_mode_of_the_directory_a_tree_is_copied_from_is_part_of_it() {
-    // The copy is made with that directory's mode, so a `chmod` on it is a
-    // different image -- and it had kept the digest, so the build served the
-    // layer with the old mode.
+fn the_umask_a_project_was_checked_out_under_changes_no_digest() {
+    // A copy takes Git's mode -- the owner's executable bit and nothing else
+    // of a file's, nothing of a directory's -- so the rest of a mode is no
+    // input: a checkout under umask 002, 022 or 077 builds the same steps.
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("top-mode");
+    let workspace = common::directory("umask");
+    put(&workspace, "motd", "hello\n");
     put(&workspace, "site/index.html", "page");
-    let site = workspace.path().join("site");
-    fs::set_permissions(&site, fs::Permissions::from_mode(0o755)).expect("chmod");
-    let before = gathered(&workspace, Need::tree("site", false));
+    let chmod = |path: &str, mode| {
+        fs::set_permissions(
+            workspace.path().join(path),
+            fs::Permissions::from_mode(mode),
+        )
+        .expect("chmod");
+    };
+    chmod("motd", 0o644);
+    chmod("site", 0o755);
+    chmod("site/index.html", 0o644);
+    let file = gathered(&workspace, Need::file("motd"));
+    let tree = gathered(&workspace, Need::tree("site", false));
 
-    fs::set_permissions(&site, fs::Permissions::from_mode(0o700)).expect("chmod");
-    assert_ne!(before, gathered(&workspace, Need::tree("site", false)));
+    for (file_mode, directory_mode) in [(0o664, 0o775), (0o600, 0o700), (0o654, 0o750)] {
+        chmod("motd", file_mode);
+        chmod("site", directory_mode);
+        chmod("site/index.html", file_mode);
+        assert_eq!(
+            file,
+            gathered(&workspace, Need::file("motd")),
+            "{file_mode:04o}"
+        );
+        assert_eq!(
+            tree,
+            gathered(&workspace, Need::tree("site", false)),
+            "{directory_mode:04o}"
+        );
+    }
 }
 
 #[test]
-fn a_files_mode_is_part_of_its_digest_alone_and_in_a_tree() {
-    // A copy that does not say `mode` takes the source's, so `chmod +x` on
-    // the source is a different image even with the same bytes in it.
+fn a_files_executable_bit_is_part_of_its_digest_alone_and_in_a_tree() {
+    // A copy that does not say `mode` is 0755 where the source's owner may
+    // execute it, so `chmod +x` on the source is a different image even with
+    // the same bytes in it.
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("file-mode");
     put(&workspace, "hook", "#!/bin/sh\n");
@@ -128,8 +152,8 @@ fn a_files_mode_is_part_of_its_digest_alone_and_in_a_tree() {
     let file = gathered(&workspace, Need::file("hook"));
     let tree = gathered(&workspace, Need::tree("site", false));
 
-    chmod("hook", 0o755);
-    chmod("site/hook", 0o755);
+    chmod("hook", 0o744);
+    chmod("site/hook", 0o744);
     assert_ne!(file, gathered(&workspace, Need::file("hook")));
     assert_ne!(tree, gathered(&workspace, Need::tree("site", false)));
 }
