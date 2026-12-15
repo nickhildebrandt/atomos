@@ -18,7 +18,7 @@ use crate::asked::Service;
 /// in `namespace` -- three times at most, two seconds each -- with
 /// `handed.sh` as its script, which says what it was handed and takes it
 /// for nothing.
-fn asked_once(namespace: &str) -> Result<Ran, String> {
+pub(super) fn asked_once(namespace: &str) -> Result<Ran, String> {
     let script = Path::new(RUN).join("handed.sh").display().to_string();
     output_within(
         &[
@@ -207,7 +207,7 @@ type Waiter<'a> = &'a dyn Fn(Duration);
 /// address the claim names, on the wire's network, in a network namespace
 /// of its own -- where the address it is handed, and the route that comes
 /// with it, are its alone.
-struct Client {
+pub(super) struct Client {
     /// Its namespace.
     namespace: String,
     /// Its card there.
@@ -217,7 +217,7 @@ struct Client {
 /// The `index`th client, asking from `hardware`, beside the wire in
 /// `namespace`, made afresh: whatever a run before left of it taken away
 /// first.
-fn client(
+pub(super) fn client(
     namespace: &str,
     (index, hardware): (usize, &str),
     runner: Runner<'_>,
@@ -276,14 +276,14 @@ fn client(
 
 /// Nothing left of `client`: its namespace, and its card where it was not
 /// moved there yet -- what is not there to take away, not taken.
-fn left_nothing(namespace: &str, client: &Client, runner: Runner<'_>) {
+pub(super) fn left_nothing(namespace: &str, client: &Client, runner: Runner<'_>) {
     let _ = runner(&["ip", "netns", "del", &client.namespace]);
     let _ = runner(&["ip", "-n", namespace, "link", "del", &client.card]);
 }
 
 /// The address `client` is handed asking for the name `label`, which it
 /// then holds.
-fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result<Ipv4Addr, String> {
+pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result<Ipv4Addr, String> {
     let bound = Path::new(RUN).join("bound").display().to_string();
     runner(&[
         "ip",

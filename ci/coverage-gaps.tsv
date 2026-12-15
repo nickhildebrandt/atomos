@@ -114,7 +114,7 @@ crates/atomos-testd/src/probe/crossing.rs	71
 crates/atomos-testd/src/probe/dhcp.rs	160
 crates/atomos-testd/src/probe/layout.rs	3
 crates/atomos-testd/src/probe/lookup.rs	75
-crates/atomos-testd/src/probe/mod.rs	152
+crates/atomos-testd/src/probe/mod.rs	151
 crates/atomos-testd/src/probe/pages.rs	54
 crates/atomos-testd/src/probe/ports.rs	75
 crates/atomos-testd/src/probe/postgres.rs	111

@@ -1193,6 +1193,7 @@ mod tests {
             Zfs.signs_kernel_modules(),
             "the step signs what it installs"
         );
+        assert!(Zfs.builds_from_source(), "in the facility");
         assert_eq!(Zfs.after(), [crate::apt::ID, crate::kernel::ID]);
     }
 

@@ -113,6 +113,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 - **`atomos-threats`**, as `/usr/lib/atomos/atomos-threats`, where the
   machine's resolver asks upstream: the fetcher of the DNS threat feeds the
   resolver refuses names by (decision 0089).
+- **`atomos-node`**, as `/usr/lib/atomos/atomos-node`, where the machine
+  has an interface to attach the XDP program to: the loader that keeps the
+  program the `ingress` module compiled attached in front of the network
+  stack (decision 0086).
 
 ## What a block brings beyond its fields
 

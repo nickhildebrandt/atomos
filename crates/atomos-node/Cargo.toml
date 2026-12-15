@@ -1,0 +1,39 @@
+[package]
+name = "atomos-node"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The agent on every atomos machine (Q-319), and the one process that holds CAP_BPF (decision 0086): today the XDP ingress program, compiled by the build and loaded, configured and kept attached to the interfaces the configuration derives"
+
+[dependencies]
+atomos-journal = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# The loader of the ingress program: pure Rust over the bpf(2) system call,
+# no libbpf and no external command (decision 0086).
+aya = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The digest of the object the compiler makes, held to the pinned one
+# (tests/object.rs).
+atomos-cryptography = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# The reader aya loads an object with, asked of the object the compiler
+# makes from the program's sources, without a kernel (tests/object.rs).
+aya-obj = { workspace = true }
+# The digest written as the pin writes it (tests/object.rs).
+hex = { workspace = true }
+# The attachment reader held to any input (§7); the afl target is
+# fuzz/targets/read_xdp_attachment.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -404,8 +404,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  268                                                                                │
-│ Build steps   32                                                                                 │
+│ Expectations  276                                                                                │
+│ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -476,6 +476,11 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ connections   6 % of the memory, 131072       because this machine carries other machines'       │
 │               entries at least                connections: it serves a network, or the internet  │
 │                                               reaches something of its (measurement 0097)        │
+│ ingress       XDP on private (early, dhcp,    because what the ruleset drops anyway is dropped   │
+│               storm)                          before the stack, DHCP is limited per client where │
+│                                               Kea's packet socket sees a frame before the        │
+│                                               ruleset, and broadcast and multicast where this    │
+│                                               machine provides the network (decision 0086)       │
 │ outputs       uki                             because `outputs` is not written, and a machine is │
 │                                               booted from that                                   │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤

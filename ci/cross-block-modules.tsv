@@ -18,3 +18,4 @@ crates/atomos-config/src/expectations/trust.rs	the internal CA a project's machi
 crates/atomos-config/src/expectations/wire.rs	the claims as the daemon that answers them reads them, a format, for every block alike
 crates/atomos-config/src/expectations/world.rs	the world the claims ask about, as the prober serves it, for every block alike
 crates/atomos-config/src/expectations/updates.rs	the slot every machine on a disk runs from and whether the version in it was marked good: the target's, as the `updates` module writes for every such machine
+crates/atomos-config/src/expectations/ingress.rs	the XDP program every machine on a network loads (decision 0086), derived from the roles of its networks, which no block of a machine's file writes

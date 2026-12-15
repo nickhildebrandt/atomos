@@ -214,6 +214,15 @@ pub const THREATS_EXPOSURE: u32 = 19;
 /// same score.
 pub const THREATS_LOADER_EXPOSURE: u32 = 13;
 
+/// The ceiling for `atomos-node`, which loads the XDP program and keeps it
+/// attached (decision 0086), in tenths: a unit of atomos's own, written
+/// through the unit module and so under its baseline, scoring 1.6 -- a user
+/// systemd makes up for it, `CAP_BPF` and `CAP_NET_ADMIN`, the machine's
+/// network namespace with no address family, and the `bpf` call. 1.9 leaves
+/// the room a systemd update moving a weight needs, as the other ceilings
+/// do.
+pub const NODE_EXPOSURE: u32 = 19;
+
 /// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
 /// drop-in brings it to 2.9 -- what is left is setting the clock and answering
 /// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
@@ -553,6 +562,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if crate::threats::of(config).is_some() {
         daemons.push((ONCE[0].to_owned(), THREATS_EXPOSURE));
         daemons.push((ONCE[1].to_owned(), THREATS_LOADER_EXPOSURE));
+    }
+    // And the program that keeps the XDP program attached, where there is
+    // an interface to attach it to (decision 0086).
+    if !crate::ingress::attachments(config).is_empty() {
+        daemons.push((atomos_node::program::UNIT.to_owned(), NODE_EXPOSURE));
     }
     // And the program that keeps the domain, where one is kept.
     if config.dyndns.is_some() {

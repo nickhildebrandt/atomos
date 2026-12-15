@@ -110,6 +110,9 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         (Network::None, "none", true),
         (Network::Unix, "AF_UNIX", true),
         (Network::Internet, "AF_UNIX AF_INET AF_INET6", false),
+        // The machine's own interfaces, and no socket to reach anything on
+        // them with (decision 0086).
+        (Network::Interfaces, "none", false),
     ] {
         let rendered = directives(&unit_of(&plain().reaching(network)));
         assert_eq!(
@@ -470,6 +473,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::Administer, "CAP_SYS_ADMIN"),
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
         (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),
+        (Capability::LoadPrograms, "CAP_BPF"),
     ] {
         let rendered = directives(&unit_of(&Service {
             capabilities: vec![capability],
@@ -639,6 +643,24 @@ fn the_journal_s_sealing_is_a_case_with_one_difference_and_no_call_more() {
     let mut baseline = directives(&unit_of(&plain()));
     baseline.remove("ProcSubset");
     assert_eq!(rendered, baseline);
+}
+
+#[test]
+fn a_packet_filter_is_a_case_with_one_call_more_and_nothing_lifted() {
+    // Decision 0086: bpf loads the program, makes its maps and attaches it,
+    // and @system-service leaves it out; nothing else of the baseline moves.
+    let unit = unit_of(&plain().excepted(Exception::PacketFilter));
+    assert!(
+        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=bpf\n"),
+        "the baseline's set and one call more, in that order: {unit}"
+    );
+    assert!(unit.contains("makes the bpf system call"), "{unit}");
+    let rendered = directives(&unit);
+    for (directive, value) in &directives(&unit_of(&plain())) {
+        if directive != "SystemCallFilter" {
+            assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
+        }
+    }
 }
 
 /// A service that draws on the screen, as the kiosk's does.
@@ -1401,6 +1423,23 @@ fn restart_shapes() -> Vec<Service> {
     .collect()
 }
 
+/// Each case the baseline names an exception for: a browser, the journal's
+/// sealing, and what loads a packet filter, which reaches the machine's interfaces with no
+/// socket and holds the two capabilities that load and attach it.
+fn excepted_shapes() -> Vec<Service> {
+    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
+    vec![
+        program("browser").excepted(Exception::Browser),
+        program("sealing").excepted(Exception::JournalSealing),
+        Service {
+            capabilities: vec![Capability::LoadPrograms, Capability::ManageNetwork],
+            ..program("filter")
+                .excepted(Exception::PacketFilter)
+                .reaching(Network::Interfaces)
+        },
+    ]
+}
+
 /// Every shape a unit can take: each kind, each restart, every capability and
 /// device, each named exception, every kind of user and each case of root,
 /// each network, and the
@@ -1500,8 +1539,7 @@ fn every_shape() -> Vec<Service> {
         });
     }
     shapes.extend(restart_shapes());
-    shapes.push(program("browser").excepted(Exception::Browser));
-    shapes.push(program("sealing").excepted(Exception::JournalSealing));
+    shapes.extend(excepted_shapes());
     shapes.extend(root_shapes());
     shapes.extend(conditioned_shapes());
     shapes

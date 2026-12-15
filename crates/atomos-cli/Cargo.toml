@@ -26,6 +26,7 @@ assets = [
     ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
     ["target/release/atomos-init", "usr/lib/atomos/", "644"],
     ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-node", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
     ["target/release/atomos-threats", "usr/lib/atomos/", "644"],

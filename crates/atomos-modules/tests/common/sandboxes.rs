@@ -102,7 +102,8 @@ impl Sandbox for Nothing {
 
 /// A build facility that builds nothing: every package named is there, and
 /// what is asked to be built was built already -- the two modules and a
-/// program, a few bytes each -- and is signed by a mark at its end.
+/// program of OpenZFS, and the XDP program's object, a few bytes each -- and
+/// is signed by a mark at its end.
 pub(crate) struct StandIn;
 
 impl Facility for StandIn {
@@ -132,6 +133,7 @@ impl Facility for StandIn {
             ("/modules/spl.ko", &b"\x7fELF spl"[..]),
             ("/modules/zfs.ko", b"\x7fELF zfs"),
             ("/usr/sbin/zpool", b"\x7fELF zpool"),
+            ("/ingress.o", b"\x7fELF ingress"),
         ] {
             built.write(path, contents, 0o755).ok()?;
         }

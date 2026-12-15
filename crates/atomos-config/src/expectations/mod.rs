@@ -26,6 +26,7 @@ mod firewall;
 mod hardening;
 mod hardware;
 mod health;
+mod ingress;
 pub(crate) mod journal;
 mod kiosk;
 mod links;
@@ -57,8 +58,8 @@ use crate::schema::firewall::Port;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,
     DHCP_EXPOSURE, DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
-    RESOLVER_EXPOSURE, SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
-    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, ZED_EXPOSURE,
+    NODE_EXPOSURE, RESOLVER_EXPOSURE, SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE,
+    SUPPLICANT_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, ZED_EXPOSURE,
 };
 pub use networks::{
     ASKING, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_subnet_file,
@@ -465,6 +466,36 @@ pub enum Check {
         network: String,
         /// A TCP port this machine answers there.
         port: Port,
+    },
+    /// The kernel, running the image's own XDP ingress program on frames
+    /// the daemon makes (decision 0086), gives each the verdict the program
+    /// is for: drops a martian source and TCP flags no stack sends, as the
+    /// ruleset's early chain does; holds a client's DHCP messages to their
+    /// budget per source and a flood of newcomers to theirs per port; lets
+    /// a frame with a VLAN tag and an ordinary one through -- and says what
+    /// a frame costs it.
+    IngressVerdicts,
+    /// The XDP program the kernel runs on `interface` is the image's
+    /// ingress program: its tag is the tag the kernel gives the image's
+    /// object.
+    IngressAttached {
+        /// The interface, a network's.
+        interface: String,
+    },
+    /// `atomos-node`'s own round, over an instance of the image's program
+    /// attached by a link to an interface the daemon makes, attaches it
+    /// again once the kernel has taken the link off under it -- the
+    /// interface gone and made again at the same index, so that only the
+    /// kernel's word on the link can tell.
+    IngressReattached,
+    /// A flood of DHCP discoveries for made-up hardware addresses, sent on
+    /// `network` as `flood` says, is answered within the newcomers' budgets,
+    /// while a client asking at the same time gets its lease.
+    DhcpFloodWithstood {
+        /// The network the flood is sent on, which Kea serves.
+        network: String,
+        /// How its frames are sent.
+        flood: Flood,
     },
     /// A handshake from afar -- an address of the internet's beyond the
     /// network, which the prober holds there for the while -- to this
@@ -905,6 +936,35 @@ impl Speaks {
     }
 }
 
+/// How the frames of a DHCP starvation are sent ([`Check::DhcpFloodWithstood`]):
+/// each asks for a made-up hardware address (`chaddr`), and the manner says
+/// what the frame around it carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flood {
+    /// From the made-up address itself, as a crowd of new clients sends.
+    MadeUp,
+    /// From the hardware address of a client that holds a lease, borrowed:
+    /// the source is a known client's, the address asked for is not.
+    SpoofedSource,
+    /// On a VLAN's wire with a priority tag within the VLAN's own -- a tag
+    /// within a tag, which the VLAN's interface strips once more and hands
+    /// its packet taps as its own.
+    DoubleTagged,
+}
+
+impl Flood {
+    /// How the wire writes it: `made-up`, `spoofed-source` or
+    /// `double-tagged`.
+    #[must_use]
+    pub fn written(self) -> &'static str {
+        match self {
+            Self::MadeUp => "made-up",
+            Self::SpoofedSource => "spoofed-source",
+            Self::DoubleTagged => "double-tagged",
+        }
+    }
+}
+
 /// A name, asked from a network of this machine's resolver as a client
 /// asks: what [`Check::Resolves`] asks of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1308,6 +1368,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
         country.as_ref(),
     ));
     out.extend(firewall::derive(config));
+    out.extend(ingress::derive(config));
     out.extend(operator_tests::derive(config));
     out.extend(asks::derive(config));
     out.extend(links::derive(config));

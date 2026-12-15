@@ -486,6 +486,10 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     {
         build.arg("--threats").arg(shipped("atomos-threats"));
     }
+    // A machine on a network, which loads the XDP program (decision 0086):
+    // handed always, and read by the build only where there is an
+    // interface to attach the program to.
+    build.arg("--node").arg(shipped("atomos-node"));
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);
     }

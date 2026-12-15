@@ -116,6 +116,21 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
     },
     Row {
+        id: "ingress",
+        claims: Claimed::Ids(&["ingress:"]),
+        // The object Debian's clang makes as the facility makes it, twice
+        // alike; its maps and its program as the loader asks for them are
+        // atomos-node's oracle; and the unit scored under its ceiling.
+        oracle: Tests(&[
+            "clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice",
+            "systemd_analyze_scores_the_packet_filter_s_unit_under_its_ceiling",
+        ]),
+        // The gateway's verdicts and attachments asked on it, and its DHCP
+        // flooded by the prober from the private network's wire.
+        scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
+        faults: Tests(BROKEN),
+    },
+    Row {
         id: "threats",
         claims: Claimed::Ids(&["dns:threats/"]),
         oracle: Tests(&[

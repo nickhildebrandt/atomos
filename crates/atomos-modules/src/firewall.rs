@@ -1327,7 +1327,9 @@ const DNS_RATE: &str = "200/second burst 100 packets";
 ///
 /// A client asks when it arrives and then twice per lease. Sixty a minute is a
 /// machine rebooting in a loop and still being served; it is nowhere near what
-/// it takes to exhaust a pool.
+/// it takes to exhaust a pool. The XDP program in front of the stack holds a
+/// known client to the same (decision 0086); what bounds a flood of made-up
+/// clients is its budget for newcomers, which no rule per address can be.
 const DHCP_RATE: &str = "60/minute";
 
 /// How often one client may ask what time it is.
@@ -2536,6 +2538,21 @@ mod tests {
                 super::SSH_BURST
             )
         );
+    }
+
+    #[test]
+    fn the_dhcp_limit_per_client_is_the_xdp_program_s() {
+        // Decision 0086: the program in front of the stack lets a known
+        // client through at the rate the ruleset means, and nftables' own
+        // burst is five packets, which `60/minute` leaves unsaid.
+        use atomos_node::xdp::budgets::{Budget, Class, Scope, rate};
+        let program = rate(Budget {
+            class: Class::Dhcp,
+            scope: Scope::Source,
+        })
+        .expect("a budget per client");
+        assert_eq!(super::DHCP_RATE, format!("{}/minute", program.frames));
+        assert_eq!((program.seconds, program.burst), (60, 5));
     }
 
     #[test]

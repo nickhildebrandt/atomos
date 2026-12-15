@@ -367,13 +367,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All thirty-three crates are created on day one, even while empty. Cutting a grown
+All thirty-five crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -404,7 +404,11 @@ vulnerability scan of round 16 -- the feeds, their formats and the matching,
 which the scans of roadmap M4.4 to M4.7 extend -- a crate of its own, and
 [decision 0089](docs/decisions/0089-dns-threat-feeds.md), which made the
 fetcher of the DNS threat feeds a program of atomos's own, on the target,
-with the network and nothing else).
+with the network and nothing else, and [decision
+0086](docs/decisions/0086-xdp-and-the-dhcp-limit.md), which made the one
+process that holds `CAP_BPF` -- the loader of the XDP program in front of
+the network stack, and the agent every machine runs (Q-319) -- a program of
+its own, on the target, with no socket at all).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -434,6 +438,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
 | `atomos-threats` | The DNS threat feeds of a machine that serves a network (decision 0089): fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones |
+| `atomos-node` | The agent on every atomos machine (Q-319), and the one process that holds CAP_BPF (decision 0086): today the XDP ingress program, compiled by the build and loaded, configured and kept attached to the interfaces the configuration derives |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -465,9 +470,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-threats`, `atomos-testd`,
-  `atomos-vault`, `atomos-keyring` and `atomos-dyndns` depend on nothing from the
-  build side. They run on the target
+- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-threats`, `atomos-node`,
+  `atomos-testd`, `atomos-vault`, `atomos-keyring` and `atomos-dyndns` depend on
+  nothing from the build side. They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, and on `atomos-journal`. It runs on the target,
@@ -495,6 +500,13 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-modules` read its catalogue of feeds, its reader of a name and its
   writer of a zone -- pure functions, no process and no file system -- so
   that what the build writes and what the program keeps are one format.
+- `atomos-node` depends on `atomos-journal` and `atomos-version`, and on
+  aya, the pure-Rust loader of a BPF object. It runs on the target, as the
+  unit of the `ingress` module asks it (decision 0086). `atomos-config`,
+  `atomos-modules` and `atomos-testd` read its reader of an attachment, its
+  budgets, the program's sources and the layout of its maps -- pure
+  functions and data -- so that what the build derives, what it compiles,
+  what the machine loads and what the daemon asks are one description.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile. It is a file format,
   and both sides of the machine's life read it: whoever may read the settings
@@ -633,7 +645,7 @@ release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
 `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-`atomos-pools`, `atomos-update` and `atomos-threats` are separate files beside the `atomos` binary, found by it and never through a
+`atomos-pools`, `atomos-update`, `atomos-threats` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.

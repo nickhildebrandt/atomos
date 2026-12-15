@@ -19,6 +19,7 @@ mod firewall;
 mod hardening;
 mod hardware;
 mod health;
+mod ingress;
 mod kiosk;
 mod mounts;
 mod networks;

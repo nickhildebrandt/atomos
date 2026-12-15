@@ -16,6 +16,10 @@ description = "Configuration schema, parsing and validation"
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The XDP ingress program's protections and how an interface is attached
+# (decision 0086), which the attachments are derived as: a leaf of the
+# target's that reaches nothing of the build.
+atomos-node = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --
 # and the reader of a name a feed lists, which an allowance is held to
 # (decision 0089): a leaf of the target's that reaches nothing of the build.

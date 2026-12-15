@@ -1,0 +1,1001 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A DHCP starvation, as an attacker sends one (docs/boot/testd.md:
+//! `dhcp-flood-withstood`, decision 0086): made-up hardware addresses, as
+//! fast as the prober sends them, each asking twice -- so that one seen
+//! before is no client for having been seen -- and taking every address it
+//! is offered with a request, as a whole exchange does (RFC 2131, 3.1).
+//!
+//! The flood is this daemon again, run in the network's namespace as
+//! `flood-discoveries`, on a packet socket: each frame carries its own
+//! source address, which a socket of IPv4's cannot give it. A packet socket
+//! is told the card it sends on by the address of a frame it saw there --
+//! the kernel's own, of the first message a client sent to a server, which
+//! the prober has its card send before the flood -- so that no address is
+//! made here by hand. It counts the offers and acknowledgements to the
+//! flood's transactions, and says all three counts.
+//!
+//! Beside the flood: a client that held a lease before it asks again and is
+//! leased, and a new client after it still finds a free address.
+//!
+//! A flood is sent in one of three manners ([`Flood`]): from the made-up
+//! addresses themselves; from the address of the client that holds a lease,
+//! borrowed, each frame asking for a made-up one; or, on a network that
+//! arrives tagged, with a priority tag within the VLAN's own, which the
+//! card adds as it sends.
+
+use std::io::Read;
+use std::net::Ipv4Addr;
+use std::os::fd::{AsFd, OwnedFd};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use atomos_node::xdp::budgets::{self, Budget, Class, Scope};
+use rustix::net::{
+    AddressFamily, RecvFlags, SendFlags, SocketAddrAny, SocketFlags, SocketType, eth,
+};
+
+use super::dhcp::{self, Runner};
+use super::forged::handed_until;
+use super::{Prober, Stand, itself};
+use crate::answer::Answer;
+use crate::ingress::frames::{
+    Answered, answered, discovery, made_up, request, sent_from, tagged, to_a_server,
+};
+
+/// How a flood is sent: how many made-up addresses a second, for how long,
+/// how long its answers are waited for after it, and how long the first
+/// frame it learns its card from is waited for.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Starvation {
+    /// Made-up addresses a second, each asking twice.
+    pub(crate) rate: u64,
+    /// For how long.
+    pub(crate) lasting: Duration,
+    /// How long answers are still counted after it.
+    pub(crate) answered_within: Duration,
+    /// How long a client's first message is waited for.
+    pub(crate) awaited: Duration,
+}
+
+/// The flood the prober sends: 2,500 made-up addresses a second, 5,000
+/// discoveries, for ten seconds -- more than a thousand times what the
+/// newcomers' budget per port lets through -- its answers counted two
+/// seconds after.
+pub(crate) const STARVATION: Starvation = Starvation {
+    rate: 2_500,
+    lasting: Duration::from_secs(10),
+    answered_within: Duration::from_secs(2),
+    awaited: Duration::from_secs(10),
+};
+
+/// How a flood's frames are sent, each asking for a made-up hardware
+/// address: as the claim's last field writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flood {
+    /// From the made-up address itself: `made-up`.
+    MadeUp,
+    /// From the address of the client that holds a lease, [`CLIENT`]'s:
+    /// `spoofed-source`.
+    SpoofedSource,
+    /// With a priority tag within the tag the card adds: `double-tagged`.
+    DoubleTagged,
+}
+
+impl Flood {
+    /// The manner `word` writes, where it writes one.
+    pub(crate) fn read(word: &str) -> Option<Self> {
+        match word {
+            "made-up" => Some(Self::MadeUp),
+            "spoofed-source" => Some(Self::SpoofedSource),
+            "double-tagged" => Some(Self::DoubleTagged),
+            _ => None,
+        }
+    }
+
+    /// How it is written.
+    fn word(self) -> &'static str {
+        match self {
+            Self::MadeUp => "made-up",
+            Self::SpoofedSource => "spoofed-source",
+            Self::DoubleTagged => "double-tagged",
+        }
+    }
+
+    /// A client's message `frame`, as the flood sends it.
+    fn sent(self, frame: &[u8]) -> Vec<u8> {
+        match self {
+            Self::MadeUp => frame.to_vec(),
+            Self::SpoofedSource => sent_from(frame, CLIENT_HARDWARE),
+            Self::DoubleTagged => tagged(frame, 0),
+        }
+    }
+
+    /// The budget that bounds what it takes: the newcomers' per port --
+    /// every made-up address a newcomer of its own -- or, where the source
+    /// is borrowed, the one newcomer's that source is.
+    fn bounded_by(self) -> Budget {
+        let scope = if self == Self::SpoofedSource {
+            Scope::Source
+        } else {
+            Scope::Port
+        };
+        Budget {
+            class: Class::Newcomer,
+            scope,
+        }
+    }
+}
+
+/// The mark of the flood's transactions, in their first byte, so that an
+/// answer to another client is not counted.
+const MARK: u32 = 0xa7 << 24;
+
+/// The hardware address of the flood's `index`th made-up client, `salt`
+/// telling one run's from another's -- whose leases Kea may still hold.
+fn flooder(salt: [u8; 2], index: u32) -> [u8; 6] {
+    let [_, a, b, c] = index.to_be_bytes();
+    made_up([salt[0], salt[1], 0xa7, a, b, c])
+}
+
+/// How many leases a flood sent as `flood` says may take, held: one for
+/// every two messages the budget that bounds it lets through over the flood
+/// and the time after it -- a lease is a discovery and a request -- and
+/// five for the answers still on their way.
+#[must_use]
+pub(crate) fn bound(starvation: &Starvation, flood: Flood) -> u64 {
+    let rate = budgets::rate(flood.bounded_by()).unwrap_or(budgets::Rate::per_second(0, 0));
+    let seconds = (starvation.lasting + starvation.answered_within).as_secs();
+    u64::midpoint(rate.burst, rate.frames * seconds / rate.seconds) + 5
+}
+
+/// What a flood came to: discoveries sent, and offers and acknowledgements
+/// that answered them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Starved {
+    /// Discoveries sent.
+    pub(crate) sent: u64,
+    /// Offers to them.
+    pub(crate) offers: u64,
+    /// Leases acknowledged to the requests that took them.
+    pub(crate) leases: u64,
+}
+
+impl std::fmt::Display for Starved {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{} {} {}", self.sent, self.offers, self.leases)
+    }
+}
+
+/// What `flood-discoveries` said, read back -- or why it is no count.
+fn starved(printed: &str) -> Result<Starved, String> {
+    let mut words = printed.split_whitespace().map(str::parse::<u64>);
+    match (words.next(), words.next(), words.next(), words.next()) {
+        (Some(Ok(sent)), Some(Ok(offers)), Some(Ok(leases)), None) => Ok(Starved {
+            sent,
+            offers,
+            leases,
+        }),
+        _ => Err(format!(
+            "flood-discoveries said {:?}, which is no count of discoveries, offers and leases",
+            printed.trim()
+        )),
+    }
+}
+
+/// What the claim saw: the flood, the client with a lease asked again
+/// during it, and a new client asking after it.
+struct Seen {
+    flooded: Result<Starved, String>,
+    again: Result<Ipv4Addr, String>,
+    new: Result<Ipv4Addr, String>,
+}
+
+/// The answer to what the claim saw of a flood sent as `flood` says.
+fn withstood(seen: Seen, starvation: &Starvation, flood: Flood) -> Answer {
+    let flooded = match seen.flooded {
+        Ok(flooded) => flooded,
+        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+    };
+    let most = bound(starvation, flood);
+    let budget = flood.bounded_by();
+    let sent = flooded.sent;
+    match (seen.again, seen.new) {
+        (Err(why), _) => Answer::Failed(format!(
+            "a client that held a lease was leased nothing during a flood of {sent} \
+             discoveries: {why}"
+        )),
+        (_, Err(why)) => Answer::Failed(format!(
+            "a new client found no free address after a flood of {sent} discoveries took {} \
+             leases: {why}",
+            flooded.leases
+        )),
+        _ if flooded.leases > most => Answer::Failed(format!(
+            "{sent} discoveries for made-up addresses, {}, took {} leases, where the {} \
+             budget lets {most} be taken",
+            flood.word(),
+            flooded.leases,
+            budget
+        )),
+        (Ok(again), Ok(new)) => Answer::Measured(format!(
+            "{sent} discoveries, {} offers and {} leases to them, at most {most}; a client \
+             with a lease was leased {again} during it, a new one {new} after",
+            flooded.offers, flooded.leases
+        )),
+    }
+}
+
+/// The card the trigger asks from, and the client that holds a lease,
+/// beside the wire.
+const CLIENT: (usize, &str) = (7, "02:00:00:00:a7:01");
+
+/// [`CLIENT`]'s hardware address, which a spoofed source borrows.
+const CLIENT_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0xa7, 0x01];
+
+/// The index of the new client beside the wire, whose address is drawn
+/// afresh for each run: one a run before leased would be no new client.
+const NEW: usize = 8;
+
+/// How long a lease Kea wrote takes at most to be known to the program:
+/// two of `atomos-node`'s rounds, and two seconds.
+const KNOWN_WITHIN: Duration = Duration::from_secs(12);
+
+/// How long the flood runs before the client with a lease asks again: long
+/// enough that the newcomers' budget is spent.
+const INTO_THE_FLOOD: Duration = Duration::from_secs(1);
+
+/// What runs a command for the prober from the flood's thread and its own:
+/// a [`Runner`] that may be shared between threads.
+type SharedRunner<'a> = &'a (dyn Fn(&[&str]) -> Result<String, String> + Sync);
+
+/// A hardware address of the new client's, drawn from the source of
+/// randomness at `randomness`.
+fn new_client(randomness: &std::path::Path) -> Result<String, String> {
+    let mut drawn = [0_u8; 2];
+    std::fs::File::open(randomness)
+        .and_then(|mut source| source.read_exact(&mut drawn))
+        .map_err(|error| atomos_journal::said(&error))?;
+    Ok(format!("02:00:00:a7:{:02x}:{:02x}", drawn[0], drawn[1]))
+}
+
+impl Prober {
+    /// Where the prober floods `network` from, and this daemon, which runs
+    /// there -- or why it cannot flood it.
+    fn flooding(&self, network: &str) -> Result<(&super::Side, String), String> {
+        let Some(side) = self.side(network) else {
+            return Err(format!("no wire is on {network}"));
+        };
+        if let Stand::Not(why) = &side.stand {
+            return Err(format!("{network}: {why}"));
+        }
+        Ok((side, itself()?))
+    }
+
+    /// `dhcp-flood-withstood`: a client leased on `network`'s wire and
+    /// known to the program, then a flood there sent as `flood` says, its
+    /// card's own discovery first, the client asking again a second into
+    /// it, and a new client asking after it -- asked by `runner`, waited by
+    /// `wait`, the new client's address drawn from the source of randomness
+    /// at `randomness`.
+    pub(super) fn flood_withstood(
+        &self,
+        (network, flood): (&str, Flood),
+        (runner, wait): (SharedRunner<'_>, &dyn Fn(Duration)),
+        randomness: &std::path::Path,
+    ) -> Answer {
+        let (side, program) = match self.flooding(network) {
+            Ok(flooding) => flooding,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let namespace = side.namespace.as_str();
+        let asking: Runner<'_> = runner;
+        let (client, made) = dhcp::client(namespace, CLIENT, asking);
+        if let Err(why) = made.and_then(|()| dhcp::leased(&client, "starved", asking)) {
+            dhcp::left_nothing(namespace, &client, asking);
+            return Answer::Failed(format!(
+                "not asked: no client was leased before the flood: {why}"
+            ));
+        }
+        wait(KNOWN_WITHIN);
+        // What the flood printed, written by its thread, which the scope
+        // joins -- a panic of its resumed there.
+        let mut printed = Err(String::new());
+        let again = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                printed = runner(&[
+                    "ip",
+                    "netns",
+                    "exec",
+                    namespace,
+                    &program,
+                    "flood-discoveries",
+                    flood.word(),
+                ]);
+            });
+            // The card's own discovery, which the flood learns the card
+            // from; what it is answered is not this claim's.
+            let _ = dhcp::asked_once(namespace);
+            wait(INTO_THE_FLOOD);
+            dhcp::leased(&client, "starved", asking)
+        });
+        dhcp::left_nothing(namespace, &client, asking);
+        let new = new_client(randomness).and_then(|hardware| {
+            let (newcomer, made) = dhcp::client(namespace, (NEW, &hardware), asking);
+            let leased = made.and_then(|()| dhcp::leased(&newcomer, "newcomer", asking));
+            dhcp::left_nothing(namespace, &newcomer, asking);
+            leased
+        });
+        withstood(
+            Seen {
+                flooded: printed.and_then(|printed| starved(&printed)),
+                again,
+                new,
+            },
+            &STARVATION,
+            flood,
+        )
+    }
+}
+
+/// A packet socket handed every frame of its namespace's cards, sent and
+/// received, and able to send one whole. Needs `CAP_NET_RAW`.
+pub(crate) fn packet_socket() -> std::io::Result<OwnedFd> {
+    Ok(rustix::net::socket_with(
+        AddressFamily::PACKET,
+        SocketType::RAW,
+        SocketFlags::CLOEXEC,
+        Some(eth::ALL),
+    )?)
+}
+
+/// `flood-discoveries <manner>`: the flood `starvation` says, sent as the
+/// one argument writes it ([`Flood`]), on the card the first client's
+/// message to a server was seen on, on the socket `open` gives --
+/// [`packet_socket`]'s. Said as how many discoveries were sent and how many
+/// offers and leases answered them ([`Starved`]).
+pub(crate) fn flood_discoveries(
+    arguments: &[String],
+    open: impl FnOnce() -> std::io::Result<OwnedFd>,
+    starvation: &Starvation,
+) -> ExitCode {
+    let [manner] = arguments else {
+        eprintln!("flood-discoveries takes one argument: made-up, spoofed-source or double-tagged");
+        return ExitCode::FAILURE;
+    };
+    let Some(flood) = Flood::read(manner) else {
+        eprintln!(
+            "flood-discoveries: {manner:?} is no manner of flood: made-up, spoofed-source or \
+             double-tagged"
+        );
+        return ExitCode::FAILURE;
+    };
+    let came = open().and_then(|socket| {
+        let randomness = std::fs::File::open("/dev/urandom")?;
+        flooded(&socket, randomness, starvation, flood)
+    });
+    match came {
+        Ok(starved) => {
+            println!("{starved}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("flood-discoveries: {}", atomos_journal::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The card a client's first message to a server is seen on, by the
+/// kernel's address of it -- waited for until `until`.
+fn card_of_a_client(socket: impl AsFd, until: Instant) -> std::io::Result<SocketAddrAny> {
+    let mut frame = vec![0_u8; usize::from(u16::MAX)];
+    while Instant::now() < until {
+        let (_, length, from) = rustix::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT)
+            .or_else(|error| {
+                if error == rustix::io::Errno::AGAIN {
+                    std::thread::sleep(Duration::from_millis(10));
+                    Ok((0, 0, None))
+                } else {
+                    Err(error)
+                }
+            })?;
+        if let (true, Some(from)) = (to_a_server(&frame[..length]), from) {
+            return Ok(from);
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::TimedOut,
+        "no client's message to a server was seen to learn the card from",
+    ))
+}
+
+/// What the flood's listener does with a server's answer: an offer to one
+/// of the flood's transactions counted and taken with a request, an
+/// acknowledgement to one counted as a lease.
+fn heard(
+    answer: Answered,
+    salt: [u8; 2],
+    send: &mut dyn FnMut(&[u8]),
+    (offers, leases): (&mut u64, &mut u64),
+) {
+    if answer.xid & 0xff00_0000 != MARK {
+        return;
+    }
+    let index = answer.xid & 0x00ff_ffff;
+    match (answer.kind, answer.server) {
+        (2, Some(server)) => {
+            *offers += 1;
+            send(&request(
+                flooder(salt, index),
+                answer.xid,
+                (answer.address, server),
+            ));
+        }
+        (5, _) => *leases += 1,
+        _ => {}
+    }
+}
+
+/// The flood `starvation` says, sent as `flood` says, on `socket`, its salt
+/// drawn from `randomness`, and its answers heard on a thread of its own.
+fn flooded(
+    socket: &OwnedFd,
+    mut randomness: impl Read + Send,
+    starvation: &Starvation,
+    flood: Flood,
+) -> std::io::Result<Starved> {
+    let mut salt = [0_u8; 2];
+    randomness.read_exact(&mut salt)?;
+    let card = card_of_a_client(socket, Instant::now() + starvation.awaited)?;
+    let until = Instant::now() + starvation.lasting + starvation.answered_within;
+    // The answers heard, written by the thread that hears them, which the
+    // scope joins -- a panic of its resumed there.
+    let mut heard_back = Ok((0_u64, 0_u64));
+    let sent = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let (mut offers, mut leases) = (0_u64, 0_u64);
+            let mut send = |frame: &[u8]| {
+                let _ = rustix::net::sendto(socket, &flood.sent(frame), SendFlags::empty(), &card);
+            };
+            heard_back = handed_until(socket, until, |frame| {
+                if let Some(answer) = answered(frame) {
+                    heard(answer, salt, &mut send, (&mut offers, &mut leases));
+                }
+                false
+            })
+            .map(|_| (offers, leases));
+        });
+        let started = Instant::now();
+        let mut sent = 0_u64;
+        let mut index = 0_u32;
+        while started.elapsed() < starvation.lasting && index < 0x0100_0000 {
+            let due = Duration::from_micros(
+                u64::from(index).saturating_mul(1_000_000) / starvation.rate.max(1),
+            );
+            std::thread::sleep(due.saturating_sub(started.elapsed()));
+            let frame = flood.sent(&discovery(flooder(salt, index), MARK | index));
+            for _ in 0..2 {
+                sent += u64::from(
+                    rustix::net::sendto(socket, &frame, SendFlags::empty(), &card).is_ok(),
+                );
+            }
+            index += 1;
+        }
+        sent
+    });
+    let (offers, leases) = heard_back?;
+    Ok(Starved {
+        sent,
+        offers,
+        leases,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+    use std::os::fd::OwnedFd;
+    use std::process::ExitCode;
+    use std::time::Duration;
+
+    use rustix::net::AddressFamily;
+
+    use super::super::tests::standing;
+    use super::super::{Address, Internet, Network, Side, Stand};
+    use super::{
+        CLIENT, CLIENT_HARDWARE, Flood, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen,
+        Starvation, Starved, bound, card_of_a_client, flood_discoveries, flooded, flooder, heard,
+        new_client, packet_socket, starved, withstood,
+    };
+    use crate::answer::Answer;
+    use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
+
+    /// A source of randomness that is not there.
+    const NOWHERE_AT: &str = "/nonexistent/random";
+
+    /// A prober standing on `lan` as `stand`.
+    fn prober(stand: Stand) -> super::super::Prober {
+        standing(vec![Side {
+            network: Network {
+                name: "lan".to_owned(),
+                provider: false,
+                address: Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "probe0".to_owned(),
+            stand,
+            named: None,
+            another: None,
+        }])
+    }
+
+    /// A runner that answers the flood with `flooded` and every client
+    /// with an address, logging what it was asked.
+    fn answering<'a>(
+        flooded: &'static str,
+        asked: &'a std::sync::Mutex<Vec<String>>,
+    ) -> impl Fn(&[&str]) -> Result<String, String> + Sync + 'a {
+        move |argv: &[&str]| -> Result<String, String> {
+            let line = argv.join(" ");
+            asked.lock().expect("the list").push(line.clone());
+            if line.contains(" flood-discoveries ") {
+                Ok(flooded.to_owned())
+            } else if line.contains("address show") {
+                Ok("5: ask7 inet 192.168.42.150/24 brd 192.168.42.255\n".to_owned())
+            } else {
+                Ok(String::new())
+            }
+        }
+    }
+
+    #[test]
+    fn the_prober_leases_a_client_floods_its_wire_and_asks_again_and_anew() {
+        let asked = std::sync::Mutex::new(Vec::new());
+        let runner = answering("50000 64 30\n", &asked);
+        let waited = std::sync::Mutex::new(Vec::new());
+        let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
+        let drawn = tempfile::NamedTempFile::new().expect("a file");
+        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
+        let answer = prober(Stand::Client).flood_withstood(
+            ("lan", Flood::MadeUp),
+            (&runner, &wait),
+            drawn.path(),
+        );
+        assert_eq!(
+            answer,
+            Answer::Measured(
+                "50000 discoveries, 64 offers and 30 leases to them, at most 37; a client with \
+                 a lease was leased 192.168.42.150 during it, a new one 192.168.42.150 after"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            *waited.lock().expect("the list"),
+            [KNOWN_WITHIN, INTO_THE_FLOOD]
+        );
+        let asked = asked.lock().expect("the list");
+        assert!(
+            asked
+                .iter()
+                .any(|line| line.starts_with("ip netns exec probe0 ")
+                    && line.ends_with(" flood-discoveries made-up")),
+            "{asked:?}"
+        );
+        assert!(
+            asked
+                .iter()
+                .any(|line| line.contains("address 02:00:00:00:a7:01 type macvlan")),
+            "{asked:?}"
+        );
+        assert!(
+            asked
+                .iter()
+                .any(|line| line.contains("address 02:00:00:a7:5a:5a type macvlan")),
+            "{asked:?}"
+        );
+    }
+
+    #[test]
+    fn a_client_not_leased_before_the_flood_is_no_flood_asked() {
+        let runner = |argv: &[&str]| -> Result<String, String> {
+            if argv.contains(&"udhcpc") {
+                Err("no lease".to_owned())
+            } else {
+                Ok(String::new())
+            }
+        };
+        let wait = |_: Duration| {};
+        assert_eq!(
+            prober(Stand::Client).flood_withstood(
+                ("lan", Flood::MadeUp),
+                (&runner, &wait),
+                std::path::Path::new(NOWHERE_AT)
+            ),
+            Answer::Failed("not asked: no client was leased before the flood: no lease".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_prober_that_does_not_stand_on_the_network_does_not_flood_it() {
+        let runner = |_: &[&str]| -> Result<String, String> { Err("ran".to_owned()) };
+        let wait = |_: Duration| {};
+        assert_eq!(
+            prober(Stand::Client).flood_withstood(
+                ("wan", Flood::MadeUp),
+                (&runner, &wait),
+                std::path::Path::new(NOWHERE_AT)
+            ),
+            Answer::Failed("not asked: no wire is on wan".to_owned())
+        );
+        assert_eq!(
+            prober(Stand::Not("no card")).flood_withstood(
+                ("lan", Flood::MadeUp),
+                (&runner, &wait),
+                std::path::Path::new(NOWHERE_AT)
+            ),
+            Answer::Failed("not asked: lan: no card".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_flood_may_take_a_lease_for_every_two_messages_the_newcomers_budget_lets_through() {
+        // (16 at once and four a second over twelve seconds) halved, and five.
+        assert_eq!(bound(&STARVATION, Flood::MadeUp), 37);
+        assert_eq!(bound(&STARVATION, Flood::DoubleTagged), 37);
+        // A borrowed source is one newcomer: (4 at once and 30 a minute over
+        // twelve seconds) halved, and five.
+        assert_eq!(bound(&STARVATION, Flood::SpoofedSource), 10);
+        let short = Starvation {
+            lasting: Duration::from_secs(1),
+            answered_within: Duration::ZERO,
+            ..STARVATION
+        };
+        assert_eq!(bound(&short, Flood::MadeUp), 15);
+        let drawn = tempfile::NamedTempFile::new().expect("a file");
+        std::fs::write(drawn.path(), [1, 1, 1]).expect("its bytes");
+        assert_eq!(new_client(drawn.path()), Ok("02:00:00:a7:01:01".to_owned()));
+        std::fs::write(drawn.path(), [1]).expect("too few bytes");
+        assert!(new_client(drawn.path()).is_err());
+        assert!(new_client(std::path::Path::new(NOWHERE_AT)).is_err());
+    }
+
+    #[test]
+    fn what_the_flood_said_is_read_back_or_refused() {
+        let flooded = Starved {
+            sent: 50_000,
+            offers: 64,
+            leases: 30,
+        };
+        assert_eq!(starved(&format!("{flooded}\n")), Ok(flooded));
+        assert_eq!(
+            starved("25000 3"),
+            Err(
+                "flood-discoveries said \"25000 3\", which is no count of discoveries, offers \
+                 and leases"
+                    .to_owned()
+            )
+        );
+        assert!(starved("1 2 3 4").is_err());
+        assert!(starved("one 2 3").is_err());
+    }
+
+    #[test]
+    fn a_flood_is_withstood_where_both_clients_are_leased_and_the_leases_stay_within() {
+        let address = Ipv4Addr::new(192, 168, 42, 150);
+        let within = || {
+            Ok(Starved {
+                sent: 50_000,
+                offers: 64,
+                leases: 30,
+            })
+        };
+        let seen = |flooded, again, new| Seen {
+            flooded,
+            again,
+            new,
+        };
+        assert!(matches!(
+            withstood(
+                seen(within(), Ok(address), Ok(address)),
+                &STARVATION,
+                Flood::MadeUp
+            ),
+            Answer::Measured(_)
+        ));
+        assert_eq!(
+            withstood(
+                seen(within(), Err("no lease".to_owned()), Ok(address)),
+                &STARVATION,
+                Flood::MadeUp
+            ),
+            Answer::Failed(
+                "a client that held a lease was leased nothing during a flood of 50000 \
+                 discoveries: no lease"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(within(), Ok(address), Err("no lease".to_owned())),
+                &STARVATION,
+                Flood::MadeUp
+            ),
+            Answer::Failed(
+                "a new client found no free address after a flood of 50000 discoveries took 30 \
+                 leases: no lease"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(
+                    Ok(Starved {
+                        sent: 50_000,
+                        offers: 900,
+                        leases: 101
+                    }),
+                    Ok(address),
+                    Ok(address)
+                ),
+                &STARVATION,
+                Flood::MadeUp
+            ),
+            Answer::Failed(
+                "50000 discoveries for made-up addresses, made-up, took 101 leases, where the \
+                 dhcp-newcomer per port budget lets 37 be taken"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(within(), Ok(address), Ok(address)),
+                &STARVATION,
+                Flood::SpoofedSource
+            ),
+            Answer::Failed(
+                "50000 discoveries for made-up addresses, spoofed-source, took 30 leases, where \
+                 the dhcp-newcomer per source budget lets 10 be taken"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(Err("no socket".to_owned()), Ok(address), Ok(address)),
+                &STARVATION,
+                Flood::MadeUp
+            ),
+            Answer::Failed("not asked: no socket".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_offer_to_the_flood_is_taken_and_an_acknowledgement_counted() {
+        let server = Ipv4Addr::new(10, 30, 0, 1);
+        let offered = Ipv4Addr::new(10, 30, 0, 100);
+        let mut sent: Vec<Vec<u8>> = Vec::new();
+        let (mut offers, mut leases) = (0, 0);
+        let mut record = |frame: &[u8]| sent.push(frame.to_vec());
+        let answer = |xid, kind, server| Answered {
+            xid,
+            kind,
+            address: offered,
+            server,
+        };
+        for each in [
+            answer(MARK | 3, 2, Some(server)),
+            answer(MARK | 3, 5, Some(server)),
+            answer(3, 2, Some(server)),
+            answer(MARK | 4, 2, None),
+            answer(MARK | 4, 6, Some(server)),
+        ] {
+            heard(each, [1, 2], &mut record, (&mut offers, &mut leases));
+        }
+        assert_eq!((offers, leases), (1, 1));
+        assert_eq!(sent.len(), 1);
+        assert_eq!(&sent[0][6..12], &flooder([1, 2], 3));
+        assert_eq!(&sent[0][42 + 240..42 + 243], &[53, 1, 3]);
+    }
+
+    #[test]
+    fn the_flood_takes_its_manner_and_says_why_it_could_not_send() {
+        let refused = || -> std::io::Result<OwnedFd> {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        for arguments in [
+            &[][..],
+            &["lan".to_owned()][..],
+            &["made-up".to_owned(), "lan".to_owned()][..],
+            &["made-up".to_owned()][..],
+        ] {
+            assert_eq!(
+                flood_discoveries(arguments, refused, &STARVATION),
+                ExitCode::FAILURE,
+                "{arguments:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_flood_s_socket_is_a_packet_socket_or_refused_for_want_of_the_right() {
+        // CAP_NET_RAW decides which: a packet socket where it is held, the
+        // kernel's refusal where it is not -- never a socket of another
+        // family, nor another failure.
+        let opened = packet_socket().map(|socket| rustix::net::sockopt::socket_domain(&socket));
+        assert!(
+            matches!(opened, Ok(Ok(AddressFamily::PACKET)))
+                || opened
+                    .as_ref()
+                    .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied),
+            "{opened:?}"
+        );
+    }
+
+    #[test]
+    fn a_flood_s_manner_is_read_as_written_and_shapes_each_frame() {
+        let frame = discovery(flooder([1, 2], 3), MARK | 3);
+        for (word, flood, sent) in [
+            ("made-up", Flood::MadeUp, frame.clone()),
+            (
+                "spoofed-source",
+                Flood::SpoofedSource,
+                sent_from(&frame, CLIENT_HARDWARE),
+            ),
+            ("double-tagged", Flood::DoubleTagged, tagged(&frame, 0)),
+        ] {
+            assert_eq!(Flood::read(word), Some(flood));
+            assert_eq!(flood.word(), word);
+            assert_eq!(flood.sent(&frame), sent, "{word}");
+        }
+        assert_eq!(Flood::read("made up"), None);
+        // The borrowed source is the client's that holds a lease.
+        assert_eq!(crate::ingress::hex(CLIENT_HARDWARE), CLIENT.1);
+    }
+
+    /// A flood short enough for a test: a tenth of a second at 1,000 a
+    /// second, answers counted a tenth after, a client awaited a second.
+    const SHORT: Starvation = Starvation {
+        rate: 1_000,
+        lasting: Duration::from_millis(100),
+        answered_within: Duration::from_millis(100),
+        awaited: Duration::from_secs(1),
+    };
+
+    /// A socket on the loopback, standing in for the packet socket: what a
+    /// datagram holds is the frame.
+    fn loopback() -> std::net::UdpSocket {
+        std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket")
+    }
+
+    /// A client on the loopback that sends its discovery to `flood`, then
+    /// answers every discovery it is sent with an offer of the same
+    /// transaction and every request with an acknowledgement, for
+    /// `answering`.
+    fn client_answering(
+        flood: std::net::SocketAddr,
+        answering: Duration,
+    ) -> std::thread::JoinHandle<u64> {
+        let client = loopback();
+        client
+            .send_to(&discovery([0x02; 6], 1), flood)
+            .expect("the client's discovery");
+        // What is no server's answer, which the flood passes over.
+        client.send_to(b"no answer", flood).expect("sent");
+        client.set_nonblocking(true).expect("not blocking");
+        std::thread::spawn(move || {
+            let until = std::time::Instant::now() + answering;
+            let mut answered = 0;
+            let mut frame = [0_u8; 1_500];
+            while std::time::Instant::now() < until {
+                let Ok(length) = client.recv(&mut frame) else {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                };
+                let mut reply = frame[..length].to_vec();
+                let kind = if reply[42 + 242] == 1 { 2 } else { 5 };
+                reply[34..38].copy_from_slice(&[0, 67, 0, 68]);
+                reply[42] = 2;
+                reply[42 + 242] = kind;
+                // The server's identifier, after the message type.
+                reply.truncate(42 + 243);
+                reply.extend_from_slice(&[54, 4, 10, 30, 0, 1, 255]);
+                answered += u64::from(client.send_to(&reply, flood).is_ok());
+            }
+            answered
+        })
+    }
+
+    #[test]
+    fn a_flood_is_sent_to_the_client_s_card_and_its_offers_taken() {
+        let socket = loopback();
+        let at = socket.local_addr().expect("its address");
+        let answering = client_answering(at, Duration::from_millis(400));
+        let came = flooded(
+            &OwnedFd::from(socket),
+            std::io::repeat(0x5a),
+            &SHORT,
+            Flood::MadeUp,
+        )
+        .expect("a flood");
+        let answered = answering.join().expect("the client");
+        assert!(came.sent > 0 && came.sent % 2 == 0, "{came:?}");
+        assert!(
+            came.offers > 0 && came.leases > 0 && came.offers + came.leases <= answered,
+            "{came:?}, {answered}"
+        );
+    }
+
+    #[test]
+    fn a_flood_ends_where_randomness_does() {
+        let socket = loopback();
+        let error = flooded(
+            &OwnedFd::from(socket),
+            std::io::empty(),
+            &SHORT,
+            Flood::MadeUp,
+        )
+        .expect_err("no randomness");
+        assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn a_card_is_learnt_from_a_client_s_message_or_the_wait_says_none_came() {
+        let socket = loopback();
+        let other = loopback();
+        // A datagram that is no client's message is passed over.
+        other
+            .send_to(b"no frame", socket.local_addr().expect("its address"))
+            .expect("sent");
+        other
+            .send_to(
+                &discovery([0x02; 6], 1),
+                socket.local_addr().expect("its address"),
+            )
+            .expect("sent");
+        let until = std::time::Instant::now() + Duration::from_secs(1);
+        let card = card_of_a_client(&socket, until).expect("a card");
+        assert_eq!(
+            std::net::SocketAddr::try_from(card).ok(),
+            other.local_addr().ok()
+        );
+        let silent = loopback();
+        let none = card_of_a_client(&silent, std::time::Instant::now() + SHORT.lasting)
+            .expect_err("nothing came");
+        assert_eq!(none.kind(), std::io::ErrorKind::TimedOut);
+        // A descriptor that is no socket is said as what it is.
+        let file = std::fs::File::open("/dev/null").expect("a file");
+        assert!(card_of_a_client(&file, until).is_err());
+    }
+
+    #[test]
+    fn the_flood_said_is_its_counts_and_a_flood_that_failed_says_why() {
+        let socket = loopback();
+        let at = socket.local_addr().expect("its address");
+        let answering = client_answering(at, Duration::from_millis(400));
+        assert_eq!(
+            flood_discoveries(
+                &["made-up".to_owned()],
+                || Ok(OwnedFd::from(socket)),
+                &SHORT
+            ),
+            ExitCode::SUCCESS
+        );
+        answering.join().expect("the client");
+        let silent = loopback();
+        let unseen = Starvation {
+            awaited: Duration::from_millis(50),
+            ..SHORT
+        };
+        assert_eq!(
+            flood_discoveries(
+                &["made-up".to_owned()],
+                || Ok(OwnedFd::from(silent)),
+                &unseen
+            ),
+            ExitCode::FAILURE
+        );
+    }
+}

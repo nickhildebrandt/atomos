@@ -23,6 +23,9 @@ use crate::claim::Claim;
 pub(crate) enum Answer {
     /// The machine agrees.
     Ok,
+    /// It agrees, and this is what was measured while it was asked: said
+    /// beside the answer, which is `ok`.
+    Measured(String),
     /// It does not, and this is what it said instead.
     Failed(String),
     /// Not a question for this machine, and this is whose it is.
@@ -36,18 +39,23 @@ impl Answer {
     /// The word that goes in the report.
     pub(crate) fn word(&self) -> &'static str {
         match self {
-            Self::Ok => "ok",
+            Self::Ok | Self::Measured(_) => "ok",
             Self::Failed(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
         }
     }
 
+    /// Whether the machine agrees.
+    pub(crate) fn holds(&self) -> bool {
+        matches!(self, Self::Ok | Self::Measured(_))
+    }
+
     /// What is worth saying beside it.
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok => "",
-            Self::Failed(why) | Self::Unbuilt(why) => why,
+            Self::Failed(why) | Self::Unbuilt(why) | Self::Measured(why) => why,
             Self::Elsewhere(why) => why,
         }
     }
@@ -70,7 +78,7 @@ pub(crate) fn about(claim: &Claim) -> Answer {
             ..claim.clone()
         };
         return match about(&inside) {
-            Answer::Ok => Answer::Ok,
+            Answer::Ok | Answer::Measured(_) => Answer::Ok,
             _ => Answer::Unbuilt(why.clone()),
         };
     }
@@ -85,6 +93,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_the_clock(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::ingress::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = not_from_here(kind) {
@@ -441,9 +452,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "clocked" | "not-clocked" => {
             Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
         }
-        "leased" | "not-leased" => {
-            Answer::Elsewhere("an address is handed to a client on a network as it asks for one")
-        }
+        "leased" | "not-leased" | "dhcp-flood-withstood" => Answer::Elsewhere(
+            "an address is handed to a client on a network as it asks for one, and a flood of \
+             made-up clients is sent there as an attacker sends it and what it is answered counted",
+        ),
         "apart" => Answer::Elsewhere(
             "two devices of a class are told apart by the router of their network, asked from it",
         ),
@@ -2026,6 +2038,7 @@ mod tests {
             "window-scaled",
             "unspoofed",
             "bogon-refused",
+            "dhcp-flood-withstood",
             "answered-afar",
             "audited",
             "audited-not",
@@ -2184,9 +2197,23 @@ mod tests {
     }
 
     #[test]
+    fn the_ingress_program_is_asked_of_the_kernel_through_its_own_module() {
+        // On a machine with no image's object, which this is, a failure
+        // that names it.
+        let Answer::Failed(why) = about(&claim("xdp-verdicts", &[])) else {
+            panic!("a failure");
+        };
+        assert!(why.contains("/usr/lib/atomos/xdp/ingress.o"), "{why}");
+    }
+
+    #[test]
     fn the_word_and_the_detail_are_what_the_report_prints() {
         assert_eq!(Answer::Ok.word(), "ok");
         assert_eq!(Answer::Ok.detail(), "");
+        let measured = Answer::Measured("38 ns".to_owned());
+        assert_eq!((measured.word(), measured.detail()), ("ok", "38 ns"));
+        assert!(measured.holds() && Answer::Ok.holds());
+        assert!(!Answer::Failed(String::new()).holds());
         assert_eq!(Answer::Failed("why".to_owned()).word(), "failed");
         assert_eq!(Answer::Failed("why".to_owned()).detail(), "why");
         assert_eq!(Answer::Elsewhere("who").word(), "elsewhere");

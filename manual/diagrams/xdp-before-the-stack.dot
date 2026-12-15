@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// XDP before the network stack (manual/src/concepts/xdp-before-the-stack.md):
+// what the ingress program decides for each frame, in the order it decides
+// it, and where the frame goes next. Everything it passes still meets the
+// firewall, which holds every rule.
+
+digraph "What the ingress program decides for each frame" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    frame [label="A frame arrives\non an interface"];
+    tagged [label="Tagged for one of\nthe machine's VLANs?"];
+    early [label="Early drops\nmartian and unspecified sources,\nimpossible TCP flags"];
+    dhcp [label="DHCP to a server?"];
+    known [label="Holds a lease\nin Kea's lease file?"];
+    client [label="Budget per client\n60 a minute, 5 at once"];
+    newcomer [label="Newcomers' budgets\nper source, per port, in total;\nrecorded once let through"];
+    shared [label="Budgets per port\nand in total"];
+    storm [label="Broadcast and multicast\nper source, per port, in total;\nnew records per port"];
+    stack [label="The network stack\npacket sockets, then the firewall", class="accent"];
+    dropped [label="Dropped, and counted\nby its reason", class="refused"];
+
+    frame -> tagged;
+    tagged -> early [label="yes: judged here\nas the VLAN's"];
+    tagged -> early [label="no: the port's"];
+    early -> dropped [label="the ruleset\ndrops it too;\nDHCP from 0.0.0.0\nexcepted"];
+    early -> dhcp;
+    dhcp -> known [label="yes"];
+    dhcp -> storm [label="no"];
+    known -> client [label="yes"];
+    known -> newcomer [label="no"];
+    client -> shared;
+    shared -> stack;
+    newcomer -> stack;
+    client -> dropped [label="over"];
+    shared -> dropped [label="over"];
+    newcomer -> dropped [label="over"];
+    storm -> stack;
+    storm -> dropped [label="over"];
+}

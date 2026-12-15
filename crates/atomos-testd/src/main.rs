@@ -44,6 +44,7 @@ mod dhcp;
 mod dns;
 mod full;
 mod handshake;
+mod ingress;
 mod json;
 mod nft;
 mod page;
@@ -244,6 +245,14 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             probe::forged::packet_receiver,
             probe::forged::ANSWERED_WITHIN,
         ),
+        // A flood of DHCP discoveries for made-up hardware addresses, sent in
+        // the manner its argument says, while a client asks beside it
+        // (decision 0086).
+        Some("flood-discoveries") => probe::starvation::flood_discoveries(
+            rest,
+            probe::starvation::packet_socket,
+            &probe::starvation::STARVATION,
+        ),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -378,10 +387,7 @@ fn round(
         })
         .collect();
 
-    let held: Vec<bool> = answers
-        .iter()
-        .map(|answer| matches!(answer, answer::Answer::Ok))
-        .collect();
+    let held: Vec<bool> = answers.iter().map(answer::Answer::holds).collect();
     let count = |word: &str| {
         answers
             .iter()
@@ -669,6 +675,7 @@ mod tests {
             "send-syn",
             "watch-segments",
             "flood-syns",
+            "flood-discoveries",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

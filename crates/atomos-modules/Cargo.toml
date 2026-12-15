@@ -65,6 +65,9 @@ atomos-cryptography = { workspace = true }
 # the kiosk's oracle serves.
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The XDP program's sources, compiled by the ingress module, and the
+# names its unit and its loader share (decision 0086).
+atomos-node = { workspace = true }
 atomos-template = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).

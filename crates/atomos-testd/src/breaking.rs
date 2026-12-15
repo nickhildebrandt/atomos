@@ -759,18 +759,14 @@ fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience, manage
             }
         }
     };
-    let held = asked_until(claim, patience.breaking, |answer| {
-        !matches!(answer, Answer::Ok)
-    });
+    let held = asked_until(claim, patience.breaking, |answer| !answer.holds());
     // Mended even where systemd did not forget first, which makes the
     // breaker wrong all the same: a thing left broken would break the claims
     // after it.
     let forgotten = systemd::forget_starts(manager);
     let mended = undo.apply().and(forgotten);
-    let again = asked_until(claim, patience.mending, |answer| {
-        matches!(answer, Answer::Ok)
-    });
-    match (held, mended, again) {
+    let again = asked_until(claim, patience.mending, Answer::holds);
+    match (held.holds(), mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
         (_, Ok(()), Answer::Failed(why) | Answer::Unbuilt(why)) => {
             Broken::Unmended(format!("it does not hold again: {why}"))
@@ -778,8 +774,10 @@ fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience, manage
         (_, Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (Answer::Ok, Ok(()), Answer::Ok) => Broken::Held("it held while it was broken".to_owned()),
-        (_, Ok(()), Answer::Ok) => Broken::Failed,
+        (true, Ok(()), Answer::Ok | Answer::Measured(_)) => {
+            Broken::Held("it held while it was broken".to_owned())
+        }
+        (false, Ok(()), Answer::Ok | Answer::Measured(_)) => Broken::Failed,
     }
 }
 

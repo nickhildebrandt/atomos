@@ -36,6 +36,7 @@ mod postgres;
 mod provider;
 mod ssh;
 mod standing;
+pub(crate) mod starvation;
 pub(crate) mod timing;
 mod tls;
 mod tunnels;
@@ -717,6 +718,14 @@ impl Prober {
                 self.handed(network, within, kind == "leased")
             }
             ("apart", [network]) => self.apart(network),
+            ("dhcp-flood-withstood", [network, manner]) => match starvation::Flood::read(manner) {
+                Some(flood) => self.flood_withstood(
+                    (network, flood),
+                    (&run, &std::thread::sleep),
+                    std::path::Path::new("/dev/urandom"),
+                ),
+                None => unasked(format!("{manner:?} is no manner of flood")),
+            },
             ("name-refused", [network, name, asking]) => {
                 self.refused_name((network, name), &[asking], (&run, &std::thread::sleep))
             }
@@ -1234,6 +1243,7 @@ mod tests {
                 ),
                 None,
             ),
+            (claim("dhcp-flood-withstood", &["office", "made-up"]), None),
         ];
         for (claim, asker) in &claims {
             assert_eq!(super::asker(claim), *asker, "{}", claim.id);
@@ -1315,6 +1325,34 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    #[test]
+    fn a_flood_is_asked_in_the_manner_its_claim_writes_and_no_other() {
+        // Asked on a network where no wire is, a flood in a manner it knows
+        // is not asked for want of the wire; one in a manner it does not know
+        // is not asked for want of the manner.
+        let prober = standing(Vec::new());
+        let flood = |manner: &str| crate::claim::Claim {
+            id: "ingress:dhcp_flood/lan".to_owned(),
+            live: true,
+            origin: "-".to_owned(),
+            kind: "dhcp-flood-withstood".to_owned(),
+            fields: vec!["lan".to_owned(), manner.to_owned()],
+        };
+        for manner in ["made-up", "spoofed-source", "double-tagged"] {
+            assert_eq!(
+                prober.answered(&flood(manner), false),
+                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                "{manner}"
+            );
+        }
+        assert_eq!(
+            prober.answered(&flood("triple-tagged"), false),
+            Some(Answer::Failed(
+                "not asked: \"triple-tagged\" is no manner of flood".to_owned()
+            ))
+        );
     }
 
     #[test]

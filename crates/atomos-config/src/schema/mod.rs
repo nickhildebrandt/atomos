@@ -325,6 +325,21 @@ impl Config {
                 .any(|access| access.network.value == network.name.value)
     }
 
+    /// The VLAN `network` arrives at this machine tagged with, on a VLAN
+    /// device of its own -- none where it arrives untagged. A network says
+    /// its VLAN, and on a machine whose binding is known, the binding says
+    /// whether its socket carries it tagged; one that arrives untagged is
+    /// its socket, renamed, and the id is the network's, for the switch, and
+    /// nothing on this machine says it.
+    #[must_use]
+    pub fn tagged_vlan(&self, network: &Network) -> Option<u16> {
+        let vlan = network.vlan.as_ref()?.value;
+        self.machine
+            .as_ref()
+            .is_none_or(|machine| machine.tagged.contains(&network.name.value))
+            .then_some(vlan)
+    }
+
     /// Whether somebody tells this machine a resolver to ask (Q-053): it runs
     /// a network, and so its own; a DHCP server or a PPPoE session names one;
     /// the project's provider of a network it holds a fixed address on tells

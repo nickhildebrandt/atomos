@@ -55,7 +55,7 @@ WORK="${ATOMOS_PACKAGE_WORK:-$REPO_ROOT/target/package-check}"
 # one, on the build machine (2026-12-13); a home line may take five times as
 # long.
 MACHINE_WITHIN=1200
-# The second package compiles the eight programs anew: the whole check took
+# The second package compiles the nine programs anew: the whole check took
 # under four minutes on half of the build machine's cores (2026-12-13); a
 # slower machine may take ten times as long.
 WITNESS_WITHIN=1800
@@ -65,7 +65,7 @@ WITNESS_WITHIN=1800
 # link (libdbus-1-3 is atomos-keyring's). cargo-deb leaves libgcc-s1 out,
 # which libc6 depends on. A library linked anew changes this list on purpose.
 DEPENDS="libc6 libjemalloc2 liblzma5 libssl3t64 libzstd1 zlib1g"
-PROGRAMS=(atomos atomos-dyndns atomos-init atomos-keyring atomos-pools atomos-testd atomos-threats atomos-update)
+PROGRAMS=(atomos atomos-dyndns atomos-init atomos-keyring atomos-pools atomos-node atomos-testd atomos-threats atomos-update)
 
 say() { printf '  %s\n' "$*"; }
 FAILED=0
@@ -231,7 +231,7 @@ head -n 1 "$WORK/unpacked/usr/share/doc/atomos/copyright" \
     || failed "the copyright file is not in the machine-readable format"
 crates="$(grep -c '^Files: vendor/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
 standard="$(grep -c '^Files: rust/library/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
-say "it holds the eight programs the effect stage built, $pages manual pages, and the licences of $crates crates and $standard of Rust's standard library"
+say "it holds the nine programs the effect stage built, $pages manual pages, and the licences of $crates crates and $standard of Rust's standard library"
 
 # 3. and 4. On a new Debian 13: installed, used, removed; then lintian. What
 # goes in is staged under one relative name, which no space in the checkout's

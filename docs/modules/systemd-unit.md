@@ -64,11 +64,11 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `restart` | `Never`, `Always` or `OnFailure` |
 | `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`), `AsADatabase` (PostgreSQL's fast shutdown, `SIGINT` to the server alone, `KillMode=mixed`, no time limit) or `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure) |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
-| `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it) or `Internet` |
+| `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it), `Internet`, or `Interfaces` (the machine's own namespace, whose interfaces a packet filter is attached to, and no socket at all: decision 0086) |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
-| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ReachHardware`, `ReadEverything` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ReachHardware`, `ReadEverything`, `LoadPrograms` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH`, `CAP_BPF` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`), `Zfs` (`/dev/zfs`), `Disks` (`block-sd`, `block-virtblk` and `block-blkext`, read and written: what a ZFS import opens) |
 | `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`, which allows none of them: `Mount` (`@mount`), for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s endpoint, pull and fetch. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
@@ -268,7 +268,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
   ([§15](../../CONTRIBUTING.md#15-exceptions), items 6 and 13). A caller names
-  the case, never the directive -- two cases today:
+  the case, never the directive -- three cases today:
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
     compiles the pages' scripts and reads the processor and the memory from
@@ -281,6 +281,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     `journalctl --setup-keys` reads the boot ID from
     `/proc/sys/kernel/random/boot_id`. Nothing else: `/proc/sys` stays
     read-only to it, and it runs once, to its end, with no socket.
+  - `Exception::PacketFilter` (decision 0086): `bpf` allowed beyond
+    `@system-service` -- the one call that loads the XDP program, makes its
+    maps and attaches it -- and nothing lifted.
 
 ### What the build asks of every unit
 

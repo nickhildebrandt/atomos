@@ -2,14 +2,14 @@
 //
 // Rate limits and floods (manual/src/concepts/rate-limits-and-floods.md):
 // where a packet coming in meets each filter, in the order Linux 6.12 runs
-// them. A dashed box is decided and not built yet.
+// them.
 
 digraph "Where a packet coming in meets the filters" {
     node [shape=box];
     edge [fontsize=12];
 
     interface [label="Network interface"];
-    xdp [label="XDP\nper port, per MAC address, in total\n(planned)", style=dashed];
+    xdp [label="XDP\nper port, per MAC address, in total"];
     taps [label="Packet sockets\nthe DHCP server reads here"];
     ingress [label="tc and nftables ingress"];
     conntrack [label="Connection tracking"];

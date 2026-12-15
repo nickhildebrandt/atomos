@@ -28,6 +28,7 @@ pub mod hardening;
 pub mod health;
 pub mod hostname;
 pub mod identity;
+pub mod ingress;
 pub mod journal;
 pub mod kea;
 pub mod kernel;
@@ -122,6 +123,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(zfs::Zfs))?;
     registry.add(Box::new(updates::Updates))?;
     registry.add(Box::new(threats::Threats))?;
+    registry.add(Box::new(ingress::Ingress))?;
     Ok(registry)
 }
 
@@ -251,6 +253,7 @@ mod tests {
             "dyndns",
             "firewall",
             "health",
+            "ingress",
             "journal",
             "keyboard",
             "memory",

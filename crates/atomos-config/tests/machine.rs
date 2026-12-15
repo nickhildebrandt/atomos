@@ -97,7 +97,7 @@ fn a_machine_with_two_names_is_refused() {
 #[test]
 fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
     let blocks = "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
-                  vlan: 10\n";
+                  vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n";
     let source = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
                   provider\n";
     let claimed = |tagged: Option<Vec<String>>| {
@@ -107,9 +107,14 @@ fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
             bound.tagged = tagged;
             config.bind(bound).expect("bound");
         }
-        atomos_config::expectations::derive(&config)
-            .iter()
-            .any(|claim| claim.id == "networks:vlan/private")
+        let claims = atomos_config::expectations::derive(&config);
+        let has = |id: &str| claims.iter().any(|claim| claim.id == id);
+        // A flood with a tag within the VLAN's is claimed withstood where
+        // the network arrives tagged, as its tag is claimed.
+        let tagged = has("networks:vlan/private");
+        assert_eq!(has("ingress:dhcp_flood_double_tagged/private"), tagged);
+        assert!(has("ingress:dhcp_flood/private"));
+        tagged
     };
     assert!(
         claimed(None),

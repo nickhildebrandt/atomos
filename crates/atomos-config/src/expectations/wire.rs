@@ -1086,6 +1086,12 @@ fn check(check: &Check) -> Vec<String> {
             port,
         } => three("unspoofed", network, forged, &port.written()),
         Check::BogonRefused { network, port } => two("bogon-refused", network, &port.written()),
+        Check::IngressVerdicts => vec!["xdp-verdicts".to_owned()],
+        Check::IngressAttached { interface } => vec!["xdp-attached".to_owned(), interface.clone()],
+        Check::IngressReattached => vec!["xdp-reattached".to_owned()],
+        Check::DhcpFloodWithstood { network, flood } => {
+            two("dhcp-flood-withstood", network, flood.written())
+        }
         Check::AnsweredAfar { network, port } => two("answered-afar", network, &port.written()),
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
@@ -1327,7 +1333,7 @@ fn across(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+    use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
     use super::write;
     use crate::error::Error;
     use crate::project::on;
@@ -1985,6 +1991,27 @@ mod tests {
             })
             .ends_with("\tbogon-refused\tuplink\ttcp/443\n")
         );
+        assert!(line(Check::IngressVerdicts).ends_with("\txdp-verdicts\n"));
+        assert!(
+            line(Check::IngressAttached {
+                interface: "lan".to_owned(),
+            })
+            .ends_with("\txdp-attached\tlan\n")
+        );
+        assert!(line(Check::IngressReattached).ends_with("\txdp-reattached\n"));
+        for (flood, written) in [
+            (Flood::MadeUp, "made-up"),
+            (Flood::SpoofedSource, "spoofed-source"),
+            (Flood::DoubleTagged, "double-tagged"),
+        ] {
+            assert!(
+                line(Check::DhcpFloodWithstood {
+                    network: "lan".to_owned(),
+                    flood,
+                })
+                .ends_with(&format!("\tdhcp-flood-withstood\tlan\t{written}\n"))
+            );
+        }
         assert!(
             line(Check::AnsweredAfar {
                 network: "lte".to_owned(),
@@ -2148,6 +2175,11 @@ mod tests {
                 excused: Vec::new(),
             },
             Check::MachineIdKept,
+            Check::IngressVerdicts,
+            Check::IngressAttached {
+                interface: String::new(),
+            },
+            Check::IngressReattached,
             Check::WiresEncrypted,
             Check::Apart {
                 network: String::new(),
@@ -2236,6 +2268,10 @@ mod tests {
                 network: String::new(),
                 forged: String::new(),
                 port: crate::schema::firewall::Port::tcp(53),
+            },
+            Check::DhcpFloodWithstood {
+                network: String::new(),
+                flood: Flood::MadeUp,
             },
             Check::BogonRefused {
                 network: String::new(),

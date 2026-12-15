@@ -366,6 +366,7 @@ fn raise(
         pools,
         update,
         threats,
+        node,
         cache,
         cache_size,
     } = what;
@@ -395,6 +396,7 @@ fn raise(
                 pools: pools.as_ref(),
                 update: update.as_ref(),
                 threats: threats.as_ref(),
+                node: node.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -949,6 +951,7 @@ mod tests {
             pools: None,
             update: None,
             threats: None,
+            node: None,
             cache: Some(at.join("cache")),
             cache_size: None,
         };
@@ -994,6 +997,7 @@ mod tests {
             pools: None,
             update: None,
             threats: None,
+            node: None,
             cache: Some(at.join("file")),
             cache_size: None,
         };

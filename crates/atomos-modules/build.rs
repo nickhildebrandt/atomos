@@ -47,6 +47,9 @@ const FOUNDATION: &[&str] = &[
     // Writes the response policy zones the resolver reads, and the settings
     // the threat feeds' fetcher reads (decision 0089).
     "../atomos-threats/src",
+    // The XDP program's sources and the names its unit is written with
+    // (decision 0086); the sources themselves are in the step it writes.
+    "../atomos-node/src",
 ];
 
 fn main() {

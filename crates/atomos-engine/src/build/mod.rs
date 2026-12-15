@@ -286,6 +286,21 @@ pub enum Error {
     #[error("signing the manifest that proves the version")]
     Proof(#[source] crate::proof::Error),
 
+    /// `atomos-node` could not be put where the unit that loads the XDP
+    /// program runs it (decision 0086).
+    #[error("putting atomos-node into the image, which loads its XDP program: {0}")]
+    Node(Box<rootfs::Error>),
+
+    /// The configuration has an interface to attach the XDP program to and
+    /// the build was handed no `atomos-node` to load it with, or the build
+    /// was handed one for a configuration that has none.
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "attaches the XDP program to its interfaces" } else { "attaches no XDP program" },
+        if *.0 { "no atomos-node for it" } else { "an atomos-node for it" }
+    )]
+    Ingress(bool),
+
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
     /// configuration that does not.
@@ -344,6 +359,9 @@ pub struct Delivery<'a> {
     /// What signs the manifest that proves the version, for a machine that
     /// takes updates: no UKI is laid without it (decision 0078).
     pub prover: Option<&'a dyn crate::proof::Prover>,
+    /// `atomos-node`, which loads the XDP program and keeps it attached,
+    /// for a machine with an interface to attach it to (decision 0086).
+    pub node: Option<&'a [u8]>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -394,6 +412,10 @@ impl std::fmt::Debug for Delivery<'_> {
             .field(
                 "threats",
                 &format_args!("{} bytes", self.threats.map_or(0, <[u8]>::len)),
+            )
+            .field(
+                "node",
+                &format_args!("{} bytes", self.node.map_or(0, <[u8]>::len)),
             )
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
@@ -1097,8 +1119,9 @@ fn codename(rootfs: &Rootfs) -> String {
 /// What goes into the image once its steps have run and its kernel is out:
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one that
 /// takes its updates from an address, `atomos-threats`, for one whose
-/// resolver asks upstream, and the vault and the keyring, for a vault that
-/// opens at boot.
+/// resolver asks upstream, `atomos-node`, for one with an interface to
+/// attach the XDP program to, and the vault and the keyring, for a vault
+/// that opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
@@ -1108,6 +1131,7 @@ fn fit_out(
     checker_written(config, rootfs, delivery.pools)?;
     crate::updater::written(config, rootfs, delivery.update)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;
+    crate::node::written(config, rootfs, delivery.node)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)
@@ -1574,13 +1598,14 @@ fn allowed(
     }
 }
 
-/// Whether a step of the plan builds from source, which is what signs a
-/// kernel module: the one kind of step that does (decision 0054).
+/// Whether a step of the plan builds from source in the facility: one that
+/// signs a kernel module it built (decision 0054), or compiles a program of
+/// atomos's own (decision 0086).
 fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
     plan.steps.iter().any(|planned| {
         registry
             .get(planned.module)
-            .is_some_and(atomos_modulekit::module::Module::signs_kernel_modules)
+            .is_some_and(atomos_modulekit::module::Module::builds_from_source)
     })
 }
 

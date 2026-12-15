@@ -707,19 +707,11 @@ fn refusals(method: Option<Authentication>) -> String {
 }
 
 fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
-    let Some(vlan) = &network.vlan else {
+    // A network that arrives untagged carries no tag here
+    // ([`Config::tagged_vlan`]).
+    let (Some(vlan), Some(_)) = (&network.vlan, config.tagged_vlan(network)) else {
         return Vec::new();
     };
-    // On a machine whose binding is known, a network that arrives untagged is
-    // its socket, renamed, and carries no tag here: the id is the network's,
-    // for the switch, and nothing on this machine says it.
-    if config
-        .machine
-        .as_ref()
-        .is_some_and(|machine| !machine.tagged.contains(&network.name.value))
-    {
-        return Vec::new();
-    }
     // A PPPoE session's VLAN is its VLAN device's, a profile of its own
     // (Q-121).
     let profile = if network.dials() {

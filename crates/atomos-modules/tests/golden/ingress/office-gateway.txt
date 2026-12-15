@@ -1,0 +1,63 @@
+== /etc/systemd/network/73-usb-net-by-mac.link.d/atomos-ingress.conf  file, 0644, 0:0
+# Written by atomos: the XDP ingress program reads a frame's VLAN tag in the
+# frame (decision 0086), which a card that takes it off in hardware hides.
+[Link]
+ReceiveVLANCTAGHardwareAcceleration=false
+== /etc/systemd/network/99-default.link.d/atomos-ingress.conf  file, 0644, 0:0
+# Written by atomos: the XDP ingress program reads a frame's VLAN tag in the
+# frame (decision 0086), which a card that takes it off in hardware hides.
+[Link]
+ReceiveVLANCTAGHardwareAcceleration=false
+== /etc/systemd/system/atomos-node.service  file, 0644, 0:0
+# Written by atomos: the atomos-node service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Drop before the network stack what the ruleset drops anyway
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/atomos/atomos-node xdp private/10=early,dhcp,storm@192.168.10.0
+Restart=on-failure
+DynamicUser=yes
+SupplementaryGroups=_kea
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
+AmbientCapabilities=CAP_NET_ADMIN CAP_BPF
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=bpf
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-node.service  link to ../atomos-node.service, 0777, 0:0
+== /usr/lib/atomos/xdp/ingress.o  file, 0644, 0:0
+ELF ingress
+(no newline at the end)

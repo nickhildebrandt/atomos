@@ -140,6 +140,12 @@ pub enum Command {
         #[arg(long)]
         threats: Option<PathBuf>,
 
+        /// The program that loads the XDP program and keeps it attached,
+        /// for a machine with an interface to attach it to. Defaults to
+        /// `atomos-node` beside this program.
+        #[arg(long)]
+        node: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -318,6 +324,12 @@ pub enum Command {
         /// this program.
         #[arg(long)]
         threats: Option<PathBuf>,
+
+        /// The program that loads the XDP program and keeps it attached,
+        /// for a machine with an interface to attach it to. Defaults to
+        /// `atomos-node` beside this program.
+        #[arg(long)]
+        node: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
@@ -1005,6 +1017,12 @@ pub struct TestArguments {
     #[arg(long)]
     pub threats: Option<PathBuf>,
 
+    /// The program that loads the XDP program and keeps it attached, for a
+    /// machine with an interface to attach it to. Defaults to `atomos-node`
+    /// beside this program.
+    #[arg(long)]
+    pub node: Option<PathBuf>,
+
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
     /// `atomos.project.keys/<machine>/` by default; for an image, the one it
@@ -1175,6 +1193,12 @@ pub enum Pins {
         /// this program.
         #[arg(long)]
         threats: Option<PathBuf>,
+
+        /// The program that loads the XDP program and keeps it attached,
+        /// for a machine with an interface to attach it to. Defaults to
+        /// `atomos-node` beside this program.
+        #[arg(long)]
+        node: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

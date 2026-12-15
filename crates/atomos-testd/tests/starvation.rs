@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A DHCP starvation for made-up hardware addresses, sent as the prober
+//! sends it (docs/boot/testd.md: `dhcp-flood-withstood`), in each of its
+//! manners: the daemon's `flood-discoveries` in a network namespace the
+//! test makes, beside a
+//! DHCP server of the daemon's own in another. The flood waits for a
+//! client's first discovery to learn the card it is on -- `busybox
+//! udhcpc`, as a client asks -- then floods that card, each address asking
+//! twice, takes every offer to its own transactions with a request, and
+//! counts the offers and the acknowledgements. No program stands in front
+//! of this server, so it acknowledges what it can of the flood: far more
+//! leases than the gateway's XDP program lets the newcomers take, which is
+//! what the claim tells apart. This machine's kernel loads no BPF program
+//! for an unprivileged user; the program's own verdicts under a flood of
+//! 300,000 made-up sources are the booted machine's (`xdp-verdicts`).
+
+use atomos_testkit::timeout::Timeout;
+
+/// The daemon.
+const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
+
+/// Two namespaces: this one, the prober on the wire; the server's, at
+/// 10.30.0.1 and handing out 10.30.0.50. The flood, in the manner the
+/// second argument says, starts first and waits for the client's
+/// discovery; what it said is its last line. A frame with a priority tag,
+/// as the double-tagged manner adds within the card's, is the server's
+/// untagged once the kernel strips the tag.
+const SCRIPT: &str = r#"
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+testd="$1"
+manner="$2"
+here=/proc/$$/ns/net
+unshare --net sleep 120 & server=$!
+tries=0
+until [ "$(readlink /proc/$server/ns/net)" != "$(readlink $here)" ]; do
+    tries=$((tries + 1)); [ $tries -lt 200 ] || { echo "no namespace"; exit 1; }; sleep 0.05
+done
+s() { nsenter --net=/proc/$server/ns/net "$@"; }
+ip link set lo up; s ip link set lo up
+ip link add wire type veth peer name lan netns $server
+ip link set wire up
+s ip address add 10.30.0.1/24 dev lan; s ip link set lan up
+s ip route add default dev lan
+s "$testd" serve-dhcp lan 10.30.0.1 10.30.0.50 24 /dev/null &
+tries=0
+until s grep -q ':0043 00000000:0000 07' /proc/net/udp; do
+    tries=$((tries + 1)); [ $tries -lt 200 ] || { echo "no server"; exit 1; }; sleep 0.05
+done
+"$testd" flood-discoveries "$manner" > flooded &
+flood=$!
+sleep 0.5
+busybox udhcpc -i wire -n -q -t 1 -T 1 -s /bin/true >/dev/null 2>&1 || true
+wait $flood
+cat flooded
+"#;
+
+#[test]
+#[ignore = "an oracle: needs unshare, nsenter, ip and busybox, and the mechanism stage runs it"]
+fn a_flood_of_made_up_clients_is_sent_and_its_offers_counted() {
+    for manner in ["made-up", "spoofed-source", "double-tagged"] {
+        flooded_in(manner);
+    }
+}
+
+/// The flood sent in `manner`, against a server nothing stands in front
+/// of: what it is answered.
+fn flooded_in(manner: &str) {
+    let scratch = tempfile::tempdir().expect("a directory");
+    let ran = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            &Timeout::Start.duration().as_secs().to_string(),
+            "sh",
+            "-c",
+            SCRIPT,
+            "sh",
+            DAEMON,
+            manner,
+        ])
+        .current_dir(scratch.path())
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        ran.status.success(),
+        "{manner}: {said}{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let last = said.lines().last().unwrap_or_default();
+    let counted: Vec<u64> = last
+        .split(' ')
+        .map(|number| number.parse().expect("a count"))
+        .collect();
+    let [sent, offers, leases] = counted[..] else {
+        panic!("{manner}: not three counts: {last:?}");
+    };
+    // Ten seconds of 2,500 addresses a second, each twice, paced: most of
+    // them sent.
+    assert!(sent > 40_000, "{manner}: {last}");
+    // A server nothing stands in front of offers and acknowledges far more
+    // than the newcomers' budgets let through, and no answer is counted
+    // twice.
+    assert!(leases > 37, "{manner}: {last}");
+    assert!(leases <= offers && offers <= sent, "{manner}: {last}");
+}

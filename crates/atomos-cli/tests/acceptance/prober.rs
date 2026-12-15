@@ -246,6 +246,7 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::Certified(_)
                     | Check::TlsAudited(_)
                     | Check::AnswersFor { .. }
+                    | Check::DhcpFloodWithstood { .. }
             )
         })
         .map(|claim| claim.id.as_str())

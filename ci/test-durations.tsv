@@ -103,3 +103,12 @@ crates/atomos-xtask/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-
 crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(95_500)	the least a paced flood takes: its last SYN is due 191 half-milliseconds after its first
 crates/atomos-cli/src/journal.rs	Duration::from_millis(9_900)	how long a stand-in laid the root, which the summary says
 crates/atomos-cli/src/journal.rs	Duration::from_millis(9_940)	how long laying the root took, which the summary rounds to a tenth
+crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(1)	what a frame cost the stand-in kernel, which the claim says
+crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(38)	what a frame passed cost the stand-in kernel, which the claim says
+crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(21)	what a frame dropped cost the stand-in kernel, which the claim says
+crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(1_500)	how long a run of frames took on the stand-in kernel, which bounds the records it may make
+crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(500)	how long a run of frames took, which bounds the records it may make
+crates/atomos-testd/src/probe/starvation.rs	Duration::from_secs(1)	how long a flood lasts, how long the prober waits into it and a client is awaited: the subjects of the bound, of the pause asked and of a flood that is short
+crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(100)	how long a test's flood lasts and its offers are counted: what is asked of the flood
+crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(400)	how long the stand-in client answers, past the flood: what the flood is answered
+crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50)	how long a client is awaited where none comes: the wait whose end is asked

@@ -808,7 +808,7 @@ fn woken(polled: rustix::io::Result<usize>) -> std::io::Result<usize> {
 /// Each packet `socket` is handed, given to `each` until it says it was the
 /// last wanted -- or until `until`, once nothing more has come: whether one
 /// was. Every wait is `poll`'s, with what is left until `until`.
-fn handed_until(
+pub(super) fn handed_until(
     socket: impl AsFd,
     until: Instant,
     mut each: impl FnMut(&[u8]) -> bool,

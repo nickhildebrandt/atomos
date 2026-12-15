@@ -163,6 +163,15 @@ pub trait Module: Sync {
         false
     }
 
+    /// Whether this module's steps build from source in the build facility
+    /// ([`crate::facility::Facility`], decision 0056): every module that
+    /// signs a kernel module it built, and one that compiles a program of
+    /// its own -- the XDP program's (decision 0086). A build gives the
+    /// facility only where a step of its plan asks for it.
+    fn builds_from_source(&self) -> bool {
+        self.signs_kernel_modules()
+    }
+
     /// What to ask about the outside this module installs from, if it
     /// installs from one (Q-079).
     ///

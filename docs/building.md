@@ -81,17 +81,17 @@ without it is refused, saying so.
 
 ## 4. The programs
 
-atomos is eight programs: the command line, and the seven it puts into
+atomos is nine programs: the command line, and the eight it puts into
 images or starts beside them -- `atomos-init`, `atomos-testd`,
-`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update` and
-`atomos-threats`. The command line finds each in the
+`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-update`,
+`atomos-threats` and `atomos-node`. The command line finds each in the
 directory it is in itself, so they are built together:
 
 ```sh
 cargo build --locked --release \
     -p atomos-cli -p atomos-init -p atomos-testd \
     -p atomos-keyring -p atomos-dyndns -p atomos-pools \
-    -p atomos-update -p atomos-threats
+    -p atomos-update -p atomos-threats -p atomos-node
 target/release/atomos --version
 ```
 
@@ -120,7 +120,7 @@ mapfile -t release_config < <(release_build_config "$PWD")
 cargo build --locked --release "${release_config[@]}" \
     -p atomos-cli -p atomos-init -p atomos-testd \
     -p atomos-keyring -p atomos-dyndns -p atomos-pools \
-    -p atomos-update -p atomos-threats
+    -p atomos-update -p atomos-threats -p atomos-node
 ```
 
 ## 5. The checks

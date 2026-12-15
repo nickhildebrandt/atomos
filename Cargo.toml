@@ -1,4 +1,4 @@
-# The thirty-two crates of CONTRIBUTING.md §5, each added deliberately and
+# The thirty-five crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -40,6 +40,7 @@ members = [
     "crates/atomos-scan",
     "crates/atomos-update",
     "crates/atomos-threats",
+    "crates/atomos-node",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -65,6 +66,8 @@ version = "0.1.0"
 # The `deps` stage fails a version written in a member.
 [workspace.dependencies]
 anyhow = "1.0.104"
+aya = { version = "0.16.0", default-features = false }
+aya-obj = { version = "0.6.0", default-features = false }
 chacha20poly1305 = { version = "0.11.0", default-features = false }
 clap = "4.6.7"
 clap_complete = "4.6.11"
@@ -124,6 +127,7 @@ atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
+atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }

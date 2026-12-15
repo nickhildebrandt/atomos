@@ -115,7 +115,14 @@ deny = [
 # build dependency -- of atomos-version's build script, the `contract`
 # stage's direction check holds it there (decision 0068) -- so these too run
 # on the build machine and are in no binary atomos ships.
+#
+# And `object` 0.39, which `ar_archive_writer` writes the static archive of
+# psm's assembly with, in psm's build script -- under the manual's
+# templates in atomos-xtask, which is never shipped (decision 0070) -- beside
+# 0.40, which aya reads the XDP program's object with in atomos-node
+# (decision 0086). The build script's runs on the build machine alone.
 skip = [
+    { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-xtask's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
     { crate = "hashbrown@0.14", reason = "gitoxide's tempfile registry through dashmap, in a build script alone and no binary (decision 0068)" },
     { crate = "hashbrown@0.16", reason = "gitoxide's pack cache through clru, in a build script alone and no binary (decision 0068)" },

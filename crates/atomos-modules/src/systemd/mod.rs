@@ -435,6 +435,11 @@ pub enum Exception {
     /// that keeps running; `ProtectKernelTunables` keeps `/proc/sys`
     /// read-only to it.
     JournalSealing,
+    /// What loads a packet filter into the kernel and attaches it to the
+    /// machine's interfaces (decision 0086): `bpf` is the one call that does
+    /// both, and it is in systemd's `@privileged`, never in
+    /// `@system-service`. Nothing of the baseline is lifted.
+    PacketFilter,
 }
 
 impl Exception {
@@ -447,6 +452,7 @@ impl Exception {
             Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
             // The boot ID, which /proc/sys says beside the processes.
             Self::JournalSealing => directive == "ProcSubset",
+            Self::PacketFilter => false,
         }
     }
 
@@ -457,6 +463,9 @@ impl Exception {
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
             Self::JournalSealing => &[],
+            // A program loaded, its maps made and written, and the program
+            // attached: each is a command of the one call.
+            Self::PacketFilter => &["bpf"],
         }
     }
 
@@ -487,6 +496,11 @@ impl Exception {
                                      journalctl --setup-keys reads the boot it is made in from \
                                      /proc/sys/kernel/random/boot_id; it runs to its end, holds \
                                      no socket, and /proc/sys stays read-only to it"
+                .to_owned(),
+            Self::PacketFilter => "loads the XDP program that drops what the ruleset drops anyway \
+                                   before the network stack, and attaches it to the machine's \
+                                   interfaces (decision 0086), and therefore makes the bpf \
+                                   system call, which @system-service leaves out"
                 .to_owned(),
         }
     }
@@ -586,6 +600,12 @@ pub enum Network {
     Unix,
     /// The network.
     Internet,
+    /// The machine's interfaces and no socket at all: the machine's own
+    /// network namespace, whose interfaces a program is attached to, and
+    /// no address family -- what loading a packet filter is (decision
+    /// 0086). A link that attaches it is made by the `bpf` call; netlink's
+    /// way, which outlives the process, is closed.
+    Interfaces,
 }
 
 /// A capability a service was granted.
@@ -624,6 +644,10 @@ pub enum Capability {
     /// Read every file and search every directory, whatever their
     /// permissions say, and write nothing more: what backing up is (M19.6).
     ReadEverything,
+    /// Load a BPF program and make its maps: what a packet filter before the
+    /// network stack is loaded with (decision 0086), beside
+    /// [`Capability::ManageNetwork`], which attaches it.
+    LoadPrograms,
 }
 
 /// A device a service may reach.
@@ -911,6 +935,7 @@ impl Capability {
             Self::Administer => "CAP_SYS_ADMIN",
             Self::ReachHardware => "CAP_SYS_RAWIO",
             Self::ReadEverything => "CAP_DAC_READ_SEARCH",
+            Self::LoadPrograms => "CAP_BPF",
         }
     }
 }
@@ -945,7 +970,7 @@ impl Network {
         match self {
             // Nothing at all, said as `none` rather than left out: an absent
             // directive allows every family, and so would an empty one.
-            Self::None => "none",
+            Self::None | Self::Interfaces => "none",
             Self::Unix => "AF_UNIX",
             Self::Internet => "AF_UNIX AF_INET AF_INET6",
         }

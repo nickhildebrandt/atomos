@@ -125,8 +125,16 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 if unit == "atomos-keyring.service" {
                     continue;
                 }
+                // A unit of atomos's own the unit module writes carries the
+                // baseline in itself, as `atomos-node.service` does.
+                let own = image
+                    .read(&format!("/etc/systemd/system/{unit}"))
+                    .is_some_and(|unit| {
+                        String::from_utf8_lossy(unit)
+                            .contains("\n# Decided by atomos, not by the service (§12).\n")
+                    });
                 assert!(
-                    image.exists(&format!(
+                    own || image.exists(&format!(
                         "/etc/systemd/system/{unit}.d/90-atomos-hardening.conf"
                     )),
                     "hardening:{rest} claims {unit} is confined, and nothing confines it"

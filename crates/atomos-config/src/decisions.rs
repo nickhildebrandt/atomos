@@ -47,12 +47,42 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(ways_out(config));
     out.extend(exposure(config));
     out.extend(filtering(config));
+    out.extend(ingress(config));
     out.extend(services(config));
     out.extend(backed_up(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
     out
+}
+
+/// Where the XDP ingress program is attached and what it does there
+/// ([`crate::ingress`], decision 0086), on a machine with a network.
+fn ingress(config: &Config) -> Option<Decision> {
+    let attachments = crate::ingress::attachments(config);
+    if attachments.is_empty() {
+        return None;
+    }
+    let each: Vec<String> = attachments
+        .iter()
+        .map(|attachment| {
+            let words: Vec<&str> = attachment
+                .protections
+                .iter()
+                .map(|protection| protection.word())
+                .collect();
+            format!("{} ({})", attachment.interface, words.join(", "))
+        })
+        .collect();
+    Some(Decision {
+        about: "ingress",
+        decided: format!("XDP on {}", each.join(", ")),
+        because: "what the ruleset drops anyway is dropped before the stack, DHCP is limited \
+                  per client where Kea's packet socket sees a frame before the ruleset, and \
+                  broadcast and multicast where this machine provides the network (decision \
+                  0086)"
+            .to_owned(),
+    })
 }
 
 /// The machine's host name, which no file writes: its name in the project,

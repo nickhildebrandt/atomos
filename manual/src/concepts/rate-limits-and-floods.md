@@ -54,10 +54,10 @@ still reaches the DHCP server. The firewall's DHCP ceiling therefore does
 not limit the requests the server reads.
 
 The only filter that runs before the packet sockets is XDP, a program the
-network driver runs on each frame as it arrives. atomos is to load one on
-every interface its DHCP server listens on, with a ceiling per port, per MAC
-address and in total, and only ever stricter than the firewall. It is planned;
-until it is built, no ceiling limits the requests a DHCP server reads.
+network driver runs on each frame as it arrives. atomos loads one on every
+interface: where its DHCP server listens, with a ceiling per port, per MAC
+address and in total, and only ever stricter than the firewall. [XDP before
+the network stack](xdp-before-the-stack.md) explains it.
 
 ## What no setting stops
 

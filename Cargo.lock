@@ -114,7 +114,7 @@ version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
 dependencies = [
- "object",
+ "object 0.39.1",
 ]
 
 [[package]]
@@ -131,6 +131,12 @@ name = "arraydeque"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
+name = "assert_matches"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b34d609dfbaf33d6889b2b7106d3ca345eacad44200913df5ba02bfd31d2ba9"
 
 [[package]]
 name = "atomos-cache"
@@ -197,6 +203,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-journal",
+ "atomos-node",
  "atomos-testkit",
  "atomos-threats",
  "atomos-vault",
@@ -254,6 +261,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-mounts",
+ "atomos-node",
  "atomos-oci",
  "atomos-pools",
  "atomos-template",
@@ -393,6 +401,7 @@ dependencies = [
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-node",
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
@@ -416,6 +425,22 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-node"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-version",
+ "aya",
+ "aya-obj",
+ "hex",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -561,6 +586,7 @@ dependencies = [
  "atomos-journal",
  "atomos-modules",
  "atomos-mounts",
+ "atomos-node",
  "atomos-testkit",
  "atomos-version",
  "atomos-world",
@@ -702,6 +728,36 @@ name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+
+[[package]]
+name = "aya"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c193744eaa31250fd29ceb101a85219ae3cc26ea595a2cdb848df5a866cf19e"
+dependencies = [
+ "assert_matches",
+ "aya-obj",
+ "bitflags 2.13.2",
+ "hashbrown 0.17.2",
+ "libc",
+ "log",
+ "object 0.40.0",
+ "once_cell",
+ "scopeguard",
+ "thiserror",
+]
+
+[[package]]
+name = "aya-obj"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66254e485eda05c8ab20b83fb55ea4bde22a8436981f435e35cffa5e6aa6196d"
+dependencies = [
+ "bytes",
+ "log",
+ "object 0.40.0",
+ "thiserror",
+]
 
 [[package]]
 name = "base64"
@@ -2766,6 +2822,18 @@ version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
 dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "object"
+version = "0.40.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c"
+dependencies = [
+ "crc32fast",
+ "hashbrown 0.17.2",
+ "indexmap",
  "memchr",
 ]
 

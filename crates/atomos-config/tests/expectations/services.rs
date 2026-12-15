@@ -58,6 +58,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-keyring.service",
             "atomos-threats.service",
             "atomos-threats-load.service",
+            "atomos-node.service",
             "NetworkManager.service",
             "unbound.service"
         ]
@@ -74,6 +75,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-keyring.service",
             "atomos-threats.service",
             "atomos-threats-load.service",
+            "atomos-node.service",
             "NetworkManager.service",
             "unbound.service",
             "kea-dhcp4-server.service",
@@ -94,6 +96,7 @@ fn every_daemon_is_measured_where_it_runs() {
         [
             "chrony.service",
             "smartmontools.service",
+            "atomos-node.service",
             "NetworkManager.service"
         ]
     );

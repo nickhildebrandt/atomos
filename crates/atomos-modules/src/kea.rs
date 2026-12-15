@@ -92,6 +92,9 @@ pub const RETOLD: u32 = 10;
 /// directory, which [`PROGRAM`] reads.
 pub const LEASES: &str = "/var/lib/kea/kea-leases4.csv";
 
+/// The group Kea runs as, which its lease file is readable by.
+pub const GROUP: &str = "_kea";
+
 /// The rule that restarts Kea when an interface it serves is made again.
 pub const FOLLOWING: &str = "/etc/udev/rules.d/90-atomos-kea.rules";
 
@@ -227,7 +230,7 @@ fn naming() -> systemd::Service {
         start: vec![PROGRAM.to_owned()],
         network: systemd::Network::Unix,
         netlink: true,
-        groups: vec!["_kea".to_owned(), "unbound".to_owned()],
+        groups: vec![GROUP.to_owned(), "unbound".to_owned()],
         directories: systemd::Directories {
             state: vec![NAMING.to_owned()],
             ..systemd::Directories::default()
