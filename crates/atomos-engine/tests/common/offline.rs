@@ -272,8 +272,9 @@ fn dpkg(more: &[&str], packages: &[Chosen]) -> Vec<String> {
 
 impl Installs {
     /// The root: the essential packages' files laid, an empty database, and
-    /// dpkg over them and the rest.
-    fn lay(&self, build: &mut Build<'_>) -> Result<(), Error> {
+    /// dpkg over them and the rest -- the slow way where `reference` says
+    /// so.
+    fn lay(build: &mut Build<'_>, reference: bool) -> Result<(), Error> {
         let refused = |refusal| Error::sandboxed(INSTALLS, "laying the root", refusal);
         let packages = build
             .sandbox
@@ -289,7 +290,7 @@ impl Installs {
             .image
             .write("/var/lib/dpkg/status", b"", 0o644)
             .map_err(|source| Error::tree(INSTALLS, "dpkg's database", source))?;
-        let commands: Vec<Vec<String>> = if self.reference {
+        let commands: Vec<Vec<String>> = if reference {
             // One package a run, in the same order. Not `--unpack` each and
             // `--configure` them after, as the reference with Debian's dpkg
             // does (docs/measurements/0091): busybox's `--configure` writes
@@ -309,26 +310,18 @@ impl Installs {
             .map_err(refused)
     }
 
-    /// `names`, and what they need, into the root.
+    /// A root laid and `names` installed into it, as `atomos_modules::apt`
+    /// lays a root outside a build ([`atomos_engine::environment`]).
+    pub(crate) fn outside_a_build(build: &mut Build<'_>, names: &[String]) -> Result<(), Error> {
+        Self::lay(build, false)?;
+        Self::installed(build, names)
+    }
+
+    /// The step's `names`, and what they need, into the root: the
+    /// greeting's maintainer script ran.
     fn install(&self, build: &mut Build<'_>) -> Result<(), Error> {
-        let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
-        let packages = build
-            .sandbox
-            .packages()
-            .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
         let names: Vec<String> = self.names.iter().map(|name| (*name).to_owned()).collect();
-        let batches = packages.resolve(build.image, &names).map_err(refused)?;
-        let files: Vec<_> = batches
-            .iter()
-            .flatten()
-            .map(|chosen| chosen.file.clone())
-            .collect();
-        build.sandbox.fetch(&files).map_err(refused)?;
-        let commands: Vec<Vec<String>> = batches.iter().map(|batch| dpkg(&[], batch)).collect();
-        build
-            .sandbox
-            .run(build.image, &commands, &environment())
-            .map_err(refused)?;
+        Self::installed(build, &names)?;
         if let Ok(mut seen) = self.seen.lock() {
             *seen = Some(build.image.entries().clone());
         }
@@ -339,11 +332,36 @@ impl Installs {
         }
         match build.image.read("/var/lib/greeting/state") {
             Some(b"configured\n") => Ok(()),
-            other => Err(refused(Refusal(format!(
-                "the maintainer script left {:?}",
-                other.map(String::from_utf8_lossy)
-            )))),
+            other => Err(Error::sandboxed(
+                INSTALLS,
+                "installing the package",
+                Refusal(format!(
+                    "the maintainer script left {:?}",
+                    other.map(String::from_utf8_lossy)
+                )),
+            )),
         }
+    }
+
+    /// `names`, and what they need, into the root.
+    fn installed(build: &mut Build<'_>, names: &[String]) -> Result<(), Error> {
+        let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
+        let packages = build
+            .sandbox
+            .packages()
+            .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
+        let batches = packages.resolve(build.image, names).map_err(refused)?;
+        let files: Vec<_> = batches
+            .iter()
+            .flatten()
+            .map(|chosen| chosen.file.clone())
+            .collect();
+        build.sandbox.fetch(&files).map_err(refused)?;
+        let commands: Vec<Vec<String>> = batches.iter().map(|batch| dpkg(&[], batch)).collect();
+        build
+            .sandbox
+            .run(build.image, &commands, &environment())
+            .map_err(refused)
     }
 }
 
@@ -396,7 +414,7 @@ impl Module for Installs {
     }
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if step.inputs.contains_key("root") {
-            self.lay(build)
+            Self::lay(build, self.reference)
         } else {
             self.install(build)
         }

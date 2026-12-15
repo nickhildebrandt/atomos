@@ -979,7 +979,7 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
 }
 
 /// The engine's stages, as steps on the route from `first` on.
-struct Leg<'a> {
+pub(crate) struct Leg<'a> {
     route: &'a Route,
     first: usize,
     /// Stages that began and have not ended: the one a build fails in is one
@@ -990,7 +990,7 @@ struct Leg<'a> {
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
     /// running yet.
-    fn from(route: &'a Route, first: usize) -> Self {
+    pub(crate) fn from(route: &'a Route, first: usize) -> Self {
         Self {
             route,
             first,
@@ -1018,7 +1018,7 @@ impl<'a> Leg<'a> {
     }
 
     /// The build failed: in every stage still running.
-    fn failed(&self) {
+    pub(crate) fn failed(&self) {
         for stage in std::mem::take(&mut *self.running()) {
             self.route.fail(self.first + stage);
         }
@@ -1051,7 +1051,7 @@ impl Progress for Leg<'_> {
 /// With Debian's packages kept between builds and shared by all of them (§13) —
 /// but not for a build told to be fresh: that is a build that distrusts what is
 /// stored, and it fetches every package again too.
-fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
+pub(crate) fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
     let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
         .context("preparing the build sandbox")?;
     Ok(if fresh {

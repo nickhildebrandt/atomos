@@ -28,6 +28,7 @@ mod dns;
 mod git_signing;
 mod init;
 mod install;
+mod journal;
 mod lock;
 mod machine;
 mod material;
@@ -132,6 +133,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
         Command::Cache { what } => cache::command(what, output),
+        Command::Journal { what } => return journal::command(what, cli.yes, output),
         Command::Lock { what } => return lock::command(what, cli.yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Release(arguments) => release::command(arguments, cli.yes, output),

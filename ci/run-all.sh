@@ -1522,6 +1522,58 @@ check_no_external_commands() {
     note "$build_paths build-path source(s) invoke no external command"
 }
 
+check_journal_verification() {
+    # The fourteenth granted exception (§15.14): `atomos journal verify` may
+    # run journalctl and nothing else, in the build sandbox, from a root
+    # laid from the project's lock list, with no network and a fixed
+    # environment. The sandbox's hearing -- a program's whole answer, its
+    # failure included, the trait `Hearing` -- is how it runs it, and the
+    # one file that names it is the command's own; there it hears only what
+    # `atomos_vault::sealing::judged` asks, which is journalctl at its
+    # absolute path, in `sealing::ENVIRONMENT`, from the root
+    # `atomos_engine::environment::laid` lays at the lock list's pins. The
+    # sandbox has no network for anything it runs (§14). One path, so
+    # widening it is a visible diff here.
+    local grantee="crates/atomos-cli/src/journal.rs"
+    local sandbox_path="crates/atomos-engine/src/sandbox/mod.rs"
+    local heard=0
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        case "$relpath" in
+            */tests/*|*/benches/*|"$sandbox_path") continue ;;
+        esac
+        [ "$relpath" = "$grantee" ] && continue
+        # By the trait's name, by its one method's -- `heard_whole`, which
+        # no other method of the workspace is called, so a glob import that
+        # never names the trait is caught all the same -- and by a glob
+        # import of the sandbox, which would bring it in unnamed.
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            fail "$relpath:$line hears a program in the sandbox (Hearing, .heard_whole), which §15.14 grants $grantee alone"
+            action "run it as a step's program, or ask for an exception of its own (§15)"
+        done < <(production_code "$file" | grep -nE '\bHearing\b|\.heard_whole\(|atomos_engine::sandbox::\*' || true)
+    done < <(rust_sources)
+    local grantee_file="$REPO_ROOT/$grantee"
+    if [ ! -f "$grantee_file" ]; then
+        note "no journal verification, and no program heard"
+        return
+    fi
+    local code; code="$(production_code "$grantee_file")"
+    heard="$(printf '%s\n' "$code" | grep -cE '\.heard_whole\(' || true)"
+    local needed
+    for needed in 'sealing::judged\(' 'sealing::ENVIRONMENT' 'environment::laid\('; do
+        if ! printf '%s\n' "$code" | grep -qE "$needed"; then
+            fail "$grantee no longer goes through ${needed//\\/} (§15.14)"
+            action "hear journalctl only as sealing::judged asks it, in sealing::ENVIRONMENT, from a root environment::laid lays"
+        fi
+    done
+    if [ "$heard" -ne 1 ]; then
+        fail "$grantee hears a program $heard times, and §15.14 grants it one: journalctl, as sealing::judged asks it"
+        action "hear one program, in the closure sealing::judged is handed"
+    fi
+    note "the sandbox hears one program, journalctl, in $grantee alone (§15.14)"
+}
+
 check_modules_resolve_nothing() {
     # §14b: everything is resolved once, at the start. A module *executes* -- it
     # writes into a tree it was handed -- and a module that looked something up
@@ -4115,6 +4167,7 @@ stage_contract() {
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands
+    check_journal_verification
     check_modules_resolve_nothing
     check_modules_leave_the_record
     check_toolchain

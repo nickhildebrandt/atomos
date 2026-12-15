@@ -120,13 +120,19 @@ machine:
 - **On a schedule, by the fleet's management server.** A regular check of
   every machine's journal belongs to fleet management, whose server would
   then be one of those the key is encrypted to. It is planned, not built.
+- **From an administrator's computer, with `atomos journal verify`.** The
+  command takes a copy of the journal's directory and the escrow's recorded
+  SHA-256, and checks every file with the machine's own `journalctl`; the
+  section below explains it.
 - **In atomos's own tests.** The test that boots a machine with a pool
   takes the escrow's SHA-256 from the machine's console, opens the escrow
   with the test project's administrator key and checks every file. Then it
   changes, in a copy of a file, the last digit of one entry's time by a
   microsecond -- a change only the seal can notice, since the file's own
   checksums do not cover it -- and shows that the check fails at the seal;
-  and it shows that a key of another pair fails every file.
+  and it shows that a key of another pair fails every file. Last, it
+  copies the journal's directory off the machine and checks the copy with
+  `atomos journal verify`, and a copy holding the changed file fails it.
 
 `journalctl --verify` alone is not yet proof that a file is sealed: it also
 passes a file that carries no seal at all, and one whose last entries came
@@ -135,11 +141,123 @@ after its last seal. So the check holds each file to two more things:
 says it was sealed without a gap from its first entry on (the flag
 `SEALED_CONTINUOUS`, which systemd's correction of 2023 needs).
 
-An `atomos journal verify` command, which would check a copy of a machine's
-journal from an administrator's computer, is not built yet. It would have to
-run `journalctl` there, and atomos runs no other program without a granted
-exception. Writing the check into atomos itself is not an option either:
-atomos never implements cryptography of its own.
+## Verifying a copy with atomos journal verify
+
+{{#diagram journal-verification}}
+
+`atomos journal verify` checks a copy of a machine's journal on an
+administrator's computer:
+
+```text
+atomos journal verify office-gateway --from ./journal-copy \
+    --escrow-sha256 SHA256:4dtW9a3eA2V61LwCvh+JM7s1i7mfTUxlmAW+Bxn5qeU
+```
+
+`--from` names a copy of the machine's journal directory,
+`/var/log/journal/<machine-id>/`, with the escrow `verification-key.vault`
+in it. `--escrow-sha256` is the SHA-256 the machine's console said at its
+first start. The command holds the escrow to it, opens the escrow with your
+administrator's key, and checks every file of the copy.
+
+The check runs `journalctl`, the one program atomos runs for it (CONTRIBUTING
+§15.14). atomos writes no cryptography of its own, and the seal is systemd's,
+so systemd's code checks it, as it would on the machine. It is never the
+`journalctl` of the computer you run the command on, which may be another
+version or none at all. The command lays a root of Debian's packages at
+exactly the versions the project's lock list pins for the machine:
+`systemd`, `libgcrypt20` -- which systemd loads only to check a seal -- and
+what they need. It runs `journalctl` in that root, in the build sandbox: no
+network, and nothing of your environment but `LC_ALL=C` and `TZ=UTC`, so
+that what it says reads the same everywhere. Whatever `journalctl` changes
+in the root is thrown away after each run, so a file shaped to attack
+`journalctl` cannot change the `journalctl` that checks the next file.
+
+### Each file, strictly
+
+A file passes only where all three hold:
+
+- Its header says journald put it away (`State: ARCHIVED`) and sealed it
+  continuously from its first entry (`SEALED_CONTINUOUS`).
+- `journalctl --verify` passes it and exits with success.
+- It is sealed up to its last entry: `final 0 entries not sealed`.
+
+`journalctl --verify` alone also passes a file with no seal at all, and one
+whose last entries came after its last seal, which is why the other two are
+asked as well. A file put away with no entry in it passes and is said to be
+empty: there is nothing in it to prove.
+
+### The file journald still writes
+
+The file journald writes now is not verified, and does not fail. Its last
+minute is sealed only when journald puts it away, and a copy taken while
+journald writes it can hold a seal out of step with the entries beside it.
+`journalctl` then reports "tag/entry realtime timestamp out of
+synchronization" for a change nobody made. The command lists it in its
+summary under *Still written*, with the time its header says it spans, which
+is the time left unverified. To verify it, run `journalctl --rotate` on the
+machine, which puts every file away, and copy the directory again.
+
+A file's state -- written, or put away -- is in its header, outside the
+seal. Whoever was root on the machine can set a file journald put away to
+say it is still written, so the state alone excuses nothing. A file is
+excused only under the name journald gives the file it writes now:
+`system.journal`, or `user-<uid>.journal` for a user's journal. Each stream
+has one such file. Every other file that is not put away -- a name with `@`,
+which journald gives the files it put away, or one ending in `~`, which it
+set aside as damaged -- fails the command.
+
+**Caveat:** an intruder can still rename a file put away to an active name
+no stream uses, such as `user-99999.journal`, and set its state. The command
+then lists it as not verified, with its span, and does not fail. Read the
+*Still written* rows: an active file whose span reaches back before the
+files put away is evidence in itself. A copy taken right after `journalctl
+--rotate` has no file still written, and then nothing is excused.
+
+### What the command exits with
+
+The command exits with 1 when a file fails its seal, and when a file could
+not be verified at all -- `journalctl` could not run, or the file could not
+be read. Its summary tells the two apart, on the rows *Failed its seal* and
+*Could not verify*; a file that could not be verified does not stop the
+others being checked. It also exits with 1 when it verified no file at all,
+since checking nothing is no pass.
+
+### The verification key on the command line
+
+The verification key can seal the journal again, so atomos keeps it secret:
+it is decrypted in memory, never printed, and reaches no command line of
+atomos's own or of the sandbox's. `journalctl` itself, though, takes the key
+only as an argument, `--verify-key=`. While one `journalctl --verify` runs
+-- under a second for each file -- the key is in that process's command line,
+and any account on the computer can read command lines in `/proc` unless the
+system hides them. Verify on a computer only you use, or on one whose `/proc`
+is mounted with `hidepid=invisible`, which hides other users' processes.
+
+### The packages come from the archive or the cache
+
+The root is laid anew every time the command runs, from the packages the
+lock list pins. Each package is checked against the SHA-256 the lock list
+pins before it is used, whether it came from Debian's archive -- at the
+state the lock list names, or from `snapshot.debian.org` once the archive
+has moved on -- or from atomos's build cache. No laid root is ever kept or
+taken from the cache, so the cache is trusted for nothing: a cache that was
+tampered with can make the laying fail, but it cannot make another
+`journalctl` run. On a laptop the laying takes a few seconds.
+
+The cache keeps the packages, together with what was read of the archive's
+indexes, for as long as the project's lock list stays as it is: they are a
+root of the cache anchored at the lock list, which `atomos cache show`
+names by its path. A build that collects the cache leaves them, and the
+next verification at that state needs no network for them.
+
+An air-gapped computer verifies the same way. Run the command once at the
+lock list's state on a computer that reaches the archive, then carry the
+build cache -- `~/.cache/atomos`, or the directory `--cache` named -- together
+with the project, its lock list and your administrator's key to the
+air-gapped computer, and name the cache there with `--cache`. Carry it right
+after the verification: the cache remembers only the archive's last answer,
+and a build at a newer state of the archive replaces it. A lock list at
+another state needs the archive once again.
 
 ## What sealing proves, and what it does not
 

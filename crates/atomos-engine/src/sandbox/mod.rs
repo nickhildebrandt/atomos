@@ -129,6 +129,22 @@ const UNKEPT: &str = "unkept";
 const ANSWER: &str = "answer";
 const ASKING: &str = "asking";
 
+/// The mark that tells the inside a program is heard whole
+/// ([`Sandbox::heard_whole`]): its standard error into [`ANSWER`] as well, and
+/// how it ended into [`ENDED`] rather than taken for a failure.
+const HEARING: &str = "hearing";
+const ENDED: &str = "ended";
+
+/// What one program said, heard whole ([`Hearing::heard_whole`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    /// Everything it said, its standard output and error together, in the
+    /// order it said it.
+    pub said: Vec<u8>,
+    /// Its exit status; none where a signal ended it.
+    pub status: Option<i32>,
+}
+
 /// What is mounted into the tree besides `/proc`, and therefore not part of
 /// it.
 ///
@@ -353,14 +369,6 @@ pub enum Error {
         /// The first name in it that is not as it was.
         difference: String,
     },
-
-    /// A command with an argument the way in cannot carry: the separator
-    /// itself, which the inside would take for the end of the command.
-    #[error("{program}: an argument is `{separator}`, which the sandbox reads as the end of a command", separator = SEPARATOR)]
-    Unsayable {
-        /// The command's program.
-        program: String,
-    },
 }
 
 /// A place to run somebody else's program.
@@ -392,12 +400,57 @@ pub struct Sandbox {
 /// The argument the shipped binary answers to.
 pub const SENTINEL: &str = "__sandbox";
 
-/// What separates one command from the next on the way in.
-///
-/// The inside splits its arguments wherever one *is* this, so no argument of
-/// a command may be -- which [`Sandbox::run`] refuses before anything starts.
-/// Inside an argument it means nothing: `sh -c 'a;; b'` is one argument.
-pub(crate) const SEPARATOR: &str = ";;";
+/// What tells the parts of the inside apart on their command lines: one,
+/// two or three of it after the work directory ([`inside`]). The commands
+/// themselves are never on a command line -- every account on the machine
+/// reads those in `/proc` -- but on each part's standard input
+/// ([`handed_on`]).
+pub(crate) const MARK: &str = ";;";
+
+/// The commands as they go to the inside on its standard input, and from
+/// each part of it to the next: JSON, a list of commands, each a list of
+/// its words. Wiped when it goes, as it may carry a secret.
+fn encoded(commands: &[Vec<String>]) -> zeroize::Zeroizing<Vec<u8>> {
+    // A list of lists of strings: nothing in it can fail to serialise.
+    zeroize::Zeroizing::new(serde_json::to_vec(commands).unwrap_or_default())
+}
+
+/// The commands this part of the inside was handed on its standard input,
+/// `from`, as [`encoded`] writes them: read to its end.
+fn handed(mut from: impl std::io::Read) -> Result<zeroize::Zeroizing<Vec<u8>>, Error> {
+    let mut bytes = zeroize::Zeroizing::new(Vec::new());
+    from.read_to_end(&mut bytes).map_err(|source| Error::Io {
+        path: "the commands on standard input".to_owned(),
+        source,
+    })?;
+    Ok(bytes)
+}
+
+/// The commands `bytes` hold, as [`encoded`] writes them.
+fn decoded(bytes: &[u8]) -> Result<zeroize::Zeroizing<Vec<Vec<String>>>, Error> {
+    serde_json::from_slice(bytes)
+        .map(zeroize::Zeroizing::new)
+        .map_err(|error| Error::Io {
+            path: "the commands on standard input".to_owned(),
+            source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
+        })
+}
+
+/// Start `command` -- the next part of the inside -- with `commands` on
+/// its standard input, and wait for it. A part that ends before it has
+/// read them all says how it ended, which says more than the pipe it left.
+fn handed_on(command: &mut Command, commands: &[u8]) -> std::io::Result<std::process::ExitStatus> {
+    let (reader, mut writer) = std::io::pipe()?;
+    let mut child = command.stdin(reader).spawn()?;
+    // Closed once written, which is the end of what the part reads.
+    let written = writer.write_all(commands);
+    drop(writer);
+    let status = child.wait()?;
+    if status.success() {
+        written?;
+    }
+    Ok(status)
+}
 
 impl Sandbox {
     /// A sandbox of its own, among the others in a directory, run by this
@@ -562,7 +615,10 @@ impl Sandbox {
             path: asking.display().to_string(),
             source,
         })?;
-        let ran = self.run(image, &[command.to_vec()], environment);
+        // Wiped when it goes: a command heard may carry a secret
+        // (`journalctl --verify-key`).
+        let commands = zeroize::Zeroizing::new(vec![command.to_vec()]);
+        let ran = self.run(image, &commands, environment);
         // Taken away whichever way it went: a run after this one is no question.
         let _ = std::fs::remove_file(&asking);
         let said = ran.and_then(|()| {
@@ -599,10 +655,9 @@ impl Sandbox {
         let mut child = Command::new(&self.helper)
             .arg(&self.sentinel)
             .arg(&self.work)
-            // The commands, one argument each, separated by a marker: a
-            // sequence has to survive being written on a command line, and
-            // `run` has refused an argument that is the marker.
-            .args(commands.join(&SEPARATOR.to_owned()))
+            // The commands are not on its command line, which every account
+            // on the machine reads, but on its standard input, after the
+            // byte that tells it to go on.
             .env_clear()
             .envs(environment)
             .envs(std::env::var_os(PROFILE).map(|path| (PROFILE, path)))
@@ -630,10 +685,13 @@ impl Sandbox {
         let mapped = map_the_ids(&self.work, &mut child);
         // Whatever happened, the inside is waiting for a byte: a sandbox that
         // is never told to go on is a process that never ends.
-        let told = child
-            .stdin
-            .as_mut()
-            .map(|pipe| pipe.write_all(if mapped.is_ok() { b"g" } else { b"n" }));
+        let go: &[u8] = if mapped.is_ok() { b"g" } else { b"n" };
+        // Then the commands: an inside told not to go on reads none of
+        // them, and is gone, which is no failure of the telling.
+        let told = child.stdin.take().map(|mut pipe| {
+            pipe.write_all(go)?;
+            pipe.write_all(&encoded(commands))
+        });
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
         let ended = rustix::process::Pid::from_child(&child);
@@ -720,14 +778,6 @@ impl Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
-        if let Some(command) = commands
-            .iter()
-            .find(|command| command.iter().any(|argument| argument == SEPARATOR))
-        {
-            return Err(Error::Unsayable {
-                program: command.first().cloned().unwrap_or_default(),
-            });
-        }
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
         subordinate::ready().map_err(Error::Unready)?;
@@ -885,6 +935,73 @@ impl std::io::Read for Waiting<'_> {
                 answer => return answer,
             }
         }
+    }
+}
+
+/// What hears one program whole: the build sandbox, and a test's stand-in
+/// for it.
+pub trait Hearing {
+    /// Run one program and hear it whole: what it said on its standard
+    /// output and error together, in the order it said it, and how it ended
+    /// -- a program that exits with a failure answers as one that succeeds,
+    /// since how it ended is part of its answer. For a program whose verdict
+    /// is on its standard error and in its exit: `journalctl --verify`
+    /// (CONTRIBUTING §15.14). What it changed is not kept: the image is as
+    /// it was, so that a program that reads a file an intruder shaped
+    /// cannot change what the next one runs. Its words reach it on no
+    /// command line of the sandbox's own.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sandbox::run`], for everything but the program's own exit, and
+    /// [`Error::Io`] when what it said cannot be read.
+    fn heard_whole(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Answer, Error>;
+}
+
+impl Hearing for Sandbox {
+    fn heard_whole(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Answer, Error> {
+        let (hearing, answer, ended) = (
+            self.work.join(HEARING),
+            self.work.join(ANSWER),
+            self.work.join(ENDED),
+        );
+        for leftover in [&answer, &ended] {
+            let _ = std::fs::remove_file(leftover);
+        }
+        // Where what went wrong beside the tree happened.
+        let io = |path: &Path| {
+            let path = path.display().to_string();
+            move |source| Error::Io { path, source }
+        };
+        std::fs::write(&hearing, b"").map_err(io(&hearing))?;
+        // Wiped when it goes: a command heard may carry a secret
+        // (`journalctl --verify-key`).
+        let commands = zeroize::Zeroizing::new(vec![command.to_vec()]);
+        let ran = self.run(image, &commands, environment);
+        // Taken away whichever way it went: a run after this one is heard as
+        // a run is.
+        let _ = std::fs::remove_file(&hearing);
+        let read = |path: &Path| std::fs::read(path).map_err(io(path));
+        let heard = ran.and_then(|()| {
+            Ok(Answer {
+                said: read(&answer)?,
+                status: String::from_utf8_lossy(&read(&ended)?).trim().parse().ok(),
+            })
+        });
+        for leftover in [&answer, &ended] {
+            let _ = std::fs::remove_file(leftover);
+        }
+        heard
     }
 }
 
@@ -1077,38 +1194,31 @@ fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error
 /// namespace it made, which keeps the tree; once more, started by that, to
 /// make the programs a PID namespace of their own; and once more, as the
 /// first process of that, which runs them. The last three are told apart by
-/// one, two and three empty commands in front of the others: commands the
-/// build never sends, because [`Sandbox::run`] refuses an argument that is
-/// the separator.
+/// one, two and three marks (`;;`), and nothing else is on their command
+/// lines: the commands come on each one's standard input.
 ///
 /// # Errors
 ///
 /// [`Error`], which the helper turns into an exit status and a message.
 pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
-    let marks = arguments
-        .iter()
-        .take(3)
-        .take_while(|argument| *argument == SEPARATOR)
-        .count();
-    let arguments = &arguments[marks..];
-    match marks {
-        3 => {
-            let commands: Vec<Vec<String>> = arguments
-                .split(|argument| argument == SEPARATOR)
-                .filter(|command| !command.is_empty())
-                .map(<[String]>::to_vec)
-                .collect();
-            runner(work, &commands)
-        }
-        2 => launch(work, arguments, 3),
-        1 => first_process(work, arguments),
-        _ => namespaces(work, arguments),
+    if arguments.iter().any(|argument| argument != MARK) || arguments.len() > 3 {
+        return Err(Error::Unavailable {
+            why: "the sandbox takes its commands on its standard input, and nothing but its \
+                  marks on its command line"
+                .to_owned(),
+        });
+    }
+    match arguments.len() {
+        3 => runner(work, &decoded(&handed(std::io::stdin())?)?),
+        2 => launch(work, &handed(std::io::stdin())?, 3),
+        1 => first_process(work, &handed(std::io::stdin())?),
+        _ => namespaces(work),
     }
 }
 
 /// Make the namespaces, wait for the ids, and start the first process of the
 /// PID namespace — which is the one that runs anything.
-fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
+fn namespaces(work: &Path) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
         source,
@@ -1160,6 +1270,7 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
             why: "the build could not give this sandbox its ids".to_owned(),
         });
     }
+    let commands = handed(std::io::stdin())?;
     // None of the build machine's supplementary groups: ids the namespace
     // does not map, which every program would otherwise hold -- and with them
     // whatever they open on the machine -- without the image saying so.
@@ -1179,14 +1290,11 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
             "this process was not started as the sandbox",
         ))
     })?;
-    let status = Command::new(helper)
-        .arg(sentinel)
-        .arg(work)
-        .arg(SEPARATOR)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .status()
-        .map_err(failed)?;
+    let status = handed_on(
+        Command::new(helper).arg(sentinel).arg(work).arg(MARK),
+        &commands,
+    )
+    .map_err(failed)?;
     if status.success() {
         Ok(())
     } else {
@@ -1203,7 +1311,7 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
 /// It never becomes the tree's root itself. The programs do, in a process of
 /// their own; this one stays where the tree is a directory, so that it can
 /// read the upper layer and fold it in once they are gone.
-fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
+fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let at = |source| Error::Io {
         path: work.display().to_string(),
         source,
@@ -1214,7 +1322,7 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // nothing outside can remove. It is the whole of the job -- on every core,
     // because a tree is tens of thousands of names, and here rather than in
     // the process above, which made a PID namespace and can start no thread.
-    if arguments.is_empty() {
+    if decoded(commands)?.is_empty() {
         let root = work.join(ROOT);
         return match empty(&root).and_then(|()| std::fs::remove_dir(&root)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(at(error)),
@@ -1255,7 +1363,7 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
     let (merged, mounted) = mount_the_system(work, &root)?;
 
-    let ran = run_the_programs(work, arguments);
+    let ran = run_the_programs(work, commands);
     #[cfg(coverage)]
     coverage::copied_out(&merged.join("dev"));
 
@@ -1312,21 +1420,39 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         let _ = discard(&root);
         return Err(failed);
     }
+    // A program heard rather than run ([`Hearing::heard_whole`]) changes
+    // nothing: what it wrote is not read back, and the tree stays the image
+    // as it was -- what a program that reads a file an intruder shaped
+    // writes is never what the next program runs.
+    if work.join(HEARING).exists() {
+        written_back(&result, &Rootfs::new(), &BTreeSet::new()).map_err(at)?;
+        drop(result);
+        return discard(&root).map_err(at);
+    }
     let changes = read_upper(&upper, &base).map_err(at)?;
 
-    // No module wrote any of it: it is what the packages left. Written as it
-    // is encoded, so it is not held a second time, written down; its length
-    // first, because what reads it is a pipe, which has no length.
+    // No module wrote any of it: it is what the packages left.
     let mut paths: BTreeSet<String> = changes.kept.entries().keys().cloned().collect();
     paths.extend(changes.gone.iter().cloned());
-    let length = crate::layer::encoded_len(&changes.kept, &paths) as u64;
-    (&result).write_all(&length.to_le_bytes()).map_err(at)?;
-    crate::layer::write(&result, &changes.kept, &paths, &BTreeSet::new()).map_err(at)?;
+    written_back(&result, &changes.kept, &paths).map_err(at)?;
     drop(result);
 
     // And the tree becomes what the programs saw, for the next run.
     fold(&base, &upper, &changes).map_err(at)?;
     discard(&root).map_err(at)
+}
+
+/// What the programs changed, `paths` of `kept`, written to `result` as it
+/// is encoded, so that it is not held a second time written down; its
+/// length first, because what reads it is a pipe, which has no length.
+fn written_back(
+    result: &std::fs::File,
+    kept: &Rootfs,
+    paths: &BTreeSet<String>,
+) -> std::io::Result<()> {
+    let length = crate::layer::encoded_len(kept, paths) as u64;
+    (&*result).write_all(&length.to_le_bytes())?;
+    crate::layer::write(result, kept, paths, &BTreeSet::new())
 }
 
 /// Take away a run's upper layer and overlayfs's own directory, leaving the
@@ -1349,14 +1475,14 @@ fn discard(root: &Path) -> std::io::Result<()> {
 /// back. Made by a process in between, because a process that has made one
 /// for its children can no longer start threads, and this one reads the upper
 /// layer back on every core.
-fn run_the_programs(work: &Path, arguments: &[String]) -> Result<(), Error> {
-    launch(work, arguments, 2)
+fn run_the_programs(work: &Path, commands: &[u8]) -> Result<(), Error> {
+    launch(work, commands, 2)
 }
 
 /// Start this binary again as the part of the sandbox `marks` names, with the
-/// programs' arguments, and wait for it: the process in between, which makes
+/// programs' `commands` on its standard input, and wait for it: the process in between, which makes
 /// the programs' PID namespace first, or the programs' own process.
-fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> {
+fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
     let failed = |error: std::io::Error| {
         unavailable("the sandbox could not start the programs' process", &error)
     };
@@ -1378,9 +1504,7 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
     command
         .arg(sentinel)
         .arg(work)
-        .args(std::iter::repeat_n(SEPARATOR, marks))
-        .args(arguments)
-        .stdin(Stdio::null());
+        .args(std::iter::repeat_n(MARK, marks));
     if marks == 3 {
         command.env_remove(PROFILE);
         // Where an instrumented build's programs' process writes its record
@@ -1389,7 +1513,7 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
         #[cfg(coverage)]
         command.envs(coverage::as_the_runner_writes_it().map(|path| (PROFILE, path)));
     }
-    let status = command.status().map_err(failed)?;
+    let status = handed_on(&mut command, commands).map_err(failed)?;
     if status.success() {
         Ok(())
     } else {
@@ -1410,9 +1534,16 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
     // And where the one program's standard output goes when it is asked
-    // rather than run: beside the tree, read by the build.
-    let answer = if work.join(ASKING).exists() {
+    // rather than run -- and its standard error and how it ended, when it is
+    // heard whole: beside the tree, read by the build.
+    let hearing = work.join(HEARING).exists();
+    let answer = if hearing || work.join(ASKING).exists() {
         Some(std::fs::File::create(work.join(ANSWER)).map_err(at)?)
+    } else {
+        None
+    };
+    let mut ended = if hearing {
+        Some(std::fs::File::create(work.join(ENDED)).map_err(at)?)
     } else {
         None
     };
@@ -1464,7 +1595,11 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/current"),
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
-    run_in_order(commands, &mut status_file, answer.as_ref())
+    run_in_order(
+        commands,
+        &mut status_file,
+        (answer.as_ref(), ended.as_mut()),
+    )
 }
 
 /// How many user namespaces may be made in the sandbox's, as its own `/proc`
@@ -1612,27 +1747,43 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
+///
+/// A program heard whole -- `ended`, where its exit is written -- says its
+/// standard error into the answer as well, and its exit, whatever it is, is
+/// its answer rather than a failure.
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,
-    answer: Option<&std::fs::File>,
+    (answer, mut ended): (Option<&std::fs::File>, Option<&mut std::fs::File>),
 ) -> Result<(), Error> {
+    // Where what went wrong on the way to a program happened.
+    let io = |path: &'static str| {
+        move |source| Error::Io {
+            path: path.to_owned(),
+            source,
+        }
+    };
+    let into_the_answer = |answer: &std::fs::File| {
+        answer
+            .try_clone()
+            .map(Stdio::from)
+            .map_err(io("the answer"))
+    };
     for command in commands {
         // A program's standard error goes where its standard output does,
         // which the build reads as what the programs said, in the order they
         // said it; this process's own standard error is its own (`Said`).
-        let errors = std::io::stdout()
-            .as_fd()
-            .try_clone_to_owned()
-            .map_err(|source| Error::Io {
-                path: "standard output".to_owned(),
-                source,
-            })?;
+        let errors = match (answer, ended.is_some()) {
+            (Some(answer), true) => into_the_answer(answer)?,
+            _ => Stdio::from(
+                std::io::stdout()
+                    .as_fd()
+                    .try_clone_to_owned()
+                    .map_err(io("standard output"))?,
+            ),
+        };
         let output = match answer {
-            Some(answer) => Stdio::from(answer.try_clone().map_err(|source| Error::Io {
-                path: "the answer".to_owned(),
-                source,
-            })?),
+            Some(answer) => into_the_answer(answer)?,
             None => Stdio::inherit(),
         };
         let status = Command::new(&command[0])
@@ -1658,6 +1809,17 @@ fn run_in_order(
                     status,
                 }
             })?;
+        if let Some(ended) = ended.as_deref_mut() {
+            // Its exit code, or how a signal ended it, which reads as no
+            // code.
+            let said = status
+                .code()
+                .map_or_else(|| format!("{status}"), |code| code.to_string());
+            ended
+                .write_all(said.as_bytes())
+                .map_err(io("how the program ended"))?;
+            continue;
+        }
         if !status.success() {
             let _ = status_file.write_all(
                 format!("{} {}", command.join(" "), status)
@@ -2445,6 +2607,62 @@ fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_inside_takes_nothing_but_its_marks_on_its_command_line() {
+        let work = std::path::Path::new("/nonexistent/atomos-sandbox");
+        for arguments in [
+            vec!["echo".to_owned()],
+            vec![super::MARK.to_owned(), "echo".to_owned()],
+            vec![super::MARK.to_owned(); 4],
+        ] {
+            let Err(refused) = super::inside(work, &arguments) else {
+                panic!("{arguments:?} was taken");
+            };
+            assert!(
+                atomos_journal::said(&refused).contains("takes its commands on its standard input"),
+                "{}",
+                atomos_journal::said(&refused)
+            );
+        }
+    }
+
+    #[test]
+    fn commands_go_in_as_they_come_out() {
+        /// A standard input that cannot be read.
+        struct Unreadable;
+        impl std::io::Read for Unreadable {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("the pipe broke"))
+            }
+        }
+        let commands = vec![
+            vec!["/usr/bin/busybox".to_owned(), ";;".to_owned()],
+            Vec::new(),
+            vec!["a b\nc".to_owned()],
+        ];
+        assert_eq!(
+            *super::decoded(&super::encoded(&commands)).expect("read back"),
+            commands
+        );
+        let refused = super::decoded(b"[[1]]").expect_err("no words");
+        assert!(
+            atomos_journal::said(&refused).contains("the commands on standard input"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        // What cannot be read of the standard input is said as such.
+        let refused = super::handed(Unreadable).expect_err("unread");
+        assert_eq!(
+            atomos_journal::said(&refused),
+            "the sandbox at the commands on standard input: the pipe broke"
+        );
+        assert_eq!(
+            *super::handed(&b"[]"[..]).expect("read"),
+            b"[]",
+            "and what can is read to its end"
+        );
+    }
 
     #[test]
     fn a_failure_on_the_way_in_is_said_with_what_the_system_said() {

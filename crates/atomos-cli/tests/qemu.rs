@@ -1390,7 +1390,8 @@ fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verifica
     // administrator's key, and every file verified with it by journalctl,
     // sealed to its last entry and continuously -- until an entry's time is
     // a microsecond off, which the seal alone notices, or the key is
-    // another pair's.
+    // another pair's. And a copy of the journal verified off the machine by
+    // `atomos journal verify` (decision 0093), a changed copy failing it.
     seals_its_journal_against_a_changed_file(&workspace("built-sealed"));
 }
 

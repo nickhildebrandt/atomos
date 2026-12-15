@@ -258,6 +258,7 @@ dependencies = [
  "atomos-pools",
  "atomos-template",
  "atomos-testkit",
+ "atomos-vault",
  "atomos-world",
  "flate2",
  "hex",

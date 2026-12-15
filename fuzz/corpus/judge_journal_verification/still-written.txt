@@ -1,0 +1,5 @@
+/run/atomos-verify/system.journal
+File path: /run/atomos-verify/system.journal
+State: ONLINE
+Compatible flags: SEALED SEALED_CONTINUOUS TAIL_ENTRY_BOOT_ID
+

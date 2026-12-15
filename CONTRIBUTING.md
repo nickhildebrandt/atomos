@@ -3718,7 +3718,7 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **eleven** granted exceptions, and all eleven are named here —
+There are exactly **twelve** granted exceptions, and all twelve are named here —
 under the numbers they were granted with, so that what cites one by its number
 still finds it; the eighth and the tenth places are withdrawn ones. The fourth
 was withdrawn and is granted again, the eleventh and twelfth are granted and
@@ -3910,6 +3910,28 @@ not built yet, and the fifth narrowed to dpkg when apt left:
     lifts it. Granted 2026-12-15 by the coordinator's decision on the
     question this block raised.
 
+14. **`atomos journal verify` may run journalctl and nothing else, in the
+    build sandbox, from a root laid from the project's lock list, with no
+    network and a fixed environment** (M4.46, [decision
+    0093](docs/decisions/0093-journal-verification-off-the-machine.md)). A
+    sealed journal is verified off the machine, where the administrators'
+    keys are; the seal is Forward Secure Sealing, whose verifier is
+    systemd's code, and atomos writes no cryptography of its own (§4). So
+    the command runs `/usr/bin/journalctl --header` and `--verify` of each
+    file -- the version the machine holds: the root is Debian's essential
+    and required packages, systemd and libgcrypt, each one the lock list
+    pins for the machine, laid anew every time by the package module, each
+    package held to its pinned SHA-256
+    ([`atomos_engine::environment`](crates/atomos-engine/src/environment.rs)).
+    It runs in the build sandbox (§14), heard whole -- what journalctl said
+    and how it exited -- and not undergone: what it changes of the root is
+    not kept. In `LC_ALL=C` and `TZ=UTC` and nothing else, never on the
+    computer's own journalctl or through `PATH`; the key on journalctl's
+    command line alone, as it takes it no other way. Granted 2026-12-15 by
+    the coordinator on the question M4.46 raised; its occasion, scope, risk
+    and alternative are recorded in decision 0093, and the owner's
+    confirmation is pending.
+
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
 grants it. Until then, the rule applies.
@@ -3917,7 +3939,11 @@ grants it. Until then, the rule applies.
 **An exception you grant yourself is a rule violation.**
 
 **Enforcement:** the `unsafe` and `contract` stages carry exactly these
-allowlist entries and no others — and three more that are test environment,
+allowlist entries and no others (the fourteenth held by
+`check_journal_verification`: the sandbox hears a program in
+`crates/atomos-cli/src/journal.rs` alone, once, as
+`atomos_vault::sealing::judged` asks it, in `sealing::ENVIRONMENT`, from a
+root `environment::laid` lays) — and three more that are test environment,
 never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
 acceptance tests, `atomos-testd/src/answer.rs` runs a command inside a test
 image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the

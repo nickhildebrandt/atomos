@@ -521,6 +521,21 @@ pub fn lay(build: &mut Build<'_>) -> Result<(), Error> {
     as_the_packages(build, Doing::Laying)
 }
 
+/// Lay a root ([`lay`]) and install `names` into it ([`install`]): the
+/// tools root of a program atomos asks off a machine, which
+/// `atomos_engine::environment::laid` lays and keeps (CONTRIBUTING
+/// §15.14).
+///
+/// # Errors
+///
+/// As [`lay`] and [`install`], and as [`Request::of`] for a name that is
+/// none.
+pub fn root_with(build: &mut Build<'_>, names: &[String]) -> Result<(), Error> {
+    let request = Request::of(names)?;
+    lay(build)?;
+    install(build, &request)
+}
+
 /// A package atomos built itself (decision 0056): its bytes, what its
 /// control file says it is, and the source it was built from.
 ///

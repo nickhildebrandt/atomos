@@ -34,6 +34,11 @@
 #   greeting 2.0-1     a file, and a maintainer script that writes another
 #                      and asks invoke-rc.d to start its service: what a
 #                      step installs
+#   systemd            journalctl, libsystemd-shared and the libraries they
+#                      link, from the machine that runs this (Debian 13)
+#   libgcrypt20        libgcrypt and libgpg-error: what journalctl verifies
+#                      a seal with -- these two the tools root of `atomos
+#                      journal verify` asks for
 #   busybox-static     a static program of the smallest kind -- it exits --
 #                      where the rescue shell is: what the initramfs carries
 
@@ -79,8 +84,9 @@ done
 package busybox 1:1.37.0-6 main "$tree" $'Essential: yes\nPriority: required'
 
 tree="$work/base-files"
-mkdir -p "$tree/etc" "$tree/usr/lib" "$tree/usr/sbin" "$tree/var/lib" "$tree/tmp" "$tree/root"
-chmod 1777 "$tree/tmp"
+mkdir -p "$tree/etc" "$tree/usr/lib" "$tree/usr/sbin" "$tree/var/lib" "$tree/var/tmp" "$tree/tmp" \
+    "$tree/root"
+chmod 1777 "$tree/tmp" "$tree/var/tmp"
 ln -s usr/bin "$tree/bin"
 printf 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nID=debian\nVERSION_CODENAME=trixie\n' \
     > "$tree/usr/lib/os-release"
@@ -172,6 +178,42 @@ invoke-rc.d greeting start
 POSTINST
 chmod 755 "$work/greeting/DEBIAN/postinst"
 package greeting 2.0-1 main "$work/greeting" $'Priority: optional\nDepends: init-system-helpers'
+
+# What `atomos journal verify` lays its tools root of (CONTRIBUTING 15.14):
+# Debian 13's journalctl, copied from the machine that runs this, with
+# libsystemd-shared and every library the two link -- the dynamic loader at
+# the path the program names, the rest where the loader looks without a
+# cache -- in one package where Debian has several; and libgcrypt, which
+# journalctl loads to verify a seal, with libgpg-error. Real programs, so
+# that the tools root's journalctl is asked as a machine's is.
+# Labelled with the versions the machine has, and refused on any other: the
+# packages say the versions their programs are, and the source that LGPL and
+# GPL ask for is Debian's of those versions.
+installed() {
+    local have
+    have="$(dpkg-query -W -f '${Version}' "$1:amd64")"
+    if [ "$have" != "$2" ]; then
+        echo "this machine has $1 $have, and the fixture is labelled $2: relabel both" >&2
+        exit 1
+    fi
+}
+installed systemd 257.13-1~deb13u1
+installed libgcrypt20 1.11.0-7+deb13u1
+tree="$work/systemd"
+libraries="usr/lib/x86_64-linux-gnu"
+mkdir -p "$tree/usr/bin" "$tree/$libraries/systemd" "$tree/lib64"
+cp -L /usr/bin/journalctl "$tree/usr/bin/journalctl"
+cp -L /usr/lib/x86_64-linux-gnu/systemd/libsystemd-shared-257.so "$tree/$libraries/systemd/"
+cp -L /lib64/ld-linux-x86-64.so.2 "$tree/lib64/ld-linux-x86-64.so.2"
+ldd /usr/bin/journalctl | awk '/=> \// && !/systemd-shared/ { print $1, $3 }' |
+    while read -r name path; do cp -L "$path" "$tree/$libraries/$name"; done
+package systemd 257.13-1~deb13u1 main "$tree" 'Priority: important'
+tree="$work/libgcrypt20"
+mkdir -p "$tree/$libraries"
+for name in libgcrypt.so.20 libgpg-error.so.0; do
+    cp -L "/usr/lib/x86_64-linux-gnu/$name" "$tree/$libraries/$name"
+done
+package libgcrypt20 1.11.0-7+deb13u1 main "$tree" 'Priority: optional'
 
 # The smallest static program for x86-64: one segment, `exit(0)`.
 mkdir -p "$work/busybox-static/usr/bin"

@@ -38,7 +38,7 @@ crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	2
-crates/atomos-engine/src/build/mod.rs	5
+crates/atomos-engine/src/build/mod.rs	3
 crates/atomos-engine/src/deliver.rs	7
 crates/atomos-engine/src/images.rs	30
 crates/atomos-engine/src/material.rs	20
@@ -48,7 +48,7 @@ crates/atomos-engine/src/outputs.rs	12
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	215
+crates/atomos-engine/src/sandbox/mod.rs	212
 crates/atomos-engine/src/secure_boot.rs	21
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11

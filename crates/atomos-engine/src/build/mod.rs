@@ -167,6 +167,21 @@ pub enum Error {
     )]
     IndexesUnread(String),
 
+    /// The archive's indexes could not be read for a root laid outside a
+    /// build ([`crate::environment`]), whose packages come only from what a
+    /// verified index names.
+    #[error(
+        "the archive's package indexes could not be read ({why}), and {asked} is laid only of \
+         packages an index verified at the lock list's state names (§15.5). Run it again once \
+         the archive can be reached, or with the cache of a computer that laid it at that state"
+    )]
+    IndexesUnreadFor {
+        /// What the root is for.
+        asked: String,
+        /// Why they could not be read.
+        why: String,
+    },
+
     /// The tree could not be packed.
     #[error("packing the image")]
     Pack(#[from] squashfs::Error),
@@ -1458,10 +1473,6 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
     })
 }
 
-/// The most a file fetched from the archive may be: the main suite's package
-/// index is ten megabytes compressed.
-const FETCHED_AT_MOST: u64 = 64 << 20;
-
 /// Where the image carries the keyring that opens the vault and holds it.
 const KEYRING: &str = atomos_config::schema::vault::PROGRAM;
 
@@ -1597,22 +1608,31 @@ fn assembled(
     // kept under the state of the archive too -- asked only when some step
     // does install (Q-079).
     let mut rootfs = Rootfs::new();
-    let mut unkept = Vec::new();
     let archive = atomos_oci::archive::Archive::default();
-    let fetch = files_from(&archive);
-    let (heard, origin, behind) = progress::stage(progress, at.release, || {
-        let now = std::time::SystemTime::now();
-        let taken = (recorded.as_ref(), locking.as_ref());
-        crate::lock::heard(taken, (registry, cache), plan.installs(), &fetch, now)
-    })?;
+    let fetch = crate::supply::files_from(&archive);
+    let crate::supply::Supply {
+        upstream,
+        origin,
+        catalogue,
+        behind,
+        unread,
+        mut unkept,
+    } = crate::supply::supplied(
+        (recorded.as_ref(), locking.as_ref()),
+        (registry, cache),
+        crate::supply::Wanted::Plan(&plan),
+        &fetch,
+        (
+            progress,
+            crate::supply::Stages {
+                release: at.release,
+                indexes: at.indexes,
+            },
+        ),
+    )?;
     // From where this build takes what it installs: the archive, or the
     // imports of snapshot.debian.org a record's state is in.
     let fetch = |url: &str| origin.fetch(url, &fetch);
-    let upstream = heard.asked;
-    unkept.extend(heard.unkept);
-    let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
-        catalogue((&heard.indexes, &upstream), cache, &fetch, &plan)
-    })?;
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&catalogue);
     let root: Vec<String> = crate::resolve::root(&universe).map_or_else(
@@ -1623,12 +1643,12 @@ fn assembled(
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&catalogue, cache, &fetch))
     })?;
-    unkept.extend(index_unkept.into_iter().chain(rescue_unkept));
+    unkept.extend(rescue_unkept);
     let cache = match upstream {
         Asked::Nothing => cache.clone(),
         _ => cache.beyond(upstream.state()),
     };
-    let downloaded = packages_from(&archive);
+    let downloaded = crate::supply::packages_from(&archive);
     let packages = crate::recorded::packages(recorded.as_ref(), &origin, &downloaded);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
@@ -1703,33 +1723,6 @@ fn steps_said(report: &crate::run::Report, took: std::time::Duration) -> String 
     )
 }
 
-/// The archive's other files -- its release files, its indexes -- fetched
-/// from `archive` up to a generous size: what is fetched is held to its
-/// exact size afterwards, a release file to what one is, an index to what
-/// its release file says.
-fn files_from(
-    archive: &atomos_oci::archive::Archive,
-) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + '_ {
-    move |url: &str| {
-        archive
-            .fetch(url, FETCHED_AT_MOST)
-            .map_err(upstream::Unfetched::from)
-    }
-}
-
-/// What the steps' programs get in place of a network (§15.5): each package
-/// a verified index names, fetched for them from `archive` as a package of
-/// its size: a large one over a connection of its own.
-fn packages_from(
-    archive: &atomos_oci::archive::Archive,
-) -> impl Fn(&str, u64) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
-    move |url: &str, size: u64| {
-        archive
-            .fetch_package(url, size)
-            .map_err(upstream::Unfetched::from)
-    }
-}
-
 /// What a person has to be told of the configuration itself: its caveats;
 /// what it says and nothing builds yet -- a machine that lacks what its file
 /// says it has is a decision made silently unless it is said (§6a), and the
@@ -1744,14 +1737,6 @@ fn of_the_configuration(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
-/// What the verified indexes say of each package, fetched only when one of
-/// them is new: a package's checksum for the record (Q-084) -- or why there is
-/// none, to be said.
-///
-/// And every name every step installs, looked up before any of them runs: a
-/// typo is refused together with every other one, before half a system is
-/// installed (Q-090). Only against indexes that were read -- without them a
-/// name is apt's to refuse, as it always was.
 /// The rescue shell the initramfs carries, or why it carries none.
 fn rescue_shell(
     catalogue: &crate::index::Catalogue,
@@ -1777,90 +1762,6 @@ fn rescue_shell(
             None,
         ),
     }
-}
-
-/// What the archive's indexes say of each package -- `indexes`, of the
-/// archive as it was asked -- and whether every package the plan names is
-/// one of them.
-fn catalogue(
-    (indexes, asked): (&[crate::index::Index], &upstream::Asked),
-    cache: &Cache,
-    fetch: upstream::Fetch<'_>,
-    plan: &plan::Plan,
-) -> Result<
-    (
-        crate::index::Catalogue,
-        Option<Warning>,
-        Vec<crate::store::Unstored>,
-    ),
-    Error,
-> {
-    let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
-        Ok(read) => read,
-        Err(error) => return unread(error.to_string(), plan.installs()),
-    };
-    if catalogue.is_empty() {
-        // Nothing to install from is the same end for a plan that installs,
-        // by whichever way it came about.
-        if plan.installs() {
-            let unasked = match asked {
-                upstream::Asked::Unknown { why, .. } => Some(why.as_str()),
-                _ => None,
-            };
-            return unread(nothing_named(indexes.is_empty(), unasked), true);
-        }
-        return Ok((catalogue, None, unkept));
-    }
-    let unknown = catalogue.unknown(plan.steps.iter().map(|planned| &planned.step));
-    if unknown.is_empty() {
-        Ok((catalogue, None, unkept))
-    } else {
-        Err(Error::Unknown(unknown))
-    }
-}
-
-/// Why indexes that were read named no package: there were none, because
-/// the archive could not be asked or no module names one, or they named
-/// none.
-fn nothing_named(no_indexes: bool, unasked: Option<&str>) -> String {
-    match (no_indexes, unasked) {
-        (false, _) => "they name no package".to_owned(),
-        (true, Some(why)) => {
-            format!("the archive could not be asked, and no earlier build's answer is kept: {why}")
-        }
-        (true, None) => "no module names an archive to read them from".to_owned(),
-    }
-}
-
-/// What indexes that could not be read come to: for a plan that installs
-/// packages, the end of the build, which could install none of them
-/// (§15.5); for one that installs none, a record without checksums and no
-/// rescue shell, said as a warning.
-fn unread(
-    why: String,
-    installs: bool,
-) -> Result<
-    (
-        crate::index::Catalogue,
-        Option<Warning>,
-        Vec<crate::store::Unstored>,
-    ),
-    Error,
-> {
-    if installs {
-        return Err(Error::IndexesUnread(why));
-    }
-    Ok((
-        crate::index::Catalogue::default(),
-        Some(Warning::new(
-            &warnings::INDEXES_UNREAD,
-            format!(
-                "the archive's package indexes could not be read ({why}): the record names no \
-                 package's checksum, and no rescue shell was found in them"
-            ),
-        )),
-        Vec::new(),
-    ))
 }
 
 #[cfg(test)]
@@ -2046,41 +1947,6 @@ mod tests {
                 [(11, fetching(5 << 20)), (12, fetching(1 << 20))],
                 "the root what it fetches, and the install its own; nothing for a step that \
                  installs nothing"
-            );
-        }
-    }
-
-    mod unread_indexes {
-        #[test]
-        fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {
-            let Err(error) = crate::build::unread("the mirror timed out".to_owned(), true) else {
-                panic!("a build that installs went on without its indexes");
-            };
-            let said = error.to_string();
-            assert!(
-                said.contains("the mirror timed out") && said.contains("a step installs packages"),
-                "{said}"
-            );
-            let (catalogue, warning, unkept) =
-                crate::build::unread("the mirror timed out".to_owned(), false).expect("a warning");
-            assert!(catalogue.is_empty() && unkept.is_empty());
-            let warning = warning.expect("said");
-            assert_eq!(warning.id(), "indexes-unread");
-            // And why there was nothing to read, each way it comes about.
-            assert_eq!(
-                crate::build::nothing_named(false, None),
-                "they name no package"
-            );
-            assert!(
-                crate::build::nothing_named(true, Some("refused")).ends_with("is kept: refused")
-            );
-            assert!(
-                crate::build::nothing_named(true, None).starts_with("no module names an archive")
-            );
-            assert!(
-                warning.text.contains("the mirror timed out"),
-                "{}",
-                warning.text
             );
         }
     }

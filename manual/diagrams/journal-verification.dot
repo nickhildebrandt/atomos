@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Verifying a sealed journal off the machine
+// (manual/src/concepts/sealed-journals.md, decision 0093): what `atomos
+// journal verify` takes, where its journalctl comes from, and how each file
+// of the copy comes out.
+
+digraph "How atomos journal verify checks a copy of a journal" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    subgraph cluster_taken {
+        label="What the administrator brings";
+        copy [label="A copy of the journal directory\nthe files and the escrow"];
+        recorded [label="The escrow's SHA-256\nas the console said it"];
+        administrator [label="The administrator's key", class="accent"];
+        lock [label="The project's lock list\nthe machine's packages, pinned"];
+    }
+
+    subgraph cluster_root {
+        label="journalctl's root, the machine's version, laid every time";
+        archive [label="Debian's archive\nat the lock list's state"];
+        cache [label="The cache's packages\nkept as a root of the lock list"];
+        pinned [label="Each .deb held to\nthe SHA-256 the lock list pins"];
+        root [label="Essential and required packages,\nsystemd and libgcrypt"];
+    }
+
+    subgraph cluster_sandbox {
+        label="The build sandbox: no network, LC_ALL=C, TZ=UTC, nothing kept";
+        header [label="journalctl --header"];
+        verify [label="journalctl --verify\nwith the verification key"];
+    }
+
+    key [label="The verification key"];
+    sealed [label="Sealed: put away, sealed\nwithout a gap to its last entry"];
+    written [label="Still written, under its stream's name:\nlisted with its span, not verified"];
+    failed [label="Failed its seal, or not put away\nunder any other name: exit code 1"];
+
+    copy -> key [label="the escrow"];
+    recorded -> key [label="held to it"];
+    administrator -> key [label="opens it"];
+    lock -> pinned [label="the pins"];
+    archive -> pinned [label="fetched"];
+    cache -> pinned [label="or taken"];
+    pinned -> root [label="laid"];
+    root -> header;
+    copy -> header [label="one file at a time"];
+    header -> written [label="not archived,\nan active name"];
+    header -> failed [label="not archived,\nany other name"];
+    header -> verify [label="archived"];
+    key -> verify;
+    verify -> sealed;
+    verify -> failed [label="a seal that does not hold"];
+}

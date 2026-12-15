@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
 
-use atomos_engine::sandbox::{self, Sandbox};
+use atomos_engine::sandbox::{self, Hearing as _, Sandbox};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What this binary answers to when it is the inside rather than the test.
@@ -83,6 +83,10 @@ const TESTS: &[(&str, Test)] = &[
     ),
     ("a program asked a question answers it", answers),
     (
+        "a program heard whole answers all it said and how it ended, a failure among them",
+        heard_whole,
+    ),
+    (
         "a build without the cache keeps its packages from run to run, and takes them away",
         its_own_packages_last_the_build,
     ),
@@ -127,8 +131,9 @@ const TESTS: &[(&str, Test)] = &[
         downloads_nowhere,
     ),
     (
-        "an argument the way in cannot carry is refused before anything runs",
-        unsayable,
+        "a command reaches the programs on no command line of the sandbox's own, any word \
+         carried",
+        on_no_command_line,
     ),
     (
         "the programs see their own processes and nothing of the machine's",
@@ -1008,31 +1013,98 @@ fn in_order(work: &Path) {
     assert!(!said.contains('5'), "the second program ran: {said}");
 }
 
-/// An argument that is the separator would end its command early inside, and
-/// the rest would run as a command of its own. Refused instead, naming the
-/// program, before the tree is written out.
-fn unsayable(work: &Path) {
-    let mut commands = shell("echo first > /first");
-    commands.push(vec![
-        "/usr/bin/busybox".to_owned(),
-        "echo".to_owned(),
-        ";;".to_owned(),
-    ]);
-    let environment: BTreeMap<String, String> = BTreeMap::new();
+/// What a command says reaches the programs on no command line of the
+/// sandbox's own: every account on the machine reads those in `/proc`, and
+/// a command may carry a secret -- the key `journalctl --verify` is started
+/// with (decision 0093). While a program runs, no part of the sandbox -- the
+/// helper and the three processes it starts, each this binary under the
+/// sentinel -- has any of its words among its arguments; the program alone
+/// does, which shows that they were looked for where they would be. And
+/// since no command line carries them, a word the way in once could not --
+/// the marks the parts are told apart by -- is carried as any other.
+fn on_no_command_line(work: &Path) {
+    let carried = "a-word-no-command-line-of-the-sandbox-carries";
+    let sandbox = sandbox_in(work);
+    let directory = work.display().to_string();
+    let running = std::sync::atomic::AtomicBool::new(true);
+    let (parts, program) = std::thread::scope(|scope| {
+        let watching = scope.spawn(|| {
+            let (mut parts, mut program) = (0, false);
+            let deadline =
+                std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+            while running.load(std::sync::atomic::Ordering::Acquire)
+                && std::time::Instant::now() < deadline
+            {
+                let mut seen = 0;
+                for words in command_lines() {
+                    let ours = words.get(1).map(String::as_str) == Some(SENTINEL)
+                        && words.get(2).is_some_and(|at| at.starts_with(&directory));
+                    if ours {
+                        seen += 1;
+                        assert!(
+                            !words.iter().any(|word| word.contains(carried)),
+                            "a part of the sandbox carries a word of the command: {words:?}"
+                        );
+                    } else if words.iter().any(|word| word == carried) {
+                        program = true;
+                    }
+                }
+                parts = parts.max(seen);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            (parts, program)
+        });
+        let ran = sandbox.ran(
+            with_a_shell(),
+            &[vec![
+                "/usr/bin/busybox".to_owned(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "sleep 2; echo \"$1\" > /said".to_owned(),
+                carried.to_owned(),
+                ";;".to_owned(),
+            ]],
+            &path_only(),
+        );
+        running.store(false, std::sync::atomic::Ordering::Release);
+        let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(
+            tree.read("/said"),
+            Some(b";;\n".as_slice()),
+            "the mark, carried as any other word"
+        );
+        watching.join().expect("watched")
+    });
+    assert!(
+        program,
+        "the program's own command line was not seen: nothing was looked at"
+    );
+    assert_eq!(
+        parts, 4,
+        "the helper and the three parts it starts, all seen"
+    );
+}
 
-    let Err(error) = sandbox_in(work).ran(with_a_shell(), &commands, &environment) else {
-        panic!("an argument that is the separator should be refused");
-    };
-    assert!(
-        matches!(&error, sandbox::Error::Unsayable { program } if program == "/usr/bin/busybox"),
-        "{}",
-        atomos_journal::said(&error)
-    );
-    assert!(
-        error.to_string().contains("`;;`"),
-        "{}",
-        atomos_journal::said(&error)
-    );
+/// The command line of every process this account can see, a word each.
+fn command_lines() -> Vec<Vec<String>> {
+    std::fs::read_dir("/proc")
+        .expect("/proc is there to read")
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|byte| byte.is_ascii_digit())
+        })
+        .filter_map(|entry| std::fs::read(entry.path().join("cmdline")).ok())
+        .map(|line| {
+            line.split(|byte| *byte == 0)
+                .filter(|word| !word.is_empty())
+                .map(|word| String::from_utf8_lossy(word).into_owned())
+                .collect()
+        })
+        .collect()
 }
 
 /// The programs run in a PID namespace of their own, under a `/proc` that is
@@ -1191,6 +1263,89 @@ fn answers(work: &Path) {
         .filter(|path| path.starts_with("var"))
         .collect();
     assert!(left.is_empty(), "{left:?}");
+}
+
+/// What a program heard whole says on its standard output and error comes
+/// back together, in the order it said it, with its exit -- a failure is
+/// its answer, not a refusal -- or none where a signal ended it; what it
+/// wrote is not kept, neither in the image nor in the tree the next run
+/// finds, nothing of how it was carried either, and a run after it is a run
+/// again.
+fn heard_whole(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let mut tree = with_a_shell();
+    let mut heard = |script: &str| {
+        sandbox
+            .heard_whole(
+                &mut tree,
+                &[
+                    SHELL.to_owned(),
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    script.to_owned(),
+                ],
+                &path_only(),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    };
+    let answer = heard("echo out; echo err >&2; echo again; : > /kept; exit 3");
+    assert_eq!(String::from_utf8_lossy(&answer.said), "out\nerr\nagain\n");
+    assert_eq!(answer.status, Some(3));
+    assert_eq!(heard("echo fine").status, Some(0));
+    let killed = heard("echo last; kill -KILL $$");
+    assert_eq!(
+        (
+            String::from_utf8_lossy(&killed.said).as_ref(),
+            killed.status
+        ),
+        ("last\n", None)
+    );
+    assert_eq!(tree.read("/kept"), None, "what it wrote is not kept");
+    // Nor is it in the tree on disk the next program finds.
+    sandbox
+        .run(&mut tree, &shell("test ! -e /kept"), &path_only())
+        .unwrap_or_else(|error| panic!("the tree kept it: {}", atomos_journal::said(&error)));
+    let left: Vec<&String> = tree
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with("var"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    for leftover in ["answer", "ended", "hearing"] {
+        assert!(
+            directories(work)
+                .iter()
+                .all(|directory| !directory.join(leftover).exists()),
+            "{leftover} left beside the tree"
+        );
+    }
+    // Asked to run, a failure fails again.
+    let refused = sandbox
+        .run(&mut tree, &shell("exit 3"), &path_only())
+        .expect_err("a run that fails");
+    assert!(
+        atomos_journal::said(&refused).contains("exit status: 3"),
+        "{}",
+        atomos_journal::said(&refused)
+    );
+    // And where nothing can be put beside the tree, nothing is heard: said
+    // as the place it could not write.
+    let beside = directories(work);
+    for directory in &beside {
+        set_mode(directory, 0o500);
+    }
+    let unheard = sandbox.heard_whole(&mut tree, &shell("echo out")[0], &path_only());
+    for directory in &beside {
+        set_mode(directory, 0o700);
+    }
+    let Err(unheard) = unheard else {
+        panic!("heard with nowhere to write the hearing's mark");
+    };
+    assert!(
+        matches!(&unheard, sandbox::Error::Io { path, .. } if path.ends_with("hearing")),
+        "{}",
+        atomos_journal::said(&unheard)
+    );
 }
 
 /// A build without the shared cache (`--fresh`) has a package directory of

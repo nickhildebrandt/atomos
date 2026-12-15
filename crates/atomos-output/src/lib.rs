@@ -50,6 +50,9 @@ pub enum Outcome {
     Failed,
     /// It is about what is not built yet.
     Unbuilt,
+    /// It was not checked, and why is said: neither held nor failed -- a
+    /// journal's file still being written, which a verification leaves.
+    Unchecked,
 }
 
 /// How far an outcome is in from the edge: under the name of the step that
@@ -215,6 +218,7 @@ impl Output {
             Outcome::Held => look.good(look::CHECK),
             Outcome::Failed => look.bad(look::CROSS),
             Outcome::Unbuilt => look.dim("-"),
+            Outcome::Unchecked => look.dim("?"),
         };
         let plain = if why.is_empty() {
             what.to_owned()
@@ -227,7 +231,7 @@ impl Output {
         // falls on -- so the claim ends in it where the claim ends in the text.
         let colour = |rest: &str| match outcome {
             Outcome::Failed => look.bad(rest),
-            Outcome::Held | Outcome::Unbuilt => look.dim(rest),
+            Outcome::Held | Outcome::Unbuilt | Outcome::Unchecked => look.dim(rest),
         };
         let indent = OUTCOME_INDENT + 2;
         let mut read = 0;
@@ -495,6 +499,22 @@ mod tests {
             said(&kept).lines().nth(1).map(str::len),
             Some(100 + 2),
             "spread across the width, the check mark two bytes more than its column"
+        );
+    }
+
+    #[test]
+    fn a_step_that_did_not_do_its_work_is_said_skipped_and_not_done() {
+        let (output, kept) = Output::kept(false);
+        let route = output.route("Verify the journal of gw");
+        let verify = route.add("Verify system.journal");
+        route.plan();
+        route.begin(verify);
+        route.end(verify, Ended::Skipped);
+        let shown = said(&kept);
+        let line = shown.lines().nth(1).unwrap_or_default();
+        assert!(
+            line.starts_with(" - [1/1] Verify system.journal") && line.contains("skipped after "),
+            "{shown}"
         );
     }
 
@@ -907,10 +927,12 @@ mod tests {
         output.outcome(Outcome::Held, "ssh:reachable/private", "");
         output.outcome(Outcome::Failed, "dns:reaches/9.9.9.9", "nothing matched");
         output.outcome(Outcome::Unbuilt, "vault:sealed", "the installer seals it");
+        output.outcome(Outcome::Unchecked, "system.journal", "still being written");
         assert_eq!(
             said(&kept),
             "     \u{2713} ssh:reachable/private\n     \u{2717} dns:reaches/9.9.9.9: nothing \
-             matched\n     - vault:sealed: the installer seals it\n"
+             matched\n     - vault:sealed: the installer seals it\n     ? system.journal: still \
+             being written\n"
         );
     }
 

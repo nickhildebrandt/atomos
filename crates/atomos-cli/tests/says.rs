@@ -446,6 +446,32 @@ fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_i
     );
 }
 
+/// Each of `commands` by the words that name it: the command, and the
+/// verb of one that has verbs.
+fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
+    commands
+        .iter()
+        .map(|words| {
+            words
+                .iter()
+                .take(
+                    if [
+                        "vault", "admin", "settings", "lock", "dns", "cache", "journal",
+                    ]
+                    .contains(&words[0])
+                    {
+                        2
+                    } else {
+                        1
+                    },
+                )
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
 #[test]
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
@@ -518,6 +544,20 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["cache", "clean", "--cache", "cache"],
         // Ends at the record to keep, which is not there.
         &["cache", "keep", "gw.manifest.json", "--cache", "cache"],
+        // Ends at the configuration, a machine of no project: a journal is
+        // verified as its project's lock list pins journalctl, refused
+        // before the escrow is opened or a passphrase asked.
+        &[
+            "journal",
+            "verify",
+            "gw.atomos.yaml",
+            "--from",
+            "copy",
+            "--escrow-sha256",
+            "SHA256:x",
+            "--cache",
+            "cache",
+        ],
         // Ends at the configuration, a machine of no project: a release is
         // of a machine of a project, refused before any key is asked for.
         &[
@@ -529,23 +569,7 @@ fn every_command_runs_to_its_end_without_a_person() {
             "published",
         ],
     ];
-    let covered: Vec<String> = commands
-        .iter()
-        .map(|words| {
-            words
-                .iter()
-                .take(
-                    if ["vault", "admin", "settings", "lock", "dns", "cache"].contains(&words[0]) {
-                        2
-                    } else {
-                        1
-                    },
-                )
-                .copied()
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .collect();
+    let covered = by_their_words(commands);
     for words in every_command() {
         assert!(
             covered.contains(&words.join(" ")),

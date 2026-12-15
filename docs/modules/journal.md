@@ -208,13 +208,31 @@ correction of IACR ePrint 2023/867 verifies. Where it is verified:
   sealing key root's in its own dataset and linked, no snapshot of that
   dataset, the escrow beside the journal, every file `SEALED_CONTINUOUS` --
   and `Seal=no` breaks it.
-- **Not yet from the command line.** `atomos journal verify <machine>
-  [--from <path>]` waits for a decision: it would run `journalctl` on the
-  administrator's computer, an external command §3 forbids without a granted
-  exception, and a verifier of atomos's own would be cryptography written
-  here, which §4 forbids. The command line reaches no machine yet either (no
-  SSH, no evidence, no backup fetch), so `--from`, a copy of the journal's
-  directory, would be its one source until M4.45 and M17.
+- **From the command line** (decision 0093, CONTRIBUTING §15.14):
+  `atomos journal verify <machine> --from <dir> --escrow-sha256 SHA256:...`
+  takes a copy of the machine's journal directory with its escrow, holds
+  the escrow to the SHA-256 the console said, opens it with the
+  administrator's key and runs `journalctl --header` and `--verify` of each
+  file in the build sandbox -- no network, `LC_ALL=C TZ=UTC` -- from a root
+  of the packages the project's lock list pins for the machine: Debian's
+  essential and required ones, `systemd` and `libgcrypt20`, laid anew every
+  time by the package module (`atomos_modules::apt::root_with`) through
+  `atomos_engine::environment::laid`, each `.deb` admitted only by a SHA-256
+  the lock list pins for the machine and held to it, whether from the
+  archive or the cache's pool; no laid root is kept. What the laying used of
+  the cache is registered as a root anchored at the lock list, so the cache
+  keeps it for as long as the lock list is unchanged. journalctl is heard
+  whole and not undergone (`sandbox::Hearing::heard_whole`): what it changes
+  of the root is thrown away. The key is a secret until journalctl starts
+  (`sealing::Invocation`), and on no command line but journalctl's own. The
+  verdict is `atomos_vault::sealing::judged`'s: the header first -- a file
+  not `State: ARCHIVED` is excused only under its stream's active name
+  (`system.journal`, `user-<uid>.journal`, `sealing::active_stream`), listed
+  with the span its header says, and any other fails as not put away --
+  then the verification, held to `verified`, `sealed_continuously` and the
+  exit; a file put away with no entry is said as empty. A file that fails
+  its seal or could not be verified exits the command with 1, and so does a
+  copy in which nothing was verified; the summary tells the two apart.
 
 **Where it is not built**: a machine whose image carries no keyring -- the
 keyring comes with a vault opened at boot -- or whose project admits nobody

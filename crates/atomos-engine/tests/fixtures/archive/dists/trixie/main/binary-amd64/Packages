@@ -21,8 +21,8 @@ Installed-Size: 1
 Description: base-files, for a build that reaches no network
  Made by make-fixtures.sh beside it.
 Filename: pool/main/b/base-files/base-files_13.8_amd64.deb
-Size: 1064
-SHA256: 218fa03a39c5f13b00adb4649be6f55824d331a640ba824d8ca5595cf941aab5
+Size: 1072
+SHA256: b7c7f1a5e1631d99b1f0060d528311e014be010ab07c069d6fb18b80141e7197
 
 Package: busybox
 Version: 1:1.37.0-6
@@ -63,4 +63,28 @@ Description: init-system-helpers, for a build that reaches no network
 Filename: pool/main/i/init-system-helpers/init-system-helpers_1.69_amd64.deb
 Size: 1004
 SHA256: 03c903367539c0105ff88719c334ff73a44a9d68c65625c02a2f1782a1cd8812
+
+Package: libgcrypt20
+Version: 1.11.0-7+deb13u1
+Architecture: amd64
+Priority: optional
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: libgcrypt20, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/l/libgcrypt20/libgcrypt20_1.11.0-7+deb13u1_amd64.deb
+Size: 590416
+SHA256: f1434810662496f1337997c54d6d39b06683a7463448b342c41ec80644c91242
+
+Package: systemd
+Version: 257.13-1~deb13u1
+Architecture: amd64
+Priority: important
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: systemd, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/s/systemd/systemd_257.13-1~deb13u1_amd64.deb
+Size: 5567540
+SHA256: 77f89f8ce8fa5fc175e96a40c14b9d0f0ae51ebfc955797a509b917a595a7567
 

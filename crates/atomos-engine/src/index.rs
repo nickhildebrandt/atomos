@@ -350,6 +350,26 @@ impl Catalogue {
         unknown
     }
 
+    /// The same for `names`, asked for by `asked`: what a root laid outside a
+    /// build is given ([`crate::environment`]).
+    #[must_use]
+    pub fn unknown_named<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+        asked: &str,
+    ) -> Vec<Unknown> {
+        let mut seen = BTreeSet::new();
+        names
+            .into_iter()
+            .filter(|name| !self.names.contains(*name) && seen.insert(*name))
+            .map(|name| Unknown {
+                name: name.to_owned(),
+                asked: asked.to_owned(),
+                nearest: self.nearest(name),
+            })
+            .collect()
+    }
+
     /// The names an index does have that are nearest this one: what was
     /// probably meant.
     fn nearest(&self, name: &str) -> Vec<String> {

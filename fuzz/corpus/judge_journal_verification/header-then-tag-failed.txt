@@ -1,0 +1,8 @@
+/run/atomos-verify/a.journal
+File path: /run/atomos-verify/a.journal
+State: ARCHIVED
+Compatible flags: SEALED SEALED_CONTINUOUS TAIL_ENTRY_BOOT_ID
+
+00b118: Tag failed verification
+File corruption detected at /run/atomos-verify/a.journal:45336 (of 524288 bytes, 8%).
+FAIL: /run/atomos-verify/a.journal (Bad message)

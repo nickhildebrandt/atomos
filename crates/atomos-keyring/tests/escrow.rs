@@ -18,11 +18,43 @@ use secrecy::ExposeSecret as _;
 const PRINTED: &str = "3c5e16-32ffb1-c4e329-a4c354/1e78e5-35a4e900\n";
 
 /// A directory of the test's own: the journal's, with what is put in it.
-fn escrow_directory() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("atomos-escrow-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
+fn escrow_directory() -> Scratch {
+    Scratch(
+        tempfile::Builder::new()
+            .prefix("atomos-escrow-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own"),
+    )
+}
+
+/// A test's directory, taken away whole as the test ends -- whatever mode a
+/// directory in it was left at: what the escrow makes root's alone, and a
+/// directory a test puts where the sealing key goes, once left at `0600`,
+/// stopped the removal at the first, and the directory stayed under
+/// `target/tmp`.
+struct Scratch(tempfile::TempDir);
+
+impl Scratch {
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        enterable(self.0.path());
+    }
+}
+
+/// Every directory from `directory` down made its owner's to enter, read
+/// and write, so that it can be taken away.
+fn enterable(directory: &Path) {
+    let _ = std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700));
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            enterable(&entry.path());
+        }
+    }
 }
 
 /// The keys `holders` make, listed as the build lists them, in `at`.
@@ -155,6 +187,17 @@ fn whatever_fails_all_that_was_made_is_taken_away() {
         said.contains("could not all be taken away, so journald may seal with a key"),
         "{said}"
     );
+
+    // And the test's directory goes whole, even with what stood in the way
+    // left unenterable, as a run of this test once left it.
+    std::fs::set_permissions(
+        journal.join(SEALING_KEY),
+        std::fs::Permissions::from_mode(0o600),
+    )
+    .expect("its mode");
+    let path = temporary.path().to_owned();
+    drop(temporary);
+    assert!(!path.exists(), "{} stayed", path.display());
 }
 
 #[test]
@@ -231,7 +274,7 @@ fn in_a_namespace(
 
 /// What a command said, standard output and error together, and whether it
 /// succeeded.
-fn ran(command: &[std::ffi::OsString]) -> (bool, String) {
+fn ran(command: &[String]) -> (bool, String) {
     let out = Command::new(&command[0])
         .args(&command[1..])
         .env("LANG", "C")
@@ -322,7 +365,7 @@ fn journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_change
     let files = journal_files(&machine);
     assert!(files.len() >= 2, "no file was put away: {files:?}");
     let every: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
-    let (passed, verification) = ran(&sealing::verification_command(&key, &every));
+    let (passed, verification) = ran(&sealing::verification_command(&key, &every).exposed());
     assert!(passed, "the sealed journal did not verify:\n{verification}");
     assert_eq!(
         sealing::verified(&verification, &every),
@@ -330,7 +373,7 @@ fn journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_change
         "{verification}"
     );
     for file in &every {
-        let (shown, header) = ran(&sealing::header_command(file));
+        let (shown, header) = ran(&sealing::header_command(file).exposed());
         assert!(shown, "{header}");
         assert!(sealing::sealed_continuously(&header), "{header}");
     }
@@ -361,9 +404,9 @@ fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch:
     let now = String::from_utf8_lossy(&flipped.stdout).trim().to_owned();
     assert!(flipped.status.success() && !now.is_empty(), "{flipped:?}");
     let (_, exported) = ran(&[
-        "journalctl".into(),
-        format!("--file={}", changed.display()).into(),
-        "--output=export".into(),
+        "journalctl".to_owned(),
+        format!("--file={}", changed.display()),
+        "--output=export".to_owned(),
     ]);
     assert!(
         exported
@@ -371,7 +414,8 @@ fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch:
             .any(|line| line == format!("__REALTIME_TIMESTAMP={now}")),
         "journalctl does not read the changed time {now}:\n{exported}"
     );
-    let (passed, verification) = ran(&sealing::verification_command(key, &[changed.as_path()]));
+    let (passed, verification) =
+        ran(&sealing::verification_command(key, &[changed.as_path()]).exposed());
     assert!(!passed, "a changed file verified:\n{verification}");
     assert!(
         verification.contains(atomos_testkit::sealed::TAG_FAILED),
@@ -387,7 +431,7 @@ fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch:
         key.written().expose_secret(),
     ))
     .expect("a key");
-    let (passed, verification) = ran(&sealing::verification_command(&other, every));
+    let (passed, verification) = ran(&sealing::verification_command(&other, every).exposed());
     assert!(!passed, "a file verified with another key:\n{verification}");
     assert!(
         verification.contains(atomos_testkit::sealed::TAG_FAILED),

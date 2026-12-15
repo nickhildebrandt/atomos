@@ -2283,6 +2283,113 @@ what to do instead.
 | --- | --- |
 | `--cache` | The cache, as `build`'s |
 | `--cache-size <size>` | For `collect`: the build machine's cap it collects down to, as `build`'s; without it and `ATOMOS_CACHE_SIZE`, reachability alone decides. A project's `cache.size` bounds what its own builds alone use, at each of its builds |
+## `atomos journal verify [config] --from <dir> --escrow-sha256 <sha256>`
+
+Verifies a copy of a machine's sealed journal off the machine (M4.46,
+[decision 0093](decisions/0093-journal-verification-off-the-machine.md),
+[`journal`](modules/journal.md)): `--from` is a copy of the machine's
+journal directory, `/var/log/journal/<machine-id>/`, the escrow
+`verification-key.vault` in it -- or a directory that holds that one
+directory alone. The escrow is held to the SHA-256 the machine's console
+said as it wrote it, and opened with the administrator's key
+(`ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos`), its passphrase asked.
+
+Each file is verified by `journalctl --header` and `journalctl --verify`,
+the one program atomos runs for it (CONTRIBUTING §15.14): the machine's own,
+from a root of Debian's essential and required packages, `systemd` and
+`libgcrypt20`, each as the project's lock list pins it for the machine, run
+in the build sandbox with no network, `LC_ALL=C` and `TZ=UTC`; what it
+changes of the root is not kept. The root is laid anew every time, each
+package held to the SHA-256 the lock list pins, whether it comes from
+Debian's archive at the lock list's state or from the cache; no laid root is
+kept. What the laying used of the cache is kept as a root anchored at the
+lock list, which `atomos cache show` names: an air-gapped computer verifies
+with the cache carried to it, `--cache` naming it. The verification key is
+on no command line but journalctl's own, which takes it no other way: verify
+on a computer only you use, or one whose `/proc` is mounted
+`hidepid=invisible`.
+
+A file passes only where it is put away, sealed continuously from its first
+entry and up to its last. The file journald still writes, under its
+stream's own name -- `system.journal`, `user-<uid>.journal` -- is listed in
+the summary with the time it spans, and neither verified nor failed:
+`journalctl --rotate` on the machine puts it away. Any other file that is
+not put away fails, since a file's state is outside its seal.
+
+```console
+$ atomos journal verify pooled.atomos.yaml --from journal-copy --escrow-sha256 SHA256:nerHR5r1TAJw1KNWPqORuflv/pR8j6iWlvhNQc2oBaw
+Verify the journal of pooled · 6 steps
+ ✓ [1/6] Open the escrow                                                                       6.3 s
+ ✓ [2/6] Ask Debian's archive at the lock list's state                                         0.2 s
+ ✓ [3/6] Read its indexes                                                                      0.9 s
+ ✓ [4/6] Lay journalctl's root: systemd, libgcrypt20                                          40.4 s
+ - [5/6] Verify system.journal                                                   skipped after 0.2 s
+     ? system.journal: still being written, so not verified from Tue 2026-12-15 21:10:21 UTC to Tue 2026-12-15 21:10:31 UTC: `journalctl --rotate` on the machine puts it away, and a copy taken after that verifies -- a copy of a file journald writes can hold a seal out of step with the entries beside it
+ ✓ [6/6] Verify system@127b031801e248f694675277c152e592-0000000000000001-000662b294cf1e9e.journal 0.4 s
+     ✓ system@127b031801e248f694675277c152e592-0000000000000001-000662b294cf1e9e.journal: sealed without a gap from its first entry to its last
+┌─ Journal of pooled ──────────────────────────────────────────────────────────────────────────────┐
+│ Escrow            SHA256:nerHR5r1TAJw1KNWPqORuflv/pR8j6iWlvhNQc2oBaw, as the console said it     │
+│ journalctl        systemd 257.13-1~deb13u1, as the lock list pins it for pooled                  │
+│ Its root          laid anew of 83 packages, each held to its pinned SHA-256, in 40.4 s           │
+│ Sealed            1                                                                              │
+│ Empty             0                                                                              │
+│ Still written     system.journal, not verified from Tue 2026-12-15 21:10:21 UTC to Tue           │
+│                   2026-12-15 21:10:31 UTC                                                        │
+│ Failed its seal   0                                                                              │
+│ Could not verify  0                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The first laying here ran beside the booted machine; the next two took 11.7
+and 6.3 seconds, the packages from the cache's pool. A copy whose file put
+away says it is still written -- its state byte set to `ONLINE`, which is
+outside the seal -- fails, since its name is not the active file's:
+
+```console
+$ atomos journal verify pooled.atomos.yaml --from journal-set-online --escrow-sha256 SHA256:nerHR5r1TAJw1KNWPqORuflv/pR8j6iWlvhNQc2oBaw
+? failed
+Verify the journal of pooled · 6 steps
+...
+   [6/6] Verify system@127b031801e248f694675277c152e592-0000000000000001-000662b294cf1e9e.journal failed after 0.2 s
+     ✗ system@127b031801e248f694675277c152e592-0000000000000001-000662b294cf1e9e.journal: journal-set-online/system@127b031801e248f694675277c152e592-0000000000000001-000662b294cf1e9e.journal is not put away (its header says ONLINE) and is not the file journald writes now, whose name is its stream's own: a file's state is outside its seal, and a file put away that says otherwise is not taken on its word
+...
+```
+
+A copy holding a file changed after it was sealed -- here an entry's time a
+microsecond off, which only the seal notices -- fails, and the command
+exits with 1:
+
+```console
+$ atomos journal verify pooled.atomos.yaml --from journal-changed --escrow-sha256 SHA256:nerHR5r1TAJw1KNWPqORuflv/pR8j6iWlvhNQc2oBaw
+? failed
+Verify the journal of pooled · 7 steps
+...
+ ✓ [4/7] Lay journalctl's root: systemd, libgcrypt20                                           6.3 s
+...
+   [7/7] Verify system@changed.journal                                            failed after 0.3 s
+     ✗ system@changed.journal: journal-changed/system@changed.journal failed its verification: 166ad8: Tag failed verification; File corruption detected at journal-changed/system@changed.journal:...
+...
+│ Sealed            1                                                                              │
+│ Empty             0                                                                              │
+│ Still written     system.journal, not verified from Tue 2026-12-15 21:10:21 UTC to Tue           │
+│                   2026-12-15 21:11:43 UTC                                                        │
+│ Failed its seal   1                                                                              │
+│ Could not verify  0                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+These transcripts are of the acceptance test
+`a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification`,
+which copies the journal off the machine it boots; its paths are shortened
+here. It exits with 1 where a file fails its seal or could not be verified
+-- the summary counts the two apart -- and where no file was verified at
+all, since verifying nothing is no pass.
+
+| Option | Meaning |
+| --- | --- |
+| `--from <dir>` | The copy of the machine's journal directory, with its escrow |
+| `--escrow-sha256 <sha256>` | The escrow's SHA-256, `SHA256:<base64>`, as the machine's console said it |
+| `--cache <dir>` | The cache journalctl's packages are taken from and kept in, with every build's results; the user cache where none is named |
 
 ## How it speaks
 

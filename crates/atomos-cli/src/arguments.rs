@@ -391,6 +391,13 @@ pub enum Command {
     /// keeping what they replace aside until `--confirm`.
     Restore(RestoreArguments),
 
+    /// A machine's journal, off the machine (decision 0093).
+    Journal {
+        /// What to do.
+        #[command(subcommand)]
+        what: Journals,
+    },
+
     /// Keep the project's lock list: every package its images install,
     /// pinned, and the state of Debian's archive they were resolved against.
     Lock {
@@ -490,6 +497,56 @@ pub enum Refusals {
         /// working directory where none is named.
         config: Option<PathBuf>,
     },
+}
+
+/// What can be done with a machine's journal off the machine.
+#[derive(Debug, Subcommand)]
+pub enum Journals {
+    /// Verify the seals of a copy of a machine's journal, with the key its
+    /// escrow holds.
+    ///
+    /// The escrow is held to the SHA-256 the machine's console said as it
+    /// wrote it, and opened with the administrator's key. Each file is
+    /// verified by `journalctl --verify`, run in the build sandbox from a
+    /// root of the packages the project's lock list pins for the machine --
+    /// its own journalctl, never this computer's -- with no network
+    /// (§15.14). That root is laid anew every time, each package held to
+    /// the SHA-256 the lock list pins, from Debian's archive or from the
+    /// cache, which keeps the packages for as long as the lock list is
+    /// unchanged: a computer that never reaches the archive verifies with a
+    /// cache carried to it. A file passes only where it is put away, sealed
+    /// without a gap from its first entry and up to its last; the file
+    /// journald still writes, under its stream's own name, is listed with
+    /// the time it spans and not verified -- `journalctl --rotate` on the
+    /// machine puts it away -- and any other file not put away fails.
+    /// Exits with 1 where a file fails or could not be verified, or where
+    /// none was verified.
+    Verify(JournalVerifyArguments),
+}
+
+/// What `atomos journal verify` is told.
+#[derive(Debug, clap::Args)]
+pub struct JournalVerifyArguments {
+    /// The machine, as `atomos build` takes it.
+    pub config: Option<PathBuf>,
+
+    /// The copy of the machine's journal: its directory,
+    /// `/var/log/journal/<machine-id>/`, with the escrow
+    /// `verification-key.vault` in it -- or a directory that holds that one
+    /// directory alone.
+    #[arg(long)]
+    pub from: PathBuf,
+
+    /// The escrow's SHA-256, `SHA256:<base64>`, as the machine's console
+    /// said it as it wrote the escrow: what tells it from one an intruder
+    /// wrote.
+    #[arg(long, value_name = "SHA256:...")]
+    pub escrow_sha256: String,
+
+    /// The cache the packages of journalctl's root are taken from and kept
+    /// in, with every build's results. Defaults to the user cache.
+    #[arg(long)]
+    pub cache: Option<PathBuf>,
 }
 
 /// A shell that can complete atomos's commands: every one `clap_complete`
