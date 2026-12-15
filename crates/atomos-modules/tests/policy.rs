@@ -184,6 +184,8 @@ fn every_claim(work: &Path) -> (usize, usize) {
     let fetch = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
         Ok(files.get(url).cloned().unwrap_or_default())
     };
+    // What the packages handed over are noted in: a build's, with no cache.
+    let noted = atomos_engine::store::Cache::none();
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
         universe: &universe,
@@ -191,6 +193,7 @@ fn every_claim(work: &Path) -> (usize, usize) {
         epoch: Some(1_790_812_800),
         admitted: None,
         recipes: None,
+        usage: noted.usage(),
     };
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("sandbox"),

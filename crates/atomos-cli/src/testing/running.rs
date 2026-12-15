@@ -173,8 +173,7 @@ pub(super) fn tested(
     if breaking {
         broke(output, &boot, run, &prober_said)?;
     }
-    std::fs::remove_dir_all(run)
-        .with_context(|| format!("removing {}, which the test is done with", run.display()))
+    super::building::passed(run)
 }
 
 /// The claim the run answers itself, of what crossed the wires (round 14's

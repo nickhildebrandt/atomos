@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
 
+use atomos_cache::collection::{Collected, GRACE, Policy};
+use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_config::schema::Artefact;
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
@@ -109,6 +111,16 @@ const TESTS: &[(&str, Test)] = &[
         "a machine has its system in its slot, and its UKI names it by its root hash",
         where_the_system_is,
     ),
+    (
+        "a package that left the image goes from the cache with the steps that installed it, \
+         what the image still uses stays, and under a cap the cache ends below it",
+        kept_in_bounds,
+    ),
+    (
+        "two builds at once on one cache, each collecting it at its end, take nothing the \
+         other holds",
+        two_at_once,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -192,6 +204,9 @@ struct Building {
     reference: bool,
     seen: Seen,
     version: Option<&'static str>,
+    /// The directory in the test's, and the record in it, the build writes
+    /// its files to: `gw`.
+    named: &'static str,
 }
 
 impl Building {
@@ -210,6 +225,7 @@ impl Building {
             reference: false,
             seen: Seen::default(),
             version: None,
+            named: "gw",
         }
     }
 }
@@ -276,7 +292,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         }));
     let stages = prepared.stages(&config).names().to_vec();
     let watching = Watching::default();
-    let written = work.join("written");
+    let written = work.join(format!("written-{}", asked.named));
     std::fs::create_dir_all(&written).expect("a directory for the files");
     let program = common::init();
     // The machine's key of its members' GUIDs, as a build has it from the
@@ -540,7 +556,7 @@ fn installs_and_says(work: &Path) {
     let formats: Vec<&str> = built.outputs.iter().map(|output| output.format).collect();
     assert_eq!(formats, ["uki", "root", "root-verity", "loader"]);
     assert_eq!(built.outputs[1].bytes, built.system.image.len() as u64);
-    let uki = std::fs::read(work.join("written/gw.uki")).expect("written");
+    let uki = std::fs::read(work.join("written-gw/gw.uki")).expect("written");
     assert_eq!(&uki[..2], b"MZ");
     assert_eq!(uki.len() as u64, built.bytes);
     assert_eq!(built.outputs[0].bytes, built.bytes);
@@ -935,7 +951,7 @@ fn the_same_root_the_slow_way(work: &Path) {
 
 /// The command line of the UKI a build of `work` wrote.
 fn command_line(work: &Path) -> String {
-    let uki = std::fs::read(work.join("written").join("gw.uki")).expect("the UKI it wrote");
+    let uki = std::fs::read(work.join("written-gw").join("gw.uki")).expect("the UKI it wrote");
     let line = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
         .expect("a command line");
     String::from_utf8_lossy(line).into_owned()
@@ -1021,4 +1037,205 @@ fn a_vault_carried(work: &Path) {
         "{}",
         atomos_journal::said(&error)
     );
+}
+
+/// One build of a test of the cache in `work`, `asked` says how, as `atomos
+/// build` makes one: on a cache of its own lease, its root registered at the
+/// record it writes, the cache collected after it.
+fn built_and_collected(work: &Path, asked: Building) -> (Outcome, Option<Collected>) {
+    built_and_collected_by(work, asked, &Policy::reached(None))
+}
+
+/// [`built_and_collected`], the cache collected by `policy`.
+fn built_and_collected_by(
+    work: &Path,
+    asked: Building,
+    policy: &Policy,
+) -> (Outcome, Option<Collected>) {
+    let record = work.join(format!("{}.manifest.json", asked.named));
+    let anchor = Anchor::File(record.clone());
+    let cache = Cache::anchored(work, &anchor).expect("a usable cache");
+    let outcome = a_whole_build(work, &cache, asked);
+    std::fs::write(&record, finished(&outcome).manifest.json()).expect("the record");
+    Roots::of(work)
+        .register(
+            &Root {
+                anchor,
+                identity: None,
+                project: None,
+                references: cache.used(),
+            },
+            Registration::Replacing,
+        )
+        .expect("its root");
+    let collected = atomos_engine::store::domain(work).collect(policy);
+    drop(cache);
+    (outcome, collected)
+}
+
+/// Every entry of the cache in `work`, marked as last used two hours ago:
+/// the time between two builds, past the grace.
+fn two_hours_pass(work: &Path) {
+    let then = std::time::SystemTime::now() - GRACE - GRACE;
+    for place in atomos_engine::store::PLACES {
+        let directory = work.join(place.name);
+        if !directory.is_dir() {
+            continue;
+        }
+        for folder in walk(&directory) {
+            for entry in std::fs::read_dir(&folder).expect("a directory") {
+                let path = entry.expect("an entry").path();
+                if path.is_file() {
+                    std::fs::File::options()
+                        .write(true)
+                        .open(&path)
+                        .and_then(|file| file.set_modified(then))
+                        .expect("aged");
+                }
+            }
+        }
+    }
+}
+
+/// The packages in the pool of the cache in `work`, by their file names.
+fn pooled(work: &Path) -> std::collections::BTreeSet<String> {
+    std::fs::read_dir(work.join(atomos_engine::store::POOL))
+        .expect("a pool")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| {
+            std::path::Path::new(name)
+                .extension()
+                .is_some_and(|ending| ending.eq_ignore_ascii_case("deb"))
+                && !name.starts_with('.')
+        })
+        .collect()
+}
+
+fn kept_in_bounds(work: &Path) {
+    let served = Served::start();
+    let lock = Lock::default();
+    // The package the image installs instead.
+    let instead: &'static [&'static str] = &[RESCUE.name];
+    // The image with the greeting, and the time to the next build.
+    let (with, collected) = built_and_collected(work, Building::of(served.root(), lock.clone()));
+    assert_eq!(
+        collected.map(|collected| collected.unreached.entries),
+        Some(0),
+        "nothing to take after the first build"
+    );
+    let before = pooled(work);
+    let greeting = finished(&with)
+        .manifest
+        .packages
+        .iter()
+        .find(|package| package.name == GREETING.name)
+        .and_then(|package| package.sha256.as_ref())
+        .map(|sha256| format!("{sha256}.deb"))
+        .expect("the greeting installed, by its SHA-256");
+    assert!(before.contains(&greeting), "{before:?}");
+    two_hours_pass(work);
+
+    // The greeting left the image for another package: it goes, with the
+    // step that installed it, and the root's packages stay.
+    let (_, collected) = built_and_collected(
+        work,
+        Building {
+            names: Some(instead),
+            ..Building::of(served.root(), lock.clone())
+        },
+    );
+    let collected = collected.expect("collected");
+    assert!(collected.unreached.entries >= 2, "{collected:?}");
+    let after = pooled(work);
+    assert_eq!(
+        before.difference(&after).collect::<Vec<_>>(),
+        [&greeting],
+        "the package that left, and nothing else"
+    );
+    // What the image still uses stays: built again, every step from the
+    // cache and nothing fetched.
+    let (again, _) = built_and_collected(
+        work,
+        Building {
+            names: Some(instead),
+            ..Building::of(served.root(), lock.clone())
+        },
+    );
+    let again = finished(&again);
+    assert!(again.report.ran.is_empty(), "{:?}", again.report);
+    // And the greeting back is fetched again, and its step run again.
+    let fetched = served.fetched(GREETING.file);
+    let (back, _) = built_and_collected(work, Building::of(served.root(), lock));
+    let back = finished(&back);
+    assert!(
+        back.report.ran.contains(&INSTALLING.to_owned()),
+        "{:?}",
+        back.report
+    );
+    assert_eq!(served.fetched(GREETING.file), fetched + 1);
+
+    // Under a cap, the cache ends below it: half of what it holds -- once
+    // its entries were last used before the minute no collection takes
+    // from.
+    two_hours_pass(work);
+    let survey = atomos_engine::store::domain(work).survey(&Policy::reached(None));
+    let total: u64 = survey
+        .places
+        .iter()
+        .map(|(_, standing)| standing.kept.bytes + standing.recent.bytes + standing.unreached.bytes)
+        .sum();
+    let capped = atomos_engine::store::domain(work)
+        .collect(&Policy::reached(Some(total / 2)))
+        .expect("collected");
+    assert!(capped.kept.bytes <= total / 2, "{capped:?}");
+    assert!(capped.over_cap.entries > 0, "{capped:?}");
+}
+
+fn two_at_once(work: &Path) {
+    let served = Served::start();
+    // Without the grace: what each build holds is held by its lease alone.
+    let strict = Policy {
+        grace: std::time::Duration::ZERO,
+        ..Policy::reached(None)
+    };
+    let greeting: &'static [&'static str] = &[GREETING.name];
+    let rescue: &'static [&'static str] = &[RESCUE.name];
+    let of = |named, names| Building {
+        named,
+        names: Some(names),
+        ..Building::of(served.root(), Lock::default())
+    };
+    std::thread::scope(|scope| {
+        let both = [
+            scope.spawn(|| built_and_collected_by(work, of("gw", greeting), &strict)),
+            scope.spawn(|| built_and_collected_by(work, of("ap", rescue), &strict)),
+        ];
+        for one in both {
+            let (outcome, collected) = one.join().expect("built");
+            let _ = finished(&outcome);
+            // Each collected, or left it to the other collecting at the
+            // same time.
+            let _ = collected;
+        }
+    });
+    // Neither took what the other held: built again, each from the cache
+    // whole, and nothing fetched again.
+    let fetched = served.fetched(GREETING.file);
+    for (named, names) in [("gw", greeting), ("ap", rescue)] {
+        let (outcome, collected) = built_and_collected_by(work, of(named, names), &strict);
+        let built = finished(&outcome);
+        assert!(built.report.ran.is_empty(), "{named}: {:?}", built.report);
+        assert_eq!(
+            collected.map(|collected| collected.unreached.entries),
+            Some(0),
+            "{named}: nothing left over"
+        );
+    }
+    assert_eq!(served.fetched(GREETING.file), fetched);
 }

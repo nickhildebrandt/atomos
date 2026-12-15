@@ -325,7 +325,7 @@ impl Boot<'_> {
             (true, _, _) => None,
             (false, None, false) => Some(fitted_for_a_test(
                 self.root,
-                &carried.image.uki,
+                (self.path, &carried.image.uki),
                 self.testd,
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
@@ -452,7 +452,7 @@ impl Boot<'_> {
             } else {
                 neighbour.enrolled.signed(fitted_for_a_test(
                     self.root,
-                    &carried.image.uki,
+                    (&neighbour.path, &carried.image.uki),
                     self.testd,
                 )?)?
             };

@@ -154,7 +154,12 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     first.write("/etc/one", b"first", 0o644).expect("written");
     let changed = first.take_changes();
     cache
-        .keep(&plan.steps[0].key, &first, &changed, &changed)
+        .keep(
+            &plan.steps[0].key,
+            &first,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let warm = run_on(&registry, &cache).expect_err("refused warm as well");
@@ -348,7 +353,12 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         .expect("written");
     let changed = second.take_changes();
     cache
-        .keep(&plan.steps[1].key, &second, &changed, &changed)
+        .keep(
+            &plan.steps[1].key,
+            &second,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let ran = run_on(&registry, &cache)
@@ -472,7 +482,12 @@ fn and_a_step_from_the_cache_says_the_same() {
     let by_module = first.by_modules().clone();
     let changed = first.take_changes();
     cache
-        .keep(&plan.steps[0].key, &first, &changed, &by_module)
+        .keep(
+            &plan.steps[0].key,
+            &first,
+            (&changed, &by_module),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let warm = run_on(&registry, &cache).expect_err("refused warm as well");

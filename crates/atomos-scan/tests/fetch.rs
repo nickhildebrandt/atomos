@@ -16,7 +16,7 @@ use atomos_scan::feeds::{Addresses, Feed, Kept};
 use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
 use atomos_testkit::published::{Document, Heard, Published, YEARS};
 
-use common::{addresses, ceiling, fixture, gzipped, keeper, packages, published, sha256, tagged};
+use common::{addresses, fixture, gzipped, keeper, packages, published, sha256, tagged, usage};
 
 /// What was heard of `path`.
 fn of(heard: &[Heard], path: &str) -> Vec<(bool, u16)> {
@@ -219,7 +219,7 @@ fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_ta
         atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
     let moved = Keeper::open(
         directory.path(),
-        &ceiling(),
+        &usage(),
         agent,
         Addresses {
             kev: published.url("/moved.json"),
@@ -747,7 +747,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let published = published();
     let gone = common::addresses(&published);
     drop(published);
-    let unreachable = Keeper::open(directory.path(), &ceiling(), Keeper::agent(), gone)
+    let unreachable = Keeper::open(directory.path(), &usage(), Keeper::agent(), gone)
         .expect("a keeper")
         .take(&Feed::Kev, &Taking::Live)
         .expect_err("nobody there");
@@ -762,7 +762,7 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     );
     let plain = Keeper::open(
         directory.path(),
-        &ceiling(),
+        &usage(),
         Keeper::agent(),
         Addresses {
             kev: "http://localhost:1/kev.json".to_owned(),
@@ -780,8 +780,8 @@ fn a_directory_that_cannot_be_a_store_is_said_to() {
     let directory = tempfile::tempdir().expect("a directory");
     let file = directory.path().join("a-file");
     std::fs::write(&file, b"").expect("written");
-    let refused = Keeper::open(&file, &ceiling(), Keeper::agent(), Addresses::default())
-        .expect_err("no store");
+    let refused =
+        Keeper::open(&file, &usage(), Keeper::agent(), Addresses::default()).expect_err("no store");
     assert!(matches!(refused, Error::Store(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the store of the feeds");
 }

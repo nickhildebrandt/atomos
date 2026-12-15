@@ -5,8 +5,9 @@
 //! A store of bytes under keys, and deliberately nothing more: it does not
 //! know what a step is, what an image is, or what the bytes mean. The engine
 //! knows all three and hands over a key and a payload. That split is what lets
-//! this crate depend on nothing (§5) and what makes its rules about atomicity,
-//! naming and trust easy to state on their own.
+//! this crate depend on nothing of the project's but the SHA-256 a root knows
+//! its record by (§5), and what makes its rules about atomicity, naming and
+//! trust easy to state on their own.
 //!
 //! ## A cache never fails a build
 //!
@@ -24,13 +25,23 @@
 //!
 //! ## It does not grow without bound
 //!
-//! The store keeps what it can and throws away what has gone longest unused
-//! (§13), under a [`Ceiling`] it may share with other places -- the engine's
-//! stores and the Debian packages beside them, one number for all of a build
-//! machine's cache (Q-213). The number is the tool's, [`CEILING`], and a build
-//! machine's operator may give another: its disk is theirs to know, and the
-//! owner decided it may be set (Q-213). It is never a field of a
-//! configuration, which describes a machine rather than where it is built.
+//! What a build reads or keeps is noted as it is ([`usage`]), and a build
+//! registers it as its root ([`roots`]), anchored at the record it wrote.
+//! At the end of every build what no root reaches goes, and under a cap
+//! what has gone longest unused goes after it ([`collection`]) -- never
+//! what a running build holds ([`lease`]). The rule is reachability, the
+//! owner's (2026-12-15): Nix's garbage collector and its roots, not a size
+//! and the oldest first.
+//!
+//! ## One account's, on a disk of the machine's own
+//!
+//! A cache is checked before a build leases it ([`suited`]): it belongs to
+//! the account that builds -- a build service builds as an account of its
+//! own -- so that every entry can be marked used; and it is on a
+//! filesystem whose locks are the kernel's own `flock(2)`, which a lease
+//! and a collection rely on. NFS emulates them with locks of the process,
+//! and a build that asked whether its own lease is held would be told it
+//! is not.
 //!
 //! ## What is in a key
 //!
@@ -47,6 +58,13 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::usage::Usage;
+
+pub mod collection;
+pub mod lease;
+pub mod roots;
+pub mod usage;
+
 /// What the file starts with, so that a file that is not one of ours — or is
 /// one from a later version — is a miss rather than a payload.
 const MAGIC: &[u8; 8] = b"atomosC1";
@@ -58,17 +76,6 @@ const HEADER: usize = MAGIC.len() + 8;
 /// left: far longer than any write, short enough that the leftovers of a
 /// crash do not outlive a day.
 const ABANDONED: std::time::Duration = std::time::Duration::from_hours(24);
-
-/// How much a build's cache may keep, all of it together, where nothing says
-/// otherwise: fifty gibibytes (Q-213, the owner's fifty gigabytes in the unit
-/// atomos writes every size in).
-///
-/// A package step's layer is tens of megabytes and every other step's is a
-/// couple of kilobytes ([measurement 0006]), a root's packages a few
-/// hundred megabytes: this is a few months of a build machine's work.
-///
-/// [measurement 0006]: ../../../docs/measurements/0006-the-package-step.md
-pub const CEILING: u64 = 50 << 30;
 
 /// Something that went wrong with the store itself.
 ///
@@ -86,6 +93,18 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    /// A cache a lease is refused on: what is wrong with it, and what to
+    /// do ([`suited`]).
+    #[error("the cache at {path} {cause}: {remedy}")]
+    Unsuited {
+        /// Where it is.
+        path: String,
+        /// What is wrong with it.
+        cause: String,
+        /// What to do about it.
+        remedy: &'static str,
+    },
+
     /// A key that is not a name.
     #[error("{key:?} is not a usable cache key: {why}")]
     BadKey {
@@ -100,105 +119,14 @@ pub enum Error {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
-    /// How much it may keep, with everything else under the same ceiling.
-    /// Past it, what has gone longest unused goes first.
-    ceiling: Ceiling,
+    /// Where what is read and kept is noted, and as which place: a build's
+    /// stores note what they serve and keep, so that it is the build's root.
+    noting: Option<(Usage, String)>,
 }
 
-/// What several places may keep together (Q-213): stores, and directories of
-/// files somebody else writes -- Debian's packages -- of which only the files
-/// of one ending count. Past it, what has gone longest unused in any of them
-/// goes first. Shared between clones.
-#[derive(Debug, Clone)]
-pub struct Ceiling {
-    shared: std::sync::Arc<Shared>,
-}
-
-/// What a [`Ceiling`]'s clones share.
-#[derive(Debug)]
-struct Shared {
-    bytes: u64,
-    /// What its places held when they were last walked, and what was written
-    /// to a store under it since -- or [`NOT_WALKED`]. A walk looks at every
-    /// entry, and one per write was most of what writing cost on a store of a
-    /// few images ([measurement 0018]); this says when one is due.
-    ///
-    /// [measurement 0018]: ../../../docs/measurements/0018-a-walk-per-write.md
-    held: AtomicU64,
-    places: std::sync::Mutex<Vec<Place>>,
-}
-
-/// One place a ceiling counts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Place {
-    /// A store's directory: every entry, never what is still being written.
-    Store(PathBuf),
-    /// A directory of files somebody else writes: the ones of `ending`
-    /// directly in it, never one whose name starts with a dot -- a file still
-    /// being written, by the convention its writer keeps.
-    Files { directory: PathBuf, ending: String },
-}
-
-impl Ceiling {
-    /// A ceiling of `bytes`, counting nothing yet.
-    #[must_use]
-    pub fn new(bytes: u64) -> Self {
-        Self {
-            shared: std::sync::Arc::new(Shared {
-                bytes,
-                held: AtomicU64::new(NOT_WALKED),
-                places: std::sync::Mutex::new(Vec::new()),
-            }),
-        }
-    }
-
-    /// How much it may keep.
-    #[must_use]
-    pub fn bytes(&self) -> u64 {
-        self.shared.bytes
-    }
-
-    /// The same ceiling, counting the files of `ending` in `directory` too:
-    /// taken away, longest unused first, as entries are. Nothing else there
-    /// is counted or touched.
-    #[must_use]
-    pub fn counting(self, directory: impl Into<PathBuf>, ending: &str) -> Self {
-        self.add(Place::Files {
-            directory: directory.into(),
-            ending: ending.to_owned(),
-        });
-        self
-    }
-
-    /// The same ceiling, counting the store at `directory` too, as though
-    /// it were opened under it ([`Store::within`]): a store another process
-    /// writes -- the vulnerability scan's feeds beside a build's results --
-    /// is weighed by this one's, one number for all of a machine's cache.
-    #[must_use]
-    pub fn storing(self, directory: impl Into<PathBuf>) -> Self {
-        self.add(Place::Store(directory.into()));
-        self
-    }
-
-    fn add(&self, place: Place) {
-        let mut places = self.places();
-        if !places.contains(&place) {
-            places.push(place);
-            // Not walked with it: the next write walks everything.
-            self.shared.held.store(NOT_WALKED, Ordering::Relaxed);
-        }
-    }
-
-    fn places(&self) -> std::sync::MutexGuard<'_, Vec<Place>> {
-        self.shared
-            .places
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-/// What [`Store::held`] says before the first walk.
-const NOT_WALKED: u64 = u64::MAX;
+/// The folder, inside a store, where entries are written until they are
+/// whole.
+pub(crate) const STAGING: &str = "staging";
 
 /// Temporary names only have to be unique, not unpredictable: they live for
 /// the length of one write and are renamed into place. Unique within this
@@ -216,27 +144,9 @@ impl Store {
     /// cache that cannot be written is reported rather than ignored: a build
     /// that silently caches nothing looks like one that is slow for no reason.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, Error> {
-        Self::with_ceiling(root, CEILING)
-    }
-
-    /// The same, told how much it may keep.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::open`].
-    pub fn with_ceiling(root: impl Into<PathBuf>, ceiling: u64) -> Result<Self, Error> {
-        Self::within(root, &Ceiling::new(ceiling))
-    }
-
-    /// The same, under a ceiling it shares with other places (Q-213).
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::open`].
-    pub fn within(root: impl Into<PathBuf>, ceiling: &Ceiling) -> Result<Self, Error> {
         let store = Self {
             root: root.into(),
-            ceiling: ceiling.clone(),
+            noting: None,
         };
         std::fs::create_dir_all(store.staging()).map_err(|source| store.unusable(source))?;
         if !a_folder(&store.staging()) {
@@ -244,8 +154,20 @@ impl Store {
                 "its staging folder is a link, and a store writes nothing through one",
             )));
         }
-        ceiling.add(Place::Store(store.root.clone()));
         Ok(store)
+    }
+
+    /// The same, noting in `usage` every entry it serves or keeps, as an
+    /// entry of `place` -- its directory below the cache's root, `steps`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open`].
+    pub fn noted(root: impl Into<PathBuf>, usage: &Usage, place: &str) -> Result<Self, Error> {
+        Ok(Self {
+            noting: Some((usage.clone(), place.to_owned())),
+            ..Self::open(root)?
+        })
     }
 
     /// Where the cache is, for a message that has to say.
@@ -258,8 +180,9 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// [`Error::BadKey`] for a key that is not a name. Everything else
-    /// is a miss.
+    /// [`Error::BadKey`] for a key that is not a name; [`Error::Unusable`]
+    /// for an entry that cannot be marked used, which is never served
+    /// unmarked. Everything else is a miss.
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let (directory, path) = self.entry(key)?;
         // Read through no link: what is not the store's own is a miss.
@@ -272,11 +195,7 @@ impl Store {
         };
         let payload = payload_of(&file);
         if payload.is_some() {
-            // Used now, so it is the last to go: what is thrown away is what
-            // has gone longest unused, and "used" means read as well as
-            // written. A file's own timestamp says so without a second index
-            // to keep in step.
-            let _ = file.set_modified(std::time::SystemTime::now());
+            self.used(&file, key, &path)?;
         }
         Ok(payload)
     }
@@ -340,8 +259,9 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// [`Error::BadKey`] for a key that is not a name. Everything else is a
-    /// miss.
+    /// [`Error::BadKey`] for a key that is not a name; [`Error::Unusable`]
+    /// for an entry that cannot be marked used, as [`Store::get`] says.
+    /// Everything else is a miss.
     pub fn reader(&self, key: &str) -> Result<Option<Payload>, Error> {
         let (directory, path) = self.entry(key)?;
         let linked = std::fs::symlink_metadata(&path).is_ok_and(|found| !found.is_file());
@@ -354,8 +274,7 @@ impl Store {
         let Some(length) = length_of(&file) else {
             return Ok(None);
         };
-        // Used now, as [`Store::get`] says.
-        let _ = file.set_modified(std::time::SystemTime::now());
+        self.used(&file, key, &path)?;
         Ok(file
             .seek(std::io::SeekFrom::Start(HEADER as u64))
             .ok()
@@ -366,24 +285,20 @@ impl Store {
             }))
     }
 
-    /// Account for `added` bytes just written: tidy where the store may now
-    /// be past its ceiling.
-    ///
-    /// After the write rather than before it, so that an entry is never
-    /// refused for being the one that would not fit: what is kept is decided
-    /// by what has been used, not by what happens to arrive last. And only
-    /// when the store may be full, which the first write of a handle does
-    /// not know and the rest are counted towards.
-    fn written(&self, added: u64) {
-        let shared = &self.ceiling.shared;
-        let counted = shared
-            .held
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
-                (held != NOT_WALKED).then(|| held.saturating_add(added))
-            });
-        if counted.map_or(true, |before| before.saturating_add(added) > shared.bytes) {
-            self.tidy();
+    /// The entry under `key`, open as `file`, was used now: marked so, as
+    /// the last of all to go under a cap -- "used" means read as well as
+    /// written, and a file's own time of change says so without a second
+    /// index to keep in step, never the time it was last read, which a
+    /// filesystem mounted `noatime` does not keep -- and noted as this
+    /// build's. An entry that cannot be marked is an error, never served
+    /// unmarked: the mark is what keeps a collection running beside the
+    /// build from taking it ([`collection`]).
+    fn used(&self, file: &std::fs::File, key: &str, path: &Path) -> Result<(), Error> {
+        marked_used(file, path)?;
+        if let Some((usage, place)) = &self.noting {
+            usage.note(place, key);
         }
+        Ok(())
     }
 
     /// A file of its own in the staging directory, made where no other is:
@@ -413,62 +328,6 @@ impl Store {
         }
     }
 
-    /// Throw away what has gone longest unused, in every place under the
-    /// ceiling, until what is left fits with room to spare, and remember how
-    /// much that is.
-    ///
-    /// The room is a tenth of the ceiling: trimmed to just under it, the next
-    /// block written -- a hundred and twenty-eight kibibytes -- is over it
-    /// again, and every block of a build packed into a full cache walked the
-    /// whole of it.
-    ///
-    /// Quiet, and deliberately so: a cache that could not tidy itself is a
-    /// cache that is too large, which is worth nobody's build failing over.
-    fn tidy(&self) {
-        let places = self.ceiling.places().clone();
-        // What is weighed, and whether it is a store's entry, which is
-        // checked to be one before it goes.
-        let mut kept: Vec<(Weighed, bool)> = Vec::new();
-        let mut total = 0u64;
-        for place in &places {
-            let (held, entries, stored) = match place {
-                Place::Store(root) => {
-                    abandoned(&root.join("staging"));
-                    let (held, entries) = entries_of(root);
-                    (held, entries, true)
-                }
-                Place::Files { directory, ending } => {
-                    let (held, entries) = files_of(directory, ending);
-                    (held, entries, false)
-                }
-            };
-            total += held;
-            kept.extend(entries.into_iter().map(|entry| (entry, stored)));
-        }
-
-        let ceiling = self.ceiling.bytes();
-        if total > ceiling {
-            let room = ceiling - ceiling / 10;
-            // Oldest first, and only as many as it takes.
-            kept.sort_by_key(|((used, _, _), _)| *used);
-            for ((_, size, path), stored) in kept {
-                if total <= room {
-                    break;
-                }
-                // Named like an entry and not one: somebody else's, which
-                // neither goes nor counts.
-                if stored && !an_entry(&path) {
-                    total -= size;
-                    continue;
-                }
-                if std::fs::remove_file(&path).is_ok() {
-                    total -= size;
-                }
-            }
-        }
-        self.ceiling.shared.held.store(total, Ordering::Relaxed);
-    }
-
     /// The directory a key lands in, and the file inside it.
     fn entry(&self, key: &str) -> Result<(PathBuf, PathBuf), Error> {
         let refuse = |why| {
@@ -493,7 +352,7 @@ impl Store {
 
     /// Where half-written entries live until they are whole.
     fn staging(&self) -> PathBuf {
-        self.root.join("staging")
+        self.root.join(STAGING)
     }
 
     fn unusable(&self, source: std::io::Error) -> Error {
@@ -566,7 +425,9 @@ impl Writing<'_> {
         };
         finish().map_err(|source| store.unusable(source))?;
         self.kept = true;
-        store.written(HEADER as u64 + length);
+        if let Some((usage, place)) = &store.noting {
+            usage.note(place, key);
+        }
         Ok(())
     }
 }
@@ -649,79 +510,19 @@ impl std::io::Seek for Payload {
     }
 }
 
-/// An entry, as a ceiling weighs it: when it was last used, how large it is,
-/// and where.
-type Weighed = (std::time::SystemTime, u64, PathBuf);
-
-/// Every entry of the store at `root`, and how much they hold together:
-/// only what has an entry's place -- a file named in hexadecimal, in a
-/// folder of two hexadecimal characters, as [`Store::put`] writes it -- and
-/// never what is still being written, in its staging directory.
-///
-/// Nothing else is counted, and so nothing else is ever thrown away: a store
-/// opened on a folder that holds anything but a store, by a mistyped path or
-/// by a link somebody put there, takes nothing of it. A link is never
-/// followed -- what the system says of a child is the child's own -- and
-/// anything that cannot be looked at is not counted either: this is
-/// housekeeping, and housekeeping that fails is not something a build should
-/// hear about.
-fn entries_of(root: &Path) -> (u64, Vec<Weighed>) {
-    let hexadecimal = |path: &Path, length: Option<usize>| {
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| {
-                length.is_none_or(|length| name.len() == length)
-                    && !name.is_empty()
-                    && name.bytes().all(|byte| byte.is_ascii_hexdigit())
-            })
-    };
-    let mut kept = Vec::new();
-    let mut total = 0u64;
-    for (directory, metadata) in children(root) {
-        if !metadata.is_dir() || !hexadecimal(&directory, Some(2)) {
-            continue;
-        }
-        for (path, metadata) in children(&directory) {
-            if metadata.is_file() && hexadecimal(&path, None) {
-                total += metadata.len();
-                kept.push((used(&metadata), metadata.len(), path));
-            }
-        }
-    }
-    (total, kept)
-}
-
 /// Whether the file at `path` is an entry of a store: it begins as one.
-/// Asked of what a store is about to throw away, so that a file of the
+/// Asked of what a collection is about to take away, so that a file of the
 /// right name and somebody else's is left where it is.
-fn an_entry(path: &Path) -> bool {
+pub(crate) fn an_entry(path: &Path) -> bool {
     let mut magic = [0u8; MAGIC.len()];
     std::fs::File::open(path)
         .and_then(|mut file| file.read_exact(&mut magic))
         .is_ok_and(|()| &magic == MAGIC)
 }
 
-/// The files of `ending` directly in `directory`, and how much they hold:
-/// never one whose name starts with a dot, which its writer has not finished.
-fn files_of(directory: &Path, ending: &str) -> (u64, Vec<Weighed>) {
-    let mut kept = Vec::new();
-    let mut total = 0u64;
-    for (path, metadata) in children(directory) {
-        let counted = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| !name.starts_with('.') && name.ends_with(ending));
-        if counted && metadata.is_file() {
-            total += metadata.len();
-            kept.push((used(&metadata), metadata.len(), path));
-        }
-    }
-    (total, kept)
-}
-
-/// What is in `directory`, with what the system says of each -- as far as it
-/// can be looked at.
-fn children(directory: &Path) -> impl Iterator<Item = (PathBuf, std::fs::Metadata)> {
+/// What is in `directory`, with what the system says of each -- never
+/// through a link: a child's own -- as far as it can be looked at.
+pub(crate) fn children(directory: &Path) -> impl Iterator<Item = (PathBuf, std::fs::Metadata)> {
     std::fs::read_dir(directory)
         .into_iter()
         .flatten()
@@ -730,34 +531,132 @@ fn children(directory: &Path) -> impl Iterator<Item = (PathBuf, std::fs::Metadat
 }
 
 /// Whether `path` is a folder itself, rather than a link to one or nothing.
-fn a_folder(path: &Path) -> bool {
+pub(crate) fn a_folder(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
 }
 
 /// When a file was last used: its time of change, which a read sets too.
-fn used(metadata: &std::fs::Metadata) -> std::time::SystemTime {
+pub(crate) fn used(metadata: &std::fs::Metadata) -> std::time::SystemTime {
     metadata.modified().unwrap_or(std::time::UNIX_EPOCH)
 }
 
-/// Take away what a write left half-done long ago in `staging`.
+/// How much of the disk a file takes: the blocks the filesystem gave it,
+/// which a file of a few bytes takes a whole one of, and a sparse or
+/// compressed one fewer than its length says.
+pub(crate) fn allocated(metadata: &std::fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::blocks(metadata).saturating_mul(512)
+}
+
+/// The file `file`, at `path`, marked used now: the mark a collection
+/// reads ([`collection`]), set or said as an error naming the file.
 ///
-/// A write lasts seconds and renames its file away when it is done, so a file
-/// in the staging directory a day old is one a crash or a killed build left --
-/// never an entry, never read, and without this never counted against the
-/// ceiling or removed.
-fn abandoned(staging: &Path) {
-    // A staging folder that has become a link since the store was opened
-    // is somebody else's folder, of which nothing goes.
-    if !a_folder(staging) {
-        return;
+/// # Errors
+///
+/// [`Error::Unusable`], naming the file, where its time cannot be set --
+/// never in a cache [`suited`] admitted, which belongs to the account
+/// that builds.
+pub fn marked_used(file: &std::fs::File, path: &Path) -> Result<(), Error> {
+    file.set_modified(std::time::SystemTime::now())
+        .map_err(|source| Error::Unusable {
+            path: path.display().to_string(),
+            source,
+        })
+}
+
+/// The filesystems whose locks are the kernel's own `flock(2)`, by the
+/// magic number `statfs(2)` names each with: the local ones a build
+/// machine keeps a cache on. Every other -- NFS, which emulates them
+/// with locks of the process, a FUSE filesystem, SMB, 9P, Ceph -- is
+/// refused rather than guessed at.
+const LOCAL: [(u64, &str); 11] = [
+    (0xef53, "ext4"),
+    (0x5846_5342, "XFS"),
+    (0x9123_683e, "Btrfs"),
+    (0x2fc1_2fc1, "ZFS"),
+    (0x0102_1994, "tmpfs"),
+    (0xf2f5_2010, "F2FS"),
+    (0xca45_1a4e, "bcachefs"),
+    (0x794c_7630, "overlayfs"),
+    (0x8584_58f6, "ramfs"),
+    (0x3153_464a, "JFS"),
+    (0x5265_4973, "ReiserFS"),
+];
+
+/// The filesystems [`suited`] names when it refuses one: the magic
+/// numbers of those a cache is put on by mistake.
+const REMOTE: [(u64, &str); 7] = [
+    (0x6969, "NFS"),
+    (0x6573_5546, "FUSE"),
+    (0x517b, "SMB"),
+    (0xff53_4d42, "CIFS"),
+    (0xfe53_4d42, "SMB2"),
+    (0x0102_1997, "9P"),
+    (0x00c3_6400, "Ceph"),
+];
+
+/// Whether the cache at `root` can be leased: on a local filesystem whose
+/// locks are the kernel's own `flock(2)` -- ext4, XFS, Btrfs, ZFS and
+/// tmpfs among them -- and the running account's own.
+///
+/// # Errors
+///
+/// [`Error::Unsuited`], saying what is wrong and what to do;
+/// [`Error::Unusable`] where the directory cannot be looked at.
+pub fn suited(root: &Path) -> Result<(), Error> {
+    let unusable = |source| Error::Unusable {
+        path: root.display().to_string(),
+        source,
+    };
+    let kind = rustix::fs::statfs(root)
+        .map_err(|error| unusable(error.into()))?
+        .f_type;
+    let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(root).map_err(unusable)?);
+    let builder = rustix::process::geteuid().as_raw();
+    suited_by(
+        root,
+        u64::try_from(kind).unwrap_or(u64::MAX),
+        (owner, builder),
+    )
+}
+
+/// [`suited`], from the filesystem's magic number `kind`, the account
+/// that `owner`s the directory and the one that `builder` runs as.
+fn suited_by(root: &Path, kind: u64, (owner, builder): (u32, u32)) -> Result<(), Error> {
+    let refused = |cause: String, remedy| Error::Unsuited {
+        path: root.display().to_string(),
+        cause,
+        remedy,
+    };
+    if !LOCAL.iter().any(|(local, _)| *local == kind) {
+        let named = REMOTE
+            .iter()
+            .find(|(remote, _)| *remote == kind)
+            .map_or_else(String::new, |(_, name)| format!(" ({name})"));
+        return Err(refused(
+            format!(
+                "is on a filesystem of type {kind:#x}{named}, whose locks are not known to be \
+                 the kernel's own flock(2), which a running build's lease relies on"
+            ),
+            "keep the cache on a disk of this machine's own -- ext4, XFS, Btrfs, ZFS or \
+             tmpfs -- with --cache or XDG_CACHE_HOME",
+        ));
     }
-    let day_ago = std::time::SystemTime::now() - ABANDONED;
-    // What cannot be looked at is left alone, as in `tidy`.
-    for (path, metadata) in children(staging) {
-        if metadata.modified().is_ok_and(|modified| modified < day_ago) {
-            let _ = std::fs::remove_file(path);
-        }
+    if owner != builder {
+        return Err(refused(
+            format!("belongs to the account {owner}, and this build runs as {builder}"),
+            "a cache belongs to one account, which marks what it uses: give each account a \
+             cache of its own, and run a build service as the account its cache belongs to",
+        ));
     }
+    Ok(())
+}
+
+/// Whether a file a write or a lease left half-made is one a crash left:
+/// changed last a day before `now`. A write lasts seconds and renames its
+/// file away when it is done.
+pub(crate) fn abandoned_by(metadata: &std::fs::Metadata, now: std::time::SystemTime) -> bool {
+    now.checked_sub(ABANDONED)
+        .is_some_and(|day_ago| used(metadata) < day_ago)
 }
 
 /// The length of the payload of a stored file, read from its header, if
@@ -788,4 +687,67 @@ fn payload_of(file: &std::fs::File) -> Option<Vec<u8>> {
     file.take(length).read_to_end(&mut payload).ok()?;
     // A file cut short since it was measured is as short as one cut before.
     (payload.len() as u64 == length).then_some(payload)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Error, suited, suited_by};
+
+    #[test]
+    fn a_cache_is_leased_on_a_local_filesystem_of_the_account_that_builds() {
+        let directory = tempfile::tempdir().expect("a directory");
+        suited(directory.path()).expect("this account's, on a disk of this machine's");
+        let root = Path::new("/srv/cache");
+        // ext4, Btrfs, ZFS, tmpfs: the kernel's own locks.
+        for local in [0xef53, 0x9123_683e, 0x2fc1_2fc1, 0x0102_1994] {
+            assert!(suited_by(root, local, (1000, 1000)).is_ok(), "{local:#x}");
+        }
+        let said = |kind, accounts| match suited_by(root, kind, accounts) {
+            Err(error @ Error::Unsuited { .. }) => error.to_string(),
+            other => panic!("{other:?}"),
+        };
+        let nfs = said(0x6969, (1000, 1000));
+        assert!(
+            nfs.starts_with("the cache at /srv/cache is on a filesystem of type 0x6969 (NFS)"),
+            "{nfs}"
+        );
+        assert!(nfs.contains("flock(2)") && nfs.contains("--cache"), "{nfs}");
+        assert!(said(0x6573_5546, (1000, 1000)).contains("(FUSE)"));
+        let unknown = said(0x1234, (1000, 1000));
+        assert!(unknown.contains("type 0x1234, whose"), "{unknown}");
+        let shared = said(0xef53, (1001, 1000));
+        assert!(
+            shared.contains("belongs to the account 1001, and this build runs as 1000"),
+            "{shared}"
+        );
+        assert!(
+            shared.contains("run a build service as the account"),
+            "{shared}"
+        );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_marked_used_is_an_error_naming_it() {
+        // A file of the system's, which this account may read and not mark.
+        let path = Path::new("/etc/passwd");
+        let file = std::fs::File::open(path).expect("readable");
+        let error = super::marked_used(&file, path).expect_err("not this account's");
+        assert!(
+            matches!(&error, Error::Unusable { path, .. } if path == "/etc/passwd"),
+            "{}",
+            atomos_journal::said(&error)
+        );
+    }
+
+    #[test]
+    fn a_cache_that_cannot_be_looked_at_is_unusable() {
+        let error = suited(Path::new("/nowhere/atomos/cache")).expect_err("not there");
+        assert!(
+            matches!(error, Error::Unusable { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+    }
 }

@@ -91,3 +91,144 @@ proptest! {
         prop_assert_eq!(store.get(&key).expect("read"), Some(payload));
     }
 }
+
+/// One entry of a case: in which place, how many bytes, how many seconds
+/// before the oldest moment the case is at it was last used, and whether a
+/// root reaches it.
+type Drawn = (usize, usize, u64, bool);
+
+/// The places a case's cache has, and how each lays out its entries.
+const PLACES: [atomos_cache::collection::Place; 2] = [
+    atomos_cache::collection::Place {
+        name: "steps",
+        layout: atomos_cache::collection::Layout::Store,
+    },
+    atomos_cache::collection::Place {
+        name: "packages/pool",
+        layout: atomos_cache::collection::Layout::Files { ending: ".deb" },
+    },
+];
+
+/// The entries `drawn` laid into a cache at `root`, each by its place, name,
+/// path, the bytes of the disk it takes, when it was last used and whether
+/// a root reaches it -- the root registered, anchored at a record beside
+/// it.
+fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::SystemTime, bool)> {
+    use atomos_cache::roots::{Anchor, Registration, Root, Roots};
+    use atomos_cache::usage::Reference;
+    // Past the grace, whatever is drawn: the grace has tests of its own.
+    let oldest = std::time::SystemTime::now()
+        - atomos_cache::collection::GRACE
+        - atomos_cache::collection::GRACE;
+    let store = Store::open(root.join("steps")).expect("a store");
+    std::fs::create_dir_all(root.join("packages/pool")).expect("a pool");
+    let mut laid = Vec::new();
+    for (index, (place, bytes, before, reached)) in drawn.iter().enumerate() {
+        let (name, path) = if *place == 0 {
+            let key = format!("{index:064x}");
+            store.put(&key, &vec![7; *bytes]).expect("kept");
+            let path = kept(&root.join("steps"), &key);
+            (key, path)
+        } else {
+            let name = format!("{index:064x}.deb");
+            let path = root.join("packages/pool").join(&name);
+            std::fs::write(&path, vec![7; *bytes]).expect("written");
+            (name, path)
+        };
+        let weighed =
+            std::os::unix::fs::MetadataExt::blocks(&std::fs::metadata(&path).expect("there")) * 512;
+        let used = oldest - std::time::Duration::from_secs(*before);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(used))
+            .expect("aged");
+        laid.push((
+            format!("{} {name}", PLACES[*place].name),
+            path,
+            weighed,
+            used,
+            *reached,
+        ));
+    }
+    let record = root.join("gw.manifest.json");
+    std::fs::write(&record, "a record").expect("written");
+    let references = laid
+        .iter()
+        .filter(|entry| entry.4)
+        .map(|entry| {
+            let (place, name) = entry.0.split_once(' ').expect("a place and a name");
+            Reference::new(place, name)
+        })
+        .collect();
+    Roots::of(root)
+        .register(
+            &Root {
+                anchor: Anchor::File(record),
+                identity: None,
+                project: None,
+                references,
+            },
+            Registration::Replacing,
+        )
+        .expect("registered");
+    laid
+}
+
+proptest! {
+    // Fewer than the tier's count: each case lays a cache of its own on
+    // disk and collects it there.
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Without a cap, a collection takes exactly what no root reaches; with
+    /// one, it then takes what is reached, longest unused first, until the
+    /// cache fits -- and never a file that is not an entry.
+    #[test]
+    fn a_collection_keeps_what_is_reached_and_under_a_cap_the_most_lately_used(
+        drawn in vec((0..2usize, 0..2_000usize, 0..100_000u64, any::<bool>()), 0..40),
+        cap in proptest::option::of(0..40_000u64),
+    ) {
+        use atomos_cache::collection::{Domain, Policy};
+        let root = place();
+        let laid = laid(root.path(), &drawn);
+        let theirs = root.path().join("steps/ab/notes");
+        std::fs::create_dir_all(root.path().join("steps/ab")).expect("made");
+        std::fs::write(&theirs, b"not an entry").expect("written");
+        let collected = Domain::new(root.path(), &PLACES)
+            .collect(&Policy::reached(cap))
+            .expect("collected");
+        prop_assert!(theirs.exists(), "not an entry, never taken");
+        let (kept, gone): (Vec<_>, Vec<_>) = laid.iter().partition(|entry| entry.1.exists());
+        let bytes = |entries: &[&(String, PathBuf, u64, std::time::SystemTime, bool)]| {
+            entries.iter().map(|entry| entry.2).sum::<u64>()
+        };
+        prop_assert_eq!(collected.kept.bytes, bytes(&kept));
+        prop_assert_eq!(collected.unreached.bytes + collected.over_cap.bytes, bytes(&gone));
+        prop_assert!(kept.iter().all(|entry| entry.4), "nothing unreached is kept");
+        match cap {
+            None => prop_assert!(
+                gone.iter().all(|entry| !entry.4),
+                "without a cap, nothing reached goes"
+            ),
+            Some(cap) => {
+                prop_assert!(bytes(&kept) <= cap, "under the cap");
+                // Least recently used: every reached entry that went was
+                // used no later than every one kept.
+                let latest_gone = gone.iter().filter(|entry| entry.4).map(|entry| entry.3).max();
+                let earliest_kept = kept.iter().map(|entry| entry.3).min();
+                if let (Some(gone), Some(kept)) = (latest_gone, earliest_kept) {
+                    prop_assert!(gone <= kept, "the longest unused went first");
+                }
+                // And no more went than the cap needed: the last to go was
+                // what took the cache over it.
+                if let Some(last) = gone
+                    .iter()
+                    .filter(|entry| entry.4)
+                    .max_by_key(|entry| entry.3)
+                {
+                    prop_assert!(bytes(&kept) + last.2 > cap, "no more than needed");
+                }
+            }
+        }
+    }
+}

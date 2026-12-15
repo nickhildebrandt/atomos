@@ -51,6 +51,9 @@ use self::running::tested;
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
 
+/// The kept runs of failed tests that expired, taken away at the end of a
+/// build ([`building::expired`]).
+pub(crate) use building::expired;
 /// What a build says of the memory its image needs to boot and run in (Q-289).
 pub(crate) use plan::memory_said;
 
@@ -317,7 +320,7 @@ pub(crate) fn test(
     }
     let carried = carried(path)?;
     let handed = [artefact(carried.image.format)];
-    let run = workspace(&crate::cache_root(asked.building.cache)?)?;
+    let run = workspace(&crate::cache_root(asked.building.cache)?, path)?;
     tested(
         (path, &path.display().to_string()),
         &carried,
@@ -382,7 +385,7 @@ fn built_for_a_test(
     let vault = crate::vault::beside(path);
     let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
     let root = place.root_in(asked.building.keys);
-    let run = workspace(&crate::cache_root(asked.building.cache)?)?;
+    let run = workspace(&crate::cache_root(asked.building.cache)?, place.file())?;
     let named = run.join("image");
     let made = crate::build::build(
         place,
@@ -603,7 +606,7 @@ pub(crate) fn project(
             .and_then(|(_, other)| other.made.vault.as_ref())
             .map(|(vault, passphrase)| crate::vault::open(vault, passphrase))
             .transpose()?;
-        let run = workspace(&crate::cache_root(asked.building.cache)?)?;
+        let run = workspace(&crate::cache_root(asked.building.cache)?, &machine.file)?;
         let hubbed = (&neighbours[..], Some(*name), hub_vault.as_ref());
         if let Err(error) = machine.tested(&run, hubbed, asked, output) {
             output.note(&format!("{name}: {}", atomos_journal::said(error.as_ref())));
@@ -614,12 +617,7 @@ pub(crate) fn project(
         return Err(error);
     }
     for (_, done) in &built {
-        std::fs::remove_dir_all(&done.run).with_context(|| {
-            format!(
-                "removing {}, which the test is done with",
-                done.run.display()
-            )
-        })?;
+        building::passed(&done.run)?;
     }
     Ok(())
 }
@@ -642,7 +640,7 @@ pub(crate) fn after_a_build(
             (path, &path.display().to_string()),
             &carried(path)?,
             written,
-            &workspace(&crate::cache_root(asked.building.cache)?)?,
+            &workspace(&crate::cache_root(asked.building.cache)?, path)?,
             asked,
             output,
         ),

@@ -382,8 +382,8 @@ name in the xz form they name, checked against its hash, and reads them into
 the table the extractor resolves from: each step installs from exactly the
 state of the archive the build established, which is the state its cache
 key is built on (Q-082, Q-117). Every `.deb` is checked against the hash the
-signed index names, cached or not, and the pool is kept under the cache's
-one ceiling ([the cache](cache.md#it-does-not-grow-without-bound)).
+signed index names, cached or not, and a file of the pool is kept while a
+record uses it ([the cache](cache.md#it-does-not-grow-without-bound)).
 
 Details that were decided rather than found:
 

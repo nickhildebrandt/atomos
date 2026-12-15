@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The build cache (manual/src/concepts/the-build-cache.md): what keeps an
+// entry of the cache, and what a collection at the end of a build takes.
+
+digraph "What keeps an entry of the build cache" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    subgraph cluster_roots {
+        label="Roots";
+        record [label="A build's record\nbeside its image", class="accent"];
+        image [label="An image file\na test was made from"];
+        scan [label="The last fetch\n(named)"];
+        report [label="A kept\nscan report"];
+    }
+    lease [label="A running build's lease\nwhat it used since it began"];
+
+    subgraph cluster_entries {
+        label="The cache's places";
+        step [label="A step's result\nsteps/"];
+        references [label="What it was made of\nkept beside it"];
+        recipe [label="A recipe's result\nrecipes/"];
+        package [label="A Debian package\npackages/pool/"];
+        tested [label="A test image\ntests/"];
+        feed [label="A feed\nscan/"];
+    }
+
+    unreached [label="Reached by nothing\nused over an hour ago", class="refused"];
+    gone [label="Taken at the end\nof the next build", class="refused"];
+
+    record -> step [label="reaches"];
+    step -> references;
+    references -> recipe;
+    references -> package;
+    image -> tested [label="reaches"];
+    scan -> feed [label="reaches"];
+    report -> feed [label="reaches"];
+    lease -> step [label="holds"];
+    unreached -> gone;
+}

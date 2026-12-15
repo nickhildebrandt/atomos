@@ -10,6 +10,8 @@ license = "Apache-2.0"
 
 [dependencies]
 afl = "0.18.2"
+# A root of the cache, and a step's references (`read_cache_root`).
+atomos-cache = { path = "../crates/atomos-cache" }
 atomos-config = { path = "../crates/atomos-config" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
@@ -243,6 +245,10 @@ path = "targets/read_vulnerability_feeds.rs"
 [[bin]]
 name = "read_threat_feeds"
 path = "targets/read_threat_feeds.rs"
+
+[[bin]]
+name = "read_cache_root"
+path = "targets/read_cache_root.rs"
 
 [[bin]]
 name = "read_world"

@@ -426,7 +426,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-engine` | Planner, cache keys, execution, build sandbox and delivery |
 | `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
-| `atomos-cache` | The store a build keeps its results in |
+| `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and fetching what Debian's archive signs about itself: the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
@@ -551,8 +551,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the other is the one reader of the
   mount table that `atomos write-image`, the build sandbox and the test
   daemon read.
+- `atomos-cache` depends on nothing of this project but
+  `atomos-cryptography`, whose SHA-256 a root knows the record it is
+  anchored at by (decision 0091). It is a store and its collector, and knows
+  nothing of what an entry holds.
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
-  under the cache's one ceiling, on `atomos-https`, the one client it
+  as long as the scan's root reaches them, on `atomos-https`, the one client it
   fetches them over, on `atomos-config`, whose catalogue names the warnings
   it says, and on `atomos-engine`, whose order of Debian's versions -- dpkg's own, held to
   `dpkg --compare-versions` -- and moment as a record writes it it takes
@@ -895,7 +899,8 @@ only shrinks: four files that read another crate's source as source), and a
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame`, revision's `directive` and vault's `authority` are `pub` beside a
-    private rest -- and cache, https, tui and version are one file each.
+    private rest, cache's `collection`, `lease`, `roots` and `usage` beside
+    its store at the root -- and https, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,
@@ -3366,8 +3371,15 @@ image after this step" free; since the tree is data
 ([decision 0010](docs/decisions/0010-the-tree-is-data.md)) an entry is a layer
 of a few kilobytes and there is nothing for a snapshot to be cheap about.
 
-The store is bounded **by size**: a ceiling that is a number in the tool rather
-than a field in a file, and what goes first is what has gone longest unused.
+The store is bounded **by reachability** ([decision
+0091](docs/decisions/0091-the-cache-kept-by-reachability.md), Q-455): what a
+kept record or a running build uses stays, what nothing uses goes an hour
+after its last use, and a cap takes the longest unused of what it bounds
+after that: the build machine's operator's the whole cache, a project's what
+that project's roots alone reach. A build that keeps
+or serves an entry without noting it -- a `Store` opened without its usage,
+a place missing from `atomos_engine::store::PLACES` -- leaves it to be
+collected under the build that needs it.
 
 **Enforcement:** the `contract` stage fails when a module answers `cache_epoch`
 with anything but the computed table, and the build script that computes it

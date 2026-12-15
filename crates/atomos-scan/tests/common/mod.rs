@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_cache::Ceiling;
+use atomos_cache::usage::Usage;
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::Keeper;
 use atomos_testkit::published::{Document, Published};
@@ -64,12 +64,12 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
 pub(crate) fn keeper(directory: &Path, published: &Published) -> Keeper {
     let agent =
         atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
-    Keeper::open(directory, &ceiling(), agent, addresses(published)).expect("a keeper")
+    Keeper::open(directory, &usage(), agent, addresses(published)).expect("a keeper")
 }
 
-/// The ceiling a test's keeper keeps its feeds under.
-pub(crate) fn ceiling() -> Ceiling {
-    Ceiling::new(1 << 30)
+/// What a test's keeper notes the feeds it takes and keeps in.
+pub(crate) fn usage() -> Usage {
+    Usage::new()
 }
 
 /// Every source package the fixtures' image `gw` holds: what is read of the

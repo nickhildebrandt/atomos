@@ -12,6 +12,7 @@ pub mod acknowledge;
 pub mod administrators;
 pub mod backup;
 pub mod bonds;
+pub mod cache;
 mod delivery;
 pub mod dns;
 pub mod dyndns;

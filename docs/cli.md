@@ -857,66 +857,68 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 53 steps
- ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/53] Check schema and coherence                                                          0.0 s
- ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/53] Check secret references against the vault                                           0.0 s
- ✓ [ 5/53] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/53] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/53] Open build cache in /home/nick/.cache/atomos                                        0.0 s
- ✓ [ 8/53] Derive build plan                                                                   0.0 s
- ✓ [ 9/53] Check build sandbox                                                                 0.0 s
- ✓ [10/53] Verify signed Debian archive release                                                1.5 s
- ✓ [11/53] Read package indexes                                                                0.7 s
- ✓ [12/53] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/53] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/53] Install the system bus (dbus)                                                      cached
- ✓ [15/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/53] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/53] Install Linux kernel and microcode                                                 cached
- ✓ [18/53] Install manual page viewer (man-db)                                                cached
- ✓ [19/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/53] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
- ✓ [22/53] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/53] Set keyboard layout: de                                                            cached
- ✓ [25/53] Install the libraries atomos-keyring links                                         cached
- ✓ [26/53] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/53] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/53] Install packages: tcpdump, vim                                                     cached
- ✓ [31/53] Install OpenSSH server                                                             cached
- ✓ [32/53] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/53] Set hostname: gw01                                                                 cached
- ✓ [34/53] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/53] Write OS identification: gw01                                                      cached
- ✓ [36/53] Configure DHCP and DNS for network private                                         cached
- ✓ [37/53] Allow SSH login: nick                                                              cached
- ✓ [38/53] Create and import the pools system and mount /var/lib/postgresql, /srv, /var/log/journal cached
- ✓ [39/53] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/53] Create user account: nick                                                          cached
- ✓ [41/53] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/53] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/53] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/53] Extract kernel for boot image                                                       0.0 s
- ✓ [45/53] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/53] Record installed packages                                                           0.2 s
- ✓ [47/53] Remove package tooling                                                              2.0 s
- ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [50/53] Write unified kernel image                                                          0.0 s
- ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [52/53] Write build record and SBOM                                                         0.2 s
- ✓ [53/53] Move outputs into place                                                             0.4 s
+Build examples/office/gw01.atomos.yaml · 54 steps
+ ✓ [ 1/54] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/54] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/54] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/54] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/54] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/54] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 8/54] Derive build plan                                                                   0.0 s
+ ✓ [ 9/54] Check build sandbox                                                                 0.0 s
+ ✓ [10/54] Verify signed Debian archive release                                                1.5 s
+ ✓ [11/54] Read package indexes                                                                0.7 s
+ ✓ [12/54] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [13/54] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [14/54] Install the system bus (dbus)                                                      cached
+ ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [17/54] Install Linux kernel and microcode                                                 cached
+ ✓ [18/54] Install manual page viewer (man-db)                                                cached
+ ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [21/54] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
+ ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [24/54] Set keyboard layout: de                                                            cached
+ ✓ [25/54] Install the libraries atomos-keyring links                                         cached
+ ✓ [26/54] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [27/54] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [28/54] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [29/54] Configure DHCP (Kea) on: private                                                   cached
+ ✓ [30/54] Install packages: tcpdump, vim                                                     cached
+ ✓ [31/54] Install OpenSSH server                                                             cached
+ ✓ [32/54] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [33/54] Set hostname: gw01                                                                 cached
+ ✓ [34/54] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [35/54] Write OS identification: gw01                                                      cached
+ ✓ [36/54] Configure DHCP and DNS for network private                                         cached
+ ✓ [37/54] Allow SSH login: nick                                                              cached
+ ✓ [38/54] Create and import the pools system and mount /var/lib/postgresql, /srv, /var/log/journal cached
+ ✓ [39/54] Set timezone: Europe/Berlin                                                        cached
+ ✓ [40/54] Create user account: nick                                                          cached
+ ✓ [41/54] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [42/54] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [43/54] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [44/54] Extract kernel for boot image                                                       0.0 s
+ ✓ [45/54] Audit root filesystem for shipping                                                  0.1 s
+ ✓ [46/54] Record installed packages                                                           0.2 s
+ ✓ [47/54] Remove package tooling                                                              2.0 s
+ ✓ [48/54] Compress root filesystem (squashfs, zstd)                                           5.7 s
+ ✓ [49/54] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [50/54] Write unified kernel image                                                          0.0 s
+ ✓ [51/54] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [52/54] Write build record and SBOM                                                         0.2 s
+ ✓ [53/54] Move outputs into place                                                             0.4 s
+ ✓ [54/54] Collect the cache                                                                   0.1 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
 │ Steps            0 run, 31 from the cache                                                        │
+│ Cache            2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                           │
 │ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
 │ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
@@ -1258,7 +1260,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
-| `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
+| `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The summary's `Cache` row says what each collection freed and under which cap |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
@@ -1556,10 +1558,11 @@ image, or a [configuration](#a-configuration) whose image is built first.
 
 ```
 $ atomos test gw.qcow2
-Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 33 steps
- ✓ [ 1/33] Read configuration and resolve variables                                            0.0 s
+Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 34 steps
+ ✓ [ 1/34] Read configuration and resolve variables                                            0.0 s
  ...
- ✓ [33/33] Move outputs into place                                                             0.2 s
+ ✓ [33/34] Move outputs into place                                                             0.2 s
+ ✓ [34/34] Collect the cache                                                                   0.0 s
 Test gw.qcow2 · 4 steps
 note: 136 claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
@@ -1879,7 +1882,9 @@ test's parts in an archive after the image's own, which `atomos-init` lays over
 the root: the [daemon](boot/testd.md) that answers from inside, the claims it
 reads, its unit. It is kept in the cache, under `tests/`, by the image's SHA-256
 and the daemon's, and made again only when it is not there; never beside the
-image. A disk image is started from **its own disk**, the one disk the machine
+image. It is kept while the image it was made from is there, and collected as
+anything else the cache holds once it is not ([the
+cache](build/cache.md#it-does-not-grow-without-bound)). A disk image is started from **its own disk**, the one disk the machine
 has, as once installed: beneath a qcow2 overlay in the run's directory that
 holds its ESP written again -- every file as it was, the test image under the
 name the version has there, boot counter and all, and the list of its pools'
@@ -2228,6 +2233,56 @@ one's replaced datasets are kept unconfirmed.
 | `--at <moment>` | The moment, `YYYYMMDDTHHMMSSZ` in UTC, as a backup's snapshot names it; the newest the hub holds of every dataset where none is named |
 | `--confirm` | Confirms the restore ordered last: what it kept aside is destroyed |
 | `--keys <dir>` | The machine's keys directory, where it is not the project's |
+
+## `atomos cache <verb>`
+
+Says where the build machine's cache stands, collects it now, empties it, or
+keeps a record moved elsewhere ([the cache](build/cache.md#it-does-not-grow-without-bound),
+[decision 0091](decisions/0091-the-cache-kept-by-reachability.md)). Every
+build already collects it at its end, so none of these needs running for the
+cache to stay in its bounds: `show` is for looking, `collect` for a cap
+tighter than the builds' own, `clean` for handing the disk back, and `keep`
+for a record or a scan's report that is somewhere else now.
+
+| Verb | |
+| --- | --- |
+| `show` | What each place of the cache holds -- kept because a root reaches it, used within the last hour, or what the next collection takes -- every root with whether its anchor still holds what it held, how many entries it reaches, how many of them it alone reaches and what they take, and whose project it is; and how many builds are running in it. Changes nothing |
+| `collect` | Takes away what no root reaches and nothing used within the hour, then, under `--cache-size` or `ATOMOS_CACHE_SIZE`, what was least lately used until the whole cache is under it, never what a running build holds. Says what it freed and what it kept |
+| `clean` | Takes away everything no running build holds, roots and all: the next build fetches and builds everything again |
+| `keep <file>` | Registers a record moved, copied or archived -- `<name>.manifest.json` -- as a root, by the root of a record of the same bytes, which it finds where the record was written; or a report `atomos scan --json` wrote, by the feeds it names. Kept for as long as the file holds what it holds. Refused, naming the cache, for a file no root has the bytes of that is no report |
+
+```
+$ atomos cache collect --cache-size 20GiB
+┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
+│ Cache      /home/builder/.cache/atomos                                                           │
+│ Collected  9.4 GiB freed: 212 entries nothing uses, 31 entries over the build machine's cap;     │
+│            19.8 GiB kept, under the build machine's cap of 20.0 GiB                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A record moved to an archive keeps what it was built from where `keep` is
+told where it is now -- before the next build collects the cache, as the
+root of the record where it was dies with the move:
+
+```
+$ atomos cache keep archive/gw.manifest.json
+┌─ Kept ───────────────────────────────────────────────────────────────────────────────────────────┐
+│ Cache    /home/builder/.cache/atomos                                                             │
+│ File     archive/gw.manifest.json                                                                │
+│ Reaches  412 entries, kept for as long as the file holds what it holds                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A collection that finds another running in the same cache leaves it to that
+one, and says so. Each verb takes the build's `--cache`, and `collect` its
+`--cache-size`. Each refuses a cache on a filesystem whose locks are not the
+kernel's own `flock(2)` -- NFS, FUSE, SMB -- or one another account owns, with
+what to do instead.
+
+| Option | |
+| --- | --- |
+| `--cache` | The cache, as `build`'s |
+| `--cache-size <size>` | For `collect`: the build machine's cap it collects down to, as `build`'s; without it and `ATOMOS_CACHE_SIZE`, reachability alone decides. A project's `cache.size` bounds what its own builds alone use, at each of its builds |
 
 ## How it speaks
 

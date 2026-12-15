@@ -1,0 +1,14 @@
+# office -- a project whose builds alone may keep eighty gibibytes of the
+# build machine's cache.
+
+name: office
+
+# The most what this project's records alone reach may take of the build
+# cache; what another project uses as well is never taken for it. Without
+# it, what the project's records still use is kept, whatever it comes to.
+cache:
+  size: 80GiB
+
+machines:
+  - name: gw
+    instances: one

@@ -1,0 +1,823 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A cache kept in bounds: what no root reaches goes, and under a cap what
+//! has gone longest unused goes after it.
+//!
+//! The rule is **reachability, not free space** (the owner, 2026-12-15): what
+//! an image, a project or a record still uses stays, because keeping it is
+//! why there is a cache; what none of them uses any more -- a package that
+//! left every image, a version superseded, a step whose inputs changed --
+//! goes, whatever kind of entry it is.
+//!
+//! ## Two caps, each of its own
+//!
+//! Both optional ([`Policy`]):
+//!
+//! - **The build machine's**, its operator's, bounds the whole cache: past
+//!   it what nothing reaches goes first, then what has gone longest unused
+//!   of what is reached, whoever's it is.
+//! - **A project's** bounds what that project's roots alone reach, and is met
+//!   by taking only that: what another project's root, or a root of no
+//!   project, reaches too is never taken for it. A project that sets a small
+//!   cap pays for it with its own entries, never with another's.
+//!
+//! ```text
+//!   roots/                    leases/
+//!   gw.manifest.json ──┐      a running build ──┐
+//!   ap.manifest.json ──┤                         │ holds what it used
+//!   scan (named)     ──┤ reach                   │ since it began
+//!                      ▼                         ▼
+//!   steps/ blobs/ recipes/ scan/ packages/pool/ tests/
+//!   ├── reached, or held          kept
+//!   ├── unreached, used lately    kept (the grace), unless the cap needs it
+//!   └── unreached                 taken
+//!   over the cap: unreached first, then reached, longest unused first;
+//!   never what a running build holds or its root reaches
+//! ```
+//!
+//! ## When
+//!
+//! At the end of every build, and at its start where a cap is set: never by
+//! a timer, so that a cache nobody builds with is left as it is, and a build
+//! service that builds all day is collected all day. One collection at a
+//! time: one that finds another running leaves the cache to it.
+//!
+//! ## What is never taken
+//!
+//! - **What a running build holds**: whatever was used since the oldest
+//!   lease still held was taken ([`crate::lease`]), less a minute for a
+//!   clock that stepped back; and whatever the root of a running build's
+//!   anchor reaches, which is what it will most likely ask for next. The
+//!   leases are read again before anything is taken, and each entry is
+//!   looked at again right before it is: one used since the collection
+//!   began -- by a build whose lease came after the leases were read -- is
+//!   left.
+//! - **Anything that is not an entry**: a store's entry is a file named in
+//!   hexadecimal in a folder of two hexadecimal characters, beginning with
+//!   the store's own header, and a file of a directory of files ends as its
+//!   place says and does not start with a dot. A place reached through a
+//!   link is another cache's, and is neither walked nor collected -- the
+//!   prober's cache links the downloads of the cache it is in.
+//! - **Anything outside the cache's places.**
+//!
+//! An entry is one file, and taking it away is one `unlink(2)`, which the
+//! system does whole or not at all: a collection killed at any moment
+//! leaves every entry either there, whole, or gone, and a reader that had it
+//! open reads it to its end. There is no tree to take apart, and so nothing
+//! to rename aside first.
+//!
+//! ## What an entry weighs
+//!
+//! The blocks the filesystem gave it, not its length: a step's result of a
+//! few bytes takes a whole block. An entry linked twice is weighed once, and
+//! taking one of its names frees nothing until the last is taken.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use crate::lease::{self, Held};
+use crate::roots::{Anchor, Holding, Root, Roots};
+use crate::usage::Reference;
+
+/// How long an entry nothing reaches is kept after it was last used: an
+/// hour. Long enough that a build that failed is tried again with what it
+/// made, and that a program that keeps entries without a lease -- none of
+/// atomos's own -- is not robbed of them; short enough that what a build
+/// left behind goes the same afternoon. A cap takes from it before it takes
+/// anything reached.
+pub const GRACE: Duration = Duration::from_hours(1);
+
+/// How much earlier than a lease's time a use still counts as the lease's:
+/// a clock that stepped back, and a filesystem whose times are coarse.
+const SLACK: Duration = Duration::from_mins(1);
+
+/// One place of a cache: a directory below its root, and how its entries
+/// are laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    /// The directory, as a path below the cache's root: `steps`,
+    /// `packages/pool`. A reference names it so.
+    pub name: &'static str,
+    /// How its entries are laid out.
+    pub layout: Layout,
+}
+
+/// How a place lays out its entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    /// A [`crate::Store`]'s: each in a folder of the first two characters
+    /// of its key, named by the rest.
+    Store,
+    /// Files of their own, directly in it, ending in `ending`.
+    Files {
+        /// What every one ends with: `.deb`.
+        ending: &'static str,
+    },
+}
+
+/// What a collection keeps, besides what is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keeping {
+    /// What a live root reaches, and what was used within the grace.
+    Reached,
+    /// Nothing but what is held: the cache emptied deliberately (Q-307),
+    /// but for what running builds hold.
+    Held,
+}
+
+/// A project's cap: what the roots of the project whose file is `project`
+/// alone reach may hold at most `bytes`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bound {
+    /// The project's file, as its roots name it.
+    pub project: PathBuf,
+    /// How much.
+    pub bytes: u64,
+}
+
+/// How a collection goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    /// What it keeps.
+    pub keeping: Keeping,
+    /// How much the whole cache may hold: the build machine's cap.
+    pub cap: Option<u64>,
+    /// How much one project's roots may alone reach: its own cap.
+    pub project: Option<Bound>,
+    /// How long an unreached entry is kept after its last use.
+    pub grace: Duration,
+}
+
+impl Policy {
+    /// What a build collects by: what is reached and the grace, under the
+    /// build machine's `cap` where there is one.
+    #[must_use]
+    pub fn reached(cap: Option<u64>) -> Self {
+        Self {
+            keeping: Keeping::Reached,
+            cap,
+            project: None,
+            grace: GRACE,
+        }
+    }
+
+    /// The same, and what the roots of the project `bound` names alone
+    /// reach held to it, where there is one.
+    #[must_use]
+    pub fn bounding(self, bound: Option<Bound>) -> Self {
+        Self {
+            project: bound,
+            ..self
+        }
+    }
+
+    /// The cache emptied, but for what running builds hold.
+    #[must_use]
+    pub fn emptied() -> Self {
+        Self {
+            keeping: Keeping::Held,
+            cap: None,
+            project: None,
+            grace: Duration::ZERO,
+        }
+    }
+}
+
+/// How many entries, and how many bytes of the disk they take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct Amount {
+    /// How many.
+    pub entries: u64,
+    /// How many bytes.
+    pub bytes: u64,
+}
+
+impl Amount {
+    fn add(&mut self, bytes: u64) {
+        self.entries += 1;
+        self.bytes += bytes;
+    }
+
+    /// Two amounts as one.
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            entries: self.entries + other.entries,
+            bytes: self.bytes + other.bytes,
+        }
+    }
+}
+
+/// What a collection did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Collected {
+    /// Taken because no root reaches them.
+    pub unreached: Amount,
+    /// Taken, besides, to bring what the project's roots alone reach under
+    /// its cap.
+    pub over_project: Amount,
+    /// Taken, besides, to bring the whole cache under the build machine's
+    /// cap.
+    pub over_cap: Amount,
+    /// What is left.
+    pub kept: Amount,
+    /// What is left that the project's roots alone reach, where a project's
+    /// cap was given.
+    pub project: Option<Amount>,
+    /// Roots taken away: their anchor gone or changed, or their file not
+    /// one atomos wrote.
+    pub roots: u64,
+    /// The build machine's cap it was held to, where there was one.
+    pub cap: Option<u64>,
+    /// The project's cap it was held to, where there was one.
+    pub project_cap: Option<u64>,
+}
+
+impl Collected {
+    /// This collection and a `later` one as one: what both took, and what
+    /// the later one left.
+    #[must_use]
+    pub fn then(self, later: Self) -> Self {
+        Self {
+            unreached: self.unreached.and(later.unreached),
+            over_project: self.over_project.and(later.over_project),
+            over_cap: self.over_cap.and(later.over_cap),
+            roots: self.roots + later.roots,
+            ..later
+        }
+    }
+}
+
+/// Where a cache stands, place by place: what [`Domain::survey`] answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Survey {
+    /// Each place, by its name, and what is in it.
+    pub places: Vec<(&'static str, Standing)>,
+    /// Each root.
+    pub roots: Vec<RootStanding>,
+    /// How many roots' files do not read.
+    pub unreadable: usize,
+    /// How many builds hold a lease.
+    pub running: usize,
+}
+
+/// One root, as a survey finds it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RootStanding {
+    /// What it is anchored at.
+    pub anchor: Anchor,
+    /// Whether it is still anchored.
+    pub live: bool,
+    /// The project whose it is, where it is one's.
+    pub project: Option<PathBuf>,
+    /// How many entries it reaches.
+    pub references: usize,
+    /// What it alone reaches, of what is there: what would go with it.
+    pub exclusive: Amount,
+}
+
+/// What a place holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Standing {
+    /// What a live root reaches, or a running build holds.
+    pub kept: Amount,
+    /// What nothing reaches, but was used within the grace.
+    pub recent: Amount,
+    /// What the next collection takes.
+    pub unreached: Amount,
+}
+
+/// A cache, as a collection sees it: its root and its places.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Domain {
+    root: PathBuf,
+    places: Vec<Place>,
+}
+
+/// Who reaches an entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// One root alone: by its index among the roots found, and the index of
+    /// its project among the owners.
+    One { root: usize, owner: usize },
+    /// Roots of one owner, more than one of them.
+    Owner(usize),
+    /// Roots of more than one owner.
+    Shared,
+}
+
+impl Reach {
+    /// The same, and reached by another root, of `owner`, too: a root
+    /// reaches an entry once.
+    fn and(self, owner: usize) -> Self {
+        match self {
+            Self::One { owner: of, .. } | Self::Owner(of) if of == owner => Self::Owner(owner),
+            _ => Self::Shared,
+        }
+    }
+
+    /// The owner that alone reaches it, if one does.
+    fn owner(self) -> Option<usize> {
+        match self {
+            Self::One { owner, .. } | Self::Owner(owner) => Some(owner),
+            Self::Shared => None,
+        }
+    }
+}
+
+/// One entry, as a collection finds it.
+#[derive(Debug)]
+struct Found {
+    /// Which of the domain's places it is in.
+    place: usize,
+    reference: Reference,
+    path: PathBuf,
+    /// What it weighs: the blocks it takes, or nothing where another name
+    /// of its file was weighed already.
+    bytes: u64,
+    used: SystemTime,
+    /// Who reaches it, where a live root does.
+    reach: Option<Reach>,
+    /// Held by a running build, or reached by the root of one's anchor.
+    held: bool,
+    /// Used within the grace.
+    recent: bool,
+}
+
+impl Found {
+    fn reached(&self) -> bool {
+        self.reach.is_some()
+    }
+}
+
+/// What a domain holds, sorted out.
+#[derive(Debug)]
+struct Sorted {
+    found: Vec<Found>,
+    /// The roots' files that are dead or do not read.
+    dead: Vec<PathBuf>,
+    /// The projects of the roots found, by the index a [`Reach`] names.
+    owners: Vec<Option<PathBuf>>,
+    survey: Survey,
+}
+
+/// The roots of a domain, read ([`Domain::rooted`]).
+#[derive(Debug, Default)]
+struct Rooted {
+    /// Who reaches each entry a live root reaches.
+    reached: BTreeMap<Reference, Reach>,
+    /// What the roots of running builds' anchors reach.
+    needed: BTreeSet<Reference>,
+    /// The projects of the live roots, by the index a [`Reach`] names.
+    owners: Vec<Option<PathBuf>>,
+    /// The roots' files that are dead or do not read.
+    dead: Vec<PathBuf>,
+    /// Each root, as a survey says it.
+    standings: Vec<RootStanding>,
+    /// How many roots' files do not read.
+    unreadable: usize,
+}
+
+/// What running builds hold: since when, and what the roots of their
+/// anchors reach.
+#[derive(Debug, Default)]
+struct Holds {
+    since: Option<SystemTime>,
+    anchors: BTreeSet<Anchor>,
+}
+
+impl Holds {
+    fn of(held: &[Held]) -> Self {
+        Self {
+            since: held
+                .iter()
+                .map(|held| held.since)
+                .min()
+                .map(|since| since.checked_sub(SLACK).unwrap_or(SystemTime::UNIX_EPOCH)),
+            anchors: held.iter().filter_map(|held| held.anchor.clone()).collect(),
+        }
+    }
+
+    fn holds(&self, used: SystemTime) -> bool {
+        self.since.is_some_and(|since| used >= since)
+    }
+
+    /// Whether a running build wants `root`, `live` or not: one of the
+    /// anchor it builds, which it is likely to ask for again -- unless the
+    /// anchor has a live root beside it, the record the build just put in
+    /// place, which supersedes it. A record deleted before its build
+    /// began, or not yet written anew, is wanted whole.
+    fn wants(&self, root: &Root, live: bool, live_anchors: &BTreeSet<Anchor>) -> bool {
+        self.anchors.contains(&root.anchor) && (live || !live_anchors.contains(&root.anchor))
+    }
+}
+
+/// The anchors of the `roots` that are live.
+fn live_anchors<'a>(roots: impl IntoIterator<Item = (&'a Root, bool)>) -> BTreeSet<Anchor> {
+    roots
+        .into_iter()
+        .filter(|(_, live)| *live)
+        .map(|(root, _)| root.anchor.clone())
+        .collect()
+}
+
+impl Domain {
+    /// The cache at `root`, its entries in `places`.
+    #[must_use]
+    pub fn new(root: impl Into<PathBuf>, places: &[Place]) -> Self {
+        Self {
+            root: root.into(),
+            places: places.to_vec(),
+        }
+    }
+
+    /// Its places.
+    #[must_use]
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    /// Where it stands, and what a collection by `policy` would take.
+    #[must_use]
+    pub fn survey(&self, policy: &Policy) -> Survey {
+        self.sorted(policy, SystemTime::now()).survey
+    }
+
+    /// Collect it by `policy`; nothing where another collection of it is
+    /// running, which is left to collect it.
+    ///
+    /// Quiet, and deliberately so: what cannot be looked at or taken away
+    /// is left as it is. A cache that could not be collected is a cache
+    /// larger than it need be, which is worth no build failing over.
+    #[must_use]
+    pub fn collect(&self, policy: &Policy) -> Option<Collected> {
+        let roots = Roots::of(&self.root);
+        std::fs::create_dir_all(roots.directory()).ok()?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(roots.directory().join(COLLECTING))
+            .ok()?;
+        lock.try_lock().ok()?;
+        let now = SystemTime::now();
+        let Sorted {
+            mut found,
+            dead,
+            owners,
+            ..
+        } = self.sorted(policy, now);
+        let mut collected = Collected {
+            cap: policy.cap,
+            project_cap: policy.project.as_ref().map(|bound| bound.bytes),
+            ..Collected::default()
+        };
+        // The leases read again: a build that began since is robbed of
+        // nothing it used since it did, nor of what its anchor's root
+        // reaches. And under the lock roots are registered under, each dead
+        // root looked at again: one registered again since, or whose build
+        // began since, stays.
+        let holding = Holds::of(&lease::held(&self.root, now));
+        let read: Vec<(Root, bool)> = roots
+            .all()
+            .into_iter()
+            .filter_map(|found| found.root.ok())
+            .map(|root| {
+                let live = root.live();
+                (root, live)
+            })
+            .collect();
+        let live_anchors = live_anchors(read.iter().map(|(root, live)| (root, *live)));
+        collected.roots = roots.taken_away(&dead, |root| {
+            !root.live() && !holding.wants(root, false, &live_anchors)
+        });
+        self.abandoned(now);
+        let needed: BTreeSet<Reference> = read
+            .into_iter()
+            .filter(|(root, live)| holding.wants(root, *live, &live_anchors))
+            .flat_map(|(root, _)| root.references)
+            .collect();
+        for found in &mut found {
+            found.held |= holding.holds(found.used) || needed.contains(&found.reference);
+        }
+        let taking = Taking {
+            domain: self,
+            since: now.checked_sub(SLACK).unwrap_or(SystemTime::UNIX_EPOCH),
+        };
+
+        // Oldest first, unreached before reached: the order a cap takes in.
+        found.sort_by_key(|found| (found.reached(), found.used));
+        let mut left = vec![true; found.len()];
+        for (index, found) in found.iter().enumerate() {
+            if !found.reached()
+                && !found.held
+                && !found.recent
+                && let Some(freed) = taking.taken(found)
+            {
+                collected.unreached.add(freed);
+                left[index] = false;
+            }
+        }
+        let project = policy.project.as_ref().and_then(|bound| {
+            owners
+                .iter()
+                .position(|owner| owner.as_deref() == Some(bound.project.as_path()))
+                .map(|owner| (owner, bound.bytes))
+        });
+        if let Some((owner, bound)) = project {
+            let theirs = |found: &Found| found.reach.and_then(Reach::owner) == Some(owner);
+            collected.over_project = taking.under(&found, &mut left, bound, |found| theirs(found));
+            collected.project = Some(weighed(&found, &left, theirs));
+        } else if policy.project.is_some() {
+            collected.project = Some(Amount::default());
+        }
+        if let Some(cap) = policy.cap {
+            collected.over_cap = taking.under(&found, &mut left, cap, |_| true);
+        }
+        collected.kept = weighed(&found, &left, |_| true);
+        Some(collected)
+    }
+
+    /// Every entry of every place, sorted out by what reaches it, what holds
+    /// it and when it was last used.
+    fn sorted(&self, policy: &Policy, now: SystemTime) -> Sorted {
+        let held = lease::held(&self.root, now);
+        let holding = Holds::of(&held);
+        let mut roots = self.rooted(policy, &holding);
+        let mut survey = Survey {
+            places: self
+                .places
+                .iter()
+                .map(|place| (place.name, Standing::default()))
+                .collect(),
+            roots: roots.standings,
+            unreadable: roots.unreadable,
+            running: held.len(),
+        };
+        let recent_since = now
+            .checked_sub(policy.grace)
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let mut weighed_already = BTreeSet::new();
+        let mut found = Vec::new();
+        for (index, place) in self.places.iter().enumerate() {
+            for (name, path, metadata) in self.entries(place) {
+                let used = crate::used(&metadata);
+                let reference = Reference::new(place.name, &name);
+                let first = weighed_already.insert((metadata.dev(), metadata.ino()));
+                let entry = Found {
+                    place: index,
+                    path,
+                    bytes: if first {
+                        crate::allocated(&metadata)
+                    } else {
+                        0
+                    },
+                    used,
+                    reach: roots.reached.remove(&reference),
+                    held: holding.holds(used) || roots.needed.contains(&reference),
+                    recent: used >= recent_since,
+                    reference,
+                };
+                if let Some(Reach::One { root, .. }) = entry.reach {
+                    survey.roots[root].exclusive.add(entry.bytes);
+                }
+                let standing = &mut survey.places[index].1;
+                if entry.reached() || entry.held {
+                    standing.kept.add(entry.bytes);
+                } else if entry.recent {
+                    standing.recent.add(entry.bytes);
+                } else {
+                    standing.unreached.add(entry.bytes);
+                }
+                found.push(entry);
+            }
+        }
+        Sorted {
+            found,
+            dead: roots.dead,
+            owners: roots.owners,
+            survey,
+        }
+    }
+
+    /// Every root, read: what the live ones reach and who, what the roots
+    /// of running builds' anchors reach, and which are dead -- a root whose
+    /// record changed as the system sees it and holds the same bytes
+    /// written again with what it says now.
+    fn rooted(&self, policy: &Policy, holding: &Holds) -> Rooted {
+        let roots = Roots::of(&self.root);
+        let mut rooted = Rooted::default();
+        let mut read = Vec::new();
+        for found in roots.all() {
+            let Ok(root) = found.root else {
+                rooted.unreadable += 1;
+                rooted.dead.push(found.path);
+                continue;
+            };
+            let holding_now = root.holding();
+            if let Holding::Again(seen) = holding_now {
+                roots.seen_again(&found.path, &root, seen);
+            }
+            read.push((found.path, root, holding_now != Holding::Not));
+        }
+        let live_anchors = live_anchors(read.iter().map(|(_, root, live)| (root, *live)));
+        for (path, root, live) in read {
+            let wanted = holding.wants(&root, live, &live_anchors);
+            if wanted {
+                rooted.needed.extend(root.references.iter().cloned());
+            }
+            let index = rooted.standings.len();
+            rooted.standings.push(RootStanding {
+                anchor: root.anchor.clone(),
+                live,
+                project: root.project.clone(),
+                references: root.references.len(),
+                exclusive: Amount::default(),
+            });
+            if live && policy.keeping == Keeping::Reached {
+                let owner = rooted
+                    .owners
+                    .iter()
+                    .position(|owner| *owner == root.project)
+                    .unwrap_or_else(|| {
+                        rooted.owners.push(root.project.clone());
+                        rooted.owners.len() - 1
+                    });
+                for reference in root.references {
+                    rooted
+                        .reached
+                        .entry(reference)
+                        .and_modify(|reach| *reach = reach.and(owner))
+                        .or_insert(Reach::One { root: index, owner });
+                }
+            } else if !live && !wanted {
+                rooted.dead.push(path);
+            }
+        }
+        rooted
+    }
+
+    /// The entries of `place`, each by its name, where it is and what the
+    /// system says of it: nothing where the place is not a directory of its
+    /// own below the root, every step of the way.
+    fn entries(&self, place: &Place) -> Vec<(String, PathBuf, std::fs::Metadata)> {
+        let Some(directory) = self.directory(place) else {
+            return Vec::new();
+        };
+        let mut entries = Vec::new();
+        match place.layout {
+            Layout::Store => {
+                for (folder, metadata) in crate::children(&directory) {
+                    let Some(head) = hexadecimal(&folder).filter(|head| head.len() == 2) else {
+                        continue;
+                    };
+                    if !metadata.is_dir() {
+                        continue;
+                    }
+                    for (path, metadata) in crate::children(&folder) {
+                        if let Some(rest) = hexadecimal(&path)
+                            && metadata.is_file()
+                        {
+                            entries.push((format!("{head}{rest}"), path, metadata));
+                        }
+                    }
+                }
+            }
+            Layout::Files { ending } => {
+                for (path, metadata) in crate::children(&directory) {
+                    let name = path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .filter(|name| name.ends_with(ending) && crate::usage::a_name(name));
+                    if let Some(name) = name
+                        && metadata.is_file()
+                    {
+                        entries.push((name.to_owned(), path, metadata));
+                    }
+                }
+            }
+        }
+        entries
+    }
+
+    /// Where `place` is, if it is a directory of its own below the root:
+    /// none of the way through a link.
+    fn directory(&self, place: &Place) -> Option<PathBuf> {
+        let mut directory = self.root.clone();
+        for word in place.name.split('/') {
+            directory.push(word);
+            if !crate::a_folder(&directory) {
+                return None;
+            }
+        }
+        Some(directory)
+    }
+
+    /// Take away what writes left half-done long ago: a store's staging
+    /// folder's files, a place of files' files whose names start with a
+    /// dot, and a root's file being written, a day old.
+    fn abandoned(&self, now: SystemTime) {
+        let places = self.places.iter().filter_map(|place| {
+            let directory = self.directory(place)?;
+            Some(match place.layout {
+                Layout::Store => (directory.join(crate::STAGING), false),
+                Layout::Files { .. } => (directory, true),
+            })
+        });
+        let roots = (Roots::of(&self.root).directory().to_owned(), true);
+        for (folder, dotted) in places.chain([roots]) {
+            if !crate::a_folder(&folder) {
+                continue;
+            }
+            for (path, metadata) in crate::children(&folder) {
+                let named = !dotted
+                    || path
+                        .file_name()
+                        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."));
+                if named && metadata.is_file() && crate::abandoned_by(&metadata, now) {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+        }
+    }
+}
+
+/// How a collection takes entries away: from `domain`, none used `since`.
+struct Taking<'a> {
+    domain: &'a Domain,
+    since: SystemTime,
+}
+
+impl Taking<'_> {
+    /// Take `found` away, if it is still an entry of its place and was not
+    /// used since the collection began -- looked at again right before, by
+    /// a build that began after the leases were read -- answering what
+    /// that freed: its blocks, or nothing where another name holds them.
+    fn taken(&self, found: &Found) -> Option<u64> {
+        let now = std::fs::symlink_metadata(&found.path).ok()?;
+        if !now.is_file() || crate::used(&now) >= self.since {
+            return None;
+        }
+        let entry = match self.domain.places[found.place].layout {
+            Layout::Store => crate::an_entry(&found.path),
+            Layout::Files { .. } => true,
+        };
+        (entry && std::fs::remove_file(&found.path).is_ok()).then(|| {
+            if now.nlink() > 1 {
+                0
+            } else {
+                crate::allocated(&now)
+            }
+        })
+    }
+
+    /// What is left of `found` and `among` held under `bound`: taken, what
+    /// has gone longest unused first, never what is held -- what that took.
+    fn under(
+        &self,
+        found: &[Found],
+        left: &mut [bool],
+        bound: u64,
+        among: impl Fn(&Found) -> bool,
+    ) -> Amount {
+        let mut weight = weighed(found, left, &among);
+        let mut taken = Amount::default();
+        for (index, found) in found.iter().enumerate() {
+            if weight.bytes <= bound {
+                break;
+            }
+            if !left[index] || found.held || !among(found) {
+                continue;
+            }
+            if let Some(freed) = self.taken(found) {
+                taken.add(freed);
+                weight.bytes = weight.bytes.saturating_sub(freed);
+                left[index] = false;
+            }
+        }
+        taken
+    }
+}
+
+/// What is `left` of `found` that is `among` weighs.
+fn weighed(found: &[Found], left: &[bool], among: impl Fn(&Found) -> bool) -> Amount {
+    let mut amount = Amount::default();
+    for (found, left) in found.iter().zip(left) {
+        if *left && among(found) {
+            amount.add(found.bytes);
+        }
+    }
+    amount
+}
+
+/// The lock a collection holds, beside the roots: one at a time.
+const COLLECTING: &str = "collecting";
+
+/// The name of `path`, where it is hexadecimal, lower or upper case.
+fn hexadecimal(path: &Path) -> Option<&str> {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}

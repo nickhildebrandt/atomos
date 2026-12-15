@@ -1011,9 +1011,10 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **Caches** (Q-213): global — digest-checked downloads (base images, Debian's
   packages, runtimes, toolchains), the build environments and the build steps'
   results; per project — the apps' builds, in `.atomos/` beside the
-  configuration. The global ceiling is 50 GB, settable with
-  `ATOMOS_CACHE_SIZE` or `--cache-size`; per project 20 GB; the least recently
-  used goes first. Nothing unchanged is built again; the execution tree is
+  configuration. The global cache is kept by reachability, its caps optional
+  -- the build machine's on all of it, a project's on what its roots alone
+  reach (Q-455, decision 0091: the fifty gigabytes gone); per project 20 GB; the
+  least recently used goes first. Nothing unchanged is built again; the execution tree is
   optimised. The cache's page says why the number may be settable now.
 
 ### PostgreSQL

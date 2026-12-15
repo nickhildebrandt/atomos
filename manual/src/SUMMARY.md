@@ -74,6 +74,7 @@
   - [Backups](concepts/backups.md)
   - [Sealed journals](concepts/sealed-journals.md)
   - [Debian underneath](concepts/debian-underneath.md)
+  - [The build cache](concepts/the-build-cache.md)
   - [Security model and hardening](concepts/security-model.md)
   - [DNS threat protection](concepts/dns-threat-protection.md)
   - [How atomos compares](concepts/atomos-compared.md)

@@ -183,7 +183,9 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
     // Told to be fresh, the cache is not asked at all.
     let fresh = build(
         &registry,
-        &Cache::fresh(workspace.path()).expect("a usable cache"),
+        &Cache::at(workspace.path())
+            .map(Cache::fresh)
+            .expect("a usable cache"),
     );
     assert_eq!(fresh.missed, [Miss::Unasked, Miss::Unasked, Miss::Unasked]);
 }

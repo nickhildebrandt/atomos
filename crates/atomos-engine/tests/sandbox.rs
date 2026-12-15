@@ -1258,6 +1258,7 @@ fn handed_over_from_the_pool(work: &Path) {
         epoch: None,
         admitted: None,
         recipes: None,
+        usage: &atomos_cache::usage::Usage::new(),
     };
     let wanted = Wanted {
         url: "http://archive/debian/pool/main/o/one/one_1_all.deb".to_owned(),

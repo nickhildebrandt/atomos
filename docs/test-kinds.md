@@ -19,7 +19,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
-| atomos-cache | no -- a store of files, asked as its callers ask it, from its tests | yes | yes | no -- no reader of anything from outside |
+| atomos-cache | yes | yes | yes | yes |
 | atomos-cli | yes | yes | no -- its readers are the other crates', held there | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |

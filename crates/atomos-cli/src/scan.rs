@@ -21,6 +21,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
+use atomos_cache::collection::Policy;
+use atomos_cache::lease::Lease;
+use atomos_cache::roots::{Anchor, Registration};
+use atomos_cache::usage::Usage;
 use atomos_cli::arguments::ScanArguments;
 use atomos_config::warnings::{self, Warning};
 use atomos_output::{Output, Summary};
@@ -51,14 +55,21 @@ pub(crate) const INCOMPLETE: u8 = 3;
 pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<ExitCode> {
     let taking = taking(arguments.feeds.as_deref())?;
     let root = crate::cache_root(arguments.cache.as_ref())?;
+    let cap = crate::cache::operator_cap(arguments.cache_size)?;
+    // Held while the feeds are taken, as a build holds what it uses.
+    let anchor = anchored(arguments.feeds.as_deref());
+    let _lease = Lease::taken(&root, Some(&anchor)).context("opening the cache")?;
+    let usage = Usage::new();
     let keeper = Keeper::open(
         &root.join(atomos_engine::store::SCAN),
-        &atomos_engine::store::shared_ceiling(&root, crate::cache_ceiling(arguments.cache_size)?),
+        &usage,
         Keeper::agent(),
         Addresses::default(),
     )
     .context("opening where the feeds are kept")?;
     let (report, taken) = scanned(&arguments.bills, &keeper, &taking, output)?;
+    crate::cache::registered(&root, &anchor, &usage.used(), Registration::Replacing)?;
+    let collected = atomos_engine::store::domain(&root).collect(&Policy::reached(cap));
     let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
     let mut said = judged.warnings;
     said.extend(reproduction(arguments.feeds.as_deref(), &taking));
@@ -70,6 +81,10 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         }
         output.summary(&fed(&report));
     }
+    output.note(&format!(
+        "the cache: {}",
+        crate::cache::said(collected.as_ref())
+    ));
     for warning in &said {
         if warning.is_notice() {
             output.notice(warning.id(), &warning.text);
@@ -350,6 +365,19 @@ fn fed(report: &Report) -> Summary {
     summary
 }
 
+/// What the feeds a scan took are kept for: a fetch's, the named root
+/// `scan`, which the next fetch replaces; a reproduction's, the report it
+/// reproduces, at `feeds` -- one root a report, which lives as long as the
+/// report holds what it holds, and no fetch ends. NVD's and OSV's feeds
+/// cannot be fetched again as they were: a report somebody keeps keeps
+/// them. A report a fetch wrote is kept with `atomos cache keep`.
+fn anchored(feeds: Option<&Path>) -> Anchor {
+    feeds.map_or_else(
+        || Anchor::Named(atomos_engine::store::SCAN.to_owned()),
+        |report| Anchor::File(report.to_owned()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -359,7 +387,7 @@ mod tests {
     use atomos_scan::fetch::Taking;
     use atomos_scan::finding::{Affected, Severity, Status, Vulnerability};
 
-    use super::{held_back, plural, reproduced, reproduction, row, taking, verb};
+    use super::{anchored, held_back, plural, reproduced, reproduction, row, taking, verb};
 
     fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
         Vulnerability {
@@ -481,5 +509,58 @@ mod tests {
         assert_eq!(verb(&Taking::Pinned(Vec::new())), "Take");
         assert_eq!(plural(1, "year"), "year");
         assert_eq!(plural(0, "year"), "years");
+    }
+
+    #[test]
+    fn a_kept_report_keeps_its_feeds_whatever_the_fetches_after_it_take() {
+        use atomos_cache::collection::Policy;
+        use atomos_cache::roots::{Anchor, Registration};
+        use atomos_cache::usage::Reference;
+        let directory = tempfile::tempdir().expect("a cache");
+        let root = directory.path();
+        let report = root.join("scan.json");
+        std::fs::write(&report, b"{\"version\":1}").expect("a report");
+        assert_eq!(anchored(Some(&report)), Anchor::File(report.clone()));
+        assert_eq!(anchored(None), Anchor::Named("scan".to_owned()));
+        // Two feeds, as two fetches took them a day apart.
+        let store = atomos_cache::Store::open(root.join("scan")).expect("a store");
+        let (then, now) = ("aa".repeat(32), "bb".repeat(32));
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+        for key in [&then, &now] {
+            store.put(key, b"a feed").expect("kept");
+            std::fs::File::options()
+                .write(true)
+                .open(root.join("scan").join(&key[..2]).join(&key[2..]))
+                .and_then(|file| file.set_modified(long_ago))
+                .expect("aged");
+        }
+        let one = |key: &str| [Reference::new("scan", key)].into_iter().collect();
+        // The report reproduced, then a fetch, then another.
+        let register = |anchor: &Anchor, key: &str| {
+            crate::cache::registered(root, anchor, &one(key), Registration::Replacing)
+                .expect("registered");
+        };
+        register(&anchored(Some(&report)), &then);
+        register(&anchored(None), &now);
+        register(&anchored(None), &now);
+        atomos_engine::store::domain(root)
+            .collect(&Policy::reached(None))
+            .expect("collected");
+        assert!(store.get(&then).expect("asked").is_some(), "the report's");
+        assert!(
+            store.get(&now).expect("asked").is_some(),
+            "the last fetch's"
+        );
+        // The report gone, its feeds go with it.
+        std::fs::remove_file(&report).expect("gone");
+        std::fs::File::options()
+            .write(true)
+            .open(root.join("scan").join(&then[..2]).join(&then[2..]))
+            .and_then(|file| file.set_modified(long_ago))
+            .expect("aged");
+        atomos_engine::store::domain(root)
+            .collect(&Policy::reached(None))
+            .expect("collected");
+        assert!(store.get(&then).expect("asked").is_none());
     }
 }

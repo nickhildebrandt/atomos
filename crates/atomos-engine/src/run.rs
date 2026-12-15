@@ -271,6 +271,10 @@ pub struct Supplies<'a> {
     /// What a step that builds from source is given besides
     /// ([`crate::facility`]); none for a build with no such step.
     pub recipes: Option<&'a crate::facility::Recipes<'a>>,
+    /// Where each package handed over from the pool is noted as used: the
+    /// build's, so that its root reaches its packages
+    /// ([`crate::store::Cache::usage`]).
+    pub usage: &'a atomos_cache::usage::Usage,
 }
 
 /// The variable a program reads the moment to stamp from, as the
@@ -611,6 +615,12 @@ impl Sandbox for Supplied<'_> {
         let handed = crate::pool::Pool::at(kept.join(crate::pool::DIRECTORY))
             .hand_over(&packages, supplies.fetch, &archives)
             .map_err(|error| refused(atomos_journal::said(&error)))?;
+        for package in &packages {
+            supplies.usage.note(
+                crate::store::POOL,
+                &format!("{}{}", package.sha256, crate::pool::ENDING),
+            );
+        }
         let (fetched, bytes, pooled, took) =
             (handed.fetched, handed.bytes, handed.kept, started.elapsed());
         tracing::debug!("packages: {fetched} fetched, {bytes} bytes; {pooled} pooled; {took:.1?}");
@@ -1077,6 +1087,9 @@ pub fn watched(
             Miss::Absent
         });
         let started = std::time::Instant::now();
+        // What the step uses while it runs is what its result is made of:
+        // kept beside it, so that it stays as long as the result does.
+        let scope = cache.scope();
         let (changed, by_module) = ran(
             implementation,
             planned,
@@ -1086,10 +1099,11 @@ pub fn watched(
             (sandbox, supplies),
             &written,
         )?;
+        let references = scope.ended();
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
-            cache.keep(&stored, image, &changed, &by_module)
+            cache.keep(&stored, image, (&changed, &by_module), &references)
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
@@ -1189,6 +1203,7 @@ mod tests {
             epoch: Some(1_796_774_400),
             admitted: None,
             recipes: None,
+            usage: &atomos_cache::usage::Usage::new(),
         };
         let supplied = Supplied {
             sandbox: &answering,
@@ -1363,6 +1378,7 @@ mod tests {
                 .push((url.to_owned(), most));
             Ok(DEB.to_vec())
         };
+        let usage = atomos_cache::usage::Usage::new();
         let supplies = Supplies {
             catalogue: &catalogue,
             universe: &crate::resolve::Universe::of(&catalogue),
@@ -1370,6 +1386,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            usage: &usage,
         };
         let keeping = Keeping(at.to_path_buf());
         let watched = Supplied {
@@ -1401,6 +1418,16 @@ mod tests {
         // There already, with the bytes named: not fetched again.
         watched.fetch(&[wanted()]).expect("fetched");
         assert_eq!(asked.lock().expect("held by nobody").len(), 1);
+        // Noted as the build's, by its name in the pool, each time.
+        assert_eq!(
+            usage.used(),
+            [atomos_cache::usage::Reference::new(
+                crate::store::POOL,
+                &format!("{}.deb", digest(DEB))
+            )]
+            .into_iter()
+            .collect()
+        );
         // What it holds, for whoever looks at it in a log: the catalogue.
         assert!(format!("{watched:?}").contains("catalogue"), "{watched:?}");
     }
@@ -1425,6 +1452,7 @@ mod tests {
                 epoch: None,
                 admitted: Some(&admitted),
                 recipes: None,
+                usage: &atomos_cache::usage::Usage::new(),
             };
             Supplied {
                 sandbox: &keeping,
@@ -1465,6 +1493,7 @@ mod tests {
                 epoch: None,
                 admitted: None,
                 recipes: None,
+                usage: &atomos_cache::usage::Usage::new(),
             };
             Supplied {
                 sandbox: &keeping,
@@ -1540,6 +1569,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            usage: &atomos_cache::usage::Usage::new(),
         };
         let refused = |sandbox: &dyn Sandbox, wanted: Wanted| {
             Supplied {
@@ -1599,6 +1629,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            usage: &atomos_cache::usage::Usage::new(),
         };
         let libc6 = Chosen {
             name: "libc6".to_owned(),
@@ -1697,6 +1728,7 @@ mod tests {
             epoch: None,
             admitted: None,
             recipes: None,
+            usage: &atomos_cache::usage::Usage::new(),
         };
         let libc6 = Chosen {
             name: "libc6".to_owned(),

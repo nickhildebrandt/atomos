@@ -37,7 +37,8 @@ mod document;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 
-use atomos_cache::{Ceiling, Store};
+use atomos_cache::Store;
+use atomos_cache::usage::Usage;
 
 use self::arrival::{Received, Unreceived};
 use crate::feeds::nvd::{self, Assessment, Scored};
@@ -172,21 +173,21 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    /// A keeper of the feeds in `directory`, under `ceiling` with the rest
-    /// of the machine's cache (Q-213), fetching with `agent` from
-    /// `addresses`.
+    /// A keeper of the feeds in `directory`, noting in `usage` every feed it
+    /// takes from there or keeps -- what the scan's root in the machine's
+    /// cache reaches -- and fetching with `agent` from `addresses`.
     ///
     /// # Errors
     ///
     /// [`Error::Store`], where the directory cannot be a store.
     pub fn open(
         directory: &std::path::Path,
-        ceiling: &Ceiling,
+        usage: &Usage,
         agent: ureq::Agent,
         addresses: Addresses,
     ) -> Result<Self, Error> {
         Ok(Self {
-            store: Store::within(directory, ceiling)?,
+            store: Store::noted(directory, usage, atomos_engine::store::SCAN)?,
             agent,
             addresses,
         })
@@ -615,6 +616,26 @@ pub fn reduced(sha256: &str) -> String {
     self::sha256(format!("atomos scan: NVD's assessments of {sha256}, form {REDUCED}").as_bytes())
 }
 
+/// Every entry of a scan's store the feeds `pinned` are kept under --
+/// each document, when it was confirmed current, and NVD's assessments of
+/// it reduced -- as references of the machine's cache: what a root of the
+/// report that names them reaches (`atomos cache keep`).
+#[must_use]
+pub fn references(pinned: &[Kept]) -> std::collections::BTreeSet<atomos_cache::usage::Reference> {
+    let place = atomos_engine::store::SCAN;
+    pinned
+        .iter()
+        .flat_map(|kept| {
+            [
+                kept.sha256.clone(),
+                confirmed_key(&kept.sha256),
+                reduced(&kept.sha256),
+            ]
+        })
+        .map(|name| atomos_cache::usage::Reference::new(place, &name))
+        .collect()
+}
+
 /// The SHA-256 of `bytes`, in lowercase hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
     hex::encode(atomos_cryptography::digest::sha256(bytes))
@@ -623,15 +644,42 @@ fn sha256(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::arrival::Unreceived;
-    use super::{Error, Keeper, joined, sha256};
-    use crate::feeds::{Addresses, Feed};
+    use super::{Error, Keeper, confirmed_key, joined, reduced, references, sha256};
+    use crate::feeds::{Addresses, Feed, Kept};
+
+    #[test]
+    fn a_report_s_feeds_reach_their_documents_and_what_is_kept_of_them() {
+        let kept = Kept {
+            feed: "kev".to_owned(),
+            url: "https://example.invalid/kev.json".to_owned(),
+            sha256: "ab".repeat(32),
+            size: 1,
+            fetched: "2026-12-15T09:00:00Z".to_owned(),
+            modified: None,
+            entity_tag: None,
+        };
+        let reached: Vec<String> = references(std::slice::from_ref(&kept))
+            .into_iter()
+            .map(|reference| {
+                assert_eq!(reference.place, "scan");
+                reference.name
+            })
+            .collect();
+        let mut expected = vec![
+            kept.sha256.clone(),
+            confirmed_key(&kept.sha256),
+            reduced(&kept.sha256),
+        ];
+        expected.sort();
+        assert_eq!(reached, expected);
+    }
 
     #[test]
     fn an_answer_not_received_is_said_by_what_failed_and_where() {
         let directory = tempfile::tempdir().expect("a directory");
         let keeper = Keeper::open(
             directory.path(),
-            &atomos_cache::Ceiling::new(1 << 20),
+            &atomos_cache::usage::Usage::new(),
             Keeper::agent(),
             Addresses::default(),
         )

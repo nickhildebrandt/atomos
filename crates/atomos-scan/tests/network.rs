@@ -23,7 +23,7 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     let directory = tempfile::tempdir().expect("a directory");
     let keeper = Keeper::open(
         directory.path(),
-        &atomos_cache::Ceiling::new(8 << 30),
+        &atomos_cache::usage::Usage::new(),
         Keeper::agent(),
         Addresses::default(),
     )

@@ -28,8 +28,13 @@
 //! always correct.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use atomos_cache::Store;
+use atomos_cache::collection::{Domain, Layout, Place};
+use atomos_cache::lease::Lease;
+use atomos_cache::roots::Anchor;
+use atomos_cache::usage::{Reference, Usage};
 use atomos_cryptography::digest::Sha256;
 use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::rootfs::Rootfs;
@@ -65,6 +70,12 @@ pub struct Cache {
     /// fresh, which keeps what it produces and trusts nothing it finds — see
     /// [`Cache::fresh`].
     serves: bool,
+    /// Every entry the build read or kept, in any store and in the pool:
+    /// its root, once it is done ([`atomos_cache::usage`]).
+    usage: Usage,
+    /// The build's hold on the cache, for as long as any clone of it lives
+    /// ([`atomos_cache::lease`]).
+    lease: Option<Arc<Lease>>,
 }
 
 /// The state of the outside a build installs from, as far as the cache needs
@@ -143,10 +154,14 @@ impl Cache {
             recipes: None,
             beyond: Beyond::Nothing,
             serves: false,
+            usage: Usage::new(),
+            lease: None,
         }
     }
 
-    /// A build that uses the cache at a directory.
+    /// A build that uses the cache at a directory: its lease taken before
+    /// anything is read ([`atomos_cache::lease`]), every entry it reads or
+    /// keeps noted ([`Cache::used`]).
     ///
     /// # Errors
     ///
@@ -155,27 +170,39 @@ impl Cache {
     /// silently caches nothing looks exactly like one that is slow for a
     /// reason nobody can see.
     pub fn at(root: impl Into<std::path::PathBuf>) -> Result<Self, atomos_cache::Error> {
-        Self::within(root, atomos_cache::CEILING)
+        Self::opened(&root.into(), None)
     }
 
-    /// The same, keeping at most `ceiling` bytes (Q-213), under the one
-    /// ceiling of everything a build machine keeps ([`shared_ceiling`]).
+    /// The same, for a build whose root will be anchored at `anchor` -- the
+    /// record it writes: what the root of that anchor reaches is held for
+    /// it while it runs, as what it is likely to ask for.
     ///
     /// # Errors
     ///
     /// As [`Self::at`].
-    pub fn within(
+    pub fn anchored(
         root: impl Into<std::path::PathBuf>,
-        ceiling: u64,
+        anchor: &Anchor,
     ) -> Result<Self, atomos_cache::Error> {
-        let root = root.into();
-        let ceiling = shared_ceiling(&root, ceiling);
+        Self::opened(&root.into(), Some(anchor))
+    }
+
+    /// [`Self::at`] and [`Self::anchored`], the anchor where there is one.
+    fn opened(
+        root: &std::path::Path,
+        anchor: Option<&Anchor>,
+    ) -> Result<Self, atomos_cache::Error> {
+        let lease = Lease::taken(root, anchor)?;
+        let usage = Usage::new();
+        let store = |place: &str| Store::noted(root.join(place), &usage, place);
         Ok(Self {
-            steps: Some(Store::within(root.join("steps"), &ceiling)?),
-            blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
-            recipes: Some(Store::within(root.join("recipes"), &ceiling)?),
+            steps: Some(store(STEPS)?),
+            blobs: Some(store(BLOBS)?),
+            recipes: Some(store(RECIPES)?),
             beyond: Beyond::Nothing,
             serves: true,
+            usage: usage.clone(),
+            lease: Some(Arc::new(lease)),
         })
     }
 
@@ -184,27 +211,32 @@ impl Cache {
     /// result, no blob, no remembered answer about the
     /// archive. A fresh build distrusts what is stored; it does not stop
     /// storing, so the build after it is warm again.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::at`].
-    pub fn fresh(root: impl Into<std::path::PathBuf>) -> Result<Self, atomos_cache::Error> {
-        Self::fresh_within(root, atomos_cache::CEILING)
+    #[must_use]
+    pub fn fresh(self) -> Self {
+        Self {
+            serves: false,
+            ..self
+        }
     }
 
-    /// [`Self::fresh`], keeping at most `ceiling` bytes, as [`Self::within`].
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::at`].
-    pub fn fresh_within(
-        root: impl Into<std::path::PathBuf>,
-        ceiling: u64,
-    ) -> Result<Self, atomos_cache::Error> {
-        Ok(Self {
-            serves: false,
-            ..Self::within(root, ceiling)?
-        })
+    /// Every entry the build has read or kept so far, in any of the cache's
+    /// places: what its root reaches.
+    #[must_use]
+    pub fn used(&self) -> BTreeSet<Reference> {
+        self.usage.used()
+    }
+
+    /// Where what a build takes from Debian's package pool is noted
+    /// ([`crate::run::Supplies::usage`]).
+    #[must_use]
+    pub fn usage(&self) -> &Usage {
+        &self.usage
+    }
+
+    /// Whether it holds a lease, as a cache at a directory does.
+    #[must_use]
+    pub fn leased(&self) -> bool {
+        self.lease.is_some()
     }
 
     /// The same cache, for a build whose steps from the first one that installs
@@ -385,6 +417,17 @@ impl Cache {
             // Read before anything was put back: a miss like any other.
             Err(_) => return Ok(None),
         };
+        // What the step used when it ran is used again, though it does not
+        // run: its closure stays reached ([`atomos_cache::usage`]). Gone or
+        // unreadable, it is nothing worse than an entry that may go.
+        let references = references_under(&address);
+        if let Ok(Some(bytes)) = store.get(&references)
+            && let Some(listed) = opened(&references, &bytes)
+            && let Ok(listed) = std::str::from_utf8(listed)
+            && let Ok(listed) = atomos_cache::usage::read(listed)
+        {
+            self.usage.note_all(listed);
+        }
         // The changes the layer made are the step's own, and the step is not
         // going to run: taken here, so that the next step's layer is what the
         // next step did.
@@ -399,12 +442,17 @@ impl Cache {
     /// The message the cache gave, for the build report. Never fatal: a build
     /// that produced an image and could not write it down still produced the
     /// image.
+    ///
+    /// `references` is what the step used while it ran -- a recipe's
+    /// result, a blob, Debian's packages: kept beside the result, and noted
+    /// again whenever it is served ([`Cache::restore`]), so that what it was
+    /// made of stays as long as it does.
     pub fn keep(
         &self,
         key: &Key,
         image: &Rootfs,
-        changed: &BTreeSet<String>,
-        by_module: &BTreeSet<String>,
+        (changed, by_module): (&BTreeSet<String>, &BTreeSet<String>),
+        references: &BTreeSet<Reference>,
     ) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
@@ -414,7 +462,21 @@ impl Cache {
             store,
             &address,
             &sealed_layer(&address, image, changed, by_module),
-        )
+        )?;
+        // Most steps use nothing beside the tree: no entry for them.
+        if references.is_empty() {
+            return Ok(());
+        }
+        let under = references_under(&address);
+        let listed = atomos_cache::usage::written(references);
+        kept_in(store, &under, &sealed(&under, listed.as_bytes()))
+    }
+
+    /// A scope noting what is used from now until it ends: what a step
+    /// that runs uses, for [`Cache::keep`].
+    #[must_use]
+    pub fn scope(&self) -> atomos_cache::usage::Scope {
+        self.usage.scope()
     }
 
     /// What was read of a package index before, by the index's SHA-256, if
@@ -583,8 +645,6 @@ impl Compressor for Remembering<'_> {
         }
         let compressed = self.inner.compress(data)?;
         // Not synced: every block is checked against its hash when it is read.
-        // And not tidied one by one either: the store walks itself only when
-        // it may be full, and then makes room for a tenth of its ceiling.
         if store.put(&name, &sealed(&name, &compressed)).is_err() {
             self.unkept
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -734,27 +794,76 @@ fn cores() -> usize {
     *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
 }
 
+/// Where under a cache what steps produced is kept -- and what was read of
+/// the indexes, the rescue shell, the compressed blocks and the answers
+/// remembered beside it.
+pub const STEPS: &str = "steps";
+
+/// Where under a cache what a registry served is kept, by its digest.
+pub const BLOBS: &str = "blobs";
+
+/// Where under a cache what recipes built is kept ([`crate::facility`]).
+pub const RECIPES: &str = "recipes";
+
 /// Where under a build machine's cache the vulnerability scan keeps its
-/// feeds (`atomos scan`, decision 0075): beside the build's results, under
-/// the same ceiling.
+/// feeds (`atomos scan`, decision 0075): beside the build's results,
+/// collected with them.
 pub const SCAN: &str = "scan";
 
-/// The one ceiling of everything a build machine keeps under `root` (Q-213):
-/// the steps' results, the blobs, the recipes, Debian's packages in
-/// `packages/pool` ([`crate::pool`]) and the scan's feeds ([`SCAN`]) -- one
-/// number for the lot, whichever command writes, what has gone longest
-/// unused in any of them going first.
+/// Where under a cache Debian's packages are kept ([`crate::pool`]).
+pub const POOL: &str = "packages/pool";
+
+/// Where under a cache the images `atomos test` boots are kept, made from
+/// the images that ship ([`crate::deliver::tested`]).
+pub const TESTS: &str = "tests";
+
+/// What the test images are named with at the end.
+pub const TESTS_ENDING: &str = ".efi";
+
+/// Every place of a cache a collection keeps in bounds: the steps' results,
+/// the blobs, the recipes, the scan's feeds, Debian's packages and the test
+/// images -- whichever command wrote them.
+pub const PLACES: [Place; 6] = [
+    Place {
+        name: STEPS,
+        layout: Layout::Store,
+    },
+    Place {
+        name: BLOBS,
+        layout: Layout::Store,
+    },
+    Place {
+        name: RECIPES,
+        layout: Layout::Store,
+    },
+    Place {
+        name: SCAN,
+        layout: Layout::Store,
+    },
+    Place {
+        name: POOL,
+        layout: Layout::Files {
+            ending: crate::pool::ENDING,
+        },
+    },
+    Place {
+        name: TESTS,
+        layout: Layout::Files {
+            ending: TESTS_ENDING,
+        },
+    },
+];
+
+/// The cache at `root`, as a collection keeps it in bounds.
 #[must_use]
-pub fn shared_ceiling(root: &std::path::Path, bytes: u64) -> atomos_cache::Ceiling {
-    atomos_cache::Ceiling::new(bytes)
-        .counting(
-            root.join("packages").join(crate::pool::DIRECTORY),
-            crate::pool::ENDING,
-        )
-        .storing(root.join("steps"))
-        .storing(root.join("blobs"))
-        .storing(root.join("recipes"))
-        .storing(root.join(SCAN))
+pub fn domain(root: &std::path::Path) -> Domain {
+    Domain::new(root, &PLACES)
+}
+
+/// Where what a step used when it ran is kept: its own domain, and the
+/// address of the step's result.
+fn references_under(address: &str) -> String {
+    named(&[b"atomos step references", address.as_bytes()])
 }
 
 /// Where what was read of a package index is kept: its own domain, the source
@@ -929,33 +1038,32 @@ mod tests {
     }
 
     #[test]
-    fn the_cache_keeps_its_packages_under_the_one_ceiling_it_keeps_the_rest_under() {
-        // Q-213: Debian's packages beside the steps are the cache's too --
-        // the oldest of them goes when a result is kept in a full cache, and
-        // what is not a package stays.
+    fn a_cache_holds_a_lease_while_it_lives_and_notes_what_it_serves_and_keeps() {
         let temporary = tempfile::Builder::new()
-            .prefix("atomos-ceiling-")
+            .prefix("atomos-noted-")
             .tempdir()
             .expect("a directory of the test's own");
         let root = temporary.path();
-        let pool = root.join("packages").join(crate::pool::DIRECTORY);
-        let old = pool.join(format!("{}{}", "e".repeat(64), crate::pool::ENDING));
-        std::fs::create_dir_all(&pool).expect("the packages' folder");
-        std::fs::write(&old, vec![0u8; 4_000]).expect("a package");
-        std::fs::write(pool.join(".being-written.atomos"), vec![0u8; 4_000])
-            .expect("a package still being written");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        let cache = Cache::within(root, 4_000).expect("a small cache");
+        let cache = Cache::at(root).expect("a cache");
+        assert!(cache.leased() && !Cache::none().leased());
+        let leases = || {
+            std::fs::read_dir(root.join("leases"))
+                .expect("there")
+                .count()
+        };
+        assert_eq!(leases(), 1, "taken");
+        let fresh = cache.clone().fresh();
+        assert!(!fresh.serves() && cache.serves());
         cache
-            .keep_rescue_shell(&"d".repeat(64), &[1u8; 500])
+            .keep_rescue_shell(&"d".repeat(64), &[1u8; 5])
             .expect("kept");
-        assert!(!old.exists(), "the oldest");
-        assert!(pool.join(".being-written.atomos").exists(), "no package");
-        assert!(
-            cache.rescue_shell(&"d".repeat(64)).is_some(),
-            "what was kept"
-        );
-        // And told to be fresh, under the same one.
-        assert!(Cache::fresh_within(root, 4_000).is_ok());
+        let used = cache.used();
+        assert_eq!(used.len(), 1, "{used:?}");
+        assert!(used.iter().all(|reference| reference.place == super::STEPS));
+        drop(cache);
+        assert_eq!(leases(), 1, "held by the fresh clone");
+        drop(fresh);
+        assert_eq!(leases(), 0, "given up with the last");
+        assert_eq!(super::domain(root).places(), super::PLACES);
     }
 }

@@ -332,7 +332,11 @@ impl Installs {
         if let Ok(mut seen) = self.seen.lock() {
             *seen = Some(build.image.entries().clone());
         }
-        // What the maintainer script wrote, carried back out of the sandbox.
+        // What the greeting's maintainer script wrote, carried back out of
+        // the sandbox, where the greeting is installed.
+        if !self.names.contains(&GREETING.name) {
+            return Ok(());
+        }
         match build.image.read("/var/lib/greeting/state") {
             Some(b"configured\n") => Ok(()),
             other => Err(refused(Refusal(format!(
@@ -381,7 +385,10 @@ impl Module for Installs {
                 .reads_nothing()
                 .writes_anything()
                 .installs(std::iter::empty::<String>()),
+            // What it installs is an input, as a package module's is: a
+            // step that installs other packages is another step.
             Step::new(INSTALLS, INSTALLING, Limit::minutes(1))
+                .with("packages", self.names.join(" "))
                 .installs(self.names.iter().copied())
                 .reads_nothing()
                 .writes_anything(),

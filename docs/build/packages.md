@@ -188,10 +188,12 @@ holds each `.deb` once, as `<sha256>.deb`:
   whichever archive, suite or project asked for them.
 - **Verified, not trusted.** A file found there is held to its size and hash
   before it is handed over; one that does not hold is fetched again.
-- **Under the cache's one ceiling** (Q-213): counted with the steps' results
-  and the blobs, the longest unused going first; a file handed over is used.
-  A file being written has a name starting with a dot, which nothing counts
-  or hands over, and is renamed into place whole.
+- **Kept while a record uses it** ([the cache](cache.md#it-does-not-grow-without-bound)):
+  every file a build hands to a step is in that build's root, so a package
+  that left every image goes at the next collection, and one a kept record
+  names stays; a file handed over is used. A file being written has a name
+  starting with a dot, which nothing counts or hands over, and is renamed
+  into place whole.
 
 **The index of a project into the pool is its lock list.** It names every
 package by `(name, version, architecture)` and gives each the hash the pool
@@ -360,7 +362,7 @@ out eight packages and keeps Perl; what it saves is in
 ## Related
 
 - [The sandbox](sandbox.md) -- where the programs run, and what is bound into it
-- [The cache](cache.md) -- the ceiling and where the cache is
+- [The cache](cache.md) -- what it keeps, and where it is
 - [The manifest](manifest.md) -- the record, the lock list of one build
 - [`atomos lock update`](../cli.md#atomos-lock-update-project) -- raising the lock list
 - [The package module](../modules/apt.md) -- how it lays the root and installs

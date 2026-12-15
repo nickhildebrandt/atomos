@@ -15,6 +15,7 @@
 //! changed -- exiting with [`UNCHANGED`] where nothing did, so that a daily
 //! job knows there is nothing to build.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -377,15 +378,13 @@ fn raise(
         crate::derived::for_the_project(&places, &asking, output)?;
     }
     let root = crate::cache_root(cache.as_ref())?;
+    let images = images_of(&root, &project, &places)?;
     let raised = raised(&places, |place, lock| {
         // The images into the cache, a directory each machine's file names:
         // nobody boots them, and the next raise builds over them.
-        let directory = root
-            .join("lock")
-            .join(place.file().file_name().unwrap_or_default());
-        std::fs::create_dir_all(&directory)
-            .with_context(|| format!("creating {}", directory.display()))?;
-        let named = directory.join("image");
+        let named = images
+            .join(place.file().file_name().unwrap_or_default())
+            .join("image");
         let made = build(
             place,
             &Where {
@@ -433,6 +432,76 @@ fn concluded(path: &Path, before: &Lock, raised: Lock, output: &Output) -> Resul
     Ok(ExitCode::SUCCESS)
 }
 
+/// Where under a cache the images the lock lists were raised from are kept,
+/// a directory a project.
+const IMAGES: &str = "lock";
+
+/// The file in a project's directory of [`IMAGES`] that names the project.
+const PROJECT: &str = "project";
+
+/// The directory under the cache at `root` the images a raise of the lock
+/// list of the project whose file is `project` builds go in: named by the
+/// SHA-256 of the project's path, so that two projects with a machine of
+/// one name never build over each other's; the project's path written in
+/// it, a directory made for each machine of `places`, and the images of a
+/// machine no longer among them taken away.
+///
+/// # Errors
+///
+/// Where the directory cannot be made or written.
+fn images_of(root: &Path, project: &Path, places: &[Place]) -> Result<PathBuf> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let project = crate::reading::project_named(project);
+    let digest = atomos_cryptography::digest::sha256(project.as_os_str().as_bytes());
+    let directory = root.join(IMAGES).join(hex::encode(&digest[..16]));
+    let machines: BTreeSet<&std::ffi::OsStr> = places
+        .iter()
+        .filter_map(|place| place.file().file_name())
+        .collect();
+    std::fs::create_dir_all(&directory)
+        .and_then(|()| std::fs::write(directory.join(PROJECT), project.as_os_str().as_bytes()))
+        .and_then(|()| {
+            machines
+                .iter()
+                .try_for_each(|machine| std::fs::create_dir_all(directory.join(machine)))
+        })
+        .with_context(|| format!("creating {}", directory.display()))?;
+    for machine in std::fs::read_dir(&directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if machine.file_type().is_ok_and(|kind| kind.is_dir())
+            && !machines.contains(machine.file_name().as_os_str())
+        {
+            let _ = std::fs::remove_dir_all(machine.path());
+        }
+    }
+    Ok(directory)
+}
+
+/// The images the lock lists of projects that are gone were raised from,
+/// taken away from the cache at `root` -- and with them what only their
+/// records' roots reached: at the end of every build, never by a timer.
+pub(crate) fn abandoned(root: &Path) {
+    use std::os::unix::ffi::OsStrExt as _;
+    for project in std::fs::read_dir(root.join(IMAGES))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if !project.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let named = std::fs::read(project.path().join(PROJECT)).ok();
+        let gone =
+            named.is_none_or(|named| !Path::new(std::ffi::OsStr::from_bytes(&named)).is_file());
+        if gone {
+            let _ = std::fs::remove_dir_all(project.path());
+        }
+    }
+}
+
 /// The lock list every machine of `places` leaves, each built by `build`
 /// on the one the machine before it left -- the first on none, so that it
 /// asks the archive as it is now and every other is built on that state.
@@ -454,8 +523,8 @@ mod tests {
     use atomos_output::{Output, Summary};
 
     use super::{
-        Pins, Taken, Taking, UNCHANGED, concluded, kept, kept_beside, locking, planned, raise,
-        raised, read_from, read_to_raise, said, taken, updated, write,
+        Pins, Taken, Taking, UNCHANGED, abandoned, concluded, images_of, kept, kept_beside,
+        locking, planned, raise, raised, read_from, read_to_raise, said, taken, updated, write,
     };
     use crate::reading::Place;
 
@@ -464,6 +533,50 @@ mod tests {
             .prefix("atomos-lock-")
             .tempdir()
             .expect("a directory of the test's own")
+    }
+
+    #[test]
+    fn a_project_s_images_are_its_own_and_go_with_it_or_with_their_machine() {
+        let directory = directory();
+        let (office, lab) = (
+            directory.path().join("office"),
+            directory.path().join("lab"),
+        );
+        for project in [&office, &lab] {
+            std::fs::create_dir_all(project).expect("made");
+            std::fs::write(project.join("atomos.project.yaml"), "name: x\n").expect("written");
+        }
+        let cache = directory.path().join("cache");
+        let office_images = images_of(
+            &cache,
+            &office.join("atomos.project.yaml"),
+            &[machine(&office)],
+        )
+        .expect("made");
+        let lab_images =
+            images_of(&cache, &lab.join("atomos.project.yaml"), &[machine(&lab)]).expect("made");
+        assert_ne!(office_images, lab_images, "a gateway each, never one");
+        // A machine that left the project: its images go at the next raise.
+        let left = office_images.join("ap.atomos.yaml");
+        std::fs::create_dir_all(&left).expect("made");
+        std::fs::create_dir_all(office_images.join("gw.atomos.yaml")).expect("made");
+        let again = images_of(
+            &cache,
+            &office.join("atomos.project.yaml"),
+            &[machine(&office)],
+        )
+        .expect("made");
+        assert_eq!(again, office_images);
+        assert!(!left.exists() && office_images.join("gw.atomos.yaml").exists());
+        // A project that is gone: its images go at the end of a build.
+        std::fs::remove_dir_all(&lab).expect("gone");
+        let unnamed = cache.join("lock/gw.atomos.yaml");
+        std::fs::create_dir_all(&unnamed).expect("an earlier layout's");
+        std::fs::write(cache.join("lock/notes"), b"").expect("a file");
+        abandoned(&cache);
+        assert!(office_images.exists(), "its project is there");
+        assert!(!lab_images.exists() && !unnamed.exists());
+        assert!(cache.join("lock/notes").exists(), "no directory of images");
     }
 
     fn machine(at: &Path) -> Place {
@@ -859,6 +972,8 @@ mod tests {
                     vault: None,
                     class: None,
                     lock: left.clone(),
+                    record: std::path::PathBuf::new(),
+                    cached: std::collections::BTreeSet::new(),
                 })
             }
         };
@@ -896,11 +1011,20 @@ mod tests {
                 && refused.ends_with("gw.atomos.yaml left no lock list"),
             "{refused}"
         );
+        // Under the project's own directory of the cache's images, the one
+        // the project's path names.
+        let project =
+            images_of(&at.join("cache"), &at.join("atomos.project.yaml"), &[]).expect("made");
+        assert!(
+            project.starts_with(at.join("cache/lock")),
+            "{}",
+            project.display()
+        );
         assert_eq!(
             seen.borrow()[0],
             (
                 at.join("gw.atomos.yaml"),
-                Some(at.join("cache/lock/gw.atomos.yaml/image")),
+                Some(project.join("gw.atomos.yaml/image")),
                 true
             ),
             "built into the cache, on an empty lock list"

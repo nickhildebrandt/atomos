@@ -1142,6 +1142,8 @@ fn run() -> ExitCode {
     let debian = common::debian::Debian::asked();
     let packages = |url: &str, size: u64| debian.fetch(url, size);
     let universe = atomos_engine::resolve::Universe::of(&debian.catalogue);
+    // What the packages handed over are noted in: a build's, with no cache.
+    let noted = atomos_engine::store::Cache::none();
     let supplies = atomos_engine::run::Supplies {
         catalogue: &debian.catalogue,
         universe: &universe,
@@ -1149,6 +1151,7 @@ fn run() -> ExitCode {
         epoch: debian.epoch,
         admitted: None,
         recipes: None,
+        usage: noted.usage(),
     };
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,

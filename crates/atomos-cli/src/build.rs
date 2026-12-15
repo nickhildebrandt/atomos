@@ -7,17 +7,20 @@
 //! putting the files in place. What the reader sees is that route walked, step
 //! by step, and a summary of what came of it.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context as _, Result};
+use atomos_cache::collection::Collected;
+use atomos_cache::usage::Reference;
 use atomos_config::schema::Artefact;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
-use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_output::{Output, Route, Summary, size};
 
+use crate::cache::Caching;
 use crate::reading::{self, Place, Read, Reading};
 use crate::{Inputs, Wanted, Where, material, peers, placing, testing};
 
@@ -77,7 +80,10 @@ struct Ready {
     derived: Vec<crate::derived::Made>,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
-    store: Cache,
+    /// The cache the build keeps its results in, where it is, how much it
+    /// may keep, and what was collected of it as the build began, where a
+    /// cap had it collected then.
+    cache: Caching,
     sandbox: atomos_engine::sandbox::Sandbox,
     kept_in: PathBuf,
     /// What the build signs with.
@@ -497,9 +503,14 @@ fn ready(
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
     let root = crate::cache_root(asked.cache)?;
-    let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
-        let store = opened(&root, fresh, asked.cache_size)?;
-        Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
+    let caps = crate::cache::Caps {
+        machine: crate::cache::operator_cap(asked.cache_size)?,
+        project: reading::project_of(place),
+        project_size: reading::cache_size(place)?,
+    };
+    let (cache, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
+        let cache = Caching::opened(&root, fresh, &named.record(), caps)?;
+        Ok::<_, anyhow::Error>((cache, sandbox_for(&root, fresh)?))
     })?;
 
     let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
@@ -522,7 +533,7 @@ fn ready(
         derived,
         named,
         registry,
-        store,
+        cache,
         sandbox,
         kept_in,
         keys,
@@ -613,6 +624,11 @@ pub(crate) struct Made {
     /// The project's lock list as the build left it, for a build that keeps
     /// it: what `atomos lock update` builds the next machine on.
     pub(crate) lock: Option<atomos_engine::lock::Lock>,
+    /// The record the build wrote beside its image: what its root in the
+    /// cache is anchored at.
+    pub(crate) record: PathBuf,
+    /// Every entry of the cache the build used, in any of its places.
+    pub(crate) cached: BTreeSet<Reference>,
 }
 
 /// Keep a build's key material in `kept_in`: the machine's own, then the
@@ -678,7 +694,7 @@ pub(crate) fn build(
         derived,
         named,
         registry,
-        store,
+        cache,
         sandbox,
         kept_in,
         keys,
@@ -698,6 +714,7 @@ pub(crate) fn build(
     let locking = crate::lock::planned(&route, taking.as_ref());
     let recording = route.add("Write build record and SBOM");
     let placing_step = route.add("Move outputs into place");
+    let collecting = route.add("Collect the cache");
     route.plan();
 
     let version = version_asked(std::env::var_os(VERSION_ASKED))?;
@@ -707,7 +724,7 @@ pub(crate) fn build(
     let built = atomos_engine::build::build(
         (config, &registry, &sources),
         &sandbox,
-        &store,
+        cache.store(),
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         atomos_engine::build::Delivery {
             init: &booted.init,
@@ -753,9 +770,10 @@ pub(crate) fn build(
     let earlier = placed_with_record(
         &route,
         (recording, placing_step),
-        placing,
+        (placing, &cache),
         (&named, &built.manifest, &built.system),
     )?;
+    let (collected, cached) = route.run(collecting, || anyhow::Ok(cache.collected()))?;
     if afterwards == Afterwards::Told {
         told(
             output,
@@ -770,11 +788,12 @@ pub(crate) fn build(
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
+                collected: collected.as_ref(),
             },
             &route,
         );
     }
-    Ok(Made::of(config, &named, built).carrying(vaulted, output))
+    Ok(Made::of(config, &named, (built, cached)).carrying(vaulted, output))
 }
 
 impl Made {
@@ -788,11 +807,12 @@ impl Made {
         self
     }
 
-    /// What a build placed, named as `named` names the files of `config`.
+    /// What a build placed, named as `named` names the files of `config`,
+    /// and what it used of its cache.
     fn of(
         config: &atomos_config::schema::Config,
         named: &placing::Named,
-        built: atomos_engine::build::Built,
+        (built, cached): (atomos_engine::build::Built, BTreeSet<Reference>),
     ) -> Self {
         let written: Vec<Artefact> = config
             .artefacts()
@@ -826,6 +846,8 @@ impl Made {
             vault: None,
             class: config.device_of().map(str::to_owned),
             lock: built.lock,
+            record: named.record(),
+            cached,
         }
     }
 }
@@ -845,6 +867,8 @@ struct Done<'a> {
     why: Option<Summary>,
     /// What the build changed in the project's lock list, when it did.
     lock: Option<Summary>,
+    /// What collecting the cache took, where it was collected.
+    collected: Option<&'a Collected>,
 }
 
 /// The files [`beside_the_images`] names, written whole before the images
@@ -852,11 +876,13 @@ struct Done<'a> {
 /// afterwards -- into a closed pipe, onto a full disk -- can leave a new image
 /// beside the last one's record (§13, Q-084). Answers the record it
 /// replaces, read before it is: the build before, which says why a step ran
-/// (Q-312).
+/// (Q-312). What the build used of `cache` is its root, registered by the
+/// record's bytes before the record is put in place: a build killed between
+/// the two leaves the record before it, and its root, as they were.
 fn placed_with_record(
     route: &Route,
     (recording, placing_step): (usize, usize),
-    mut placing: placing::Placing,
+    (mut placing, cache): (placing::Placing, &Caching),
     (named, manifest, system): (
         &placing::Named,
         &atomos_engine::manifest::Manifest,
@@ -868,6 +894,7 @@ fn placed_with_record(
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
     let beside = beside_the_images(named, manifest, system);
     route.run(recording, || {
+        cache.registered(&named.record(), manifest.json().as_bytes())?;
         beside
             .iter()
             .try_for_each(|(path, bytes)| placing.write(path, bytes))
@@ -936,8 +963,9 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         written,
         why,
         lock,
+        collected,
     } = done;
-    let mut said = summary(display, named, read, built, kept_in, route);
+    let mut said = summary(display, named, read, (built, *collected), kept_in, route);
     crate::derived::told(derived, &mut said);
     output.summary(&said);
     // Why its steps ran, and what it changed in the lock list.
@@ -1033,18 +1061,6 @@ fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandb
     })
 }
 
-/// The cache at `root`, fresh or not, keeping what `--cache-size` says or
-/// the tool's own.
-fn opened(root: &Path, fresh: bool, size: Option<u64>) -> Result<Cache> {
-    let ceiling = crate::cache_ceiling(size)?;
-    if fresh {
-        Cache::fresh_within(root, ceiling)
-    } else {
-        Cache::within(root, ceiling)
-    }
-    .context("opening the cache")
-}
-
 /// Why the steps of `built` that ran did, as the record of the build before,
 /// `earlier`, explains it (Q-312); none where every step came from the cache.
 fn ran_because(
@@ -1098,7 +1114,7 @@ fn summary(
     display: &str,
     named: &placing::Named,
     read: &Read,
-    built: &atomos_engine::build::Built,
+    (built, collected): (&atomos_engine::build::Built, Option<&Collected>),
     kept_in: &Path,
     route: &Route,
 ) -> Summary {
@@ -1121,6 +1137,7 @@ fn summary(
             built.report.reused.len()
         ),
     ]);
+    summary.row(["Cache", &crate::cache::said(collected)]);
     summary.row(["Packages", &packages_said(built)]);
     summary.row([
         "Root filesystem",
@@ -1700,11 +1717,59 @@ mod tests {
     }
 
     #[test]
+    fn a_build_s_summary_says_what_it_stood_on_did_collected_and_wrote() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-summary-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = directory.path().join("gw.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let reading = crate::reading::Reading::on(&route);
+        let (display, read) =
+            crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
+                .expect("it reads");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
+        let collected = atomos_cache::collection::Collected {
+            unreached: atomos_cache::collection::Amount {
+                entries: 3,
+                bytes: 3 << 20,
+            },
+            ..atomos_cache::collection::Collected::default()
+        };
+        let said = format!(
+            "{:?}",
+            super::summary(
+                &display,
+                &named,
+                &read,
+                (&built(), Some(&collected)),
+                std::path::Path::new("keys"),
+                &route,
+            )
+        );
+        for row in [
+            "Build complete",
+            "trixie, the one this atomos builds on",
+            "1 run, 1 from the cache",
+            "3.0 MiB freed: 3 entries nothing uses; 0 B kept",
+            "signed with the db key in keys",
+            "Files",
+        ] {
+            assert!(said.contains(row), "{row:?} in {said}");
+        }
+    }
+
+    #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
         let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki, raw]\n")
             .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
-        let made = Made::of(&config, &named, built());
+        let made = Made::of(
+            &config,
+            &named,
+            (built(), std::collections::BTreeSet::new()),
+        );
         assert_eq!(
             made.first.as_deref(),
             Some(std::path::Path::new("out/gw.efi"))
@@ -1768,6 +1833,53 @@ mod tests {
         );
         assert!(rows[1][1].ends_with("NO POOL: a boot stick, not an installed system"));
         assert_eq!(rows[2][1], sized(atomos_image::verity::BLOCK as u64));
+    }
+
+    #[test]
+    fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-placed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki]\n")
+            .expect("a configuration");
+        let output = directory.path().join("out/gw.efi");
+        std::fs::create_dir_all(directory.path().join("out")).expect("made");
+        let named = placing::Named::new(Some(&output), &config);
+        let cache = directory.path().join("cache");
+        let caching = crate::cache::Caching::opened(
+            &cache,
+            false,
+            &named.record(),
+            crate::cache::Caps::default(),
+        )
+        .expect("opened");
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let steps = (
+            route.add("Write build record and SBOM"),
+            route.add("Move outputs into place"),
+        );
+        let built = built();
+        let earlier = super::placed_with_record(
+            &route,
+            steps,
+            (placing::Placing::default(), &caching),
+            (&named, &built.manifest, &built.system),
+        )
+        .expect("placed");
+        assert!(earlier.is_none(), "no record before it");
+        assert_eq!(
+            std::fs::read(named.record()).expect("placed"),
+            built.manifest.json().as_bytes()
+        );
+        let roots = atomos_cache::roots::Roots::of(&cache).all();
+        assert_eq!(roots.len(), 1, "{roots:?}");
+        let root = roots[0].root.as_ref().expect("reads");
+        assert_eq!(
+            root.anchor,
+            atomos_cache::roots::Anchor::File(named.record())
+        );
+        assert!(root.live(), "its record's bytes, in place");
     }
 
     #[test]

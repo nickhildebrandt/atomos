@@ -280,6 +280,8 @@ row of each.
 | `backup` | settings | a backup every day, kept 90 days, where a pool of the project holds the backups |
 | `backup.every` | tuning | 1d |
 | `backup.keep` | tuning | 90d |
+| `cache` | settings | its defaults: no cap |
+| `cache.size` | tuning | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `description` | fact | none |
 | `dns` | settings | its defaults: no name let through, and every machine that asks upstream refuses what the threat feeds list |
 | `dns.allowances` | list | none |

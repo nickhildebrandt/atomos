@@ -239,8 +239,10 @@ pub enum Command {
         #[arg(long)]
         cache: Option<PathBuf>,
 
-        /// How much the cache may keep, all of it together: a size, `80GiB`.
-        /// Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB (Q-213).
+        /// The build machine's cap: how much the whole cache may keep, a
+        /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it to
+        /// no cap (Q-213). A project's `cache.size` bounds what its own
+        /// builds alone use, beside it.
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
 
@@ -395,6 +397,18 @@ pub enum Command {
         /// What to do.
         #[command(subcommand)]
         what: Pins,
+    },
+
+    /// Keep the build machine's cache in bounds: where it stands, collected
+    /// now, or emptied.
+    ///
+    /// Every build does it already at its end: what no image, project or
+    /// record uses any more goes, and past a cap what has gone longest
+    /// unused goes after it -- never what a running build holds.
+    Cache {
+        /// What to do.
+        #[command(subcommand)]
+        what: Kept,
     },
 
     /// Keep the secrets a configuration refers to.
@@ -858,8 +872,10 @@ pub struct TestArguments {
     #[arg(long)]
     pub cache: Option<PathBuf>,
 
-    /// How much the cache may keep, all of it together: a size, `80GiB`.
-    /// Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB (Q-213).
+    /// The build machine's cap: how much the whole cache may keep, a
+    /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it to
+    /// no cap (Q-213). A project's `cache.size` bounds what its own
+    /// builds alone use, beside it.
     #[arg(long, value_parser = a_cache_size)]
     pub cache_size: Option<u64>,
 
@@ -977,8 +993,9 @@ pub struct ScanArguments {
     #[arg(long)]
     pub cache: Option<PathBuf>,
 
-    /// How much the cache may keep, all of it together: a size, `80GiB`.
-    /// Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB (Q-213).
+    /// The build machine's cap: how much the whole cache may keep, a
+    /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it to
+    /// no cap (Q-213).
     #[arg(long, value_parser = a_cache_size)]
     pub cache_size: Option<u64>,
 }
@@ -995,6 +1012,61 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
     text.parse::<Size>()
         .map(|size| size.bytes())
         .map_err(|error| atomos_journal::said(&error))
+}
+
+/// The things that can be done with the build machine's cache.
+#[derive(Debug, Subcommand)]
+pub enum Kept {
+    /// Say where the cache stands: what each of its places holds that a
+    /// root reaches or a running build holds, what nothing reaches and was
+    /// used within the last hour, and what the next collection takes; every
+    /// root, and whether what it is anchored at is still there.
+    Show {
+        /// The cache. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+    },
+
+    /// Collect the cache now, as every build does at its end: what no root
+    /// reaches and was not used within the last hour goes, and past the
+    /// build machine's cap what has gone longest unused goes after it.
+    Collect {
+        /// The cache. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+
+        /// The build machine's cap: how much the whole cache may keep, a
+        /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it
+        /// to no cap (Q-213).
+        #[arg(long, value_parser = a_cache_size)]
+        cache_size: Option<u64>,
+    },
+
+    /// Empty the cache (Q-307): every entry goes but what a running build
+    /// holds, and the next build fetches and builds what it needs again.
+    Clean {
+        /// The cache. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+    },
+
+    /// Keep what a record moved or archived elsewhere was built from, or
+    /// the feeds a scan's report names: register the file as a root, for
+    /// as long as it holds what it holds.
+    ///
+    /// A record is known by its bytes: the root of a record of the same
+    /// bytes -- where it was written -- is found, and what it reaches is
+    /// kept for the file named too. Keep it before the next build collects
+    /// the cache, or while the record where it was is still there.
+    Keep {
+        /// The record, `<name>.manifest.json`, or a report `atomos scan
+        /// --json` wrote.
+        file: PathBuf,
+
+        /// The cache. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+    },
 }
 
 /// The things that can be done with the lock list.
@@ -1051,7 +1123,9 @@ pub enum Pins {
         #[arg(long)]
         cache: Option<PathBuf>,
 
-        /// How much the cache may keep, all of it together: a size, `80GiB`.
+        /// The build machine's cap: how much the whole cache may keep, a
+        /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it
+        /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
     },

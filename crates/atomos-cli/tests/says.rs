@@ -512,6 +512,12 @@ fn every_command_runs_to_its_end_without_a_person() {
         // Ends at the configuration, a machine of no project: a restore is
         // of a machine of a project, refused before any order is written.
         &["restore", "gw.atomos.yaml"],
+        // Each ends at the cache it is given, which holds nothing.
+        &["cache", "show", "--cache", "cache"],
+        &["cache", "collect", "--cache", "cache"],
+        &["cache", "clean", "--cache", "cache"],
+        // Ends at the record to keep, which is not there.
+        &["cache", "keep", "gw.manifest.json", "--cache", "cache"],
         // Ends at the configuration, a machine of no project: a release is
         // of a machine of a project, refused before any key is asked for.
         &[
@@ -529,7 +535,7 @@ fn every_command_runs_to_its_end_without_a_person() {
             words
                 .iter()
                 .take(
-                    if ["vault", "admin", "settings", "lock", "dns"].contains(&words[0]) {
+                    if ["vault", "admin", "settings", "lock", "dns", "cache"].contains(&words[0]) {
                         2
                     } else {
                         1

@@ -6,14 +6,23 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The store a build keeps its results in"
+description = "The store a build keeps its results in, and what keeps it in bounds"
 
 [dependencies]
+# The SHA-256 a root knows the file it is anchored at by (decision 0091).
+atomos-cryptography = { workspace = true }
+# An anchor's path in a root's file, whatever bytes it holds.
+hex = { workspace = true }
+# The filesystem a cache is on, whose locks a lease relies on, and the
+# account that builds, which a cache belongs to (decision 0091).
+rustix = { workspace = true, features = ["fs", "process"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# How long a test waits for the collection it kills to begin (§5d rule 35).
+atomos-testkit = { workspace = true }
 # The store held to any key, payload and damage (M0.17).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

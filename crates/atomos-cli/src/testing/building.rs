@@ -5,9 +5,13 @@
 //! a machine starts from -- around a UKI, or over a disk image -- and the
 //! run's own directory.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_cache::lease::Lease;
+use atomos_cache::roots::{Anchor, Registration};
+use atomos_cache::usage::Reference;
 use atomos_image::read::{self};
 use atomos_output::Output;
 
@@ -55,6 +59,11 @@ pub(super) fn prober(
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
+    // The prober's build holds this cache too, under the record it writes
+    // beside `named`: its own cache links this one's downloads, which only
+    // this cache's collection takes.
+    let _held = Lease::taken(root, Some(&Anchor::File(at.join("prober.manifest.json"))))
+        .context("opening the cache")?;
     let made = crate::build::build(
         &crate::reading::Place::File(config.clone()),
         &prober_where(&asked.building, &named, &cache, &keys),
@@ -64,11 +73,12 @@ pub(super) fn prober(
         Afterwards::Untold,
     )
     .context("building the prober")?;
+    shared_with(root, &made.record, &made.cached)?;
     let disk = made
         .first
         .ok_or_else(|| anyhow!("the prober's build wrote no disk"))?;
     let shipped = read::image(&disk)?;
-    let fitted = fitted_for_a_test(root, &shipped.uki, testd)?;
+    let fitted = fitted_for_a_test(root, (&disk, &shipped.uki), testd)?;
     under_its_own(disk, fitted, &keys)
 }
 
@@ -234,10 +244,26 @@ pub(super) fn whole(file: &Path, text: &str) -> std::io::Result<()> {
     std::fs::write(&partial, text).and_then(|()| std::fs::rename(&partial, file))
 }
 
+/// How long the files of a failed run are kept at most: two weeks, long
+/// enough to come back to after a holiday; shorter where the same test
+/// passes first ([`passed`]).
+const KEPT_FOR: std::time::Duration = std::time::Duration::from_hours(14 * 24);
+
+/// The file in a run's directory that says what it tests, locked for as
+/// long as the run is under way.
+const SUBJECT: &str = "subject";
+
+/// The subjects of the runs this process holds: locked until it ends.
+static HELD: std::sync::Mutex<Vec<std::fs::File>> = std::sync::Mutex::new(Vec::new());
+
 /// A directory for this run's files -- the firmware's variables, the serial
 /// logs, the wires -- that only this user can open: a wire is a socket, and
-/// whoever can open it is on the network.
-pub(super) fn workspace(root: &Path) -> Result<PathBuf> {
+/// whoever can open it is on the network. It says the `subject` it tests,
+/// held locked for as long as this process lives: kept when the run fails,
+/// until the same subject next passes or two weeks have passed
+/// ([`expired`]).
+pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf> {
+    use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::fs::DirBuilderExt as _;
     // One a run, and a command that makes several -- a project's, a build
     // for each machine and a test for each -- a number after the first.
@@ -258,7 +284,78 @@ pub(super) fn workspace(root: &Path) -> Result<PathBuf> {
         .mode(0o700)
         .create(&run)
         .with_context(|| format!("creating {}", run.display()))?;
+    let subject = std::path::absolute(subject).unwrap_or_else(|_| subject.to_owned());
+    let said = run.join(SUBJECT);
+    let held = std::fs::File::create(&said)
+        .and_then(|mut file| {
+            file.lock()?;
+            std::io::Write::write_all(&mut file, subject.as_os_str().as_bytes())?;
+            Ok(file)
+        })
+        .with_context(|| format!("writing {}", said.display()))?;
+    HELD.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(held);
     Ok(run)
+}
+
+/// The run in `run` passed: its files gone, and with them those every
+/// earlier run of the same subject kept when it failed -- the failure they
+/// were kept for is fixed -- and every kept run past its two weeks.
+///
+/// # Errors
+///
+/// Where the run's own files cannot be removed.
+pub(super) fn passed(run: &Path) -> Result<()> {
+    let subject = std::fs::read(run.join(SUBJECT)).ok();
+    std::fs::remove_dir_all(run)
+        .with_context(|| format!("removing {}, which the test is done with", run.display()))?;
+    // The cache the run is in: `<cache>/test/<run>`.
+    let root = run.ancestors().nth(2).unwrap_or(run);
+    kept_runs(root, std::time::SystemTime::now(), subject.as_deref());
+    Ok(())
+}
+
+/// The kept runs of the cache at `root` that are two weeks old taken away:
+/// at the end of every build and test, never by a timer.
+pub(crate) fn expired(root: &Path) {
+    kept_runs(root, std::time::SystemTime::now(), None);
+}
+
+/// Every run of the cache at `root` no process holds, taken away where it
+/// is of `passed` or kept since two weeks before `now`. A run that says
+/// nothing of what it tests was left by a run killed before it could, and
+/// is as old as its directory.
+fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
+    let Ok(runs) = std::fs::read_dir(root.join("test")) else {
+        return;
+    };
+    for run in runs.flatten() {
+        let path = run.path();
+        if !run.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let said = path.join(SUBJECT);
+        let (subject, since) = match std::fs::File::open(&said) {
+            Ok(file) => {
+                if file.try_lock_shared().is_err() {
+                    continue;
+                }
+                let since = file.metadata().and_then(|metadata| metadata.modified());
+                (std::fs::read(&said).ok(), since)
+            }
+            Err(_) => (
+                None,
+                run.metadata().and_then(|metadata| metadata.modified()),
+            ),
+        };
+        let old =
+            since.is_ok_and(|since| now.duration_since(since).is_ok_and(|age| age >= KEPT_FOR));
+        let fixed = passed.is_some_and(|passed| subject.as_deref() == Some(passed));
+        if old || fixed {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
 }
 
 /// A disk around a UKI, for a machine to start from: an ESP with the
@@ -345,18 +442,29 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// The image a test boots, made from the UKI that ships
 /// ([`atomos_engine::deliver::tested`]) and kept in the cache under that UKI's
 /// SHA-256 -- never beside the image or in the project (Q-184): made again
-/// only when it is not there.
-pub(super) fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>> {
-    let directory = root.join("tests");
+/// only when it is not there. Reached in the cache from the image file
+/// `image` it was made from, for as long as that file is what it was: an
+/// image built again leaves the test images of the one before unreached.
+pub(super) fn fitted_for_a_test(
+    root: &Path,
+    (image, shipped): (&Path, &[u8]),
+    testd: &[u8],
+) -> Result<Vec<u8>> {
+    let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
     let digest = hex::encode(atomos_engine::keys::digest(shipped));
     // Named by the daemon too: a newer daemon is a different test image.
     let daemon = hex::encode(&atomos_engine::keys::digest(testd)[..8]);
-    let path = directory.join(format!("{digest}-{daemon}.efi"));
-    if let Ok(kept) = std::fs::read(&path) {
+    let name = format!("{digest}-{daemon}{}", atomos_engine::store::TESTS_ENDING);
+    // Held while the test image is found or made, as a build holds what it
+    // uses: a collection beside the test takes nothing it is about to use.
+    let _held =
+        Lease::taken(root, Some(&Anchor::File(image.to_owned()))).context("opening the cache")?;
+    if let Some(kept) = kept_for_a_test(root, image, &name)? {
         return Ok(kept);
     }
+    let path = directory.join(&name);
     let fitted = atomos_engine::deliver::tested(
         shipped,
         testd,
@@ -367,23 +475,68 @@ pub(super) fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Re
     // taken for one the next time. Its partial file is this process's own: a
     // test of the same image on the same cache writes the same bytes, and
     // either's rename leaves them whole.
-    let partial = directory.join(format!(
-        "{digest}-{daemon}.efi.{}.partial",
-        std::process::id()
-    ));
+    // Starting with a dot, as a file being written does in every place of
+    // the cache: one a crash left goes once it is a day old.
+    let partial = directory.join(format!(".{name}.{}.partial", std::process::id()));
     std::fs::write(&partial, &fitted)
         .and_then(|()| std::fs::rename(&partial, &path))
         .with_context(|| format!("keeping the test image in {}", path.display()))?;
     Ok(fitted)
 }
 
+/// What the prober's build used of the downloads it shares with the cache
+/// at `root` -- its blobs and Debian's packages, which its own cache links
+/// -- reached from there by the root of its record, `record`: kept for as
+/// long as the record is, as only this cache's collection takes them.
+fn shared_with(root: &Path, record: &Path, cached: &BTreeSet<Reference>) -> Result<()> {
+    let shared: BTreeSet<Reference> = cached
+        .iter()
+        .filter(|reference| {
+            [atomos_engine::store::BLOBS, atomos_engine::store::POOL]
+                .contains(&reference.place.as_str())
+        })
+        .cloned()
+        .collect();
+    crate::cache::registered(
+        root,
+        &Anchor::File(record.to_owned()),
+        &shared,
+        Registration::Replacing,
+    )
+}
+
+/// The test image `name` in the cache at `root`, where it is kept, used
+/// now -- the last of them to go under a cap; and reached from the image
+/// file `image` it is made from either way, for as long as that file is
+/// what it was.
+fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u8>>> {
+    crate::cache::registered(
+        root,
+        &Anchor::File(image.to_owned()),
+        &[Reference::new(atomos_engine::store::TESTS, name)]
+            .into_iter()
+            .collect(),
+        Registration::Extending,
+    )?;
+    let path = root.join(atomos_engine::store::TESTS).join(name);
+    let Ok(mut kept) = std::fs::File::open(&path) else {
+        return Ok(None);
+    };
+    atomos_cache::marked_used(&kept, &path)?;
+    let mut bytes = Vec::new();
+    Ok(std::io::Read::read_to_end(&mut kept, &mut bytes)
+        .is_ok()
+        .then_some(bytes))
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{around, over, taken, whole, workspace};
+    use super::{around, kept_for_a_test, over, shared_with, taken, whole, workspace};
 
     /// The system a build writes beside a UKI of version
     /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.
@@ -525,7 +678,8 @@ mod tests {
             .prefix("atomos-cli-workspace-")
             .tempdir()
             .expect("a directory of the test's own");
-        let run = workspace(temporary.path()).expect("a run's directory");
+        let image = temporary.path().join("gw.efi");
+        let run = workspace(temporary.path(), &image).expect("a run's directory");
         let mode = |at: &std::path::Path| {
             std::fs::metadata(at).expect("there").permissions().mode() & 0o777
         };
@@ -533,9 +687,79 @@ mod tests {
         // failed run keeps there are read by no one else.
         assert_eq!(mode(&run), 0o700);
         assert!(run.starts_with(temporary.path().join("test")));
-        let later = workspace(temporary.path()).expect("another run's directory");
+        // A run of the same number an earlier process left: made anew.
+        let runs = temporary.path().join("test");
+        let pid = std::process::id();
+        for number in 0..256 {
+            let left = runs.join(format!("{pid}-{number}"));
+            if !left.exists() {
+                std::fs::create_dir_all(left.join("left")).expect("left behind");
+            }
+        }
+        let later = workspace(temporary.path(), &image).expect("another run's directory");
         assert_ne!(later, run);
         assert_eq!(mode(&later), 0o700);
+        assert!(!later.join("left").exists(), "made anew");
+        assert_eq!(
+            std::fs::read(run.join(super::SUBJECT)).expect("said"),
+            image.as_os_str().as_encoded_bytes(),
+            "what it tests"
+        );
+    }
+
+    #[test]
+    fn a_failed_run_is_kept_until_its_test_passes_or_two_weeks_pass() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-kept-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let runs = root.join("test");
+        let (gw, ap) = (root.join("gw.efi"), root.join("ap.efi"));
+        // Runs of another process that failed: their subjects not locked.
+        let kept = |name: &str, subject: &Path, age: std::time::Duration| {
+            let run = runs.join(name);
+            std::fs::create_dir_all(&run).expect("made");
+            let said = run.join(super::SUBJECT);
+            std::fs::write(&said, subject.as_os_str().as_encoded_bytes()).expect("said");
+            std::fs::File::options()
+                .write(true)
+                .open(&said)
+                .and_then(|file| file.set_modified(std::time::SystemTime::now() - age))
+                .expect("aged");
+            run
+        };
+        let day = std::time::Duration::from_hours(24);
+        let gw_failed = kept("4242", &gw, day);
+        let ap_failed = kept("4243", &ap, day);
+        let ap_long_ago = kept("4244", &ap, 15 * day);
+        // Killed before it said what it tests: as old as its directory.
+        let unsaid = runs.join("4245");
+        std::fs::create_dir_all(&unsaid).expect("made");
+        // A run under way, of this process: held, whatever it tests.
+        let running = workspace(root, &gw).expect("a run");
+        super::expired(root);
+        assert!(!ap_long_ago.exists(), "two weeks past");
+        assert!(gw_failed.exists() && ap_failed.exists() && unsaid.exists());
+        // The same test passes: the run kept for its failure goes, the
+        // other test's stays, and so does the one under way.
+        let passing = workspace(root, &gw).expect("a run");
+        super::passed(&passing).expect("passed");
+        assert!(!passing.exists() && !gw_failed.exists());
+        assert!(ap_failed.exists() && running.exists() && unsaid.exists());
+        // Long after, nothing kept is left but what runs.
+        super::kept_runs(root, std::time::SystemTime::now() + 15 * day, None);
+        assert!(!ap_failed.exists() && !unsaid.exists());
+        assert!(running.exists(), "held by the run under way");
+        // A cache with no runs, and a file among them, are left as they are.
+        super::expired(&root.join("nowhere"));
+        std::fs::write(runs.join("notes"), b"").expect("written");
+        super::expired(root);
+        assert!(runs.join("notes").exists());
+        let gone = runs.join("gone");
+        let refused = super::passed(&gone).expect_err("nothing to remove");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(said.contains("which the test is done with"), "{said}");
     }
 
     #[test]
@@ -914,6 +1138,118 @@ mod tests {
         assert!(
             second.join().expect("joined"),
             "the second waited without saying so"
+        );
+    }
+
+    #[test]
+    fn a_test_image_is_reached_from_its_image_and_used_again_where_it_is_kept() {
+        let directory = tempfile::tempdir().expect("a cache");
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("tests")).expect("a cache");
+        let image = root.join("gw.efi");
+        std::fs::write(&image, b"an image").expect("an image");
+        let roots = || {
+            atomos_cache::roots::Roots::of(root)
+                .all()
+                .into_iter()
+                .map(|found| found.root.expect("a root atomos wrote"))
+                .collect::<Vec<_>>()
+        };
+        // Not kept yet: nothing to boot, and yet reached, so that the one
+        // the test is about to make is kept.
+        assert_eq!(
+            kept_for_a_test(root, &image, "a-b.efi").expect("asked"),
+            None
+        );
+        let reached = roots();
+        assert_eq!(reached.len(), 1);
+        assert_eq!(
+            reached[0]
+                .references
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["tests a-b.efi"]
+        );
+        // Kept: handed back, and used now.
+        let kept = root.join("tests/a-b.efi");
+        std::fs::write(&kept, b"fitted").expect("kept");
+        let long_ago = std::time::SystemTime::UNIX_EPOCH;
+        std::fs::File::options()
+            .write(true)
+            .open(&kept)
+            .and_then(|file| file.set_modified(long_ago))
+            .expect("aged");
+        assert_eq!(
+            kept_for_a_test(root, &image, "a-b.efi")
+                .expect("asked")
+                .as_deref(),
+            Some(&b"fitted"[..])
+        );
+        let used = std::fs::metadata(&kept)
+            .and_then(|metadata| metadata.modified())
+            .expect("a time");
+        assert!(used > long_ago, "{used:?}");
+        // Another test image of the same image is reached beside it.
+        assert_eq!(
+            kept_for_a_test(root, &image, "a-c.efi").expect("asked"),
+            None
+        );
+        assert_eq!(roots()[0].references.len(), 2);
+        // An image that is no file reaches nothing, and says so.
+        let said = kept_for_a_test(root, &root.join("gone.efi"), "a-d.efi").expect_err("no image");
+        assert!(
+            atomos_journal::said(said.as_ref()).contains("keeping what"),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn a_test_image_kept_already_is_booted_as_it_is_kept() {
+        let directory = tempfile::tempdir().expect("a cache");
+        let root = directory.path();
+        let image = root.join("gw.efi");
+        std::fs::write(&image, b"an image").expect("an image");
+        let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
+        // Named as a test image is: the UKI's SHA-256, the daemon's first
+        // eight bytes of it.
+        let name = format!(
+            "{}-{}.efi",
+            hex::encode(atomos_engine::keys::digest(shipped)),
+            hex::encode(&atomos_engine::keys::digest(testd)[..8])
+        );
+        std::fs::create_dir_all(root.join("tests")).expect("a place");
+        std::fs::write(root.join("tests").join(&name), b"made before").expect("kept");
+        assert_eq!(
+            super::fitted_for_a_test(root, (&image, shipped), testd).expect("kept"),
+            b"made before"
+        );
+    }
+
+    #[test]
+    fn the_prober_s_record_reaches_the_downloads_it_shares_and_nothing_else() {
+        let directory = tempfile::tempdir().expect("a cache");
+        let root = directory.path();
+        let record = root.join("prober.manifest.json");
+        std::fs::write(&record, b"{}").expect("a record");
+        let cached = [
+            atomos_cache::usage::Reference::new("blobs", "aa"),
+            atomos_cache::usage::Reference::new("packages/pool", "bb.deb"),
+            atomos_cache::usage::Reference::new("steps", "cc"),
+        ]
+        .into_iter()
+        .collect();
+        shared_with(root, &record, &cached).expect("registered");
+        let found = atomos_cache::roots::Roots::of(root).all();
+        assert_eq!(found.len(), 1);
+        let reached = &found[0]
+            .root
+            .as_ref()
+            .expect("a root atomos wrote")
+            .references;
+        assert_eq!(
+            reached.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            ["blobs aa", "packages/pool bb.deb"]
         );
     }
 }

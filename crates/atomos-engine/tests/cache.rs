@@ -69,7 +69,12 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     let (image, changed) = stepped();
 
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let mut fresh = Rootfs::new();
@@ -87,7 +92,12 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
     let (image, changed) = stepped();
 
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("nowhere to keep it");
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
@@ -107,7 +117,12 @@ fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
     let cache = cache_at(&workspace);
     let (image, changed) = stepped();
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let entry = only_entry(&workspace);
@@ -135,7 +150,12 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
         .expect("written");
     let changed = image.take_changes();
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let mut warm = Rootfs::new();
@@ -157,7 +177,12 @@ fn what_one_build_kept_another_build_finds() {
     let (image, changed) = stepped();
 
     cache_at(&workspace)
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let mut fresh = Rootfs::new();
@@ -172,7 +197,12 @@ fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
     let (image, changed) = stepped();
 
     cache
-        .keep(&crate_key(b"one"), &image, &changed, &changed)
+        .keep(
+            &crate_key(b"one"),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
     assert!(!restored(&cache, &crate_key(b"two"), &mut Rootfs::new()));
 }
@@ -201,7 +231,12 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
     image.link("/opt", "/srv").expect("linked");
     let changed = image.take_changes();
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let mut warm = base();
@@ -228,7 +263,12 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     image.remove("/opt/thing").expect("removed");
     let changed = image.take_changes();
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let mut elsewhere = Rootfs::new();
@@ -325,7 +365,12 @@ fn steps_and_blobs_do_not_share_a_key_space() {
 
     let (image, changed) = stepped();
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let collided = atomos_oci::digest::Digest::read(&format!("sha256:{}", key()))
@@ -346,9 +391,21 @@ fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let (image, changed) = stepped();
     let (one, other) = (crate_key(b"one step"), crate_key(b"another step"));
-    cache.keep(&one, &image, &changed, &changed).expect("kept");
     cache
-        .keep(&other, &image, &changed, &changed)
+        .keep(
+            &one,
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
+        .expect("kept");
+    cache
+        .keep(
+            &other,
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let steps = workspace.path().join("steps");
@@ -393,7 +450,8 @@ fn where_a_registry_hands_out_tokens_is_kept_per_repository() {
         "a token is for one repository"
     );
     assert_eq!(
-        Cache::fresh(workspace.path())
+        Cache::at(workspace.path())
+            .map(Cache::fresh)
             .expect("a usable cache")
             .token_source("registry.example", "library/debian"),
         None,
@@ -430,10 +488,17 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     // `--fresh` distrusts what is stored; it does not stop storing, so the
     // build after it is warm again.
     let workspace = common::directory("fresh");
-    let fresh = Cache::fresh(workspace.path()).expect("a usable cache");
+    let fresh = Cache::at(workspace.path())
+        .map(Cache::fresh)
+        .expect("a usable cache");
     let (image, changed) = stepped();
     fresh
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
     let bytes = b"a layer of a container image".to_vec();
     let digest = digest_of(&bytes);
@@ -526,7 +591,9 @@ fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
     let workspace = common::directory("blocks-fresh");
     let counting = Counting::default();
 
-    let fresh = Cache::fresh(workspace.path()).expect("a usable cache");
+    let fresh = Cache::at(workspace.path())
+        .map(Cache::fresh)
+        .expect("a usable cache");
     let first = fresh.remembering(&counting, "test".to_owned());
     first.compress(b"a block").expect("compressed");
     first.compress(b"a block").expect("compressed again");
@@ -655,7 +722,12 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     kept.remove("/opt/thing").expect("removed");
     let changed = kept.take_changes();
     cache
-        .keep(&plan.steps[0].key, &kept, &changed, &changed)
+        .keep(
+            &plan.steps[0].key,
+            &kept,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     let mut image = Rootfs::new();
@@ -689,7 +761,12 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
     let cache = cache_at(&workspace);
     let (image, changed) = stepped();
     cache
-        .keep(&key(), &image, &changed, &changed)
+        .keep(
+            &key(),
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
         .expect("kept");
 
     // Framed the way the store frames an entry, sealed the way the engine
@@ -814,4 +891,70 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
     let again = built();
     assert_eq!(again.from_cache, [true, true]);
     assert_eq!(again.built, ran.built);
+}
+
+#[test]
+fn what_a_step_used_when_it_ran_is_used_again_whenever_its_result_is_served() {
+    // A step served from the cache does not run, and reads nothing of what
+    // it was made of: what it used is kept beside its result and noted again,
+    // so that a build whose every step is a hit still reaches the recipe's
+    // result and the packages the steps were made of (Nix's references).
+    use atomos_cache::usage::Reference;
+    let workspace = common::directory("references");
+    let (image, changed) = stepped();
+    let used: std::collections::BTreeSet<Reference> = [
+        Reference::new("recipes", &"a".repeat(64)),
+        Reference::new("packages/pool", &format!("{}.deb", "b".repeat(64))),
+    ]
+    .into_iter()
+    .collect();
+    let first = cache_at(&workspace);
+    first
+        .keep(&key(), &image, (&changed, &changed), &used)
+        .expect("kept");
+    let kept = first.used();
+    assert_eq!(kept.len(), 2, "the result and its references: {kept:?}");
+    assert!(kept.iter().all(|reference| reference.place == "steps"));
+    drop(first);
+
+    let second = cache_at(&workspace);
+    assert!(restored(&second, &key(), &mut Rootfs::new()));
+    let served = second.used();
+    assert!(used.is_subset(&served), "{served:?}");
+    assert!(
+        kept.is_subset(&served),
+        "and the result and its references themselves"
+    );
+
+    // A step that used nothing beside the tree keeps nothing beside its
+    // result, and a list that does not read is a list of nothing.
+    let other = crate_key(b"another step");
+    let third = cache_at(&workspace);
+    third
+        .keep(
+            &other,
+            &image,
+            (&changed, &changed),
+            &std::collections::BTreeSet::new(),
+        )
+        .expect("kept");
+    assert_eq!(third.used().len(), 1, "the result alone");
+    for path in files_under(&workspace.path().join("steps")) {
+        let bytes = fs::read(&path).expect("read");
+        if bytes.windows(13).any(|window| window == b"packages/pool") {
+            let mut damaged = bytes.clone();
+            let at = damaged.len() - 2;
+            damaged[at] ^= 0x20;
+            fs::write(&path, damaged).expect("damaged");
+        }
+    }
+    let fourth = cache_at(&workspace);
+    assert!(restored(&fourth, &key(), &mut Rootfs::new()), "still a hit");
+    assert!(
+        !fourth
+            .used()
+            .iter()
+            .any(|reference| reference.place == "recipes"),
+        "a damaged list notes nothing"
+    );
 }

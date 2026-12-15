@@ -1642,6 +1642,7 @@ fn assembled(
         epoch: upstream.epoch(),
         admitted: admitted.as_ref(),
         recipes: from_source.then_some(&recipes),
+        usage: cache.usage(),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(

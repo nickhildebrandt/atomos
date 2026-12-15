@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use atomos_cli::arguments::{
     Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName,
-    TestArguments, a_cache_size,
+    TestArguments,
 };
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
@@ -22,6 +22,7 @@ use clap::Parser as _;
 
 mod admin;
 mod build;
+mod cache;
 mod derived;
 mod dns;
 mod git_signing;
@@ -130,6 +131,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
+        Command::Cache { what } => cache::command(what, output),
         Command::Lock { what } => return lock::command(what, cli.yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Release(arguments) => release::command(arguments, cli.yes, output),
@@ -552,24 +554,6 @@ pub(crate) fn default_cache() -> Result<PathBuf> {
     cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
 }
 
-/// How much the cache may keep: what `--cache-size` said, or
-/// `ATOMOS_CACHE_SIZE` where it said nothing, or the tool's own (Q-213).
-fn cache_ceiling(said: Option<u64>) -> Result<u64> {
-    ceiling_from(said, std::env::var_os("ATOMOS_CACHE_SIZE"))
-}
-
-/// [`cache_ceiling`], from what the flag and the variable say.
-fn ceiling_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<u64> {
-    match (said, variable) {
-        (Some(bytes), _) => Ok(bytes),
-        (None, Some(variable)) => {
-            let text = variable.to_string_lossy();
-            a_cache_size(&text).map_err(|why| anyhow::anyhow!("ATOMOS_CACHE_SIZE={text}: {why}"))
-        }
-        (None, None) => Ok(atomos_cache::CEILING),
-    }
-}
-
 /// Where results are kept: where `--cache` says, or [`default_cache`].
 ///
 /// As an absolute path: the sandbox binds the package cache in from inside a
@@ -865,7 +849,9 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{a_cache_size, built, cache_ceiling, cache_root, cache_under, ceiling_from};
+    use atomos_cli::arguments::a_cache_size;
+
+    use super::{built, cache_root, cache_under};
 
     #[test]
     fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {
@@ -915,28 +901,12 @@ mod tests {
     }
 
     #[test]
-    fn the_cache_keeps_what_its_flag_or_its_variable_says_or_fifty_gibibytes() {
-        // Q-213: settable, the flag before the variable, the tool's own
-        // without either -- a size as a configuration writes one.
-        let given = |value: &str| Some(std::ffi::OsString::from(value));
+    fn a_cache_size_is_a_size_as_a_configuration_writes_one() {
         assert_eq!(a_cache_size("80GiB"), Ok(80 << 30));
         for refused in ["80GB", "80", "lots"] {
             let why = a_cache_size(refused).expect_err("not a size");
             assert!(why.contains("binary unit"), "{refused}: {why}");
         }
         assert!(a_cache_size("0GiB").is_err(), "nothing is no size");
-        assert_eq!(
-            ceiling_from(Some(1 << 30), given("80GiB")).expect("said"),
-            1 << 30
-        );
-        assert_eq!(ceiling_from(None, given("80GiB")).expect("said"), 80 << 30);
-        assert_eq!(ceiling_from(None, None).expect("the tool's"), 50 << 30);
-        let said = format!(
-            "{:#}",
-            ceiling_from(None, given("80GB")).expect_err("refused")
-        );
-        assert!(said.starts_with("ATOMOS_CACHE_SIZE=80GB: "), "{said}");
-        // What the build is given, read from where it reads it.
-        assert_eq!(cache_ceiling(Some(7)).expect("said"), 7);
     }
 }

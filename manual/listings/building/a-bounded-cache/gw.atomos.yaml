@@ -1,0 +1,5 @@
+# gw -- the project's one machine: a virtual machine, its disk in QEMU's
+# format.
+
+target: vm
+outputs: [qcow2]

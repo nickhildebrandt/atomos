@@ -604,7 +604,7 @@ check_dependency_direction() {
         # (decision 0089). And the keys the journal's verification key is
         # escrowed to, written as the keyring's escrow reads them (Q-439).
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-threats atomos-vault"
-        "atomos-cache:"
+        "atomos-cache: atomos-cryptography"
         "atomos-oci: atomos-https atomos-cryptography"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs

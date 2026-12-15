@@ -184,15 +184,19 @@ is slow for a reason nobody can see.
 
 `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos` — each only when it is an
 absolute path; with neither, the build refuses and asks for `--cache`, rather
-than guessing a directory the machine may clear — and five directories in it:
-`steps` for what steps produced, `blobs` for what a registry served, `recipes` for what the build facility built, `packages`
-for Debian's packages, and `sandbox` for every running build's working
-area. A cache belongs where the operating system
+than guessing a directory the machine may clear. In it, the places that hold
+entries: `steps` for what steps produced, `blobs` for what a registry served,
+`recipes` for what the build facility built, `scan` for the feeds a scan
+fetched, `packages/pool` for Debian's packages, and `tests` for the images
+made from an image for a test. Beside them, what keeps them in bounds:
+`roots` for what each record still uses and `leases` for the builds running
+now; and what is no place's, each bounded as [below](#it-does-not-grow-without-bound):
+`sandbox` for every running build's working area, `prober` for the test's
+other machine and its own cache, `lock` for the images `atomos lock update`
+builds, `test` for the files of a test run that failed. A cache belongs
+where the operating system
 expects one, because that is what makes "the system may clear it" true rather
 than a claim.
-
-Until 2026-10-04 the four were one level deeper, in `atomos/steps/`; a cache
-from before then is not read and can be deleted.
 
 `atomos build --cache <dir>` puts it somewhere else; `--fresh` does every step
 again. Neither changes what the build produces: a build from a full cache and a
@@ -226,57 +230,143 @@ unverified layer is arbitrary code in the image.
 
 ## It does not grow without bound
 
-The cache keeps **fifty gibibytes**, all of it together, and throws away what
-has gone longest unused (Q-213): the steps' results, the blobs, and Debian's
-packages in the pool, `packages/pool` ([the packages](packages.md)) --
-whichever of them it is in, the oldest goes first. Of the packages only the
-`.deb` files are counted and taken: a package still being written, whose name
-starts with a dot, is not the cache's to touch, and a package taken is fetched
-again, checked against its index, the next time a step wants it. A package a
-build finds there and hands over is used, as an entry read is.
+**What something still uses stays, and what nothing uses goes** (the owner,
+2026-12-15; [decision 0091](../decisions/0091-the-cache-kept-by-reachability.md)).
+A cache that is cut by size and age alone throws away the root filesystem
+every image needs because it was laid a week ago, and keeps a package no
+image has named since; one cut by what is still used keeps exactly what the
+next build of any machine asks for. That is what Nix's garbage collector
+does with its roots, and what this one is built after; the concepts are
+[the manual's](../../manual/src/concepts/the-build-cache.md).
 
-A package step's layer is tens of megabytes and every other step's is a couple
-of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)), a
-root's packages a few hundred megabytes: fifty gibibytes is months of a build
-machine's work. Walking that many entries takes a quarter of a second,
-once per build ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
+**A root is a record.** Every build notes what it reads and what it keeps
+of the cache -- every step's result, every recipe, every blob, every
+package handed to a step, the image a test boots -- and registers all of it
+as the root of the record it writes, `<name>.manifest.json`, in `roots/`:
+before the record is put in place, so that a build killed between the two
+leaves the record before it, and that record's root, as they were. A step
+served from the cache brings what it used when it ran, kept beside its
+result, so a build all of whose steps are kept still reaches the packages
+and the recipe they were made of. A record kept is a build that can be made
+again from it ([built from a record](../cli.md#built-from-a-record)): what
+it reached is still there, and what was let go of it is fetched again from
+snapshot.debian.org.
 
-**It may be set**, by `--cache-size` or `ATOMOS_CACHE_SIZE` -- a size as a
-configuration writes one, `80GiB` -- the flag before the variable. This page
-used to argue the other way: a cache with a setting is one somebody sets too
-high once and never looks at again. The owner decided it may be (Q-213),
-because the disk it is on is the build machine's operator's to know and the
-tool's is not; it stays a setting of the tool, never a field of a
-configuration, which describes a machine rather than where it is built.
-`--fresh` keeps what it makes under the same ceiling.
+**A record is known by its bytes.** A root lives as long as a file of the
+record's bytes, by their SHA-256, is at the record's path: a record touched,
+copied back from a backup or checked out again keeps its root; one written
+anew by the next build of that name, or deleted, ends it, and a collection
+takes the dead root away. The bytes are read once, and again only where the
+system says the file changed -- its device, inode, length or modification
+time. A record moved or archived elsewhere is registered there with
+[`atomos cache keep`](../cli.md#atomos-cache-verb), which finds the root of the
+same bytes where the record was: keep it there before the next build
+collects the cache, or copy it first and keep the copy.
 
-**What is thrown away is only ever an entry**: a file named in hexadecimal in
-a folder of two hexadecimal characters, beginning with the store's own header.
-Trimming follows no link and counts nothing else, so a store opened on a
-folder that holds anything but a store -- a mistyped `--cache` -- takes
-nothing of it. Nor does a store read, write or take away anything through a
-link inside it -- its staging folder, a folder of entries, an entry: a
-store's folder may have come with somebody's repository, and a link there
-is a miss, a write refused, or left where it is; of Debian's packages, only the `.deb` files in
-`packages/pool` themselves.
+**A scan's report is a root of its own.** The feeds of a fetch are the
+named root `scan`, which the next fetch replaces. A scan that reproduces a
+report (`--feeds <report>`) roots what it took at that report, one root a
+report, which no fetch ends: NVD's and OSV's feeds cannot be fetched again
+as they were, and a report somebody keeps keeps them. A report a fetch wrote
+is kept with `atomos cache keep <report>`, by the feeds it names.
 
-"Used" means **read as well as written**, so the entry every build wants stays
-and the one nothing has asked for since goes. Tidying happens after a write and
-takes what has gone longest unused first, so the entry just written is the last
-to go: a write never pushes itself out — unless the entry alone is larger than
-the whole ceiling, which is written and gone again.
+**A running build holds what it uses.** It takes a lease, a file in
+`leases/` it keeps locked while it runs, and nothing it used since it began,
+nor anything its own record's roots reach, is taken -- so two builds in one
+cache, or a build and `atomos cache collect`, never take each other's
+entries. Before it takes anything a collection reads the leases again, and
+it looks at each entry once more right before it takes it: one used since
+the collection began -- by a build whose lease came after -- stays. A lease
+whose build died is unlocked by the kernel, and the next collection takes
+it away. `atomos test` holds a lease while it finds or makes the image it
+boots.
 
-Not after every write: tidying looks at every entry, and on a store holding a
-few images that was most of what a write cost. The first write a build makes
-walks the store and notes what it holds; every write after it is counted
-towards that, and the next walk is when the count says the ceiling may be
-passed ([measurement 0018](../measurements/0018-a-walk-per-write.md)). Another
-build writing to the same store at once is not counted, and is found at the
-next walk.
+**A cache is one account's, on a disk of the machine's own.** A lease is
+`flock(2)`, which NFS emulates with a lock of the process: a collection in
+the build's own process would find the build's lease free and take it. So a
+build refuses a cache whose filesystem `statfs(2)` names as anything but a
+local one -- ext4, XFS, Btrfs, ZFS, tmpfs, F2FS, bcachefs, overlayfs, ramfs,
+JFS or ReiserFS -- and says to keep the cache on a local disk with
+`--cache` or `XDG_CACHE_HOME`. And it refuses one whose directory belongs to
+another account: marking an entry used is setting its time, which only its
+owner may, and a cache several accounts share is one none of them can keep
+in order. A build service builds as an account of its own, its cache that
+account's. An entry that cannot be marked used is an error, never served
+unmarked.
 
-A write that never finished — a crash, a killed build — leaves its file in the
-staging directory, where nothing reads it. Tidying takes away what is a day
-old there, so the leftovers of a crash count for no more than a day.
+**What nothing reaches goes an hour after its last use.** The hour is for
+what is in no record yet: a build that failed and is tried again, a program
+that keeps entries without a lease. "Used" is read as well as written: an
+entry's modification time is set when it is served, which a cache on a disk
+mounted `noatime` keeps as well, and which costs nothing to find. Nothing
+used within a minute of a collection is taken, whatever its cap.
+
+**Never by a timer**: at the end of every build, of every scan, and of
+`atomos cache collect`. A cache nobody builds with is left as it is, and a
+build service that builds all day is collected all day. One collection runs
+at a time; one that finds another leaves the cache to it.
+
+**Two caps, each of its own, both optional** ([Q-213](../QUESTIONS.md)):
+
+- **The build machine's**, its operator's `--cache-size` or
+  `ATOMOS_CACHE_SIZE` -- a size as a configuration writes one, `80GiB`, the
+  flag before the variable -- bounds the whole cache. Past it, once
+  everything unreached is taken, what is reached goes, longest unused first,
+  whoever's it is.
+- **A project's**, `cache.size` ([its field](../schema/fields.md)), bounds
+  what that project's roots alone reach, and is met by taking only that:
+  an entry another project's root, or a root of no project, reaches too is
+  never taken for it. A project with a small cap pays for it with its own
+  entries, and never with another's.
+
+Without either, reachability alone decides, and the cache is what the kept
+records need. With one, a build is collected at its start as well as at its
+end. Neither takes what a running build holds, so a cache can stay above a
+cap by what the builds running now need -- and the build's summary says so,
+as it says what each collection freed and under which cap. Until 2026-12-15
+the cache kept fifty gibibytes, all of it together, and took the oldest
+first ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
+
+**An entry weighs the blocks it takes**, not its length: a step's result of
+a few bytes takes a whole block, a sparse or compressed one fewer. A file
+linked under two names is weighed once, and taking one of its names frees
+nothing until the last is taken.
+
+**A build service keeps what its records keep.** One that writes every
+build to a new output directory keeps every record, and so pins every
+closure for ever: it deletes the records it no longer wants, or writes each
+build of a machine over the last. `atomos cache show` says what each root
+alone reaches -- what would go with it.
+
+**What is taken is only ever an entry**: in a store, a file named in
+hexadecimal in a folder of two hexadecimal characters, beginning with the
+store's own header; in `packages/pool` a `.deb` file and in `tests` an
+`.efi`, neither starting with a dot -- one being written does. A collection
+follows no link: a place reached through one is another cache's, as the
+prober's cache links the downloads of the cache it is in, and is neither
+walked nor collected; a store opened on a folder that holds anything but a
+store -- a mistyped `--cache` -- takes nothing of it. Nor does a store
+read, write or take away anything through a link inside it -- its staging
+folder, a folder of entries, an entry: a store's folder may have come with
+somebody's repository, and a link there is a miss, a write refused, or left
+where it is.
+
+**A collection killed at any moment leaves every entry whole or gone.** An
+entry is one file and taking it is one `unlink(2)`, which the system does
+whole or not at all; a reader that has it open reads it to its end. There
+is nothing to rename aside first. A write that never finished -- a crash, a
+killed build -- leaves its file in the staging directory, where nothing
+reads it, and a collection takes away what is a day old there, as it does a
+root's file a crash left half-written.
+
+**What lies beside the places is bounded too**, each by its own rule:
+
+| | |
+| --- | --- |
+| `sandbox/` | Each running build's working area, locked while it runs: every build clears what a killed one left as it begins |
+| `prober/` | The test's prober: a cache of its own, which its builds collect as every build does, and one set of images each build of it replaces |
+| `lock/<project>/<machine>/` | The images `atomos lock update` built, under a digest of the project's path, so that two projects with a machine of one name never build over each other: a machine that left the project goes at the next raise, a project that is gone at the end of the next build |
+| `test/` | The files of a test run that failed, kept for a person to read: until the same test next passes, or two weeks at most -- taken away at the end of a build or a test, never by a timer. A run under way holds its own, locked |
 
 ## Related
 

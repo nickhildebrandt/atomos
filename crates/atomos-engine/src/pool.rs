@@ -72,6 +72,11 @@ pub enum Error {
         /// Its SHA-256, as given.
         sha256: String,
     },
+    /// A package kept that cannot be marked used, which is never handed
+    /// over unmarked: what keeps a collection beside the build from taking
+    /// it.
+    #[error(transparent)]
+    Unmarked(#[from] atomos_cache::Error),
     /// A file could not be written, handed over or read.
     #[error("{}", path.display())]
     Io {
@@ -214,9 +219,12 @@ impl Pool {
         let kept = self.directory.join(format!("{}{ENDING}", package.sha256));
         let handed = archives.join(&package.file);
         if let Some(mut file) = held(&kept, package) {
-            // Used now, so the last of them to go when the cache is full
-            // (Q-213); a package that cannot be marked is still there.
-            let _ = file.set_modified(std::time::SystemTime::now());
+            // Used now: what keeps a collection beside the build from
+            // taking it, and the last of them to go under a cap. One that
+            // cannot be marked is an error, never handed over unmarked --
+            // never in a cache a lease was taken on, which is this
+            // account's.
+            atomos_cache::marked_used(&file, &kept)?;
             // From the file that was held to the hash, not from its name
             // again: what is handed over is what was checked.
             hand(&handed, |target| clone(&mut file, target))?;

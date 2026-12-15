@@ -350,7 +350,9 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
     // A store that keeps nothing keeps nothing, and says nothing of it.
     facility::keep(&Cache::none(), &key, &result);
     assert!(
-        Cache::fresh(directory.path()).is_ok_and(|fresh| facility::built(&fresh, &key).is_none())
+        Cache::at(directory.path())
+            .map(Cache::fresh)
+            .is_ok_and(|fresh| facility::built(&fresh, &key).is_none())
     );
 }
 
@@ -648,6 +650,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         epoch: Some(1_796_256_000),
         admitted: None,
         recipes: Some(&recipes),
+        usage: &atomos_cache::usage::Usage::new(),
     };
     let built = |supplies: Option<&atomos_engine::run::Supplies<'_>>| {
         let mut image = Rootfs::new();
@@ -682,6 +685,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     // such step, or a test's.
     let without = atomos_engine::run::Supplies {
         recipes: None,
+        usage: &atomos_cache::usage::Usage::new(),
         ..supplies
     };
     built(Some(&without));
@@ -721,6 +725,7 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
         epoch: Some(1_796_256_000),
         admitted: None,
         recipes: None,
+        usage: &atomos_cache::usage::Usage::new(),
     };
     said();
     // A step's result is kept under the certificate of the key that signed
@@ -759,4 +764,65 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     assert!(reused(&otherwise), "its own result again");
     assert!(reused(&recipes), "the first key's result, still kept");
     assert_eq!(said(), Vec::<String>::new(), "nothing ran again");
+}
+
+#[test]
+fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
+    // The step that built from source is served from the cache and runs no
+    // recipe; what its result was made of is reached all the same, so that
+    // a collection keeps the recipe's result for the next build whose step
+    // runs again -- another db key, an earlier step changed.
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Bench {
+        registry,
+        plan,
+        directory,
+        catalogue,
+    } = bench();
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let universe = Universe::of(&catalogue);
+    said();
+    let build = || {
+        let cache = Cache::at(directory.path()).expect("a store");
+        let recipes = Recipes::new(&cache, &signer, &fetched);
+        let report = atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut Rootfs::new(),
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (
+                &Asked,
+                Some(&atomos_engine::run::Supplies {
+                    catalogue: &catalogue,
+                    universe: &universe,
+                    fetch: &fetched,
+                    epoch: Some(1_796_256_000),
+                    admitted: None,
+                    recipes: Some(&recipes),
+                    usage: cache.usage(),
+                }),
+            ),
+            &cache,
+            &atomos_engine::progress::Silent,
+        )
+        .expect("built");
+        (report.ran.len(), cache.used())
+    };
+    let (ran, first) = build();
+    assert!(ran > 0, "built");
+    let recipe = |used: &std::collections::BTreeSet<atomos_cache::usage::Reference>| {
+        used.iter()
+            .filter(|reference| reference.place == atomos_engine::store::RECIPES)
+            .count()
+    };
+    assert_eq!(recipe(&first), 1, "the recipe's result, kept: {first:?}");
+    let _ = said();
+    let (ran, second) = build();
+    assert_eq!(ran, 0, "every step from the cache");
+    assert_eq!(said(), Vec::<String>::new(), "no recipe ran");
+    assert_eq!(recipe(&second), 1, "and its result reached: {second:?}");
 }

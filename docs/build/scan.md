@@ -110,8 +110,10 @@ entity tag and its date. None of the five is signed by its publisher, so the
 scan holds what it can: NVD's feed to the size and SHA-256 its `.meta` file
 says -- asked for once more where the two disagree, since NVD may change
 both between the two requests -- and every feed to its own SHA-256, under
-which it is kept in the cache, `<cache>/scan`, under the cache's one ceiling
-(Q-213), and read back only if it still is. A report names every feed it
+which it is kept in the cache, `<cache>/scan`, as long as the scan's root
+reaches it -- the feeds of its last fetch and of every reproduction since
+([the cache](cache.md#it-does-not-grow-without-bound)) -- and read back only
+if it still is. A report names every feed it
 took by that digest.
 
 A feed is written to the cache as it arrives and read from it as it is

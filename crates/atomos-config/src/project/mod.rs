@@ -103,6 +103,11 @@ pub struct Project {
     /// turned off (decision 0089).
     #[serde(default)]
     pub dns: Option<crate::schema::dns::ProjectDns>,
+    /// How much of the build machine's disk the project's builds may keep
+    /// in atomos's cache; without it, what an image or a record still uses
+    /// is kept and nothing else (the owner, 2026-12-15).
+    #[serde(default)]
+    pub cache: Option<crate::schema::cache::Cache>,
 }
 
 /// A place machines are at.
@@ -485,6 +490,9 @@ impl Project {
         crate::coherence::acknowledge::validate(path, &self.acknowledge)?;
         if let Some(update) = &self.update {
             crate::schema::update::validate(path, update, &self.administrators)?;
+        }
+        if let Some(cache) = &self.cache {
+            crate::schema::cache::validate(path, cache)?;
         }
         if let Some(dns) = &self.dns {
             let networks: Vec<&str> = self
