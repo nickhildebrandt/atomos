@@ -14,38 +14,51 @@ use super::{ARRIVING, Prober, RUN, Stand, itself, run};
 use crate::answer::{Answer, Ran, output_within};
 use crate::asked::Service;
 
-/// Whether anything on the network in `namespace` offers an address, asked by
-/// a client that takes none: on a network the prober stands on as a
-/// neighbour, which the machine is to hand no address on.
-pub(super) fn offered(namespace: &str) -> bool {
+/// What a client of busybox's says asking once for an address on the wire
+/// in `namespace` -- three times at most, two seconds each -- with
+/// `handed.sh` as its script, which says what it was handed and takes it
+/// for nothing.
+fn asked_once(namespace: &str) -> Result<Ran, String> {
+    let script = Path::new(RUN).join("handed.sh").display().to_string();
     output_within(
         &[
-            "ip",
-            "netns",
-            "exec",
-            namespace,
-            "busybox",
-            "udhcpc",
-            "-i",
-            "wire",
-            "-n",
-            "-q",
-            "-f",
-            "-t",
-            "3",
-            "-T",
-            "2",
-            "-s",
-            "/bin/true",
+            "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire", "-n", "-q", "-f",
+            "-t", "3", "-T", "2", "-s", &script,
         ],
         Duration::from_secs(20),
     )
-    .is_ok_and(|ran| ran.worked)
+}
+
+/// The server that hands an address on the network in `namespace` now, by
+/// the identifier it hands with it, asked by a client that takes none --
+/// none where no server hands one.
+fn serving(namespace: &str) -> Option<Ipv4Addr> {
+    asked_once(namespace)
+        .ok()
+        .filter(|ran| ran.worked)
+        .and_then(|ran| server_in(&ran.printed))
+}
+
+/// The server a DHCP client's script said it was handed its address by:
+/// the server identifier that came with it (RFC 2131, 4.3.1, option 54),
+/// which busybox's client gives its script as `serverid` -- none where the
+/// script said none.
+fn server_in(printed: &str) -> Option<Ipv4Addr> {
+    printed
+        .lines()
+        .find_map(|line| line.strip_prefix("server ")?.trim().parse().ok())
 }
 
 /// What the DHCP client runs once it is handed an address: says it, and
-/// takes it for nothing -- the namespace keeps the address it has.
-const HANDED_TO: &str = "#!/bin/sh\n[ \"$1\" = bound ] && echo \"handed $ip\"\nexit 0\n";
+/// the server that handed it, and takes it for nothing -- the namespace
+/// keeps the address it has.
+const HANDED_TO: &str = "#!/bin/sh
+\
+    if [ \"$1\" = bound ]; then\n\
+    \techo \"handed $ip\"\n\
+    \techo \"server $serverid\"\n\
+    fi\n\
+    exit 0\n";
 
 /// What the DHCP client said when it was asked for an address: the address
 /// it was handed, none -- busybox's "no lease, failing", the machine's no --
@@ -89,10 +102,12 @@ pub(super) fn leases(namespace: &str) -> PathBuf {
 }
 
 /// What a DHCP client does with the address it is handed: put it on the card,
-/// and the router it is told of as the way out.
+/// and the router it is told of as the way out -- and say the server that
+/// handed it.
 const BOUND: &str = "#!/bin/sh\n\
     case \"$1\" in\n\
     bound|renew)\n\
+    \techo \"server $serverid\"\n\
     \tip addr flush dev \"$interface\"\n\
     \tip addr add \"$ip/$mask\" dev \"$interface\"\n\
     \t[ -n \"$router\" ] && ip route replace default via \"${router%% *}\" dev \"$interface\"\n\
@@ -506,7 +521,7 @@ impl Prober {
 
     /// An address on the wire, from the network's DHCP server, waited for
     /// as the machine that runs the network boots: whether one came, kept
-    /// with the address.
+    /// with the address and the server that handed it.
     pub(super) fn lease(
         &mut self,
         namespace: &str,
@@ -515,7 +530,7 @@ impl Prober {
     ) -> Result<bool, String> {
         let script = bound.to_string_lossy();
         let started = std::time::Instant::now();
-        let leased = loop {
+        let handed = loop {
             let tried = output_within(
                 &[
                     "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire", "-n",
@@ -523,14 +538,17 @@ impl Prober {
                 ],
                 Duration::from_secs(40),
             );
-            if tried.is_ok_and(|ran| ran.worked) {
-                break true;
+            if let Ok(ran) = tried
+                && ran.worked
+            {
+                break Some(server_in(&ran.printed));
             }
             if started.elapsed() > ARRIVING {
-                break false;
+                break None;
             }
         };
-        self.leased.insert(name.to_owned(), leased);
+        let leased = handed.is_some();
+        self.leased.insert(name.to_owned(), handed.flatten());
         if leased {
             let shown = run(&[
                 "ip", "-n", namespace, "-4", "-o", "addr", "show", "dev", "wire",
@@ -614,6 +632,27 @@ impl Prober {
         }
     }
 
+    /// Whether the machine's DHCP server answers at `address` on `network`,
+    /// asked as a client asks from `namespace`: the server that handed the
+    /// prober its lease there was `address` -- or, asked `afresh` of a
+    /// machine broken since, or where the prober took no lease, the server
+    /// that hands one now is. Told by the identifier the server hands with
+    /// the address, never by an address alone: any server on the link
+    /// answers a broadcast.
+    pub(super) fn dhcp_answers(
+        &self,
+        network: &str,
+        address: Ipv4Addr,
+        namespace: &str,
+        afresh: bool,
+    ) -> bool {
+        let server = match self.leased.get(network) {
+            Some(server) if !afresh => *server,
+            _ => serving(namespace),
+        };
+        server == Some(address)
+    }
+
     /// Whether a client on `network` is handed an address `within` a range,
     /// and whether it should be.
     pub(super) fn handed(&self, network: &str, within: &str, should: bool) -> Answer {
@@ -626,27 +665,7 @@ impl Prober {
         let Some(inside) = range_of(within) else {
             return Answer::Failed(format!("not asked: {within:?} is no range"));
         };
-        let script = Path::new(RUN).join("handed.sh").display().to_string();
-        let argv = [
-            "ip",
-            "netns",
-            "exec",
-            &side.namespace,
-            "busybox",
-            "udhcpc",
-            "-i",
-            "wire",
-            "-n",
-            "-q",
-            "-f",
-            "-t",
-            "3",
-            "-T",
-            "2",
-            "-s",
-            &script,
-        ];
-        let handed = match heard(output_within(&argv, Duration::from_secs(20))) {
+        let handed = match heard(asked_once(&side.namespace)) {
             Ok(handed) => handed,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
@@ -678,6 +697,7 @@ mod tests {
 
     use super::{
         ASKED_EVERY, BOUND, HANDED_TO, NAMED_WITHIN, heard, name_refused, range_of, scripts,
+        server_in,
     };
     use crate::answer::{Answer, output_within};
 
@@ -1028,18 +1048,107 @@ mod tests {
     }
 
     #[test]
-    fn the_dhcp_client_s_script_says_the_address_it_was_handed_and_takes_nothing() {
+    fn the_dhcp_client_s_script_says_the_address_it_was_handed_and_by_whom_and_takes_nothing() {
         let ran = |event: &str| {
             let out = std::process::Command::new("sh")
                 .args(["-c", HANDED_TO, "sh", event])
                 .env("ip", "192.168.10.123")
+                .env("serverid", "192.168.10.1")
                 .output()
                 .expect("sh runs");
             assert!(out.status.success(), "{event}");
             String::from_utf8_lossy(&out.stdout).into_owned()
         };
-        assert_eq!(ran("bound"), "handed 192.168.10.123\n");
+        let said = ran("bound");
+        assert_eq!(said, "handed 192.168.10.123\nserver 192.168.10.1\n");
+        assert_eq!(
+            server_in(&said),
+            Some("192.168.10.1".parse().expect("an address"))
+        );
         assert_eq!(ran("deconfig"), "");
+    }
+
+    #[test]
+    fn the_client_that_takes_an_address_says_the_server_that_handed_it() {
+        // `ip` stood in for by a function of the shell's that does
+        // nothing, defined before the script: what is asserted is what the
+        // script says, which the lease is kept with.
+        let stood_in = format!("ip() {{ :; }}\n{BOUND}");
+        let ran = |event: &str| {
+            let out = std::process::Command::new("sh")
+                .args(["-c", &stood_in, "sh", event])
+                .env("interface", "wire")
+                .env("ip", "192.168.10.123")
+                .env("mask", "24")
+                .env("serverid", "192.168.10.1")
+                .output()
+                .expect("sh runs");
+            assert!(out.status.success(), "{event}");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        for event in ["bound", "renew"] {
+            assert_eq!(
+                server_in(&ran(event)),
+                Some("192.168.10.1".parse().expect("an address")),
+                "{event}"
+            );
+        }
+        assert_eq!(server_in(&ran("deconfig")), None);
+    }
+
+    #[test]
+    fn the_server_is_read_from_the_line_that_names_it_and_nothing_else() {
+        assert_eq!(
+            server_in("handed 10.0.0.5\nserver 10.0.0.1 \n"),
+            Some("10.0.0.1".parse().expect("an address"))
+        );
+        // A server that named none -- busybox gives the script an empty
+        // `serverid` -- and what is no address are no server.
+        for none in [
+            "handed 10.0.0.5\nserver \n",
+            "server nobody\n",
+            "",
+            "served 10.0.0.1\n",
+        ] {
+            assert_eq!(server_in(none), None, "{none:?}");
+        }
+    }
+
+    #[test]
+    fn dhcp_answers_where_the_machine_handed_the_lease_and_nowhere_else() {
+        use super::super::Wire;
+        use super::super::layout::{networks, plan};
+        use super::super::tests::{ROUTER, standing};
+
+        let wire = Wire {
+            network: "private".to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let namespace = sides[0].namespace.clone();
+        let mut prober = standing(sides);
+        let machine: std::net::Ipv4Addr = "192.168.10.1".parse().expect("an address");
+        let other: std::net::Ipv4Addr = "192.168.10.2".parse().expect("an address");
+        let answers = |prober: &super::Prober, afresh: bool| {
+            prober.dhcp_answers("private", machine, &namespace, afresh)
+        };
+        // Handed by the machine: it answers, from the lease.
+        prober.leased.insert("private".to_owned(), Some(machine));
+        assert!(answers(&prober, false));
+        // Handed by another server on the link: the machine's did not answer.
+        prober.leased.insert("private".to_owned(), Some(other));
+        assert!(!answers(&prober, false));
+        // Handed nothing, or by a server that named itself not.
+        prober.leased.insert("private".to_owned(), None);
+        assert!(!answers(&prober, false));
+        // Asked afresh, the lease is not read: the server that hands one
+        // now is asked, and none does where no wire is up.
+        prober.leased.insert("private".to_owned(), Some(machine));
+        assert!(!answers(&prober, true));
+        // Nor where no lease was taken.
+        prober.leased.clear();
+        assert!(!answers(&prober, false));
     }
 
     #[test]

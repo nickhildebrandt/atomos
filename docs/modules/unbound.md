@@ -231,7 +231,10 @@ What the files apply:
   socket reaches over IPv4), link-local, site-local, unique local and the
   documentation's -- as dnsmasq's guard refused them -- strips an answer from upstream
   that names one -- which is how a page in a browser on a served
-  network is pointed at something behind the firewall. An office's own
+  network is pointed at something behind the firewall. The record goes
+  before the answer is validated: a signed answer stripped of it is bogus,
+  and a client is told SERVFAIL; one that asks with checking disabled
+  (`+cd`) is told NOERROR, and no address. An office's own
   resolver answers with its private addresses as a matter of course; with one
   in the list, the file says why it is not refused instead.
 - **A reverse question about a private address is answered here.** Unbound's
@@ -346,7 +349,9 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 - `unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key`
   (`atomos-testd`): an Unbound as every machine runs it, forwarding to the
   world the prober serves -- authenticated answers and denials, the forged
-  name refused, rebinding refused, and nothing passed on under another key.
+  name refused, rebinding refused -- SERVFAIL checked, and NOERROR without
+  the address unchecked, as `dns:refuses_rebinding` asks -- and nothing
+  passed on under another key.
 
 **Derived claims.** Asked on the running machine
 ([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)):
@@ -367,7 +372,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, with `dns.tls_name` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; `SERVFAIL` for `bogus.example`. Broken by leaving the validator out, for a moment |
-| `dns:refuses_rebinding` | L4 | `rebinding.example` answered with nothing of `192.168.1.5`. Broken by declaring it a private domain, for a moment |
+| `dns:refuses_rebinding` | L4 | `rebinding.example` answered -- NOERROR or NXDOMAIN -- with nothing of `192.168.1.5`. Asked with checking disabled (`dig +cd`, RFC 4035, 3.2.2): Unbound strips the address before it validates, and a signed answer stripped of its record is bogus, which a validating resolver says as SERVFAIL, the same as a resolver that reached nothing. Broken by declaring it a private domain, for a moment |
 | `networks:answers/…`, `networks:named/<network>`, `networks:apart/<network>` | L4 | The project's names, as [the networks page](networks.md) has them. A name is the lease's that asked for it first, while it lasts; a project machine's on DHCP is its card's alone ([`kea`](kea.md#the-names-of-the-leases)) |
 | `services:resolver/<network>`, `services:resolver_closed/…` | L4 | Port 53 reachable from the network served, and not from another |
 

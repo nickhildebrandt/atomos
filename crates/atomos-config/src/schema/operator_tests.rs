@@ -122,8 +122,9 @@ pub struct Test {
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
     /// The ports that answer at the machine's address on `network`, asked from
-    /// `from` -- of every TCP port, and the UDP ones a scanner can tell --
-    /// and no others: `[tcp/443]`, or `[]` for none.
+    /// `from` -- of every TCP port, the UDP ones a scanner can tell, and
+    /// DHCP's, asked as a client asks where `from` is `network` -- and no
+    /// others: `[tcp/443]`, or `[]` for none.
     #[serde(default)]
     pub reachable: Option<Spanned<Vec<Spanned<String>>>>,
     /// A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.

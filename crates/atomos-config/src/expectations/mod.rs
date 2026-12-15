@@ -500,8 +500,9 @@ pub enum Check {
         answered: bool,
     },
     /// The ports that answer at this machine's address on `on`, asked from
-    /// `network` -- every TCP port, and the UDP ones a scanner can tell --
-    /// are `ports` and no others; or, where not `answered`, none of them.
+    /// `network` -- every TCP port, the UDP ones a scanner can tell, and
+    /// DHCP's, asked as a client asks where `network` is `on` -- are `ports`
+    /// and no others; or, where not `answered`, none of them.
     ///
     /// Asked as the internet asks, by scanning: what answers is what a
     /// stranger finds, whatever the ruleset was meant to say.

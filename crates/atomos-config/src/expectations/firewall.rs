@@ -108,9 +108,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// TCP port asked, round 14's security
 /// scan by default, so that a port nobody declared is found whatever opened
 /// it. Of UDP only what a scanner can tell answering is listed, the
-/// resolver, DHCP and the clock: a port that answers nothing it is not asked
-/// in its own protocol, as `WireGuard`'s, is to a scanner a port that is
-/// closed.
+/// resolver and the clock, and DHCP, which the prober asks as a client asks
+/// (a server answers at the client's port, never the scanner's): a port that
+/// answers nothing it is not asked in its own protocol, as `WireGuard`'s, is
+/// to a scanner a port that is closed.
 fn answering(config: &Config) -> Vec<Expectation> {
     use crate::openings::Of;
     let openings = crate::openings::openings(config);

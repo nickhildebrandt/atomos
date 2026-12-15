@@ -668,8 +668,10 @@ mod tests {
 
     /// Unbound as every machine runs it -- on the configuration the unbound
     /// module writes, validating, and refusing an answer that rebinds a name
-    /// to a private network -- trusting `anchor` beside the root's keys, on
-    /// `port` of the loopback, forwarding to the world on `upstream`. As the
+    /// to a private network -- told `told` after it, a fragment of Unbound's
+    /// configuration: the anchor it trusts beside the root's keys, and what
+    /// a breaker tells it, if anything -- on `port` of the loopback,
+    /// forwarding to the world on `upstream`. As the
     /// image's Unbound, laid over this machine's (decision 0077), as root of
     /// a user and mount namespace of its own, which is the user who runs the
     /// test, and which Unbound keeps to rather than becoming one it is
@@ -683,7 +685,7 @@ mod tests {
         at: &std::path::Path,
         port: u16,
         upstream: u16,
-        anchor: &str,
+        told: &str,
     ) -> std::process::Child {
         let configuration = at.join(format!("unbound-{port}"));
         std::fs::create_dir_all(configuration.join("atomos.d"))
@@ -702,7 +704,7 @@ mod tests {
         std::fs::write(
             configuration.join("atomos.d/90-contained.conf"),
             format!(
-                "{anchor}server:\n    port: {port}\n    username: \"\"\n    pidfile: \"\"\n    \
+                "{told}server:\n    port: {port}\n    username: \"\"\n    pidfile: \"\"\n    \
                  use-syslog: no\n    do-not-query-localhost: no\n    so-reuseport: no\n"
             ),
         )
@@ -720,18 +722,33 @@ mod tests {
             .expect("unshare runs; the mechanism stage checks that it is installed")
     }
 
-    /// What `dig` says when it asks the resolver on `port` for `name`, once:
-    /// the image's, laid over this machine's.
-    fn dig(port: u16, name: &str) -> String {
+    /// What `dig` says when it asks the resolver on `port` for `query` -- a
+    /// name, after the options it is asked with, if any -- once: the
+    /// image's, laid over this machine's.
+    fn dig(port: u16, query: &str) -> String {
         let out = std::process::Command::new("unshare")
             .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
             .arg(format!(
-                "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time=2 {name}",
+                "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time=2 {query}",
                 atomos_testkit::oracle::laid_over()
             ))
             .output()
             .expect("dig runs");
         String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    /// What `dig` says when it asks the resolver on `port` for `query`, as
+    /// [`dig`] asks it: asked again while it says no status, until the
+    /// resolver has had the time it is given to start.
+    fn answered(port: u16, query: &str) -> String {
+        let until = std::time::Instant::now() + Timeout::Start.duration();
+        loop {
+            let said = dig(port, query);
+            if said.contains("status:") || std::time::Instant::now() > until {
+                return said;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
     }
 
     /// [`validating`] on a port of its own, once its socket listens there
@@ -740,10 +757,10 @@ mod tests {
     /// else's. `unshare` without `--fork` and the shell's `exec` leave
     /// Unbound in the process `unshare` started, so the process proven to
     /// hold the port is Unbound itself, never one before it.
-    fn started(at: &std::path::Path, upstream: u16, anchor: &str) -> (std::process::Child, u16) {
+    fn started(at: &std::path::Path, upstream: u16, told: &str) -> (std::process::Child, u16) {
         listening::started(
             Transport::Udp,
-            |port| validating(at, port, upstream, anchor),
+            |port| validating(at, port, upstream, told),
             std::process::Child::id,
         )
         .expect("Unbound listens on a port of its own")
@@ -782,18 +799,10 @@ mod tests {
             .prefix("atomos-testd-unbound-")
             .tempdir()
             .expect("a directory of the test's own");
+        let rebinding = atomos_config::expectations::world::REBINDING.0;
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
             let (mut unbound, port) = started(temporary.path(), upstream, anchor);
-            let asked = |name: &str| -> String {
-                let until = std::time::Instant::now() + Timeout::Start.duration();
-                loop {
-                    let said = dig(port, name);
-                    if said.contains("status:") || std::time::Instant::now() > until {
-                        return said;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                }
-            };
+            let asked = |query: &str| answered(port, query);
             let address = asked("a.root-servers.net");
             let placed = asked("clock.example.net");
             // A name the world has not: not under `invalid.`, which Unbound
@@ -802,11 +811,26 @@ mod tests {
             let bogus = asked(atomos_engine::world::BOGUS);
             let named = asked("wiki.example.org");
             let rebound = asked("intranet.example.org");
+            // The name the world rebinds, as `dns:refuses_rebinding` asks it:
+            // unchecked, the address stripped and the rest passed on --
+            // NOERROR, which a resolver that reached nothing could not say;
+            // checked, the stripped answer is bogus, SERVFAIL, which is all
+            // a resolver that reached nothing says.
+            let unchecked = asked(&format!("+cd {rebinding}"));
+            let checked = asked(rebinding);
             let _ = unbound.kill();
             let _ = unbound.wait();
             let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
             assert_eq!(read(&bogus).status, "SERVFAIL", "{bogus}");
             assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");
+            let stripped = read(&unchecked);
+            assert_eq!(
+                (stripped.status.as_str(), stripped.addresses.as_slice()),
+                ("NOERROR", &[][..]),
+                "{unchecked}"
+            );
+            assert!(!unchecked.contains("192.168.1.5"), "{unchecked}");
+            assert_eq!(read(&checked).status, "SERVFAIL", "{checked}");
             if trusted {
                 let named = read(&named);
                 assert_eq!(
@@ -840,5 +864,28 @@ mod tests {
                 assert!(address.contains("status: SERVFAIL"), "{address}");
             }
         }
+        // And told what breaks `dns:refuses_rebinding` -- the name let
+        // through as one the resolver may rebind -- the claim's own question,
+        // unchecked, is answered with the address: the claim catches the
+        // breaker, and is not held by a stripping that happens whatever the
+        // resolver is told.
+        let (mut unbound, port) = started(
+            temporary.path(),
+            upstream,
+            &format!(
+                "{}server:\n    private-domain: \"{rebinding}\"\n",
+                world.anchor
+            ),
+        );
+        let leaked = answered(port, &format!("+cd {rebinding}"));
+        let _ = unbound.kill();
+        let _ = unbound.wait();
+        let read = crate::probe::lookup::dug(&leaked).expect("an answer");
+        let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::REBINDING.1);
+        assert_eq!(
+            (read.status.as_str(), read.addresses.as_slice()),
+            ("NOERROR", &[address][..]),
+            "{leaked}"
+        );
     }
 }

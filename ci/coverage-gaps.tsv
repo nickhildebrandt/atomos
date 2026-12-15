@@ -113,12 +113,12 @@ crates/atomos-testd/src/nft.rs	13
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/backup.rs	82
 crates/atomos-testd/src/probe/crossing.rs	71
-crates/atomos-testd/src/probe/dhcp.rs	215
+crates/atomos-testd/src/probe/dhcp.rs	173
 crates/atomos-testd/src/probe/layout.rs	3
 crates/atomos-testd/src/probe/lookup.rs	84
 crates/atomos-testd/src/probe/mod.rs	157
 crates/atomos-testd/src/probe/pages.rs	54
-crates/atomos-testd/src/probe/ports.rs	113
+crates/atomos-testd/src/probe/ports.rs	75
 crates/atomos-testd/src/probe/postgres.rs	111
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62

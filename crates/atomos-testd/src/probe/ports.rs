@@ -7,7 +7,6 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use super::crossing::echoed;
-use super::dhcp::offered;
 use super::{ECHO, Prober, run};
 use crate::answer::{Answer, output_within};
 
@@ -34,12 +33,75 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
 }
 
 /// The UDP ports scanned beside those a test names: the ones a service
-/// answers on that a scanner can tell answering -- the resolver, DHCP, TFTP,
-/// the clock, `NetBIOS`, SNMP, IKE, syslog, RIP, `OpenVPN`, SSDP, `IPsec`
-/// over NAT, SIP, mDNS, memcached, `WireGuard`'s default.
-const UDP_SCANNED: [u16; 17] = [
-    53, 67, 69, 123, 137, 138, 161, 500, 514, 520, 1194, 1900, 4500, 5060, 5353, 11211, 51820,
+/// answers on that a scanner can tell answering -- the resolver, TFTP, the
+/// clock, `NetBIOS`, SNMP, IKE, syslog, RIP, `OpenVPN`, SSDP, `IPsec` over
+/// NAT, SIP, mDNS, memcached, `WireGuard`'s default.
+const UDP_SCANNED: [u16; 16] = [
+    53, 69, 123, 137, 138, 161, 500, 514, 520, 1194, 1900, 4500, 5060, 5353, 11211, 51820,
 ];
+
+/// DHCP's server port, which no scanner can tell answering: a server answers
+/// a client that is not relayed at the client's port, 68 -- to the address
+/// it hands, or broadcast (RFC 2131, 4.1) -- and never at the port the
+/// question came from, which is where nmap's DHCPINFORM listens for one.
+/// Asked as a client asks instead, on the network the machine serves it on.
+const DHCP: &str = "udp/67";
+
+/// What nmap is asked to scan, as its `-p` says it: every TCP port, and of
+/// UDP the ports `listed` names and those [`UDP_SCANNED`] adds -- but not
+/// DHCP's, which is not asked of a scanner ([`DHCP`]).
+fn scan_spec(listed: &[&str]) -> String {
+    let mut udp: Vec<u16> = listed
+        .iter()
+        .filter(|port| **port != DHCP)
+        .filter_map(|port| port.strip_prefix("udp/")?.parse().ok())
+        .chain(UDP_SCANNED)
+        .collect();
+    udp.sort_unstable();
+    udp.dedup();
+    let udp: Vec<String> = udp.iter().map(ToString::to_string).collect();
+    format!("T:1-65535,U:{}", udp.join(","))
+}
+
+/// What a scan found answering -- `open`, as [`open_ports`] reads it --
+/// with DHCP, where its server answers ([`Prober::dhcp_answers`]), held to
+/// `listed`: the ports that answer `asked` are those and no others, or,
+/// where not `should`, none of them.
+fn scan_verdict(
+    mut open: Vec<String>,
+    dhcp: bool,
+    (listed, should): (&[&str], bool),
+    asked: &str,
+) -> Answer {
+    if dhcp {
+        open.push(DHCP.to_owned());
+        open.sort();
+    }
+    if should {
+        let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
+        wanted.sort();
+        if open == wanted {
+            Answer::Ok
+        } else {
+            Answer::Failed(format!(
+                "{} answer {asked}, where {} are to",
+                said_of(&open),
+                said_of(&wanted)
+            ))
+        }
+    } else {
+        let answering: Vec<String> = listed
+            .iter()
+            .filter(|port| open.iter().any(|open| open == *port))
+            .map(|port| (*port).to_owned())
+            .collect();
+        if answering.is_empty() {
+            Answer::Ok
+        } else {
+            Answer::Failed(format!("{} answer {asked}", answering.join(", ")))
+        }
+    }
+}
 
 /// How long a scan of every port has: a machine that drops what it does not
 /// answer is scanned at the rate given, and each port asked twice.
@@ -151,15 +213,10 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
-        // DHCP is asked as a client asks: whether the machine handed the
-        // prober an address on the network it runs.
-        let reached = if port == "udp/67" && network == on {
-            Ok(self
-                .leased
-                .get(network)
-                .copied()
-                .filter(|_| !afresh)
-                .unwrap_or_else(|| offered(&from.namespace)))
+        // DHCP is asked as a client asks: whether the machine's server
+        // hands the prober an address on the network it runs.
+        let reached = if port == DHCP && network == on {
+            Ok(self.dhcp_answers(network, address, &from.namespace, afresh))
         } else {
             Self::reachable(&from.namespace, address, port)
         };
@@ -178,23 +235,24 @@ impl Prober {
     }
 
     /// Whether the ports that answer at the machine's address on `on`, asked
-    /// from `network` -- every TCP port, and the UDP ones a scanner can tell
-    /// -- are `ports` and no others, or, where not `should`, none of them.
-    pub(super) fn scanned(&self, (network, on): (&str, &str), ports: &str, should: bool) -> Answer {
+    /// from `network` -- every TCP port, the UDP ones a scanner can tell,
+    /// and DHCP's where the prober stood on `network` as the machine's
+    /// client, asked as a client asks -- are `ports` and no others, or,
+    /// where not `should`, none of them. DHCP's is answered as
+    /// [`Prober::dhcp_answers`] answers it, `afresh` where asked so.
+    pub(super) fn scanned(
+        &self,
+        (network, on): (&str, &str),
+        ports: &str,
+        should: bool,
+        afresh: bool,
+    ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
         let listed: Vec<&str> = ports.split(',').filter(|port| *port != "-").collect();
-        let mut udp: Vec<u16> = listed
-            .iter()
-            .filter_map(|port| port.strip_prefix("udp/")?.parse().ok())
-            .chain(UDP_SCANNED)
-            .collect();
-        udp.sort_unstable();
-        udp.dedup();
-        let udp: Vec<String> = udp.iter().map(ToString::to_string).collect();
-        let spec = format!("T:1-65535,U:{}", udp.join(","));
+        let spec = scan_spec(&listed);
         let target = address.to_string();
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(nmap_scanning(&["-sT", "-sU"], &spec, &target));
@@ -203,38 +261,84 @@ impl Prober {
             Ok(ran) => return Answer::Failed(format!("nmap failed: {}", ran.said.trim())),
             Err(why) => return Answer::Failed(why),
         };
-        let open = open_ports(&printed);
-        let asked = format!("at {address} from {network}");
-        if should {
-            let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
-            wanted.sort();
-            if open == wanted {
-                Answer::Ok
-            } else {
-                Answer::Failed(format!(
-                    "{} answer {asked}, where {} are to",
-                    said_of(&open),
-                    said_of(&wanted)
-                ))
-            }
-        } else {
-            let answering: Vec<String> = listed
-                .iter()
-                .filter(|port| open.iter().any(|open| open == *port))
-                .map(|port| (*port).to_owned())
-                .collect();
-            if answering.is_empty() {
-                Answer::Ok
-            } else {
-                Answer::Failed(format!("{} answer {asked}", answering.join(", ")))
-            }
-        }
+        // A DHCP server answers a client on its own link alone, and the
+        // prober asks it where it stood there as one -- never beside the
+        // scan otherwise, whose wire a client of its own would share.
+        let dhcp = network == on && self.dhcp_answers(network, address, &from.namespace, afresh);
+        scan_verdict(
+            open_ports(&printed),
+            dhcp,
+            (&listed, should),
+            &format!("at {address} from {network}"),
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{open_in, open_ports};
+    use super::{open_in, open_ports, scan_spec, scan_verdict};
+    use crate::answer::Answer;
+
+    #[test]
+    fn dhcp_is_never_asked_of_the_scanner() {
+        // A server answers nmap's DHCPINFORM at the client's port, 68, and
+        // nmap waits at its own: the scan would call the port silent
+        // whatever the server does. Listed or not, it is not scanned; a
+        // port a test names is, once.
+        assert_eq!(
+            scan_spec(&["tcp/22", "udp/67", "udp/53", "udp/5000"]),
+            "T:1-65535,U:53,69,123,137,138,161,500,514,520,1194,1900,4500,5000,5060,5353,\
+             11211,51820"
+        );
+        assert_eq!(scan_spec(&[]), scan_spec(&["udp/67"]));
+    }
+
+    #[test]
+    fn dhcp_answers_a_scan_where_the_machine_s_server_answers() {
+        let found = || vec!["tcp/22".to_owned(), "udp/53".to_owned()];
+        let asked = "at 192.168.10.1 from lan";
+        let listed = ["tcp/22", "udp/53", "udp/67"];
+        // Handed one: the ports are the listed ones, in their order.
+        assert_eq!(
+            scan_verdict(found(), true, (&listed, true), asked),
+            Answer::Ok
+        );
+        // Handed none: DHCP is missing, and said to be.
+        assert_eq!(
+            scan_verdict(found(), false, (&listed, true), asked),
+            Answer::Failed(
+                "tcp/22, udp/53 answer at 192.168.10.1 from lan, where tcp/22, udp/53, udp/67 \
+                 are to"
+                    .to_owned()
+            )
+        );
+        // Handed one where nothing was to answer: DHCP among the extra.
+        assert_eq!(
+            scan_verdict(found(), true, (&["tcp/22", "udp/53"], true), asked),
+            Answer::Failed(
+                "tcp/22, udp/53, udp/67 answer at 192.168.10.1 from lan, where tcp/22, udp/53 \
+                 are to"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            scan_verdict(Vec::new(), false, (&[], true), asked),
+            Answer::Ok
+        );
+        assert_eq!(
+            scan_verdict(vec!["tcp/80".to_owned()], false, (&[], true), asked),
+            Answer::Failed("tcp/80 answer at 192.168.10.1 from lan, where none are to".to_owned())
+        );
+        // Where none of the listed is to answer: DHCP's answer is one.
+        assert_eq!(
+            scan_verdict(found(), true, (&["udp/67", "tcp/443"], false), asked),
+            Answer::Failed("udp/67 answer at 192.168.10.1 from lan".to_owned())
+        );
+        assert_eq!(
+            scan_verdict(found(), false, (&["udp/67", "tcp/443"], false), asked),
+            Answer::Ok
+        );
+    }
 
     #[test]
     fn the_open_ports_are_read_from_what_nmap_greps() {

@@ -444,7 +444,13 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
     // `rebinding.example` with one; what comes out is an answer -- the world
     // was asked, which a resolver that reaches nothing could not say -- with
     // nothing of the address in it. The real internet says the name does not
-    // exist, which is an answer from the world too.
+    // exist, which is an answer from the world too. Asked with checking
+    // disabled (RFC 4035, 3.2.2): Unbound strips the address before it
+    // validates, and a signed answer stripped of its record is bogus, which
+    // a validating resolver says as SERVFAIL -- what a resolver that reaches
+    // nothing says too. Unchecked, the stripped answer is passed on as it
+    // is: NOERROR, and no address. What dig said goes to the error output,
+    // where a claim that fails shows it.
     if dns.asks_only_the_internet() {
         out.push(Expectation {
             // The name let through as one the resolver may rebind, read
@@ -461,7 +467,8 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "said=$(dig +time=3 +tries=1 {REBINDING}) && \
+                        "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
+                         printf '%s\\n' \"$said\" >&2; \
                          printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
                          ! printf '%s\\n' \"$said\" | grep -qF '{}'",
                         answered(world::REBINDING)

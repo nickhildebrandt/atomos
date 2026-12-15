@@ -73,14 +73,20 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     // The world the prober stands for answers rebinding.example with a
     // private address; the machine's resolver must give nothing of it.
     // An answer, and not a resolver that reached nothing, whose empty answer
-    // has no address in it either.
+    // has no address in it either -- asked unchecked, since a validating
+    // resolver says the stripped answer as SERVFAIL, as it says nothing
+    // reached; and what dig said shown where it fails.
     let gateway = claims_on(HOME, COHERENT);
     let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
         panic!("a command that succeeds");
     };
     let script = &asked[2];
     assert!(
-        script.contains("dig +time=3 +tries=1 rebinding.example"),
+        script.contains("said=$(dig +cd +time=3 +tries=1 rebinding.example); "),
+        "{script}"
+    );
+    assert!(
+        script.contains("printf '%s\\n' \"$said\" >&2; "),
         "{script}"
     );
     assert!(

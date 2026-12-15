@@ -390,9 +390,10 @@ struct Prober {
     others: BTreeMap<String, Ipv4Addr>,
     /// The prober's own address on each network, by name.
     own: BTreeMap<String, Ipv4Addr>,
-    /// Whether the machine handed the prober an address, on each network it
-    /// runs.
-    leased: BTreeMap<String, bool>,
+    /// The server that handed the prober an address, by the identifier it
+    /// handed with it, on each network the machine runs -- none where none
+    /// was handed.
+    leased: BTreeMap<String, Option<Ipv4Addr>>,
     /// The port a route narrowed to ports is crossed on, by its two networks
     /// and the client of a group it is crossed as, if any: one it lets
     /// through, as a route open to every port is crossed on the echo port.
@@ -558,11 +559,6 @@ impl Prober {
         Ok((from, address))
     }
 
-    /// The answer to one claim, if it is one of the prober's.
-    fn answer(&self, claim: &Claim) -> Option<Answer> {
-        self.answered(claim, false)
-    }
-
     /// The answer to one claim, if it is one of the prober's -- asked
     /// `afresh` where it would otherwise be answered from what the prober
     /// learnt standing on the wires: whether the machine hands it an
@@ -639,15 +635,16 @@ impl Prober {
             ("forwards-port", [from, to, written, member, _]) => {
                 self.crossing(from, to, written, true, Some(member))
             }
-            _ => return self.tested(&claim.kind, &fields),
+            _ => return self.tested(&claim.kind, &fields, afresh),
         })
     }
 
     /// The answer to one of the kinds only the operator's tests ask
     /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
     /// time and an address -- each, but the echo, turned round by its
-    /// kind's other name.
-    fn tested(&self, kind: &str, fields: &[&str]) -> Option<Answer> {
+    /// kind's other name. What a machine broken since may no longer do
+    /// asked `afresh`, as [`Prober::answered`] asks it.
+    fn tested(&self, kind: &str, fields: &[&str], afresh: bool) -> Option<Answer> {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
         let (asked, should) = match kind.strip_suffix("-not") {
             Some(asked) => (asked, false),
@@ -691,7 +688,7 @@ impl Prober {
             ("name-held", [network, name, first, then]) => {
                 self.refused_name((network, name), &[first, then], (&run, &std::thread::sleep))
             }
-            ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should),
+            ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should, afresh),
             ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
             ("latency", [network, on, port, within]) => {
                 self.waited((network, on), port, within, should)
@@ -757,7 +754,12 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// and then the rest, one by one. A port the firewall drops is a connection
 /// waited for until it is given up, and the waits of four networks, one
 /// after another and after the scans, were the round's longest part.
-fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<Answer>> {
+/// Each asked `afresh` where so asked, as [`Prober::answered`] asks it.
+fn answered_beside_each_other(
+    prober: &Prober,
+    claims: &[&Claim],
+    afresh: bool,
+) -> Vec<Option<Answer>> {
     let mut by_asker: std::collections::BTreeMap<Asker<'_>, Vec<usize>> =
         std::collections::BTreeMap::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -773,7 +775,7 @@ fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<
                 scope.spawn(move || {
                     indices
                         .iter()
-                        .map(|&index| (index, prober.answer(claims[index])))
+                        .map(|&index| (index, prober.answered(claims[index], afresh)))
                         .collect::<Vec<_>>()
                 })
             })
@@ -791,7 +793,7 @@ fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<
     });
     for (index, claim) in claims.iter().enumerate() {
         if asker(claim).is_none() {
-            answers[index] = prober.answer(claim);
+            answers[index] = prober.answered(claim, afresh);
         }
     }
     answers
@@ -805,13 +807,15 @@ fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<
 /// operator's own tests, which this round would ask again while the machine
 /// settles: each is asked once, on the line, when whoever runs both machines
 /// has heard the machine answer for itself -- asked before, a test asked once
-/// would be asked of a machine still coming up.
-fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock) {
+/// would be asked of a machine still coming up. Each claim asked `afresh`
+/// in a round after the first: the machine may have been broken since the
+/// prober took its lease, and what it hands out is asked of it again.
+fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, afresh: bool) {
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
     let mut answers: Vec<(&Claim, Answer)> = asked
         .iter()
         .copied()
-        .zip(answered_beside_each_other(prober, &asked))
+        .zip(answered_beside_each_other(prober, &asked, afresh))
         .filter_map(|(claim, answer)| answer.map(|answer| (claim, answer)))
         .collect();
     // Each line said as soon as the claim's answer is final, so that whoever
@@ -821,7 +825,7 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock) 
         settling::PROBER_PAUSE,
         clock,
         |answer| matches!(answer, Answer::Failed(_)),
-        |claim| prober.answer(claim),
+        |claim| prober.answered(claim, afresh),
         |claim, answer| {
             let detail = answer.detail();
             let separator = if detail.is_empty() { "" } else { "\t" };
@@ -900,7 +904,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     if handed.unasked {
         println!("TESTD probed summary 0 answered, 0 failed");
     } else {
-        asked_round(&prober, &claims, &settling::Monotonic);
+        asked_round(&prober, &claims, &settling::Monotonic, false);
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -913,7 +917,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Round => {
                 rounds += 1;
                 println!("TESTD probed round {rounds}");
-                asked_round(&prober, &claims, &settling::Monotonic);
+                asked_round(&prober, &claims, &settling::Monotonic, true);
                 return;
             }
             crate::asked::Command::At(network, address) => {
@@ -1015,8 +1019,36 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock);
+        asked_round(&standing_nowhere(), &claims, &clock, false);
         assert_eq!(clock.now() - started, SETTLING);
+    }
+
+    #[test]
+    fn a_round_after_the_first_asks_dhcp_afresh() {
+        // The machine handed the prober its lease, and the first round
+        // answers DHCP from it: held at once. A round after it asks the
+        // machine again, which may have been broken since -- here nothing
+        // hands an address, as no wire is up, and the claim is asked again
+        // for the whole window.
+        let wire = Wire {
+            network: "private".to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let mut prober = standing(sides);
+        let machine = Ipv4Addr::new(192, 168, 10, 1);
+        prober.targets.insert("private".to_owned(), machine);
+        prober.leased.insert("private".to_owned(), Some(machine));
+        let (claims, _) = crate::claim::read(
+            "firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n",
+        );
+        for (afresh, waited) in [(false, std::time::Duration::ZERO), (true, SETTLING)] {
+            let clock = Moved::new();
+            let started = clock.now();
+            asked_round(&prober, &claims, &clock, afresh);
+            assert_eq!(clock.now() - started, waited, "afresh: {afresh}");
+        }
     }
 
     #[test]
@@ -1029,7 +1061,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock);
+        asked_round(&standing_nowhere(), &claims, &clock, true);
         assert_eq!(clock.now(), started);
     }
 
@@ -1094,11 +1126,16 @@ mod tests {
             assert_eq!(super::asker(claim), *asker, "{}", claim.id);
         }
         let asked: Vec<&crate::claim::Claim> = claims.iter().map(|(claim, _)| claim).collect();
-        let one_by_one: Vec<_> = asked.iter().map(|claim| prober.answer(claim)).collect();
-        assert_eq!(
-            super::answered_beside_each_other(&prober, &asked),
-            one_by_one
-        );
+        for afresh in [false, true] {
+            let one_by_one: Vec<_> = asked
+                .iter()
+                .map(|claim| prober.answered(claim, afresh))
+                .collect();
+            assert_eq!(
+                super::answered_beside_each_other(&prober, &asked, afresh),
+                one_by_one
+            );
+        }
     }
 
     /// A prober on `sides` that has started nothing.
@@ -1150,7 +1187,7 @@ mod tests {
                 fields: fields.iter().map(|field| (*field).to_owned()).collect(),
             };
             assert_eq!(
-                prober.answer(&claim),
+                prober.answered(&claim, false),
                 Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
                 "{kind}"
             );
