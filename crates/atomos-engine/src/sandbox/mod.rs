@@ -59,11 +59,14 @@
 //!                                        folds it into the tree
 //! ```
 //!
-//! One byte on the sandbox's standard input — go on, or do not — is the only
-//! thing that passes through a pipe. Everything else is a file in a directory
-//! both sides know, the sandbox's "I have a namespace" included: its standard
-//! output is the program's, and a channel that shares a pipe with a program
-//! that prints is a channel that deadlocks when it prints enough.
+//! One byte on the sandbox's standard input -- go on, or do not -- and the
+//! commands after it are all that passes through its standard streams.
+//! Everything else is a file or a named pipe in a directory both sides know,
+//! the sandbox's "I have a namespace" included: its standard output is the
+//! program's, and a channel that shares a pipe with a program that prints is
+//! a channel that deadlocks when it prints enough. The build waits on that
+//! named pipe and on the sandbox's process at once, so a sandbox slow to
+//! start under load is waited for, and one that ends first is heard of.
 
 mod kept;
 mod subordinate;
@@ -627,11 +630,10 @@ impl Sandbox {
             source,
         };
         let _ = std::fs::create_dir_all(&self.work);
-        // Not the result: that is [`Self::run`]'s, made before this and read
-        // while it runs.
-        for leftover in [STATUS, READY] {
-            let _ = std::fs::remove_file(self.work.join(leftover));
-        }
+        let _ = std::fs::remove_file(self.work.join(STATUS));
+        // Where the inside says it has a namespace: open before it starts, so
+        // that its saying so never waits for a reader.
+        let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
 
         let mut child = Command::new(&self.helper)
             .arg(&self.sentinel)
@@ -663,10 +665,14 @@ impl Sandbox {
         let helper = child.id();
         self.running_now().insert(helper);
 
-        let mapped = map_the_ids(&self.work, &mut child);
+        let mapped = map_the_ids(&ready, &child);
         // Whatever happened, the inside is waiting for a byte: a sandbox that
         // is never told to go on is a process that never ends.
-        let go: &[u8] = if mapped.is_ok() { b"g" } else { b"n" };
+        let go: &[u8] = if matches!(mapped, Ok(Mapping::Mapped)) {
+            b"g"
+        } else {
+            b"n"
+        };
         // Then the commands: an inside told not to go on reads none of
         // them, and is gone, which is no failure of the telling.
         let told = child.stdin.take().map(|mut pipe| {
@@ -686,12 +692,26 @@ impl Sandbox {
         let status = child.wait().map_err(at)?;
         let heard = listening.heard();
 
-        mapped.map_err(|error| match error {
-            Error::Unavailable { why } => Error::Unavailable {
-                why: format!("{why}{}{}", heard.own(), heard.programs()),
-            },
-            other => other,
-        })?;
+        match mapped {
+            Ok(Mapping::Mapped) => {}
+            Ok(Mapping::Ended) => {
+                return Err(Error::Unavailable {
+                    why: format!(
+                        "the sandbox stopped before it had a namespace of its own ({status}): \
+                         {}{}{}",
+                        refusing_namespaces(),
+                        heard.own(),
+                        heard.programs()
+                    ),
+                });
+            }
+            Err(Error::Unavailable { why }) => {
+                return Err(Error::Unavailable {
+                    why: format!("{why}{}{}", heard.own(), heard.programs()),
+                });
+            }
+            Err(other) => return Err(other),
+        }
         if told.is_none() {
             return Err(Error::Unavailable {
                 why: format!("the sandbox could not be spoken to{}", heard.own()),
@@ -809,31 +829,7 @@ impl Sandbox {
         //
         // [measurement 0021]: ../../../../docs/measurements/0021-the-tree-through-a-pipe.md
         let path = self.work.join(RESULT);
-        let _ = std::fs::remove_file(&path);
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
-            &path,
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::from_raw_mode(0o600),
-            0,
-        )
-        .map_err(|error| at(error.into()))?;
-        // Opened before the inside starts and without waiting, so that the
-        // inside's own opening finds a reader and goes on.
-        let pipe = rustix::fs::open(
-            &path,
-            rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC,
-            rustix::fs::Mode::empty(),
-        )
-        .map(std::fs::File::from)
-        .map_err(|error| at(error.into()));
-        let pipe = match pipe {
-            Ok(pipe) => pipe,
-            Err(error) => {
-                let _ = std::fs::remove_file(&path);
-                return Err(error);
-            }
-        };
+        let pipe = named_pipe(&path).map_err(at)?;
         let ended = std::sync::atomic::AtomicBool::new(false);
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(|| read_back(&pipe, &ended));
@@ -1038,31 +1034,45 @@ fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
         })
 }
 
+/// A named pipe at `path`, made anew, and its end to read from.
+///
+/// Opened without waiting for a writer, so that the inside's opening it
+/// finds a reader and goes on: a read before anybody wrote finds nothing at
+/// once, and `poll(2)` says nothing until somebody has.
+fn named_pipe(path: &Path) -> std::io::Result<std::fs::File> {
+    let _ = std::fs::remove_file(path);
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        path,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::from_raw_mode(0o600),
+        0,
+    )?;
+    Ok(rustix::fs::open(
+        path,
+        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )?
+    .into())
+}
+
+/// How giving the sandbox its ids ended, where nothing failed out here.
+#[derive(Debug)]
+enum Mapping {
+    /// It has a namespace, and its ids in it.
+    Mapped,
+    /// It ended before it said it had a namespace: how, the build knows once
+    /// it has waited for it.
+    Ended,
+}
+
 /// Wait for the sandbox to have a namespace, and give it its ids.
 ///
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
-fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error> {
-    // A file rather than a pipe, because the pipes are what the sandbox and
-    // its programs say, and a channel that shares a pipe with a program that
-    // prints is a channel that deadlocks when the program prints enough.
-    let ready = work.join(READY);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    while !ready.exists() {
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(Error::Unavailable {
-                why: format!(
-                    "the sandbox stopped before it had a namespace of its own ({status}): {}",
-                    refusing_namespaces()
-                ),
-            });
-        }
-        if std::time::Instant::now() > deadline {
-            return Err(Error::Unavailable {
-                why: "the sandbox never said it had a namespace of its own".to_owned(),
-            });
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
+fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Mapping, Error> {
+    if !said_ready(ready, child)? {
+        return Ok(Mapping::Ended);
     }
 
     // §15's fourth exception: these two, at the path the distribution
@@ -1097,7 +1107,38 @@ fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error
             });
         }
     }
-    Ok(())
+    Ok(Mapping::Mapped)
+}
+
+/// Whether the sandbox said it has a namespace of its own -- a byte through
+/// `ready` -- before it ended.
+///
+/// Whichever comes first, the kernel says so: the pipe has something to
+/// read, or the descriptor of the process is readable once it has ended. So
+/// nothing here waits against a clock, which on a loaded machine would fail
+/// a sandbox that was merely slow to start. Through a named pipe rather than
+/// the sandbox's standard output, because that is what its programs say, and
+/// a channel that shares a pipe with a program that prints is a channel that
+/// deadlocks when the program prints enough.
+fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool, Error> {
+    use rustix::event::{PollFd, PollFlags};
+
+    let process = rustix::process::pidfd_open(
+        rustix::process::Pid::from_child(child),
+        rustix::process::PidfdFlags::empty(),
+    )
+    .or_unavailable("the sandbox's process could not be watched")?;
+    let mut asked = [
+        PollFd::new(ready, PollFlags::IN),
+        PollFd::new(&process, PollFlags::IN),
+    ];
+    rustix::io::retry_on_intr(|| rustix::event::poll(&mut asked, None))
+        .or_unavailable("the sandbox could not be waited for")?;
+    // Readable, or written to and closed: what it wrote is what it said. A
+    // sandbox that ended before it said anything has nothing to read.
+    let mut said = [0u8; 1];
+    Ok(!asked[0].revents().is_empty()
+        && matches!(std::io::Read::read(&mut &*ready, &mut said), Ok(1)))
 }
 
 /// The inside of the sandbox: everything between `unshare` and the result.
@@ -1173,9 +1214,9 @@ fn namespaces(work: &Path) -> Result<(), Error> {
         ),
     })?;
 
-    // Now the build can give this process its ids, and the file says so. It
-    // is a file rather than a byte on the pipe because the pipe belongs to
-    // whatever runs in here, and that prints.
+    // Now the build can give this process its ids, and the named pipe the
+    // build reads says so. Not a byte on standard output, because that
+    // belongs to whatever runs in here, and that prints.
     std::fs::write(work.join(READY), b"u").map_err(at)?;
     let mut go = [0u8; 1];
     std::io::stdin().read_exact(&mut go).map_err(at)?;

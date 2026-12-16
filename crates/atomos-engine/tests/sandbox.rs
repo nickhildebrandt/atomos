@@ -132,6 +132,15 @@ const TESTS: &[(&str, Test)] = &[
         on_no_command_line,
     ),
     (
+        "where every part of the sandbox carries a word of the command, each is found \
+         carrying it",
+        a_command_line_that_carries_is_found,
+    ),
+    (
+        "a sandbox that ends before it has a namespace is heard of as it ends, saying how",
+        stopped_before_its_namespace,
+    ),
+    (
         "the programs see their own processes and nothing of the machine's",
         processes_of_its_own,
     ),
@@ -442,7 +451,9 @@ fn comes_back(work: &Path) {
 /// a directory, a file renamed into place the moment it is written, and what
 /// a process it leaves running makes after it is gone, ended or killed, and
 /// what it makes through a link that led nowhere -- and it is told it is the
-/// account.
+/// account. What is left running is held at a named pipe until its session
+/// has ended, and waited for through another: in that order however slowly
+/// either runs.
 fn somebody_else(work: &Path) {
     let produced = run(
         work,
@@ -451,18 +462,24 @@ fn somebody_else(work: &Path) {
          echo 'g:x:43:' > /etc/group
          mkdir /home
          chown 42:43 /home
+         mkfifo -m 666 /home/ended /home/orphaned /home/killed-ended /home/killed-made
          su -s /bin/sh u -c 'id -u > /home/id
              mkdir /home/made
              echo new > /home/new.tmp
              mv /home/new.tmp /home/new
-             (sleep 0.5; touch /home/orphan) &
+             (read -r go < /home/ended; touch /home/orphan; echo > /home/orphaned) &
              exit 0'
-         su -s /bin/sh u -c '(sleep 0.5; touch /home/killed) & kill -9 $$' || true
+         echo > /home/ended
+         read -r go < /home/orphaned
+         su -s /bin/sh u -c '(read -r go < /home/killed-ended; touch /home/killed
+             echo > /home/killed-made) & kill -9 $$' || true
+         echo > /home/killed-ended
+         read -r go < /home/killed-made
+         rm /home/ended /home/orphaned /home/killed-ended /home/killed-made
          ln -s /home/led /home/leading
          ln -s nowhere/x /home/astray
          su -s /bin/sh u -c 'echo led > /home/leading
              ! echo astray 2>/dev/null > /home/astray'
-         sleep 2
          test \"$(stat -c %u:%g /home/killed)\" = 42:43
          test \"$(stat -c %u:%g /home/made)\" = 42:43
          test \"$(stat -c %u:%g /home/orphan)\" = 42:43
@@ -491,7 +508,9 @@ fn somebody_else(work: &Path) {
 /// A process started before its parent became somebody else is still root;
 /// a link given away keeps its owner where it is renamed to, one removed
 /// takes its owner along, and one renamed over leaves its owner behind; a name that is no UTF-8 is a name; and somebody who
-/// owns nothing takes nothing from root.
+/// owns nothing takes nothing from root. The process started before is held
+/// at a named pipe until the account writes to it, and waited for through
+/// another: after its parent became somebody else, however slowly it runs.
 fn before_and_after(work: &Path) {
     let produced = run(
         work,
@@ -500,8 +519,11 @@ fn before_and_after(work: &Path) {
          echo 'g:x:43:' > /etc/group
          mkdir /home
          chown 42:43 /home
-         sh -c '(sleep 0.5; touch /home/early) & exec su -s /bin/sh u -c true'
-         sleep 1.5
+         mkfifo -m 666 /home/became /home/early-made
+         sh -c '(read -r go < /home/became; touch /home/early; echo > /home/early-made) &
+             exec su -s /bin/sh u -c \"echo > /home/became\"'
+         read -r go < /home/early-made
+         rm /home/became /home/early-made
          test \"$(stat -c %u:%g /home/early)\" = 0:0
          test \"$(id -G)\" = 0
          ln -s x /home/link.new
@@ -1018,86 +1040,192 @@ fn in_order(work: &Path) {
 /// since no command line carries them, a word the way in once could not --
 /// the marks the parts are told apart by -- is carried as any other.
 fn on_no_command_line(work: &Path) {
-    let carried = "a-word-no-command-line-of-the-sandbox-carries";
+    let seen = seen_while_held(work, CARRIED);
+    assert!(
+        seen.carrying.is_empty(),
+        "a part of the sandbox carries a word of the command: {:?}",
+        seen.carrying
+    );
+    assert_eq!(
+        seen.parts, 4,
+        "the helper and the three parts it starts, all seen"
+    );
+}
+
+/// The breaker of [`on_no_command_line`]: where every part of the sandbox
+/// does carry the word -- in the path of its directory, which is on each
+/// one's command line -- each of the four is found carrying it.
+fn a_command_line_that_carries_is_found(work: &Path) {
+    let seen = seen_while_held(&work.join(CARRIED), CARRIED);
+    assert_eq!(seen.parts, 4, "{:?}", seen.carrying);
+    assert_eq!(seen.carrying.len(), 4, "{:?}", seen.carrying);
+}
+
+/// A sandbox that ends before it says it has a namespace of its own is
+/// heard of as it ends, not waited for against a clock, and said to have
+/// stopped, with how it ended: one that never opened the named pipe it says
+/// so through, and one that opened it and closed it saying nothing. One that
+/// does say so is given its ids -- which a process already gone cannot be.
+fn stopped_before_its_namespace(work: &Path) {
+    let helper = |name: &str, script: &str| {
+        let path = work.join(name);
+        atomos_testkit::executable::write(&path, format!("#!{SHELL} sh\n{script}\n"), 0o755);
+        path
+    };
+    for (helper, expected) in [
+        (
+            PathBuf::from(SHELL),
+            "the sandbox stopped before it had a namespace of its own (exit status: 1)",
+        ),
+        (
+            helper("silent", ": > \"$2/ready\"; exit 4"),
+            "the sandbox stopped before it had a namespace of its own (exit status: 4)",
+        ),
+        (
+            helper("gone", "echo u > \"$2/ready\"; exit 5"),
+            "would not map this user's subordinate ids",
+        ),
+    ] {
+        // `busybox false`, `false` where the sentinel goes: ended at once.
+        let sandbox =
+            Sandbox::with_helper(work.join("sandboxes"), &helper, "false").expect("a sandbox");
+        let Err(error) = sandbox.ran(with_a_shell(), &shell("true"), &path_only()) else {
+            panic!("{}: a sandbox with no namespace ran", helper.display());
+        };
+        let refusal = atomos_journal::said(&error);
+        assert!(
+            refusal.contains(expected),
+            "{}: {refusal}",
+            helper.display()
+        );
+    }
+}
+
+/// The word [`on_no_command_line`] looks for.
+const CARRIED: &str = "a-word-no-command-line-of-the-sandbox-carries";
+
+/// The name, in the programs' tree, of the pipe the program is held at.
+const HELD: &str = "/held";
+
+/// What was seen of the sandbox's processes while its program was held.
+struct Seen {
+    /// The parts of the sandbox running then.
+    parts: usize,
+    /// The command line of each part that carried the word, then or before.
+    carrying: Vec<Vec<String>>,
+}
+
+/// Every process of the machine read while a program carrying `carried`
+/// runs in a sandbox in `work`.
+///
+/// Held, not timed: the program makes a pipe in its tree and waits to read
+/// a line from it, and the line is written from out here only once every
+/// process has been read -- so each part of the sandbox, which starts before
+/// the program and ends after it, is running while it is read, however
+/// loaded the machine. It is found through `/proc`, by the word it carries,
+/// and its pipe through its root there, as any process of the person
+/// building's can be.
+fn seen_while_held(work: &Path, carried: &str) -> Seen {
     let sandbox = sandbox_in(work);
     let directory = work.display().to_string();
     let running = std::sync::atomic::AtomicBool::new(true);
-    let (parts, program) = std::thread::scope(|scope| {
-        let watching = scope.spawn(|| {
-            let (mut parts, mut program) = (0, false);
-            let deadline =
-                std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-            while running.load(std::sync::atomic::Ordering::Acquire)
-                && std::time::Instant::now() < deadline
-            {
-                let mut seen = 0;
-                for words in command_lines() {
-                    let ours = words.get(1).map(String::as_str) == Some(SENTINEL)
-                        && words.get(2).is_some_and(|at| at.starts_with(&directory));
-                    if ours {
-                        seen += 1;
-                        assert!(
-                            !words.iter().any(|word| word.contains(carried)),
-                            "a part of the sandbox carries a word of the command: {words:?}"
-                        );
-                    } else if words.iter().any(|word| word == carried) {
-                        program = true;
-                    }
-                }
-                parts = parts.max(seen);
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            (parts, program)
-        });
+    std::thread::scope(|scope| {
+        let watching = scope.spawn(|| hold(&directory, carried, &running));
         let ran = sandbox.ran(
             with_a_shell(),
             &[vec![
                 "/usr/bin/busybox".to_owned(),
                 "sh".to_owned(),
                 "-c".to_owned(),
-                "sleep 2; echo \"$1\" > /said".to_owned(),
+                format!("mkfifo {HELD} && read -r go < {HELD} && rm {HELD} && echo \"$1\" > /said"),
                 carried.to_owned(),
                 ";;".to_owned(),
             ]],
             &path_only(),
         );
         running.store(false, std::sync::atomic::Ordering::Release);
+        let watched = watching.join();
+        // How the run ended says most, then why the watcher failed, if it did.
         let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let seen = watched.unwrap_or_else(|failed| std::panic::resume_unwind(failed));
         assert_eq!(
             tree.read("/said"),
             Some(b";;\n".as_slice()),
             "the mark, carried as any other word"
         );
-        watching.join().expect("watched")
-    });
-    assert!(
-        program,
-        "the program's own command line was not seen: nothing was looked at"
-    );
-    assert_eq!(
-        parts, 4,
-        "the helper and the three parts it starts, all seen"
-    );
+        seen
+    })
 }
 
-/// The command line of every process this account can see, a word each.
-fn command_lines() -> Vec<Vec<String>> {
+/// Read every process until the program carrying `carried` is held at its
+/// pipe, then once more, and let it go.
+///
+/// A program not yet there, or not yet at its pipe, is asked for again: the
+/// program cannot end before this lets it, so nothing here waits against a
+/// clock. A watcher that fails lets the program go too, as its end of the
+/// pipe closes. A run that ends without the program having been held is a
+/// failure, said by the run or by the missing pipe's having been read.
+fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool) -> Seen {
+    use std::io::Write as _;
+
+    let mut carrying = Vec::new();
+    let mut read = |processes: Vec<(u32, Vec<String>)>| {
+        let (mut parts, mut program) = (0, None);
+        for (process, words) in processes {
+            let ours = words.get(1).map(String::as_str) == Some(SENTINEL)
+                && words.get(2).is_some_and(|at| at.starts_with(directory));
+            if ours {
+                parts += 1;
+                if words.iter().any(|word| word.contains(carried)) && !carrying.contains(&words) {
+                    carrying.push(words);
+                }
+            } else if words.iter().any(|word| word == carried) {
+                program = Some(process);
+            }
+        }
+        (parts, program)
+    };
+    while running.load(std::sync::atomic::Ordering::Acquire) {
+        if let (_, Some(program)) = read(processes()) {
+            match rustix::fs::open(
+                format!("/proc/{program}/root{HELD}"),
+                rustix::fs::OFlags::WRONLY
+                    | rustix::fs::OFlags::NONBLOCK
+                    | rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            ) {
+                Ok(pipe) => {
+                    let (parts, still) = read(processes());
+                    assert_eq!(still, Some(program), "the program, held, is running");
+                    std::fs::File::from(pipe)
+                        .write_all(b"go\n")
+                        .expect("the program let go");
+                    return Seen { parts, carrying };
+                }
+                // Not made yet, or nobody reading it yet.
+                Err(rustix::io::Errno::NOENT | rustix::io::Errno::NXIO) => {}
+                Err(error) => panic!("the program's pipe: {}", atomos_journal::said(&error)),
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the run ended without its program having been held");
+}
+
+/// Every process this account can see, and its command line, a word each.
+fn processes() -> Vec<(u32, Vec<String>)> {
     std::fs::read_dir("/proc")
         .expect("/proc is there to read")
         .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .bytes()
-                .all(|byte| byte.is_ascii_digit())
-        })
-        .filter_map(|entry| std::fs::read(entry.path().join("cmdline")).ok())
-        .map(|line| {
-            line.split(|byte| *byte == 0)
+        .filter_map(|entry| {
+            let process = entry.file_name().to_str()?.parse().ok()?;
+            let line = std::fs::read(entry.path().join("cmdline")).ok()?;
+            let words = line
+                .split(|byte| *byte == 0)
                 .filter(|word| !word.is_empty())
                 .map(|word| String::from_utf8_lossy(word).into_owned())
-                .collect()
+                .collect();
+            Some((process, words))
         })
         .collect()
 }

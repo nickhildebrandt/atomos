@@ -57,7 +57,7 @@ liblzma = { workspace = true }
 # atomos-cryptography (`ci/cryptography-dependents.tsv`). The structures
 # around them -- DER, OpenSSH's key file -- are written here.
 openssl = { workspace = true }
-rustix = { workspace = true, features = ["thread", "mount", "process", "fs", "rand", "system"] }
+rustix = { workspace = true, features = ["thread", "mount", "process", "fs", "rand", "system", "event"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

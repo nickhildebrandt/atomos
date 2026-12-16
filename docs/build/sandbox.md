@@ -159,19 +159,26 @@ The build maps the sandbox's process from outside, so there are two:
                                        folds it into the tree
 ```
 
-One byte each way is the whole protocol; everything else is a file in a
-directory both sides know — the result a named pipe among them, so that what
-comes back is read while it is written rather than written to the disk and
-read again ([measurement 0021](../measurements/0021-the-tree-through-a-pipe.md)).
+One byte each way is the whole protocol; everything else is a file or a
+named pipe in a directory both sides know. "I am in a namespace of my own" is
+a byte through a named pipe, and the build waits on it and on the sandbox's
+process at once (`poll(2)` on the pipe and a `pidfd_open(2)` descriptor): a
+sandbox slow to start on a loaded machine is waited for, and one that ends
+first is heard of as it ends, with how it ended -- no wait is a guess
+against a clock. The result is a named pipe too, so that what comes back is
+read while it is written rather than written to the disk and read again
+([measurement 0021](../measurements/0021-the-tree-through-a-pipe.md)).
 The first process never makes the overlay its root: it stays where the tree
 is a directory, so that it can read the upper layer and fold it in once the
 programs are gone. Their PID namespace is made by a process in between,
 because a process that has made one for its children can start no thread, and
 the first process reads and folds on every core. The inside is **this binary under another name**,
 because only our own code may run between `unshare` and the programs. The commands
-reach it on its command line, one argument each, with `;;` between one command
-and the next — so a command with an argument that *is* `;;` is refused, naming
-its program, before the tree is written out, rather than split in two inside.
+reach each part of it on its standard input, never on its command line, which
+every account of the machine reads in `/proc` and a command may carry a
+secret in: the parts' command lines hold the sentinel, the directory and the
+marks (`;;`) they are told apart by, and nothing else -- so an argument that
+*is* `;;` is carried as any other word.
 
 Reading the tree back, each file's owner is its owner on disk as the
 namespace sees it: the id the image means, whichever subordinate id the
