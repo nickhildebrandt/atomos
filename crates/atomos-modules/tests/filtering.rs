@@ -441,8 +441,9 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
-    let written = rules(&public(PUBLIC));
-    let said = behaviour(&written, "synproxy", &[]);
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "synproxy", &[]);
     // Under no flood the listener answers itself, with its window, at the
     // scale the proxy announces in its stead.
     assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
@@ -475,7 +476,7 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
          timestamp sack-perm",
         "accept",
     );
-    let plain = behaviour(&plain, "synproxy", &[]);
+    let plain = behaviour(&image, &plain, "synproxy", &[]);
     assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
     assert!(!plain.contains(" window 0 "), "{plain}");
     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
@@ -494,13 +495,14 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
     // on alone: under a flood to the public port, a client of the world
     // asking for the router's address on `private` is tracked, and dropped
     // as it arrives, as it is under no flood.
-    let written = rules(&public(PUBLIC));
-    let said = behaviour(&written, "elsewhere", &[]);
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "elsewhere", &[]);
     assert!(said.contains("elsewhere connected: 0 of 1"), "{said}");
     // Without the restriction, the flood carries it past the arrival check:
     // the proxy answers it, and hands it on over the loopback.
     let open = written.replace(" fib daddr . iif type local", "");
-    let opened = behaviour(&open, "elsewhere", &[]);
+    let opened = behaviour(&image, &open, "elsewhere", &[]);
     assert!(opened.contains("elsewhere connected: 1 of 1"), "{opened}");
 }
 
@@ -510,15 +512,52 @@ fn only_a_translated_connection_is_forgotten_idle_in_hours() {
     // The client's connection to the world, translated on its way out,
     // keeps the translation's timeout of 7440 s; the world's to the router,
     // translated by nothing, the kernel's five days -- as every routed one.
-    let written = rules(&public(PUBLIC));
+    let image = public(PUBLIC);
+    let written = rules(&image);
     // Each counts the packets of its established connection the tracker
     // keeps for hours, and those it keeps for days.
-    let said = behaviour(&written, "timeouts", &[]);
+    let said = behaviour(&image, &written, "timeouts", &[]);
     assert!(said.contains("translated: hours 2 days 0\n"), "{said}");
     assert!(said.contains("to the machine: hours 0 days 2\n"), "{said}");
     // Without the rules that set it, the translated one is kept as long.
-    let unset = behaviour(&without(&written, "ct timeout set"), "timeouts", &[]);
+    let unset = behaviour(
+        &image,
+        &without(&written, "ct timeout set"),
+        "timeouts",
+        &[],
+    );
     assert!(unset.contains("translated: hours 0 days 2\n"), "{unset}");
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn the_router_is_asked_under_the_image_s_settings_and_the_world_under_the_kernel_s() {
+    // Whatever the host's own: a namespace copies its per-interface
+    // settings, and a strict reverse-path filter (stage 3 at 758cedc9) or
+    // an ARP filter (at c4329a0a) of the host's decided what the oracles
+    // were to see the image decide.
+    let image = public(PUBLIC);
+    let said = behaviour(&image, &rules(&image), "settings", &[]);
+    for (setting, router) in [
+        ("rp_filter", 0),
+        ("arp_filter", 1),
+        ("arp_ignore", 0),
+        ("arp_announce", 0),
+        ("src_valid_mark", 0),
+        ("accept_local", 0),
+    ] {
+        assert!(
+            said.contains(&format!("router {setting}: {router}\n")),
+            "{said}"
+        );
+        assert!(said.contains(&format!("world {setting}: 0\n")), "{said}");
+    }
+    // The image's own, not the kernel's: what `hardening` writes is what
+    // the router is asked under.
+    assert!(
+        text(&image, "/etc/sysctl.d/90-atomos.conf")
+            .contains("net.ipv4.conf.default.arp_filter = 1\n")
+    );
 }
 
 /// [`PUBLIC`] with a second way out, `second`, after `uplink`, the page
@@ -547,28 +586,35 @@ fn two_ways_out() -> (String, String) {
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_up() {
     let (project, machine) = two_ways_out();
-    let written = rules(&image_of(&project, &machine));
-    let said = behaviour(&written, "ways", &[]);
+    let image = image_of(&project, &machine);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "ways", &[]);
     assert!(said.contains("first from 5.1.0.1: connected"), "{said}");
     assert!(said.contains("second from 5.3.0.9: connected"), "{said}");
     // Unmarked as it arrives, the reverse-path check asks the first way
     // out's table, which leads elsewhere: dropped.
-    let unmarked = behaviour(&without(&written, "meta mark set iifname"), "ways", &[]);
+    let unmarked = behaviour(
+        &image,
+        &without(&written, "meta mark set iifname"),
+        "ways",
+        &[],
+    );
     assert!(
         unmarked.contains("second from 5.3.0.9: refused"),
         "{unmarked}"
     );
     // Unmarked as it leaves, the answer goes out by the first, where the
     // sender never sees it.
-    let astray = behaviour(&without(&written, "ip saddr @own."), "ways", &[]);
+    let astray = behaviour(&image, &without(&written, "ip saddr @own."), "ways", &[]);
     assert!(astray.contains("second from 5.3.0.9: refused"), "{astray}");
 }
 
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
-    let written = rules(&public(PUBLIC));
-    let said = behaviour(&written, "timestamps", &[]);
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "timestamps", &[]);
     // Under no flood the handshake is the listener's, and agrees every
     // option the client offered -- window scaling and SACK -- though it
     // sends no timestamp.
@@ -585,6 +631,7 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     // Proxied always, as the review found it, the client loses them even
     // under no flood.
     let always = behaviour(
+        &image,
         &written.replace(
             " limit name \"handshakes.uplink.tcp8080\" notrack",
             " notrack",
@@ -601,13 +648,15 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_forged_source_is_dropped_before_this_machine_answers_it() {
-    let written = rules(&public(PUBLIC));
+    let image = public(PUBLIC);
+    let written = rules(&image);
     // The client on private asks the resolver as the world's address: the
     // answer would go out to the world.
-    let said = behaviour(&written, "spoofed", &[]);
+    let said = behaviour(&image, &written, "spoofed", &[]);
     assert!(said.contains("answer heard: none"), "{said}");
     assert!(!said.contains("heard: 8 bytes"), "{said}");
     let broken = behaviour(
+        &image,
         &without(&written, "fib saddr . mark . iif oif missing"),
         "spoofed",
         &[],
@@ -618,16 +667,18 @@ fn a_forged_source_is_dropped_before_this_machine_answers_it() {
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
-    let written = rules(&public(PUBLIC));
-    let said = behaviour(&written, "bogon", &[]);
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "bogon", &[]);
     assert!(said.contains("from 10.66.0.1: refused"), "{said}");
     assert!(said.contains("from 5.1.0.1: connected"), "{said}");
-    let broken = behaviour(&without(&written, "@bogons"), "bogon", &[]);
+    let broken = behaviour(&image, &without(&written, "@bogons"), "bogon", &[]);
     assert!(broken.contains("from 10.66.0.1: connected"), "{broken}");
     // Where its own address there is one the internet does not route, the
     // network in front of it is a private realm, whose addresses are its
     // neighbours'.
     let realm = behaviour(
+        &image,
         &written,
         "bogon",
         &[("ADDRESS", "198.51.100.20"), ("GATEWAY", "198.51.100.1")],
@@ -638,15 +689,16 @@ fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
-    let written = rules(&public(PUBLIC));
-    let said = behaviour(&written, "fragments", &[]);
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "fragments", &[]);
     assert!(
         !said.contains("heard: 3000 bytes at 192.168.10.1:53"),
         "{said}"
     );
     assert!(said.contains("heard: 3000 bytes at 5.1.0.1"), "{said}");
     assert!(said.contains("flags: counter packets 1 "), "{said}");
-    let broken = behaviour(&without(&written, "frag-off"), "fragments", &[]);
+    let broken = behaviour(&image, &without(&written, "frag-off"), "fragments", &[]);
     assert!(
         broken.contains("heard: 3000 bytes at 192.168.10.1:53"),
         "{broken}"
@@ -656,11 +708,13 @@ fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_client_without_an_address_still_asks_for_one() {
-    let written = rules(&public(PUBLIC));
-    let said = behaviour(&written, "unspecified", &[]);
+    let image = public(PUBLIC);
+    let written = rules(&image);
+    let said = behaviour(&image, &written, "unspecified", &[]);
     assert!(said.contains("heard: 8 bytes at 0.0.0.0:67"), "{said}");
     // Where the unspecified source is a martian whatever it is sent to.
     let broken = behaviour(
+        &image,
         &written.replace(" ip daddr != { 224.0.0.0/24, 255.255.255.255 }", ""),
         "unspecified",
         &[],

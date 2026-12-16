@@ -1806,16 +1806,18 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
     )
     .expect("written");
     let mut script = serving_router_script(&built.image, at);
-    for (id, label, name) in [
+    for (id, label, name, asking) in [
         (
             "networks:lease_name_in_its_subdomain/lan",
             "mail",
             "mail.office.example.com",
+            ASKING.published,
         ),
         (
             "networks:lease_name_never_given/lan",
             "wpad",
             "wpad.lan.office.example.com",
+            ASKING.never_given,
         ),
     ] {
         let claim = claims
@@ -1825,15 +1827,14 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
             panic!("{id} is broken by commands: {:?}", claim.breaker);
         };
-        // Asked as the prober asks: a lease from its second address, for
-        // the label, and the name asked of the router until it is answered
-        // or the service has had its time -- it tells the resolver at each
-        // line Kea writes, within a second.
+        // Asked as the prober asks: a lease from the claim's own address,
+        // for the label, and the name asked of the router until it is
+        // answered or the service has had its time -- it tells the resolver
+        // at each line Kea writes, within a second.
         let asked = |step: &str| {
             format!(
-                "lease {} {label} && i=0 && while [ -z \"$(asked {name})\" ] && [ $i -lt 50 ]; do \
-                 i=$((i + 1)); sleep 0.1; done; echo \"{step}=$(asked {name})\"\n",
-                ASKING[1]
+                "lease {asking} {label} && i=0 && while [ -z \"$(asked {name})\" ] && [ $i -lt 50 ]; \
+                 do i=$((i + 1)); sleep 0.1; done; echo \"{step}=$(asked {name})\"\n"
             )
         };
         script.push('\n');
@@ -1861,23 +1862,30 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
     let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
-    let leased = answers
-        .iter()
-        .find_map(|line| line.strip_prefix("mail-broken="))
-        .unwrap_or_default();
-    assert!(
-        leased.starts_with("192.168.10."),
-        "the name under the instance's domain given while broken: {said}"
-    );
+    // Each claim's client leased an address of its own, and given the
+    // name while broken alone.
+    let leased = |label: &str| {
+        let leased = answers
+            .iter()
+            .find_map(|line| line.strip_prefix(&format!("{label}-broken=")))
+            .unwrap_or_default();
+        assert!(
+            leased.starts_with("192.168.10."),
+            "{label} not given while broken: {said}"
+        );
+        leased
+    };
+    let (mail, wpad) = (leased("mail"), leased("wpad"));
+    assert_ne!(mail, wpad, "{said}");
     assert_eq!(
         answers,
         [
             "mail-before=".to_owned(),
-            format!("mail-broken={leased}"),
+            format!("mail-broken={mail}"),
             "mail-mended=".to_owned(),
             "drifted=1".to_owned(),
             "wpad-before=".to_owned(),
-            format!("wpad-broken={leased}"),
+            format!("wpad-broken={wpad}"),
             "wpad-mended=".to_owned(),
         ],
         "{said}"

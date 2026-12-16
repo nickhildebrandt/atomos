@@ -42,7 +42,7 @@ mod tls;
 mod tunnels;
 mod world;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -395,10 +395,9 @@ struct Prober {
     /// with it, and the domain it named -- and nothing where it was handed
     /// none.
     leased: BTreeMap<String, dhcp::Lease>,
-    /// The server that answered a DHCP client afresh on each network since
-    /// the machine was last [`unsettled`](Prober::unsettled), by the
-    /// identifier it handed -- none where none did.
-    serving: std::sync::Mutex<BTreeMap<String, Option<Ipv4Addr>>>,
+    /// What the prober learnt of each network's DHCP since the machine was
+    /// last [`unsettled`](Prober::unsettled).
+    settled: std::sync::Mutex<dhcp::Settled>,
     /// The port a route narrowed to ports is crossed on, by its two networks
     /// and the client of a group it is crossed as, if any: one it lets
     /// through, as a route open to every port is crossed on the echo port.
@@ -800,59 +799,90 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// The prober's answers to `claims`, in their order: what each [`Asker`]
 /// asks, asked beside what the others ask -- each one thing at a time, and
 /// so held to the rates the machine's firewall allows a client as before --
-/// then the names asked for, each network's beside the others' ([`named_on`]),
-/// and then the rest, one by one. A port the firewall drops is a connection
+/// then the names asked for, every one beside the others ([`named`]), and
+/// then the rest, one by one. A port the firewall drops is a connection
 /// waited for until it is given up, and the waits of four networks, one
 /// after another and after the scans, were the round's longest part; a name
-/// asked for waits the service that names the leases its time, and the
-/// names of two networks one after the other were the next (stage 3 at
-/// 4ddb22d9: six of them, a hundred seconds of every round).
-/// Each asked `afresh` where so asked, as [`Prober::answered`] asks it.
+/// asked for waits the service that names the leases its time, fifteen
+/// seconds, and the names of a network one after the other were the next
+/// (stage 3 at 4ddb22d9 and at c4329a0a: three of them, forty-five seconds
+/// of every round). Beside the names, the client that holds a lease is
+/// made known on every network a flood is sent on ([`flooded_on`]), which
+/// the floods, one after another, then wait for no more (at c4329a0a: five
+/// of them, twelve seconds each). Each asked `afresh` where so asked, as
+/// [`Prober::answered`] asks it.
 fn answered_beside_each_other(
     prober: &Prober,
     claims: &[&Claim],
     afresh: bool,
 ) -> Vec<Option<Answer>> {
-    let mut by_asker: std::collections::BTreeMap<Asker<'_>, Vec<usize>> =
-        std::collections::BTreeMap::new();
-    for (index, claim) in claims.iter().enumerate() {
-        if let Some(asker) = asker(claim) {
-            by_asker.entry(asker).or_default().push(index);
-        }
-    }
+    let planned = Lanes::of(claims);
     let mut answers: Vec<Option<Answer>> = vec![None; claims.len()];
-    asked_in_lanes(prober, claims, afresh, by_asker.values(), &mut answers);
-    // A name asked for, a network's at a time and the networks beside each
-    // other: each waits for the service that names the leases, and each
-    // network's own clients, resolver and leases are its own.
-    let mut by_network: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (index, claim) in claims.iter().enumerate() {
-        if let Some(network) = named_on(claim) {
-            by_network.entry(network).or_default().push(index);
+    asked_in_lanes(prober, claims, afresh, &planned.askers, &mut answers);
+    std::thread::scope(|scope| {
+        for network in &planned.flooded {
+            scope.spawn(move || prober.made_known_on(network, (&run, &std::thread::sleep)));
         }
-    }
-    asked_in_lanes(prober, claims, afresh, by_network.values(), &mut answers);
-    for (index, claim) in claims.iter().enumerate() {
-        if asker(claim).is_none() && named_on(claim).is_none() {
-            answers[index] = prober.answered(claim, afresh);
-        }
+        asked_in_lanes(prober, claims, afresh, &planned.names, &mut answers);
+    });
+    for index in planned.rest {
+        answers[index] = prober.answered(claims[index], afresh);
     }
     answers
+}
+
+/// How a round's claims are asked, by their indices: in the lanes of each
+/// [`Asker`]; then the names asked for ([`named`]), each a lane of its own
+/// -- each waits for the service that names the leases, and asks from a
+/// client of its own -- beside which the client that holds a lease is made
+/// known on every network a flood is sent on ([`flooded_on`]); and then the
+/// rest, one by one.
+#[derive(Debug, PartialEq, Eq)]
+struct Lanes<'a> {
+    askers: Vec<Vec<usize>>,
+    names: Vec<Vec<usize>>,
+    flooded: BTreeSet<&'a str>,
+    rest: Vec<usize>,
+}
+
+impl<'a> Lanes<'a> {
+    /// The lanes `claims` are asked in.
+    fn of(claims: &[&'a Claim]) -> Self {
+        let mut by_asker: BTreeMap<Asker<'a>, Vec<usize>> = BTreeMap::new();
+        let (mut names, mut rest) = (Vec::new(), Vec::new());
+        for (index, claim) in claims.iter().enumerate() {
+            match asker(claim) {
+                Some(asker) => by_asker.entry(asker).or_default().push(index),
+                None if named(claim) => names.push(vec![index]),
+                None => rest.push(index),
+            }
+        }
+        Self {
+            askers: by_asker.into_values().collect(),
+            names,
+            flooded: claims
+                .iter()
+                .filter_map(|claim| flooded_on(claim))
+                .collect(),
+            rest,
+        }
+    }
 }
 
 /// The claims at `lanes`' indices asked, each lane's one after another and
 /// the lanes beside each other, and each answer put at its claim's index in
 /// `answers`. A lane that panicked is a panic of the round's, as it was when
 /// the round asked on one thread.
-fn asked_in_lanes<'a>(
+fn asked_in_lanes(
     prober: &Prober,
     claims: &[&Claim],
     afresh: bool,
-    lanes: impl Iterator<Item = &'a Vec<usize>>,
+    lanes: &[Vec<usize>],
     answers: &mut [Option<Answer>],
 ) {
     std::thread::scope(|scope| {
         let asking: Vec<_> = lanes
+            .iter()
             .map(|indices| {
                 scope.spawn(move || {
                     indices
@@ -873,14 +903,21 @@ fn asked_in_lanes<'a>(
     });
 }
 
-/// The network a claim asks for a name on, as a client of it asks DHCP for
-/// one and then the network's resolver -- a claim that takes the service
-/// that names the leases its time, and nothing of another network's.
-fn named_on(claim: &Claim) -> Option<&str> {
+/// Whether a claim asks for a name, as a client asks DHCP for one and then
+/// the network's resolver -- a claim that takes the service that names the
+/// leases its time, from hardware addresses its own (the configuration's
+/// `ASKING`), and nothing of another claim's.
+fn named(claim: &Claim) -> bool {
+    matches!(
+        (claim.kind.as_str(), claim.fields.as_slice()),
+        ("name-refused", [_, _, _]) | ("name-held", [_, _, _, _])
+    )
+}
+
+/// The network a claim floods with discoveries, where it is one that does.
+fn flooded_on(claim: &Claim) -> Option<&str> {
     match (claim.kind.as_str(), claim.fields.as_slice()) {
-        ("name-refused", [network, _, _]) | ("name-held", [network, _, _, _]) => {
-            Some(network.as_str())
-        }
+        ("dhcp-flood-withstood", [network, _]) => Some(network.as_str()),
         _ => None,
     }
 }
@@ -1086,7 +1123,7 @@ mod tests {
             others: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
-            serving: std::sync::Mutex::new(BTreeMap::new()),
+            settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
@@ -1174,8 +1211,9 @@ mod tests {
     fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
         // Ports and echoes of the machine itself, asked as a client on a
         // wire asks them, each wire's one at a time, and the scans one
-        // network at a time beside them; the names asked for, each
-        // network's beside the others'; routes, whose limits are shared,
+        // network at a time beside them; the names asked for, each beside
+        // all the others, and the client a flood is sent beside made known
+        // beside them; routes, whose limits are shared,
         // DHCP, whose client takes the wire's address, and everything else
         // after, one by one -- and every answer in its claim's place, as one
         // by one would have put it.
@@ -1243,21 +1281,32 @@ mod tests {
                 ),
                 None,
             ),
+            (
+                claim(
+                    "name-refused",
+                    &["office", "mail.example.org", "02:00:00:00:4e:03"],
+                ),
+                None,
+            ),
             (claim("dhcp-flood-withstood", &["office", "made-up"]), None),
         ];
         for (claim, asker) in &claims {
             assert_eq!(super::asker(claim), *asker, "{}", claim.id);
         }
-        // A name asked for, each network's beside the others'.
-        let named: Vec<Option<&str>> = claims
-            .iter()
-            .map(|(claim, _)| super::named_on(claim))
-            .collect();
-        assert_eq!(
-            named.iter().flatten().copied().collect::<Vec<_>>(),
-            ["office", "lab"]
-        );
         let asked: Vec<&crate::claim::Claim> = claims.iter().map(|(claim, _)| claim).collect();
+        // Each asker's a lane; each name a lane of its own, two of one
+        // network's too (stage 3 at c4329a0a: a network's names one after
+        // another, fifteen seconds each); the network a flood is sent on,
+        // whose client is made known beside them; and the rest.
+        assert_eq!(
+            super::Lanes::of(&asked),
+            super::Lanes {
+                askers: vec![vec![4], vec![1, 3], vec![0], vec![9, 10]],
+                names: vec![vec![17], vec![18], vec![19]],
+                flooded: std::collections::BTreeSet::from(["office"]),
+                rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 20],
+            }
+        );
         for afresh in [false, true] {
             let one_by_one: Vec<_> = asked
                 .iter()
@@ -1278,7 +1327,7 @@ mod tests {
             others: std::collections::BTreeMap::new(),
             own: std::collections::BTreeMap::new(),
             leased: std::collections::BTreeMap::new(),
-            serving: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+            settled: std::sync::Mutex::default(),
             narrowed: std::collections::BTreeMap::new(),
             members: std::collections::BTreeMap::new(),
             running: Vec::new(),

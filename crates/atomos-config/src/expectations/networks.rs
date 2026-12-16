@@ -1184,10 +1184,33 @@ pub const KEA_SUBNETS: &str = "/etc/kea/subnets";
 /// loopback's, which every name under `localhost` is (RFC 6761).
 pub const NEVER_GIVEN: &[&str] = &["wpad", "isatap", "localhost"];
 
-/// The hardware addresses the prober asks for a name from: locally
-/// administered and unicast, of no card -- the first holds a name, the
-/// second asks for it after.
-pub const ASKING: [&str; 2] = ["02:00:00:00:4e:01", "02:00:00:00:4e:02"];
+/// The hardware addresses the prober asks for names from, a claim's own
+/// each ([`ASKING`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asking {
+    /// The client that holds [`HELD`] first.
+    pub holding: &'static str,
+    /// The client that asks for [`HELD`] after it.
+    pub held: &'static str,
+    /// The client that asks for [`PUBLISHED`].
+    pub published: &'static str,
+    /// The client that asks for the first label [`NEVER_GIVEN`].
+    pub never_given: &'static str,
+    /// The client that asks for the name of a machine of the project.
+    pub reserved: &'static str,
+}
+
+/// The hardware addresses the prober asks for names from: locally
+/// administered and unicast, of no card, and each claim of a network's its
+/// own -- so that the claims are asked beside each other, and no lease one
+/// of them takes, nor the name it asks with, is another's.
+pub const ASKING: Asking = Asking {
+    holding: "02:00:00:00:4e:01",
+    held: "02:00:00:00:4e:02",
+    published: "02:00:00:00:4e:03",
+    never_given: "02:00:00:00:4e:04",
+    reserved: "02:00:00:00:4e:05",
+};
 
 /// The label the prober asks for from both of its addresses, the first
 /// first.
@@ -1265,7 +1288,8 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
             check: Check::NameRefused {
                 network: on.clone(),
                 name: format!("{PUBLISHED}.{}", domain.value),
-                held: false,
+                asking: ASKING.published.to_owned(),
+                holder: None,
             },
             // The network's leases named under the instance's domain.
             breaker: named_under(on, &leased, &domain.value),
@@ -1277,7 +1301,8 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
             check: Check::NameRefused {
                 network: on.clone(),
                 name: format!("{}.{leased}", NEVER_GIVEN[0]),
-                held: false,
+                asking: ASKING.never_given.to_owned(),
+                holder: None,
             },
             // The label taken off the network's list.
             breaker: names_edited(on, &format!("sed -i '/^refused {}$/d'", NEVER_GIVEN[0])),
@@ -1297,15 +1322,16 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
                 check: Check::NameRefused {
                     network: on.clone(),
                     name: name.clone(),
-                    held: false,
+                    asking: ASKING.reserved.to_owned(),
+                    holder: None,
                 },
-                // The name bound to the prober's second address instead.
+                // The name bound to the address that asks for it instead.
                 breaker: names_edited(
                     on,
                     &format!(
                         "sed -i 's/^reserved {} .*$/reserved {name} {}/'",
                         name.replace('.', "\\."),
-                        ASKING[1]
+                        ASKING.reserved
                     ),
                 ),
             });
@@ -1317,13 +1343,14 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
             check: Check::NameRefused {
                 network: on.clone(),
                 name: format!("{HELD}.{leased}"),
-                held: true,
+                asking: ASKING.held.to_owned(),
+                holder: Some(ASKING.holding.to_owned()),
             },
-            // The name bound to the second address, which the first is then
-            // refused.
+            // The name bound to the address that asks for it second, which
+            // the first is then refused.
             breaker: names_edited(
                 on,
-                &format!("echo 'reserved {HELD}.{leased} {}' >>", ASKING[1]),
+                &format!("echo 'reserved {HELD}.{leased} {}' >>", ASKING.held),
             ),
         });
     }

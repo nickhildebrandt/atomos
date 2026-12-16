@@ -43,7 +43,7 @@ impl Prober {
             others: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
-            serving: std::sync::Mutex::new(BTreeMap::new()),
+            settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),

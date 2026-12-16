@@ -102,9 +102,9 @@ fn failing() -> String {
     )
 }
 
-/// What the behaviour oracle says of `ruleset` with `sets` loaded into it,
-/// and `broken` after, each where it is given.
-fn oracle_said(ruleset: &str, sets: Option<&str>, broken: Option<&str>) -> String {
+/// What the behaviour oracle says of `ruleset`, loaded where `image` runs,
+/// with `sets` loaded into it, and `broken` after, each where it is given.
+fn oracle_said(image: &Rootfs, ruleset: &str, sets: Option<&str>, broken: Option<&str>) -> String {
     let directory = common::oracle::scratch("reputation");
     let mut environment = Vec::new();
     let sets_at = directory.path().join("sets.nft");
@@ -117,7 +117,7 @@ fn oracle_said(ruleset: &str, sets: Option<&str>, broken: Option<&str>) -> Strin
         std::fs::write(&broken_at, broken).expect("written");
         environment.push(("BROKEN", broken_at.to_str().expect("a path in UTF-8")));
     }
-    behaviour(ruleset, "reputation", &environment)
+    behaviour(image, ruleset, "reputation", &environment)
 }
 
 #[test]
@@ -302,8 +302,9 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_nothing() {
-    let written = rules(&forwarding(PUBLIC));
-    let said = oracle_said(&written, Some(&filled()), Some(&failing()));
+    let image = forwarding(PUBLIC);
+    let written = rules(&image);
+    let said = oracle_said(&image, &written, Some(&filled()), Some(&failing()));
     // A client does not reach the listed address, and does reach the world.
     assert!(said.contains("listed connected: 0 of 1\n"), "{said}");
     assert!(said.contains("unlisted connected: 1 of 1\n"), "{said}");
@@ -321,7 +322,12 @@ fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_n
     assert!(said.contains("broken: refused\nkept: 5.1.0.66\n"), "{said}");
     // Broken: without the rules that drop by the set, the client reaches
     // the listed address.
-    let unblocked = oracle_said(&without(&written, "@blocked.feodo"), Some(&filled()), None);
+    let unblocked = oracle_said(
+        &image,
+        &without(&written, "@blocked.feodo"),
+        Some(&filled()),
+        None,
+    );
     assert!(
         unblocked.contains("listed connected: 1 of 1\n"),
         "{unblocked}"
@@ -335,15 +341,16 @@ fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_n
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_service_narrowed_to_countries_answers_inside_them_alone() {
-    let written = rules(&forwarding(PUBLIC));
-    let said = oracle_said(&written, Some(&filled()), None);
+    let image = forwarding(PUBLIC);
+    let written = rules(&image);
+    let said = oracle_said(&image, &written, Some(&filled()), None);
     assert!(said.contains("from 5.1.0.1: connected\n"), "{said}");
     assert!(said.contains("from 5.1.0.200: refused\n"), "{said}");
     assert!(!said.contains("counted narrowed.page: 0\n"), "{said}");
     // Before the loader runs -- at a start, at a reload -- the ruleset
     // alone narrows by the floor it fills the set from: 5.1.0.0/25 in
     // Germany, the page refused outside it.
-    let unfilled = oracle_said(&written, None, None);
+    let unfilled = oracle_said(&image, &written, None, None);
     assert!(unfilled.contains("from 5.1.0.1: connected\n"), "{unfilled}");
     assert!(unfilled.contains("from 5.1.0.200: refused\n"), "{unfilled}");
     // Broken: the set declared holding the whole internet until the loader
@@ -352,6 +359,7 @@ fn a_service_narrowed_to_countries_answers_inside_them_alone() {
     let floor = text(&forwarding(PUBLIC), atomos_feeds::floor::SETS);
     assert!(written.contains(&floor), "{written}");
     let opened = oracle_said(
+        &image,
         &written.replace(
             &floor,
             "add element inet atomos countries.de { 0.0.0.0/0 }\n",
@@ -361,7 +369,12 @@ fn a_service_narrowed_to_countries_answers_inside_them_alone() {
     );
     assert!(opened.contains("from 5.1.0.200: connected\n"), "{opened}");
     // Broken: without the rule, the set narrows nothing.
-    let unnarrowed = oracle_said(&without(&written, "@countries.de"), Some(&filled()), None);
+    let unnarrowed = oracle_said(
+        &image,
+        &without(&written, "@countries.de"),
+        Some(&filled()),
+        None,
+    );
     assert!(
         unnarrowed.contains("from 5.1.0.200: connected\n"),
         "{unnarrowed}"

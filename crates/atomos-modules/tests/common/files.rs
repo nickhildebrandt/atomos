@@ -33,6 +33,23 @@ pub(crate) fn rules(image: &Rootfs) -> String {
     written
 }
 
+/// The kernel settings an image applies at its start: each file of
+/// `/etc/sysctl.d`, one after another in the order systemd-sysctl reads
+/// them, by name.
+pub(crate) fn settings(image: &Rootfs) -> String {
+    image
+        .entries()
+        .keys()
+        .filter(|path| {
+            path.starts_with("etc/sysctl.d/")
+                && std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension == "conf")
+        })
+        .map(|path| text(image, &format!("/{path}")))
+        .collect()
+}
+
 /// One line of a colon-separated file -- `/etc/passwd`, `/etc/group` and
 /// their shadows -- by the name in its first field, split into its fields.
 pub(crate) fn line(image: &Rootfs, path: &str, name: &str) -> Vec<String> {

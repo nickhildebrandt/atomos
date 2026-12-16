@@ -175,31 +175,55 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
         .iter()
         .map(|claim| (claim.id.as_str(), &claim.check))
         .collect();
-    let refused = |name: &str, held: bool| Check::NameRefused {
+    let refused = |name: &str, asking: &str, holder: Option<&str>| Check::NameRefused {
         network: "lan".to_owned(),
         name: name.to_owned(),
-        held,
+        asking: asking.to_owned(),
+        holder: holder.map(str::to_owned),
     };
     assert_eq!(
         asked,
         [
             (
                 "networks:lease_name_in_its_subdomain/lan",
-                &refused(&format!("{PUBLISHED}.office.example.com"), false)
+                &refused(
+                    &format!("{PUBLISHED}.office.example.com"),
+                    ASKING.published,
+                    None
+                )
             ),
             (
                 "networks:lease_name_never_given/lan",
-                &refused("wpad.lan.office.example.com", false)
+                &refused("wpad.lan.office.example.com", ASKING.never_given, None)
             ),
             (
                 "networks:lease_name_reserved/lan/desk",
-                &refused("desk.lan.office.example.com", false)
+                &refused("desk.lan.office.example.com", ASKING.reserved, None)
             ),
             (
                 "networks:lease_name_held/lan",
-                &refused(&format!("{HELD}.lan.office.example.com"), true)
+                &refused(
+                    &format!("{HELD}.lan.office.example.com"),
+                    ASKING.held,
+                    Some(ASKING.holding)
+                )
             ),
         ]
+    );
+    // Each claim a client of its own, so that the claims are asked beside
+    // each other: no address asks for two names, and none holds one another
+    // asks for.
+    let mut addresses = [
+        ASKING.holding,
+        ASKING.held,
+        ASKING.published,
+        ASKING.never_given,
+        ASKING.reserved,
+    ];
+    addresses.sort_unstable();
+    assert!(
+        addresses.windows(2).all(|pair| pair[0] != pair[1]),
+        "{addresses:?}"
     );
     // From the network's pool, and the desk's entry in the project.
     let origins: Vec<(&str, Option<u64>)> = claims
@@ -210,19 +234,22 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
     assert_eq!(origins[1].0, "networks.dhcp");
     assert_eq!(origins[2], ("machines.name", Some(19)));
     assert_eq!(origins[3].0, "networks.dhcp");
-    // The prober is told which of its addresses asks: the second, after the
-    // first where the name is to be held.
+    // The prober is told which of its addresses asks: the claim's own,
+    // after the one that holds the name where it is to be held.
     let line = wire::write(&claims);
     assert!(
         line.contains(&format!(
             "\tname-refused\tlan\t{PUBLISHED}.office.example.com\t{}\n",
-            ASKING[1]
+            ASKING.published
         )) && line.contains(&format!(
             "\tname-refused\tlan\twpad.lan.office.example.com\t{}\n",
-            ASKING[1]
+            ASKING.never_given
+        )) && line.contains(&format!(
+            "\tname-refused\tlan\tdesk.lan.office.example.com\t{}\n",
+            ASKING.reserved
         )) && line.contains(&format!(
             "\tname-held\tlan\t{HELD}.lan.office.example.com\t{}\t{}\n",
-            ASKING[0], ASKING[1]
+            ASKING.holding, ASKING.held
         )),
         "{line}"
     );
@@ -281,7 +308,7 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
                 format!(
                     "cp -p {file} {kept} && sed -i 's/^reserved desk\\.lan\\.office\\.example\\.com \
                      .*$/reserved desk.lan.office.example.com {}/' {file}",
-                    ASKING[1]
+                    ASKING.reserved
                 )
                 .as_str(),
                 format!("mv {kept} {file}").as_str()
@@ -290,7 +317,7 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
                 format!(
                     "cp -p {file} {kept} && echo 'reserved {HELD}.lan.office.example.com {}' >> \
                      {file}",
-                    ASKING[1]
+                    ASKING.held
                 )
                 .as_str(),
                 format!("mv {kept} {file}").as_str()

@@ -83,22 +83,37 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
-/// What `behaviour.sh` prints asked `what` of `ruleset`, with `environment`
+/// What `behaviour.sh` prints asked `what` of `ruleset`, loaded where the
+/// router is, whose namespace runs under the kernel settings `image`
+/// applies at its start ([`super::files::settings`]), with `environment`
 /// set for it.
-pub(crate) fn behaviour(ruleset: &str, what: &str, environment: &[(&str, &str)]) -> String {
-    let temporary = tempfile::Builder::new()
-        .suffix(".conf")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+pub(crate) fn behaviour(
+    image: &Rootfs,
+    ruleset: &str,
+    what: &str,
+    environment: &[(&str, &str)],
+) -> String {
+    let written = |contents: String| {
+        let temporary = tempfile::Builder::new()
+            .suffix(".conf")
+            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a file of the test's own");
+        std::fs::write(temporary.path(), contents).expect("a writable temporary directory");
+        temporary
+    };
+    let (ruleset, settings) = (
+        written(ruleset.to_owned()),
+        written(super::files::settings(image)),
+    );
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/filtering/behaviour.sh"
     );
     let asked = std::process::Command::new("timeout")
         .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
-        .arg(temporary.path())
+        .arg(ruleset.path())
         .arg(what)
+        .arg(settings.path())
         .envs(environment.iter().copied())
         .output()
         .expect("timeout, unshare and sh are installed");

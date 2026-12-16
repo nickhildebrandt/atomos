@@ -96,6 +96,19 @@ impl Lease {
     }
 }
 
+/// What the prober learnt of each network's DHCP since the machine was last
+/// asked afresh ([`Prober::unsettled`]), by the network's name.
+#[derive(Debug, Default)]
+pub(super) struct Settled {
+    /// The server that answered a DHCP client afresh, by the identifier it
+    /// handed -- none where none did.
+    pub(super) serving: std::collections::BTreeMap<String, Option<Ipv4Addr>>,
+    /// The address the client that holds a lease before a flood was
+    /// leased, once the machine's ingress program has had its time to know
+    /// it (`starvation`).
+    pub(super) known: std::collections::BTreeMap<String, Ipv4Addr>,
+}
+
 /// What the DHCP client runs once it is handed an address: says it, and
 /// the server that handed it, and takes it for nothing -- the namespace
 /// keeps the address it has.
@@ -214,17 +227,20 @@ pub(super) struct Client {
     card: String,
 }
 
-/// The `index`th client, asking from `hardware`, beside the wire in
-/// `namespace`, made afresh: whatever a run before left of it taken away
-/// first.
+/// The client asking from `hardware`, beside the wire in `namespace`, made
+/// afresh: whatever a run before left of it taken away first. Its card and
+/// its namespace are named by its hardware address -- `ask` and its twelve
+/// digits, the longest name a card may have -- so that clients asked beside
+/// each other are each one of their own.
 pub(super) fn client(
     namespace: &str,
-    (index, hardware): (usize, &str),
+    hardware: &str,
     runner: Runner<'_>,
 ) -> (Client, Result<(), String>) {
+    let card = format!("ask{}", hardware.replace(':', ""));
     let client = Client {
-        namespace: format!("{namespace}-ask{index}"),
-        card: format!("ask{index}"),
+        namespace: format!("{namespace}-{card}"),
+        card,
     };
     left_nothing(namespace, &client, runner);
     let made = runner(&["ip", "netns", "add", &client.namespace])
@@ -417,8 +433,8 @@ fn refused_to(
     asked: &mut Vec<Client>,
 ) -> Answer {
     let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
-    let mut ask = |index: usize, hardware: &str| {
-        let (client, made) = client(namespace, (index, hardware), runner);
+    let mut ask = |hardware: &str| {
+        let (client, made) = client(namespace, hardware, runner);
         let leased = made.and_then(|()| leased(&client, label, runner));
         asked.push(client);
         leased
@@ -429,7 +445,7 @@ fn refused_to(
     // The first client, where the name is to be held, given it.
     let mut first = None;
     if let [holding] = holding {
-        let own = match ask(0, holding) {
+        let own = match ask(holding) {
             Ok(own) => own,
             Err(why) => return unasked(why),
         };
@@ -456,7 +472,7 @@ fn refused_to(
         first = Some(own);
     }
     // The client that asks for it then.
-    let own = match ask(1, last) {
+    let own = match ask(last) {
         Ok(own) => own,
         Err(why) => return unasked(why),
     };
@@ -697,32 +713,37 @@ impl Prober {
         let server = match self.leased.get(network) {
             Some(lease) if !afresh => lease.server,
             _ => *self
-                .serving
+                .settled
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .serving
                 .entry(network.to_owned())
                 .or_insert_with(|| serving(namespace)),
         };
         server == Some(address)
     }
 
-    /// What DHCP was answered with afresh forgotten, on every network: the
-    /// machine may have changed since it was asked.
+    /// What DHCP was answered with afresh, and which client the machine
+    /// knows, forgotten on every network: the machine may have changed since
+    /// it was asked.
     pub(super) fn unsettled(&self) {
-        self.serving
+        *self
+            .settled
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clear();
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Settled::default();
     }
 
-    /// What DHCP was answered with afresh on `network` alone forgotten: a
-    /// claim asked from there is asked again, and what other networks were
-    /// answered with stands for the claims asked from them.
+    /// What DHCP was answered with afresh, and which client the machine
+    /// knows, forgotten on `network` alone: a claim asked from there is
+    /// asked again, and what other networks were answered with stands for
+    /// the claims asked from them.
     pub(super) fn unsettled_on(&self, network: &str) {
-        self.serving
+        let mut settled = self
+            .settled
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(network);
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        settled.serving.remove(network);
+        settled.known.remove(network);
     }
 
     /// Whether a client on `network` is handed an address `within` a range,
@@ -824,7 +845,9 @@ mod tests {
                     Err("Cannot find device".to_owned())
                 }
                 [.., "address", "show", "dev", card] => {
-                    let at = 150 + card.trim_start_matches("ask").parse::<u8>().unwrap_or(0);
+                    // The client of hardware address `...:4e:01` at .150, and on.
+                    let last = u8::from_str_radix(&card[card.len() - 2..], 16).unwrap_or(1);
+                    let at = 149 + u16::from(last);
                     Ok(format!(
                         "5: {card}    inet 192.0.2.{at}/24 brd 192.0.2.255 scope global {card}\n"
                     ))
@@ -884,25 +907,25 @@ mod tests {
         assert_eq!(
             world.asked(),
             [
-                "ip netns del probe1-ask1".to_owned(),
-                "ip -n probe1 link del ask1".to_owned(),
-                "ip netns add probe1-ask1".to_owned(),
+                "ip netns del probe1-ask020000004e02".to_owned(),
+                "ip -n probe1 link del ask020000004e02".to_owned(),
+                "ip netns add probe1-ask020000004e02".to_owned(),
                 format!(
-                    "ip -n probe1 link add link wire name ask1 address {SECOND} type macvlan mode bridge"
+                    "ip -n probe1 link add link wire name ask020000004e02 address {SECOND} type macvlan mode bridge"
                 ),
-                "ip -n probe1 link set ask1 netns probe1-ask1".to_owned(),
-                "ip -n probe1-ask1 link set ask1 up".to_owned(),
+                "ip -n probe1 link set ask020000004e02 netns probe1-ask020000004e02".to_owned(),
+                "ip -n probe1-ask020000004e02 link set ask020000004e02 up".to_owned(),
                 format!(
-                    "ip netns exec probe1-ask1 busybox udhcpc -i ask1 -n -q -f -t 3 -T 2 -x hostname:wpad -s {bound}"
+                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i ask020000004e02 -n -q -f -t 3 -T 2 -x hostname:wpad -s {bound}"
                 ),
-                "ip -n probe1-ask1 -4 -o address show dev ask1".to_owned(),
+                "ip -n probe1-ask020000004e02 -4 -o address show dev ask020000004e02".to_owned(),
                 "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 wpad.lan.example.org A"
                     .to_owned(),
                 format!(
-                    "ip netns exec probe1-ask1 busybox udhcpc -i ask1 -n -q -f -R -t 3 -T 2 -x hostname:wpad -s {bound}"
+                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i ask020000004e02 -n -q -f -R -t 3 -T 2 -x hostname:wpad -s {bound}"
                 ),
-                "ip netns del probe1-ask1".to_owned(),
-                "ip -n probe1 link del ask1".to_owned(),
+                "ip netns del probe1-ask020000004e02".to_owned(),
+                "ip -n probe1 link del ask020000004e02".to_owned(),
             ]
         );
         // Given it after all: said, with the address it was given at.
@@ -932,7 +955,7 @@ mod tests {
         assert!(
             asked
                 .iter()
-                .any(|line| line.contains(&format!("name ask0 address {FIRST} ")))
+                .any(|line| line.contains(&format!("name ask020000004e01 address {FIRST} ")))
         );
 
         // Taken by the second: said.
@@ -970,11 +993,11 @@ mod tests {
         let (answer, _) = asked_of(&world, "wpad.example.org", &[SECOND]);
         assert_eq!(
             answer,
-            Answer::Failed("not asked: ip netns add probe1-ask1: refused".to_owned())
+            Answer::Failed("not asked: ip netns add probe1-ask020000004e02: refused".to_owned())
         );
         assert_eq!(
             world.asked().last().map(String::as_str),
-            Some("ip -n probe1 link del ask1")
+            Some("ip -n probe1 link del ask020000004e02")
         );
         // Handed no address, for the first or the second.
         for asking in [&[FIRST, SECOND][..], &[SECOND][..]] {
@@ -990,7 +1013,7 @@ mod tests {
         let mut world = World::new(vec![vec![]]);
         world.refusing = None;
         let shown = |argv: &[&str]| {
-            if argv.ends_with(&["dev", "ask1"]) && argv.contains(&"show") {
+            if argv.ends_with(&["dev", "ask020000004e02"]) && argv.contains(&"show") {
                 return Ok(String::new());
             }
             world.run(argv)
@@ -1003,7 +1026,7 @@ mod tests {
         );
         assert_eq!(
             answer,
-            Answer::Failed("not asked: ask1 was handed no address".to_owned())
+            Answer::Failed("not asked: ask020000004e02 was handed no address".to_owned())
         );
         // The resolver not answering, at first or at last.
         for (asking, after) in [
@@ -1265,9 +1288,10 @@ mod tests {
         // is what the next claim of the pass is answered from, and asked
         // again after.
         prober
-            .serving
+            .settled
             .lock()
             .expect("not poisoned")
+            .serving
             .insert("private".to_owned(), Some(machine));
         assert!(answers(&prober, true));
         prober.unsettled();
@@ -1275,18 +1299,20 @@ mod tests {
         // Unsettled on one network, what another was answered with stands.
         for network in ["private", "guests"] {
             prober
-                .serving
+                .settled
                 .lock()
                 .expect("not poisoned")
+                .serving
                 .insert(network.to_owned(), Some(machine));
         }
         prober.unsettled_on("guests");
         assert!(answers(&prober, true), "private's answer stands");
         assert_eq!(
             prober
-                .serving
+                .settled
                 .lock()
                 .expect("not poisoned")
+                .serving
                 .keys()
                 .collect::<Vec<_>>(),
             ["private"]

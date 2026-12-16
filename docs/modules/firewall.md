@@ -484,7 +484,7 @@ the connection tracker: the proxied ports with their segment sizes, their
 ceilings counted over the loopback, bogons only where the internet reaches
 in, reverse paths strict on wires and loose on tunnels, fragments where
 nothing needs one, the flags, and the table fixed or a share. And what a
-packet meets, asked of nftables and the kernel themselves between three
+packet meets, asked of nftables and the kernel themselves between
 network namespaces of a user namespace of the test's own
 (`tests/fixtures/filtering/behaviour.sh`), each answer shown to depend on
 its rules by the same run without them: a SYN under no flood is answered
@@ -499,7 +499,21 @@ question as another network's address is never answered there; a bogon's
 connection is refused at a public address and taken where the router's own
 address is special-purpose; a fragment for the router is dropped and one
 through it is not, and flags no stack sends are counted; a client without
-an address still asks for one.
+an address still asks for one; and a connection from afar, by a second way
+out whose provider's router forwards it, is answered while the first way
+out is up, and not without either mark.
+
+The router's namespace runs under the per-interface settings the image
+applies at its start -- its `/etc/sysctl.d`, the ARP filter of
+[`hardening`](hardening.md) among them -- and every other namespace under
+the kernel's own: a new network namespace copies the host's IPv4
+settings (`net.core.devconf_inherit_init_net`), and a host's strict
+reverse-path filter or ARP filter decided, on the test laptop, what the
+image was to be seen deciding (stage 3 at 758cedc9 and at c4329a0a). With
+the image's ARP filter, the router answers no ARP request from an address
+its routes lead elsewhere, which is why the sender from afar sits beyond
+its provider's router, as every one does: a sender on the provider's wire
+asking from an address of another network is answered by nobody.
 
 On a booted machine, the acceptance test of the office gateway example waits for
 `Finished nftables.service` — nftables saying the generated file is a ruleset it

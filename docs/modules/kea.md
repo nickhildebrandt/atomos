@@ -71,7 +71,7 @@ for more:
 
 Each refusal of the last four is said in the journal once, at warning, with
 the name, the hardware address that asked and the address it was handed --
-`refused wpad.private.home.arpa to 02:00:00:00:4e:02 at 192.168.10.120: a name no
+`refused wpad.private.home.arpa to 02:00:00:00:4e:04 at 192.168.10.120: a name no
 client is given` -- and said again only once it has stopped and come back.
 
 What it tells Unbound is a record it writes itself, never a byte of the file:
@@ -268,10 +268,10 @@ holds its unit to 1.3.
 | `firewall:reserved/<group>/<address>` | L1 | The network's part holds the reservation |
 | `hardening:confined/kea-dhcp4-server.service`, `hardening:running/kea-dhcp4-server.service` | L3 | Under 2.2, and active |
 | `hardening:confined/atomos-lease-names.service`, `hardening:running/atomos-lease-names.service` | L3 | Under 1.3, and active |
-| `networks:lease_name_in_its_subdomain/<network>` | L3 | A client of the prober's own, from `02:00:00:00:4e:02` in a network namespace of its own, asks for `mail`: the network's resolver does not answer `mail.<domain>` with its address -- the name is the public one's, the client's is `mail.<network's subdomain>.<domain>`. Broken by naming the network's leases under the project's domain in both places that say it: the names file's `network` line, and the `ddns-qualifying-suffix` Kea qualifies a client's label with in the network's part of its configuration, Kea restarted. The names file alone leaves the lease Kea's, under the subdomain, which the service names nothing -- the claim held while broken at 4ddb22d9; an oracle breaks and mends it with real Kea, Unbound and the service |
-| `networks:lease_name_never_given/<network>` | L3 | A client of the prober's own, from `02:00:00:00:4e:02` in a network namespace of its own, asks for `wpad`: the network's resolver does not answer it with its address. Broken by taking `refused wpad` off the network's names file |
-| `networks:lease_name_reserved/<network>/<machine>` | L3 | The same client asks for the name of the first project machine on DHCP there: not given. Broken by binding the name to the prober's card in the names file |
-| `networks:lease_name_held/<network>` | L3 | A client from `02:00:00:00:4e:01` asks for `atomos-prober` and is given it; then the second asks for it, and the first keeps it. Broken by binding the name to the second card. Every lease the prober takes is given back |
+| `networks:lease_name_in_its_subdomain/<network>` | L3 | A client of the prober's own, from `02:00:00:00:4e:03` in a network namespace of its own, asks for `mail`: the network's resolver does not answer `mail.<domain>` with its address -- the name is the public one's, the client's is `mail.<network's subdomain>.<domain>`. Broken by naming the network's leases under the project's domain in both places that say it: the names file's `network` line, and the `ddns-qualifying-suffix` Kea qualifies a client's label with in the network's part of its configuration, Kea restarted. The names file alone leaves the lease Kea's, under the subdomain, which the service names nothing -- the claim held while broken at 4ddb22d9; an oracle breaks and mends it with real Kea, Unbound and the service |
+| `networks:lease_name_never_given/<network>` | L3 | A client of the prober's own, from `02:00:00:00:4e:04` in a network namespace of its own, asks for `wpad`: the network's resolver does not answer it with its address. Broken by taking `refused wpad` off the network's names file |
+| `networks:lease_name_reserved/<network>/<machine>` | L3 | A client from `02:00:00:00:4e:05` asks for the name of the first project machine on DHCP there: not given. Broken by binding the name to that client's card in the names file |
+| `networks:lease_name_held/<network>` | L3 | A client from `02:00:00:00:4e:01` asks for `atomos-prober` and is given it; then one from `02:00:00:00:4e:02` asks for it, and the first keeps it. Broken by binding the name to the second card. Each claim asks from addresses of its own, so that the prober asks them all beside each other; every lease it takes is given back |
 | `services:dhcp/<network>` | L4 | Port 67 answers from the network, as the prober asks it |
 | `services:dhcp_closed/<network>` | L4 | Port 67 does not answer on a served network without a pool. Broken by the test daemon's own server offering the address after the machine's, for a moment, Kea stopped while it runs |
 

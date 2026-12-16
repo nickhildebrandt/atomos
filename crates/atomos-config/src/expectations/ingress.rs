@@ -30,7 +30,8 @@
 //!   taken away and the unit started again, which attaches anew.
 //! - `ingress:dhcp_flood/<network>`: a starvation -- every made-up hardware
 //!   address asking twice, and taking each address it is offered -- takes
-//!   no more leases than the newcomers' budgets let through, while a
+//!   no more leases, and is answered with no more offers, than the
+//!   newcomers' budgets let through, while a
 //!   client with a lease is leased again within a minute and a new client
 //!   after the flood still finds a free address. Broken by `atomos-node`
 //!   stopped, which lets the whole flood through and empties the pool;

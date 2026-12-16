@@ -64,7 +64,7 @@ pub use hardening::{
     ZED_EXPOSURE,
 };
 pub use networks::{
-    ASKING, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_subnet_file,
+    ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_subnet_file,
     lease_names_file,
 };
 pub use services::SERVICE_EXPOSURE;
@@ -564,11 +564,11 @@ pub enum Check {
     /// network's resolver answers `name` with none of that client's
     /// addresses, whether `name` is the one the network qualifies the label
     /// to or another, such as a public name under the instance's domain.
-    /// Where `held`, another client asked for it first, and keeps it while
-    /// its lease lasts.
+    /// Where it has a `holder`, that client asked for it first, and keeps
+    /// it while its lease lasts.
     ///
-    /// Asked as a client asks, from a hardware address of the prober's own
-    /// ([`ASKING`]), its lease given back after: what a client is named is
+    /// Asked as a client asks, from hardware addresses of the prober's own
+    /// ([`ASKING`]), each lease given back after: what a client is named is
     /// what the router does, and nothing its files say.
     NameRefused {
         /// The network the client is on.
@@ -576,8 +576,11 @@ pub enum Check {
         /// The whole name asked of the resolver, whose first label the
         /// client asks DHCP for.
         name: String,
-        /// Whether another client holds it first.
-        held: bool,
+        /// The hardware address of the client that is not given it.
+        asking: String,
+        /// The hardware address of the client that holds it first, where
+        /// another does.
+        holder: Option<String>,
     },
     /// A client on `network` is handed an address there by this machine,
     /// within `within` -- `any`, or a run of addresses `first-last` -- or,

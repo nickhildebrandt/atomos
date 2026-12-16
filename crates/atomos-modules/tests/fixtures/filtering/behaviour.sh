@@ -28,10 +28,13 @@
 #              and for days: `translated: hours <n> days <n>`, and
 #              `to the machine: ...`
 #   ways       a second way out, `second` (the router 5.2.0.20, its
-#              provider 5.2.0.1), each way out's table and rules as
+#              provider's router 5.2.0.1), each way out's table and rules as
 #              NetworkManager writes them of its profile, and a connection
-#              to the public port from afar (5.3.0.9) by the second while
-#              the first is up
+#              to the public port from afar (5.3.0.9, beyond the provider's
+#              router) by the second while the first is up
+#   settings   the per-interface settings each side's wire is under that
+#              decide what it takes and answers: `router <setting>: <n>`
+#              of `uplink`, and `world <setting>: <n>` of its wire
 #   reputation the sets' transaction in "$SETS" loaded, where it is set;
 #              a client connecting to a listed address of the world's
 #              (5.1.0.66) and to an unlisted one, then the world connecting
@@ -40,26 +43,57 @@
 #              every named counter; and, where "$BROKEN" is set, whether
 #              that transaction, which fails at its end, loaded, and
 #              whether the listed address is still in its set
+#
+# The router's namespace runs under the per-interface IPv4 settings the
+# image applies at its start, "$3" -- its /etc/sysctl.d, in the order
+# systemd-sysctl reads it -- and every other under the kernel's own.
 set -e
 P=/usr/sbin
 H=$(dirname "$0")
+# The kernel's own value, 0, of each per-interface IPv4 setting that decides
+# whether a packet is taken or answered, and from which address one is
+# sent. A namespace copies the host's (net.core.devconf_inherit_init_net),
+# and a host's own would decide what the namespaces are to show: a strict
+# reverse-path filter dropped what the ruleset was to be seen deciding
+# (stage 3 at 758cedc9), and an ARP filter or announcement that of the
+# image's (stage 3 at c4329a0a). Set in every namespace before an interface
+# is made in it or moved into it, which takes `default` then; `lo` is made
+# with the namespace.
+PRISTINE='for scope in all default lo; do
+    for setting in forwarding rp_filter src_valid_mark accept_local route_localnet \
+        arp_filter arp_ignore arp_announce arp_accept drop_gratuitous_arp \
+        drop_unicast_in_l2_multicast proxy_arp ignore_routes_with_linkdown; do
+        echo 0 > "/proc/sys/net/ipv4/conf/$scope/$setting"
+    done
+done'
+# The image's per-interface IPv4 settings in "$1", each applied to the
+# scope it names where that is here now -- `all`, `default`, an interface,
+# or each of them for `*` -- as systemd-sysctl applies them at the start
+# and again for each interface that appears.
+settled() {
+    sed -n 's|^[[:space:]]*net[./]ipv4[./]conf[./]\([^./[:space:]]*\)[./]\([a-z_]*\)[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*|\1 \2 \3|p' "$1" |
+        while read -r scope setting value; do
+            if [ "$scope" = "*" ]; then scopes=$(ls /proc/sys/net/ipv4/conf); else scopes=$scope; fi
+            for each in $scopes; do
+                if [ -e "/proc/sys/net/ipv4/conf/$each/$setting" ]; then
+                    echo "$value" > "/proc/sys/net/ipv4/conf/$each/$setting"
+                fi
+            done
+        done
+}
 $P/ip link set lo up
+sh -c "$PRISTINE"
 echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose
 echo 1 > /proc/sys/net/ipv4/ip_forward
-# The kernel's own reverse-path filter off, as `hardening` writes it on
-# every image: a namespace copies the host's IPv4 settings
-# (net.core.devconf_inherit_init_net), and a host whose filter is strict
-# dropped by its lookup what this ruleset's own was to be seen deciding
-# (stage 3 at 758cedc9). Before any interface is made, which takes the
-# default; `lo` is made with the namespace.
-for scope in all default lo; do
-    echo 0 > "/proc/sys/net/ipv4/conf/$scope/rp_filter"
-done
+settled "$3"
 for side in world client; do
     unshare --net sleep 60 &
     eval "$side=$!"
 done
 sleep 0.5
+for side in "$world" "$client"; do
+    nsenter --net="/proc/$side/ns/net" sh -c "$PRISTINE"
+done
 $P/ip link add uplink type veth peer name wire0
 $P/ip link add private type veth peer name wire1
 $P/ip link set wire0 netns "$world"
@@ -68,6 +102,7 @@ $P/ip addr add "${ADDRESS:-5.1.0.20}/24" dev uplink
 $P/ip addr add 192.168.10.1/24 dev private
 $P/ip link set uplink up
 $P/ip link set private up
+settled "$3"
 $P/ip route add default via "${GATEWAY:-5.1.0.1}"
 W="nsenter --net=/proc/$world/ns/net"
 C="nsenter --net=/proc/$client/ns/net"
@@ -202,30 +237,52 @@ RULES
     wait "$out" "$in" "$theirs"
     ;;
 ways)
-    unshare --net sleep 60 &
-    second=$!
+    for side in provider afar; do
+        unshare --net sleep 60 &
+        eval "$side=$!"
+    done
     sleep 0.3
+    for side in "$provider" "$afar"; do
+        nsenter --net="/proc/$side/ns/net" sh -c "$PRISTINE"
+    done
     $P/ip link add second type veth peer name wire2
-    $P/ip link set wire2 netns "$second"
-    $P/ip addr add 5.2.0.20/24 dev second
+    $P/ip link set wire2 netns "$provider"
+    settled "$3"
+    # Each way out's routes in a table of its own, its subnet's too, as
+    # NetworkManager puts those of a profile with a `route-table` of its
+    # own: `main` holds none of a way out's, and the rules ask each table in
+    # the order of the ways out, and by the mark of each. Asked of the
+    # world's own addresses.
+    $P/ip addr add 5.2.0.20/24 dev second noprefixroute
     $P/ip link set second up
-    S="nsenter --net=/proc/$second/ns/net"
-    $S sh -c "$P/ip link set lo up; $P/ip addr add 5.2.0.1/24 dev wire2; $P/ip addr add 5.3.0.9/32 dev wire2; $P/ip link set wire2 up; $P/ip route add default via 5.2.0.20"
-    # No default in main: each way out's in a table of its own, asked
-    # in the order of the ways out, and by the mark of each.
-    $P/ip route del default
+    $P/ip route flush dev uplink
+    $P/ip route add 5.1.0.0/24 dev uplink src "$ROUTER" table 1001
     $P/ip route add default via "${GATEWAY:-5.1.0.1}" dev uplink table 1001
+    $P/ip route add 5.2.0.0/24 dev second src 5.2.0.20 table 1002
     $P/ip route add default via 5.2.0.1 dev second table 1002
     for place in 1 2; do
         $P/ip rule add priority "3300$place" table "100$place" suppress_prefixlength 0
         $P/ip rule add priority "3400$place" fwmark "100$place" table "100$place"
         $P/ip rule add priority "3500$place" table "100$place"
     done
+    # What comes from afar comes by the provider's router, which forwards
+    # it and asks for the router's address by its own on the wire between
+    # them -- as every router does that is not this machine's.
+    V="nsenter --net=/proc/$provider/ns/net"
+    A="nsenter --net=/proc/$afar/ns/net"
+    $V sh -c "$P/ip link set lo up; $P/ip link add beyond type veth peer name wire3; $P/ip link set wire3 netns $afar; echo 1 > /proc/sys/net/ipv4/ip_forward; $P/ip addr add 5.2.0.1/24 dev wire2; $P/ip addr add 5.3.0.1/24 dev beyond; $P/ip link set wire2 up; $P/ip link set beyond up; $P/ip route add default via 5.2.0.20"
+    $A sh -c "$P/ip link set lo up; $P/ip addr add 5.3.0.9/24 dev wire3; $P/ip link set wire3 up; $P/ip route add default via 5.3.0.1"
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 10
     sleep 0.3
     echo "first $($W python3 "$H/packets.py" connect-from "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080)"
-    echo "second $($S python3 "$H/packets.py" connect-from 5.3.0.9 5.2.0.20 8080)"
-    kill "$second" 2>/dev/null || :
+    echo "second $($A python3 "$H/packets.py" connect-from 5.3.0.9 5.2.0.20 8080)"
+    kill "$provider" "$afar" 2>/dev/null || :
+    ;;
+settings)
+    for setting in rp_filter arp_filter arp_ignore arp_announce src_valid_mark accept_local; do
+        echo "router $setting: $(cat "/proc/sys/net/ipv4/conf/uplink/$setting")"
+        echo "world $setting: $($W cat "/proc/sys/net/ipv4/conf/wire0/$setting")"
+    done
     ;;
 reputation)
     $W $P/ip addr add 5.1.0.66/32 dev wire0

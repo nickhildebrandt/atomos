@@ -1017,24 +1017,26 @@ fn check(check: &Check) -> Vec<String> {
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
         Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
-        // From the prober's own hardware addresses: the second asks, the
+        // From the prober's own hardware addresses: the last asks, the
         // first holds the name before it where it is to be held.
         Check::NameRefused {
             network,
             name,
-            held: true,
+            asking,
+            holder: Some(holder),
         } => vec![
             "name-held".to_owned(),
             network.clone(),
             name.clone(),
-            super::ASKING[0].to_owned(),
-            super::ASKING[1].to_owned(),
+            holder.clone(),
+            asking.clone(),
         ],
         Check::NameRefused {
             network,
             name,
-            held: false,
-        } => three("name-refused", network, name, super::ASKING[1]),
+            asking,
+            holder: None,
+        } => three("name-refused", network, name, asking),
         Check::WiresEncrypted => vec!["wires-encrypted".to_owned()],
         Check::CommandOutputContains { argv, needle } => {
             listed("command-contains", Some(needle), argv)
@@ -2449,7 +2451,8 @@ mod tests {
                     Check::NameRefused {
                         network: String::new(),
                         name: String::new(),
-                        held: answered,
+                        asking: String::new(),
+                        holder: answered.then(String::new),
                     },
                     Check::Exposed {
                         network: String::new(),
