@@ -651,45 +651,6 @@ fn the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order() {
 }
 
 #[test]
-fn a_tools_root_is_a_root_laid_and_the_names_installed_into_it() {
-    // What `atomos journal verify` lays journalctl's root with: the same
-    // two interfaces, in the same order, as a build's root and a step's
-    // install -- and a name that is none refused before anything runs.
-    use atomos_modulekit::build::Build;
-
-    let sandbox = Ordered::default();
-    let mut image = Rootfs::new();
-    let written = atomos_modulekit::written::Written::default();
-    let sources = Sources::new("/nonexistent");
-    let mut build = Build {
-        image: &mut image,
-        sources: &sources,
-        sandbox: &sandbox,
-        written: &written,
-    };
-    atomos_modules::apt::root_with(&mut build, &["vim".to_owned(), "tcpdump".to_owned()])
-        .expect("laid");
-    let refused = atomos_modules::apt::root_with(&mut build, &["no name".to_owned()])
-        .expect_err("a name that is none");
-    assert!(
-        atomos_journal::said(&refused).contains("no name"),
-        "{}",
-        atomos_journal::said(&refused)
-    );
-    assert_eq!(
-        sandbox.0.into_inner().expect("nothing else holds it"),
-        [
-            "fetch base-files_1_amd64.deb",
-            "extract base-files",
-            "dpkg base-files",
-            "resolve tcpdump vim",
-            "fetch tcpdump_1_amd64.deb vim_1_amd64.deb",
-            "dpkg tcpdump vim",
-        ]
-    );
-}
-
-#[test]
 fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
     use atomos_modulekit::build::Build;
 

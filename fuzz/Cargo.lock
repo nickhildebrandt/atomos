@@ -192,6 +192,7 @@ dependencies = [
  "atomos-settings",
  "atomos-template",
  "atomos-testd",
+ "atomos-testkit",
  "atomos-update",
  "atomos-vault",
  "atomos-world",
@@ -369,6 +370,19 @@ dependencies = [
  "rustix",
  "socket2",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-image",
+ "atomos-journal",
+ "atomos-qemu",
+ "rustix",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

@@ -2310,6 +2310,166 @@ what to do instead.
 | --- | --- |
 | `--cache` | The cache, as `build`'s |
 | `--cache-size <size>` | For `collect`: the build machine's cap it collects down to, as `build`'s; without it and `ATOMOS_CACHE_SIZE`, reachability alone decides. A project's `cache.size` bounds what its own builds alone use, at each of its builds |
+## `atomos journal verify [config] --from <dir> --escrow-sha256 <sha256>`
+
+Verifies a copy of a machine's sealed journal off the machine (M4.46,
+decisions [0093](decisions/0093-journal-verification-off-the-machine.md) and
+[0095](decisions/0095-journal-verification-in-rust.md),
+[`journal`](modules/journal.md)): `--from` is a copy of the machine's
+journal directory, `/var/log/journal/<machine-id>/`, the escrow
+`verification-key.vault` in it -- or a directory that holds that one
+directory alone. The escrow is held to the SHA-256 the machine's console
+said as it wrote it, and opened with the administrator's key
+(`ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos`), its passphrase asked.
+
+atomos verifies each file itself, as systemd 257's `journalctl --verify`
+checks one, and runs no program: the key of every epoch derived from the
+verification key by systemd's FSPRG, every object of the file walked and
+checked, every seal's HMAC computed. Nothing is fetched and nothing is
+cached; the key never leaves the process.
+
+Every file is verified, whatever its name and its header's state, up to its
+last seal, and each verdict says the entries it proves: how many, their
+first and last sequence numbers and times. A file passes where it is sealed
+continuously from its first entry to its last. The file journald still
+writes, under its stream's own name -- `system.journal`,
+`user-<uid>.journal` -- is proved to its last seal, and its entries after
+it are said apart and do not fail the command: `journalctl --rotate` on the
+machine puts it away. Any other file with entries after its last seal is
+not proved to its end: neither a pass nor a failure. The summary counts
+each outcome apart and names, under *Gaps*, every run of sequence numbers
+no file of the copy holds.
+
+```console
+$ atomos journal verify gw.atomos.yaml --from copy --escrow-sha256 SHA256:tJq/sDUlXD/v8cEw/cteLcVVLAOIiMRjm3wcBRn/A8g
+Verify the journal of gw · 5 steps
+ ✓ [1/5] Open the escrow                                                                       1.7 s
+ ✓ [2/5] Derive the master key from the seed                                                   0.0 s
+ ✓ [3/5] Verify system.journal                                                                 0.0 s
+     ? system.journal: still being written; sealed: 2 entries, numbers 9 to 10, from 2026-12-16T00:43:30Z to 2026-12-16T00:43:30Z; after its last seal: 1 entry, numbers 11 to 11, from 2026-12-16T00:43:32Z to 2026-12-16T00:43:32Z -- journald seals them as their epoch ends; `journalctl --rotate` on the machine puts the file away, and a copy taken after that proves them
+ ✓ [4/5] Verify system@0001-0001-0001.journal                                                  0.0 s
+     ✓ system@0001-0001-0001.journal: sealed without a gap from its first entry to its last: 8 entries, numbers 1 to 8, from 2026-12-16T00:43:24Z to 2026-12-16T00:43:29Z
+ ✓ [5/5] Verify system@0002-0002-0002.journal                                                  0.0 s
+     ✓ system@0002-0002-0002.journal: put away holding no entry: sealed, with nothing in it to prove
+┌─ Journal of gw ──────────────────────────────────────────────────────────────────────────────────┐
+│ Escrow                   SHA256:tJq/sDUlXD/v8cEw/cteLcVVLAOIiMRjm3wcBRn/A8g, as the console said │
+│                          it                                                                      │
+│ Verifier                 atomos's own, as systemd 257's journalctl --verify checks a file, no    │
+│                          journalctl run                                                          │
+│ Sealed                   1                                                                       │
+│ Empty                    1                                                                       │
+│ Still written            system.journal, sealed: 2 entries, numbers 9 to 10, from                │
+│                          2026-12-16T00:43:30Z to 2026-12-16T00:43:30Z; after its last seal: 1    │
+│                          entry, numbers 11 to 11, from 2026-12-16T00:43:32Z to                   │
+│                          2026-12-16T00:43:32Z                                                    │
+│ Not proved to its end    0                                                                       │
+│ Not proved sealed        0                                                                       │
+│ Failed its verification  0                                                                       │
+│ No journal file          0                                                                       │
+│ Could not be read        0                                                                       │
+│ Gaps                     none                                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: every file is proved, to its end or, still written, to its last seal
+```
+
+A copy whose files all hold their seals, but two of which journald no
+longer writes hold an entry after their last seal -- one put away without
+its final seal, one set aside as `.journal~` after the machine stopped --
+is not proved to its end, and the command exits with 3:
+
+```console
+$ atomos journal verify gw.atomos.yaml --from copy --escrow-sha256 SHA256:9zfaHbZ5vzm3WcOF01Y3VqHaN0g5lwYWwC4bQoLbMh8
+? 3
+Verify the journal of gw · 6 steps
+ ✓ [1/6] Open the escrow                                                                       2.6 s
+ ✓ [2/6] Derive the master key from the seed                                                   0.0 s
+ ✓ [3/6] Verify system.journal                                                                 0.0 s
+     ? system.journal: still being written; sealed: 3 entries, numbers 9 to 11, from 2026-12-16T00:43:30Z to 2026-12-16T00:43:32Z; nothing after its last seal
+ ✓ [4/6] Verify system@0001-0001-0001.journal                                                  0.0 s
+     ✓ system@0001-0001-0001.journal: sealed without a gap from its first entry to its last: 8 entries, numbers 1 to 8, from 2026-12-16T00:43:24Z to 2026-12-16T00:43:29Z
+ ✓ [5/6] Verify system@0002-0002-0002.journal                                                  0.0 s
+     ? system@0002-0002-0002.journal: not proved to its end; every seal holds, sealed: 7 entries, numbers 1 to 7, from 2026-12-16T00:43:24Z to 2026-12-16T00:43:28Z; after its last seal: 1 entry, numbers 8 to 8, from 2026-12-16T00:43:29Z to 2026-12-16T00:43:29Z -- nothing proves them unchanged. journald leaves a file so where it could not write its final seal -- the file at its size limit, the pool at its floor of free space, the machine stopped -- and an intruder who cut seals away leaves one the same: the times say which is likelier, the entries say nothing either way
+ ✓ [6/6] Verify system@0003-0003-0003.journal~                                                 0.0 s
+     ? system@0003-0003-0003.journal~: not proved to its end; every seal holds, sealed: 2 entries, numbers 9 to 10, from 2026-12-16T00:43:30Z to 2026-12-16T00:43:30Z; after its last seal: 1 entry, numbers 11 to 11, from 2026-12-16T00:43:32Z to 2026-12-16T00:43:32Z -- nothing proves them unchanged. journald leaves a file so where it could not write its final seal -- the file at its size limit, the pool at its floor of free space, the machine stopped -- and an intruder who cut seals away leaves one the same: the times say which is likelier, the entries say nothing either way
+┌─ Journal of gw ──────────────────────────────────────────────────────────────────────────────────┐
+│ Escrow                   SHA256:9zfaHbZ5vzm3WcOF01Y3VqHaN0g5lwYWwC4bQoLbMh8, as the console said │
+│                          it                                                                      │
+│ Verifier                 atomos's own, as systemd 257's journalctl --verify checks a file, no    │
+│                          journalctl run                                                          │
+│ Sealed                   1                                                                       │
+│ Empty                    0                                                                       │
+│ Still written            system.journal, sealed: 3 entries, numbers 9 to 11, from                │
+│                          2026-12-16T00:43:30Z to 2026-12-16T00:43:32Z; nothing after its last    │
+│                          seal                                                                    │
+│ Not proved to its end    2                                                                       │
+│ Not proved sealed        0                                                                       │
+│ Failed its verification  0                                                                       │
+│ No journal file          0                                                                       │
+│ Could not be read        0                                                                       │
+│ Gaps                     none                                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: every seal holds, and 2 files are not proved to the end: what their seals cover is proved, the entries after the last seal neither way. The command exits with 3
+```
+
+A copy holding the file journald writes with an entry it sealed changed, a
+file nobody changed that fails its first seal all the same (written by a
+journald started again in the same `/run`, decision 0095), one that was
+never sealed and one that is no journal file each fails, and the command
+exits with 4 -- above the file put away without its final seal beside them:
+
+```console
+$ atomos journal verify gw.atomos.yaml --from copy --escrow-sha256 SHA256:mok81HlR3Z79k512XmVERZ/n0UKH3a3IMfSeQcdMV8M
+? 4
+Verify the journal of gw · 8 steps
+ ✓ [1/8] Open the escrow                                                                       2.4 s
+ ✓ [2/8] Derive the master key from the seed                                                   0.0 s
+   [3/8] Verify system.journal                                                    failed after 0.0 s
+     ✗ system.journal: copy/system.journal failed its verification: 00b0f8: Tag failed verification
+ ✓ [4/8] Verify system@0001-0001-0001.journal                                                  0.0 s
+     ✓ system@0001-0001-0001.journal: sealed without a gap from its first entry to its last: 8 entries, numbers 1 to 8, from 2026-12-16T00:43:24Z to 2026-12-16T00:43:29Z
+   [5/8] Verify system@0002-0002-0002.journal                                     failed after 0.0 s
+     ✗ system@0002-0002-0002.journal: copy/system@0002-0002-0002.journal failed its verification: 0095f0: Tag failed verification
+   [6/8] Verify system@0003-0003-0003.journal                                     failed after 0.0 s
+     ✗ system@0003-0003-0003.journal: copy/system@0003-0003-0003.journal carries no seal, and a file that was never sealed proves nothing
+ ✓ [7/8] Verify system@0004-0004-0004.journal                                                  0.0 s
+     ? system@0004-0004-0004.journal: not proved to its end; every seal holds, sealed: 7 entries, numbers 1 to 7, from 2026-12-16T00:43:24Z to 2026-12-16T00:43:28Z; after its last seal: 1 entry, numbers 8 to 8, from 2026-12-16T00:43:29Z to 2026-12-16T00:43:29Z -- nothing proves them unchanged. journald leaves a file so where it could not write its final seal -- the file at its size limit, the pool at its floor of free space, the machine stopped -- and an intruder who cut seals away leaves one the same: the times say which is likelier, the entries say nothing either way
+   [8/8] Verify system@0005-0005-0005.journal~                                    failed after 0.0 s
+     ✗ system@0005-0005-0005.journal~: copy/system@0005-0005-0005.journal~ is no journal file systemd 257 reads: shorter than a header (No data available)
+┌─ Journal of gw ──────────────────────────────────────────────────────────────────────────────────┐
+│ Escrow                   SHA256:mok81HlR3Z79k512XmVERZ/n0UKH3a3IMfSeQcdMV8M, as the console said │
+│                          it                                                                      │
+│ Verifier                 atomos's own, as systemd 257's journalctl --verify checks a file, no    │
+│                          journalctl run                                                          │
+│ Sealed                   1                                                                       │
+│ Empty                    0                                                                       │
+│ Still written            none                                                                    │
+│ Not proved to its end    1                                                                       │
+│ Not proved sealed        1                                                                       │
+│ Failed its verification  2                                                                       │
+│ No journal file          1                                                                       │
+│ Could not be read        0                                                                       │
+│ Gaps                     none                                                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: 4 files failed: changed, not sealed as journald seals a file, or no journal file at all. Treat each as changed until something outside the copy says otherwise; the command exits with 4
+```
+
+These transcripts are of the integration tests
+(`crates/atomos-cli/tests/journal.rs`) over the journals journald sealed
+for the tests; the acceptance test
+`a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification`
+runs the same command over a copy of a booted machine's journal. The copy
+comes to the conclusion of its worst file, and the command exits with its
+code: 0 where every file is proved; 3, *incomplete*, where a file is not
+proved to its end or no entry was proved at all, since verifying nothing
+is no pass; 1 where a file could not be read; and 4 where a file fails its
+verification, is not proved sealed or is no journal file -- the codes
+`atomos scan` gives no verdict and a subject that is wrong. A file is read
+only as a regular file, never through a link, and never above 4 GiB.
+
+| Option | Meaning |
+| --- | --- |
+| `--from <dir>` | The copy of the machine's journal directory, with its escrow |
+| `--escrow-sha256 <sha256>` | The escrow's SHA-256, `SHA256:<base64>`, as the machine's console said it |
 
 ## How it speaks
 

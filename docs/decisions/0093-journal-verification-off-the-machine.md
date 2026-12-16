@@ -1,7 +1,13 @@
 # 0093 — A machine's journal verified off the machine, by its own journalctl
 
 **Date:** 2026-12-15
-**Status:** accepted
+**Status:** accepted; **verification by journalctl superseded by
+[0095](0095-journal-verification-in-rust.md)** (the owner, 2026-12-16):
+atomos verifies every file itself and runs no program, so the exception,
+the laid root, the cache's root at the lock list and the key on journalctl's
+command line are gone. The command, the escrow held to the console's
+SHA-256, the strict verdict per file, the active files listed with their
+span and the exits stand.
 **Paragraphs:** §3, §4, §13, §14, §15.14
 
 ## Context

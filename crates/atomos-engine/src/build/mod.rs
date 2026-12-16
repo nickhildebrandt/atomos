@@ -170,21 +170,6 @@ pub enum Error {
     )]
     IndexesUnread(String),
 
-    /// The archive's indexes could not be read for a root laid outside a
-    /// build ([`crate::environment`]), whose packages come only from what a
-    /// verified index names.
-    #[error(
-        "the archive's package indexes could not be read ({why}), and {asked} is laid only of \
-         packages an index verified at the lock list's state names (§15.5). Run it again once \
-         the archive can be reached, or with the cache of a computer that laid it at that state"
-    )]
-    IndexesUnreadFor {
-        /// What the root is for.
-        asked: String,
-        /// Why they could not be read.
-        why: String,
-    },
-
     /// The tree could not be packed.
     #[error("packing the image")]
     Pack(#[from] squashfs::Error),
@@ -1663,7 +1648,7 @@ fn assembled(
     let mut supply = crate::supply::supplied(
         (recorded.as_ref(), locking.as_ref()),
         (registry, cache),
-        crate::supply::Wanted::Plan(&plan),
+        &plan,
         &fetch,
         (
             progress,

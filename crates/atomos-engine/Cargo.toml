@@ -79,10 +79,6 @@ atomos-keyring = { workspace = true }
 atomos-pools = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
-# A journal's files verified in a root laid outside a build, as `atomos
-# journal verify` verifies them (CONTRIBUTING §15.14): the commands asked
-# and the verdict on each file, the vault's.
-atomos-vault = { workspace = true }
 # The bill of materials held to CycloneDX's own JSON schema, vendored with
 # its checksum (decision 0046): no network, no file loading, no TLS.
 jsonschema = { workspace = true }

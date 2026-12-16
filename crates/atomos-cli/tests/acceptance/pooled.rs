@@ -159,20 +159,22 @@ fn as_root(port: u16, root: &Path, script: &str) -> String {
 /// beside the journal held to the SHA-256 its console showed then -- the
 /// record off the machine -- and opened by the administrator the project
 /// admits, off the machine, with the key `atomos admin init` made; and
-/// `journalctl` on the machine verifying every file put away with the key it
-/// gives back, each sealed to its last entry and continuously. Then the
-/// breakers, where only the seal notices: in a copy of a file put away, an
-/// entry's time a microsecond off, which `journalctl` still reads, fails at
-/// the tag that seals it; and a key of another pair verifies nothing. Last,
-/// a copy of the journal's directory verified off the machine by `atomos
-/// journal verify` (decision 0093), and a copy holding the changed file
-/// failing it.
+/// `journalctl` on the machine -- the oracle -- verifying every file put
+/// away with the key it gives back, each sealed to its last entry and
+/// continuously. Then the breakers, where only the seal notices: in a copy
+/// of a file put away, an entry's time a microsecond off, which
+/// `journalctl` still reads, fails at the tag that seals it; and a key of
+/// another pair verifies nothing. Last, a copy of the journal's directory
+/// verified off the machine by `atomos journal verify` (decisions 0093 and
+/// 0095), and a copy holding the changed file failing it.
 ///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
-    use atomos_testkit::sealed::{TAG_FAILED, another_key, realtime_flipped};
+    use atomos_testkit::sealed::{
+        Said, TAG_FAILED, another_key, header, realtime_flipped, said as oracle, verification,
+    };
     let (machine, port, root, said) = booted_on_its_pool(at);
     // Sealed, and no copy of the key anywhere on the machine (Q-454).
     for claim in ["journal:sealed", "journal:sealing_key_never_snapshotted"] {
@@ -213,25 +215,29 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
         "echo atomos-sealed-line | systemd-cat -t atomos-claim && journalctl --sync && \
          journalctl --rotate",
     );
-    let files: Vec<PathBuf> = as_root(port, &root, &format!("ls {own}/system@*.journal"))
+    let listed: Vec<String> = as_root(port, &root, &format!("ls {own}/system@*.journal"))
         .lines()
-        .map(PathBuf::from)
+        .map(str::to_owned)
         .collect();
-    let every: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
-    let ran = |command: sealing::Invocation<'_>| {
-        let words: Vec<String> = command
-            .exposed()
-            .iter()
-            .map(|word| format!("'{word}'"))
-            .collect();
+    let every: Vec<&Path> = listed.iter().map(Path::new).collect();
+    let named: Vec<&str> = listed.iter().map(String::as_str).collect();
+    let ran = |command: Vec<String>| {
+        let words: Vec<String> = command.iter().map(|word| format!("'{word}'")).collect();
         logged_in_as("root", port, &root, &words.join(" "))
     };
-    let (passed, answered) = ran(sealing::verification_command(&key, &every));
+    let written = |key: &sealing::VerificationKey| -> String {
+        secrecy::ExposeSecret::expose_secret(key.written()).to_string()
+    };
+    let (passed, answered) = ran(verification(&written(&key), &named));
     assert!(passed, "the sealed journal did not verify:\n{answered}");
-    assert_eq!(sealing::verified(&answered, &every), Ok(()), "{answered}");
-    for file in &every {
-        let (shown, header) = ran(sealing::header_command(file));
-        assert!(shown && sealing::sealed_continuously(&header), "{header}");
+    for file in &named {
+        let shown = ran(header(file));
+        assert_eq!(
+            oracle(file, (&shown.1, shown.0), (&answered, passed)),
+            Said::Sealed { continuous: true },
+            "{file}:\n{}\n{answered}",
+            shown.1
+        );
     }
 
     // The breaker the seal alone notices: an entry's time a microsecond off
@@ -259,7 +265,7 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
             .any(|line| line == format!("__REALTIME_TIMESTAMP={now}")),
         "journalctl does not read the changed time {now}:\n{exported}"
     );
-    let (passed, answered) = ran(sealing::verification_command(&key, &[Path::new(changed)]));
+    let (passed, answered) = ran(verification(&written(&key), &[changed]));
     assert!(!passed, "a changed file verified:\n{answered}");
     assert!(
         answered.contains(TAG_FAILED),
@@ -267,11 +273,8 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
     );
 
     // And a key of another pair verifies none of the files left alone.
-    let other = sealing::VerificationKey::read(&another_key(secrecy::ExposeSecret::expose_secret(
-        key.written(),
-    )))
-    .expect("a key");
-    let (passed, answered) = ran(sealing::verification_command(&other, &every));
+    let other = sealing::VerificationKey::read(&another_key(&written(&key))).expect("a key");
+    let (passed, answered) = ran(verification(&written(&other), &named));
     assert!(!passed, "a file verified with another key:\n{answered}");
     assert!(answered.contains(TAG_FAILED), "{answered}");
 
@@ -281,11 +284,10 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
 
 /// The journal of the pooled machine built in `at`, reached at `own`
 /// through `port` as root by `root`'s key, verified off the machine by the
-/// command line (decision 0093): every file of `every` put away sealed, the
-/// file still written said so and listed with its span, the packages kept
-/// as the root of the lock list; a copy whose first file says it is still
-/// written, and a copy holding the file `changed`, failing the command; the
-/// escrow held to `recorded`.
+/// command line (decisions 0093 and 0095): every file of `every` put away
+/// sealed, the file still written said so and listed with its span; a copy
+/// whose first file says it is still written, and a copy holding the file
+/// `changed`, failing the command; the escrow held to `recorded`.
 fn verified_by_the_command_line(
     at: &Path,
     (port, root, own): (u16, &Path, &str),
@@ -293,15 +295,16 @@ fn verified_by_the_command_line(
     recorded: &str,
 ) {
     use atomos_testkit::sealed::TAG_FAILED;
-    // And off the machine, by the command line (decision 0093): the
-    // journal's directory copied, the escrow with it, and verified by the
-    // machine's own journalctl, laid from the lock list its build wrote --
-    // every file put away sealed, the one journald writes said so and not
-    // failed; then a copy holding the changed file fails the command.
+    // And off the machine, by the command line (decisions 0093 and 0095):
+    // the journal's directory copied, the escrow with it, and verified by
+    // atomos itself, no journalctl run -- every file put away sealed, the
+    // one journald writes proved to its last seal and its entries after it
+    // said apart; then a copy holding the changed file fails the command,
+    // whatever it is named and whatever its header's state says.
     let copy = at.join("journal-copy");
     copied_off(port, root, own, &copy, &[]);
-    let (passed, said) = verified_off_the_machine(at, &copy, recorded);
-    assert!(passed, "the copy did not verify:\n{said}");
+    let (code, said) = verified_off_the_machine(at, &copy, recorded);
+    assert_eq!(code, Some(0), "the copy did not verify:\n{said}");
     for file in every {
         let name = file.file_name().expect("a name").to_string_lossy();
         assert!(
@@ -312,54 +315,42 @@ fn verified_by_the_command_line(
         );
     }
     assert!(
-        said.contains("system.journal: still being written, so not verified"),
+        said.contains("system.journal: still being written; sealed: "),
         "{said}"
     );
-    // Listed in the summary with the time it spans, the root said as laid
-    // anew of the pinned packages -- and what it was laid of kept as the
-    // root of the project's lock list, which the cache names.
+    // Listed in the summary with what of it is proved, and the verifier
+    // said as atomos's own.
     for shown in [
         "Still written",
-        "system.journal, not verified",
-        "laid anew of ",
+        "system.journal, sealed: ",
+        "no journalctl run",
     ] {
         assert!(said.contains(shown), "{shown} is not said:\n{said}");
     }
-    let lock_list = std::fs::read_dir(at)
-        .expect("the project's directory")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.extension().is_some_and(|ending| ending == "lock"))
-        .expect("the lock list the build wrote");
-    let shown = std::process::Command::new(env!("CARGO_BIN_EXE_atomos"))
-        .args(["cache", "show", "--cache"])
-        .arg(at.join("cache"))
-        .output()
-        .expect("atomos runs");
-    let shown = String::from_utf8_lossy(&shown.stdout);
-    let name = lock_list.file_name().expect("a name").to_string_lossy();
-    assert!(
-        shown.contains(name.as_ref()),
-        "the cache names no root at {}:\n{shown}",
-        lock_list.display()
-    );
-    // A file put away, its state set to say it is still written -- the
-    // state is outside the seal -- fails the command: only the file
-    // journald writes now, under its stream's own name, is excused.
+    // The changed file under the name of a file journald writes, its state
+    // set to say it is still written -- name and state are the machine's
+    // to choose, outside the seal -- fails at its tag all the same.
     let set_online = at.join("journal-set-online");
-    copied_off(port, root, own, &set_online, &[]);
-    let first = set_online.join(every[0].file_name().expect("a name"));
-    let mut bytes = std::fs::read(&first).expect("the copy");
+    copied_off(
+        port,
+        root,
+        own,
+        &set_online,
+        &[(changed, "user-4242.journal")],
+    );
+    let renamed = set_online.join("user-4242.journal");
+    let mut bytes = std::fs::read(&renamed).expect("the copy");
     bytes[16] = 1;
-    std::fs::write(&first, bytes).expect("written");
-    let (passed, said) = verified_off_the_machine(at, &set_online, recorded);
-    assert!(
-        !passed,
-        "a file put away that says otherwise passed:\n{said}"
+    std::fs::write(&renamed, bytes).expect("written");
+    let (code, said) = verified_off_the_machine(at, &set_online, recorded);
+    assert_eq!(
+        code,
+        Some(4),
+        "a changed file, renamed, did not fail:\n{said}"
     );
     assert!(
-        said.contains("is not put away (its header says ONLINE)"),
-        "{said}"
+        said.contains("user-4242.journal: ") && said.contains(TAG_FAILED),
+        "not the seal that failed it:\n{said}"
     );
     let changed_copy = at.join("journal-changed");
     copied_off(
@@ -369,8 +360,12 @@ fn verified_by_the_command_line(
         &changed_copy,
         &[(changed, "system@changed.journal")],
     );
-    let (passed, said) = verified_off_the_machine(at, &changed_copy, recorded);
-    assert!(!passed, "a copy with a changed file verified:\n{said}");
+    let (code, said) = verified_off_the_machine(at, &changed_copy, recorded);
+    assert_eq!(
+        code,
+        Some(4),
+        "a copy with a changed file did not fail:\n{said}"
+    );
     assert!(
         said.contains("system@changed.journal: ") && said.contains(TAG_FAILED),
         "not the seal that failed it:\n{said}"
@@ -402,8 +397,9 @@ fn copied_off(port: u16, root: &Path, own: &str, copy: &Path, more: &[(&str, &st
 
 /// What `atomos journal verify` said of the copy at `copy` of the pooled
 /// machine's journal built in `at`, its escrow held to `recorded`, the
-/// administrator's passphrase typed: whether it passed, and what it said.
-fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (bool, String) {
+/// administrator's passphrase typed: the code it exited with, and what it
+/// said.
+fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (Option<i32>, String) {
     use std::io::Write as _;
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
@@ -414,8 +410,6 @@ fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (bool, St
         .arg(copy)
         .arg("--escrow-sha256")
         .arg(recorded)
-        .arg("--cache")
-        .arg(at.join("cache"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -432,5 +426,5 @@ fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (bool, St
     );
     // The transcript the documentation shows (docs/cli.md).
     eprintln!("atomos journal verify of {}:\n{said}", copy.display());
-    (out.status.success(), said)
+    (out.status.code(), said)
 }

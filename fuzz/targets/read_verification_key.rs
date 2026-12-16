@@ -3,13 +3,10 @@
 //! The journal's verification key as `atomos-keyring escrow` reads it from
 //! the pipe `journalctl --setup-keys` prints it into (Q-439): the seed's
 //! four groups of hexadecimal digits, the `/`, the first epoch and the
-//! epoch's length -- then, where it is one, its epochs and the command that
-//! verifies a journal with it. What comes through the pipe is whatever the
-//! program at its other end printed.
+//! epoch's length -- then, where it is one, its epochs. What comes through
+//! the pipe is whatever the program at its other end printed.
 
-use std::path::Path;
-
-use atomos_vault::sealing::{VerificationKey, verification_command};
+use atomos_vault::sealing::VerificationKey;
 
 /// One run: the bytes as the line read from the pipe.
 fn exercise(data: &[u8]) {
@@ -18,7 +15,6 @@ fn exercise(data: &[u8]) {
     {
         let _ = key.interval();
         let _ = key.sealed_from();
-        let _ = verification_command(&key, &[Path::new("system.journal")]);
     }
 }
 

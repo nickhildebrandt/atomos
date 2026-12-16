@@ -545,8 +545,8 @@ fn every_command_runs_to_its_end_without_a_person() {
         // Ends at the record to keep, which is not there.
         &["cache", "keep", "gw.manifest.json", "--cache", "cache"],
         // Ends at the configuration, a machine of no project: a journal is
-        // verified as its project's lock list pins journalctl, refused
-        // before the escrow is opened or a passphrase asked.
+        // a machine's of a project, refused before the escrow is opened or
+        // a passphrase asked.
         &[
             "journal",
             "verify",
@@ -555,8 +555,6 @@ fn every_command_runs_to_its_end_without_a_person() {
             "copy",
             "--escrow-sha256",
             "SHA256:x",
-            "--cache",
-            "cache",
         ],
         // Ends at the configuration, a machine of no project: a release is
         // of a machine of a project, refused before any key is asked for.

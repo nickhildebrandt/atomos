@@ -79,9 +79,6 @@ enum Phase {
         took: Duration,
         cached: bool,
     },
-    Skipped {
-        took: Duration,
-    },
     Failed {
         took: Duration,
     },
@@ -94,9 +91,6 @@ pub enum Ended {
     Done,
     /// Its result was kept from an earlier run.
     Cached,
-    /// It did not do its work, and the outcome under it says why: a
-    /// journal's file still being written, which is not verified.
-    Skipped,
 }
 
 impl Shared {
@@ -254,7 +248,6 @@ impl Route {
                 cached: false,
             },
             Ended::Cached => Phase::Done { took, cached: true },
-            Ended::Skipped => Phase::Skipped { took },
         });
     }
 
@@ -376,11 +369,6 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
                 width,
             )
         }
-        Phase::Skipped { took } => look::spread(
-            &format!(" {} {place} {}", look.dim("-"), step.name),
-            &look.dim(&format!("skipped after {}", look::duration(*took))),
-            width,
-        ),
         Phase::Failed { took } => look::spread(
             &format!("   {place} {}", step.name),
             &look.bad(&format!("failed after {}", look::duration(*took))),

@@ -396,6 +396,13 @@ pub const MAC: MacProfile = MacProfile {
     digest: Digest::Sha256,
 };
 
+/// The MAC of journald's seal (EX-5): HMAC-SHA-256, as systemd's journal
+/// file format fixes it -- a tag holds 256 bits of it -- and so never
+/// [`MAC`], whatever that becomes.
+pub const JOURNAL_SEAL: MacProfile = MacProfile {
+    digest: Digest::Sha256,
+};
+
 /// How atomos's clients speak TLS today (decision 0066, Q-237): TLS 1.2 at
 /// the least, for the world's servers that speak no newer, until the
 /// standard's TLS 1.3 alone is built (phase 2, item 10). The groups: the
@@ -935,7 +942,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         exception: Exception::Ex5,
         place: "protocols and formats whose peer dictates: TSIG, PPPoE, WebAuthn, foreign \
                 DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
-                backup target's SSH host key",
+                backup target's SSH host key, journald's seal (FSPRG over a 1536-bit modulus, \
+                HMAC-SHA-256)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",

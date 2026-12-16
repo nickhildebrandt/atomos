@@ -10,8 +10,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
+use atomos_testkit::sealed::{self, Said};
 use atomos_vault::administrator::PrivateKey;
-use atomos_vault::sealing::{self, ESCROW, SEALING_KEY};
+use atomos_vault::sealing::{self, ESCROW, SEALING_KEY, Unverified, Verdict};
 use secrecy::ExposeSecret as _;
 
 /// A key as Debian 13's journalctl prints it.
@@ -292,7 +293,7 @@ fn ran(command: &[String]) -> (bool, String) {
 
 #[test]
 #[ignore = "an oracle: needs journalctl, systemd-journald and unshare, and the mechanism stage runs it"]
-fn journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_changed_one() {
+fn journalctl_and_atomos_verify_a_journal_sealed_with_the_escrowed_key_and_fail_a_changed_one() {
     let temporary = escrow_directory();
     let administrator = PrivateKey::generate().expect("a key");
     let recipients = listed(temporary.path(), &[&administrator]);
@@ -352,8 +353,9 @@ fn journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_change
     );
 
     // Off the machine: the escrow held to the SHA-256 the console showed,
-    // opened with the administrator's key, and journalctl asked to verify
-    // every file with it -- each sealed to its last entry, continuously.
+    // opened with the administrator's key, and every file verified with it
+    // -- by atomos, and by journalctl as the oracle: each put away sealed
+    // to its last entry, continuously, and the active one still written.
     let machine = std::fs::read_dir(&journal)
         .expect("the journal")
         .map(|entry| entry.expect("an entry").path())
@@ -365,40 +367,70 @@ fn journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_change
     let files = journal_files(&machine);
     assert!(files.len() >= 2, "no file was put away: {files:?}");
     let every: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
-    let (passed, verification) = ran(&sealing::verification_command(&key, &every).exposed());
-    assert!(passed, "the sealed journal did not verify:\n{verification}");
-    assert_eq!(
-        sealing::verified(&verification, &every),
-        Ok(()),
-        "{verification}"
-    );
-    for file in &every {
-        let (shown, header) = ran(&sealing::header_command(file).exposed());
-        assert!(shown, "{header}");
-        assert!(sealing::sealed_continuously(&header), "{header}");
+    for (file, (verdict, said)) in every.iter().zip(judged(&key, &every)) {
+        if put_away(file) {
+            assert!(matches!(verdict, Verdict::Sealed(_)), "{}", file.display());
+            assert_eq!(
+                said,
+                Said::Sealed { continuous: true },
+                "{}",
+                file.display()
+            );
+        } else {
+            assert!(matches!(verdict, Verdict::Active(_)), "{verdict:?}");
+            assert!(matches!(said, Said::NotArchived(_)), "{said:?}");
+        }
     }
 
     only_the_seal_fails(&key, &every, temporary.path());
 }
 
+/// What atomos says of each of `every`, verified with `key`, beside what
+/// journalctl says of it: the oracle, which the product never runs.
+fn judged(key: &sealing::VerificationKey, every: &[&Path]) -> Vec<(Verdict, Said)> {
+    let verifier = key.verifier().expect("a key derives its epochs");
+    every
+        .iter()
+        .map(|file| {
+            let verdict = verifier.judged(file, &std::fs::read(file).expect("the file"));
+            let named = file.to_string_lossy();
+            let header = ran(&sealed::header(&named));
+            let verification = ran(&sealed::verification(
+                key.written().expose_secret(),
+                &[&named],
+            ));
+            let said = sealed::said(
+                &named,
+                (&header.1, header.0),
+                (&verification.1, verification.0),
+            );
+            (verdict, said)
+        })
+        .collect()
+}
+
+/// Whether `file` was put away: an archived file's name holds an `@`.
+fn put_away(file: &Path) -> bool {
+    file.to_string_lossy().contains('@')
+}
+
 /// The breakers, where the seal alone notices: an entry's time a
 /// microsecond off in a copy, in `scratch`, of a file of `every` put away --
 /// journalctl reads it so, and fails the file at its tag -- and a key of
-/// another pair, which verifies none of `every`.
+/// another pair, which verifies none of `every`: each failed by atomos and
+/// by journalctl alike.
 fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch: &Path) {
     let archived = every
         .iter()
         .copied()
-        .find(|path| path.to_string_lossy().contains('@'))
+        .find(|path| put_away(path))
         .expect("a file put away");
     let changed = scratch.join("changed.journal");
     std::fs::copy(archived, &changed).expect("a copy");
     std::fs::set_permissions(&changed, std::fs::Permissions::from_mode(0o600)).expect("writable");
     let flipped = Command::new("sh")
         .arg("-c")
-        .arg(atomos_testkit::sealed::realtime_flipped(
-            &changed.to_string_lossy(),
-        ))
+        .arg(sealed::realtime_flipped(&changed.to_string_lossy()))
         .output()
         .expect("sh runs");
     let now = String::from_utf8_lossy(&flipped.stdout).trim().to_owned();
@@ -414,29 +446,34 @@ fn only_the_seal_fails(key: &sealing::VerificationKey, every: &[&Path], scratch:
             .any(|line| line == format!("__REALTIME_TIMESTAMP={now}")),
         "journalctl does not read the changed time {now}:\n{exported}"
     );
-    let (passed, verification) =
-        ran(&sealing::verification_command(key, &[changed.as_path()]).exposed());
-    assert!(!passed, "a changed file verified:\n{verification}");
+    let [(verdict, said)] =
+        <[_; 1]>::try_from(judged(key, &[changed.as_path()])).expect("one file judged");
     assert!(
-        verification.contains(atomos_testkit::sealed::TAG_FAILED),
-        "not the seal that failed it:\n{verification}"
+        matches!(&verdict, Verdict::Unverified(Unverified::Failed { said, .. })
+            if said.contains(sealed::TAG_FAILED)),
+        "not the seal that failed it: {verdict:?}"
     );
-    assert!(matches!(
-        sealing::verified(&verification, &[changed.as_path()]),
-        Err(sealing::Unverified::Failed { .. })
-    ));
+    assert!(
+        matches!(&said, Said::Failed(why) if why.contains(sealed::TAG_FAILED)),
+        "{said:?}"
+    );
 
     // And another key -- of a pair made anew -- verifies nothing.
-    let other = sealing::VerificationKey::read(&atomos_testkit::sealed::another_key(
-        key.written().expose_secret(),
-    ))
-    .expect("a key");
-    let (passed, verification) = ran(&sealing::verification_command(&other, every).exposed());
-    assert!(!passed, "a file verified with another key:\n{verification}");
-    assert!(
-        verification.contains(atomos_testkit::sealed::TAG_FAILED),
-        "{verification}"
-    );
+    let other = sealing::VerificationKey::read(&sealed::another_key(key.written().expose_secret()))
+        .expect("a key");
+    for (file, (verdict, said)) in every.iter().zip(judged(&other, every)) {
+        if put_away(file) {
+            assert!(
+                matches!(&verdict, Verdict::Unverified(Unverified::Failed { said, .. })
+                    if said.contains(sealed::TAG_FAILED)),
+                "{verdict:?}"
+            );
+            assert!(
+                matches!(&said, Said::Failed(why) if why.contains(sealed::TAG_FAILED)),
+                "{said:?}"
+            );
+        }
+    }
 }
 
 /// The journal files in a machine's directory, in order.

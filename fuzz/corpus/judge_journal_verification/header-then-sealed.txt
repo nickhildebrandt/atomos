@@ -1,7 +1,0 @@
-/run/atomos-verify/a.journal
-File path: /run/atomos-verify/a.journal
-State: ARCHIVED
-Compatible flags: SEALED SEALED_CONTINUOUS
-
-PASS: /run/atomos-verify/a.journal
-=> Validated from Tue 2026-12-15 18:41:41 UTC to Tue 2026-12-15 18:41:48 UTC, final 0 entries not sealed.

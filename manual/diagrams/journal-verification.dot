@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Verifying a sealed journal off the machine
-// (manual/src/concepts/sealed-journals.md, decision 0093): what `atomos
-// journal verify` takes, where its journalctl comes from, and how each file
-// of the copy comes out.
+// (manual/src/concepts/sealed-journals.md, decisions 0093 and 0095): what
+// `atomos journal verify` takes, how it has every epoch's key, and how each
+// file of the copy comes out -- atomos checking each itself, no program run.
 
 digraph "How atomos journal verify checks a copy of a journal" {
     node [shape=box];
@@ -14,41 +14,50 @@ digraph "How atomos journal verify checks a copy of a journal" {
         copy [label="A copy of the journal directory\nthe files and the escrow"];
         recorded [label="The escrow's SHA-256\nas the console said it"];
         administrator [label="The administrator's key", class="accent"];
-        lock [label="The project's lock list\nthe machine's packages, pinned"];
     }
 
-    subgraph cluster_root {
-        label="journalctl's root, the machine's version, laid every time";
-        archive [label="Debian's archive\nat the lock list's state"];
-        cache [label="The cache's packages\nkept as a root of the lock list"];
-        pinned [label="Each .deb held to\nthe SHA-256 the lock list pins"];
-        root [label="Essential and required packages,\nsystemd and libgcrypt"];
+    subgraph cluster_keys {
+        label="Every epoch's key, in the atomos process";
+        key [label="The verification key\na seed and the epochs' start and length"];
+        primes [label="Two primes and their product n\n(FSPRG, from the seed)"];
+        state [label="An epoch's state\na square modulo n, sought by the primes"];
+        hmac [label="The epoch's HMAC key\nSHA-256 of its state"];
     }
 
-    subgraph cluster_sandbox {
-        label="The build sandbox: no network, LC_ALL=C, TZ=UTC, nothing kept";
-        header [label="journalctl --header"];
-        verify [label="journalctl --verify\nwith the verification key"];
+    subgraph cluster_file {
+        label="One file at a time, every byte untrusted";
+        header [label="Its header\nread and checked first"];
+        walk [label="Every object, in order\nits shape, the entries' times,\nevery tag's sequence and epoch"];
+        tags [label="Every tag's HMAC\nover what came since the tag before"];
+        reached [label="The entry arrays and the hash table\nall they reach -- of a file being written,\nup to the last object its header names"];
     }
 
-    key [label="The verification key"];
-    sealed [label="Sealed: put away, sealed\nwithout a gap to its last entry"];
-    written [label="Still written, under its stream's name:\nlisted with its span, not verified"];
-    failed [label="Failed its seal, or not put away\nunder any other name: exit code 1"];
+    sealed [label="Sealed: every entry sealed,\ncontinuously, its numbers and times shown"];
+    empty [label="Empty: sealed, no entry"];
+    written [label="Still written, under its stream's name:\nproved to its last seal,\nthe entries after it said apart"];
+    unproved [label="Not proved to its end:\nentries after its last seal,\nexit code 1"];
+    failed [label="Failed its verification, no seal,\nnot sealed continuously,\nno journal file, or unreadable:\nexit code 1"];
+    gaps [label="Gaps: numbers of the sequence\nno file of the copy holds"];
 
     copy -> key [label="the escrow"];
     recorded -> key [label="held to it"];
     administrator -> key [label="opens it"];
-    lock -> pinned [label="the pins"];
-    archive -> pinned [label="fetched"];
-    cache -> pinned [label="or taken"];
-    pinned -> root [label="laid"];
-    root -> header;
-    copy -> header [label="one file at a time"];
-    header -> written [label="not archived,\nan active name"];
-    header -> failed [label="not archived,\nany other name"];
-    header -> verify [label="archived"];
-    key -> verify;
-    verify -> sealed;
-    verify -> failed [label="a seal that does not hold"];
+    key -> primes;
+    primes -> state;
+    state -> hmac;
+    copy -> header [label="regular files,\nat most 4 GiB"];
+    header -> failed [label="no journal file"];
+    header -> walk [label="any name, any state"];
+    walk -> tags;
+    hmac -> tags;
+    tags -> reached;
+    reached -> sealed [label="nothing after\nthe last seal"];
+    reached -> empty [label="no entry"];
+    reached -> written [label="not put away,\nits stream's name"];
+    reached -> unproved [label="entries after\nthe last seal"];
+    walk -> failed [label="not as the format says"];
+    tags -> failed [label="a seal that does not hold"];
+    sealed -> gaps;
+    written -> gaps;
+    unproved -> gaps;
 }

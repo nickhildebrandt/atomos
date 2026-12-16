@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
 
-use atomos_engine::sandbox::{self, Hearing as _, Sandbox};
+use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What this binary answers to when it is the inside rather than the test.
@@ -82,10 +82,6 @@ const TESTS: &[(&str, Test)] = &[
         reaches_no_network,
     ),
     ("a program asked a question answers it", answers),
-    (
-        "a program heard whole answers all it said and how it ended, a failure among them",
-        heard_whole,
-    ),
     (
         "a build without the cache keeps its packages from run to run, and takes them away",
         its_own_packages_last_the_build,
@@ -1015,8 +1011,7 @@ fn in_order(work: &Path) {
 
 /// What a command says reaches the programs on no command line of the
 /// sandbox's own: every account on the machine reads those in `/proc`, and
-/// a command may carry a secret -- the key `journalctl --verify` is started
-/// with (decision 0093). While a program runs, no part of the sandbox -- the
+/// a command may carry a secret. While a program runs, no part of the sandbox -- the
 /// helper and the three processes it starts, each this binary under the
 /// sentinel -- has any of its words among its arguments; the program alone
 /// does, which shows that they were looked for where they would be. And
@@ -1263,89 +1258,6 @@ fn answers(work: &Path) {
         .filter(|path| path.starts_with("var"))
         .collect();
     assert!(left.is_empty(), "{left:?}");
-}
-
-/// What a program heard whole says on its standard output and error comes
-/// back together, in the order it said it, with its exit -- a failure is
-/// its answer, not a refusal -- or none where a signal ended it; what it
-/// wrote is not kept, neither in the image nor in the tree the next run
-/// finds, nothing of how it was carried either, and a run after it is a run
-/// again.
-fn heard_whole(work: &Path) {
-    let sandbox = sandbox_in(work);
-    let mut tree = with_a_shell();
-    let mut heard = |script: &str| {
-        sandbox
-            .heard_whole(
-                &mut tree,
-                &[
-                    SHELL.to_owned(),
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    script.to_owned(),
-                ],
-                &path_only(),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
-    };
-    let answer = heard("echo out; echo err >&2; echo again; : > /kept; exit 3");
-    assert_eq!(String::from_utf8_lossy(&answer.said), "out\nerr\nagain\n");
-    assert_eq!(answer.status, Some(3));
-    assert_eq!(heard("echo fine").status, Some(0));
-    let killed = heard("echo last; kill -KILL $$");
-    assert_eq!(
-        (
-            String::from_utf8_lossy(&killed.said).as_ref(),
-            killed.status
-        ),
-        ("last\n", None)
-    );
-    assert_eq!(tree.read("/kept"), None, "what it wrote is not kept");
-    // Nor is it in the tree on disk the next program finds.
-    sandbox
-        .run(&mut tree, &shell("test ! -e /kept"), &path_only())
-        .unwrap_or_else(|error| panic!("the tree kept it: {}", atomos_journal::said(&error)));
-    let left: Vec<&String> = tree
-        .entries()
-        .keys()
-        .filter(|path| path.starts_with("var"))
-        .collect();
-    assert!(left.is_empty(), "{left:?}");
-    for leftover in ["answer", "ended", "hearing"] {
-        assert!(
-            directories(work)
-                .iter()
-                .all(|directory| !directory.join(leftover).exists()),
-            "{leftover} left beside the tree"
-        );
-    }
-    // Asked to run, a failure fails again.
-    let refused = sandbox
-        .run(&mut tree, &shell("exit 3"), &path_only())
-        .expect_err("a run that fails");
-    assert!(
-        atomos_journal::said(&refused).contains("exit status: 3"),
-        "{}",
-        atomos_journal::said(&refused)
-    );
-    // And where nothing can be put beside the tree, nothing is heard: said
-    // as the place it could not write.
-    let beside = directories(work);
-    for directory in &beside {
-        set_mode(directory, 0o500);
-    }
-    let unheard = sandbox.heard_whole(&mut tree, &shell("echo out")[0], &path_only());
-    for directory in &beside {
-        set_mode(directory, 0o700);
-    }
-    let Err(unheard) = unheard else {
-        panic!("heard with nowhere to write the hearing's mark");
-    };
-    assert!(
-        matches!(&unheard, sandbox::Error::Io { path, .. } if path.ends_with("hearing")),
-        "{}",
-        atomos_journal::said(&unheard)
-    );
 }
 
 /// A build without the shared cache (`--fresh`) has a package directory of

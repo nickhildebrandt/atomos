@@ -122,3 +122,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0095](0095-what-a-packet-socket-sees-before-the-filters.md) | Can a drop at a device's ingress, by `tc` or nftables, keep a frame from Kea's packet socket, and can its replies be stopped on the way out? |
 | [0096](0096-the-build-directory-in-cargo-s-new-layout.md) | Cargo 1.100's build directory: what tells a unit still used from one superseded, what does a sweep on that free, and how does it keep away from the builds and runs beside it? |
 | [0097](0097-floods-forgeries-and-the-connection-table.md) | What does the SYN proxy keep out of the connection table under a flood of forged SYNs, what does an entry cost, forwarded and translated, and do the filters before the tracker cost a forwarded flow anything? |
+| [0098](0098-what-a-journal-s-verification-costs.md) | What does atomos's own journal verifier take for an epoch, a file and its master key, and does the one-minute epoch still hold? |

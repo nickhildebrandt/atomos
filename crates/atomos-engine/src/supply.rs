@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What packages are installed from: the one supply chain, for a build and
-//! for a root laid outside one ([`crate::environment`]).
+//! What a build's packages are installed from: its supply chain.
 //!
 //! Debian's archive heard as an earlier build's record names it, as the
 //! lock list names it, or as it is now ([`crate::lock::heard`]); the
@@ -30,71 +29,33 @@ use crate::upstream::{self, Asked, Fetch};
 /// index is ten megabytes compressed.
 const FETCHED_AT_MOST: u64 = 64 << 20;
 
-/// What is installed: by a build's plan, or by name.
-#[derive(Debug, Clone, Copy)]
-pub enum Wanted<'a> {
-    /// Every package each step of the plan names; nothing is asked of the
-    /// archive where no step installs any.
-    Plan(&'a Plan),
-    /// These packages, into a root of Debian's essential and required ones,
-    /// for what `asked` says.
-    Named {
-        /// The packages, by name.
-        names: &'a [String],
-        /// What asks for them, as a refusal names it: `the tools root of
-        /// atomos journal verify`.
-        asked: &'a str,
-    },
-}
-
-impl Wanted<'_> {
-    /// Whether anything is installed at all.
-    fn installs(&self) -> bool {
-        match self {
-            Self::Plan(plan) => plan.installs(),
-            Self::Named { .. } => true,
-        }
-    }
-
-    /// The names `catalogue` does not have, each with where it was asked
-    /// for.
-    fn unknown(&self, catalogue: &Catalogue) -> Vec<crate::index::Unknown> {
-        match self {
-            Self::Plan(plan) => catalogue.unknown(plan.steps.iter().map(|planned| &planned.step)),
-            Self::Named { names, asked } => {
-                catalogue.unknown_named(names.iter().map(String::as_str), asked)
-            }
-        }
-    }
-}
-
 /// What packages are installed from.
 #[derive(Debug)]
-pub struct Supply {
+pub(crate) struct Supply {
     /// What was heard of the archive: its answer and the state it is in.
-    pub upstream: Asked,
+    pub(crate) upstream: Asked,
     /// Where its indexes and packages are taken from.
-    pub origin: Origin,
+    pub(crate) origin: Origin,
     /// What the verified indexes say of each package.
-    pub catalogue: Catalogue,
+    pub(crate) catalogue: Catalogue,
     /// That the lock list is behind the archive (Q-372), where it is.
-    pub behind: Option<Warning>,
+    pub(crate) behind: Option<Warning>,
     /// That the indexes could not be read, for what installs nothing.
-    pub unread: Option<Warning>,
+    pub(crate) unread: Option<Warning>,
     /// What the store could not keep of the answer and of the indexes.
-    pub unkept: Vec<Unstored>,
+    pub(crate) unkept: Vec<Unstored>,
 }
 
 /// Where each stage of [`supplied`] is among its caller's stages.
 #[derive(Debug, Clone, Copy)]
-pub struct Stages {
+pub(crate) struct Stages {
     /// The archive's release files asked.
-    pub release: usize,
+    pub(crate) release: usize,
     /// Its indexes read.
-    pub indexes: usize,
+    pub(crate) indexes: usize,
 }
 
-/// What `wanted` is installed from: the archive heard as `taken` -- an
+/// What `plan` installs is installed from: the archive heard as `taken` -- an
 /// earlier build's record, the lock list -- says, or as it is now, from
 /// `fetch`, and its indexes read; each a stage `progress` hears of, at
 /// `at`.
@@ -104,10 +65,10 @@ pub struct Stages {
 /// [`Error`]: an archive that cannot be had as the record or a lock list
 /// held to names it, indexes that cannot be read where anything is
 /// installed, and [`Error::Unknown`] for every name no index names.
-pub fn supplied(
+pub(crate) fn supplied(
     taken: (Option<&Recorded>, Option<&Locking>),
     (registry, cache): (&Registry, &Cache),
-    wanted: Wanted<'_>,
+    plan: &Plan,
     fetch: Fetch<'_>,
     (progress, at): (&dyn Progress, Stages),
 ) -> Result<Supply, Error> {
@@ -115,7 +76,7 @@ pub fn supplied(
         crate::lock::heard(
             taken,
             (registry, cache),
-            wanted.installs(),
+            plan.installs(),
             fetch,
             SystemTime::now(),
         )
@@ -125,7 +86,7 @@ pub fn supplied(
     let taken = |url: &str| origin.fetch(url, fetch);
     let mut unkept: Vec<Unstored> = heard.unkept.into_iter().collect();
     let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
-        catalogue((&heard.indexes, &heard.asked), cache, &taken, wanted)
+        catalogue((&heard.indexes, &heard.asked), cache, &taken, plan)
     })?;
     unkept.extend(index_unkept);
     Ok(Supply {
@@ -166,31 +127,31 @@ pub(crate) fn packages_from(
 }
 
 /// What the archive's indexes say of each package -- `indexes`, of the
-/// archive as it was asked -- and whether every package `wanted` names is
-/// one of them.
+/// archive as it was asked -- and whether every package a step of `plan`
+/// names is one of them.
 fn catalogue(
     (indexes, asked): (&[crate::index::Index], &Asked),
     cache: &Cache,
     fetch: Fetch<'_>,
-    wanted: Wanted<'_>,
+    plan: &Plan,
 ) -> Result<(Catalogue, Option<Warning>, Vec<Unstored>), Error> {
     let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
         Ok(read) => read,
-        Err(error) => return unread(error.to_string(), wanted),
+        Err(error) => return unread(error.to_string(), plan),
     };
     if catalogue.is_empty() {
         // Nothing to install from is the same end for what installs, by
         // whichever way it came about.
-        if wanted.installs() {
+        if plan.installs() {
             let unasked = match asked {
                 Asked::Unknown { why, .. } => Some(why.as_str()),
                 _ => None,
             };
-            return unread(nothing_named(indexes.is_empty(), unasked), wanted);
+            return unread(nothing_named(indexes.is_empty(), unasked), plan);
         }
         return Ok((catalogue, None, unkept));
     }
-    let unknown = wanted.unknown(&catalogue);
+    let unknown = catalogue.unknown(plan.steps.iter().map(|planned| &planned.step));
     if unknown.is_empty() {
         Ok((catalogue, None, unkept))
     } else {
@@ -212,20 +173,11 @@ fn nothing_named(no_indexes: bool, unasked: Option<&str>) -> String {
 }
 
 /// What indexes that could not be read come to: for what installs
-/// packages, the end, since it could install none of them (§15.5) -- said
-/// of a build, or of the root laid by name; for a plan that installs none,
+/// packages, the end, since it could install none of them (§15.5); for a
+/// plan that installs none,
 /// a record without checksums and no rescue shell, said as a warning.
-fn unread(
-    why: String,
-    wanted: Wanted<'_>,
-) -> Result<(Catalogue, Option<Warning>, Vec<Unstored>), Error> {
-    if let Wanted::Named { asked, .. } = wanted {
-        return Err(Error::IndexesUnreadFor {
-            asked: asked.to_owned(),
-            why,
-        });
-    }
-    if wanted.installs() {
+fn unread(why: String, plan: &Plan) -> Result<(Catalogue, Option<Warning>, Vec<Unstored>), Error> {
+    if plan.installs() {
         return Err(Error::IndexesUnread(why));
     }
     Ok((
@@ -243,32 +195,40 @@ fn unread(
 
 #[cfg(test)]
 mod tests {
-    use super::{Wanted, catalogue, nothing_named, unread};
-    use crate::index::{Catalogue, Index};
+    use atomos_modulekit::limit::Limit;
+    use atomos_modulekit::step::Step;
+
+    use super::{catalogue, nothing_named, unread};
+    use crate::index::Index;
+    use crate::keys::Key;
+    use crate::plan::{Plan, Planned};
     use crate::store::Cache;
     use crate::upstream::{Asked, Unfetched};
 
+    /// A plan of one step, installing `names` where there are any.
+    fn plan(names: &[&str]) -> Plan {
+        Plan {
+            steps: vec![Planned {
+                step: Step::new("apt", "packages", Limit::minutes(2)).installs(names.to_vec()),
+                module: "apt",
+                key: Key::root(),
+                installs: !names.is_empty(),
+            }],
+        }
+    }
+
     #[test]
-    fn indexes_not_read_end_what_installs_and_are_said_of_a_plan_that_does_not() {
-        let installs = crate::plan::Plan { steps: Vec::new() };
-        let Err(error) = unread(
-            "the mirror timed out".to_owned(),
-            Wanted::Named {
-                names: &[],
-                asked: "journalctl's root",
-            },
-        ) else {
-            panic!("a root was laid without its indexes");
+    fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {
+        let Err(error) = unread("the mirror timed out".to_owned(), &plan(&["dash"])) else {
+            panic!("a build that installs went on without its indexes");
         };
         let said = error.to_string();
         assert!(
-            said.contains("the mirror timed out")
-                && said.contains("journalctl's root is laid only of packages")
-                && !said.contains("a step"),
+            said.contains("the mirror timed out") && said.contains("a step installs packages"),
             "{said}"
         );
         let (catalogue, warning, unkept) =
-            unread("the mirror timed out".to_owned(), Wanted::Plan(&installs)).expect("a warning");
+            unread("the mirror timed out".to_owned(), &plan(&[])).expect("a warning");
         assert!(catalogue.is_empty() && unkept.is_empty());
         let warning = warning.expect("said");
         assert_eq!(warning.id(), "indexes-unread");
@@ -284,37 +244,8 @@ mod tests {
     }
 
     #[test]
-    fn packages_named_always_install_and_each_unknown_one_says_what_asked_for_it() {
-        let names = ["dash".to_owned(), "dahs".to_owned(), "dahs".to_owned()];
-        let wanted = Wanted::Named {
-            names: &names,
-            asked: "the tools root",
-        };
-        assert!(wanted.installs());
-        let index = format!(
-            "Package: dash\nVersion: 1\nArchitecture: amd64\nFilename: pool/dash.deb\nSize: \
-             1\nSHA256: {:064x}\n\n",
-            0
-        );
-        let table = crate::index::derived(index.as_bytes()).expect("an index");
-        let catalogue = Catalogue::of(std::str::from_utf8(&table).expect("text"), "http://archive")
-            .expect("a catalogue");
-        let unknown = wanted.unknown(&catalogue);
-        assert_eq!(unknown.len(), 1, "each name once: {unknown:?}");
-        assert_eq!(
-            (unknown[0].name.as_str(), unknown[0].asked.as_str()),
-            ("dahs", "the tools root")
-        );
-        assert_eq!(unknown[0].nearest, ["dash"]);
-    }
-
-    #[test]
-    fn indexes_that_cannot_be_had_and_an_archive_that_named_none_end_what_installs() {
-        let names = ["dash".to_owned()];
-        let wanted = Wanted::Named {
-            names: &names,
-            asked: "the tools root",
-        };
+    fn indexes_that_cannot_be_had_and_an_archive_that_named_none_end_a_build_that_installs() {
+        let installs = plan(&["dash"]);
         let unserved = |url: &str| -> Result<Vec<u8>, Unfetched> {
             Err(Unfetched::Unrecorded {
                 url: url.to_owned(),
@@ -333,21 +264,27 @@ mod tests {
             (std::slice::from_ref(&index), &Asked::Nothing),
             &Cache::none(),
             &unserved,
-            wanted,
+            &installs,
         ) else {
-            panic!("a root was supplied without its index");
+            panic!("a build was supplied without its index");
         };
         let said = error.to_string();
-        assert!(
-            said.contains("the tools root is laid only of packages"),
-            "{said}"
-        );
+        assert!(said.contains("a step installs packages"), "{said}");
         // No index at all, and nothing said of why: no index names a package.
-        let Err(error) = catalogue((&[], &Asked::Nothing), &Cache::none(), &unserved, wanted)
+        let Err(error) = catalogue((&[], &Asked::Nothing), &Cache::none(), &unserved, &installs)
         else {
-            panic!("a root was supplied from no index");
+            panic!("a build was supplied from no index");
         };
         let said = error.to_string();
         assert!(said.contains("no module names an archive"), "{said}");
+        // And a build that installs nothing needs no index at all.
+        let (catalogue, warning, _) = catalogue(
+            (&[], &Asked::Nothing),
+            &Cache::none(),
+            &unserved,
+            &plan(&[]),
+        )
+        .expect("nothing to install");
+        assert!(catalogue.is_empty() && warning.is_none());
     }
 }

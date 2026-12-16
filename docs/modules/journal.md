@@ -49,7 +49,7 @@ journal      kept on the pool system, 90 days,   because it is the first pool, a
 
 A journal kept on a pool is sealed with journald's Forward Secure Sealing
 ([Q-439](../QUESTIONS.md), [decision 0083](../decisions/0083-the-incident-assistant.md)),
-so that an entry changed after it was sealed fails `journalctl --verify`.
+so that an entry changed after it was sealed fails its verification.
 The principle -- two keys, an epoch that only goes forward, what it proves
 and what it does not -- is the manual's
 [sealed journals](../../manual/src/concepts/sealed-journals.md); what this
@@ -93,8 +93,10 @@ module writes for it is:
 **An epoch is a minute** where journald's default is fifteen: the entries an
 intruder who became root changes without trace are those of the epoch they
 arrived in. A tag of 64 bytes a minute in which something was written, and a
-verification that steps through each epoch, measured on systemd 257 at under a
-millisecond each ([`atomos_vault::sealing::INTERVAL`](../../crates/atomos-vault/src/sealing.rs)).
+verification that steps through each epoch, measured on atomos's verifier at
+about 5 us each -- ninety days of epochs in under a second
+([measurement 0098](../measurements/0098-what-a-journal-s-verification-costs.md),
+[`atomos_vault::sealing::INTERVAL`](../../crates/atomos-vault/src/sealing/mod.rs)).
 
 **The sealing key is root's alone.** Debian's rules for the journal's
 directory give the group `adm` read access by a default ACL to whatever is
@@ -175,18 +177,16 @@ SHA-256 at enrolment and keeps it is roadmap M17.2.
 
 **What `journalctl --verify` passes is not yet proof.** It passes a file that
 carries no seal at all, and one whose last entries came after its last seal.
-`atomos_vault::sealing::verified` holds what it says to `=> Validated from
-... final 0 entries not sealed.` for every file, and
-`atomos_vault::sealing::sealed_continuously` holds each file's header
-(`journalctl --header`) to the flag `SEALED_CONTINUOUS` -- the one the
-correction of IACR ePrint 2023/867 verifies. Where it is verified:
+atomos's own verifier (decision 0095, `atomos_vault::sealing`) proves a file
+sealed only where it is put away, sealed continuously from its first entry
+(`SEALED_CONTINUOUS`, the flag the correction of IACR ePrint 2023/867
+verifies) and to its last object, every seal holding. Where it is verified:
 
 - **The evidence of an incident** (roadmap M4.45) holds the escrow to its
-  recorded SHA-256 and opens it with an administrator's key
-  (`atomos_vault::sealing::opened`), runs what
-  `atomos_vault::sealing::verification_command` and `header_command` make
-  over the journal's files, and holds what they say to `verified` and
-  `sealed_continuously` -- the interface built here for it.
+  recorded SHA-256, opens it with an administrator's key
+  (`atomos_vault::sealing::opened`) and judges every file with the verifier
+  the key gives (`VerificationKey::verifier`, `Verifier::judged`) -- the
+  interface built here for it.
 - **Scheduled, by the management server**, with a key of its own added to
   the recipients then: roadmap M17.6, with the other claims asked of a device
   in operation.
@@ -208,31 +208,27 @@ correction of IACR ePrint 2023/867 verifies. Where it is verified:
   sealing key root's in its own dataset and linked, no snapshot of that
   dataset, the escrow beside the journal, every file `SEALED_CONTINUOUS` --
   and `Seal=no` breaks it.
-- **From the command line** (decision 0093, CONTRIBUTING §15.14):
+- **From the command line** (decisions 0093 and 0095):
   `atomos journal verify <machine> --from <dir> --escrow-sha256 SHA256:...`
   takes a copy of the machine's journal directory with its escrow, holds
   the escrow to the SHA-256 the console said, opens it with the
-  administrator's key and runs `journalctl --header` and `--verify` of each
-  file in the build sandbox -- no network, `LC_ALL=C TZ=UTC` -- from a root
-  of the packages the project's lock list pins for the machine: Debian's
-  essential and required ones, `systemd` and `libgcrypt20`, laid anew every
-  time by the package module (`atomos_modules::apt::root_with`) through
-  `atomos_engine::environment::laid`, each `.deb` admitted only by a SHA-256
-  the lock list pins for the machine and held to it, whether from the
-  archive or the cache's pool; no laid root is kept. What the laying used of
-  the cache is registered as a root anchored at the lock list, so the cache
-  keeps it for as long as the lock list is unchanged. journalctl is heard
-  whole and not undergone (`sandbox::Hearing::heard_whole`): what it changes
-  of the root is thrown away. The key is a secret until journalctl starts
-  (`sealing::Invocation`), and on no command line but journalctl's own. The
-  verdict is `atomos_vault::sealing::judged`'s: the header first -- a file
-  not `State: ARCHIVED` is excused only under its stream's active name
-  (`system.journal`, `user-<uid>.journal`, `sealing::active_stream`), listed
-  with the span its header says, and any other fails as not put away --
-  then the verification, held to `verified`, `sealed_continuously` and the
-  exit; a file put away with no entry is said as empty. A file that fails
-  its seal or could not be verified exits the command with 1, and so does a
-  copy in which nothing was verified; the summary tells the two apart.
+  administrator's key and verifies each file itself, as systemd 257's
+  `journalctl --verify` checks one, running no program: systemd's FSPRG
+  ported onto OpenSSL's `BIGNUM` (`atomos_cryptography::fsprg`) gives the
+  key of every epoch from the verification key; the file is read as
+  systemd reads it (`sealing::file`), every object walked and checked and
+  every seal's HMAC computed (`sealing::verification`); every byte is
+  untrusted. The verdict is `Verifier::judged`'s, every file verified up to
+  its last seal whatever its name and state: `Sealed` to its end, `Empty`,
+  `Active` -- the file journald still writes, under its stream's own name
+  (`system.journal`, `user-<uid>.journal`, `sealing::active_stream`),
+  proved to its last seal -- `Unsealed`, any other file with entries after
+  its last seal, or `Unverified` and why. The copy comes to its worst
+  file's conclusion and exits with its code: 0 proved; 3 incomplete, a file
+  not proved to its end or no entry proved at all; 1 a file that could not
+  be read; 4 a file that failed -- the codes `atomos scan` gives no verdict
+  and a subject that is wrong. The key never leaves the process; nothing is
+  fetched or cached.
 
 **Where it is not built**: a machine whose image carries no keyring -- the
 keyring comes with a vault opened at boot -- or whose project admits nobody
@@ -364,7 +360,8 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | Where it seals, a step installs `libgcrypt20`; where it does not, none does | systemd 257 opens it only when asked to seal |
 | No keyring, or nobody to escrow to: no `Seal=`, no unit, no list | Nothing sealed with a key nobody can verify with |
 | `atomos-keyring escrow`, over a pipe: the escrow opens with each recipient's key and no other, the key is nowhere in it in the clear, `fss` made `0600`; what is no key leaves `fss` alone; a key not escrowed takes `fss` away | The key leaves the machine encrypted, or the pair goes |
-| The oracle `journalctl_verifies_a_journal_sealed_with_the_escrowed_key_and_fails_a_changed_one`: journald in a namespace of its own seals with the pair `journalctl --setup-keys` made and the keyring escrowed; `journalctl --verify` with the key the administrator opens passes every file, fails the file a byte of a sealed line was flipped in, and fails every file with another key | The whole chain, by the programs that run it |
+| The oracle `journalctl_and_atomos_verify_a_journal_sealed_with_the_escrowed_key_and_fail_a_changed_one`: journald in a namespace of its own seals with the pair `journalctl --setup-keys` made and the keyring escrowed; atomos's verifier and `journalctl --verify`, with the key the administrator opens, both pass every file put away, both fail the file an entry's time was flipped in, and both fail every file with another key | The whole chain, by the programs that run it and by atomos's own verifier |
+| The oracle `journalctl_agrees_with_atomos_on_every_file_journald_sealed_and_every_change_to_one`, against journalctl 257.13 alone: journals journald seals with epochs of one and two seconds, rotated, compact and wide, keyed and unkeyed, compressed; every file as left and without its final seals, with its key and with keys of another seed and other epochs; and every file changed -- every header byte, bits across every object, types, flags, sizes, header fields, cut short, words swapped, epochs moved near, far and to where they wrap -- each change also sealed again by the tests' own resealer. The two agree on whether a file fails and at which tag, and on what a pass covers; where they part as decision 0095 says, the departure is named and counted; more than 8,000 files a run | The verifier is systemd's, check for check, behind the seal too |
 | The QEMU test `a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verification`: the same on a booted machine, the escrow opened by the harness with the test project's administrator key, every file put away verified, a byte flipped in one failing it and the others still passing (booted 2026-12-15) | On the machine as built |
 
 | Claim | Level | What is asked |

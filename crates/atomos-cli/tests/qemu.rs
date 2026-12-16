@@ -1387,11 +1387,13 @@ fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verifica
     // first file, the verification key escrowed to the project's
     // administrator at the first start and nowhere else on the machine,
     // held to the SHA-256 its console showed, opened off it with the
-    // administrator's key, and every file verified with it by journalctl,
-    // sealed to its last entry and continuously -- until an entry's time is
-    // a microsecond off, which the seal alone notices, or the key is
-    // another pair's. And a copy of the journal verified off the machine by
-    // `atomos journal verify` (decision 0093), a changed copy failing it.
+    // administrator's key, and every file verified with it by journalctl on
+    // the machine -- the oracle -- sealed to its last entry and continuously,
+    // until an entry's time is a microsecond off, which the seal alone
+    // notices, or the key is another pair's. And a copy of the journal
+    // verified off the machine by `atomos journal verify` itself (decisions
+    // 0093 and 0095), the file journald writes proved to its last seal, and
+    // a changed copy failing it, whatever it is named.
     seals_its_journal_against_a_changed_file(&workspace("built-sealed"));
 }
 

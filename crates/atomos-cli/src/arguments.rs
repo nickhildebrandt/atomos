@@ -403,7 +403,7 @@ pub enum Command {
     /// keeping what they replace aside until `--confirm`.
     Restore(RestoreArguments),
 
-    /// A machine's journal, off the machine (decision 0093).
+    /// A machine's journal, off the machine (decisions 0093 and 0095).
     Journal {
         /// What to do.
         #[command(subcommand)]
@@ -519,15 +519,13 @@ pub enum Journals {
     ///
     /// The escrow is held to the SHA-256 the machine's console said as it
     /// wrote it, and opened with the administrator's key. Each file is
-    /// verified by `journalctl --verify`, run in the build sandbox from a
-    /// root of the packages the project's lock list pins for the machine --
-    /// its own journalctl, never this computer's -- with no network
-    /// (§15.14). That root is laid anew every time, each package held to
-    /// the SHA-256 the lock list pins, from Debian's archive or from the
-    /// cache, which keeps the packages for as long as the lock list is
-    /// unchanged: a computer that never reaches the archive verifies with a
-    /// cache carried to it. A file passes only where it is put away, sealed
-    /// without a gap from its first entry and up to its last; the file
+    /// verified by atomos itself, as systemd 257's `journalctl --verify`
+    /// checks one -- every object walked, every seal held to the
+    /// HMAC-SHA-256 its epoch's key gives -- with no `journalctl` run and
+    /// nothing fetched, so that a computer that never reaches a network
+    /// verifies as well as any (decision 0095). A file passes only where it
+    /// is put away, sealed without a gap from its first entry and up to its
+    /// last, with nothing after its last seal; the file
     /// journald still writes, under its stream's own name, is listed with
     /// the time it spans and not verified -- `journalctl --rotate` on the
     /// machine puts it away -- and any other file not put away fails.
@@ -554,11 +552,6 @@ pub struct JournalVerifyArguments {
     /// wrote.
     #[arg(long, value_name = "SHA256:...")]
     pub escrow_sha256: String,
-
-    /// The cache the packages of journalctl's root are taken from and kept
-    /// in, with every build's results. Defaults to the user cache.
-    #[arg(long)]
-    pub cache: Option<PathBuf>,
 }
 
 /// A shell that can complete atomos's commands: every one `clap_complete`

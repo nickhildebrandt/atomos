@@ -50,8 +50,8 @@ pub enum Outcome {
     Failed,
     /// It is about what is not built yet.
     Unbuilt,
-    /// It was not checked, and why is said: neither held nor failed -- a
-    /// journal's file still being written, which a verification leaves.
+    /// Neither held nor failed, and why is said: what a journal's file holds
+    /// after its last seal, which no verification proves either way.
     Unchecked,
 }
 
@@ -499,22 +499,6 @@ mod tests {
             said(&kept).lines().nth(1).map(str::len),
             Some(100 + 2),
             "spread across the width, the check mark two bytes more than its column"
-        );
-    }
-
-    #[test]
-    fn a_step_that_did_not_do_its_work_is_said_skipped_and_not_done() {
-        let (output, kept) = Output::kept(false);
-        let route = output.route("Verify the journal of gw");
-        let verify = route.add("Verify system.journal");
-        route.plan();
-        route.begin(verify);
-        route.end(verify, Ended::Skipped);
-        let shown = said(&kept);
-        let line = shown.lines().nth(1).unwrap_or_default();
-        assert!(
-            line.starts_with(" - [1/1] Verify system.journal") && line.contains("skipped after "),
-            "{shown}"
         );
     }
 

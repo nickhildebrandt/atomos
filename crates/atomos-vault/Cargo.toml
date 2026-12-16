@@ -29,7 +29,8 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # The program Git asks for a passphrase, written so that starting it is never
-# refused as busy (§5d rule 36).
+# refused as busy (§5d rule 36); the journals journald sealed for the tests,
+# and journalctl's answers read as the oracle of the journal's verifier.
 atomos-testkit = { workspace = true }
 # A vault sealed as it was before Q-236, XChaCha20-Poly1305, made by the
 # tests of its conversion: the cipher is read-only everywhere else (EX-7).

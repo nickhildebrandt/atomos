@@ -88,6 +88,18 @@ pub(crate) fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, Strin
 
 /// [`run`], with the administrator key at `key`.
 pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
+    let (code, said) = exited_as(at, key, arguments, typed);
+    (code == Some(0), said)
+}
+
+/// [`run_as`], with the code it exited with where a signal did not end it:
+/// for a command whose codes say more than whether it succeeded.
+pub(crate) fn exited_as(
+    at: &Path,
+    key: &Path,
+    arguments: &[&str],
+    typed: &[&str],
+) -> (Option<i32>, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .current_dir(at)
@@ -112,7 +124,7 @@ pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) 
     let produced = child.wait_with_output().expect("it finishes");
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
-    (produced.status.success(), said)
+    (produced.status.code(), said)
 }
 
 /// Whether `said` says `phrase`, wherever a summary's frame wrapped it: its

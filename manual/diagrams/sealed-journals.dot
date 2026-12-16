@@ -24,7 +24,7 @@ digraph "Where the keys of a sealed journal go" {
         label="Off the machine";
         record [label="The SHA-256, recorded\nat the first start"];
         administrator [label="An administrator's key,\nor the recovery key", class="accent"];
-        verify [label="journalctl --verify\nwith the verification key"];
+        verify [label="atomos journal verify\nwith the verification key"];
         result [label="Every sealed entry unchanged,\nor the file that was changed"];
     }
 

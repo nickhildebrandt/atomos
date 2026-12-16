@@ -40,8 +40,9 @@ in a later epoch, or when it writes out what it holds; atomos has it do that
 every minute too, where systemd's default is five, so that on a quiet
 machine the last entries are sealed, and the sealing key stepped on, within
 about two minutes rather than six. The cost is small: a seal of 64 bytes
-for each minute in which something was written, and a check that takes
-about two minutes for ninety days of a busy journal.
+for each minute in which something was written. Checking the seals of
+ninety days of epochs takes under a second, and checking a file takes about
+as long as hashing it.
 
 systemd 255 corrected a weakness in how the seals were checked (IACR ePrint
 2023/867). Debian 13 ships systemd 257, which has the correction.
@@ -116,14 +117,14 @@ machine:
 - **The evidence of an incident.** The evidence an incident collects carries
   the journal's files and the escrow. The administrator who opens the
   evidence holds the escrow to its recorded SHA-256, opens it with their
-  key and checks every file with `journalctl --verify`.
+  key and checks every file with atomos's verifier, the one the command
+  below uses.
 - **On a schedule, by the fleet's management server.** A regular check of
   every machine's journal belongs to fleet management, whose server would
   then be one of those the key is encrypted to. It is planned, not built.
 - **From an administrator's computer, with `atomos journal verify`.** The
   command takes a copy of the journal's directory and the escrow's recorded
-  SHA-256, and checks every file with the machine's own `journalctl`; the
-  section below explains it.
+  SHA-256, and checks every file itself; the section below explains it.
 - **In atomos's own tests.** The test that boots a machine with a pool
   takes the escrow's SHA-256 from the machine's console, opens the escrow
   with the test project's administrator key and checks every file. Then it
@@ -136,10 +137,10 @@ machine:
 
 `journalctl --verify` alone is not yet proof that a file is sealed: it also
 passes a file that carries no seal at all, and one whose last entries came
-after its last seal. So the check holds each file to two more things:
-`journalctl` says it is sealed up to its last entry, and the file's header
-says it was sealed without a gap from its first entry on (the flag
-`SEALED_CONTINUOUS`, which systemd's correction of 2023 needs).
+after its last seal. So atomos holds each file to two more things: it is
+sealed up to its last object, and its header says it was sealed without a
+gap from its first entry on (the flag `SEALED_CONTINUOUS`, which systemd's
+correction of 2023 needs).
 
 ## Verifying a copy with atomos journal verify
 
@@ -159,105 +160,186 @@ in it. `--escrow-sha256` is the SHA-256 the machine's console said at its
 first start. The command holds the escrow to it, opens the escrow with your
 administrator's key, and checks every file of the copy.
 
-The check runs `journalctl`, the one program atomos runs for it (CONTRIBUTING
-§15.14). atomos writes no cryptography of its own, and the seal is systemd's,
-so systemd's code checks it, as it would on the machine. It is never the
-`journalctl` of the computer you run the command on, which may be another
-version or none at all. The command lays a root of Debian's packages at
-exactly the versions the project's lock list pins for the machine:
-`systemd`, `libgcrypt20` -- which systemd loads only to check a seal -- and
-what they need. It runs `journalctl` in that root, in the build sandbox: no
-network, and nothing of your environment but `LC_ALL=C` and `TZ=UTC`, so
-that what it says reads the same everywhere. Whatever `journalctl` changes
-in the root is thrown away after each run, so a file shaped to attack
-`journalctl` cannot change the `journalctl` that checks the next file.
+atomos checks each file itself, the way systemd 257's `journalctl --verify`
+checks one, and runs no program for it (decision 0095). Nothing is
+downloaded, nothing is kept, and the verification key never leaves the
+atomos process.
+
+### How a file is checked
+
+The check has the same two halves as sealing.
+
+**The key of every epoch.** The verification key `journalctl --setup-keys`
+printed is a seed of 96 bits. From it, systemd's Forward Secure
+Pseudo-Random Generator (FSPRG, from the 2013 paper by Marson and
+Poettering on seekable sequential key generators) derives two primes,
+each three more than a multiple of four, and their product `n`, a number
+of 1536 bits. The state of the first epoch is a square modulo `n`; the
+state of each next epoch is the one before it squared once more. Squaring
+is easy, but going back -- taking a square root modulo `n` -- needs the two
+primes, which only the seed gives. That is why a sealing key the intruder
+finds gives them no earlier epoch's key, and why the verification key
+gives every one: with the primes, atomos jumps straight to any epoch's
+state, by the Chinese remainder theorem, instead of squaring its way there.
+An epoch's HMAC key is SHA-256 of its state. atomos computes all of this
+with OpenSSL, the one cryptography library it uses, as a port of systemd's
+own code, and holds it bit for bit to what journald wrote. The primes and
+every state are secrets: they stay on OpenSSL's constant-time paths, as an
+RSA key does, and are wiped from memory when they are no longer needed.
+
+**Every seal of the file.** A journal file is a header and a list of
+objects: the field names, the data (`MESSAGE=...`), the entries that tie
+data together with their time and sequence number, the arrays and hash
+tables that index them -- and the seals, called tags. Each tag is an
+HMAC-SHA-256, under the key of its epoch, over everything written since
+the tag before: the first one over the header's fixed fields too. atomos
+reads the file object by object, as systemd does, and checks:
+
+- every object's own shape -- its size, its type, every offset in it
+  inside the file -- before it reads a byte of it, since whoever was root on
+  the machine could have written anything;
+- the entries' sequence numbers and times, one after another, and that
+  every entry lies inside the epoch of the tag that seals it;
+- every tag's sequence number, its epoch following the one before, and its
+  HMAC, computed again;
+- the counts the header keeps, the main entry array -- every entry, in
+  order -- and the data hash table, every data object found by its hash and
+  linking back to its entries.
+
+```text
+ header | field | data | ... | tag 1 | entry | data | ... | tag n | entry | data
+        '---------- HMAC under epoch e1 -------'                  |
+                                                '-- under en --'  |
+                                  sealed, proved up to tag n      '-- after it: said
+                                                                      apart, proved by none
+```
+
+Every entry after the last seal of a file is said apart: no seal covers
+it yet, so nothing proves it unchanged. journald seals what it wrote in an
+epoch only as the epoch ends, so the file it still writes always ends in
+such entries; a file it put away does too where it could not write its
+final seal.
+
+atomos is stricter than `journalctl` in a few places, and says so in its
+decision record: a file that says it is sealed must hold a seal, a seal's
+epoch must lie within the times a journal can hold, and the check takes
+time in proportion to the file: no forged chain of links makes it walk the
+same part twice, or without end. Its tests hold it to `journalctl` over
+every file journald seals for them and over thousands of changes to them --
+each also sealed again under the journal's key, so that the change reaches
+the checks behind the seal -- each judged alike by both, down to the tag
+at which a seal fails and the entries a pass covers.
+
+**Caveat:** systemd 257 itself can write a sealed file that fails the check.
+When journald is started again in the same `/run` -- a restart of the
+service, not a reboot -- the first entry of its first new file can rewrite a
+field of the header the first seal already covers. `journalctl --verify`
+then fails that file, saying "Tag failed verification" although nobody
+changed it, and so does atomos. A change an intruder made in the file's
+first minute fails at the same seal, the same way: nothing in the file tells
+the two apart. Treat such a failure as a change until something outside the
+file -- the machine's own record of a journald restart at that time, the
+same entries in another copy -- says otherwise. The files after it still
+prove what they hold.
 
 ### Each file, strictly
 
-A file passes only where all three hold:
+Every file is verified, whatever its name and whatever its header says of
+its state. A file passes only where all three hold:
 
-- Its header says journald put it away (`State: ARCHIVED`) and sealed it
-  continuously from its first entry (`SEALED_CONTINUOUS`).
-- `journalctl --verify` passes it and exits with success.
-- It is sealed up to its last entry: `final 0 entries not sealed`.
+- Its header says journald sealed it continuously from its first entry
+  (`SEALED_CONTINUOUS`).
+- Every seal holds, and every check of the preceding section passes.
+- It is sealed up to its last entry: no entry follows its last seal.
 
-`journalctl --verify` alone also passes a file with no seal at all, and one
-whose last entries came after its last seal, which is why the other two are
-asked as well. A file put away with no entry in it passes and is said to be
-empty: there is nothing in it to prove.
+Each file that passes is shown with the entries its seals cover: how many,
+their first and last sequence numbers, and the times of the first and the
+last. A file put away with no entry in it passes and is said to be empty:
+there is nothing in it to prove.
+
+A file put away whose seals all hold, but with entries after its last seal,
+does not pass, and does not fail: it is shown as *not proved to its end*,
+with what its seals do cover and the entries after them, and leaves the
+verification *incomplete*. journald leaves a file so where its
+final seal could not be written -- the file had reached its size limit, the
+pool its floor of free space, or the machine stopped -- and an intruder who
+cut seals away from the end of a file leaves one the same. The times say
+which is likelier: entries a few seconds after the last seal of a file that
+was full point to journald; a seal missing for hours does not.
 
 ### The file journald still writes
 
-The file journald writes now is not verified, and does not fail. Its last
-minute is sealed only when journald puts it away, and a copy taken while
-journald writes it can hold a seal out of step with the entries beside it.
-`journalctl` then reports "tag/entry realtime timestamp out of
-synchronization" for a change nobody made. The command lists it in its
-summary under *Still written*, with the time its header says it spans, which
-is the time left unverified. To verify it, run `journalctl --rotate` on the
+The file journald writes now -- `system.journal`, or `user-<uid>.journal`
+for a user's journal -- is verified up to its last seal like any other, and
+an entry it sealed that was changed fails it. Its entries after the last
+seal are said apart and do not fail the command: journald seals them when
+their minute ends, and when it puts the file away. The command lists the
+file in its summary under *Still written*, with the entries proved and the
+entries not yet. To prove those too, run `journalctl --rotate` on the
 machine, which puts every file away, and copy the directory again.
 
-A file's state -- written, or put away -- is in its header, outside the
-seal. Whoever was root on the machine can set a file journald put away to
-say it is still written, so the state alone excuses nothing. A file is
-excused only under the name journald gives the file it writes now:
-`system.journal`, or `user-<uid>.journal` for a user's journal. Each stream
-has one such file. Every other file that is not put away -- a name with `@`,
-which journald gives the files it put away, or one ending in `~`, which it
-set aside as damaged -- fails the command.
+Some of what a journal file holds changes while journald writes it: the
+header's counts, the last entry it names, and the links from older objects
+to newer ones. None of it is under a seal, and a copy taken while journald
+appends catches it a step apart. For a file journald was still writing --
+any file whose header does not say it was put away -- the command checks
+every link up to the last object the header names, and every sealed entry
+in the file's index, and leaves the rest of that bookkeeping out. A file
+put away is held to all of it.
 
-**Caveat:** an intruder can still rename a file put away to an active name
-no stream uses, such as `user-99999.journal`, and set its state. The command
-then lists it as not verified, with its span, and does not fail. Read the
-*Still written* rows: an active file whose span reaches back before the
-files put away is evidence in itself. A copy taken right after `journalctl
---rotate` has no file still written, and then nothing is excused.
+**Caveat:** a copy taken while journald writes can still catch an object
+half written at the very end of the file, which fails the check although
+nobody changed anything. Copy the journal after `journalctl --rotate`, or
+from a snapshot of its dataset; a failure that comes back in a copy taken
+so is a change.
+
+A file's state and its name are outside its seal, and neither excuses a
+seal: a file put away that an intruder renamed to `user-99999.journal` and
+set to say it is still written is verified by its seals all the same, and
+fails where they do.
+
+**Caveat:** the name and state do decide one thing, how the entries after
+the last seal count. Under a stream's own name, not put away, they are
+said apart and leave the exit at 0. Under any other name they make the
+verification *incomplete*, and the exit 3. Whoever was root on the machine
+can rename a file and set its state, so an older file cut back to one of
+its seals and renamed so passes with 0, its tail listed under *Still
+written*. What it hides is what the newest file's tail leaves open anyway:
+entries no seal covers yet. The summary shows it: a file under *Still
+written* whose sealed entries end long before the newest of the copy is
+the one to look at.
 
 ### What the command exits with
 
-The command exits with 1 when a file fails its seal, and when a file could
-not be verified at all -- `journalctl` could not run, or the file could not
-be read. Its summary tells the two apart, on the rows *Failed its seal* and
-*Could not verify*; a file that could not be verified does not stop the
-others being checked. It also exits with 1 when it verified no file at all,
-since checking nothing is no pass.
+Every file comes to one of four conclusions, below from the best to the
+worst, and the copy comes to that of its worst file: a file that failed
+outweighs everything, and a file that could not be read outweighs one
+not proved to its end, since nothing at all is known of it. A file that
+fails does not stop the others being checked, and the summary counts each
+outcome apart.
 
-### The verification key on the command line
+| Exit | Conclusion | Where |
+| --- | --- | --- |
+| 0 | Proved | Every file is sealed to its end, empty, or the file journald still writes, proved to its last seal. |
+| 3 | Incomplete | No file failed and none was left unread, but a file journald no longer writes holds entries after its last seal -- its final seal missed, the machine stopped, a file journald set aside as `.journal~` -- or no entry of the copy was proved at all. |
+| 1 | Not read | A file could not be read, and nothing is said of it. |
+| 4 | Failed | A file failed its verification, carries no seal or none continuously, or is no journal file. |
 
-The verification key can seal the journal again, so atomos keeps it secret:
-it is decrypted in memory, never printed, and reaches no command line of
-atomos's own or of the sandbox's. `journalctl` itself, though, takes the key
-only as an argument, `--verify-key=`. While one `journalctl --verify` runs
--- under a second for each file -- the key is in that process's command line,
-and any account on the computer can read command lines in `/proc` unless the
-system hides them. Verify on a computer only you use, or on one whose `/proc`
-is mounted with `hidepid=invisible`, which hides other users' processes.
+*Incomplete* is never a pass and never a failure. Every seal of the file
+holds, so what the seals cover is proved; the entries after the last seal
+are proved neither way. Nothing in the file tells journald's missed final
+seal from an intruder who cut seals away: the times beside the entries
+point to the likelier, and the gaps in the sequence numbers (below) to what
+is missing. A script that gathers verifications can therefore keep the
+three apart -- 0 to file away, 3 to look at, 4 to act on.
 
-### The packages come from the archive or the cache
+The codes are the ones `atomos scan` gives for the same outcomes: 3 where
+it holds no verdict, 4 where the subject is wrong, 1 where the command
+could not do its work, and 2 for a command line it does not take.
 
-The root is laid anew every time the command runs, from the packages the
-lock list pins. Each package is checked against the SHA-256 the lock list
-pins before it is used, whether it came from Debian's archive -- at the
-state the lock list names, or from `snapshot.debian.org` once the archive
-has moved on -- or from atomos's build cache. No laid root is ever kept or
-taken from the cache, so the cache is trusted for nothing: a cache that was
-tampered with can make the laying fail, but it cannot make another
-`journalctl` run. On a laptop the laying takes a few seconds.
-
-The cache keeps the packages, together with what was read of the archive's
-indexes, for as long as the project's lock list stays as it is: they are a
-root of the cache anchored at the lock list, which `atomos cache show`
-names by its path. A build that collects the cache leaves them, and the
-next verification at that state needs no network for them.
-
-An air-gapped computer verifies the same way. Run the command once at the
-lock list's state on a computer that reaches the archive, then carry the
-build cache -- `~/.cache/atomos`, or the directory `--cache` named -- together
-with the project, its lock list and your administrator's key to the
-air-gapped computer, and name the cache there with `--cache`. Carry it right
-after the verification: the cache remembers only the archive's last answer,
-and a build at a newer state of the archive replaces it. A lock list at
-another state needs the archive once again.
+The command reads each file only as the regular file it is -- never
+through a link -- and never one larger than the 4 GiB journald's format
+addresses: the copy is whatever whoever was root on the machine left in it.
 
 ## What sealing proves, and what it does not
 
@@ -266,6 +348,18 @@ sealed. It does not prove more than that:
 
 - Root can still delete the journal, or stop journald so that nothing more is
   written. Sealing shows that a file is missing only if somebody expected it.
+- Root can likewise cut a file back to one of its earlier seals and set its
+  header to match: what is left passes, and the entries after that seal are
+  gone without a trace in the file. `journalctl --verify` passes it too.
+  Only what lies outside the file shows the cut. journald numbers the
+  entries of all the files it writes in one sequence, and the command
+  shows each file's first and last number; its summary names, under
+  *Gaps*, every run of numbers between the first and the last of the copy
+  that no file holds. A file cut back leaves one before the next file
+  begins -- and so does a file journald's own vacuuming deleted to keep
+  the journal within its size, or one left out of the copy. A gap says
+  that entries are missing, not why. A cut of the newest file, after which
+  journald wrote nothing more, leaves no gap at all.
 - The entries of the epoch in which an intruder became root are not
   protected, and neither is anything they write after that.
 - The escrow next to the journal is only ciphertext, but an intruder can

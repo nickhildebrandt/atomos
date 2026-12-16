@@ -129,22 +129,6 @@ const UNKEPT: &str = "unkept";
 const ANSWER: &str = "answer";
 const ASKING: &str = "asking";
 
-/// The mark that tells the inside a program is heard whole
-/// ([`Sandbox::heard_whole`]): its standard error into [`ANSWER`] as well, and
-/// how it ended into [`ENDED`] rather than taken for a failure.
-const HEARING: &str = "hearing";
-const ENDED: &str = "ended";
-
-/// What one program said, heard whole ([`Hearing::heard_whole`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Answer {
-    /// Everything it said, its standard output and error together, in the
-    /// order it said it.
-    pub said: Vec<u8>,
-    /// Its exit status; none where a signal ended it.
-    pub status: Option<i32>,
-}
-
 /// What is mounted into the tree besides `/proc`, and therefore not part of
 /// it.
 ///
@@ -615,10 +599,7 @@ impl Sandbox {
             path: asking.display().to_string(),
             source,
         })?;
-        // Wiped when it goes: a command heard may carry a secret
-        // (`journalctl --verify-key`).
-        let commands = zeroize::Zeroizing::new(vec![command.to_vec()]);
-        let ran = self.run(image, &commands, environment);
+        let ran = self.run(image, &[command.to_vec()], environment);
         // Taken away whichever way it went: a run after this one is no question.
         let _ = std::fs::remove_file(&asking);
         let said = ran.and_then(|()| {
@@ -935,73 +916,6 @@ impl std::io::Read for Waiting<'_> {
                 answer => return answer,
             }
         }
-    }
-}
-
-/// What hears one program whole: the build sandbox, and a test's stand-in
-/// for it.
-pub trait Hearing {
-    /// Run one program and hear it whole: what it said on its standard
-    /// output and error together, in the order it said it, and how it ended
-    /// -- a program that exits with a failure answers as one that succeeds,
-    /// since how it ended is part of its answer. For a program whose verdict
-    /// is on its standard error and in its exit: `journalctl --verify`
-    /// (CONTRIBUTING §15.14). What it changed is not kept: the image is as
-    /// it was, so that a program that reads a file an intruder shaped
-    /// cannot change what the next one runs. Its words reach it on no
-    /// command line of the sandbox's own.
-    ///
-    /// # Errors
-    ///
-    /// As [`Sandbox::run`], for everything but the program's own exit, and
-    /// [`Error::Io`] when what it said cannot be read.
-    fn heard_whole(
-        &self,
-        image: &mut Rootfs,
-        command: &[String],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<Answer, Error>;
-}
-
-impl Hearing for Sandbox {
-    fn heard_whole(
-        &self,
-        image: &mut Rootfs,
-        command: &[String],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<Answer, Error> {
-        let (hearing, answer, ended) = (
-            self.work.join(HEARING),
-            self.work.join(ANSWER),
-            self.work.join(ENDED),
-        );
-        for leftover in [&answer, &ended] {
-            let _ = std::fs::remove_file(leftover);
-        }
-        // Where what went wrong beside the tree happened.
-        let io = |path: &Path| {
-            let path = path.display().to_string();
-            move |source| Error::Io { path, source }
-        };
-        std::fs::write(&hearing, b"").map_err(io(&hearing))?;
-        // Wiped when it goes: a command heard may carry a secret
-        // (`journalctl --verify-key`).
-        let commands = zeroize::Zeroizing::new(vec![command.to_vec()]);
-        let ran = self.run(image, &commands, environment);
-        // Taken away whichever way it went: a run after this one is heard as
-        // a run is.
-        let _ = std::fs::remove_file(&hearing);
-        let read = |path: &Path| std::fs::read(path).map_err(io(path));
-        let heard = ran.and_then(|()| {
-            Ok(Answer {
-                said: read(&answer)?,
-                status: String::from_utf8_lossy(&read(&ended)?).trim().parse().ok(),
-            })
-        });
-        for leftover in [&answer, &ended] {
-            let _ = std::fs::remove_file(leftover);
-        }
-        heard
     }
 }
 
@@ -1420,39 +1334,22 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
         let _ = discard(&root);
         return Err(failed);
     }
-    // A program heard rather than run ([`Hearing::heard_whole`]) changes
-    // nothing: what it wrote is not read back, and the tree stays the image
-    // as it was -- what a program that reads a file an intruder shaped
-    // writes is never what the next program runs.
-    if work.join(HEARING).exists() {
-        written_back(&result, &Rootfs::new(), &BTreeSet::new()).map_err(at)?;
-        drop(result);
-        return discard(&root).map_err(at);
-    }
     let changes = read_upper(&upper, &base).map_err(at)?;
 
     // No module wrote any of it: it is what the packages left.
     let mut paths: BTreeSet<String> = changes.kept.entries().keys().cloned().collect();
     paths.extend(changes.gone.iter().cloned());
-    written_back(&result, &changes.kept, &paths).map_err(at)?;
+    // Written to `result` as it is encoded, so that it is not held a second
+    // time written down; its length first, because what reads it is a pipe,
+    // which has no length.
+    let length = crate::layer::encoded_len(&changes.kept, &paths) as u64;
+    (&result).write_all(&length.to_le_bytes()).map_err(at)?;
+    crate::layer::write(&result, &changes.kept, &paths, &BTreeSet::new()).map_err(at)?;
     drop(result);
 
     // And the tree becomes what the programs saw, for the next run.
     fold(&base, &upper, &changes).map_err(at)?;
     discard(&root).map_err(at)
-}
-
-/// What the programs changed, `paths` of `kept`, written to `result` as it
-/// is encoded, so that it is not held a second time written down; its
-/// length first, because what reads it is a pipe, which has no length.
-fn written_back(
-    result: &std::fs::File,
-    kept: &Rootfs,
-    paths: &BTreeSet<String>,
-) -> std::io::Result<()> {
-    let length = crate::layer::encoded_len(kept, paths) as u64;
-    (&*result).write_all(&length.to_le_bytes())?;
-    crate::layer::write(result, kept, paths, &BTreeSet::new())
 }
 
 /// Take away a run's upper layer and overlayfs's own directory, leaving the
@@ -1534,16 +1431,9 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
     // And where the one program's standard output goes when it is asked
-    // rather than run -- and its standard error and how it ended, when it is
-    // heard whole: beside the tree, read by the build.
-    let hearing = work.join(HEARING).exists();
-    let answer = if hearing || work.join(ASKING).exists() {
+    // rather than run: beside the tree, read by the build.
+    let answer = if work.join(ASKING).exists() {
         Some(std::fs::File::create(work.join(ANSWER)).map_err(at)?)
-    } else {
-        None
-    };
-    let mut ended = if hearing {
-        Some(std::fs::File::create(work.join(ENDED)).map_err(at)?)
     } else {
         None
     };
@@ -1595,11 +1485,7 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/current"),
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
-    run_in_order(
-        commands,
-        &mut status_file,
-        (answer.as_ref(), ended.as_mut()),
-    )
+    run_in_order(commands, &mut status_file, answer.as_ref())
 }
 
 /// How many user namespaces may be made in the sandbox's, as its own `/proc`
@@ -1747,14 +1633,10 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
-///
-/// A program heard whole -- `ended`, where its exit is written -- says its
-/// standard error into the answer as well, and its exit, whatever it is, is
-/// its answer rather than a failure.
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,
-    (answer, mut ended): (Option<&std::fs::File>, Option<&mut std::fs::File>),
+    answer: Option<&std::fs::File>,
 ) -> Result<(), Error> {
     // Where what went wrong on the way to a program happened.
     let io = |path: &'static str| {
@@ -1763,27 +1645,16 @@ fn run_in_order(
             source,
         }
     };
-    let into_the_answer = |answer: &std::fs::File| {
-        answer
-            .try_clone()
-            .map(Stdio::from)
-            .map_err(io("the answer"))
-    };
     for command in commands {
         // A program's standard error goes where its standard output does,
         // which the build reads as what the programs said, in the order they
         // said it; this process's own standard error is its own (`Said`).
-        let errors = match (answer, ended.is_some()) {
-            (Some(answer), true) => into_the_answer(answer)?,
-            _ => Stdio::from(
-                std::io::stdout()
-                    .as_fd()
-                    .try_clone_to_owned()
-                    .map_err(io("standard output"))?,
-            ),
-        };
+        let errors = std::io::stdout()
+            .as_fd()
+            .try_clone_to_owned()
+            .map_err(io("standard output"))?;
         let output = match answer {
-            Some(answer) => into_the_answer(answer)?,
+            Some(answer) => Stdio::from(answer.try_clone().map_err(io("the answer"))?),
             None => Stdio::inherit(),
         };
         let status = Command::new(&command[0])
@@ -1809,17 +1680,6 @@ fn run_in_order(
                     status,
                 }
             })?;
-        if let Some(ended) = ended.as_deref_mut() {
-            // Its exit code, or how a signal ended it, which reads as no
-            // code.
-            let said = status
-                .code()
-                .map_or_else(|| format!("{status}"), |code| code.to_string());
-            ended
-                .write_all(said.as_bytes())
-                .map_err(io("how the program ended"))?;
-            continue;
-        }
         if !status.success() {
             let _ = status_file.write_all(
                 format!("{} {}", command.join(" "), status)
