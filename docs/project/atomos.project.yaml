@@ -29,6 +29,13 @@ networks:
     vlan: 20
     dhcp: 192.168.20.100-192.168.20.250
 
+  # The printers, a network of their own: what other rules they need is
+  # their network's, and their port or their certificate puts them on it.
+  - name: printers
+    range: 192.168.50.0/24
+    vlan: 50
+    dhcp: 192.168.50.100-192.168.50.250
+
   # Visitors, each kept from the others.
   - name: visitors
     range: 192.168.60.0/24

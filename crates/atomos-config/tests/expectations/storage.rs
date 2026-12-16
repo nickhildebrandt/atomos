@@ -272,32 +272,22 @@ fn a_dataset_claims_both_its_filesystem_and_its_identity() {
           - name: data
             disks: 2
             datasets:
-              - name: postgres
-                path: /var/lib/postgresql
+              - name: srv
+                path: /srv
     "});
     // Of the filesystem seen there, mounted last: one laid over the dataset
-    // hides it. Its whole name: `data/postgres` is not `data/postgres_old`.
-    let mounted = inside(&check_of(
-        &expectations,
-        "storage:mounted/var/lib/postgresql",
-    ))
-    .clone();
+    // hides it. Its whole name: `data/srv` is not `data/srv_old`.
+    let mounted = inside(&check_of(&expectations, "storage:mounted/srv")).clone();
     assert!(decides(&mounted, "findmnt", "zfs"));
     assert!(!decides(&mounted, "findmnt", "btrfs"));
-    let dataset = inside(&check_of(
-        &expectations,
-        "storage:dataset/var/lib/postgresql",
-    ))
-    .clone();
-    assert!(decides(&dataset, "findmnt", "data/postgres"));
-    assert!(!decides(&dataset, "findmnt", "data/postgres_old"));
+    let dataset = inside(&check_of(&expectations, "storage:dataset/srv")).clone();
+    assert!(decides(&dataset, "findmnt", "data/srv"));
+    assert!(!decides(&dataset, "findmnt", "data/srv_old"));
     let Check::CommandSucceeds { argv } = &dataset else {
         panic!("{dataset:?}");
     };
     assert!(
-        argv[2].contains(
-            "findmnt --noheadings --output SOURCE --mountpoint '/var/lib/postgresql' | tail -n 1"
-        ),
+        argv[2].contains("findmnt --noheadings --output SOURCE --mountpoint '/srv' | tail -n 1"),
         "{argv:?}"
     );
 }
@@ -382,8 +372,7 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
 
 #[test]
 fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
-    // The pool's own claims, the journal's on it and PostgreSQL's, which
-    // keeps its databases there: built, on any target, since the machine
+    // The pool's own claims and the journal's on it: built, on any target, since the machine
     // creates the pool at its first start (Q-370) -- and not built where the
     // pool is encrypted and its keys are in a vault a TPM opens (M8.4), but
     // the machine's own, which hold without one.
@@ -396,9 +385,6 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
             datasets:
               - name: srv
                 path: /srv
-        postgres:
-          databases:
-            - name: notes
     "};
     let vm = source
         .replace("target: installation", "target: vm")
@@ -416,10 +402,9 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
         let pooled: Vec<&Expectation> = claims
             .iter()
             .filter(|claim| {
-                ["storage:", "journal:kept", "journal:dataset", "postgres:"]
+                ["storage:", "journal:kept", "journal:dataset"]
                     .iter()
                     .any(|start| claim.id.starts_with(start))
-                    || claim.id == "hardening:running/atomos-postgresql.service"
             })
             .collect();
         assert!(pooled.len() >= 14, "{pooled:?}");
@@ -792,7 +777,7 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
 
 /// Each dataset atomos makes on the first pool, by its claim, with its
 /// name and its root's owner and mode, as its module makes them.
-const OWNED: [(&str, &str, &str); 5] = [
+const OWNED: [(&str, &str, &str); 4] = [
     ("storage:owned/srv", "data/srv", "root:root 755"),
     (
         "storage:owned/var/log/journal",
@@ -803,11 +788,6 @@ const OWNED: [(&str, &str, &str); 5] = [
         "storage:owned/var/lib/kea",
         "data/atomos-kea",
         "_kea:_kea 750",
-    ),
-    (
-        "storage:owned/var/lib/postgresql",
-        "data/atomos-postgresql",
-        "postgres:postgres 755",
     ),
     (
         "storage:owned/var/lib/atomos-keyring/vault",
@@ -821,10 +801,10 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
     // Stage 3 of 6004d425: a pool made by a user of the moment left the
     // runtime vault's root to its uid, and the keyring could not write the
     // vault. Each dataset atomos makes -- the one declared, the journal's,
-    // Kea's leases', PostgreSQL's and the runtime vault's --
-    // claims its root's owner and mode, as its module makes them.
+    // Kea's leases' and the runtime vault's -- claims its root's owner and
+    // mode, as its module makes them.
     let source = format!(
-        "vault:\n  unlock: passphrase\n{}postgres:\n  databases:\n    - name: notes\n",
+        "vault:\n  unlock: passphrase\n{}",
         MIRRORED.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
     let asked = leased(&source);
@@ -839,7 +819,6 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
             "storage:owned/srv",
             "storage:owned/var/log/journal",
             "storage:owned/var/lib/kea",
-            "storage:owned/var/lib/postgresql",
             "storage:owned/var/lib/atomos-keyring/vault",
         ]
     );

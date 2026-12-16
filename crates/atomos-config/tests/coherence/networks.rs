@@ -1125,13 +1125,17 @@ fn refused_on_hall(served: &str, field: &str, column: u64) {
         ),
         &format!(
             "vault:\n  unlock: passphrase\nnetworks:\n  - network: hall\n    role: provider\n  \
-             - network: wan\n{UPSTREAM}"
+             - network: wan\n{UPSTREAM}firewall:\n  routes:\n    - from: hall\n      to: wan\n"
         ),
     );
     let hall = &provider.networks[0];
     let read = match leaf {
         "subdomain" => hall.subdomain.is_some(),
         "isolation" => hall.isolation.is_some(),
+        "rate" => hall.rate.is_some(),
+        "upload" => hall.upload.is_some(),
+        "download" => hall.download.is_some(),
+        "connections" => hall.connections.is_some(),
         _ => hall.dhcp.is_some(),
     };
     assert!(read, "{leaf} read where gw provides hall");
@@ -1149,6 +1153,68 @@ fn clients_isolated_on_a_network_nobody_of_the_project_provides_is_refused() {
     // Only its provider can keep its clients apart: `isolation: clients`
     // here, and they would reach each other while the file said otherwise.
     refused_on_hall("    isolation: clients\n", "networks.isolation", 16);
+}
+
+#[test]
+fn a_rate_or_ceilings_on_a_network_nobody_of_the_project_provides_are_refused() {
+    // What its clients start is held where they start it, at its provider,
+    // which is nobody here: each would be read and dropped (roadmap M5.64).
+    refused_on_hall("    rate: 1MiB/s\n", "networks.rate", 11);
+    refused_on_hall("    upload: 1MiB/s\n", "networks.upload", 13);
+    refused_on_hall("    download: 1MiB/s\n", "networks.download", 15);
+    refused_on_hall(
+        "    connections: { concurrent: 64 }\n",
+        "networks.connections",
+        18,
+    );
+}
+
+#[test]
+fn a_network_s_rate_and_ceilings_are_its_provider_s_alone() {
+    // A machine that joins the network a project's router provides holds
+    // nothing of its clients: the fields reach the provider, as isolation
+    // does, and nobody else.
+    let project = "domain: home.arpa\nnetworks:\n  - name: hall\n    range: 192.168.40.0/24\n    \
+                   vlan: 40\n    rate: 1MiB/s\n    connections: { concurrent: 64 }\n  - name: \
+                   wan\n    internet: exposed\nname: gw\nmachines:\n  - name: gw\n    instances: \
+                   one\n  - name: desk\n    instances: one\n";
+    let gw = format!(
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: hall\n    role: provider\n  - \
+         network: wan\n{UPSTREAM}firewall:\n  routes:\n    - from: hall\n      to: wan\n"
+    );
+    let read = atomos_config::project::read(atomos_config::project::FILE, project)
+        .expect("the project reads");
+    let files = read
+        .machines
+        .iter()
+        .map(|entry| {
+            let text = if entry.name.value == "gw" {
+                gw.as_str()
+            } else {
+                "networks:\n  - network: hall\n"
+            };
+            let file = entry.file();
+            let machine =
+                atomos_config::project::machine(&file, text).expect("the machine's file reads");
+            (entry, file, machine)
+        })
+        .collect();
+    let assembled =
+        atomos_config::project::assemble_every(&read, atomos_config::project::FILE, files)
+            .unwrap_or_else(|error| panic!("accepted: {}", atomos_journal::said(&error)));
+    let of = |name: &str| {
+        &assembled
+            .iter()
+            .find(|(entry, ..)| entry.name.value == name)
+            .expect("assembled")
+            .2
+    };
+    let provider = of("gw");
+    assert!(provider.networks[0].rate.is_some());
+    assert!(provider.networks[0].connections.is_some());
+    let desk = of("desk");
+    assert!(desk.networks[0].rated().is_none());
+    assert!(desk.networks[0].connections.is_none());
 }
 
 #[test]

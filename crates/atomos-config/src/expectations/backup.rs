@@ -45,9 +45,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 moment(backup, pool),
             ]);
         }
-        if config.postgres.is_some() {
-            out.extend(the_databases(backup));
-        }
     }
     if let Some(holding) = &backup.holding {
         out.push(thinned(backup, holding));
@@ -343,61 +340,6 @@ case "$*" in
     *" send "*) /usr/bin/ssh "$@" | { head -c 4096; head -c 1 | tr '\000-\377' '\377\000-\376'; cat; } ;;
     *) exec /usr/bin/ssh "$@" ;;
 esac"#;
-
-/// PostgreSQL's databases, as a snapshot of their dataset holds them
-/// whole: written out by a `CHECKPOINT` before the snapshot, and nothing of
-/// the server's elsewhere -- its write-ahead log inside its data directory,
-/// no tablespace of its own -- which is what a backup that stops nothing
-/// asks. The schema has no field that would put either elsewhere, so the
-/// build cannot make a machine that breaks it; the claim asks the running
-/// server.
-fn the_databases(backup: &Backup) -> Vec<Expectation> {
-    let psql = format!(
-        "runuser -u postgres -- /usr/lib/postgresql/{}/bin/psql --no-psqlrc --quiet \
-         --no-align --tuples-only --dbname=postgres --command",
-        super::postgres::MAJOR
-    );
-    vec![
-        Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::Said,
-                "what systemd said of this boot's checkpoint as it finished: a line of the \
-                 journal, which nothing on a running machine takes back",
-            ),
-            id: "backup:checkpointed".to_owned(),
-            level: Level::Three,
-            origin: sent(backup),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "journalctl".to_owned(),
-                    "--boot".to_owned(),
-                    "--quiet".to_owned(),
-                    "--output=cat".to_owned(),
-                    "--unit=atomos-backup-checkpoint.service".to_owned(),
-                ],
-                needle: "Finished atomos-backup-checkpoint.service".to_owned(),
-            },
-        },
-        Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::Data,
-                "where the server keeps its write-ahead log and its tablespaces, which only \
-                 making its cluster again moves",
-            ),
-            id: "backup:postgres_whole".to_owned(),
-            level: Level::Three,
-            origin: sent(backup),
-            check: script(format!(
-                "data=$({psql} 'SHOW data_directory') && [ -d \"$data/pg_wal\" ] && [ ! -L \
-                 \"$data/pg_wal\" ] && [ \"$({psql} {})\" = 0 ]",
-                quoted(
-                    "SELECT count(*) FROM pg_tablespace WHERE spcname NOT IN ('pg_default', \
-                     'pg_global')"
-                )
-            )),
-        },
-    ]
-}
 
 /// What the account a hub receives `source` as may do below that machine's
 /// part of [`RECEIVED`], as `zfs allow` lists it: add, and never roll back

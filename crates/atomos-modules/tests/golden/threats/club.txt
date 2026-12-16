@@ -198,11 +198,9 @@ WantedBy=timers.target
 # Changes here are replaced on the next build; change the configuration instead.
 server:
     # The clients a name is let through for are told apart by tags.
-    define-tag: "group-printers network-lan"
+    define-tag: "network-lan network-printers"
     access-control-tag: 192.168.10.0/24 "network-lan"
-    access-control: 192.168.10.50/32 allow
-    access-control-view: 192.168.10.50/32 lan
-    access-control-tag: 192.168.10.50/32 "group-printers network-lan"
+    access-control-tag: 192.168.30.0/24 "network-printers"
 
 rpz:
     name: "passthru.atomos.ts13.de."
@@ -211,7 +209,7 @@ rpz:
 rpz:
     name: "allow-1.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-1.atomos.ts13.de.rpz"
-    tags: "group-printers"
+    tags: "network-printers"
 
 rpz:
     name: "allow-2.atomos.ts13.de."
@@ -225,7 +223,7 @@ rpz:
 rpz:
     name: "allow-4.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-4.atomos.ts13.de.rpz"
-    tags: "group-printers"
+    tags: "network-printers"
 
 rpz:
     name: "allow-5.atomos.ts13.de."

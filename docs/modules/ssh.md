@@ -2,7 +2,23 @@
 
 ## Summary
 
-Remote access, off unless the configuration has an `ssh` block. When it does,
+Remote access for the accounts an `ssh` block names: the one way in by SSH
+that is built, so a machine without the block lets nobody in.
+
+**The default the owner decided (2026-12-16, by voice), not built yet.** The
+administrators' shell is on wherever a machine provides services or serves
+networks, and off until enabled elsewhere -- derived from what the
+configuration holds, never from a label of what the machine is. A read-only
+diagnostics principal, no shell, answering on internal networks alone, is on
+every machine. Both log in with short-lived certificates of the SSH CA
+([Q-392](../QUESTIONS.md#settled)), never with a long-lived key on an
+account, so they come with the CA and this module rebuilt on it
+([roadmap M18.11](../planning/roadmap.md)) and the diagnostics report
+([M17](../planning/roadmap.md)). Until then nothing changes below: switching
+a root shell on by default with the administrators' long-lived keys would be
+weaker than the decision, not a step towards it.
+
+When the block is there,
 this module installs `openssh-server`, writes one fragment of settings —
 `/etc/ssh/sshd_config.d/10-atomos.conf` — that lets in exactly the accounts the
 block names, by key and by nothing else, and has every machine make its own
@@ -393,7 +409,7 @@ about either.
 
 | Assertion | Why it is there |
 | --- | --- |
-| Without the block: no fragment, `openssh-server` never asked for, no `ssh` step | Off unless asked for; keys on an account are not a request |
+| Without the block: no fragment, `openssh-server` never asked for, no `ssh` step | No account is let in that the block does not name; keys on an account are not a request (the derived default waits for M18.11) |
 | With it: the package is asked for and `ssh.service` is linked into `multi-user.target.wants` | Asked for, so installed and started |
 | Every line of keys only, no root, no forwarding, `PermitUserEnvironment no` | Each is a decision, and each is checked by name |
 | Root named in the block: `PermitRootLogin prohibit-password`, `AllowUsers root`, and its keys -- the build's, the operator's own, or both (Q-250) -- in `/root/.ssh/authorized_keys`, `0600`, root's; without it, `PermitRootLogin no` and no key there | Root by key alone, and only where the block says so (Q-178) |

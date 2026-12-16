@@ -1132,36 +1132,6 @@ fn corrected(path: &str, before: &Entry) -> bool {
         })
 }
 
-/// Which release the image being built *is*, as its own `os-release` says.
-///
-/// Read out of the image rather than taken from the configuration, and that is
-/// the point: what a module installs has to match the packages already in the
-/// tree, and the tree is the only thing that knows which release those came
-/// from -- `base-files`' `os-release`, laid with the root.
-pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
-    let os_release = image
-        .read("/usr/lib/os-release")
-        .or_else(|| image.read("/etc/os-release"))
-        .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned());
-
-    os_release
-        .lines()
-        .find_map(|line| line.strip_prefix("VERSION_CODENAME="))
-        .map(|codename| codename.trim().trim_matches('"').to_owned())
-        .filter(|codename| {
-            !codename.is_empty()
-                && codename
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        })
-        .ok_or_else(|| Error::Unsupported {
-            module: ID,
-            problem: "the image does not say which Debian release it is: \
-                      /usr/lib/os-release has no usable VERSION_CODENAME"
-                .to_owned(),
-        })
-}
-
 /// The environment the module fixes (§15.5).
 fn environment() -> BTreeMap<String, String> {
     [
@@ -1424,42 +1394,6 @@ mod tests {
         image.write("/etc/stray", b"x", 0o644).unwrap();
         super::not_installed(&mut image, &[]).unwrap();
         assert!(image.exists("/etc/stray"));
-    }
-
-    #[test]
-    fn the_release_is_read_from_os_release_where_debian_keeps_it_or_refused() {
-        let mut image = Rootfs::new();
-        image
-            .write(
-                "/etc/os-release",
-                b"ID=debian\nVERSION_CODENAME=\"trixie\"\n",
-                0o644,
-            )
-            .unwrap();
-        assert_eq!(super::suite_of(&image).unwrap(), "trixie");
-        image
-            .write("/usr/lib/os-release", b"VERSION_CODENAME=forky\n", 0o644)
-            .unwrap();
-        assert_eq!(
-            super::suite_of(&image).unwrap(),
-            "forky",
-            "the first place first"
-        );
-        for said in [
-            "ID=debian\n",
-            "VERSION_CODENAME=\n",
-            "VERSION_CODENAME=Trixie!\n",
-        ] {
-            image
-                .write("/usr/lib/os-release", said.as_bytes(), 0o644)
-                .unwrap();
-            let error = super::suite_of(&image).unwrap_err();
-            assert!(
-                error.to_string().contains("VERSION_CODENAME"),
-                "{said}: {}",
-                atomos_journal::said(&error)
-            );
-        }
     }
 
     #[test]

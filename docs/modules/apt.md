@@ -202,7 +202,9 @@ scripts enable the units their packages ship as the packages are installed
 `.upholds` directory, or an alias beside the units. On an image built from a
 configuration that is a daemon nobody declared: `postgresql-17` as a plain
 package would start `pg_ctlcluster`, unconfined, with a log file of its own
-under `/var/log/postgresql`, on every machine the image boots.
+under `/var/log/postgresql`, on every machine the image boots. Nor may a
+[service](services.md) start it: a command that runs a PostgreSQL server is
+refused, as PostgreSQL runs only through CloudNativePG in k3s (Q-362).
 
 So this module takes back every such link an install made, after every
 install, whichever module or plain `packages` list asked for the package
@@ -223,9 +225,8 @@ A module that runs a unit a package ships enables it itself, after its
 install, and says which units it decides (`Module::package_units`):
 `keyboard` the two of `console-setup`, `networks` NetworkManager's three --
 the dispatcher by its bus name -- Unbound's two and Kea's, `drivers` the Wi-Fi
-supplicant, `time`, `firewall`, `health` and `ssh` their daemons'; `postgres`
-and `manuals` decide that Debian's `postgresql.service` and `man-db.timer` do
-not run. The units themselves stay as they were shipped (§12a), and so does
+supplicant, `time`, `firewall`, `health` and `ssh` their daemons'; `manuals`
+decides that Debian's `man-db.timer` does not run. The units themselves stay as they were shipped (§12a), and so does
 deb-systemd-helper's record under
 `/var/lib/systemd/deb-systemd-helper-enabled`: it is how the helper
 remembers a unit disabled, so an upgrade does not enable it again, and what
@@ -256,8 +257,8 @@ neither.
 **ssl-cert's snakeoil pair is not made at all** (the cryptography standard of
 2026-12-13). What `make-ssl-cert generate-default-snakeoil` makes is a
 self-signed RSA-2048 certificate, below the standard's floor and refused by
-atomos's own TLS audit, and nothing atomos configures reads it: the
-[postgres](postgres.md) module serves the internal CA's certificate.
+atomos's own TLS audit, and nothing atomos configures reads it: every
+server atomos configures serves the internal CA's certificate.
 PostgreSQL's, Dovecot's and Postfix's Debian configurations name the pair; a
 program an operator adds that reads it finds none and says so, rather than
 serving a certificate nobody can verify. Until 2026-12-13 a unit of atomos's
@@ -358,13 +359,11 @@ pair, and refuse a path they cannot reach, naming what and whose.
 `/usr/lib/postgresql/17/bin`, no unit of `postgresql-17` or
 `postgresql-common` is enabled, deb-systemd-helper's record of
 `postgresql.service` stays, no file is under `/var/log` but `wtmp.db`, and
-the build says one notice, naming the `postgres` module. Without a network,
+the build says one notice, saying no module runs the unit. Without a network,
 `package_units`' own tests find every link that starts a unit and nothing
 else, take back what an install made and keep what was there and systemd's
 own -- a property test over every mix of both -- and refuse a link they
-cannot reach, naming the unit; `tests/postgres.rs` builds with a sandbox that
-does what Debian's script does, and the module's own server is enabled,
-Debian's unit is not, and the notice is said only for the plain package.
+cannot reach, naming the unit.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
 `hardware:*/installed` ask the image's list of its packages,

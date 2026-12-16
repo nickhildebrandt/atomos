@@ -98,8 +98,6 @@ RESOLVCONF=false
     # Twelve hours, renewed at half of it and rebound at seven eighths.
     "valid-lifetime": 43200,
     "calculate-tee-times": true,
-    # A client's address written down is found before any other.
-    "reservations-lookup-first": true,
     # The name a client asks for, of letters, digits, dots and hyphens alone,
     # qualified with its network's domain and kept with its lease. Nothing is
     # sent to a DNS server: the resolver is told by a service that reads it.
@@ -127,11 +125,7 @@ RESOLVCONF=false
         { "name": "ntp-servers", "data": "192.168.10.1" },
         { "name": "domain-name", "data": "lan.office.example.com" }
     ],
-    "ddns-qualifying-suffix": "lan.office.example.com",
-    # Kept for the client it was written down for.
-    "reservations": [
-        { "hw-address": "aa:bb:cc:dd:ee:ff", "ip-address": "192.168.10.50" }
-    ]
+    "ddns-qualifying-suffix": "lan.office.example.com"
 }
 == /etc/resolv.conf  file, 0644, 0:0
 # Written by atomos: this machine provides a network, so it runs the resolver (Q-053).

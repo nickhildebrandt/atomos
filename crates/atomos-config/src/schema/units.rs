@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The values every block writes alike: sizes, shares, durations, rates, line
+//! The values every block writes alike: sizes, durations, rates, line
 //! speeds and times of day, each a type with one reader ([the
 //! rules](../../../../docs/schema/rules.md#values)).
 //!
@@ -167,100 +167,6 @@ impl fmt::Display for Size {
 }
 
 impl<'de> Deserialize<'de> for Size {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED)
-    }
-}
-
-/// A part of something, in per cent: a whole number from 1 to 100 and `%`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Share {
-    percent: u8,
-}
-
-impl Share {
-    /// An eighth, near enough, as a whole number of per cent.
-    pub const EIGHTH: Self = Self { percent: 12 };
-
-    /// What a share is.
-    pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 10%";
-
-    /// How many per cent.
-    #[must_use]
-    pub fn percent(self) -> u8 {
-        self.percent
-    }
-}
-
-impl FromStr for Share {
-    type Err = Malformed;
-
-    /// Read one from its text.
-    fn from_str(text: &str) -> Result<Self, Malformed> {
-        text.strip_suffix('%')
-            .and_then(whole)
-            .filter(|percent| *percent <= 100)
-            .and_then(|percent| u8::try_from(percent).ok())
-            .map(|percent| Self { percent })
-            .ok_or(Malformed {
-                expected: Self::EXPECTED,
-            })
-    }
-}
-
-impl fmt::Display for Share {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}%", self.percent)
-    }
-}
-
-impl<'de> Deserialize<'de> for Share {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED)
-    }
-}
-
-/// How much of the machine's memory something takes: a size, `512MiB`, or a
-/// share of what the machine has, `25%`, which the machine works out when
-/// it starts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Memory {
-    /// So much, whatever the machine has.
-    Size(Size),
-    /// This share of what the machine has.
-    Share(Share),
-}
-
-impl Memory {
-    /// What an amount of memory is.
-    pub const EXPECTED: &'static str =
-        "a size -- 512MiB -- or a share of the machine's memory, 25%";
-}
-
-impl FromStr for Memory {
-    type Err = Malformed;
-
-    /// Read one from its text.
-    fn from_str(text: &str) -> Result<Self, Malformed> {
-        text.parse()
-            .map(Self::Share)
-            .or_else(|_| text.parse().map(Self::Size))
-            .map_err(|_| Malformed {
-                expected: Self::EXPECTED,
-            })
-    }
-}
-
-impl fmt::Display for Memory {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Size(size) => size.fmt(formatter),
-            Self::Share(share) => share.fmt(formatter),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Memory {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         read(deserializer, Self::EXPECTED)
     }
@@ -740,28 +646,14 @@ pub fn named(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counted, Duration, Limit, Malformed, Memory, NAME, NETWORK_NAME, Per, Rate, Share, Size,
-        Speed, TimeOfDay, is_name,
+        Counted, Duration, Limit, Malformed, NAME, NETWORK_NAME, Per, Rate, Size, Speed, TimeOfDay,
+        is_name,
     };
 
     #[test]
     fn text_that_is_no_value_of_its_kind_says_what_the_kind_is() {
         let error = "8G".parse::<Size>().expect_err("no size");
         assert_eq!(error.to_string(), format!("expected {}", Size::EXPECTED));
-        assert_eq!(
-            "25%".parse::<Memory>(),
-            Ok(Memory::Share("25%".parse().expect("a share")))
-        );
-        assert_eq!(
-            "512MiB".parse::<Memory>(),
-            Ok(Memory::Size("512MiB".parse().expect("a size")))
-        );
-        assert_eq!(
-            "a lot".parse::<Memory>(),
-            Err(Malformed {
-                expected: Memory::EXPECTED
-            })
-        );
     }
 
     #[test]
@@ -920,21 +812,6 @@ mod tests {
                 refused.parse::<Speed>(),
                 Err(Malformed {
                     expected: Speed::EXPECTED
-                }),
-                "{refused}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_share_is_a_whole_per_cent() {
-        assert_eq!("10%".parse::<Share>().ok().map(Share::percent), Some(10));
-        assert_eq!("100%".parse::<Share>().ok().map(Share::percent), Some(100));
-        for refused in ["0%", "101%", "10", "0.1", "10 %", "%"] {
-            assert_eq!(
-                refused.parse::<Share>(),
-                Err(Malformed {
-                    expected: Share::EXPECTED
                 }),
                 "{refused}"
             );

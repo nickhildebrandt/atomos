@@ -686,9 +686,6 @@ struct Beside<'a> {
     authority: Option<&'a str>,
     devices: Option<&'a str>,
     logins: Option<&'a str>,
-    /// The certificates of the machine's PostgreSQL's clients, which it
-    /// connects as (Q-264).
-    clients: Option<&'a str>,
     /// What of the world the prober stands for with the test's copy of the
     /// vault: the provider, and the DNS threat feeds it fetches (decision
     /// 0089).

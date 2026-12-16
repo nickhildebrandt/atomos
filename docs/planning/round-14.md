@@ -160,6 +160,10 @@ The CLI and the documentation move beside every layer. The cleanup came first
 
 ### W9 — PostgreSQL
 
+**Superseded 2026-12-16 (owner, voice):** the native PostgreSQL module is
+removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap
+M5.9).
+
 - Databases, connector roles, the connection strings, remote access with TLS
   and vault credentials, owner roles (Q-214, Q-216); in memory without a pool,
   warned (Q-172); cut to atomos and measured.

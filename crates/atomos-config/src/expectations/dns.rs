@@ -365,16 +365,12 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
             allowed.reason()
         ),
     ));
-    // For whom: the zone held to the tags of the networks and groups
-    // named, and to no client's where none is.
+    // For whom: the zone held to the tags of the networks named, and to no
+    // client's where none is.
     if !allowed.everywhere() {
         out.push(written(
             format!("{id}/for"),
-            if allowed.networks.is_empty() {
-                "dns.allowances.client_groups"
-            } else {
-                "dns.allowances.networks"
-            },
+            "dns.allowances.networks",
             THREATS,
             format!(
                 "    zonefile: \"{zone}\"\n    tags: \"{}\"\n",

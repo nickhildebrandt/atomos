@@ -181,7 +181,6 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::RoutesFrom {
             from: "lan".to_owned(),
             to: "uplink".to_owned(),
-            member: None
         }
     );
     assert_eq!(
@@ -190,7 +189,6 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
             from: "lan".to_owned(),
             to: "dmz".to_owned(),
             port: atomos_config::schema::firewall::Port::tcp(443),
-            member: None
         }
     );
     assert_eq!(
@@ -633,35 +631,4 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
     assert!(!ran("  - name: p\n    process: slee\n"));
     let _ = sleeping.kill();
     let _ = sleeping.wait();
-}
-
-#[test]
-fn an_operators_query_is_asked_as_the_server_s_superuser_in_its_database() {
-    let claim = |block: &str| {
-        test_claim(
-            &format!(
-                "{block}postgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
-                 databases-in-memory\n    because: a test bench\n"
-            ),
-            "q",
-        )
-    };
-    let truth = claim("  - name: q\n    postgres: select true\n    database: notes\n");
-    let Check::CommandSucceeds { argv } = &truth.check else {
-        panic!("{truth:?}");
-    };
-    assert_eq!(argv[2], "test \"$(\"$@\")\" = t");
-    assert!(
-        argv.contains(&"--dbname=notes".to_owned()) && argv.ends_with(&["select true".to_owned()])
-    );
-    assert_eq!(&argv[4..6], ["timeout", "10"]);
-    assert!(matches!(truth.breaker, Breaker::Unbreakable(..)));
-    let held = claim(
-        "  - name: q\n    postgres: select current_database()\n    database: notes\n    \
-         contains: notes\n    holds: false\n",
-    );
-    assert!(
-        matches!(&held.check, Check::CommandOutputExcludes { needle, .. } if needle == "notes"),
-        "{held:?}"
-    );
 }

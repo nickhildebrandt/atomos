@@ -66,12 +66,12 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  285"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  278"), "{stdout}");
 }
 
 #[test]
 fn the_studio_validates_each_machine_told_of_the_others() {
-    // The example of machines referring to each other (M3.8): five machines
+    // The example of machines referring to each other (M3.8): four machines
     // read together, the router told of the servers by the addresses their
     // names lead to, and what the internet reaches said once for all.
     let out = atomos()
@@ -84,17 +84,16 @@ fn the_studio_validates_each_machine_told_of_the_others() {
         "{stdout}{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    for machine in ["router", "files", "db", "intranet", "desk"] {
+    for machine in ["router", "files", "intranet", "desk"] {
         assert!(
             stdout.contains(&format!("examples/studio/{machine}.atomos.yaml")),
             "{machine}: {stdout}"
         );
     }
-    assert_eq!(stdout.matches("Configuration valid").count(), 5, "{stdout}");
+    assert_eq!(stdout.matches("Configuration valid").count(), 4, "{stdout}");
     for named in [
         "on servers: files as",
-        "192.168.20.14; db as",
-        "192.168.20.67; intranet as",
+        "192.168.20.14; intranet as",
         "192.168.20.150",
         "\u{2502} router  WireGuard into remote on udp/51820, and nothing else",
     ] {

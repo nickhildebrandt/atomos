@@ -400,7 +400,6 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         ("backup", Box::new(atomos_modules::backup::Backup)),
         ("identity", Box::new(atomos_modules::identity::Identity)),
         ("dyndns", Box::new(atomos_modules::dyndns::Dyndns)),
-        ("postgres", Box::new(atomos_modules::postgres::Postgres)),
         ("trust", Box::new(atomos_modules::trust::TrustModule)),
         ("journal", Box::new(atomos_modules::journal::Journal)),
         ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),
@@ -584,75 +583,6 @@ fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
         error
             .to_string()
             .contains("atomos-backup-snapshot-data.service"),
-        "{}",
-        atomos_journal::said(&error)
-    );
-}
-
-#[test]
-fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
-    use atomos_modulekit::step::Step;
-
-    let mut workspace = Tree::new();
-    // PostgreSQL's settings as the planner writes them, each spoilt in turn:
-    // refused by the setting's name, before anything is installed.
-    let database = || {
-        Step::new(
-            "postgres",
-            "serve",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-        .with("databases", "notes")
-    };
-    for (step, spoilt) in [
-        (database(), "memory"),
-        (database().with("memory", "share half"), "memory"),
-        (database().with("memory", "size much"), "memory"),
-        (database().with("memory", "all of it"), "memory"),
-        (
-            database()
-                .with("memory", "size 1024")
-                .with("connections", "many"),
-            "connections",
-        ),
-        (
-            database()
-                .with("memory", "size 1024")
-                .with("connections", "10")
-                .with("timeout", "soon"),
-            "timeout",
-        ),
-    ] {
-        let Err(error) = run_alone(
-            &atomos_modules::postgres::Postgres,
-            &step,
-            workspace.rootfs(),
-        ) else {
-            panic!("{spoilt}: a spoilt step taken");
-        };
-        assert!(
-            error.to_string().contains(&format!(
-                "a step whose {spoilt} is none the planner produces"
-            )),
-            "{}",
-            atomos_journal::said(&error)
-        );
-    }
-    // An image of a Debian whose PostgreSQL the module does not know.
-    workspace
-        .rootfs()
-        .write("/usr/lib/os-release", b"VERSION_CODENAME=forky\n", 0o644)
-        .expect("written");
-    let Err(error) = run_alone(
-        &atomos_modules::postgres::Postgres,
-        &database().with("memory", "size 1024"),
-        workspace.rootfs(),
-    ) else {
-        panic!("a Debian the module does not know");
-    };
-    assert!(
-        error.to_string().contains("the image is Debian forky")
-            && error.to_string().contains("trixie's, 17"),
         "{}",
         atomos_journal::said(&error)
     );

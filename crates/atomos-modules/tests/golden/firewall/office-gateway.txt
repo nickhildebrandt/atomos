@@ -14,12 +14,6 @@ nf_conntrack
 flush ruleset
 
 table inet atomos {
-	# The printers group: clients on private, each of which has to come from the hardware it said.
-	set group.printers.bound {
-		type ether_addr . ipv4_addr
-		elements = { aa:bb:cc:dd:ee:ff . 192.168.10.50 }
-	}
-
 	# On private: attempts from one client, counted per new connection at 30/minute burst 5 packets.
 	set ssh.private {
 		type ipv4_addr

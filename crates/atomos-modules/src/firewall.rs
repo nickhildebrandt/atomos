@@ -49,15 +49,16 @@
 //! until a route says so, and a route is **one direction**: what comes back
 //! comes back as part of a conversation this machine already saw.
 //!
-//! Three things are written for it, in this order:
+//! Two things are written for it, in this order:
 //!
-//! 1. **The sets.** One per group, declared on the table rather than in a
-//!    chain, so that a client is written down once and a rule says `@printers`
-//!    rather than repeating a list of addresses. A group whose clients were
-//!    bound to a piece of hardware is two sets.
-//! 2. **The limits**, above the state check, so that they count every packet
+//! 1. **The limits**, above the state check, so that they count every packet
 //!    rather than the first of each conversation.
-//! 3. **The permissions**, one per source set and protocol.
+//! 2. **The permissions**, one per pair of interfaces and protocol.
+//!
+//! A route is from a network to a network, and nothing inside a network is
+//! told apart (the owner's decision of 2026-12-16): an address or a hardware
+//! address there is no boundary a firewall can hold, since any client on the
+//! network may take it.
 //!
 //! And, for a route that leaves through a network somebody else runs, a NAT
 //! chain that names the interface rather than an address.
@@ -81,8 +82,8 @@
 //!   source port "established", and the limit would be counting the first
 //!   packet of each conversation while calling itself a limit on requests.
 //!
-//! A user's own three levels — route, group, client — are separate and stay
-//! exactly as declared; nothing invents one for a group that did not ask.
+//! A route's own rate is separate and stays exactly as declared; nothing
+//! invents one for a route that did not ask.
 //!
 //! ## The network waits for it
 //!
@@ -106,11 +107,11 @@ use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::openings::Of;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
-    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Client, Connections, Group, PER_SECOND, Protocol, Rated,
-    Route, Way, bound_set, client_limit, group_limit, group_set, nft_named_limit, parse_port,
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
+    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
     route_limit,
 };
-use atomos_config::schema::networks::{Isolation, Role};
+use atomos_config::schema::networks::{Isolation, Network, Role};
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -409,10 +410,10 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
 }
 
 /// The sets the ceilings count in: each client's forwarded connections, and
-/// its new ones a second -- everyone's, and each group's that says its own.
+/// its new ones a second -- everyone's, and each network's that says its own.
 fn ceiling_sets(config: &Config) -> String {
     let mut out = String::new();
-    let mut set = |name: String, counted: &str, timeout: bool| {
+    let mut set = |name: &str, counted: &str, timeout: bool| {
         let _ = writeln!(out, "\t# {counted}");
         let _ = writeln!(out, "\tset {name} {{");
         let _ = writeln!(out, "\t\ttype ipv4_addr");
@@ -426,31 +427,31 @@ fn ceiling_sets(config: &Config) -> String {
         let _ = writeln!(out, "\t}}");
     };
     set(
-        "atomos_concurrent".to_owned(),
+        "atomos_concurrent",
         "Each client's forwarded connections, counted (Q-156).",
         false,
     );
     set(
-        "atomos_new".to_owned(),
+        "atomos_new",
         "Each client's new forwarded connections, a second.",
         true,
     );
-    for group in &config.firewall.client_groups {
-        let Some(connections) = &group.connections else {
+    for network in &config.networks {
+        let Some(connections) = &network.connections else {
             continue;
         };
-        let name = &group.name.value;
+        let name = &network.name.value;
         if connections.value.concurrent.is_some() {
             set(
-                concurrent_set(name),
-                &format!("The {name} group's clients' forwarded connections, counted."),
+                &network_concurrent_set(name),
+                &format!("Each client of {name}: its forwarded connections, counted."),
                 false,
             );
         }
         if connections.value.new.is_some() {
             set(
-                new_set(name),
-                &format!("The {name} group's clients' new forwarded connections, a second."),
+                &network_new_set(name),
+                &format!("Each client of {name}: its new forwarded connections, a second."),
                 true,
             );
         }
@@ -461,97 +462,86 @@ fn ceiling_sets(config: &Config) -> String {
 /// What each client may have forwarded (Q-156, Q-196, measurement 0051):
 /// connections at once -- a sixteenth of the table, so that no one client
 /// fills it -- and new ones a second, where a page opens a hundred at once;
-/// a group's own where it says, and everyone's for every other client. A
-/// client is its address here, whatever binds it to its hardware.
+/// a network's own for its clients where it says (roadmap M5.64), and
+/// everyone's for every other client. A client is told apart from another
+/// by its address, and a network's from another's by the interface it
+/// arrives on -- its own, and the tunnel beside it.
 fn ceilings(config: &Config) -> String {
     type Part = fn(&Connections) -> Option<u32>;
-    let raised = |part: Part| -> Vec<(&Group, u32)> {
+    let own = |part: Part| -> Vec<(&Network, u32)> {
         config
-            .firewall
-            .client_groups
+            .networks
             .iter()
-            .filter_map(|group| Some((group, part(&group.connections.as_ref()?.value)?)))
+            .filter_map(|network| Some((network, part(&network.connections.as_ref()?.value)?)))
             .collect()
     };
-    let concurrent = raised(|connections| connections.concurrent.as_ref().map(|n| n.value));
-    let per_second = raised(Connections::new_a_second);
-    let clients = |group: &Group| addresses(&group.clients.iter().collect::<Vec<_>>());
-    // Everyone's ceiling holds nobody a group gives its own; an address in
-    // two such groups is left out once.
-    let except = |groups: &[(&Group, u32)]| -> String {
-        let mut held: Vec<&Client> = groups
-            .iter()
-            .flat_map(|(group, _)| &group.clients)
-            .collect();
-        if held.is_empty() {
+    let concurrent = own(|connections| connections.concurrent.as_ref().map(|n| n.value));
+    let per_second = own(Connections::new_a_second);
+    let on = |network: &Network| interfaces(config, &[network]);
+    let mut out = String::new();
+    for (network, n) in &concurrent {
+        let name = &network.name.value;
+        let _ = writeln!(
+            out,
+            "\t\t# Each client of {name}: {n} forwarded connections at once.\n\
+             \t\tct state new iifname {} add @{} {{ ip saddr ct count over {n} }} counter drop",
+            on(network),
+            network_concurrent_set(name)
+        );
+    }
+    for (network, n) in &per_second {
+        let name = &network.name.value;
+        let _ = writeln!(
+            out,
+            "\t\t# Each client of {name}: {n} new forwarded connections a second.\n\
+             \t\tct state new iifname {} add @{} {{ ip saddr limit rate over {n}/second burst {} \
+             packets }} counter drop",
+            on(network),
+            network_new_set(name),
+            Connections::at_once(*n)
+        );
+    }
+    // Everyone's ceiling holds nobody a network gives its own.
+    let except = |own: &[(&Network, u32)]| -> String {
+        if own.is_empty() {
             return String::new();
         }
-        held.sort_by(|a, b| a.address.value.cmp(&b.address.value));
-        held.dedup_by(|a, b| a.address.value == b.address.value);
-        format!(" ip saddr != {}", addresses(&held))
+        let networks: Vec<&Network> = own.iter().map(|(network, _)| *network).collect();
+        format!(" iifname != {}", interfaces(config, &networks))
     };
-    let mut out = String::new();
-    for (group, n) in &concurrent {
-        let name = &group.name.value;
-        let _ = writeln!(
-            out,
-            "\t\t# Each client of the {name} group: {n} forwarded connections at once."
-        );
-        let _ = writeln!(
-            out,
-            "\t\tct state new ip saddr {} add @{} {{ ip saddr ct count over {n} }} counter drop",
-            clients(group),
-            concurrent_set(name)
-        );
-    }
-    for (group, n) in &per_second {
-        let name = &group.name.value;
-        let _ = writeln!(
-            out,
-            "\t\t# Each client of the {name} group: {n} new forwarded connections a second."
-        );
-        let _ = writeln!(
-            out,
-            "\t\tct state new ip saddr {} add @{} {{ ip saddr limit rate over {n}/second burst {} \
-             packets }} counter drop",
-            clients(group),
-            new_set(name),
-            n.saturating_mul(4)
-        );
-    }
     let who = if concurrent.is_empty() && per_second.is_empty() {
         "Every client"
     } else {
-        "Every client no group gives its own"
+        "Every client no network gives its own"
     };
     let _ = writeln!(
         out,
         "\t\t# {who}: {CONCURRENT} forwarded connections at once, a sixteenth of the\n\
-         \t\t# connection table, and {PER_SECOND} new ones a second, {AT_ONCE} at once."
-    );
-    let _ = writeln!(
-        out,
-        "\t\tct state new{} add @atomos_concurrent {{ ip saddr ct count over {CONCURRENT} }} \
-         counter drop",
-        except(&concurrent)
-    );
-    let _ = writeln!(
-        out,
-        "\t\tct state new{} add @atomos_new {{ ip saddr limit rate over {PER_SECOND}/second burst \
+         \t\t# connection table, and {PER_SECOND} new ones a second, {AT_ONCE} at once.\n\
+         \t\tct state new{} add @atomos_concurrent {{ ip saddr ct count over {CONCURRENT} }} \
+         counter drop\n\
+         \t\tct state new{} add @atomos_new {{ ip saddr limit rate over {PER_SECOND}/second burst \
          {AT_ONCE} packets }} counter drop",
+        except(&concurrent),
         except(&per_second)
     );
     out
 }
 
-/// The set a group's clients' forwarded connections are counted in.
-fn concurrent_set(group: &str) -> String {
-    format!("atomos_concurrent_{group}")
-}
-
-/// The set a group's clients' new forwarded connections are counted in.
-fn new_set(group: &str) -> String {
-    format!("atomos_new_{group}")
+/// The interfaces `networks` are on this machine, as `nft list ruleset`
+/// prints a match on them: one bare, several as a set, each once in the
+/// order the networks name them.
+fn interfaces(config: &Config, networks: &[&Network]) -> String {
+    let mut named: Vec<String> = Vec::new();
+    for network in networks {
+        for device in devices(config, &network.name.value) {
+            once(&mut named, format!("\"{}\"", device.name));
+        }
+    }
+    match named.as_slice() {
+        [one] => one.clone(),
+        several => format!("{{ {} }}", several.join(", ")),
+    }
 }
 
 /// The module.
@@ -1405,7 +1395,7 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
         Protocol::Tcp => Counting::NewConnection,
         Protocol::Udp => Counting::EveryPacket,
     };
-    // Named like every set the ruleset declares: see `group_set`.
+    // Named like every set the ruleset declares: see `route_limit`.
     let (set, by, rate, because) = match &opening.of {
         Of::Resolver => (
             format!("served.dns.{from}"),
@@ -1443,12 +1433,6 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             Who::Address,
             SSH_RATE,
             "attempts from one client",
-        ),
-        Of::Database => (
-            format!("postgres.{from}"),
-            Who::Address,
-            DATABASE_RATE,
-            "connections from one client",
         ),
         // The hub, or a machine fetching back: a pull is a connection a
         // dataset and a few listings, never a flood.
@@ -1559,17 +1543,6 @@ const SSH_RATE: &str = "30/minute burst 5 packets";
 /// which nothing here counts. Thirty a minute leaves room for several peers
 /// behind one address -- an office's NAT -- coming up together.
 const WIREGUARD_RATE: &str = "30/minute";
-
-/// How often one client may open a connection to the database (Q-264).
-///
-/// This project does not know what the client does with it, so the number is
-/// the one that cannot plausibly be reached by using it: three hundred new
-/// connections a second from one address is not a client, it is a test. It
-/// counts connections rather than packets precisely because the traffic
-/// *inside* a connection is the operator's business and not something to cap
-/// by guess. A pool of connections opens several at once, which the burst
-/// lets through.
-const DATABASE_RATE: &str = "300/second burst 50 packets";
 
 /// How often one client may reach a service of the operator's own (M3.22).
 ///
@@ -1733,8 +1706,8 @@ fn written(config: &Config, openings: &[Opening]) -> String {
 struct Device {
     name: String,
     /// Whether what arrives on it carries a hardware address: the wire's
-    /// does, a tunnel's does not -- so a client bound to its hardware never
-    /// comes over a tunnel, and no rule about one is written there.
+    /// does, a tunnel's does not -- so what is counted by hardware is
+    /// counted on the wire alone.
     wired: bool,
 }
 
@@ -1833,79 +1806,10 @@ fn reached_over(config: &Config, opening: &Opening) -> Vec<String> {
         .collect()
 }
 
-/// The groups as named sets, declared once for the whole table.
-///
-/// A group is a set rather than a list of rules because that is what it is: a
-/// name for some clients, which routes then narrow themselves to. One set per
-/// group means a client is written down once, and a rule that uses the group
-/// says `@name` — which is also what somebody reading the running ruleset
-/// sees, rather than a repeated list of addresses they have to recognise.
-///
-/// A group is **one set, or two**. A client the configuration bound to a piece
-/// of hardware has to match on both halves, and nftables says that with a
-/// concatenated type — so the bound clients are a set of their own,
-/// `group.<name>.bound`, and the rest are `group.<name>`. Splitting them is what makes the
-/// binding real: one set of addresses would permit a bound client whatever
-/// hardware it came from, which is the thing the `mac` field exists to refuse.
+/// The sets the openings' ceilings count in, declared once for the whole
+/// table.
 fn sets(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
-
-    for group in &config.firewall.client_groups {
-        let (loose, bound) = split(group);
-        let name = &group.name.value;
-        let network = &group.network.value;
-
-        if !loose.is_empty() {
-            let _ = writeln!(
-                out,
-                "\t# The {name} group: clients on {network}, which a route may narrow itself to."
-            );
-            let _ = writeln!(out, "\tset {} {{", group_set(name));
-            let _ = writeln!(out, "\t\ttype ipv4_addr");
-            let _ = writeln!(
-                out,
-                "\t\telements = {{ {} }}",
-                loose
-                    .iter()
-                    .map(|client| client.address.value.clone())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-            let _ = writeln!(out, "\t}}");
-        }
-
-        if !bound.is_empty() {
-            let _ = if loose.is_empty() {
-                writeln!(
-                    out,
-                    "\t# The {name} group: clients on {network}, each of which has to come from \
-                     the hardware it said."
-                )
-            } else {
-                writeln!(
-                    out,
-                    "\t# ...and the ones in {name} that also have to come from the hardware \
-                     they said."
-                )
-            };
-            let _ = writeln!(out, "\tset {} {{", bound_set(name));
-            let _ = writeln!(out, "\t\ttype ether_addr . ipv4_addr");
-            let _ = writeln!(
-                out,
-                "\t\telements = {{ {} }}",
-                bound
-                    .iter()
-                    .map(|client| {
-                        let mac = client.mac.as_ref().map_or("", |mac| mac.value.as_str());
-                        format!("{mac} . {}", client.address.value)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-            let _ = writeln!(out, "\t}}");
-        }
-        out.push('\n');
-    }
 
     // And one per opening, which is where a rate limit keeps its count. These
     // are written rather than declared by anybody: §12 says every service is
@@ -2144,15 +2048,6 @@ fn proven(opening: &Opening) -> String {
     )
 }
 
-/// A group's clients, as the two sets they become: the ones named by address
-/// alone, and the ones also bound to a piece of hardware.
-fn split(group: &Group) -> (Vec<&Client>, Vec<&Client>) {
-    group
-        .clients
-        .iter()
-        .partition(|client| client.mac.is_none())
-}
-
 /// How much may cross, which is decided before whether anything may.
 ///
 /// The limits sit **above** the state check on purpose. Below it, almost every
@@ -2167,12 +2062,8 @@ fn split(group: &Group) -> (Vec<&Client>, Vec<&Client>) {
 /// each began. Without the second, a rate on the way out held the upload and
 /// let the download run at the line's speed.
 ///
-/// The three levels — client, group, route — are separate named limits, each
-/// counting on its own. Nothing is summed, so the strictest bites first and
-/// none of them widens anything: a limit can only ever drop (§11b). A group's
-/// and a client's are counted by the routes narrowed to the group and nothing
-/// else, one bucket each way however many routes those are; on each pair, what
-/// those routes carry together, so that no packet is counted twice.
+/// A route's rate is a named limit of its own each way, and a limit can only
+/// ever drop (§11b).
 ///
 /// A rate counts **packets**, which is what nftables counts and what
 /// `<count>/<window>` says without a unit
@@ -2180,75 +2071,47 @@ fn split(group: &Group) -> (Vec<&Client>, Vec<&Client>) {
 fn limits(config: &Config) -> String {
     let mut out: Vec<String> = Vec::new();
 
-    for group in &config.firewall.client_groups {
-        let pairs_of_group = narrowed_to(config, group);
-        let name = &group.name.value;
-        for client in &group.clients {
-            let Some(rated) = client.rated() else {
-                continue;
-            };
-            let ip = &client.address.value;
-            let (sent, replied) = (
-                vec![format!(" ip saddr {ip}")],
-                vec![format!(" ct original ip saddr {ip}")],
-            );
-            for (way, (from, to, carriage)) in held(rated, &pairs_of_group) {
-                for (from, to) in pairs(config, from, to) {
-                    // A client bound to its hardware is on the wire alone.
-                    if client.mac.is_some() && !from.wired {
+    // What a network's clients start, every route from it taken together:
+    // one bucket each way for the network, whichever route the traffic
+    // takes (roadmap M5.64). What the routes carry and nothing else -- a
+    // port none of them names is dropped all the same, and is not the
+    // network's to count.
+    for network in &config.networks {
+        let Some(rated) = network.rated() else {
+            continue;
+        };
+        let name = &network.name.value;
+        let what = format!("what {name} starts, together");
+        for route in config
+            .firewall
+            .routes
+            .iter()
+            .filter(|route| &route.from.value == name)
+        {
+            let carriage = Carriage::of(route);
+            for (from, to) in pairs(config, name, &route.to.value) {
+                for way in Way::BOTH {
+                    if rated.way(way).is_none() {
                         continue;
                     }
                     out.extend(through(
                         way,
                         (&from.name, &to.name),
-                        (&sent, &replied),
-                        carriage,
-                        (
-                            &client_limit(name, ip, way),
-                            &format!("one client in {name}"),
-                        ),
+                        &carriage,
+                        (&network_limit(name, way), &what),
                     ));
                 }
-            }
-        }
-        let Some(rated) = group.rated() else { continue };
-        for (way, (from, to, carriage)) in held(rated, &pairs_of_group) {
-            for (from, to) in pairs(config, from, to) {
-                out.extend(through(
-                    way,
-                    (&from.name, &to.name),
-                    (&sent_by(group, from.wired), &replied_to(group, from.wired)),
-                    carriage,
-                    (&group_limit(name, way), &format!("{name} together")),
-                ));
             }
         }
     }
 
     // What the entry permits, counted together: each of its rules -- a TCP
-    // and a UDP one, a loose and a bound set -- goes through the one named
-    // limit, so one ceiling stays one (Q-095). Not the pair's traffic as a
-    // whole: a rate on the web for everyone does not slow the administrators'
-    // SSH beside it.
+    // and a UDP one, an echo -- goes through the one named limit, so one
+    // ceiling stays one (Q-095).
     for route in &config.firewall.routes {
         let Some(rated) = route.rated() else { continue };
         let carriage = Carriage::of(route);
         for (from, to) in pairs(config, &route.from.value, &route.to.value) {
-            let (sent, replied) = if route.client_groups.is_empty() {
-                (vec![String::new()], vec![String::new()])
-            } else {
-                let groups = groups_of(config, route);
-                (
-                    groups
-                        .iter()
-                        .flat_map(|group| sent_by(group, from.wired))
-                        .collect(),
-                    groups
-                        .iter()
-                        .flat_map(|group| replied_to(group, from.wired))
-                        .collect(),
-                )
-            };
             for way in Way::BOTH {
                 if rated.way(way).is_none() {
                     continue;
@@ -2256,7 +2119,6 @@ fn limits(config: &Config) -> String {
                 out.extend(through(
                     way,
                     (&from.name, &to.name),
-                    (&sent, &replied),
                     &carriage,
                     (&route_limit(route, way), "what this entry permits"),
                 ));
@@ -2264,10 +2126,6 @@ fn limits(config: &Config) -> String {
         }
     }
 
-    // Two routes may narrow one group to the same pair with the same ports;
-    // their rules are then one rule, and a packet goes through it once.
-    let mut seen = std::collections::BTreeSet::new();
-    out.retain(|line| seen.insert(line.clone()));
     if out.is_empty() {
         return String::new();
     }
@@ -2281,134 +2139,40 @@ fn limits(config: &Config) -> String {
     )
 }
 
-/// The ways a rate holds, each with every pair the rate is counted on.
-fn held<'a>(
-    rate: Rated<'_>,
-    pairs: &'a [(String, String, Carriage)],
-) -> Vec<(Way, (&'a str, &'a str, &'a Carriage))> {
-    Way::BOTH
-        .into_iter()
-        .filter(|way| rate.way(*way).is_some())
-        .flat_map(|way| {
-            pairs
-                .iter()
-                .map(move |(from, to, carriage)| (way, (from.as_str(), to.as_str(), carriage)))
-        })
-        .collect()
-}
-
 /// The rules that count one way of one pair through a named limit: one per
-/// source clause and per protocol carried.
+/// protocol carried.
 ///
 /// The way out is matched as the route's own rules match it; the way back by
-/// what conntrack recorded of how the conversation began -- who began it, and
-/// to which port -- because a reply carries neither as its own.
+/// what conntrack recorded of how the conversation began -- to which port --
+/// because a reply does not carry it as its own.
 fn through(
     way: Way,
     (from, to): (&str, &str),
-    (sent, replied): (&[String], &[String]),
     carriage: &Carriage,
     (name, what): (&str, &str),
 ) -> Vec<String> {
-    let mut out = Vec::new();
     match way {
-        Way::Egress => {
-            for source in sent {
-                for carried in carriage.sent() {
-                    out.push(format!(
-                        "\t\tiifname \"{from}\" oifname \"{to}\"{source} {carried} limit name \
-                         \"{name}\" drop\t# {what}, egress\n"
-                    ));
-                }
-            }
-        }
-        Way::Ingress => {
-            for source in replied {
-                for carried in carriage.replied() {
-                    out.push(format!(
-                        "\t\tiifname \"{to}\" oifname \"{from}\" ct direction reply{source} \
-                         {carried} limit name \"{name}\" drop\t# {what}, ingress\n"
-                    ));
-                }
-            }
-        }
+        Way::Egress => carriage
+            .sent()
+            .into_iter()
+            .map(|carried| {
+                format!(
+                    "\t\tiifname \"{from}\" oifname \"{to}\" {carried} limit name \"{name}\" \
+                     drop\t# {what}, egress\n"
+                )
+            })
+            .collect(),
+        Way::Ingress => carriage
+            .replied()
+            .into_iter()
+            .map(|carried| {
+                format!(
+                    "\t\tiifname \"{to}\" oifname \"{from}\" ct direction reply {carried} limit \
+                     name \"{name}\" drop\t# {what}, ingress\n"
+                )
+            })
+            .collect(),
     }
-    out
-}
-
-/// What a group's clients send from, as the route's rules match it: a clause
-/// per set -- and on a tunnel the loose set's alone, since a client bound to
-/// its hardware is never there.
-fn sent_by(group: &Group, wired: bool) -> Vec<String> {
-    let (loose, bound) = split(group);
-    let name = &group.name.value;
-    let mut out = Vec::new();
-    if !loose.is_empty() {
-        out.push(format!(" ip saddr @{}", group_set(name)));
-    }
-    if wired && !bound.is_empty() {
-        out.push(format!(" ether saddr . ip saddr @{}", bound_set(name)));
-    }
-    out
-}
-
-/// The replies to a group's clients, by who began the conversation. A reply
-/// comes from the other network's side, so a client's hardware address is not
-/// in it: the bound clients are their addresses, which the way out has held to
-/// their hardware already.
-fn replied_to(group: &Group, wired: bool) -> Vec<String> {
-    let (loose, bound) = split(group);
-    let mut out = Vec::new();
-    if !loose.is_empty() {
-        out.push(format!(
-            " ct original ip saddr @{}",
-            group_set(&group.name.value)
-        ));
-    }
-    if wired && !bound.is_empty() {
-        out.push(format!(" ct original ip saddr {}", addresses(&bound)));
-    }
-    out
-}
-
-/// Clients' addresses as `nft list ruleset` prints a match on them: one bare,
-/// several as a set in ascending order -- by number, which is how nftables
-/// orders them, and not as text, which puts .100 before .51.
-fn addresses(clients: &[&Client]) -> String {
-    let mut sorted: Vec<&str> = clients
-        .iter()
-        .map(|client| client.address.value.as_str())
-        .collect();
-    sorted.sort_by_key(|address| atomos_config::schema::networks::parse_octets(address));
-    match sorted.as_slice() {
-        [one] => (*one).to_owned(),
-        several => format!("{{ {} }}", several.join(", ")),
-    }
-}
-
-/// The pairs the routes narrowed to a group cross, each with what those
-/// routes carry on it together.
-fn narrowed_to(config: &Config, group: &Group) -> Vec<(String, String, Carriage)> {
-    let mut pairs: Vec<(String, String, Carriage)> = Vec::new();
-    for route in &config.firewall.routes {
-        if !route
-            .client_groups
-            .iter()
-            .any(|only| only.value == group.name.value)
-        {
-            continue;
-        }
-        let carriage = Carriage::of(route);
-        let (from, to) = (&route.from.value, &route.to.value);
-        match pairs
-            .iter_mut()
-            .find(|(one, other, _)| one == from && other == to)
-        {
-            Some((_, _, together)) => together.join(&carriage),
-            None => pairs.push((from.clone(), to.clone(), carriage)),
-        }
-    }
-    pairs
 }
 
 /// Put `item` at the end of `list` unless it is there already: each once, in
@@ -2448,16 +2212,6 @@ impl Carriage {
             once(ports, port.number);
         }
         carriage
-    }
-
-    /// Both, as the one that carries everything either carries.
-    fn join(&mut self, other: &Self) {
-        self.every |= other.every;
-        for (mine, theirs) in [(&mut self.tcp, &other.tcp), (&mut self.udp, &other.udp)] {
-            for port in theirs {
-                once(mine, *port);
-            }
-        }
     }
 
     /// The protocols and ports in the way out, by the packet's own ports.
@@ -2503,21 +2257,10 @@ fn named_limits(config: &Config) -> String {
             declared.push((name, nft_named_limit(&rate.value)));
         }
     };
-    for group in &config.firewall.client_groups {
-        let name = &group.name.value;
-        for client in &group.clients {
-            if let Some(rated) = client.rated() {
-                for way in Way::BOTH {
-                    declare(
-                        client_limit(name, &client.address.value, way),
-                        rated.way(way),
-                    );
-                }
-            }
-        }
-        if let Some(rated) = group.rated() {
+    for network in &config.networks {
+        if let Some(rated) = network.rated() {
             for way in Way::BOTH {
-                declare(group_limit(name, way), rated.way(way));
+                declare(network_limit(&network.name.value, way), rated.way(way));
             }
         }
     }
@@ -2539,8 +2282,8 @@ fn named_limits(config: &Config) -> String {
 /// What may cross between networks, as the forward chain says it.
 ///
 /// Every route is a **permission** and nothing here denies (§11b, and the
-/// schema's own argument): an entry naming `groups` or `ports` permits less than
-/// one that does not, and cannot permit more. So there is no precedence to get
+/// schema's own argument): an entry naming `ports` permits less than one that
+/// does not, and cannot permit more. So there is no precedence to get
 /// wrong and nothing to reconcile while debugging.
 fn forwarding(config: &Config) -> String {
     let mut out = String::new();
@@ -2572,14 +2315,12 @@ fn forwarding(config: &Config) -> String {
         let _ = writeln!(out, "\n\t\t# {from} to {to}, and only what this says.");
 
         for (from, to) in pairs(config, from, to) {
-            for source in sources(config, route, from.wired) {
-                for carried in Carriage::of(route).sent() {
-                    let _ = writeln!(
-                        out,
-                        "\t\tiifname \"{}\" oifname \"{}\"{source} {carried} accept",
-                        from.name, to.name
-                    );
-                }
+            for carried in Carriage::of(route).sent() {
+                let _ = writeln!(
+                    out,
+                    "\t\tiifname \"{}\" oifname \"{}\" {carried} accept",
+                    from.name, to.name
+                );
             }
         }
     }
@@ -2634,38 +2375,6 @@ fn forwarding(config: &Config) -> String {
     out
 }
 
-/// What a route matches on the way in: nothing, when it names no group, and
-/// one clause per set otherwise.
-///
-/// A group that named both loose and hardware-bound clients is two sets and so
-/// two clauses, because one rule cannot match both shapes — and two accepts
-/// permit exactly what the one would have, minus what the binding refuses.
-fn sources(config: &Config, route: &Route, wired: bool) -> Vec<String> {
-    if route.client_groups.is_empty() {
-        // The whole source network, which is what naming no group means.
-        return vec![String::new()];
-    }
-    groups_of(config, route)
-        .into_iter()
-        .flat_map(|group| sent_by(group, wired))
-        .collect()
-}
-
-/// The groups a route names, in the order it named them.
-fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
-    route
-        .client_groups
-        .iter()
-        .filter_map(|named| {
-            config
-                .firewall
-                .client_groups
-                .iter()
-                .find(|group| group.name.value == named.value)
-        })
-        .collect()
-}
-
 /// The address translation a route to the outside needs.
 ///
 /// A machine that routes to a network the internet is behind has to
@@ -2711,9 +2420,23 @@ fn translation(config: &Config) -> String {
 #[cfg(test)]
 mod tests {
     //! What an integration test cannot reach: what happens when the ruleset
-    //! template and the context disagree, and ports two routes carry alike.
+    //! template and the context disagree.
 
-    use super::{BASELINE, Carriage, SLOTS, ruleset};
+    use super::{BASELINE, SLOTS, once, ruleset};
+
+    #[test]
+    fn a_name_or_a_port_is_listed_once_in_the_order_it_was_first_named() {
+        let mut ports: Vec<u16> = Vec::new();
+        for port in [443, 80, 443, 22, 80] {
+            once(&mut ports, port);
+        }
+        assert_eq!(ports, [443, 80, 22]);
+        let mut names: Vec<String> = Vec::new();
+        for name in ["\"lan\"", "\"lan-wg\"", "\"lan\""] {
+            once(&mut names, name.to_owned());
+        }
+        assert_eq!(names, ["\"lan\"", "\"lan-wg\""]);
+    }
 
     #[test]
     fn the_ssh_rule_says_the_rate_and_burst_its_numbers_are() {
@@ -2740,28 +2463,6 @@ mod tests {
         .expect("a budget per client");
         assert_eq!(super::DHCP_RATE, format!("{}/minute", program.frames));
         assert_eq!((program.seconds, program.burst), (60, 5));
-    }
-
-    #[test]
-    fn routes_carried_together_carry_each_port_once_in_the_order_first_named() {
-        let mut together = Carriage {
-            every: false,
-            tcp: vec![443, 80],
-            udp: Vec::new(),
-        };
-        together.join(&Carriage {
-            every: false,
-            tcp: vec![80, 8080],
-            udp: vec![53],
-        });
-        assert_eq!(
-            together,
-            Carriage {
-                every: false,
-                tcp: vec![443, 80, 8080],
-                udp: vec![53],
-            }
-        );
     }
 
     #[test]

@@ -82,7 +82,7 @@ pub(crate) fn packages() -> BTreeSet<String> {
         "linux-signed-amd64",
         "zlib",
         "busybox",
-        "caddy",
+        "containerd",
         "golang-1.24",
     ]
     .into_iter()

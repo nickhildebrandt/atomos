@@ -149,6 +149,20 @@ pub struct ProjectNetwork {
     /// What it keeps apart: its clients from each other, or nothing.
     #[serde(default)]
     pub isolation: Option<Spanned<Isolation>>,
+    /// A limit on what its clients start through its provider, every route
+    /// from it taken together, each way alike (roadmap M5.64).
+    #[serde(default)]
+    pub rate: Option<Spanned<crate::schema::units::Rate>>,
+    /// What its clients may send through the routes from it, held apart.
+    #[serde(default)]
+    pub upload: Option<Spanned<crate::schema::units::Rate>>,
+    /// What may come back to them through those routes, held apart.
+    #[serde(default)]
+    pub download: Option<Spanned<crate::schema::units::Rate>>,
+    /// What each of its clients may have forwarded through its provider,
+    /// where it is not what every client may (roadmap M5.64).
+    #[serde(default)]
+    pub connections: Option<Spanned<crate::schema::firewall::Connections>>,
     /// The run of addresses its provider hands out.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
@@ -301,9 +315,9 @@ pub struct MachineFile {
     /// The instance's domain kept pointing at the machine (Q-135).
     #[serde(default)]
     pub dyndns: Option<crate::schema::dyndns::Dyndns>,
-    /// The machine's PostgreSQL and its databases (Q-141, Q-257).
+    /// Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).
     #[serde(default)]
-    pub postgres: Option<Spanned<crate::schema::postgres::Postgres>>,
+    pub postgres: crate::schema::removed::Removed<crate::schema::removed::Postgres>,
     /// Programs run as services of the operator's own (M3.22, Q-314).
     #[serde(default)]
     pub services: Vec<crate::schema::services::Service>,
@@ -1072,7 +1086,6 @@ fn assemble_one(
         dyndns: machine.dyndns,
         // Derived once every machine is assembled (`backups::derived`).
         backup: None,
-        postgres: machine.postgres,
         services: machine.services,
         vault: machine.vault,
         pools: machine.pools,
@@ -1312,25 +1325,6 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
              another",
         ));
     }
-    if crate::schema::postgres::served_names(config).is_some()
-        && let Some(client) = config
-            .postgres
-            .as_ref()
-            .and_then(|postgres| postgres.value.clients.first())
-    {
-        return Err(refused(
-            path,
-            at(&client.name),
-            "postgres.clients.name",
-            (
-                "a database of the internal CA on a class",
-                "a single machine that serves it",
-            ),
-            format!("{:?}", client.name.value),
-            "issuing its certificate needs the CA's key in the machine's vault, and the CA's key \
-             is on the one machine that issues -- not on every device of a class",
-        ));
-    }
     if let Some(dyndns) = &config.dyndns {
         return Err(refused(
             path,
@@ -1391,36 +1385,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         take(at(country), "country", "sites.country");
     }
     for network in &config.networks {
-        if let Some(vlan) = &network.vlan {
-            take(at(vlan), "networks.vlan", "networks.vlan");
-        }
-        if let Some(internet) = network
-            .internet
-            .as_ref()
-            .filter(|_| network.way_out.is_none())
-        {
-            take(at(internet), "networks.internet", "networks.internet");
-        }
-        if let Some(range) = &network.range {
-            take(at(range), "networks.range", "networks.range");
-        }
-        if let Some(subdomain) = &network.subdomain {
-            take(at(subdomain), "networks.subdomain", "networks.subdomain");
-        }
-        if let Some(dhcp) = &network.dhcp {
-            take(at(&dhcp.range), "networks.dhcp.range", "networks.dhcp");
-        }
-        if let Some(isolation) = &network.isolation {
-            take(at(isolation), "networks.isolation", "networks.isolation");
-        }
-        if let Some(wifi) = &network.wifi {
-            take(at(&wifi.ssid), "networks.wifi.ssid", "networks.wifi.ssid");
-            take(
-                at(&wifi.passphrase),
-                "networks.wifi.passphrase",
-                "networks.wifi.passphrase",
-            );
-        }
+        written_of_the_network(network, &mut take);
     }
     // A tunnel is its network's, every line of it.
     for access in &config.wireguard {
@@ -1437,6 +1402,63 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         }
     }
     owned
+}
+
+/// Where a network's values from the project file were written there, each
+/// as the assembled machine has it: [`from_the_project`]'s, network by
+/// network.
+fn written_of_the_network(
+    network: &Network,
+    take: &mut impl FnMut(Location, &'static str, &'static str),
+) {
+    // Each written as the assembled machine has it.
+    let connections = network.connections.as_ref();
+    let said = [
+        (network.vlan.as_ref().map(at), "networks.vlan"),
+        (
+            network
+                .internet
+                .as_ref()
+                .filter(|_| network.way_out.is_none())
+                .map(at),
+            "networks.internet",
+        ),
+        (network.range.as_ref().map(at), "networks.range"),
+        (network.subdomain.as_ref().map(at), "networks.subdomain"),
+        (network.isolation.as_ref().map(at), "networks.isolation"),
+        (network.rate.as_ref().map(at), "networks.rate"),
+        (network.upload.as_ref().map(at), "networks.upload"),
+        (network.download.as_ref().map(at), "networks.download"),
+        (connections.map(at), "networks.connections"),
+        (
+            connections
+                .and_then(|connections| connections.value.concurrent.as_ref())
+                .map(at),
+            "networks.connections.concurrent",
+        ),
+        (
+            connections
+                .and_then(|connections| connections.value.new.as_ref())
+                .map(at),
+            "networks.connections.new",
+        ),
+    ];
+    for (location, field) in said {
+        if let Some(location) = location {
+            take(location, field, field);
+        }
+    }
+    if let Some(dhcp) = &network.dhcp {
+        take(at(&dhcp.range), "networks.dhcp.range", "networks.dhcp");
+    }
+    if let Some(wifi) = &network.wifi {
+        take(at(&wifi.ssid), "networks.wifi.ssid", "networks.wifi.ssid");
+        take(
+            at(&wifi.passphrase),
+            "networks.wifi.passphrase",
+            "networks.wifi.passphrase",
+        );
+    }
 }
 
 /// A refusal of the assembled configuration, said of the file each of its
@@ -1567,6 +1589,10 @@ fn network(
         socket: attachment.socket,
         tagged: attachment.tagged,
         isolation: declared.isolation.clone().filter(|_| runs),
+        rate: declared.rate.clone().filter(|_| runs),
+        upload: declared.upload.clone().filter(|_| runs),
+        download: declared.download.clone().filter(|_| runs),
+        connections: declared.connections.clone().filter(|_| runs),
         neighbours: Vec::new(),
         named_by: None,
         from_the_name,
@@ -1886,10 +1912,12 @@ pub fn assemble_every<'p>(
 /// network, its absence means `none`: the provider's other networks are what
 /// lead out.
 ///
-/// Its `subdomain`, `isolation` and `dhcp` are refused (§11b): its names,
-/// its clients kept apart and its addresses handed out are its provider's
-/// to serve, and no machine of the project is, so each would be read and
-/// dropped -- `isolation: clients` written, and clients isolated by nobody.
+/// Its `subdomain`, `isolation`, `rate`, `upload`, `download`,
+/// `connections` and `dhcp` are refused (§11b): its names, its clients kept
+/// apart and held to their share, and its addresses handed out are its
+/// provider's to serve, and no machine of the project is, so each would be
+/// read and dropped -- `isolation: clients` written, and clients isolated by
+/// nobody.
 ///
 /// # Errors
 ///
@@ -1928,6 +1956,10 @@ fn the_internet_said_where_nobody_provides(
         let served = [
             ("subdomain", network.subdomain.as_ref().map(at)),
             ("isolation", network.isolation.as_ref().map(at)),
+            ("rate", network.rate.as_ref().map(at)),
+            ("upload", network.upload.as_ref().map(at)),
+            ("download", network.download.as_ref().map(at)),
+            ("connections", network.connections.as_ref().map(at)),
             ("dhcp", network.dhcp.as_ref().map(at)),
         ];
         if let Some((field, location)) = served

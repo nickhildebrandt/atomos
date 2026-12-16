@@ -27,7 +27,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
-use crate::kea::{self, Member, Pooled, Reservation};
+use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::unbound::{self, Neighbour, Served, Upstream};
 use crate::{apt, networkmanager};
@@ -341,14 +341,6 @@ fn serving<'a>(
         step = step.with("pool", &dhcp.range.value).writes(Place::path(
             atomos_config::expectations::kea_subnet_file(&network.name.value),
         ));
-    }
-    // A client whose address was written down in a firewall
-    // rule keeps that address: a rule naming an address DHCP
-    // might hand to somebody else protects a machine nobody
-    // meant.
-    let reserved = reservations(config, &network.name.value);
-    if !reserved.is_empty() {
-        step = step.with("reserved", reserved.join(" "));
     }
     // The subdomain is a name under the instance's domain, and it
     // is one name: neither half means anything alone. A network that hands
@@ -837,41 +829,6 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                 .inputs
                 .get("taken")
                 .map_or_default(|taken| taken.split(' ').map(str::to_owned).collect()),
-            reserved: step.inputs.get("reserved").map_or_default(|written| {
-                written
-                    .split(' ')
-                    .filter_map(|pair| {
-                        let (mac, address) = pair.split_once('=')?;
-                        Some(Reservation {
-                            mac: mac.to_owned(),
-                            address: address.to_owned(),
-                        })
-                    })
-                    .collect()
-            }),
         },
     )
-}
-
-/// The clients on one network whose address was written down, as
-/// `<mac>=<address>` pairs.
-///
-/// From the firewall's groups, because that is where a client's address is
-/// written: this module does not invent a second place to say it (§11c).
-fn reservations(config: &Config, network: &str) -> Vec<String> {
-    // Once each: a machine in two groups is one reservation, which Kea would
-    // refuse to start on twice.
-    config
-        .firewall
-        .client_groups
-        .iter()
-        .filter(|group| group.network.value == network)
-        .flat_map(|group| &group.clients)
-        .filter_map(|client| {
-            let mac = client.mac.as_ref()?;
-            Some(format!("{}={}", mac.value, client.address.value))
-        })
-        .collect::<std::collections::BTreeSet<String>>()
-        .into_iter()
-        .collect()
 }

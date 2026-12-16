@@ -21,7 +21,7 @@
 //!   a pass there ends the search: a feed that lists one, poisoned or by
 //!   mistake, cannot cut the machine off from its own next version.
 //! - **The names let through** are the machine's `dns.allowances` and the
-//!   project's, each scoped to networks and groups, with its reason.
+//!   project's, each scoped to networks, with its reason.
 //!
 //! A machine runs it wherever it runs a resolver that asks upstream: where it
 //! serves a network and its `dns` block names resolvers -- unless the
@@ -177,8 +177,6 @@ pub struct Allowed {
     pub because: String,
     /// The networks whose clients it is let through for.
     pub networks: Vec<String>,
-    /// The firewall's client groups whose clients it is let through for.
-    pub client_groups: Vec<String>,
     /// Where it is written.
     pub at: Location,
     /// Whether it is written in the project's file, rather than the
@@ -190,14 +188,11 @@ impl Allowed {
     /// Whether it is let through for every client of the machine.
     #[must_use]
     pub fn everywhere(&self) -> bool {
-        self.networks.is_empty() && self.client_groups.is_empty()
+        self.networks.is_empty()
     }
 
     /// `allowance`, written in the project's file where `project` says so.
     fn of(allowance: &Allowance, project: bool) -> Self {
-        let values = |list: &[Spanned<String>]| -> Vec<String> {
-            list.iter().map(|entry| entry.value.clone()).collect()
-        };
         Self {
             name: allowance
                 .name
@@ -205,22 +200,23 @@ impl Allowed {
                 .trim_end_matches('.')
                 .to_ascii_lowercase(),
             because: allowance.because.value.clone(),
-            networks: values(&allowance.networks),
-            client_groups: values(&allowance.client_groups),
+            networks: allowance
+                .networks
+                .iter()
+                .map(|network| network.value.clone())
+                .collect(),
             at: at(&allowance.name),
             project,
         }
     }
 
     /// The tags of the clients it is let through for, as the resolver tells
-    /// them apart: each network's, then each group's, as written. None for
-    /// every client.
+    /// them apart: each network's, as written. None for every client.
     #[must_use]
     pub fn tags(&self) -> Vec<String> {
         self.networks
             .iter()
             .map(|network| network_tag(network))
-            .chain(self.client_groups.iter().map(|group| group_tag(group)))
             .collect()
     }
 
@@ -238,12 +234,6 @@ impl Allowed {
 #[must_use]
 pub fn network_tag(network: &str) -> String {
     format!("network-{network}")
-}
-
-/// The tag the resolver gives the clients of a group of the firewall's.
-#[must_use]
-pub fn group_tag(group: &str) -> String {
-    format!("group-{group}")
 }
 
 /// The protection `config` derives: none where the machine asks no resolver
@@ -301,7 +291,7 @@ fn derived(config: &Config, dns: &Dns) -> Protection {
                     .any(|network| served.contains(&network.value.as_str()))
         })
         .map(|allowance| {
-            let mut allowed = Allowed::of(&allowance.as_allowance(), true);
+            let mut allowed = Allowed::of(allowance, true);
             allowed
                 .networks
                 .retain(|network| served.contains(&network.as_str()));

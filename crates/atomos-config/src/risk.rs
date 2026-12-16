@@ -199,42 +199,29 @@ fn traffic(config: &Config) -> Factor {
     }
 }
 
-/// Whether the machine keeps data: a database, or a pool -- what is lost
-/// with it is not made again by building the image anew.
+/// Whether the machine keeps data: a pool -- what is lost with it is not
+/// made again by building the image anew.
 fn data(config: &Config) -> Factor {
-    let mut kept = Vec::new();
-    if let Some(postgres) = &config.postgres
-        && !postgres.value.databases.is_empty()
-    {
-        let count = postgres.value.databases.len();
-        kept.push(format!(
-            "{count} database{}",
-            if count == 1 { "" } else { "s" }
-        ));
-    }
-    if !config.pools.is_empty() {
-        let names: Vec<&str> = config
-            .pools
-            .iter()
-            .map(|pool| pool.name.value.as_str())
-            .collect();
-        kept.push(format!(
-            "the pool{} {}",
-            if names.len() == 1 { "" } else { "s" },
-            names.join(", ")
-        ));
-    }
-    if kept.is_empty() {
+    if config.pools.is_empty() {
         return Factor {
             about: "data",
             weight: 0,
             why: "it keeps no data an image does not make again".to_owned(),
         };
     }
+    let names: Vec<&str> = config
+        .pools
+        .iter()
+        .map(|pool| pool.name.value.as_str())
+        .collect();
     Factor {
         about: "data",
         weight: 1,
-        why: format!("it keeps {}", kept.join(" and ")),
+        why: format!(
+            "it keeps the pool{} {}",
+            if names.len() == 1 { "" } else { "s" },
+            names.join(", ")
+        ),
     }
 }
 
@@ -552,14 +539,15 @@ mod tests {
     }
 
     #[test]
-    fn a_public_service_a_served_network_and_a_database_add_up() {
+    fn a_public_service_a_served_network_and_a_pool_add_up() {
         let network = "  - name: home\n    range: 192.168.1.0/24\n    vlan: 10\n";
         let project = format!("{network}domain: home.arpa\n");
         let home = "  - network: home\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
                     149.112.112.112]\nvault:\n  unlock: passphrase\n";
         let public = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
                       [tcp/443]\n    reachable_from: [uplink]\n";
-        let database = "postgres:\n  databases:\n    - name: notes\n";
+        let pool = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+                    path: /srv\n";
 
         let served = assess(&machine(&project, home));
         assert_eq!(served.level, Level::Elevated);
@@ -590,9 +578,9 @@ mod tests {
             "{said}"
         );
 
-        let all = assess(&machine(&project, &format!("{home}{public}{database}")));
+        let all = assess(&machine(&project, &format!("{home}{public}{pool}")));
         assert_eq!(all.level, Level::Critical);
-        assert!(all.said().contains("it keeps 1 database"));
+        assert!(all.said().contains("it keeps the pool data"));
         assert_eq!(all.recommendations.len(), 1, "{:?}", all.recommendations);
         assert_eq!(all.recommendations[0].what, "backup");
     }

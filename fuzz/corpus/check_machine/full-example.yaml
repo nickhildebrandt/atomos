@@ -40,13 +40,6 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  client_groups:
-    - name: printers
-      network: private
-      clients:
-        - address: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
-
   routes:
     - from: private
       to: external
@@ -66,8 +59,6 @@ pools:
   - name: system
     disks: 2
     datasets:
-      - name: postgres
-        path: /var/lib/postgresql
       - name: srv
         path: /srv
 

@@ -291,8 +291,8 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
 }
 
 /// An address on the network an access joins that nobody the configuration
-/// knows holds: not the machine's, not a peer's, not a firewall client's,
-/// and not one its pool hands out -- the lowest there is. None on a network
+/// knows holds: not the machine's, not a peer's, and not one its pool hands
+/// out -- the lowest there is. None on a network
 /// with no room for one.
 fn nobody_s(config: &Config, access: &WireGuard) -> Option<String> {
     let room = Room::of(config, access)?;
@@ -320,8 +320,7 @@ pub(super) fn set_aside(config: &Config, access: &WireGuard) -> Option<String> {
 }
 
 /// The host addresses of the network an access joins, and what of them the
-/// configuration gives somebody: the machine, the peers, the firewall's
-/// clients and the pool.
+/// configuration gives somebody: the machine, the peers and the pool.
 struct Room {
     addresses: std::ops::Range<u32>,
     held: Vec<u32>,
@@ -349,19 +348,6 @@ impl Room {
                     .value
                     .iter()
                     .map(|peer| peer.address.value.as_str()),
-            )
-            .chain(
-                config
-                    .firewall
-                    .client_groups
-                    .iter()
-                    .filter(|group| group.network.value == network.name.value)
-                    .flat_map(|group| {
-                        group
-                            .clients
-                            .iter()
-                            .map(|client| client.address.value.as_str())
-                    }),
             )
             .filter_map(|address| parse_octets(address).map(u32::from_be_bytes))
             .collect();

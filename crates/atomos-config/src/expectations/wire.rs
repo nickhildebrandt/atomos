@@ -15,7 +15,7 @@
 
 use atomos_world::{Kind, escape, unescape};
 
-use super::{Breaker, Check, Expectation, Level, Member};
+use super::{Breaker, Check, Expectation, Level};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
@@ -1051,21 +1051,9 @@ fn check(check: &Check) -> Vec<String> {
         Check::PortNotReachableFrom { network, on, port } => {
             three("port-closed", network, &port.written(), on)
         }
-        Check::RoutesFrom { from, to, member } => across("routes", from, to, None, member.as_ref()),
-        Check::ForwardsPort {
-            from,
-            to,
-            port,
-            member,
-        } => across("forwards-port", from, to, Some(*port), member.as_ref()),
-        Check::NarrowedTo {
-            from,
-            to,
-            port,
-            exempt,
-            sets,
-        } => narrowed((from, to), *port, exempt, sets),
-        Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
+        Check::RoutesFrom { from, to } => across("routes", from, to, None),
+        Check::ForwardsPort { from, to, port } => across("forwards-port", from, to, Some(*port)),
+        Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port),
         Check::Echoed { from, to, answered } => {
             two(&either(*answered, "echoed", "not-echoed"), from, to)
         }
@@ -1174,35 +1162,6 @@ fn check(check: &Check) -> Vec<String> {
         Check::JoinedAs { network, peer, out } => {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
         }
-        Check::PostgresRefused {
-            network,
-            on,
-            name,
-            port,
-            role,
-            database,
-        }
-        | Check::PostgresConnects {
-            network,
-            on,
-            name,
-            port,
-            role,
-            database,
-        } => vec![
-            if matches!(check, Check::PostgresRefused { .. }) {
-                "postgres-refused"
-            } else {
-                "postgres-connects"
-            }
-            .to_owned(),
-            network.clone(),
-            name.clone(),
-            on.clone(),
-            port.to_string(),
-            role.clone(),
-            database.clone(),
-        ],
         Check::TlsAudited(server) => vec![
             "tls-audited".to_owned(),
             server.network.clone(),
@@ -1295,49 +1254,11 @@ fn either(flag: bool, yes: &str, no: &str) -> String {
     if flag { yes } else { no }.to_owned()
 }
 
-/// A route narrowed to sets, as nftables is asked about it: the two
-/// networks, the port or `any`, the exempt ports or `-`, and the sets.
-fn narrowed(
-    (from, to): (&str, &str),
-    port: Option<Port>,
-    exempt: &[Port],
-    sets: &[String],
-) -> Vec<String> {
-    let exempt = if exempt.is_empty() {
-        "-".to_owned()
-    } else {
-        exempt
-            .iter()
-            .map(|port| port.written())
-            .collect::<Vec<_>>()
-            .join(",")
-    };
-    vec![
-        "nft-narrowed".to_owned(),
-        from.to_owned(),
-        to.to_owned(),
-        port.map_or_else(|| "any".to_owned(), Port::written),
-        exempt,
-        sets.join(","),
-    ]
-}
-
-/// What crosses between two networks, and how: the two networks, the port
-/// where there is one, and the client of a group it is sent as -- its
-/// address, and its hardware address or `-`.
-fn across(
-    kind: &str,
-    from: &str,
-    to: &str,
-    port: Option<Port>,
-    member: Option<&Member>,
-) -> Vec<String> {
+/// What crosses between two networks, and how: the two networks, and the
+/// port where there is one.
+fn across(kind: &str, from: &str, to: &str, port: Option<Port>) -> Vec<String> {
     let mut fields = vec![kind.to_owned(), from.to_owned(), to.to_owned()];
     fields.extend(port.map(Port::written));
-    if let Some(member) = member {
-        fields.push(member.ip.clone());
-        fields.push(member.mac.clone().unwrap_or_else(|| "-".to_owned()));
-    }
     fields
 }
 
@@ -2053,7 +1974,6 @@ mod tests {
             from: "private".to_owned(),
             to: "external".to_owned(),
             port: crate::schema::firewall::Port::tcp(443),
-            member: None,
         })]);
         assert!(
             written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
@@ -2063,47 +1983,25 @@ mod tests {
 
     #[test]
     fn a_tls_server_audited_is_its_network_its_name_where_its_port_and_what_it_speaks() {
-        use crate::expectations::Speaks;
-        for (speaks, port, said) in [
-            (Speaks::Nts, 4460, "4460\tnts"),
-            (Speaks::Postgres, 5432, "5432\tpostgresql"),
-        ] {
-            let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
-                network: "office".to_owned(),
-                on: "office".to_owned(),
-                name: "gw.office.example.com".to_owned(),
-                port,
-                speaks,
-            }))]);
-            assert!(
-                written.ends_with(&format!(
-                    "\ttls-audited\toffice\tgw.office.example.com\toffice\t{said}\n"
-                )),
-                "{written}"
-            );
-        }
+        let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
+            network: "office".to_owned(),
+            on: "office".to_owned(),
+            name: "gw.office.example.com".to_owned(),
+            port: 4460,
+            speaks: crate::expectations::Speaks::Nts,
+        }))]);
+        assert!(
+            written.ends_with("\ttls-audited\toffice\tgw.office.example.com\toffice\t4460\tnts\n"),
+            "{written}"
+        );
     }
 
     #[test]
-    fn a_crossing_as_a_client_of_a_group_ends_with_the_client() {
-        let printer = super::Member {
-            ip: "192.168.10.50".to_owned(),
-            mac: Some("aa:bb:cc:dd:ee:ff".to_owned()),
-        };
+    fn a_crossing_is_its_two_networks_and_then_the_port_where_it_names_one() {
         let written = write(&[
-            claim(Check::ForwardsPort {
-                from: "private".to_owned(),
-                to: "external".to_owned(),
-                port: crate::schema::firewall::Port::tcp(443),
-                member: Some(printer.clone()),
-            }),
             claim(Check::RoutesFrom {
                 from: "private".to_owned(),
                 to: "external".to_owned(),
-                member: Some(super::Member {
-                    mac: None,
-                    ..printer
-                }),
             }),
             claim(Check::DoesNotRouteFrom {
                 from: "private".to_owned(),
@@ -2113,17 +2011,11 @@ mod tests {
         ]);
         let lines: Vec<&str> = written.lines().collect();
         assert!(
-            lines[0].ends_with(
-                "\tforwards-port\tprivate\texternal\ttcp/443\t192.168.10.50\taa:bb:cc:dd:ee:ff"
-            ),
+            lines[0].ends_with("\troutes\tprivate\texternal"),
             "{written}"
         );
         assert!(
-            lines[1].ends_with("\troutes\tprivate\texternal\t192.168.10.50\t-"),
-            "{written}"
-        );
-        assert!(
-            lines[2].ends_with("\tno-route\tprivate\texternal\ttcp/443"),
+            lines[1].ends_with("\tno-route\tprivate\texternal\ttcp/443"),
             "{written}"
         );
     }
@@ -2250,14 +2142,6 @@ mod tests {
                 port: 4460,
                 speaks: crate::expectations::Speaks::Nts,
             }),
-            Check::PostgresRefused {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-                port: 5432,
-                role: String::new(),
-                database: String::new(),
-            },
             Check::Latency {
                 network: String::new(),
                 on: String::new(),
@@ -2271,14 +2155,6 @@ mod tests {
                 port: crate::schema::firewall::Port::tcp(22),
                 within: 5,
                 answered: false,
-            },
-            Check::PostgresConnects {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-                port: 5432,
-                role: String::new(),
-                database: String::new(),
             },
             Check::Synproxied {
                 network: String::new(),
@@ -2335,13 +2211,11 @@ mod tests {
             Check::RoutesFrom {
                 from: String::new(),
                 to: String::new(),
-                member: None,
             },
             Check::ForwardsPort {
                 from: String::new(),
                 to: String::new(),
                 port: crate::schema::firewall::Port::tcp(0),
-                member: None,
             },
             Check::DoesNotRouteFrom {
                 from: String::new(),

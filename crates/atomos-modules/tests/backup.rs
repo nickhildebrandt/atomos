@@ -614,37 +614,6 @@ fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
 }
 
 #[test]
-fn postgresql_writes_out_what_it_holds_before_its_pool_is_snapshotted() {
-    let (_, files) = site(
-        &files("passphrase", "postgres:\n  databases:\n    - name: notes\n"),
-        "",
-    );
-    let image = imaged(&files);
-    written_with(
-        &text(
-            &image,
-            "/etc/systemd/system/atomos-backup-snapshot-data.service",
-        ),
-        &[
-            "After=atomos-backup-delegation.service atomos-backup-mark-data.service \
-             atomos-keyring.service atomos-backup-checkpoint.service\n",
-            // Its moment marker written where PostgreSQL's databases are too.
-            "RequiresMountsFor=/srv /var/lib/postgresql\n",
-            "ReadWritePaths=/srv/.atomos-backup /var/lib/postgresql/.atomos-backup\n",
-        ],
-        &[],
-    );
-    written_with(
-        &text(
-            &image,
-            "/etc/systemd/system/atomos-backup-checkpoint.service",
-        ),
-        &["User=postgres\n", "Requires=atomos-postgresql.service\n"],
-        &[],
-    );
-}
-
-#[test]
 fn a_hub_that_pulls_nobody_admits_no_key_and_knows_no_host() {
     let alone = "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
                  lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: keeper\n    \

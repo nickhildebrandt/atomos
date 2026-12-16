@@ -45,7 +45,6 @@ pub mod networks;
 pub mod nss;
 pub mod package_units;
 pub mod packages;
-pub mod postgres;
 pub mod services;
 pub mod sleep;
 pub mod ssh;
@@ -117,7 +116,6 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
     registry.add(Box::new(keyring::Keyring))?;
-    registry.add(Box::new(postgres::Postgres))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(trust::TrustModule))?;
     registry.add(Box::new(zfs::Zfs))?;
@@ -199,7 +197,6 @@ mod tests {
             }
         }
         for (unit, module) in [
-            ("postgresql.service", "postgres"),
             ("NetworkManager.service", "networks"),
             ("man-db.timer", "manuals"),
             ("getty@tty1.service", "systemd-unit"),
@@ -258,7 +255,6 @@ mod tests {
             "keyboard",
             "memory",
             "networkmanager",
-            "postgres",
             "services",
             "ssh",
             "time",

@@ -108,6 +108,7 @@ rather than left to answer nothing:
 | Identifier | Raised no more because |
 | --- | --- |
 | `large-boot-image` | No boot image carries its system: there is no network boot (Q-404, [decision 0063](../decisions/0063-one-machine-type.md)), and every machine reads its system from its slot |
+| `databases-in-memory` | No machine runs a PostgreSQL of its own: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; [roadmap M5.9](../planning/roadmap.md)) |
 
 ## Settings that weaken the machine
 
@@ -148,7 +149,6 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | yes |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
-| [`databases-in-memory`](databases-in-memory.md) | configuration sense | PostgreSQL keeps its databases in memory, and loses them at every reboot | yes |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An encrypted pool's keys are not loaded at boot | yes |

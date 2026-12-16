@@ -35,10 +35,9 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 }
 
 /// A peer that sends everything through the tunnel (Q-197) has the machine
-/// as its way out: a route from its network to the public one that it is let
-/// along -- one for the whole network, or for a group it is a client of. A
-/// device told to send everything here with nowhere for it to go would reach
-/// nothing at all.
+/// as its way out: a route from its network to the public one. A device told
+/// to send everything here with nowhere for it to go would reach nothing at
+/// all.
 fn a_whole_tunnel_has_a_way_out(
     path: &str,
     config: &Config,
@@ -49,7 +48,7 @@ fn a_whole_tunnel_has_a_way_out(
             .tunnel
             .as_ref()
             .filter(|tunnel| tunnel.value == Tunnel::Full)?;
-        (!way_out(config, &access.network.value, &peer.address.value)).then_some((peer, tunnel))
+        (!way_out(config, &access.network.value)).then_some((peer, tunnel))
     }) else {
         return Ok(());
     };
@@ -72,34 +71,22 @@ fn a_whole_tunnel_has_a_way_out(
         },
         related: Vec::new(),
         remedy: format!(
-            "route {:?} to {public} under `firewall.routes`, for the whole network or a group \
-             the device is a client of -- or take `tunnel: full` out, and the network alone goes \
-             through the tunnel",
+            "route {:?} to {public} under `firewall.routes` -- or take `tunnel: full` out, and \
+             the network alone goes through the tunnel",
             access.network.value
         ),
     }
     .at())
 }
 
-/// Whether a client at `address` on `network` is routed to the network the
-/// internet reaches into: by a route for the whole network, or for a group
-/// that lists it.
-fn way_out(config: &Config, network: &str, address: &str) -> bool {
+/// Whether `network` is routed to the network the internet reaches into.
+fn way_out(config: &Config, network: &str) -> bool {
     config.exposed_network().is_some_and(|public| {
-        config.firewall.routes.iter().any(|route| {
-            route.from.value == network
-                && route.to.value == public.name.value
-                && (route.client_groups.is_empty()
-                    || route.client_groups.iter().any(|only| {
-                        config.firewall.client_groups.iter().any(|group| {
-                            group.name.value == only.value
-                                && group
-                                    .clients
-                                    .iter()
-                                    .any(|client| client.address.value == address)
-                        })
-                    }))
-        })
+        config
+            .firewall
+            .routes
+            .iter()
+            .any(|route| route.from.value == network && route.to.value == public.name.value)
     })
 }
 

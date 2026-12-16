@@ -93,7 +93,6 @@ crates/atomos-update/src/source.rs	Duration::from_millis(50)	the fetcher's idle 
 crates/atomos-vault/src/administrator/day.rs	Duration::from_hours(20_799 * 24 + 12)	a moment the day of which is the claim: noon of 2026-12-12
 crates/atomos-vault/src/administrator/day.rs	Duration::from_secs(1)	a moment the day of which is the claim: the last second of 1969
 crates/atomos-vault/src/sealing/mod.rs	Duration::from_mins(15)	a value the code under test answers: the epoch the printed key says
-crates/atomos-vault/tests/authority.rs	Duration::from_mins(30)	a time computed with: when a certificate is made
 crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	the claim: a vault too costly to open is refused within it
 crates/atomos-scan/src/verdict.rs	Duration::from_hours(24)	a day, the age a feed is given, which the warning says in days
 crates/atomos-scan/src/verdict.rs	Duration::from_secs(60)	a feed's age past a whole day, which the warning still says as one

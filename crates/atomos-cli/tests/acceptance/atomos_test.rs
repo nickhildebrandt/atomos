@@ -395,8 +395,6 @@ pub(crate) const KEPT_TESTS: &[&str] = &[
     "zfs-loaded",
     "ada-known",
     "systemd-ran",
-    "one-superuser",
-    "notes-answer",
     "sudo-known",
     "systemd-installed",
     "machine-id-linked",
@@ -444,56 +442,6 @@ pub(crate) fn hung_up(seen: &[String]) -> Vec<String> {
         .position(|step| step == "hung up session 1")
         .unwrap_or_else(|| panic!("never hung up: {seen:?}"));
     seen[after..].to_vec()
-}
-
-/// A machine that serves its database to the office (Q-264).
-pub(crate) const DATABASE_CONFIGURATION: &str = "data/machines/database/database.atomos.yaml";
-
-/// What the database's machine is claimed to do and was answered as doing.
-pub(crate) const DATABASE_HELD: &[&str] = &[
-    // The office's client of the database: TLS 1.3 alone, by a certificate
-    // alone, the server audited from the office over its direct TLS, a
-    // stranger refused there, the client's role given what it reads -- and
-    // no port on the internet.
-    "postgres:tls_only",
-    "postgres:certificate_only",
-    "postgres:audited/office",
-    "postgres:strangers_refused/office",
-    "postgres:reached/reporting/office",
-    "postgres:reads/reporting/notes",
-    "postgres:no_port/wan",
-    "tests:the-database-quick",
-    // From the lab to the internet and to nothing else of the machine's, and
-    // nothing into it: each asked by the prober, which stands on every wire.
-    "firewall:routes/lab->wan",
-    "firewall:closed/lab->office",
-    "firewall:closed/wan->lab",
-    "firewall:closed/office->lab",
-];
-
-/// That `atomos test` said each of `claims` was left out by `selector`, and
-/// asked none of them -- or, in the release tier, which leaves nothing out,
-/// that it asked each and each held.
-pub(crate) fn left_out(said: &str, selector: &str, claims: &[&str]) {
-    if release_tier() {
-        for claim in claims {
-            assert!(
-                said.contains(&format!("\u{2713} {claim} [")),
-                "{claim} was not answered:\n{said}"
-            );
-        }
-        return;
-    }
-    for claim in claims {
-        assert!(
-            said.contains(claim) && said.contains(&format!("left out: --leave-out {selector}")),
-            "{claim} was not left out:\n{said}"
-        );
-        assert!(
-            !said.contains(&format!("\u{2713} {claim} [")),
-            "{claim} was asked:\n{said}"
-        );
-    }
 }
 
 /// That the prober held every claim it makes about itself, as `atomos test`

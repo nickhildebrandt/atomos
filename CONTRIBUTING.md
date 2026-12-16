@@ -197,7 +197,7 @@ sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
 Two things are unaffected. This governs our own code, not the software in the
-image: Unbound, PostgreSQL, systemd and the kernel are C and that is
+image: Unbound, chrony, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
@@ -369,7 +369,7 @@ through `atomos-https` ([Q-237](docs/QUESTIONS.md#settled)), and so is the
 vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 `chacha20poly1305` stays only to read a vault sealed before, until 1.0.
 Every client offers the hybrid key exchange, and the claims of every TLS
-server hold the group it agrees; PostgreSQL 17 and chrony's GnuTLS have no
+server hold the group it agrees; chrony's GnuTLS has no
 hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
 M4.13 moves it under the signature rule. Two programs in an image speak TLS
 through another library than OpenSSL, against the first rule above: chrony,
@@ -843,6 +843,29 @@ comes.
 
 **Enforcement:** `cargo-machete` and the dead-code lints for what a tool can
 see; for the rest, the round's plan names what it took away.
+
+**What is removed stays removed.** `ci/stale-components.tsv` names every
+component atomos took out, with the terms that name it and the decision that
+replaced it. A term is matched by its meaning rather than one spelling: its
+words in any case and in any convention a name is written in --
+`name server`, `name-server`, `name_server`, `NameServer`, broken over a
+line or a comment's leader -- singular or plural, and a term ending in `:`
+as a key. The contract stage (`check_stale_components`, by
+`ci/stale-components.py`) fails every mention outside the history its
+`HISTORY` lists with why -- the decision records, the measurements, the
+questions, the owner's decisions (`docs/planning/decided.md`), the plans a
+later round superseded whole, the roadmap's section of what was dropped or
+changed; a live plan is read like any file -- and outside the allowances of
+`ci/stale-components-allowed.tsv`. An allowance is narrow: a file, a
+component, an excerpt of the file that itself names the component -- its
+refusal, a comparison, a dated record, a homonym -- and why; it covers only a
+mention inside its excerpt, so a new mention in an allowed file fails. A
+malformed line of either table fails, and so does an allowance that covers
+nothing, so that the list only shrinks. The check asks itself fixed cases
+first -- the revivals a spelling list once let through -- and puts a revival
+back into an allowed file, its breaker. A removal adds its component to the
+table in the same change; the change that brings a word back for a successor
+takes the row or its term out in the same change.
 
 ## §5d Code structure and conventions
 
@@ -2665,7 +2688,7 @@ knowingly, and every build that does says so (§6a).
 | --- | --- |
 | SSH with password login, for any account | DNSSEC turned off by its field |
 | Plaintext logins — telnet, FTP and the like — as services atomos writes | No Secure Boot keys |
-| Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | PostgreSQL or other persistent data without a pool |
+| Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | Persistent data without a pool |
 | TLS below 1.3 wherever atomos writes the TLS | |
 | A kiosk running as root | |
 | A service the configuration declares running as root | |
@@ -2686,7 +2709,7 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
   certificate of the internal CA where nothing else is chosen, and plaintext is
   redirected to the encrypted port where that can be done. Exempt by protocol:
   DHCP, DNS (with DNSSEC), NTP (with NTS).
-- **atomos's own SSH, WireGuard, NTS and PostgreSQL are known to be
+- **atomos's own SSH, WireGuard and NTS are known to be
   encrypted**; the configuration declares no service of the operator's own
   (F12).
 - **Security is tested from outside as well as inside**: every port from every
@@ -2696,7 +2719,7 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
 ### Service to service over a socket
 
 The owner's rule (2026-10-18): **one service speaks to another on the same
-machine over a Unix socket** wherever the software can — PostgreSQL above
+machine over a Unix socket** wherever the software can — a database above
 all. 127.0.0.1 only where a socket cannot be had; no TCP listener nobody
 needs.
 
@@ -3270,13 +3293,13 @@ and cert-manager are the ACME client once they are built
 
 - Until then, every certificate a machine serves is the internal CA's:
   `atomos-keyring` issues it from the vault's root at every start and again
-  before it ends -- chrony's for NTS, PostgreSQL's for its clients -- and
+  before it ends -- chrony's for NTS -- and
   every machine of the project trusts the root
   ([trust](docs/modules/trust.md)).
 - Tests never reach a real ACME server; the keyring's expiry watch speaks
   before the root runs out.
 
-**Status:** built for NTS and PostgreSQL; ACME waits for the cluster.
+**Status:** built for NTS; ACME waits for the cluster.
 
 ## §13 Reproducibility and cache
 

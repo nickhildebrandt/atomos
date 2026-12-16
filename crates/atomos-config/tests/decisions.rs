@@ -477,30 +477,16 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
 }
 
 #[test]
-fn the_arc_s_share_of_the_memory_is_derived_from_what_else_the_machine_runs() {
-    // Half, beside nothing that caches; half of what PostgreSQL's shared
-    // buffers leave, where they are a share; a quarter, where they are a
-    // size the image cannot weigh (decision 0054).
-    let databases = "postgres:\n  databases:\n    - name: notes\n";
-    for (rest, share, why) in [
-        ("", 50, "half the memory caches the pools"),
-        (databases, 44, "hold 12 % of the memory"),
-        (
-            &format!("{databases}  memory: 30%\n") as &str,
-            35,
-            "hold 30 % of the memory",
-        ),
-        (
-            &format!("{databases}  memory: 2GiB\n"),
-            25,
-            "a size rather than a share",
-        ),
-    ] {
-        let decisions = decided(&format!("{WITH_A_POOL}{rest}"));
-        let arc = about(&decisions, "arc");
-        assert_eq!(arc.decided, format!("at most {share} % of the memory"));
-        assert!(arc.because.contains(why), "{arc:?}");
-    }
+fn the_arc_holds_half_the_memory_of_a_machine_with_a_pool() {
+    // Half caches the pools, and half is left to what the machine runs
+    // (decision 0054); a machine with no pool has no ARC to decide.
+    let decisions = decided(WITH_A_POOL);
+    let arc = about(&decisions, "arc");
+    assert_eq!(arc.decided, "at most 50 % of the memory");
+    assert!(
+        arc.because.contains("half the memory caches the pools"),
+        "{arc:?}"
+    );
     assert!(
         decided("").iter().all(|decision| decision.about != "arc"),
         "a machine without a pool has no ARC"

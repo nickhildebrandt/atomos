@@ -405,3 +405,36 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
         "{shared}"
     );
 }
+
+#[test]
+fn a_network_s_ceilings_hold_what_its_clients_send_across_a_link() {
+    // lan-ber keeps its clients apart and no route leaves it: what they
+    // start crosses the link alone, and the ceilings hold that (roadmap
+    // M5.64). Without the link they would hold nothing, and are refused.
+    let ceilings = "    isolation: clients\n    connections: { concurrent: 64 }\n";
+    let (berlin, hamburg) = (
+        router("lan-ber", "uplink-ber", "dhcp"),
+        router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    );
+    let machines = two_sites_and(ceilings, LINKED, &berlin, &hamburg).expect("the sites assemble");
+    let lan = machines[0]
+        .networks
+        .iter()
+        .find(|network| network.name.value == "lan-ber")
+        .expect("Berlin runs it");
+    assert_eq!(
+        lan.connections
+            .as_ref()
+            .and_then(|connections| connections.value.concurrent.as_ref())
+            .map(|n| n.value),
+        Some(64)
+    );
+    let Err(Error::Contradiction(refused)) = two_sites_and(ceilings, "", &berlin, &hamburg) else {
+        panic!("ceilings that hold nothing are refused");
+    };
+    assert_eq!(refused.primary.field, "networks.connections");
+}

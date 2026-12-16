@@ -404,7 +404,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  285                                                                                │
+│ Expectations  278                                                                                │
 │ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -605,9 +605,8 @@ $ atomos validate examples/studio
 Validate examples/studio/router.atomos.yaml · 6 steps
 ...
 │ names         on servers: files as            because this machine runs servers, and the         │
-│               192.168.20.14; db as            project's other machines on it are asked for       │
-│               192.168.20.67; intranet as      there, by their names                              │
-│               192.168.20.150                                                                     │
+│               192.168.20.14; intranet as      project's other machines on it are asked for       │
+│               192.168.20.150                  there, by their names                              │
 ...
 Validate examples/studio/files.atomos.yaml · 6 steps
 ...
@@ -692,7 +691,6 @@ differs, leaves the old one as it was. A vault sealed before 2026-10-28
 | `check` | Open the vault and each entry in it, and say so -- or which does not open -- and how many administrators' keys it is encrypted to |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
 | `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build |
-| `postgres <client>` | Issue a client of a machine's PostgreSQL its certificate (Q-264): a client `postgres.clients` declares on a machine of the project -- or on the one named -- by the authority the server trusts its clients' certificates of, whose key is derived from `ca_root` for that alone ([Q-285](QUESTIONS.md#settled)), for `--days`, 365 unless said, 1 to 3650 and never past the root. Written with its key and the instance's root into `--into <directory>`, made where it is not there -- one named as the client, in the working directory, unless said -- as libpq looks for them in `~/.postgresql/`: `postgresql.crt`, `postgresql.key` at 0600, `root.crt`; never over a file that is there. The vault is read, not written: a certificate issued again is another, as good as the first. The summary says how to connect: `host=<the machine's name> user=<client> sslmode=verify-full sslnegotiation=direct` |
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal
@@ -780,9 +778,9 @@ What it says, in this order, and where it stops:
    host -- is said with what it is; so is every name below one.
 3. **A name `dns.allowances` lets through for every client**, the
    machine's or the project's, or one below it, is said with its reason and
-   the line it is written on. An allowance for some clients alone --
-   networks, client groups -- is said too, and the machine still asked, for
-   everyone else.
+   the line it is written on. An allowance for the clients of some
+   networks alone is said too, and the machine still asked, for everyone
+   else.
 4. **The machine's resolver** is asked the name, as a client asks it: over
    DNS, at its address on each network it serves until one answers, and
    then for the version of each feed it keeps -- since when, how many
@@ -915,7 +913,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [35/54] Write OS identification: gw01                                                      cached
  ✓ [36/54] Configure DHCP and DNS for network private                                         cached
  ✓ [37/54] Allow SSH login: nick                                                              cached
- ✓ [38/54] Create and import the pools system and mount /var/lib/postgresql, /srv, /var/log/journal cached
+ ✓ [38/54] Create and import the pools system and mount /srv, /var/log/journal                cached
  ✓ [39/54] Set timezone: Europe/Berlin                                                        cached
  ✓ [40/54] Create user account: nick                                                          cached
  ✓ [41/54] Copy file: ./motd to /etc/motd                                                     cached
@@ -1711,11 +1709,6 @@ operator's vault is neither changed nor handed to anything, its passphrase goes
 nowhere, and an image made with a copy is the run's own and is not kept in the
 cache. Which of the two the image expects, it carries in its world
 ([the specification](boot/testd.md)).
-
-From the same copy the run issues each client of the machine's PostgreSQL
-its claims connect as a certificate for a day, as `atomos vault postgres`
-does, and hands it to the prober, which connects as the client (Q-264); an
-image whose vault a TPM opens has none to issue from, and is refused.
 
 ### A provider
 
@@ -2605,7 +2598,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, postgres, services, vault, pools, mounts, journal, time, target, acknowledge, outputs
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, services, vault, pools, mounts, journal, time, target, acknowledge, outputs
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

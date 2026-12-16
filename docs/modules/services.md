@@ -48,7 +48,7 @@ the operator ships does.
 | `services` | list | absent | no | The services. Absent means none |
 | `services[].name` | name | — | yes | What the operator calls it, by [the one grammar](../schema/rules.md#names): its unit is `<name>.service`, its directories `/run/<name>` and `/var/lib/<name>`, and the user systemd makes up for it is called so. Not beginning with `atomos-`, which every unit of atomos's own does; each name once; and no account's the machine has -- one the file declares, or one Debian or a package makes -- which systemd would run the service as instead of a user of its own |
 | `services[].package` | Debian package name | absent | no | The package that brings the program, installed as `packages` are; absent, the program is one the image has already. Said here and not in `packages` as well: one thing in one place, and here is where it says what the package is for |
-| `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's |
+| `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's. Refused: a PostgreSQL server -- `postgres`, `postmaster`, or `pg_ctl`, `pg_ctlcluster` or `pg_createcluster`, which start one -- by its file name wherever it lies, as PostgreSQL runs only through CloudNativePG in k3s (Q-362, [M5.9](../planning/roadmap.md)); a PostgreSQL package nothing starts stays a package |
 | `services[].ports` | list of `tcp/<port>` or `udp/<port>` | absent | with `reachable_from` | The ports the program answers on. A port opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a port with no network is refused. Each port once, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
 | `services[].reachable_from` | list of network names | absent | with `ports` | The networks that reach its ports, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
 | `services[].reads` | list of absolute paths | absent | no | The paths it reads beyond the system's own files: each has to be there for the service to start, and is waited for where a mount brings it. Read-only, as everything is to it. Refused: `/`; anything under `/etc`, `/usr` -- every service reads those already, read-only, so naming one does nothing -- `/boot`, `/home` and `/root` -- hidden from every service -- `/proc`, `/sys`, `/dev`, `/run`, `/tmp` and `/var/tmp` -- the kernel's or the boot's, made anew, or a service's own already; a path with whitespace; and each path twice |
@@ -61,12 +61,12 @@ By [the configuration's rules](../schema/rules.md) (Q-331):
   everywhere, as on a kiosk, a variable and a test.
 - **`ports`, not `listens`**: one word for one thing, and a port is `port`,
   written `tcp/80` as a route's are. atomos knows the ports of what it runs
-  itself -- SSH's, PostgreSQL's -- and cannot know a program's, so a service
+  itself -- SSH's, the resolver's -- and cannot know a program's, so a service
   says them; what opens them is `reachable_from` alone.
 - **`package` on the service**: where the program comes from is a property
   of the service, and the slices that bring software with a checksum or a
   signature add their sources beside it, exactly one of them written.
-- **`reachable_from`**, spelled as on SSH and on a client of PostgreSQL.
+- **`reachable_from`**, spelled as on SSH.
 - **No field for the unit's hardening**: what a service may do is decided by
   the module, the same for every service, and nothing a service says loosens
   it ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim),
@@ -212,7 +212,7 @@ WantedBy=multi-user.target
 
 **The configuration** (`crates/atomos-config/tests/services.rs`): every
 refusal on the block's own terms and against the file -- each field, a port
-another service, SSH, the resolver, PostgreSQL, a WireGuard access or a link
+another service, SSH, the resolver, a WireGuard access or a link
 answers on, the package said twice, a name an account has -- the openings,
 the decision the build prints, and every claim below, where it holds and
 where it does not.

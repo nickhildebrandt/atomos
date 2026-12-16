@@ -20,7 +20,6 @@ mod kiosk;
 mod mounts;
 mod networks;
 mod operator_tests;
-mod postgres;
 mod ssh;
 mod storage;
 mod system;

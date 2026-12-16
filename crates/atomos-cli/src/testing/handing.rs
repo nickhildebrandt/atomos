@@ -44,67 +44,6 @@ pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>> {
     Ok((!found.is_empty()).then(|| found.concat()))
 }
 
-/// A certificate for each client of the machine's PostgreSQL its claims
-/// connect as (Q-264), issued as `atomos vault postgres` issues one -- by the
-/// clients' authority, derived from the root in the test's copy of the
-/// vault -- for a day: a client and its certificate and key a line, each
-/// escaped as a claim's field is. None where no claim connects as one.
-///
-/// # Errors
-///
-/// A claim that connects as a client, where the test opens no copy of the
-/// vault or it holds no internal CA, or the certificate cannot be issued.
-pub(super) fn postgres_clients(
-    claims: &str,
-    shadow: Option<&Shadow>,
-    display: &str,
-) -> Result<Option<String>> {
-    use std::fmt::Write as _;
-
-    use atomos_vault::authority::{ENTRY, Root};
-    use atomos_world::escape;
-
-    let mut roles: Vec<&str> = claims
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            (fields.get(3) == Some(&"postgres-connects"))
-                .then(|| fields.get(8).copied())
-                .flatten()
-        })
-        .collect();
-    roles.sort_unstable();
-    roles.dedup();
-    if roles.is_empty() {
-        return Ok(None);
-    }
-    let Some(shadow) = shadow else {
-        bail!(
-            "{display}'s PostgreSQL is reached by its clients with certificates of the internal \
-             CA in a vault the test does not open: one a TPM opens, or an image fitted for a \
-             test already"
-        );
-    };
-    let entry = shadow
-        .vault
-        .get(ENTRY)
-        .map_err(|_| anyhow!("{display}: the test's copy of its vault holds no internal CA"))?;
-    let root = Root::read(entry.expose_secret())?;
-    let now = std::time::SystemTime::now();
-    let authority = root.postgres_clients(now)?;
-    let mut lines = String::new();
-    for role in roles {
-        let issued = authority.client(role, 1, now)?;
-        let _ = writeln!(
-            lines,
-            "{role}\t{}\t{}",
-            escape(issued.certificate()),
-            escape(issued.key().expose_secret())
-        );
-    }
-    Ok(Some(lines))
-}
-
 /// The provider `keeper` names, as the prober stands for it, with the
 /// secret the test's copy of the image's vault holds for the machine.
 fn provided(
@@ -607,7 +546,6 @@ pub(super) fn handed(
     .chain(keys.authority.map(|root| ("authority", root.to_owned())))
     .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
     .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
-    .chain(keys.clients.map(|clients| ("postgres", clients.to_owned())))
     .chain(provider.map(|provided| ("provider", provided.terms.clone())))
     .chain(hub.map(|hub| ("hub", hub.to_owned())))
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
@@ -627,7 +565,7 @@ pub(super) fn handed(
 }
 
 /// `text` written as `name` in `run`, readable by this user alone: what is
-/// handed to the prober holds its logins and the clients' keys. The run's directory is this user's alone already (`workspace`),
+/// handed to the prober holds its logins. The run's directory is this user's alone already (`workspace`),
 /// and a file of its own mode holds where a directory is copied or kept
 /// elsewhere. One handed before under the name is replaced, not reopened,
 /// so that it cannot keep a wider mode it was made with.
@@ -657,7 +595,7 @@ mod tests {
 
     use atomos_cli::arguments::Borrowed;
 
-    use super::{devices, fed, hand, instance_root, logins, postgres_clients};
+    use super::{devices, fed, hand, instance_root, logins};
 
     #[test]
     fn the_threat_feeds_are_handed_as_pages_with_the_key_the_test_s_vault_holds() {
@@ -1065,26 +1003,5 @@ mod tests {
             )
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
-    }
-
-    #[test]
-    fn a_postgresql_client_is_issued_a_certificate_only_from_a_vault_the_test_opens() {
-        // Q-264: nothing where no claim connects as a client; where one does,
-        // a vault the test does not open is said, with the image.
-        assert_eq!(
-            postgres_clients("id\tL4\to:-\tport-open\tlan\tlan\ttcp/22\n", None, "gw")
-                .expect("nothing to issue"),
-            None
-        );
-        let claims = "postgres:reached/reporting/lan\tL4\to:-\tpostgres-connects\tlan\t\
-                      gw.office.example.com\tlan\t5432\treporting\tnotes\n";
-        let refused = postgres_clients(claims, None, "gw").expect_err("no vault to issue from");
-        assert!(
-            refused
-                .to_string()
-                .starts_with("gw's PostgreSQL is reached"),
-            "{}",
-            atomos_journal::said(refused.as_ref())
-        );
     }
 }

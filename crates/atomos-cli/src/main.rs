@@ -266,21 +266,6 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
             let (config, words) = reading::with_words(words, 1)?;
             vault::rotate(&config, &words[0], &asking, output)
         }
-        Secrets::Postgres { words, days, into } => {
-            let (named, client) = match words.as_slice() {
-                [named, client] => (Some(Path::new(named.as_str())), client),
-                [client] => (None, client),
-                _ => anyhow::bail!("name the client, after the project or a machine of it"),
-            };
-            vault::postgres(
-                &reading::places(named)?,
-                client,
-                *days,
-                into.as_deref(),
-                &asking,
-                output,
-            )
-        }
     }
 }
 

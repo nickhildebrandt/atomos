@@ -32,7 +32,6 @@ mod layout;
 pub(crate) mod lookup;
 mod pages;
 mod ports;
-mod postgres;
 mod provider;
 mod ssh;
 mod standing;
@@ -52,7 +51,6 @@ use self::crossing::answering;
 use self::forged::source_port;
 use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
 use self::lookup::resolved;
-use self::postgres::postgres_refused;
 use self::provider::kept;
 use self::tunnels::devices;
 use self::world::world;
@@ -287,10 +285,6 @@ pub(crate) struct Handed {
     /// the operator logs in with them (Q-159): an account and its key a
     /// line, the key escaped as the claims are; empty where it made none.
     pub(crate) logins: String,
-    /// The certificates of the machine's PostgreSQL's clients, as the test
-    /// issued them (Q-264): a client, its certificate and its key a line,
-    /// each escaped as the claims are; empty where none connects.
-    pub(crate) postgres: String,
     /// The claims the run leaves out (Q-187), a claim's id a line: empty
     /// where it leaves out none.
     pub(crate) left_out: String,
@@ -335,7 +329,6 @@ fn read_handed(from: &Path, run: &Path) -> Option<Handed> {
         provider: read("provider").unwrap_or_default(),
         hub: read("hub").unwrap_or_default(),
         logins: read("logins").unwrap_or_default(),
-        postgres: read("postgres").unwrap_or_default(),
         left_out: read("left-out").unwrap_or_default(),
         provided: read("provided").unwrap_or_default(),
         unasked: read("unasked").is_some(),
@@ -398,13 +391,10 @@ struct Prober {
     /// What the prober learnt of each network's DHCP since the machine was
     /// last [`unsettled`](Prober::unsettled).
     settled: std::sync::Mutex<dhcp::Settled>,
-    /// The port a route narrowed to ports is crossed on, by its two networks
-    /// and the client of a group it is crossed as, if any: one it lets
-    /// through, as a route open to every port is crossed on the echo port.
-    narrowed: BTreeMap<(String, String, Option<String>), String>,
-    /// The namespace the prober stands for a client of a group in, by the
-    /// client's address.
-    members: BTreeMap<String, String>,
+    /// The port a route narrowed to ports is crossed on, by its two
+    /// networks: one it lets through, as a route open to every port is
+    /// crossed on the echo port.
+    narrowed: BTreeMap<(String, String), String>,
     /// What runs for as long as the prober does: the listeners, the
     /// provider, the clock, each stopped when it is dropped.
     running: Vec<Running>,
@@ -426,10 +416,6 @@ struct Prober {
     /// The key each account logs in with, where the test was handed it, by
     /// the account's name (Q-159).
     logins: BTreeMap<String, PathBuf>,
-    /// The certificate and key each client of the machine's PostgreSQL
-    /// connects with, where the test was handed them, by the client's name
-    /// (Q-264).
-    clients: BTreeMap<String, (PathBuf, PathBuf)>,
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -591,24 +577,17 @@ impl Prober {
             (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
                 self.approached((network, network), ECHO, kind == "echo-answered", afresh)
             }
-            // A route, as anybody on the network or as a client of a group:
-            // on a port it lets through, or the echo port.
-            ("routes", [from, to, member @ ..]) if member.len() != 1 => {
-                let member = member.first().copied();
+            // A route: on a port it lets through, or the echo port.
+            ("routes", [from, to]) => {
                 let crossed = self
                     .narrowed
-                    .get(&(
-                        (*from).to_owned(),
-                        (*to).to_owned(),
-                        member.map(str::to_owned),
-                    ))
+                    .get(&((*from).to_owned(), (*to).to_owned()))
                     .map_or(CROSSING, String::as_str);
-                self.crossing(from, to, crossed, true, member)
+                self.crossing(from, to, crossed, true)
             }
             // Nothing crosses at all -- tried on the echo port, which no
-            // route open to some ports carries -- or not on this port, from
-            // a host that is in none of the groups it is narrowed to.
-            ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false, None),
+            // route open to some ports carries -- or not on this port.
+            ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false),
             ("ssh-audited", [network, on]) => match self.approach(network, on) {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
@@ -621,19 +600,8 @@ impl Prober {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
-            ("tls-audited", [network, name, on, port, how @ ("nts" | "postgresql")]) => {
+            ("tls-audited", [network, name, on, port, how @ "nts"]) => {
                 self.as_an_auditor((network, on), name, port, how)
-            }
-            ("postgres-connects", [network, name, on, port, role, database]) => {
-                self.as_a_client_of_postgres((network, on), name, port, (role, database))
-            }
-            ("postgres-refused", [network, name, on, port, role, database]) => {
-                match self.approach(network, on) {
-                    Ok((from, address)) => {
-                        postgres_refused(&from.namespace, (address, port), name, (role, database))
-                    }
-                    Err(why) => Answer::Failed(format!("not asked: {why}")),
-                }
             }
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
@@ -665,10 +633,7 @@ impl Prober {
                 self.answered_afar(network, port, (&run, source_port(SystemTime::now())))
             }
             ("no-route" | "forwards-port", [from, to, written]) => {
-                self.crossing(from, to, written, claim.kind == "forwards-port", None)
-            }
-            ("forwards-port", [from, to, written, member, _]) => {
-                self.crossing(from, to, written, true, Some(member))
+                self.crossing(from, to, written, claim.kind == "forwards-port")
             }
             _ => return self.tested(&claim.kind, &fields, afresh),
         })
@@ -688,7 +653,7 @@ impl Prober {
         Some(match (asked, fields) {
             // An echo, which crosses by a rule of its own.
             (kind @ ("echoed" | "not-echoed"), [from, to]) => {
-                self.crossing(from, to, ECHO, kind == "echoed", None)
+                self.crossing(from, to, ECHO, kind == "echoed")
             }
             ("resolves", [network, on, name, address, how @ ("dnssec" | "plain")]) => {
                 match self.approach(network, on) {
@@ -1013,7 +978,6 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.authority,
                     &handed.provider,
                     &handed.logins,
-                    &handed.postgres,
                     &handed.hub,
                 ),
                 devices,
@@ -1125,14 +1089,12 @@ mod tests {
             leased: BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
-            members: BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
             joined: Err("no device handed".to_owned()),
             provided: Err("no provider handed".to_owned()),
             logins: BTreeMap::new(),
-            clients: BTreeMap::new(),
         }
     }
 
@@ -1329,14 +1291,12 @@ mod tests {
             leased: std::collections::BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: std::collections::BTreeMap::new(),
-            members: std::collections::BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
             joined: Ok(Vec::new()),
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
-            clients: std::collections::BTreeMap::new(),
         }
     }
 

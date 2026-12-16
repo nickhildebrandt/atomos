@@ -17,7 +17,7 @@ an image `gw` whose packages the feeds say things of:
   6.12.58-1, scored 5.3 in CVSS 4.0.
 - zlib: CVE-2023-45853, never in trixie.
 - busybox, in the initramfs: CVE-2026-4, which only OSV knows.
-- golang-1.24 1.24.4-1, linked statically into caddy: CVE-2026-5, fixed at
+- golang-1.24 1.24.4-1, linked statically into containerd: CVE-2026-5, fixed at
   1.24.6-1.
 - atomos-openzfs, which atomos built from OpenZFS 2.4.5: matched as Debian's
   zfs-linux at that release, CVE-2026-6, fixed at 2.4.6-1 -- in OpenZFS
@@ -219,7 +219,7 @@ bill = {
                 built_using=[("linux", "6.12.57-1")]),
         package("zlib1g", "1:1.3.dfsg+really1.3.1-1+b1", "zlib", "1:1.3.dfsg+really1.3.1-1"),
         package("busybox-static", "1:1.37.0-6+b9", "busybox", "1:1.37.0-6", part="initramfs"),
-        package("caddy", "2.6.2-12", "caddy", "2.6.2-12",
+        package("containerd", "1.7.24-1", "containerd", "1.7.24-1",
                 static_built_using=[("golang-1.24", "1.24.4-1")]),
         # As the build writes a package atomos built (Q-084): no supplier,
         # atomos's namespace, the release it was built from.

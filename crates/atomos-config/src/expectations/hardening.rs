@@ -240,21 +240,6 @@ pub const NODE_EXPOSURE: u32 = 19;
 /// under Debian's own score, so a drop-in that did not apply fails.
 pub const CLOCK_EXPOSURE: u32 = 32;
 
-/// The ceiling for PostgreSQL's server, `atomos-postgresql` (Q-141), in
-/// tenths: a unit of atomos's own, written through the unit module and so
-/// under its baseline, scoring 0.9 -- the account `postgres`, in a network
-/// namespace of its own on local sockets alone, writing its data area and
-/// its socket's directory alone. 1.2 leaves the room a systemd update moving
-/// a weight needs, as the keyring's does from the same score.
-pub const DATABASE_EXPOSURE: u32 = 12;
-
-/// The ceiling for it where a client reaches it over a network (Q-264), in
-/// tenths: the same unit, scoring 1.6 -- the network, `AF_INET` and
-/// `AF_INET6` beside `AF_UNIX`, and no namespace of its own. 2.0 leaves the
-/// room a systemd update moving a weight needs, as `atomos-dyndns`'s does
-/// from 1.7.
-pub const SERVED_DATABASE_EXPOSURE: u32 = 20;
-
 /// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
 /// unit scores 9.6, root with everything root has; the drop-in brings it to
 /// 2.5 -- root still, as the bus policy it is addressed under asks, with the
@@ -622,18 +607,6 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And ZFS's event daemon, where there is a pool (decision 0054).
     if config.is_persistent() {
         daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
-    }
-    // And PostgreSQL's server, where it runs: under a ceiling of its own
-    // where a client reaches it over a network (Q-264).
-    if config.postgres.is_some() {
-        daemons.push((
-            super::postgres::SERVER.to_owned(),
-            if crate::schema::postgres::served_names(config).is_some() {
-                SERVED_DATABASE_EXPOSURE
-            } else {
-                DATABASE_EXPOSURE
-            },
-        ));
     }
     daemons
 }

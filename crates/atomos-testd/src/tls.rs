@@ -17,9 +17,8 @@
 //!   agrees its key in it (decision 0066) -- read from the server's hello --
 //!   and so does one that lists it but sends a share of X25519 alone, which
 //!   the server asks again for the hybrid's; one that offers X25519 alone is
-//!   still served. Two servers of Debian 13's have no hybrid, and are held
-//!   to the group they agree instead, so that the day they have one is
-//!   seen: PostgreSQL 17, whose `ssl_ecdh_curve` sets one curve, P-384; and
+//!   still served. A server of Debian 13's that has no hybrid is held to
+//!   the group it agrees instead, so that the day it has one is seen:
 //!   chrony's NTS key exchange, whose `GnuTLS` 3.8.9 has no ML-KEM, X25519.
 //!   Whether a handshake is agreed is OpenSSL's to say alone: a hello the
 //!   checker cannot read is a finding of its own, never a refusal.
@@ -28,8 +27,6 @@
 //!   of 256 bits or more, RSA of 3072 or more, or Ed25519 or Ed448; nothing
 //!   shown is signed with SHA-1 or MD5.
 //! - A page is answered with Strict-Transport-Security, a year at least.
-//! - PostgreSQL is met as its direct TLS asks (Q-264): every handshake names
-//!   its protocol, `postgresql`.
 //!
 //! Not asked: whether a certificate was revoked -- no CA atomos uses for a
 //! machine's server writes where to ask, and its certificates live hours or
@@ -95,7 +92,7 @@ const FALLBACK: &str = "x25519";
 const LISTED_NOT_SHARED: &str = "X25519MLKEM768:*X25519";
 
 /// The usage `audit-tls` says when it is called otherwise.
-const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|postgresql|nts>";
+const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts>";
 
 /// What a server speaks once its handshake is made, as `audit-tls` is told
 /// it by the claim that knows which server it audits: how it is met, and the
@@ -106,40 +103,27 @@ enum Served {
     Page,
     /// Something met by its handshake alone.
     Bare,
-    /// PostgreSQL, over its direct TLS (Q-264).
-    Postgres,
     /// chrony's NTS key exchange (RFC 8915).
     Nts,
 }
 
 impl Served {
-    /// What `audit-tls` is told, read: `page`, `bare`, `postgresql`, `nts`.
+    /// What `audit-tls` is told, read: `page`, `bare`, `nts`.
     fn written(what: &str) -> Option<Self> {
         match what {
             "page" => Some(Self::Page),
             "bare" => Some(Self::Bare),
-            "postgresql" => Some(Self::Postgres),
             "nts" => Some(Self::Nts),
             _ => None,
         }
     }
 
-    /// The protocol every handshake names (ALPN): PostgreSQL's direct TLS
-    /// asks for `postgresql`.
-    fn protocol(self) -> Option<&'static str> {
-        (self == Self::Postgres).then_some("postgresql")
-    }
-
     /// The group a client offering atomos's groups ([`Offer::tls13`]) agrees
     /// its key in with the server: the hybrid (decision 0066), but for the
-    /// two servers of Debian 13's that have none -- each held to the group
-    /// it agrees instead, so that a change is seen when it comes.
+    /// server of Debian 13's that has none -- held to the group it agrees
+    /// instead, so that a change is seen when it comes.
     fn agreed(self) -> &'static str {
         match self {
-            // PostgreSQL 17's `ssl_ecdh_curve` names one curve and sets it
-            // as the only group: atomos names P-384, the strongest every
-            // client has. PostgreSQL 18's `ssl_groups` takes a list.
-            Self::Postgres => "secp384r1",
             // chrony speaks TLS with GnuTLS, whose 3.8.9 has no ML-KEM: it
             // picks X25519 from what the client shares.
             Self::Nts => FALLBACK,
@@ -148,7 +132,7 @@ impl Served {
     }
 }
 
-/// `audit-tls <address> <port> <name> <root|-> <page|bare|postgresql|nts>`:
+/// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>`:
 /// what the server at the address shows a client for the name, said finding
 /// by finding.
 pub(crate) fn audit(arguments: &[String]) -> ExitCode {
@@ -176,266 +160,12 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `refused-postgres <address> <port> <name> <role> <database>`: whether
-/// PostgreSQL at the address, met over its direct TLS for `name` by a
-/// client that shows no certificate, refuses its start for the database as
-/// the role (Q-264): the handshake made, and the start answered with an
-/// error of PostgreSQL's class 28 -- who a client is -- that names its
-/// certificate. Said, where it is not.
-pub(crate) fn refused_postgres(arguments: &[String]) -> ExitCode {
-    let [address, port, name, role, database] = arguments else {
-        eprintln!("refused-postgres: <address> <port> <name> <role> <database>");
-        return ExitCode::FAILURE;
-    };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("refused-postgres: {address}:{port} is no address and port");
-        return ExitCode::FAILURE;
-    };
-    match a_stranger_to_postgresql(SocketAddrV4::new(address, port), name, (role, database)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            println!("{why}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// Whether PostgreSQL at `address`, met for `name` without a certificate,
-/// refuses the start of `role` for `database` -- and if not, what it did.
-fn a_stranger_to_postgresql(
-    address: SocketAddrV4,
-    name: &str,
-    (role, database): (&str, &str),
-) -> Result<(), String> {
-    use std::io::Write as _;
-
-    let stream = connected(address)?;
-    let mut met = handshake(
-        stream,
-        name,
-        &Offer {
-            protocol: Some("postgresql"),
-            ..Offer::tls13()
-        },
-    )
-    .map_err(|why| format!("TLS 1.3 is not agreed: {why}"))?;
-    met.stream
-        .write_all(&startup(role, database))
-        .map_err(|error| format!("the start was not sent: {}", said(&error)))?;
-    let (kind, body) = message(&mut met.stream)?;
-    refusal(kind, &body)
-}
-
-/// One of PostgreSQL's messages, read from `stream`: its kind, its length --
-/// itself among it -- and the rest.
-fn message(stream: &mut impl std::io::Read) -> Result<(u8, Vec<u8>), String> {
-    let mut head = [0_u8; 5];
-    stream
-        .read_exact(&mut head)
-        .map_err(|error| format!("nothing more was answered: {}", said(&error)))?;
-    let length = u32::from_be_bytes([head[1], head[2], head[3], head[4]]);
-    let length = usize::try_from(length.saturating_sub(4))
-        .ok()
-        .filter(|length| *length <= ANSWERED_AT_MOST)
-        .ok_or_else(|| format!("an answer of {length} bytes, which is none of PostgreSQL's"))?;
-    let mut body = vec![0_u8; length];
-    stream
-        .read_exact(&mut body)
-        .map_err(|error| format!("the answer was cut short: {}", said(&error)))?;
-    Ok((head[0], body))
-}
-
-/// `connects-postgres <address> <port> <name> <role> <database> <root>
-/// <certificate> <key>`: whether PostgreSQL at the address, met over its
-/// direct TLS with the client's certificate and key, shows a certificate
-/// for `name` that chains to `root`, and lets the client into the database
-/// as the role (Q-264): asked who it is, it says the role. Said, where not.
-pub(crate) fn connects_postgres(arguments: &[String]) -> ExitCode {
-    let [address, port, name, role, database, root, certificate, key] = arguments else {
-        eprintln!(
-            "connects-postgres: <address> <port> <name> <role> <database> <root> <certificate> \
-             <key>"
-        );
-        return ExitCode::FAILURE;
-    };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("connects-postgres: {address}:{port} is no address and port");
-        return ExitCode::FAILURE;
-    };
-    let identity = (Path::new(certificate.as_str()), Path::new(key.as_str()));
-    match let_in(
-        SocketAddrV4::new(address, port),
-        (name, Path::new(root.as_str())),
-        (role, database),
-        identity,
-    ) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            println!("{why}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// Whether PostgreSQL at `address`, its certificate for `name` held to
-/// `root`, lets the client of `identity` into `database` as `role` -- and
-/// if not, why.
-fn let_in(
-    address: SocketAddrV4,
-    (name, root): (&str, &Path),
-    (role, database): (&str, &str),
-    identity: (&Path, &Path),
-) -> Result<(), String> {
-    use std::io::Write as _;
-
-    let stream = connected(address)?;
-    let mut met = handshake(
-        stream,
-        name,
-        &Offer {
-            protocol: Some("postgresql"),
-            roots: Some(root),
-            identity: Some(identity),
-            ..Offer::tls13()
-        },
-    )
-    .map_err(|why| format!("TLS 1.3 is not agreed: {why}"))?;
-    match met.verified.take() {
-        Some(Ok(())) => {}
-        Some(Err(why)) => return Err(format!("the server's certificate does not verify: {why}")),
-        None => return Err("the server's certificate was not verified".to_owned()),
-    }
-    met.stream
-        .write_all(&startup(role, database))
-        .map_err(|error| format!("the start was not sent: {}", said(&error)))?;
-    ready(&mut met.stream, "the start")?;
-    let mut asked = b"Q".to_vec();
-    let statement = b"select session_user\0";
-    asked.extend_from_slice(
-        &u32::try_from(statement.len() + 4)
-            .unwrap_or(0)
-            .to_be_bytes(),
-    );
-    asked.extend_from_slice(statement);
-    met.stream
-        .write_all(&asked)
-        .map_err(|error| format!("the question was not sent: {}", said(&error)))?;
-    let rows = ready(&mut met.stream, "the question")?;
-    match rows.as_slice() {
-        [only] if only == role => Ok(()),
-        _ => Err(format!(
-            "let in, and said to be {rows:?} rather than {role}"
-        )),
-    }
-}
-
-/// What PostgreSQL answers on `stream` until it is ready for the next
-/// question, after `what`: the first field of each row -- an error, or an
-/// authentication other than none asked, said as why it is not ready.
-fn ready(stream: &mut impl std::io::Read, what: &str) -> Result<Vec<String>, String> {
-    let mut rows = Vec::new();
-    loop {
-        let (kind, body) = message(stream).map_err(|why| format!("after {what}: {why}"))?;
-        match kind {
-            b'Z' => return Ok(rows),
-            b'R' if body.get(..4) == Some(&[0, 0, 0, 0]) => {}
-            b'R' | b'E' => {
-                return Err(match refusal(kind, &body) {
-                    // A refusal for want of a certificate, which it showed.
-                    Ok(()) => format!("refused {what}, its certificate not taken"),
-                    Err(why) => format!("{what}: {why}"),
-                });
-            }
-            // A row: how many fields, then each field's length and bytes.
-            b'D' => {
-                let field = body
-                    .get(2..6)
-                    .and_then(|length| <[u8; 4]>::try_from(length).ok())
-                    .map(u32::from_be_bytes)
-                    .and_then(|length| usize::try_from(length).ok())
-                    .and_then(|length| body.get(6..6 + length))
-                    .ok_or_else(|| format!("after {what}: a row of no field"))?;
-                rows.push(String::from_utf8_lossy(field).into_owned());
-            }
-            _ => {}
-        }
-    }
-}
-
-/// The most of one answer that is read: PostgreSQL's refusal is a line or
-/// two.
-const ANSWERED_AT_MOST: usize = 64 * 1024;
-
-/// A client's start (PostgreSQL's protocol 3.0): its length, the version,
-/// and who it is and what it asks for, each a name and a value ended by a
-/// zero, the whole ended by one more.
-fn startup(role: &str, database: &str) -> Vec<u8> {
-    let mut asked = 196_608_u32.to_be_bytes().to_vec();
-    for (key, value) in [("user", role), ("database", database)] {
-        asked.extend_from_slice(key.as_bytes());
-        asked.push(0);
-        asked.extend_from_slice(value.as_bytes());
-        asked.push(0);
-    }
-    asked.push(0);
-    let length = u32::try_from(asked.len() + 4).unwrap_or(u32::MAX);
-    let mut out = length.to_be_bytes().to_vec();
-    out.extend(asked);
-    out
-}
-
-/// Whether the answer of kind `kind` with `body` refuses a client for want
-/// of a certificate: an error (`E`) of class 28 whose message names one --
-/// and if not, what it was.
-fn refusal(kind: u8, body: &[u8]) -> Result<(), String> {
-    match kind {
-        b'E' => {
-            let (mut code, mut message) = (String::new(), String::new());
-            // Fields, each its kind in a byte and its text ended by a zero,
-            // the whole ended by one more.
-            for field in body.split(|byte| *byte == 0) {
-                let Some((which, text)) = field.split_first() else {
-                    break;
-                };
-                let text = String::from_utf8_lossy(text).into_owned();
-                match which {
-                    b'C' => code = text,
-                    b'M' => message = text,
-                    _ => {}
-                }
-            }
-            if code.starts_with("28") && message.contains("certificate") {
-                Ok(())
-            } else {
-                Err(format!(
-                    "refused, but not for want of a certificate: {code} {message}"
-                ))
-            }
-        }
-        // Authentication: zero is the client let in, anything else asks it
-        // for something -- a password -- which is no refusal either.
-        b'R' => match body.get(..4) {
-            Some([0, 0, 0, 0]) => Err("let in without a certificate".to_owned()),
-            Some(asked) => Err(format!(
-                "asked how it proves who it is ({}), not refused for want of a certificate",
-                u32::from_be_bytes([asked[0], asked[1], asked[2], asked[3]])
-            )),
-            None => Err("an authentication request of no kind".to_owned()),
-        },
-        other => Err(format!(
-            "answered with a message of kind {:?}, not a refusal",
-            char::from(other)
-        )),
-    }
-}
-
 /// Each finding of the server at `address` for `name`, trusting `root` where
 /// one is held, met as what it `served` says.
 fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Served) -> Vec<String> {
-    let protocol = served.protocol();
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
-        handshake(stream, name, &Offer { protocol, ..*offer }).map_err(|error| said(&error))
+        handshake(stream, name, offer).map_err(|error| said(&error))
     };
     let mut found = Vec::new();
     let mut met = match offered(&Offer {
@@ -794,14 +524,6 @@ mod tests {
             findings(server.at(), "site.test", Some(&root), Served::Page),
             ["the page says no Strict-Transport-Security"]
         );
-        // As PostgreSQL is met, its protocol named in every handshake --
-        // and of P-384 alone, as atomos's PostgreSQL 17 is: agreed after a
-        // retry.
-        let named = Server::start(at, &["-tls1_3", "-groups", "P-384", "-alpn", "postgresql"]);
-        assert_eq!(
-            findings(named.at(), "site.test", Some(&root), Served::Postgres),
-            Vec::<String>::new()
-        );
         // Asked for another name.
         let other = findings(server.at(), "other.test", Some(&root), Served::Bare);
         assert!(
@@ -894,12 +616,8 @@ mod tests {
             found("X25519MLKEM768", Served::Bare),
             ["a client without the hybrid, offering x25519 alone, is refused"]
         );
-        // PostgreSQL or chrony that agrees the hybrid -- PostgreSQL 18 could
-        // -- is a change to be seen: its claim is moved to the hybrid then.
-        assert_eq!(
-            found("X25519MLKEM768/X25519:P-384", Served::Postgres),
-            ["the key is agreed in X25519MLKEM768, where secp384r1 is asked of it"]
-        );
+        // chrony that agrees the hybrid is a change to be seen: its claim is
+        // moved to the hybrid then.
         assert_eq!(
             found("X25519MLKEM768/X25519", Served::Nts),
             ["the key is agreed in X25519MLKEM768, where x25519 is asked of it"]
@@ -910,19 +628,12 @@ mod tests {
 
     #[test]
     fn each_server_is_met_as_its_claim_writes_it_and_held_to_its_group() {
-        for (written, served, protocol, agreed) in [
-            ("page", Served::Page, None, "X25519MLKEM768"),
-            ("bare", Served::Bare, None, "X25519MLKEM768"),
-            (
-                "postgresql",
-                Served::Postgres,
-                Some("postgresql"),
-                "secp384r1",
-            ),
-            ("nts", Served::Nts, None, "x25519"),
+        for (written, served, agreed) in [
+            ("page", Served::Page, "X25519MLKEM768"),
+            ("bare", Served::Bare, "X25519MLKEM768"),
+            ("nts", Served::Nts, "x25519"),
         ] {
             assert_eq!(Served::written(written), Some(served));
-            assert_eq!(served.protocol(), protocol);
             assert_eq!(served.agreed(), agreed);
         }
         assert_eq!(Served::written("ntp"), None);
@@ -1083,94 +794,5 @@ mod tests {
         assert!(!named(&shown, "office.test"));
         assert!(!named(&shown, "a.wiki.office.test"));
         assert!(!named(&shown, "site.test"));
-    }
-
-    #[test]
-    fn a_stranger_to_postgresql_starts_as_its_protocol_says_and_is_refused_for_its_certificate() {
-        use super::{refusal, startup};
-
-        let start = startup("reporting", "notes");
-        assert_eq!(
-            start,
-            [
-                &[0, 0, 0, 39][..],
-                &[0, 3, 0, 0],
-                b"user\0reporting\0database\0notes\0\0",
-            ]
-            .concat()
-        );
-        // What PostgreSQL answers a client of a `cert` line that shows none.
-        let refused = b"SFATAL\0VFATAL\0C28000\0Mconnection requires a valid client \
-                        certificate\0Fauth.c\0\0";
-        assert_eq!(refusal(b'E', refused), Ok(()));
-        // Refused for something else, let in, asked for a password, or
-        // answered with what is no refusal.
-        let other = refusal(b'E', b"C3D000\0Mdatabase \"x\" does not exist\0\0");
-        assert!(
-            other
-                .as_ref()
-                .is_err_and(|why| why.starts_with("refused, but not for want")),
-            "{other:?}"
-        );
-        assert_eq!(
-            refusal(b'R', &[0, 0, 0, 0]),
-            Err("let in without a certificate".to_owned())
-        );
-        assert!(refusal(b'R', &[0, 0, 0, 10]).is_err_and(|why| why.contains("(10)")));
-        assert!(refusal(b'R', &[]).is_err());
-        assert!(refusal(b'Z', b"I").is_err_and(|why| why.contains("'Z'")));
-    }
-
-    #[test]
-    fn a_client_is_ready_once_let_in_and_said_to_be_who_it_is() {
-        use super::ready;
-
-        let framed = |kind: u8, body: &[u8]| {
-            let mut out = vec![kind];
-            out.extend_from_slice(&u32::try_from(body.len() + 4).expect("short").to_be_bytes());
-            out.extend_from_slice(body);
-            out
-        };
-        // Let in: authentication asked for none, a parameter, ready.
-        let welcomed = [
-            framed(b'R', &[0, 0, 0, 0]),
-            framed(b'S', b"server_version\x0017\0"),
-            framed(b'Z', b"I"),
-        ]
-        .concat();
-        assert_eq!(ready(&mut welcomed.as_slice(), "the start"), Ok(Vec::new()));
-        // Asked who it is: a row of one field, then ready.
-        let answered = [
-            framed(b'T', b"\0\x01session_user\0"),
-            framed(b'D', &[&[0, 1, 0, 0, 0, 9][..], b"reporting"].concat()),
-            framed(b'C', b"SELECT 1\0"),
-            framed(b'Z', b"I"),
-        ]
-        .concat();
-        assert_eq!(
-            ready(&mut answered.as_slice(), "the question"),
-            Ok(vec!["reporting".to_owned()])
-        );
-        // Refused for its certificate, asked for a password, cut short.
-        let refused = framed(
-            b'E',
-            b"C28000\0Mconnection requires a valid client certificate\0\0",
-        );
-        assert!(
-            ready(&mut refused.as_slice(), "the start")
-                .is_err_and(|why| why.contains("its certificate not taken"))
-        );
-        let password = framed(b'R', &[0, 0, 0, 10]);
-        assert!(
-            ready(&mut password.as_slice(), "the start").is_err_and(|why| why.contains("(10)"))
-        );
-        assert!(
-            ready(&mut &welcomed[..7], "the start")
-                .is_err_and(|why| why.contains("after the start"))
-        );
-        let empty = [framed(b'D', &[0, 0]), framed(b'Z', b"I")].concat();
-        assert!(
-            ready(&mut empty.as_slice(), "the question").is_err_and(|why| why.contains("no field"))
-        );
     }
 }

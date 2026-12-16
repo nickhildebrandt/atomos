@@ -23,8 +23,8 @@ pools:
   - name: system
     disks: 2
     datasets:
-      - name: postgres
-        path: /var/lib/postgresql
+      - name: www
+        path: /var/www
       - name: srv
         path: /srv
       - name: metrics
@@ -43,11 +43,7 @@ fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> 
 fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     let image = build(INSTALLED, &Recording::default());
     for (unit, path, dataset) in [
-        (
-            "var-lib-postgresql.mount",
-            "/var/lib/postgresql",
-            "system/postgres",
-        ),
+        ("var-www.mount", "/var/www", "system/www"),
         ("srv.mount", "/srv", "system/srv"),
         (
             "var-lib-metrics.mount",
@@ -323,12 +319,6 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         format!("/{}", atomos_init::arc::SHARE),
         atomos_modules::storage::ARC_SHARE
     );
-    // Beside PostgreSQL, half of what its buffers leave.
-    let image = build(
-        &format!("{INSTALLED}postgres:\n  databases:\n    - name: notes\n  memory: 30%\n"),
-        &Recording::default(),
-    );
-    assert_eq!(most(&image).map(|(share, _)| share), Ok(35));
 }
 
 /// An encrypted pool beside the first: its datasets mounted once its key is

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firewall: groups, clients, ceilings, ports and rates as nftables
-//! lists them.
+//! The firewall: ports, and rates as nftables lists them.
 
 use atomos_config::error::Error;
-use atomos_config::schema::Config;
 
-use super::{SERVED, SERVING, invalid_field, on_served};
-use crate::common::projects::{alone, on};
+use super::{SERVED, SERVING, on_served};
+use crate::common::projects::on;
 use crate::common::refusals::expect_invalid_on;
 
 #[test]
@@ -29,113 +27,6 @@ fn a_rate_is_spelled_the_way_nftables_lists_it() {
         let rate = written.parse::<Rate>().expect("a rate");
         assert_eq!(nft_named_limit(&rate), listed, "{written}");
     }
-}
-
-fn one_group(clients: &str) -> Result<Config, Error> {
-    // The `dns` block is here because a machine that serves a network has to
-    // say where it asks about the rest, and the domain and the vault because
-    // it needs them too (Q-278), which is coherence rather than what these
-    // fixtures are about.
-    on_served(&format!(
-        "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  client_groups:\n    \
-         - name: printers\n      network: lan\n      clients:\n{clients}"
-    ))
-}
-
-#[test]
-fn group_names_must_be_identifiers() {
-    let invalid = match alone(
-        "firewall:\n  client_groups:\n    - name: Printers\n      network: lan\n      clients: []\n",
-    ) {
-        Err(Error::Invalid(invalid)) => *invalid,
-        other => panic!("expected a validation error, got {other:?}"),
-    };
-    assert_eq!(invalid.field, "firewall.client_groups.name");
-}
-
-#[test]
-fn a_client_address_must_be_an_address() {
-    for bad in ["192.168.10", "192.168.10.1/32", "printer.local", ""] {
-        let error = one_group(&format!("        - address: {bad:?}\n")).expect_err("rejected");
-        assert!(
-            error.to_string().contains("IPv4"),
-            "for {bad:?}: {}",
-            atomos_journal::said(&error)
-        );
-    }
-}
-
-#[test]
-fn a_group_s_connection_ceilings_are_ones_the_table_can_hold() {
-    // A ceiling of none would refuse every client its first connection, and
-    // one above the table's size is a ceiling the table reaches first
-    // (measurement 0051).
-    let with = |connections: &str| {
-        one_group(&format!(
-            "        - address: 192.168.10.50\n      connections: {connections}\n"
-        ))
-    };
-    for (bad, field) in [
-        ("{}", "firewall.client_groups.connections"),
-        (
-            "{concurrent: 0}",
-            "firewall.client_groups.connections.concurrent",
-        ),
-        (
-            "{concurrent: 131073}",
-            "firewall.client_groups.connections.concurrent",
-        ),
-        ("{new: 65536/s}", "firewall.client_groups.connections.new"),
-        ("{new: 100/min}", "firewall.client_groups.connections.new"),
-        ("{new: 1MiB/s}", "firewall.client_groups.connections.new"),
-        (
-            "{concurrent: 20000, new: 65536/s}",
-            "firewall.client_groups.connections.new",
-        ),
-    ] {
-        let invalid = match with(bad) {
-            Err(Error::Invalid(invalid)) => *invalid,
-            other => panic!("expected {bad} to be refused, got {other:?}"),
-        };
-        assert_eq!(invalid.field, field, "for {bad}");
-        assert!(
-            invalid.remedy.contains("8192 at once"),
-            "{}",
-            invalid.remedy
-        );
-    }
-    // What the table can hold is accepted where a route carries it, which
-    // is coherence's to say.
-}
-
-#[test]
-fn hardware_addresses_have_one_spelling() {
-    // So that two entries for one device cannot look different.
-    for bad in [
-        "AA:BB:CC:DD:EE:FF",
-        "aa-bb-cc-dd-ee-ff",
-        "aa:bb:cc:dd:ee",
-        "a:b:c:d:e:f",
-        // Two characters, and one of them a sign that reads as a zero.
-        "+a:bb:cc:dd:ee:ff",
-        "aa:bb:cc:dd:ee:-0",
-    ] {
-        let error = one_group(&format!(
-            "        - address: 192.168.10.50\n          mac: {bad:?}\n"
-        ))
-        .expect_err("rejected");
-        assert!(
-            error.to_string().contains("hardware address"),
-            "for {bad:?}: {}",
-            atomos_journal::said(&error)
-        );
-    }
-}
-
-#[test]
-fn a_lowercase_mac_is_accepted() {
-    one_group("        - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n")
-        .expect("should parse");
 }
 
 #[test]
@@ -289,27 +180,227 @@ fn a_rate_that_is_no_text_says_what_a_rate_is() {
 }
 
 #[test]
-fn a_group_is_named_as_a_route_can_refer_to_it() {
-    let group = |name: &str| {
-        on_served(&format!(
-            "firewall:\n  client_groups:\n    - name: \"{name}\"\n      network: lan\n      \
-             clients:\n        - address: 192.168.10.50\n"
-        ))
+fn a_route_s_limit_name_stays_within_what_nftables_takes() {
+    // `route.<from>.<to>.<way>` is a named limit of nftables's, whose name
+    // holds 255 bytes (NFT_OBJ_MAXNAMELEN, 256 with its end). No name is
+    // fitted to it: the bound holds because a network's name is at most
+    // fifteen characters, an interface's -- the longest two, and the longer
+    // way, stay far below it, and a name one character longer is refused.
+    use atomos_config::schema::firewall::{Way, route_limit};
+    use atomos_config::schema::units::NETWORK_NAME;
+    let (from, to) = ("officefloor-one", "uplinkprovider1");
+    assert_eq!((from.len(), to.len()), (NETWORK_NAME, NETWORK_NAME));
+    let project = |from: &str, to: &str| {
+        format!(
+            "domain: home.arpa\nnetworks:\n  - name: {from}\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n  - name: {to}\n    internet: exposed\n"
+        )
     };
-    let field = Some("firewall.client_groups.name".to_owned());
-    for refused in [
-        "",
-        "1abc",
-        "Abc",
-        "a_b",
-        "a-",
-        "a.b",
-        "a b",
-        &"a".repeat(64),
+    let machine = |from: &str, to: &str| {
+        format!(
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: {from}\n    role: \
+             provider\n  - network: {to}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             firewall:\n  routes:\n    - from: {from}\n      to: {to}\n      rate: 1MiB/s\n"
+        )
+    };
+    let config = on(&project(from, to), &machine(from, to)).expect("accepted");
+    let route = &config.firewall.routes[0];
+    for way in Way::BOTH {
+        let name = route_limit(route, way);
+        assert!(name.starts_with(&format!("route.{from}.{to}.")), "{name}");
+        assert!(name.len() <= 255, "{name}: {} bytes", name.len());
+    }
+    let longer = format!("{from}x");
+    let refused = on(&project(&longer, to), &machine(&longer, to))
+        .expect_err("a name one character longer is refused")
+        .to_string();
+    assert!(refused.contains("networks.name"), "{refused}");
+    assert!(refused.contains(&longer), "{refused}");
+}
+
+// --- a network's own limits (roadmap M5.64) --------------------------------
+
+/// [`SERVED`], its network `lan` saying `lines` of its own: a rate, its
+/// ceilings.
+fn lan_says(lines: &str) -> String {
+    SERVED.replace("    vlan: 10\n", &format!("    vlan: 10\n{lines}"))
+}
+
+/// `gw`'s file, with a route from lan to wan for a network's limits to hold.
+fn routes_lan_out() -> String {
+    limited("ports: [tcp/443]")
+}
+
+#[test]
+fn a_network_s_rate_is_one_for_both_ways_or_the_two_apart() {
+    use atomos_config::schema::firewall::Way;
+    let read = |lines: &str| {
+        let config = on(&lan_says(lines), &routes_lan_out()).expect("accepted");
+        let lan = &config.networks[0];
+        assert_eq!(lan.name.value, "lan");
+        let rated = lan.rated().expect("a rate");
+        let way = |way| rated.way(way).map(|rate| rate.value.to_string());
+        (way(Way::Ingress), way(Way::Egress))
+    };
+    let both = Some("20MiB/s".to_owned());
+    assert_eq!(read("    rate: 20MiB/s\n"), (both.clone(), both));
+    assert_eq!(
+        read("    upload: 2MiB/s\n    download: 20MiB/s\n"),
+        (Some("20MiB/s".to_owned()), Some("2MiB/s".to_owned()))
+    );
+    // A way left out is not held, and a network that says none has none.
+    assert_eq!(
+        read("    upload: 100/s\n"),
+        (None, Some("100/s".to_owned()))
+    );
+    let config = on(SERVED, &routes_lan_out()).expect("accepted");
+    assert!(
+        config
+            .networks
+            .iter()
+            .all(|network| network.rated().is_none())
+    );
+}
+
+#[test]
+fn a_network_s_rate_is_refused_as_a_route_s_is() {
+    // Both ways alike and one apart: two answers, at the project file's
+    // lines.
+    let contradiction = crate::common::refusals::expect_contradiction_on(
+        &lan_says("    rate: 1MiB/s\n    download: 10MiB/s\n"),
+        &routes_lan_out(),
+    );
+    assert_eq!(contradiction.primary.field, "networks.rate");
+    assert_eq!(contradiction.related[0].field, "networks.download");
+    assert!(
+        contradiction.problem.contains("alike and one way apart"),
+        "{}",
+        contradiction.problem
+    );
+    // And what the firewall cannot count.
+    for (lines, field) in [
+        ("    upload: 10MiB/h\n", "networks.upload"),
+        ("    rate: 5000000000/s\n", "networks.rate"),
     ] {
-        assert_eq!(invalid_field(group(refused)), field, "{refused:?}");
+        let invalid = expect_invalid_on(&lan_says(lines), &routes_lan_out());
+        assert_eq!(invalid.field, field, "{lines}");
+        assert!(
+            invalid.path.ends_with("atomos.project.yaml"),
+            "said of the project's file: {}",
+            invalid.path
+        );
     }
-    for named in ["a", "a-1", "printers", &"a".repeat(63)] {
-        assert_ne!(invalid_field(group(named)), field, "{named:?}");
+}
+
+#[test]
+fn a_network_s_ceilings_are_what_the_connection_table_can_hold() {
+    use atomos_config::schema::firewall::{CONNECTION_TABLE, MOST_A_SECOND};
+    let read = |lines: &str| {
+        let config = on(&lan_says(lines), &routes_lan_out()).expect("accepted");
+        let connections = config.networks[0]
+            .connections
+            .as_ref()
+            .expect("its ceilings")
+            .value
+            .clone();
+        (
+            connections.concurrent.as_ref().map(|n| n.value),
+            connections.new_a_second(),
+        )
+    };
+    assert_eq!(
+        read("    connections:\n      concurrent: 1\n      new: 1/s\n"),
+        (Some(1), Some(1))
+    );
+    assert_eq!(
+        read(&format!(
+            "    connections:\n      concurrent: {CONNECTION_TABLE}\n      new: \
+             {MOST_A_SECOND}/s\n"
+        )),
+        (Some(CONNECTION_TABLE), Some(MOST_A_SECOND))
+    );
+    // Either alone: what it leaves out stays everyone's.
+    assert_eq!(
+        read("    connections:\n      new: 32/s\n"),
+        (None, Some(32))
+    );
+    assert_eq!(
+        read("    connections:\n      concurrent: 512\n"),
+        (Some(512), None)
+    );
+
+    // Written with nothing in it, it is refused as every such field is.
+    let empty = expect_invalid_on(&lan_says("    connections: {}\n"), &routes_lan_out());
+    assert_eq!(empty.field, "networks.connections");
+    assert!(empty.problem.contains("nothing in it"), "{}", empty.problem);
+
+    for (lines, field, problem) in [
+        (
+            "    connections:\n      concurrent: 0\n",
+            "networks.connections.concurrent",
+            "connection table",
+        ),
+        (
+            &format!(
+                "    connections:\n      concurrent: {}\n",
+                CONNECTION_TABLE + 1
+            ),
+            "networks.connections.concurrent",
+            "connection table",
+        ),
+        (
+            "    connections:\n      new: 100/min\n",
+            "networks.connections.new",
+            "new connections",
+        ),
+        (
+            &format!("    connections:\n      new: {}/s\n", MOST_A_SECOND + 1),
+            "networks.connections.new",
+            "new connections",
+        ),
+        (
+            "    connections:\n      new: 10MiB/s\n",
+            "networks.connections.new",
+            "new connections",
+        ),
+    ] {
+        let invalid = expect_invalid_on(&lan_says(lines), &routes_lan_out());
+        assert_eq!(invalid.field, field, "{lines}");
+        assert!(
+            invalid.problem.contains(problem),
+            "{lines}: {}",
+            invalid.problem
+        );
+        assert!(
+            invalid.remedy.contains("for all of its clients"),
+            "{}",
+            invalid.remedy
+        );
     }
+}
+
+#[test]
+fn a_network_s_limit_and_set_names_stay_within_what_nftables_takes() {
+    // `network.<name>.<way>`, `.concurrent`, `.new`: dotted, so that no name
+    // a configuration can write meets another, and far below the 255 bytes
+    // nftables takes for the longest network name.
+    use atomos_config::schema::firewall::{
+        Way, network_concurrent_set, network_limit, network_new_set,
+    };
+    use atomos_config::schema::units::NETWORK_NAME;
+    let name = "officefloor-one";
+    assert_eq!(name.len(), NETWORK_NAME);
+    assert_eq!(
+        network_limit(name, Way::Egress),
+        "network.officefloor-one.egress"
+    );
+    assert_eq!(
+        network_limit(name, Way::Ingress),
+        "network.officefloor-one.ingress"
+    );
+    assert_eq!(
+        network_concurrent_set(name),
+        "network.officefloor-one.concurrent"
+    );
+    assert_eq!(network_new_set(name), "network.officefloor-one.new");
 }

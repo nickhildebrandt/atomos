@@ -103,8 +103,6 @@ RESOLVCONF=false
     # Twelve hours, renewed at half of it and rebound at seven eighths.
     "valid-lifetime": 43200,
     "calculate-tee-times": true,
-    # A client's address written down is found before any other.
-    "reservations-lookup-first": true,
     # The name a client asks for, of letters, digits, dots and hyphens alone,
     # qualified with its network's domain and kept with its lease. Nothing is
     # sent to a DNS server: the resolver is told by a service that reads it.

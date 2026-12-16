@@ -17,6 +17,10 @@ second instead of 3,493 to 3,643, and its read-only load 75,077 and 75,175
 instead of 57,555 to 66,280, with 245 MB less memory left. **The default
 stays**: a machine that runs apps beside the database is better served by the
 memory than by a fifth more of a load it seldom carries.
+**Superseded 2026-12-16** (owner, voice): the native PostgreSQL module this
+measured is removed; PostgreSQL runs only through CloudNativePG in k3s
+([Q-362](../QUESTIONS.md), roadmap M5.9). The numbers stay as what Debian's
+PostgreSQL cost a machine.
 
 ---
 
@@ -100,7 +104,7 @@ pool's file system, btrfs, checksums every block it keeps.
 
 ## What it decides
 
-- **The default `shared_buffers` stays**, as the [module](../modules/postgres.md)
+- **The default `shared_buffers` stays**, as the module
   writes no setting of its own: 245 MB of a 2 GiB machine buy a tenth more of
   a write load and a fifth more of a read load that fits in them -- worth it
   on a machine that is a database server, not on one that runs a database

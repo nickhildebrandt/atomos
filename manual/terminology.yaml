@@ -17,10 +17,6 @@
   definition: This manual, atomos's documentation for the people who build and run its machines, made from `manual/` in atomos's repository.
   exact: true
 
-- term: PostgreSQL
-  definition: The database server a machine runs when its configuration has a `postgres` block.
-  exact: true
-
 - term: Debian
   definition: The Linux distribution every atomos image is made of, release 13, trixie, and nothing but its official archive.
   exact: true

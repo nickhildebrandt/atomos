@@ -28,8 +28,7 @@ networks:
     internet: exposed
 ";
 
-/// A router of [`OFFICE`] that asks upstream, whose firewall knows the
-/// printers.
+/// A router of [`OFFICE`] that asks upstream.
 const ROUTER: &str = "\
 vault:
   unlock: passphrase
@@ -39,12 +38,6 @@ networks:
   - network: wan
     role: consumer
     address: dhcp
-firewall:
-  client_groups:
-    - name: printers
-      network: lan
-      clients:
-        - address: 192.168.10.50
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ";
@@ -326,7 +319,7 @@ fn a_name_of_one_label_is_never_a_feed_s_and_is_not_passed() {
 fn an_allowance_is_read_with_its_reason_and_its_clients() {
     let allowed = of(&machine_read(&format!(
         "{ROUTER}  allowances:\n    - name: Files.Example.NET.\n      because: the firmware\n      \
-         networks: [lan]\n      client_groups: [printers]\n    - name: shared.example.net\n      \
+         networks: [lan]\n    - name: shared.example.net\n      \
          because: the calendar\n"
     )))
     .expect("protected")
@@ -336,20 +329,16 @@ fn an_allowance_is_read_with_its_reason_and_its_clients() {
         name,
         because,
         networks,
-        client_groups,
         ..
     } = &allowed[0];
     assert_eq!(
         (name.as_str(), because.as_str()),
         ("files.example.net", "the firmware")
     );
-    assert_eq!(
-        (networks.as_slice(), client_groups.as_slice()),
-        (&["lan".to_owned()][..], &["printers".to_owned()][..])
-    );
+    assert_eq!(networks.as_slice(), &["lan".to_owned()][..]);
     assert!(!allowed[0].everywhere());
     assert!(allowed[1].everywhere());
-    assert_eq!(allowed[0].at.line, 18);
+    assert_eq!(allowed[0].at.line, 12);
 }
 
 #[test]
@@ -377,14 +366,10 @@ fn an_allowance_that_is_no_name_twice_or_without_a_reason_is_refused() {
     let networks =
         refused("    - name: a.example.net\n      because: one\n      networks: [lan, lan]\n");
     assert_eq!(networks.field, "dns.allowances.networks");
-    let groups = refused(
-        "    - name: a.example.net\n      because: one\n      client_groups: [printers, printers]\n",
-    );
-    assert_eq!(groups.field, "dns.allowances.client_groups");
 }
 
 #[test]
-fn an_allowance_names_networks_the_machine_serves_and_groups_its_firewall_declares() {
+fn an_allowance_names_networks_the_machine_serves() {
     let unserved = expect_contradiction_on(
         OFFICE,
         &format!(
@@ -396,18 +381,6 @@ fn an_allowance_names_networks_the_machine_serves_and_groups_its_firewall_declar
         unserved.problem.contains("does not serve"),
         "{}",
         unserved.problem
-    );
-    let undeclared = expect_contradiction_on(
-        OFFICE,
-        &format!(
-            "{ROUTER}  allowances:\n    - name: a.example.net\n      because: one\n      client_groups: [cameras]\n"
-        ),
-    );
-    assert_eq!(undeclared.primary.field, "dns.allowances.client_groups");
-    assert!(
-        undeclared.remedy.contains("firewall.client_groups"),
-        "{}",
-        undeclared.remedy
     );
 }
 
@@ -574,7 +547,7 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
     // Scoped: the zone held to its clients' tags.
     let scoped = derive(&machine_read(&format!(
         "{ROUTER}  allowances:\n    - name: files.example.net\n      because: the   firmware\n      \
-         client_groups: [printers]\n      networks: [lan]\n"
+         networks: [lan]\n"
     )));
     let held = scoped
         .iter()
@@ -586,18 +559,10 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
         Check::FileContains {
             path: "/etc/unbound/atomos.d/20-threats.conf".to_owned(),
             needle: "    zonefile: \"/etc/unbound/policies/allow-1.atomos.ts13.de.rpz\"\n    \
-                     tags: \"network-lan group-printers\"\n"
+                     tags: \"network-lan\"\n"
                 .to_owned(),
         }
     );
-    let grouped = derive(&machine_read(&format!(
-        "{ROUTER}  allowances:\n    - name: files.example.net\n      because: the firmware\n      \
-         client_groups: [printers]\n"
-    )));
-    assert!(grouped.iter().any(|claim| {
-        claim.id == "dns:threats/allows/files.example.net/for"
-            && claim.origin.field == "dns.allowances.client_groups"
-    }));
 }
 
 #[test]
@@ -715,19 +680,6 @@ fn a_project_s_dns_block_is_held_to_the_project() {
         Err(Error::Invalid(invalid)) => invalid,
         other => panic!("{other:?}"),
     };
-    // A group is one machine's firewall's: the project's allowance has no
-    // field for one, and its block refuses the key.
-    match gw_of(&club_with(
-        "  allowances:\n    - name: a.example.net\n      because: one\n      client_groups: \
-         [printers]\n",
-        false,
-    )) {
-        Err(Error::Parse { message, .. }) => assert!(
-            message.contains("unknown field `client_groups`"),
-            "{message}"
-        ),
-        other => panic!("{other:?}"),
-    }
     let network = refused(
         "  allowances:\n    - name: a.example.net\n      because: one\n      networks: [dmz]\n",
     );

@@ -391,8 +391,8 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
 
 #[test]
 fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
-    // Not the machine's, not a peer's, not a firewall client's, and not one
-    // the pool hands out: the lowest left.
+    // Not the machine's, not a peer's, and not one the pool hands out: the
+    // lowest left.
     let config = with_its_tunnel(
         indoc! {"
             domain: home.arpa
@@ -406,7 +406,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
                 wireguard:
                   peers:
                     - name: branch-office
-                      address: 192.168.10.3
+                      address: 192.168.10.2
                       key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
         "},
         indoc! {"
@@ -414,19 +414,13 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
               - network: uplink
               - network: office
                 role: provider
-                address: 192.168.10.2
+                address: 192.168.10.1
             dns:
               upstream: [9.9.9.9, 149.112.112.112]
             users:
               - name: nick
             vault:
               unlock: passphrase
-            firewall:
-              client_groups:
-                - name: admins
-                  network: office
-                  clients:
-                    - address: 192.168.10.1
         "},
     );
     let claims = derive(&config);
@@ -436,7 +430,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
     else {
         panic!("a neighbour asked for");
     };
-    assert_eq!((address.as_str(), answered), ("192.168.10.4", false));
+    assert_eq!((address.as_str(), answered), ("192.168.10.3", false));
 }
 
 #[test]

@@ -49,8 +49,9 @@
 //!   machine, as a vault that does not open does.
 //! - **No `/etc/fstab`** (master prompt D-30): mount units, named as systemd
 //!   names them after their paths.
-//! - **The ARC's share of the memory is derived** ([`Config::arc_share`]):
-//!   carried at [`ARC_SHARE`], and worked out in bytes by `atomos-init`
+//! - **The ARC's share of the memory is half**
+//!   ([`atomos_config::schema::storage::ARC_SHARE`]): carried at
+//!   [`ARC_SHARE`], and worked out in bytes by `atomos-init`
 //!   from the memory the machine has, before anything loads the module.
 //!   Nothing of a shell's is in a `modprobe.d` file: kmod reads a backslash
 //!   there as an escape, and drops it.
@@ -250,7 +251,7 @@ fn pools(config: &Config) -> Option<Step> {
     )
     .declared("pools.name", at(&first.name))
     .reads_nothing()
-    .with(ARC, config.arc_share().to_string());
+    .with(ARC, atomos_config::schema::storage::ARC_SHARE.to_string());
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
     for path in [LOADED, ARC_SHARE] {
         step = step.writes(Place::path(path));

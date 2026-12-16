@@ -25,7 +25,6 @@ mod mounts;
 mod networks;
 mod operator_tests;
 mod packages;
-mod postgres;
 mod services;
 mod ssh;
 mod state;

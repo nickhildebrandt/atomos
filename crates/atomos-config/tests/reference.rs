@@ -12,8 +12,9 @@
 //! reference writes under a name the schema no longer has is refused as it is
 //! read, by `configurations.rs`. The few fields the types read that a file
 //! may not write -- a project's test's `on` and `by`, read into the type a
-//! machine's test is too -- are each shown to be refused, by a file of that
-//! kind that writes it.
+//! machine's test is too, and the keys the language once had whose function
+//! left it (`atomos_config::schema::removed`) -- are each shown to be
+//! refused, by a file of that kind that writes it.
 //!
 //! That the reference passes the check, as `atomos validate` reads it short
 //! of the clock and the files on the disk, is the test of every configuration
@@ -499,9 +500,10 @@ fn schema<T: DeserializeOwned>() -> (BTreeSet<Vec<String>>, BTreeSet<Vec<String>
             }
             // A reader that refused what it was handed in words of its own
             // may be a block that hides its fields from the walk, and from
-            // this test.
+            // this test -- but a removed key, which refuses whatever is
+            // written there, naming the decision that took it.
             None => assert!(
-                !shown.worded,
+                !shown.worded || removed(&written(&place)),
                 "a reader at {place:?} refuses a key without naming the fields it reads: \
                  refuse it with serde's `unknown_field`, as `deny_unknown_fields` does"
             ),
@@ -704,10 +706,12 @@ struct Unwritten {
     kind: Kind,
     /// The field, and every field below it.
     field: &'static str,
-    /// The field the reader refuses it at.
+    /// The field the reader refuses it at: `syntax`, where it refuses it
+    /// as it reads the file.
     refused: &'static str,
     /// A file of that kind that writes it: a machine's, of the machine
-    /// `evidence` of the project below, [`PROJECT`]; or a project's own.
+    /// `evidence` of the project below, [`PROJECT`]; or a project's own,
+    /// what follows [`PROJECT`].
     text: &'static str,
 }
 
@@ -726,7 +730,9 @@ machines:
 
 /// The fields the schema's types read and a file of a kind does not write:
 /// what a project's test names, in a machine's file, whose tests are its
-/// own -- read into the one type a test of either file is.
+/// own -- read into the one type a test of either file is; and a key the
+/// language once had whose function left it, in any file, refused as it is
+/// read with the decision that took it ([`removed`]).
 const UNWRITTEN: &[Unwritten] = &[
     Unwritten {
         kind: Kind::Machine,
@@ -742,7 +748,61 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "tests:\n  - name: telnet-closed\n    by: evidence\n    port: tcp/23\n    \
                holds: false\nnetworks:\n  - network: lan\n",
     },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "postgres",
+        refused: "syntax",
+        text: "postgres:\n  databases:\n    - name: notes\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "tests.postgres",
+        refused: "syntax",
+        text: "tests:\n  - name: notes\n    postgres: SELECT true\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "tests.postgres",
+        refused: "syntax",
+        text: "tests:\n  - name: notes\n    on: evidence\n    postgres: SELECT true\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "firewall.client_groups",
+        refused: "syntax",
+        text: "firewall:\n  client_groups:\n    - name: printers\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "firewall.routes.client_groups",
+        refused: "syntax",
+        text: "firewall:\n  routes:\n    - from: lan\n      to: wan\n      client_groups: [admins]\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "dns.allowances.client_groups",
+        refused: "syntax",
+        text: "dns:\n  allowances:\n    - name: a.example.net\n      because: one\n      \
+               client_groups: [printers]\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "dns.allowances.client_groups",
+        refused: "syntax",
+        text: "dns:\n  allowances:\n    - name: a.example.net\n      because: one\n      \
+               client_groups: [printers]\n",
+    },
 ];
+
+/// Whether `field` is a key of [`UNWRITTEN`] the language once had and
+/// whose function left it: refused as the file is read, whatever is written
+/// there, in words of its own.
+fn removed(field: &[String]) -> bool {
+    let field = field.join(".");
+    UNWRITTEN
+        .iter()
+        .any(|unwritten| unwritten.refused == "syntax" && unwritten.field == field)
+}
 
 /// Whether `field` is `unwritten` or a field below it.
 fn within(field: &[String], unwritten: &str) -> bool {
@@ -757,8 +817,11 @@ fn unwritten(kind: Kind, field: &[String]) -> bool {
         .any(|unwritten| unwritten.kind == kind && within(field, unwritten.field))
 }
 
-/// How the reader says `text`, a machine's file: its refusal, or nothing.
-fn said(text: &str) -> Result<(), Error> {
+/// How the reader says `text`, a file of `kind`: its refusal, or nothing.
+fn said(kind: Kind, text: &str) -> Result<(), Error> {
+    if kind == Kind::Project {
+        return project::read(project::FILE, &format!("{PROJECT}{text}")).map(drop);
+    }
     let read = project::read(project::FILE, PROJECT)?;
     let entry = &read.machines[0];
     let machine = project::machine("evidence.atomos.yaml", text)?;
@@ -797,8 +860,8 @@ fn the_reference_writes_every_field_the_schema_reads() {
     // The walk reaches every block: a block it could not open would read as
     // a field with nothing below it, and pass.
     for (schema, deep) in [
-        (&machine, "postgres.clients.databases.access"),
-        (&machine, "firewall.client_groups.connections.new"),
+        (&machine, "pools.datasets.path"),
+        (&machine, "firewall.routes.download"),
         (&machine, "networks.pppoe.authentication"),
         (&machine, "variables.*.working_directory"),
         (&project, "networks.wireguard.peers.tunnel"),
@@ -853,7 +916,7 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses() {
             unwritten.field,
             unwritten.kind
         );
-        match said(unwritten.text) {
+        match said(unwritten.kind, unwritten.text) {
             Err(error) => assert_eq!(
                 refused_at(&error),
                 unwritten.refused,

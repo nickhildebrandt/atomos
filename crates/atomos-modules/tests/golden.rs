@@ -196,20 +196,6 @@ fn backup_writes_its_goldens() {
 }
 
 #[test]
-fn postgres_writes_its_goldens() {
-    // Two databases on a machine with nothing to keep them on, and the same
-    // on one with a pool, which the server waits for.
-    let declared = "postgres:\n  databases:\n    - name: wiki\n    - name: shop\n\
-                    acknowledge:\n  - warning: databases-in-memory\n    because: a test \
-                    bench, which begins empty\n";
-    built(declared).golden("postgres", "postgres/in-memory");
-    let kept = "target: vm\npostgres:\n  databases:\n    - name: wiki\n\
-                pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-                capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
-    built(kept).golden("postgres", "postgres/kept");
-}
-
-#[test]
 fn services_writes_its_goldens() {
     // The test laptop's release page (Q-332): Debian's nginx, on port 80 of
     // the home network, reading the releases' directory -- and a program the

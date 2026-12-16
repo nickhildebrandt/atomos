@@ -10,7 +10,7 @@
 //! reads when the vault opens. From it the keyring issues the **servers'**
 //! intermediate afresh at every boot -- no stored state, nothing renewed by
 //! hand -- which signs what the machine's TLS servers show: its time
-//! server's NTS keys and PostgreSQL. Here, rather than on either side,
+//! server's NTS keys. Here, rather than on either side,
 //! because both the command and the keyring link this crate and neither may
 //! link the other.
 //!
@@ -196,62 +196,14 @@ impl Issued {
             ends: self.ends,
         })
     }
-
-    /// A certificate for a client, `name` -- a device, an account; no name a
-    /// server is known by -- issued by this intermediate at `now` for `days`
-    /// (Q-180): what `atomos` issues a client on the build machine. It
-    /// outlives the intermediate's certificate, which is
-    /// issued again at every boot with the same key (Q-279) and verifies it
-    /// as the one before did.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] if this intermediate or its key do not read, or if the
-    /// certificate cannot be made or signed.
-    pub fn client(&self, name: &str, days: i64, now: SystemTime) -> Result<Self, Error> {
-        let issuer = X509::from_pem(self.certificate.as_bytes())
-            .map_err(failed("reading a client intermediate"))?;
-        let issuing = PKey::private_key_from_pem(self.key.expose_secret().as_bytes())
-            .map_err(failed("reading a client intermediate's key"))?;
-        let from = seconds(now)? - SKEW;
-        let until = from + SKEW + days * DAY;
-        let key = key()?;
-        let certificate = signed(
-            name,
-            (from, until),
-            &key,
-            Some((&issuer, &issuing)),
-            Usage::Client,
-            |builder| {
-                builder.append_extension(BasicConstraints::new().critical().build()?)?;
-                builder.append_extension(ExtendedKeyUsage::new().client_auth().build()?)
-            },
-        )
-        .map_err(failed("signing a client's certificate"))?;
-        Ok(Self {
-            certificate: pem(&certificate).map_err(failed("writing a client's certificate"))?,
-            key: SecretString::from(
-                String::from_utf8(
-                    key.private_key_to_pem_pkcs8()
-                        .map_err(failed("writing a client's key"))?,
-                )
-                .map_err(|_| Error {
-                    what: "writing a client's key",
-                    why: "it is not text".to_owned(),
-                })?,
-            ),
-            ends: until,
-        })
-    }
 }
 
 /// What a certificate's key may be used for: signing certificates, or
-/// proving a server's handshake, or a client's.
+/// proving a server's handshake.
 #[derive(Clone, Copy)]
 enum Usage {
     Authority,
     Server,
-    Client,
 }
 
 impl Root {
@@ -410,57 +362,6 @@ impl Root {
         })
     }
 
-    /// The authority of the machine's PostgreSQL's clients (Q-264), issued
-    /// now: its own root -- signed by itself, so that the server, which
-    /// takes no chain short of a root, trusts it and nothing else of the
-    /// instance's -- with a key derived from the root's for it alone, the
-    /// same at every issue (Q-279). What it
-    /// signed at one boot, or on the build machine, verifies at the next.
-    /// Valid from an hour ago for [`INTERMEDIATE_DAYS`], or until the root
-    /// ends.
-    ///
-    /// Beside the instance's root rather than under it: OpenSSL, which the
-    /// server verifies with, takes a certificate as an anchor only where it
-    /// is a root, and with the instance's root as the anchor every
-    /// certificate an intermediate of the instance's issued would be one too.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] if its key cannot be derived or it cannot be signed.
-    pub fn postgres_clients(&self, now: SystemTime) -> Result<Issued, Error> {
-        let from = seconds(now)? - SKEW;
-        let until = (from + INTERMEDIATE_DAYS * DAY).min(self.ends()?);
-        let key = derived(&self.key, POSTGRES_CLIENTS)?;
-        let certificate = signed(
-            &format!("{} PostgreSQL clients", self.named()),
-            (from, until),
-            &key,
-            None,
-            Usage::Authority,
-            |builder| {
-                builder.append_extension(
-                    BasicConstraints::new().critical().ca().pathlen(0).build()?,
-                )?;
-                builder.append_extension(ExtendedKeyUsage::new().client_auth().build()?)
-            },
-        )
-        .map_err(failed("signing the PostgreSQL clients' authority"))?;
-        Ok(Issued {
-            certificate: pem(&certificate).map_err(failed("writing an authority"))?,
-            key: SecretString::from(
-                String::from_utf8(
-                    key.private_key_to_pem_pkcs8()
-                        .map_err(failed("writing an authority's key"))?,
-                )
-                .map_err(|_| Error {
-                    what: "writing an authority's key",
-                    why: "it is not text".to_owned(),
-                })?,
-            ),
-            ends: until,
-        })
-    }
-
     /// The instance's name, as the root's own carries it.
     fn named(&self) -> String {
         let name = self
@@ -545,7 +446,7 @@ fn signed(
             .key_cert_sign()
             .crl_sign()
             .build()?,
-        Usage::Server | Usage::Client => KeyUsage::new().critical().digital_signature().build()?,
+        Usage::Server => KeyUsage::new().critical().digital_signature().build()?,
     })?;
     let identifier = SubjectKeyIdentifier::new().build(
         &builder.x509v3_context(issuer.map(|(certificate, _)| certificate.as_ref()), None),
@@ -595,60 +496,6 @@ fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
     }
     out.extend_from_slice(contents);
     out
-}
-
-/// What the key of the PostgreSQL clients' authority is derived for (Q-264):
-/// a purpose of its own, ended by a byte no purpose holds.
-const POSTGRES_CLIENTS: &[u8] = b"atomos postgres clients\0";
-
-/// The P-384 key of what `purpose` says -- the PostgreSQL clients'
-/// authority, for [`POSTGRES_CLIENTS`] -- derived from the root's (Q-279):
-/// HKDF-SHA-384 (RFC 5869) over the root's private scalar, for the
-/// purpose, and the 64 bytes it gives made a
-/// scalar as FIPS 186-5 makes one from extra random bits (A.2.1): reduced
-/// modulo the group's order less one, and one added, so that it is never
-/// zero and its bias is 2^-128.
-fn derived(root: &PKey<Private>, purpose: &[u8]) -> Result<PKey<Private>, Error> {
-    use openssl::bn::BigNumContext;
-    use openssl::ec::EcPoint;
-    use openssl::md::Md;
-    use openssl::pkey::Id;
-    use openssl::pkey_ctx::PkeyCtx;
-    use secrecy::ExposeSecretMut as _;
-
-    let deriving = failed("deriving an authority's key");
-    let secret = SecretBox::new(Box::new(
-        root.ec_key().map_err(&deriving)?.private_key().to_vec(),
-    ));
-    let mut bytes = SecretBox::new(Box::new([0_u8; 64]));
-    let mut hkdf = PkeyCtx::new_id(Id::HKDF).map_err(&deriving)?;
-    hkdf.derive_init().map_err(&deriving)?;
-    hkdf.set_hkdf_md(Md::sha384()).map_err(&deriving)?;
-    hkdf.set_hkdf_key(secret.expose_secret())
-        .map_err(&deriving)?;
-    hkdf.add_hkdf_info(purpose).map_err(&deriving)?;
-    hkdf.derive(Some(bytes.expose_secret_mut()))
-        .map_err(&deriving)?;
-    let group = EcGroup::from_curve_name(Nid::SECP384R1).map_err(&deriving)?;
-    let mut context = BigNumContext::new_secure().map_err(&deriving)?;
-    let mut less_one = BigNum::new().map_err(&deriving)?;
-    group
-        .order(&mut less_one, &mut context)
-        .map_err(&deriving)?;
-    less_one.sub_word(1).map_err(&deriving)?;
-    let wide = BigNum::from_slice(bytes.expose_secret()).map_err(&deriving)?;
-    let mut scalar = BigNum::new_secure().map_err(&deriving)?;
-    scalar
-        .nnmod(&wide, &less_one, &mut context)
-        .map_err(&deriving)?;
-    scalar.add_word(1).map_err(&deriving)?;
-    let mut point = EcPoint::new(&group).map_err(&deriving)?;
-    point
-        .mul_generator2(&group, &scalar, &mut context)
-        .map_err(&deriving)?;
-    EcKey::from_private_components(&group, &scalar, &point)
-        .and_then(PKey::from_ec_key)
-        .map_err(deriving)
 }
 
 /// A P-384 key from the machine's randomness.

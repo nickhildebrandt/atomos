@@ -244,23 +244,6 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 "a filesystem filled is a disturbance of its own (Q-265), not a test's breaker",
             ),
         ),
-        Kind::Postgres(query, contains) => (
-            "tests.postgres",
-            query.defined.line(),
-            Level::Three,
-            queried(
-                &test.database.as_ref()?.value,
-                &query.value,
-                contains.map(|text| text.value.as_str()),
-                test.timeout_seconds(),
-                not,
-            ),
-            Breaker::Unbreakable(
-                Why::Operators,
-                "a query of the operator's: it says what is asked, and nothing says how to make \
-                 that untrue",
-            ),
-        ),
         Kind::Port(_)
         | Kind::Route(..)
         | Kind::Ping(_)
@@ -368,8 +351,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Link(..)
         | Kind::Listening(_)
         | Kind::Memory(_)
-        | Kind::Disk(..)
-        | Kind::Postgres(..) => return None,
+        | Kind::Disk(..) => return None,
     })
 }
 
@@ -442,7 +424,6 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Listening(_)
         | Kind::Memory(_)
         | Kind::Disk(..)
-        | Kind::Postgres(..)
         | Kind::Port(_)
         | Kind::Route(..)
         | Kind::Ping(_)
@@ -558,7 +539,6 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Listening(_)
         | Kind::Memory(_)
         | Kind::Disk(..)
-        | Kind::Postgres(..)
         | Kind::Port(_)
         | Kind::Route(..)
         | Kind::Ping(_)
@@ -595,17 +575,8 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
         None => None,
     };
     Some(match (port, not) {
-        (None, false) => Check::RoutesFrom {
-            from,
-            to,
-            member: None,
-        },
-        (Some(port), false) => Check::ForwardsPort {
-            from,
-            to,
-            port,
-            member: None,
-        },
+        (None, false) => Check::RoutesFrom { from, to },
+        (Some(port), false) => Check::ForwardsPort { from, to, port },
         (port, true) => Check::DoesNotRouteFrom { from, to, port },
     })
 }
@@ -720,55 +691,6 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
     );
     let (breaks, mends) = if not { (start, stop) } else { (stop, start) };
     Breaker::Commands { breaks, mends }
-}
-
-/// A query of the machine's PostgreSQL, as its superuser, in `database`,
-/// limited to `seconds`: answering true -- `t`, the whole answer -- or, with
-/// `contains`, holding that; turned round, answering false, or not holding
-/// it. A query that fails answers neither.
-fn queried(database: &str, query: &str, contains: Option<&str>, seconds: u32, not: bool) -> Check {
-    let limit = seconds.to_string();
-    let dbname = format!("--dbname={database}");
-    let asked = [
-        "timeout",
-        &limit,
-        "runuser",
-        "-u",
-        "postgres",
-        "--",
-        super::postgres::PSQL,
-        "--no-psqlrc",
-        "--no-align",
-        "--tuples-only",
-        "--set=ON_ERROR_STOP=1",
-        &dbname,
-        "--command",
-        query,
-    ];
-    match (contains, not) {
-        (Some(needle), false) => Check::CommandOutputContains {
-            argv: words(&asked),
-            needle: needle.to_owned(),
-        },
-        (Some(needle), true) => Check::CommandOutputExcludes {
-            argv: words(&asked),
-            needle: needle.to_owned(),
-        },
-        (None, _) => {
-            let mut argv = words(&[
-                "sh",
-                "-c",
-                if not {
-                    "test \"$(\"$@\")\" = f"
-                } else {
-                    "test \"$(\"$@\")\" = t"
-                },
-                "sh",
-            ]);
-            argv.extend(words(&asked));
-            Check::CommandSucceeds { argv }
-        }
-    }
 }
 
 /// A unit active, or not.

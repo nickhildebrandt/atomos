@@ -124,6 +124,8 @@ hours to find -- where a feed is doubtful, the protection fails open.
   by Unbound's tags: a network by its range, a group's client by its
   address. A name let through ends the search for its clients, an answer
   whose address a feed lists included.
+  *Amended 2026-12-16 (owner, voice): client groups are removed; an
+  allowance is scoped to networks alone.*
 - **The project alone turns the protection off**, `dns.threat_protection:
   false`, and only as an acknowledged risk acceptance -- MAB's form
   (decision 0085, Q-338's acknowledgement): the warning

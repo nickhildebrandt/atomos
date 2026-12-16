@@ -41,8 +41,7 @@ machine's name, the snapshot's and its GUID -- ZFS's own number for it --
 so that the machine can know its own snapshots again where it lost
 everything else. The machine keeps its snapshots for two weeks and the
 bookmarks, which hold no data, for as long as a hub keeps a backup at the
-most. PostgreSQL writes out what it holds just before its pool's snapshot,
-and recovers the rest from its write-ahead log as after a power cut.
+most.
 
 ## Raw sends, pulled
 

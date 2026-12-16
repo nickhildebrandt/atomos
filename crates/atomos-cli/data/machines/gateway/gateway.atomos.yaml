@@ -3,8 +3,8 @@
 # crosses between its networks -- asked by the prober, a second machine with a
 # card on each wire. It joins the world by DHCP, runs a network with
 # addresses to hand out and one without, and lets the first out to the world
-# and to two ports of the second, one of them UDP -- and its administrators to
-# a third, and the cameras of the second out to the world, each group alone.
+# and to three ports of the second, one of them UDP, and the second out to the
+# world.
 # A fourth network, for telephones, arrives tagged on the first's wire: a
 # trunk, which the prober stands on as it stands on any other.
 
@@ -45,29 +45,14 @@ vault:
   unlock: hypervisor
 
 firewall:
-  client_groups:
-    - name: admins
-      network: private
-      clients:
-        - address: 192.168.10.20
-          mac: "52:54:00:00:32:01"
-    - name: cameras
-      network: dmz
-      clients:
-        - address: 172.16.20.30
   routes:
     - from: private
       to: uplink
     - from: private
       to: dmz
-      ports: [tcp/443, udp/5060]
-    - from: private
-      to: dmz
-      client_groups: [admins]
-      ports: [tcp/22]
+      ports: [tcp/443, udp/5060, tcp/22]
     - from: dmz
       to: uplink
-      client_groups: [cameras]
 
 ssh:
   reachable_from: [private]

@@ -16,7 +16,7 @@ use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
 use super::building::{prober, whole};
 use super::disturbing::{Disturbance, Disturbed};
-use super::handing::{copied, devices, instance_root, logins, postgres_clients, stood_for};
+use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::report::{Answer, Broken};
 use super::{
     Asked, Beside, Boot, Carried, disturbing, enrolling, leaving, plan, prober_doubts_itself,
@@ -95,7 +95,6 @@ pub(super) fn tested(
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
-    let clients = postgres_clients(&carried.claims, shadow.as_ref(), &display)?;
     let stood = stood_for(carried, shadow.as_ref(), (&display, asked.hub))?;
     let boot = Boot {
         path,
@@ -109,7 +108,6 @@ pub(super) fn tested(
             authority: authority.as_deref(),
             devices: devices.as_deref(),
             logins: logins.as_deref(),
-            clients: clients.as_deref(),
             stood: Some(&stood),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
             unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),

@@ -17,8 +17,11 @@ means. This holds the table to the schema and to the rules:
 - **A kind of the rules'.** `identity`, `fact`, `choice`, `opening`,
   `narrowing`, `derived` or `tuning` for a field that holds a value; `list`,
   `feature` or `settings` for one that holds others (D1); `record` for what
-  atomos's own commands write and sign. A field that holds others is of a
-  container's kind, and one that holds a value of a value's.
+  atomos's own commands write and sign; `removed` for a key the language
+  once had and whose function left it (Q-331), which a file never writes:
+  its absence is nothing, and its row says it is refused wherever it is
+  written. A field that holds others is of a container's kind, and one that
+  holds a value of a value's.
 - **One kind for one leaf name** (N1), across both files: `reachable_from`
   is an opening wherever it is written, `address` a fact. A leaf that holds
   others in one place and a value in another is two words in one; among
@@ -26,12 +29,12 @@ means. This holds the table to the schema and to the rules:
   what its absence means as a block, so `list`, `feature` and `settings`
   may differ -- with an opening and its narrowing one kind, the two sides
   of who reaches what (`ports`: a route's narrows, a service's opens).
-  Apart are a record, which no person writes; a reference named, by P3,
-  for the list it refers to -- in a block that encloses it, or, for a
-  narrowing, anywhere in its file (`dns.allowances.client_groups`, the
-  names of `firewall.client_groups`); and a test's kind key -- a
-  row of `tests` whose absence reads `none: a kind of test, ...` -- which
-  names the property the test asks of rather than setting it
+  Apart are a record, which no person writes; a removed key, which names
+  nothing there is; a reference named, by P3, for the list it refers to,
+  in a block that encloses it (`dns.allowances.networks`, the names of
+  `networks`); and a test's kind key -- a row of `tests` whose absence
+  reads `none: a kind of test, ...` -- which names the property the test
+  asks of rather than setting it
   (`tests.dhcp` beside `networks.dhcp`); a test's other fields, `port`,
   `timeout`, `on`, are compared like any.
 - **Required is said, and why.** A field the schema reads with no default
@@ -64,7 +67,14 @@ import sys
 VALUES = {"identity", "fact", "choice", "opening", "narrowing", "derived", "tuning"}
 CONTAINERS = {"list", "feature", "settings"}
 RECORD = "record"
-KINDS = VALUES | CONTAINERS | {RECORD}
+# A key the language once had and whose function left it (Q-331): never
+# written, so never required, and its absence nothing.
+REMOVED = "removed"
+KINDS = VALUES | CONTAINERS | {RECORD, REMOVED}
+# What a removed key's row says of its absence: nothing, and that the key
+# is refused wherever it is written.
+REMOVED_SAID = "none: refused wherever it is written"
+
 # Kinds whose absence always has an answer (D2, D3, D8; an opening's is
 # that nothing is reached): never required, but as the one field of a
 # block written for it.
@@ -116,18 +126,16 @@ def leaf_of(path):
 
 def compared(rows):
     """The rows the one-kind rule compares, by leaf name: every row but a
-    record, a test's kind key, and a reference named, by P3, for the list
-    it refers to -- a value whose leaf is that of a list declared in a block
-    that encloses it, or at the file's top (`firewall.routes.client_groups`,
-    the names of `firewall.client_groups`), or a narrowing whose leaf is that
-    of a list its file declares anywhere, the entries it narrows to
-    (`dns.allowances.client_groups`): one word for one thing, said where it
-    is declared."""
+    record, a removed key, a test's kind key, and a reference named, by P3,
+    for the list it refers to -- a value whose leaf is that of a list
+    declared in a block that encloses it, or at the file's top
+    (`dns.allowances.networks`, the names of `networks`): one word for one
+    thing, said where it is declared."""
     lists = {(file, path) for file, path, kind, _ in rows if kind in CONTAINERS}
     out = {}
     for row in rows:
         file, path, kind, absent = row
-        if kind == RECORD or test_kind(path, absent):
+        if kind in (RECORD, REMOVED) or test_kind(path, absent):
             continue
         leaf, above = leaf_of(path), parent(path)
         scopes = []
@@ -137,8 +145,6 @@ def compared(rows):
         if kind in VALUES and any(
             (file, f"{scope}.{leaf}" if scope else leaf) in lists for scope in scopes
         ):
-            continue
-        if kind == "narrowing" and any(f == file and leaf_of(p) == leaf for f, p in lists):
             continue
         out.setdefault(leaf, []).append(row)
     return out
@@ -175,6 +181,8 @@ def findings(walk, rows):
                 f"{where}: `{kind}` for a field that "
                 + ("holds others: list, feature or settings" if holds else "holds a value")
             )
+        if kind == REMOVED and (need or not absent.startswith(REMOVED_SAID)):
+            out.append(f"{where}: a removed key is never required, and its row says `{REMOVED_SAID}` and why")
         said = refused(absent)
         if need and not said:
             out.append(f"{where}: required, and its row does not say `Refused:` and why")
@@ -225,6 +233,9 @@ def breakers(walk, rows):
     yield "a default said as required", swap(leaf, leaf[:3] + ("Refused: it must be written",))
     yield "a default said as required, in lower case", swap(leaf, leaf[:3] + ("refused: it must be written",))
     yield "a reason of no words", swap(needed, needed[:3] + ("Refused: yes",))
+    gone = next((r for r in rows if r[2] == REMOVED), None)
+    if gone:
+        yield "a removed key said to be absent as any", swap(gone, gone[:3] + ("none",))
     facts = [r for r in rows if refused(r[3]) and r[2] == "fact"]
     if facts:
         row = facts[0]
@@ -254,21 +265,6 @@ def breakers(walk, rows):
     if held:
         added = (held[0], "zz." + leaf_of(held[1]))
         yield "a leaf a list in one place and a value in another", (walk + [added + (False,)], rows + [added + ("fact", "none")])
-    # A narrowing named as a list of the other file alone: the exemption of
-    # a reference is its own file's, and this is two words in one.
-    lists = {(r[0], leaf_of(r[1])) for r in rows if r[2] in CONTAINERS}
-    foreign = next(
-        (
-            (file, leaf)
-            for file, leaf in sorted(lists)
-            if ("project" if file == "machine" else "machine", leaf) not in lists
-        ),
-        None,
-    )
-    if foreign:
-        other = "project" if foreign[0] == "machine" else "machine"
-        added = (other, "zz." + foreign[1])
-        yield "a narrowing named as a list of the other file", (walk + [added + (False,)], rows + [added + ("narrowing", "none")])
     # A test's field that is not its kind key, its name given to a value of
     # another kind and to nothing else: compared like any.
     asked = next(

@@ -67,7 +67,6 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ),
         ));
     }
-    out.extend(databases_in_memory(config));
     out.extend(state_in_memory(config));
     // A raw disk of a machine that is not virtual holds its ESP and the
     // system's slots alone, and nobody may take it for an installed system
@@ -81,30 +80,6 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out
-}
-
-/// Databases with nothing to keep them on (Q-172): the server runs, in
-/// memory, and every reboot begins with them empty.
-fn databases_in_memory(config: &Config) -> Option<Warning> {
-    let postgres = config
-        .postgres
-        .as_ref()
-        .filter(|_| config.postgres_pool().is_none())?;
-    let names: Vec<&str> = postgres
-        .value
-        .databases
-        .iter()
-        .map(|database| database.name.value.as_str())
-        .collect();
-    Some(Warning::new(
-        &warnings::DATABASES_IN_MEMORY,
-        format!(
-            "PostgreSQL keeps {} in memory (postgres, line {}), as this machine has no pool: \
-             every reboot begins with them empty, and what was written to them is gone",
-            names.join(", "),
-            postgres.defined.line()
-        ),
-    ))
 }
 
 /// What the machine's services keep, on a machine with no pool to keep it
@@ -351,26 +326,6 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
             .weighed(&crate::risk::reached_from_the_internet(config, false)),
         );
     }
-    if let Some(postgres) = &config.postgres {
-        for client in &postgres.value.clients {
-            if let Some(named) = client.reachable_from.iter().find(|n| reached(n)) {
-                out.push(
-                    Warning::new(
-                        &warnings::REACHED_FROM_THE_INTERNET,
-                        format!(
-                            "PostgreSQL is reached from the internet by {:?} \
-                             (postgres.clients.reachable_from, line {}): a database has no \
-                             business there -- a WireGuard access brings the client in",
-                            client.name.value,
-                            named.defined.line()
-                        ),
-                    )
-                    .at("postgres.clients.reachable_from", crate::schema::at(named))
-                    .weighed(&crate::risk::reached_from_the_internet(config, true)),
-                );
-            }
-        }
-    }
     for service in &config.services {
         if !service.reachable_from.iter().any(reached) {
             continue;
@@ -528,12 +483,6 @@ mod tests {
         );
         assert_eq!(ssh.len(), 1, "{ssh:?}");
         assert!(ssh[0].starts_with("SSH is reached from the internet"));
-        let database = said(
-            "postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: reporting\n      \
-             reachable_from: [uplink]\n      databases:\n        - database: notes\n",
-        );
-        assert_eq!(database.len(), 1, "{database:?}");
-        assert!(database[0].contains("\"reporting\""));
         // By the next of several ways out the internet reaches into (Q-272)
         // as by the first.
         let ordered = uplink

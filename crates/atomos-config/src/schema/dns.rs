@@ -33,9 +33,9 @@
 //! **Answers checked against security lists** (decision 0089): the resolver
 //! refuses a name a feed of the catalogue lists as malware's, phishing's or
 //! a botnet's -- never an advertiser's -- and says each refusal in the
-//! journal. `allowances` lets a name through, for the networks or the
-//! firewall's client groups it names, with the reason it is safe; the project's
-//! own `dns.allowances` lets one through on every machine of it. `feeds_key`
+//! journal. `allowances` lets a name through, for the networks it names,
+//! with the reason it is safe; the project's own `dns.allowances` lets one
+//! through on every machine of it. `feeds_key`
 //! is abuse.ch's key, which two of the feeds need and which a project whose
 //! `use` is `not_for_profit` or `licensed` may give. Only the project turns
 //! the protection off (`dns.threat_protection: false`, [`ProjectDns`]), and
@@ -45,6 +45,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::removed::{ClientGroups, Removed};
 use super::vault_ref::VaultRef;
 use crate::error::Error;
 
@@ -75,8 +76,8 @@ pub struct Dns {
     pub tls_name: Option<Spanned<String>>,
 
     /// The names the threat feeds never block here, each with why it is
-    /// safe, for the networks or the firewall's client groups it names -- every client of
-    /// the machine where it names neither (decision 0089). Absent, every
+    /// safe, for the networks it names -- every client of the machine where it
+    /// names none (decision 0089). Absent, every
     /// name a feed lists is refused but those atomos needs itself and those
     /// the project allows.
     #[serde(default)]
@@ -100,7 +101,7 @@ pub struct ProjectDns {
     /// clients of the project's networks it names. Said among each
     /// machine's decisions.
     #[serde(default)]
-    pub allowances: Vec<ProjectAllowance>,
+    pub allowances: Vec<Allowance>,
 
     /// `false`: no machine of the project refuses what the threat feeds
     /// list -- a build error until the project acknowledges
@@ -148,36 +149,9 @@ impl ProjectDns {
     }
 }
 
-/// A name the threat feeds never block on every machine of the project,
-/// for whom, and why: a machine's [`Allowance`] without its `client_groups`,
-/// which are one machine's firewall's and so said in that machine's file.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectAllowance {
-    /// The name, which lets every name below it through too.
-    pub name: Spanned<String>,
-    /// Why it is safe: a sentence, required, as an acknowledgement's is.
-    pub because: Spanned<String>,
-    /// The project's networks whose clients it is let through for. Absent,
-    /// every client of every machine.
-    #[serde(default)]
-    pub networks: Vec<Spanned<String>>,
-}
-
-impl ProjectAllowance {
-    /// The allowance, as a machine of the project holds it: for no group.
-    #[must_use]
-    pub fn as_allowance(&self) -> Allowance {
-        Allowance {
-            name: self.name.clone(),
-            because: self.because.clone(),
-            networks: self.networks.clone(),
-            client_groups: Vec::new(),
-        }
-    }
-}
-
-/// A name the threat feeds never block, for whom, and why.
+/// A name the threat feeds never block, for whom, and why: a machine's,
+/// for the networks it serves, and the project's, on every machine of it,
+/// for the project's networks.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Allowance {
@@ -185,13 +159,14 @@ pub struct Allowance {
     pub name: Spanned<String>,
     /// Why it is safe: a sentence, required, as an acknowledgement's is.
     pub because: Spanned<String>,
-    /// The networks whose clients it is let through for. With `client_groups`
-    /// absent too, every client's.
+    /// The networks whose clients it is let through for. Absent, every
+    /// client's.
     #[serde(default)]
     pub networks: Vec<Spanned<String>>,
-    /// The firewall's client groups whose clients it is let through for.
+    /// A scope of named clients inside a network: removed, and refused
+    /// where written ([`ClientGroups`]).
     #[serde(default)]
-    pub client_groups: Vec<Spanned<String>>,
+    pub client_groups: Removed<ClientGroups>,
 }
 
 impl Dns {
@@ -290,19 +265,13 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
 }
 
 /// The project's block: its allowances, as a machine's are held, each
-/// network one of the project's. A group is a machine's firewall's, which
-/// the project's allowance has no field for.
+/// network one of the project's.
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] at the first field that is not one of these.
 pub fn validate_project(path: &str, dns: &ProjectDns, networks: &[&str]) -> Result<(), Error> {
-    let allowances: Vec<Allowance> = dns
-        .allowances
-        .iter()
-        .map(ProjectAllowance::as_allowance)
-        .collect();
-    validate_allowances(path, "dns.allowances", &allowances)?;
+    validate_allowances(path, "dns.allowances", &dns.allowances)?;
     let unknown = dns
         .allowances
         .iter()
@@ -325,8 +294,7 @@ pub fn validate_project(path: &str, dns: &ProjectDns, networks: &[&str]) -> Resu
 }
 
 /// Each allowance of `field` a name a feed could list, said once, with a
-/// reason, and naming each network and group at most once and never with an
-/// empty list.
+/// reason, and naming each network at most once.
 fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Result<(), Error> {
     let refuse =
         |field: &str, location, problem: String, expected: &str, found: String, remedy: &str| {
@@ -367,7 +335,7 @@ fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Res
                 ),
                 "each name once",
                 format!("{:?}", allowance.name.value),
-                "one entry says every network and group the name is let through for",
+                "one entry says every network the name is let through for",
             );
         }
         seen.push((name, &allowance.name));
@@ -382,24 +350,20 @@ fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Res
                  read later",
             );
         }
-        for (field, list) in [
-            (format!("{field}.networks"), &allowance.networks),
-            (format!("{field}.client_groups"), &allowance.client_groups),
-        ] {
-            for (index, entry) in list.iter().enumerate() {
-                if list[..index]
-                    .iter()
-                    .any(|before| before.value == entry.value)
-                {
-                    return refuse(
-                        &field,
-                        at(entry),
-                        format!("{} is named twice", entry.value),
-                        "each once",
-                        format!("{:?}", entry.value),
-                        "a network or a group is named once in an allowance",
-                    );
-                }
+        let list = &allowance.networks;
+        for (index, entry) in list.iter().enumerate() {
+            if list[..index]
+                .iter()
+                .any(|before| before.value == entry.value)
+            {
+                return refuse(
+                    &format!("{field}.networks"),
+                    at(entry),
+                    format!("{} is named twice", entry.value),
+                    "each once",
+                    format!("{:?}", entry.value),
+                    "a network is named once in an allowance",
+                );
             }
         }
     }

@@ -68,6 +68,9 @@ networks:
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
+  - name: printers
+    range: 192.168.30.0/24
+    vlan: 30
   - name: uplink
     internet: exposed
 machines:
@@ -75,14 +78,15 @@ machines:
     instances: one
 ";
 
-/// Its router, which fetches with abuse.ch's key and lets three names
-/// through: one for a group's clients, one for a network's, one for every
-/// client.
+/// Its router, which fetches with abuse.ch's key and lets names through:
+/// two for the printers' network, one for `lan`, one for every client.
 const CLUB_ROUTER: &str = "\
 networks:
   - network: lan
     role: provider
   - network: guests
+    role: provider
+  - network: printers
     role: provider
   - network: uplink
     role: consumer
@@ -93,7 +97,7 @@ dns:
   allowances:
     - name: files.example.net
       because: the printers' firmware is fetched from there
-      client_groups: [printers]
+      networks: [printers]
     - name: tools.example.net
       because: the lab's tools, which a feed listed once by mistake
       networks: [lan]
@@ -101,13 +105,7 @@ dns:
       because: the club's calendar
     - name: c2.example.net
       because: the printers' vendor, whose address a feed lists
-      client_groups: [printers]
-firewall:
-  client_groups:
-    - name: printers
-      network: lan
-      clients:
-        - address: 192.168.10.50
+      networks: [printers]
 vault:
   unlock: passphrase
 ";
@@ -192,8 +190,7 @@ fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
 #[test]
 fn threats_writes_its_goldens() {
     // A company's router, Feodo Tracker alone; and a club's, abuse.ch's key
-    // given and three names let through, for a group, a network and every
-    // client.
+    // given and names let through, for two networks and every client.
     common::built_on(OFFICE, ROUTER).golden("threats", "threats/commercial");
     common::built_assembled(of_a_project(CLUB, CLUB_ROUTER)).golden("threats", "threats/club");
 }
@@ -311,13 +308,11 @@ fn an_allowance_is_let_through_for_the_clients_it_names() {
     let image = build_config(&of_a_project(CLUB, CLUB_ROUTER), &Nothing);
     let fragment = text(&image, FRAGMENT);
     for line in [
-        "    define-tag: \"group-printers network-lan\"\n",
+        "    define-tag: \"network-lan network-printers\"\n",
         "    access-control-tag: 192.168.10.0/24 \"network-lan\"\n",
-        "    access-control: 192.168.10.50/32 allow\n",
-        "    access-control-view: 192.168.10.50/32 lan\n",
-        "    access-control-tag: 192.168.10.50/32 \"group-printers network-lan\"\n",
+        "    access-control-tag: 192.168.30.0/24 \"network-printers\"\n",
         "    name: \"allow-1.atomos.ts13.de.\"\n    zonefile: \
-         \"/etc/unbound/policies/allow-1.atomos.ts13.de.rpz\"\n    tags: \"group-printers\"\n",
+         \"/etc/unbound/policies/allow-1.atomos.ts13.de.rpz\"\n    tags: \"network-printers\"\n",
         "    name: \"allow-2.atomos.ts13.de.\"\n    zonefile: \
          \"/etc/unbound/policies/allow-2.atomos.ts13.de.rpz\"\n    tags: \"network-lan\"\n",
     ] {
@@ -330,6 +325,10 @@ fn an_allowance_is_let_through_for_the_clients_it_names() {
         ),
         "every client's, untagged:\n{fragment}"
     );
+    // A network is told apart by its range, and nothing inside it by an
+    // address of its own.
+    assert!(!fragment.contains("/32"), "{fragment}");
+    assert!(!fragment.contains("access-control-view"), "{fragment}");
     let allowed = text(&image, "/etc/unbound/policies/allow-2.atomos.ts13.de.rpz");
     assert!(
         allowed.contains(
@@ -370,8 +369,8 @@ fn threats_ran(step: &Step, image: &mut Rootfs) -> Result<(), String> {
 
 #[test]
 fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
-    // The printers are on lan, which no allowance names here: they carry
-    // their group's tag alone, and guests, which one names, its own.
+    // lan is named by no allowance here: it carries no tag, and guests and
+    // the printers, which one names each, their own.
     let config = of_a_project(
         CLUB,
         &CLUB_ROUTER.replace("networks: [lan]", "networks: [guests]"),
@@ -379,7 +378,7 @@ fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
     let step = step_of(&config);
     assert_eq!(
         step.inputs.get("tagged").map(String::as_str),
-        Some("192.168.20.0/24\t-\tnetwork-guests\n192.168.10.50/32\tlan\tgroup-printers"),
+        Some("192.168.20.0/24\tnetwork-guests\n192.168.30.0/24\tnetwork-printers"),
         "{step:?}"
     );
     // A network with no subnet of its own has no clients to name: its
@@ -393,7 +392,7 @@ fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
     let step = step_of(&unaddressed);
     assert_eq!(
         step.inputs.get("tagged").map(String::as_str),
-        Some("192.168.10.50/32\tlan\tgroup-printers"),
+        Some("192.168.30.0/24\tnetwork-printers"),
         "{step:?}"
     );
 }
@@ -483,12 +482,13 @@ fn published(names: &[&str]) -> String {
 /// What the resolver of the club's router answers: a server standing for
 /// the internet on 127.0.0.2, which answers every test name, and the
 /// router's own Unbound on what the build wrote, the feeds' zones as the
-/// fetcher keeps them; asked from a client of `lan`, a printer of the group,
-/// and a client of `guests`.
+/// fetcher keeps them; asked from a client of `lan`, a printer on
+/// `printers`, and a client of `guests`.
 const ASKED: &str = "\
 ip link set lo up && ip link add lan type dummy && ip link set lan up
 ip address add 192.168.10.1/24 dev lan && ip address add 192.168.10.5/24 dev lan
-ip address add 192.168.10.50/24 dev lan
+ip link add printers type dummy && ip link set printers up
+ip address add 192.168.30.1/24 dev printers && ip address add 192.168.30.50/24 dev printers
 ip link add guests type dummy && ip link set guests up
 ip address add 192.168.20.1/24 dev guests && ip address add 192.168.20.5/24 dev guests
 mount -t tmpfs tmpfs /run && mkdir -p /run/unbound
@@ -599,10 +599,10 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          asked evil.example.net 192.168.10.5 192.168.10.1 evil\n\
          asked c2.example.net 192.168.10.5 192.168.10.1 command\n\
          asked fine.example.net 192.168.10.5 192.168.10.1 fine\n\
-         asked c2.example.net 192.168.10.50 192.168.10.1 command-printer\n\
+         asked c2.example.net 192.168.30.50 192.168.30.1 command-printer\n\
          asked canary.urlhaus.threats.atomos.ts13.de 192.168.10.5 192.168.10.1 canary\n\
          asked files.example.net 192.168.10.5 192.168.10.1 files-lan\n\
-         asked files.example.net 192.168.10.50 192.168.10.1 files-printer\n\
+         asked files.example.net 192.168.30.50 192.168.30.1 files-printer\n\
          asked tools.example.net 192.168.10.5 192.168.10.1 tools-lan\n\
          asked tools.example.net 192.168.20.5 192.168.20.1 tools-guests\n\
          asked www.shared.example.net 192.168.20.5 192.168.20.1 shared\n\
@@ -647,7 +647,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
             // lists does not refuse its answer.
             "command-printer=NOERROR qr rd ra 45.33.32.156",
             "canary=NXDOMAIN qr aa rd ",
-            // Let through for the printers alone.
+            // Let through for the printers' network alone.
             "files-lan=NXDOMAIN qr aa rd ",
             "files-printer=NOERROR qr rd ra 45.33.32.8",
             // For the network `lan`, and not `guests`.

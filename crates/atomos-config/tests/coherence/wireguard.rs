@@ -133,8 +133,8 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
 #[test]
 fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     // Q-197: a device that sends everything through the tunnel is routed to
-    // the public network -- by a route for its network, or for a group that
-    // lists it -- or it would reach nothing.
+    // the public network by a route for its network, or it would reach
+    // nothing.
     let whole = project_replacing("key: generate", WRITTEN).replace(
         "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n          tunnel: full\n",
@@ -164,21 +164,6 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     accepts_on(
         &whole,
         &routed("  routes:\n    - from: vpn\n      to: uplink\n"),
-    );
-    // A route for a group the device is not in is no way out for it.
-    let grouped = |client: &str| {
-        routed(&format!(
-            "  client_groups:\n    - name: sensors\n      network: vpn\n      clients:\n        \
-             - address: {client}\n  routes:\n    - from: vpn\n      to: uplink\n      client_groups: \
-             [sensors]\n"
-        ))
-    };
-    accepts_on(&whole, &grouped("10.99.0.2"));
-    assert_eq!(
-        expect_contradiction_on(&whole, &grouped("10.99.0.3"))
-            .primary
-            .field,
-        "networks.wireguard.peers.tunnel"
     );
     // Said as anything else, refused, naming the two it may be.
     let sideways = on(&whole.replace("tunnel: full", "tunnel: sideways"), VAULTED)

@@ -39,7 +39,7 @@
 //! The program itself is not written here: it is one of the programs atomos
 //! ships for the target, which the build puts into the image.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
@@ -102,49 +102,22 @@ const NFTABLES: &str = "nftables.service";
 pub struct Threats;
 
 /// The clients the allowances name, told apart by tags: each network an
-/// allowance names, by its subnet, and each client of a group an allowance
-/// names, by its address -- answered from its network's view, and with
-/// every tag it carries, its network's among them where that is used.
+/// allowance names, by its subnet.
 fn tagged(config: &Config, used: &BTreeSet<String>) -> Vec<Tagged> {
-    let mut out = Vec::new();
-    for network in &config.networks {
-        let tag = atomos_config::threats::network_tag(&network.name.value);
-        if !used.contains(&tag) {
-            continue;
-        }
-        if let Some(subnet) = atomos_config::schema::networks::subnet(&network.address.value) {
-            out.push(Tagged {
-                clients: subnet,
-                view: None,
-                tags: vec![tag],
-            });
-        }
-    }
-    let mut clients: BTreeMap<String, (String, BTreeSet<String>)> = BTreeMap::new();
-    for group in &config.firewall.client_groups {
-        let tag = atomos_config::threats::group_tag(&group.name.value);
-        if !used.contains(&tag) {
-            continue;
-        }
-        for client in &group.clients {
-            let (_, tags) = clients
-                .entry(format!("{}/32", client.address.value))
-                .or_insert_with(|| (group.network.value.clone(), BTreeSet::new()));
-            tags.insert(tag.clone());
-            let own = atomos_config::threats::network_tag(&group.network.value);
-            if used.contains(&own) {
-                tags.insert(own);
+    config
+        .networks
+        .iter()
+        .filter_map(|network| {
+            let tag = atomos_config::threats::network_tag(&network.name.value);
+            if !used.contains(&tag) {
+                return None;
             }
-        }
-    }
-    for (clients, (view, tags)) in clients {
-        out.push(Tagged {
-            clients,
-            view: Some(view),
-            tags: tags.into_iter().collect(),
-        });
-    }
-    out
+            Some(Tagged {
+                clients: atomos_config::schema::networks::subnet(&network.address.value)?,
+                tags: vec![tag],
+            })
+        })
+        .collect()
 }
 
 impl Module for Threats {
@@ -198,14 +171,7 @@ impl Module for Threats {
             .collect();
         let tagged: Vec<String> = tagged(config, &used)
             .into_iter()
-            .map(|tagged| {
-                format!(
-                    "{}\t{}\t{}",
-                    tagged.clients,
-                    tagged.view.as_deref().unwrap_or("-"),
-                    tagged.tags.join(" ")
-                )
-            })
+            .map(|tagged| format!("{}\t{}", tagged.clients, tagged.tags.join(" ")))
             .collect();
         let passed: Vec<String> = fetched
             .passed
@@ -456,8 +422,7 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
             .into_iter()
             .map(|fields| Tagged {
                 clients: field(&fields, 0),
-                view: Some(field(&fields, 1)).filter(|view| view != "-"),
-                tags: words(field(&fields, 2)),
+                tags: words(field(&fields, 1)),
             })
             .collect(),
     })

@@ -686,25 +686,12 @@ fn moment(seconds: u64) -> String {
     atomos_engine::moment::recorded(UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
-/// What an allowance for some clients says: for whom, why, and where it is
-/// written, in the file `written`.
+/// What an allowance for some clients says: the networks whose clients it
+/// is for, why, and where it is written, in the file `written`.
 fn scoped(allowed: &Allowed, written: &str) -> String {
-    let mut whom = Vec::new();
-    if !allowed.networks.is_empty() {
-        whom.push(format!(
-            "for the clients of {}",
-            allowed.networks.join(", ")
-        ));
-    }
-    if !allowed.client_groups.is_empty() {
-        whom.push(format!(
-            "for the group {}",
-            allowed.client_groups.join(", ")
-        ));
-    }
     format!(
-        "{}, because {}; {written}:{}",
-        whom.join(" and "),
+        "for the clients of {}, because {}; {written}:{}",
+        allowed.networks.join(", "),
         allowed.reason(),
         allowed.at.line
     )
@@ -790,7 +777,7 @@ mod tests {
         text.parse().expect("an address")
     }
 
-    fn allowed(name: &str, networks: &[&str], groups: &[&str]) -> Allowed {
+    fn allowed(name: &str, networks: &[&str]) -> Allowed {
         Allowed {
             name: name.to_owned(),
             because: "the vendor's  update server".to_owned(),
@@ -798,7 +785,6 @@ mod tests {
                 .iter()
                 .map(|network| (*network).to_owned())
                 .collect(),
-            client_groups: groups.iter().map(|group| (*group).to_owned()).collect(),
             at: Location {
                 line: 51,
                 column: 7,
@@ -954,9 +940,9 @@ mod tests {
                 why: "the instance's domain".to_owned(),
             }],
             allowed: vec![
-                allowed("localhost", &[], &[]),
-                allowed("vendor.example.net", &[], &[]),
-                allowed("printers.example.com", &["private"], &[]),
+                allowed("localhost", &[]),
+                allowed("vendor.example.net", &[]),
+                allowed("printers.example.com", &["private"]),
             ],
         };
         let of = |text: &str| standing(&named(text), Some(protection.clone()), None);
@@ -1037,10 +1023,10 @@ mod tests {
         expected.row(["Because", "the vendor's update server"]);
         expected.row(["Written", "gw.yaml:51"]);
         assert_eq!(
-            rows(&Settled::Allowed(allowed("vendor.example.net", &[], &[]))),
+            rows(&Settled::Allowed(allowed("vendor.example.net", &[]))),
             expected
         );
-        let mut project = allowed("vendor.example.net", &[], &[]);
+        let mut project = allowed("vendor.example.net", &[]);
         project.project = true;
         let said = format!("{:?}", rows(&Settled::Allowed(project)));
         assert!(
@@ -1425,16 +1411,9 @@ mod tests {
     #[test]
     fn an_allowance_for_some_clients_says_for_whom_why_and_where() {
         assert_eq!(
-            scoped(
-                &allowed("example.net", &["private", "guests"], &["printers"]),
-                "gw.yaml"
-            ),
-            "for the clients of private, guests and for the group printers, because the \
-             vendor's update server; gw.yaml:51"
-        );
-        assert_eq!(
-            scoped(&allowed("example.net", &[], &["printers"]), "gw.yaml"),
-            "for the group printers, because the vendor's update server; gw.yaml:51"
+            scoped(&allowed("example.net", &["private", "guests"]), "gw.yaml"),
+            "for the clients of private, guests, because the vendor's update server; \
+             gw.yaml:51"
         );
     }
 
@@ -1661,8 +1640,8 @@ mod tests {
             .replace(
                 "  upstream: [9.9.9.9, 149.112.112.112]\n",
                 "  upstream: [9.9.9.9, 149.112.112.112]\n  allowances:\n    - name: \
-                 c2.example.net\n      because: the vendor's update server\n      client_groups: \
-                 [printers]\n",
+                 c2.example.net\n      because: the vendor's update server\n      networks: \
+                 [private]\n",
             );
         let line = gateway
             .lines()
@@ -1690,7 +1669,7 @@ mod tests {
             "no answer: 192.168.10.1:53 did not answer: nothing arrived within 2s",
             "Let through for some clients all the same",
             &format!(
-                "for the group printers, because the vendor's update server; {}:{line}",
+                "for the clients of private, because the vendor's update server; {}:{line}",
                 file.display()
             ),
             &format!(

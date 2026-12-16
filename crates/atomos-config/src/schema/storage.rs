@@ -418,7 +418,7 @@ pub fn dataset(pool: &str, name: &str) -> String {
 }
 
 /// A dataset of a pool's that atomos mounts at boot: one the configuration
-/// declares, or one of atomos's own (the journal's, PostgreSQL's).
+/// declares, or one of atomos's own (the journal's and its sealing key's).
 #[derive(Debug)]
 pub struct MountedDataset<'a> {
     /// The pool it is in.
@@ -444,8 +444,7 @@ pub struct MountedDataset<'a> {
 /// Who the root directory of a dataset atomos makes belongs to on the
 /// running machine, and its mode: [`MADE`], as ZFS makes it for the unit
 /// that makes it -- root, never a user of the moment -- unless the module
-/// whose dataset it is gives it to another, as the journal's and
-/// PostgreSQL's are.
+/// whose dataset it is gives it to another, as the journal's is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Owner {
     /// The user, by name.
@@ -552,11 +551,11 @@ impl super::Config {
 impl super::Config {
     /// Every dataset atomos mounts at boot, pool by pool: each one the
     /// configuration declares, at its `path`; and on the first pool, the
-    /// journal's (Q-136), its sealing key's where it is sealed (Q-439), each
-    /// place the machine's services keep state in (decision 0094) and, where
-    /// PostgreSQL runs, its databases' (Q-141), none of which anything runs
-    /// from. Each encrypted where its pool is, with the pool's key -- but the
-    /// journal's, its sealing key's and the places', with the early key
+    /// journal's (Q-136), its sealing key's where it is sealed (Q-439) and
+    /// each place the machine's services keep state in (decision 0094), none
+    /// of which anything runs from. Each encrypted where its pool is, with the
+    /// pool's key -- but the journal's, its sealing key's and the places',
+    /// with the early key
     /// ([`Key::Early`]): journald moves the journal onto it while the
     /// machine starts, before the keyring that gives the pool its key can,
     /// and Kea and the threat feeds' fetcher, which the vault's secrets do
@@ -643,26 +642,6 @@ impl super::Config {
                     ),
                 });
             }
-        }
-        if let Some(pool) = self.postgres_pool() {
-            out.push(MountedDataset {
-                pool,
-                name: super::postgres::DATASET,
-                path: super::postgres::DIRECTORY,
-                noexec: true,
-                encrypted: pool.is_encrypted().then_some(Key::Pool),
-                // The server's state directory, which systemd gives its
-                // account as it starts it, at the mode it makes one with.
-                owner: Owner {
-                    user: super::postgres::ACCOUNT,
-                    group: super::postgres::ACCOUNT,
-                    mode: 0o755,
-                },
-                because: format!(
-                    "PostgreSQL's databases, in a dataset of their own on the pool {}",
-                    pool.name.value
-                ),
-            });
         }
         out
     }
@@ -856,39 +835,16 @@ impl super::Config {
         }
         out
     }
-
-    /// How much of the machine's memory ZFS's cache, the ARC, may hold at
-    /// most, in per cent ([`ARC_SHARE`]): half -- and where PostgreSQL runs
-    /// beside it, half of what its shared buffers leave, or a quarter where
-    /// they are a size rather than a share. Derived, never written (§6a).
-    #[must_use]
-    pub fn arc_share(&self) -> u8 {
-        use super::units::Memory;
-        match self
-            .postgres
-            .as_ref()
-            .map(|postgres| postgres.value.memory())
-        {
-            None => ARC_SHARE,
-            Some(Memory::Share(share)) => (100 - share.percent().min(100)) / 2,
-            Some(Memory::Size(_)) => ARC_SHARE_BESIDE_A_SIZE,
-        }
-    }
 }
 
-/// The ARC's share of the machine's memory where nothing else runs that
-/// keeps a cache of its own: half. OpenZFS's own default on Linux was that
+/// How much of the machine's memory ZFS's cache, the ARC, may hold at most,
+/// in per cent: half, never written (§6a). OpenZFS's own default on Linux was that
 /// until 2.3, which raised it to all but a gibibyte; atomos keeps the half,
 /// because the ARC is not the kernel's page cache and gives memory back
 /// later than the page cache does, and a machine that keeps half its memory
 /// for zRAM's compressed swap (Q-229) would otherwise have its programs
 /// pushed out by a cache.
 pub const ARC_SHARE: u8 = 50;
-
-/// The ARC's share where PostgreSQL runs beside it with shared buffers of a
-/// size, whose share of the machine is not known before it starts: a
-/// quarter.
-pub const ARC_SHARE_BESIDE_A_SIZE: u8 = 25;
 
 /// `Location::UNKNOWN` reports line 0, which is how everything downstream
 /// tells a default apart from something the file actually says — and why a
@@ -1018,9 +974,8 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
 /// name.
 const RESERVED_POOL_NAMES: &[&str] = &["mirror", "raidz", "draid", "spare"];
 
-/// A name by the one grammar, and none of atomos's own: the journal,
-/// PostgreSQL and the vault's runtime half keep datasets named `atomos-` on
-/// the first pool.
+/// A name by the one grammar, and none of atomos's own: the journal and the
+/// vault's runtime half keep datasets named `atomos-` on the first pool.
 fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
@@ -1039,8 +994,8 @@ fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error
         problem: "a name atomos keeps for its own datasets".to_owned(),
         expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
-        remedy: "atomos keeps the journal, PostgreSQL's data and the vault's runtime half in \
-                 datasets named atomos- on the first pool; name this one by what it holds"
+        remedy: "atomos keeps the journal and the vault's runtime half in datasets named \
+                 atomos- on the first pool; name this one by what it holds"
             .to_owned(),
     }
     .at())

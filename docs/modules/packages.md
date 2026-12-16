@@ -50,11 +50,11 @@ and the build says so for each unit, as a
 it where atomos has one:
 
 ```text
-note[package-unit-disabled]: postgresql-17 brings postgresql.service (from postgresql-common); it is left disabled -- the `postgres` module runs it
+note[package-unit-disabled]: openssh-server brings ssh.service; it is left disabled -- the `ssh` module runs it
 ```
 
 A unit a module of the configuration runs or decides is not said: listing
-`postgresql-17` beside a `postgres` block says nothing. The notice comes from
+`openssh-server` beside an `ssh` block says nothing. The notice comes from
 `atomos build`, not `atomos validate`: what a package's script enables is
 known only from the script. A package's own port has no field of the
 configuration to open it either: the firewall drops everything nobody named.
@@ -122,7 +122,7 @@ a real install is proved to resolve dependencies nobody named.
 - **Recommends are never installed.** A package that is useless without one of
   its recommends needs that one written down too.
 - **What a package's script makes for one machine is not in the image.**
-  `postgresql-17`, or any package that brings ssl-cert, makes the snakeoil key
+  A package that brings ssl-cert makes the snakeoil key
   and certificate as it is installed; so does `openssh-server` its host keys.
   The package facility takes them out after the install; the machine makes
   its own host keys at its start, and no snakeoil pair at all

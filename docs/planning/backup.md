@@ -89,6 +89,10 @@ a processor's minutes on the first run of a large pool, seconds after.
 
 ### 3. PostgreSQL
 
+**Removed 2026-12-16** (owner, voice) with the native PostgreSQL module:
+PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9),
+whose backup is its own. The record of what was built follows.
+
 **Built** ([`backup`](../modules/backup.md)). In atomos the condition holds by
 construction: a machine that backs up has a pool, PostgreSQL keeps its
 databases in a dataset of their own on the first one, and the schema has no
@@ -145,4 +149,4 @@ target, and `atomos test` played a backup and a restore through it.
 
 `atomos test` plays it through whole: an SFTP target in the test world, a
 backup of the machine's pools, a restore of them into a pool made empty, and
-every claim asked again -- PostgreSQL's databases among them.
+every claim asked again.

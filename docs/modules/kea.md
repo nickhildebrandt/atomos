@@ -13,8 +13,8 @@ client is told is decided once, here. Names are [`unbound`](unbound.md)'s.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/kea/kea-dhcp4.conf` | A `provider` network has `dhcp` | The machine's part, whole -- Debian's names example networks: the served networks' interfaces by name, and no other; sockets tried again where an interface has no address yet ([below](#prerequisites)); leases kept in Kea's state directory across a restart -- and across a reboot where the machine has a pool, which keeps `/var/lib/kea` as a dataset of its own, `<pool>/atomos-kea` ([decision 0094](../decisions/0094-one-state-model.md); in memory, lost at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged, where it has none); `authoritative`; twelve hours, renewed at half; a reserved address found first; a client's name of letters, digits, dots and hyphens alone, qualified with its network's domain and sent to no DNS server; no hook library; each network's part included by path |
-| `/etc/kea/subnets/<network>.json` | Once per such network | Kea's number for the network -- its first address, as 32 bits, the same at every build; the subnet and the pool; the router, the resolver and the clock as this machine's address; the network's own subdomain under the project's domain -- the one it declares, or its name -- as the clients' domain and the qualifying suffix; a reservation per client whose hardware address was written down |
+| `/etc/kea/kea-dhcp4.conf` | A `provider` network has `dhcp` | The machine's part, whole -- Debian's names example networks: the served networks' interfaces by name, and no other; sockets tried again where an interface has no address yet ([below](#prerequisites)); leases kept in Kea's state directory across a restart -- and across a reboot where the machine has a pool, which keeps `/var/lib/kea` as a dataset of its own, `<pool>/atomos-kea` ([decision 0094](../decisions/0094-one-state-model.md); in memory, lost at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged, where it has none); `authoritative`; twelve hours, renewed at half; a client's name of letters, digits, dots and hyphens alone, qualified with its network's domain and sent to no DNS server; no hook library; each network's part included by path |
+| `/etc/kea/subnets/<network>.json` | Once per such network | Kea's number for the network -- its first address, as 32 bits, the same at every build; the subnet and the pool; the router, the resolver and the clock as this machine's address; the network's own subdomain under the project's domain -- the one it declares, or its name -- as the clients' domain and the qualifying suffix |
 | `/etc/atomos/lease-names/<network>.conf` | Once per such network | What a lease there may be named ([below](#the-names-of-the-leases)): Kea's number for the network, its first address and prefix length, and its domain; the labels never given there (`refused`: `wpad`, `isatap`, `localhost`); the names the network publishes already (`taken`); each project machine on DHCP there, its name bound to its hardware address or to none (`reserved`), and the names it is answered by besides its lease's (`alias`) |
 | `/usr/lib/atomos/lease-names` | With `kea-dhcp4.conf` | The program that reads Kea's leases and tells Unbound their names |
 | `/etc/systemd/system/atomos-lease-names.service` | The same | Its service, as a user systemd makes up for it, in Kea's group and Unbound's; started, stopped and restarted with Unbound |
@@ -99,7 +99,6 @@ documented on the [`networks`](networks.md#parameters) page:
 | `networks.address` | This machine's address **without** its prefix length: the router, the resolver and the clock a client is told; and the subnet |
 | `networks.dhcp` (the project's run) | The pool. Without it the network is served names and no addresses, and Kea never hears of it |
 | `networks.subdomain`, with `domain` -- or `networks.name` where there is no subdomain | The clients' `domain-name`, the suffix a client's name is qualified with, and the domain in the names file's `network` line |
-| `firewall.client_groups.clients.address` with `mac`, in a group on that network | A reservation: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `address` gets none |
 
 Decided here, and not fields:
 
@@ -224,7 +223,6 @@ What was decided:
 | Router, resolver and clock name `192.168.10.1`, never `192.168.10.1/24` | A client is told where to send packets |
 | The domain and the qualifying suffix are the network's own subdomain, its name where it declares none | A lease's name is under it, never alone, never directly under the project's domain |
 | A second network's part has its own pool, router and suffix, and nothing of the first | Each network's own |
-| One reservation for a printer in two groups; a client with no `mac` absent | A reservation needs something DHCP recognises |
 | A network served without a pool: no Kea at all | Nothing to hand out |
 | The names file says the network, its domain, the labels never given, the names taken, and each project machine on DHCP bound to its card or to none, with its alias on the first network it leases on alone | What a lease may be named |
 | The program is whole and `0755`; its service a made-up user in Kea's and Unbound's groups, bound to Unbound; Kea has no hook, no group and no writable path beyond its own | Kea tells nobody |
@@ -265,7 +263,6 @@ holds its unit to 1.3.
 | --- | --- | --- |
 | `networks:dhcp_range/<network>` | L1 | The network's part holds the pool |
 | `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on the `consumer` network's interface (`ss -0 -p`) -- the negative that matters, asked of the server and not of its configuration. Asked only where the interface is there and Kea serves on another: with neither, no socket is no evidence, and the breaker could make none, so the claim fails rather than holding unasked. Broken by adding the network to Kea's interfaces and restarting it |
-| `firewall:reserved/<group>/<address>` | L1 | The network's part holds the reservation |
 | `hardening:confined/kea-dhcp4-server.service`, `hardening:running/kea-dhcp4-server.service` | L3 | Under 2.2, and active |
 | `hardening:confined/atomos-lease-names.service`, `hardening:running/atomos-lease-names.service` | L3 | Under 1.3, and active |
 | `networks:lease_name_in_its_subdomain/<network>` | L3 | A client of the prober's own, from `02:00:00:00:4e:03` in a network namespace of its own, asks for `mail`: the network's resolver does not answer `mail.<domain>` with its address -- the name is the public one's, the client's is `mail.<network's subdomain>.<domain>`. Broken by naming the network's leases under the project's domain in both places that say it: the names file's `network` line, and the `ddns-qualifying-suffix` Kea qualifies a client's label with in the network's part of its configuration, Kea restarted. The names file alone leaves the lease Kea's, under the subdomain, which the service names nothing -- the claim held while broken at 4ddb22d9; an oracle breaks and mends it with real Kea, Unbound and the service |
@@ -286,28 +283,6 @@ a wire to it, and the client is handed its addresses by Kea.
 **A `provider` network without `dhcp` hands out no addresses.** It is served
 names and the clock, and its clients are configured by hand.
 
-**A reservation needs a `mac`.** A firewall group client written with only an
-`address` inside the network's `dhcp` run would be an address DHCP could hand
-to another machine, and the rule written for the first would then apply to the
-second -- so the check step refuses it. Give the client its `mac`, or an
-address outside the range:
-
-```yaml refused firewall.client_groups.clients.address
-# gw01.atomos.yaml
-networks:
-  - network: private
-    role: provider
-  - network: external
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-firewall:
-  client_groups:
-    - name: printers
-      network: private
-      clients:
-        - address: 192.168.10.150
-```
-
 **A client's name is its own word, and the first to ask has it.** dnsmasq gave
 a name to the client that asked for it last, so any client could take a
 printer's name, or `wpad`; here the first lease keeps it while it lasts. A
@@ -320,38 +295,36 @@ found by name.
 
 ## Example
 
-A gateway with two networks it runs and a printer that keeps its address:
+A gateway with two networks it runs, one of them for the printers alone:
 
 ```yaml
 # gw01.atomos.yaml
 networks:
   - network: private
     role: provider
-  - network: guests
+  - network: printers
     role: provider
   - network: external
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
-  client_groups:
-    - name: printers
-      network: private
-      clients:
-        - address: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
   routes:
     - from: private
       to: external
-    - from: guests
-      to: external
+    - from: private
+      to: printers
+      ports: [tcp/631]
 vault:
   unlock: passphrase
 ```
 
-`kea-dhcp4.conf` then serves `private` and `guests`, including
-`subnets/private.json` with its pool, the router, resolver and clock
-`192.168.10.1`, and the printer's reservation, and `subnets/guests.json` with
-its own. `external` is in neither.
+`kea-dhcp4.conf` then serves `private` and `printers`, including
+`subnets/private.json` with its pool and the router, resolver and clock
+`192.168.10.1`, and `subnets/printers.json` with its own. `external` is in
+neither. A printer is on `printers` because its port or its 802.1X
+certificate puts it there, and is reached across the route by its name under
+that network's subdomain -- never by an address written down for it, which
+any device on the same wire could take.
 
 ## See also
 

@@ -461,19 +461,6 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
     },
     Row {
-        id: "postgres",
-        claims: Claimed::Ids(&["postgres:"]),
-        oracle: Tests(&[
-            "postgresql_reads_what_the_build_writes_and_declares_each_database",
-            "each_client_works_in_its_database_as_it_is_given",
-            "systemd_analyze_scores_the_server_under_its_ceiling",
-        ]),
-        scenario: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
-        // The server stopped and a database renamed, and each asked back, by
-        // the breaking run of the machine that keeps its databases.
-        faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
-    },
-    Row {
         id: "services",
         claims: Claimed::Ids(&[
             "services:enabled/",

@@ -1536,6 +1536,69 @@ check_no_external_commands() {
     note "$build_paths build-path source(s) invoke no external command"
 }
 
+check_stale_components() {
+    # §5c: what atomos removed stays removed. ci/stale-components.py reads
+    # ci/stale-components.tsv -- each removed component by its terms, which
+    # a file names in any case and any convention a name is written in, and
+    # the decision that took its place -- over every file git knows or would
+    # add, but the history it lists (the decision records, the measurements,
+    # the questions, the owner's decisions, the plans a later round
+    # superseded, the roadmap's record of what was dropped), and finds every
+    # mention that no allowance of ci/stale-components-allowed.tsv covers: an
+    # excerpt of the file that names the component as its refusal, a
+    # comparison, a dated record or a homonym. A malformed line of either
+    # table is a failure, as is an allowance that covers nothing. It asks
+    # itself its FIXED cases first -- the revivals a review once slipped past
+    # a spelling list -- then puts one back into a file allowed to name the
+    # component, its breaker.
+    have_python "the removed components" || return
+    local found
+    if ! found="$(python3 -I "$REPO_ROOT/ci/stale-components.py" "$REPO_ROOT")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "removed components: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the removed components could not be looked for: ci/stale-components.py failed (§5c)"
+        action "its FIXED cases and its breaker say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local count=0 kind where what refused=0
+    while IFS=$'\t' read -r kind where what; do
+        case "$kind" in
+            "")
+                ;;
+            "inspected "*)
+                count="${kind#inspected }" ;;
+            NAMED)
+                refused=$((refused + 1))
+                fail "$where names $what, which atomos removed: $(stale_decision "$what")"
+                action "take it out; history belongs in docs/decisions or docs/planning/decided.md, and a refusal, comparison, dated record or homonym goes on ci/stale-components-allowed.tsv as the excerpt that names it, with why" ;;
+            UNUSED)
+                refused=$((refused + 1))
+                fail "$where allows a mention that is not there: $what"
+                action "take the line out: the list only shrinks" ;;
+            ROW)
+                refused=$((refused + 1))
+                fail "$where: $what" ;;
+            HISTORY)
+                refused=$((refused + 1))
+                fail "ci/stale-components.py counts $where as history, and $what"
+                action "take it out of HISTORY there" ;;
+            *)
+                refused=$((refused + 1))
+                fail "ci/stale-components.py said what it has no word for: $kind $where $what" ;;
+        esac
+    done <<<"$found"
+    if [ "$refused" -eq 0 ]; then
+        note "every removed component named nowhere but the history and its allowances, $count file(s) read (§5c)"
+    fi
+}
+
+# The decision that removed `component`, as ci/stale-components.tsv says it.
+stale_decision() {
+    awk -F'\t' -v component="$1" '$1 == component { print $3 }' "$REPO_ROOT/ci/stale-components.tsv"
+}
+
 check_modules_resolve_nothing() {
     # §14b: everything is resolved once, at the start. A module *executes* -- it
     # writes into a tree it was handed -- and a module that looked something up
@@ -4154,6 +4217,7 @@ stage_contract() {
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands
+    check_stale_components
     check_modules_resolve_nothing
     check_modules_leave_the_record
     check_toolchain
@@ -5706,12 +5770,6 @@ oracle_groups() {
         # the agent holds none or is gone.
         "atomos-modules:/usr/sbin/sshd ssh-agent ssh-add ssh-keygen ssh-keyscan kill:sshd_signs_through_the_agent"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
-        # What the PostgreSQL module writes, read by Debian's PostgreSQL itself in a
-        # directory of the test's own: the server started on its configuration, the
-        # databases declared twice (Q-141, Q-257).
-        "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:postgresql_reads_what_the_build_writes"
-        # And what each client is given there, each client's role logged in (Q-216, Q-264).
-        "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:each_client_works_in_its_database"
         # Where a kiosk's page may go, asked of Chromium itself under the
         # policy a build writes, in a namespace of its own (Q-153, Q-194).
         "atomos-modules:chromium unshare:chromium_goes_where"
@@ -5752,8 +5810,6 @@ oracle_groups() {
         # stand-in systemctl.
         "atomos-config:bash:the_fall_back_claim_"
         "atomos-config:bash tail tr sed grep:the_unpinned_claim_"
-        # The daemon's reading of what nftables answers, asked of nftables.
-        "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         # The provider of a domain the prober stands for (Q-135): its zone server
         # held to BIND's nsupdate and dig, and both its servers to the clients
         # of atomos-dyndns, dyndns2's over socat's TLS.
@@ -5844,7 +5900,6 @@ oracle_groups() {
         # (check_test_gates, the review of 2026-12-16, finding 4).
         "atomos-cli:/usr/sbin/fsck.fat mtype mdir:fsck_fat_finds_the_installed_esp_clean"
         "atomos-cli:git ssh-keygen:git_signs_with_the_"
-        "atomos-cli:openssl:openssl_verifies_an_issued_postgresql_client"
         "atomos-config:sh cat grep sed tail head awk mktemp mv:the_command_holds_the_place_"
         "atomos-config:bash cat tail tr:the_entry_started_is_the_version_named"
         "atomos-config:bash cat tail tr:a_firmware_variable_is_read_whole"

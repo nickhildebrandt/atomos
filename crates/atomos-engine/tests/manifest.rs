@@ -47,12 +47,12 @@ Source: linux-signed-amd64 (6.12.57+deb13u1)
 Version: 6.12.57-1
 Built-Using: linux (= 6.12.57-1), dkms, broken (>= 1), (= 2)
 
-Package: caddy
+Package: containerd
 Status: install ok installed
 Architecture: amd64
-Version: 2.6.2-12
+Version: 1.7.24-1
 Static-Built-Using: golang-1.24 (= 1.24.4-1),
- golang-github-quic-go-quic-go (= 0.48.2-1)
+ golang-google-grpc (= 1.64.0-1)
 
 Package: half-written
 Status: install ok installed
@@ -85,17 +85,17 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 static_built_using: Vec::new(),
             },
             Package {
-                name: "caddy".to_owned(),
-                version: "2.6.2-12".to_owned(),
+                name: "containerd".to_owned(),
+                version: "1.7.24-1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: None,
                 url: None,
                 built_from: None,
-                source: Some(source("caddy", "2.6.2-12")),
+                source: Some(source("containerd", "1.7.24-1")),
                 built_using: Vec::new(),
                 static_built_using: vec![
                     source("golang-1.24", "1.24.4-1"),
-                    source("golang-github-quic-go-quic-go", "0.48.2-1"),
+                    source("golang-google-grpc", "1.64.0-1"),
                 ],
             },
             Package {

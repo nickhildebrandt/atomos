@@ -608,8 +608,8 @@ fn secrets(display: &str, config: &atomos_config::schema::Config, path: &Path) -
 
     let held = crate::vault::names(&vault)?;
     // A WireGuard key is made, not typed; and so is the internal CA's root,
-    // which the clock's NTS keys and the PostgreSQL server's certificate are
-    // issued from: the build makes what the vault lacks of them (M3.5).
+    // which the clock's NTS keys are issued from: the build makes what the
+    // vault lacks of them (M3.5).
     let derived = crate::derived::needed(config);
     let mut unmade = std::collections::BTreeSet::new();
     for reference in &references {

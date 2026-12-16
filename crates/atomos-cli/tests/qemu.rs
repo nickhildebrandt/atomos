@@ -34,11 +34,10 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
-    DATABASE_CONFIGURATION, DATABASE_HELD, DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS,
-    LOSES_ITS_POWER, TESTED_CONFIGURATION, atomos_test_run, atomos_test_told, broke_as_it_should,
-    broken_and_mended, declined_for, held_when_first_told, hung_up, its_mounts_held, left_out,
-    names_in, provider_saw, release_tier, shared_with_every_test,
-    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
+    atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended, declined_for,
+    held_when_first_told, hung_up, its_mounts_held, names_in, provider_saw, release_tier,
+    shared_with_every_test, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
@@ -1696,9 +1695,9 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         let before = std::fs::read(&vault).expect("the vault");
         // Booted twice, the second time to break what it claims: handed the
         // copy again, its pools and the keyring's claims broken and mended.
-        // Its power lost once, with the pool mounted, its journal and its
-        // database on it -- the fault the pool, the journal and PostgreSQL
-        // are to come back from -- where its hypervisor hands it the copy
+        // Its power lost once, with the pool mounted and its journal on it
+        // -- the fault the pool and the journal are to come back from --
+        // where its hypervisor hands it the copy
         // again; the rest of the world is the vaulted machine's to disturb.
         let disturbed: &[&str] = if unlock == "hypervisor" {
             LOSES_ITS_POWER
@@ -1740,23 +1739,8 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             said.contains("\u{2713} ssh:logs_in/root ["),
             "{unlock}: root did not log in:\n{said}"
         );
-        // And its database, on the pool: the server answers over its socket,
-        // the database is its owner's and nobody else's, and no port of
-        // PostgreSQL's answers from the network (Q-141, Q-257).
-        for claim in [
-            "postgres:installed",
-            "postgres:socket_only",
-            "postgres:peer_only",
-            "postgres:answers",
-            "postgres:database/notes",
-            "postgres:closed/notes",
-            "postgres:no_port/lan",
-            "postgres:kept",
-            "hardening:confined/atomos-postgresql.service",
-            "hardening:running/atomos-postgresql.service",
-            "nss:installed",
-            "nss:asked",
-        ] {
+        // And the name service switch's accounts systemd makes up (Q-232).
+        for claim in ["nss:installed", "nss:asked"] {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),
                 "{unlock}: {claim} did not hold:\n{said}"
@@ -1938,53 +1922,6 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"
     );
-}
-
-#[test]
-fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
-    // Q-262, Q-264: PostgreSQL served to a client of the office over TLS 1.3
-    // by a certificate the internal CA's servers' intermediate vouches for,
-    // its cables pulled and the world's resolvers gone. Every claim asked,
-    // then broken and mended.
-    let at = workspace("atomos-test-database");
-    let configuration = changed_in_its_project(&at, DATABASE_CONFIGURATION, |fixture| fixture);
-    let named = configuration.as_os_str();
-    atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
-        &[PASSPHRASE, PASSPHRASE],
-    );
-    // The internal CA's root, which the database's certificate is of, is
-    // the build's to make.
-    // The microcode's claims, which the machine answers itself and every
-    // other test asks: left out of what its own daemon asks.
-    let (said, passed) = atomos_test_told(
-        &configuration,
-        &at,
-        &[
-            "--yes",
-            "--leave-out",
-            "disk",
-            "--leave-out",
-            "base:microcode/",
-            "--unbroken",
-            FIREWALL_ANSWERS,
-        ],
-        &[PASSPHRASE],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
-    assert!(said.contains("Breaking passed"), "{said}");
-    assert!(said.contains("Disturbing passed"), "{said}");
-    left_out(
-        &said,
-        "base:microcode/",
-        &["base:microcode/intel", "base:microcode/amd"],
-    );
-    for claim in DATABASE_HELD {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} [")),
-            "{claim} was not answered:\n{said}"
-        );
-    }
 }
 
 // --- the system in its slot, a bit flipped ----------------------------------

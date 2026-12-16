@@ -341,8 +341,7 @@ fn judged(
             80 | 443 => tls,
             // The resolver over TCP, exempt by protocol; and every other port,
             // in its own protocol, which the claims of the module that opened
-            // it hold to TLS where it is to speak it -- PostgreSQL refusing a
-            // client that asks for none among it.
+            // it hold to TLS where it is to speak it.
             _ => true,
         },
         (Transport::Tcp, false) => tls || ssh || theirs == 53,
@@ -534,9 +533,9 @@ mod tests {
         );
         assert_eq!(answered(22, b"SSH-2.0-OpenSSH_10.0"), Vec::<String>::new());
         assert_eq!(
-            answered(5432, b"N"),
+            answered(5201, b"N"),
             Vec::<String>::new(),
-            "PostgreSQL's refusal of a client that asks for no TLS"
+            "a port of a service's own, in its own protocol"
         );
         assert_eq!(
             answered(80, b"HTTP/1.1 308 Permanent Redirect\r\n"),

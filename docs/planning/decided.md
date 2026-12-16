@@ -221,6 +221,7 @@ wireguard:
 
 A peer's address is written, as a firewall group's clients are, so that a
 route or a group can name it and nothing renumbers it when another peer comes.
+**Superseded in part 2026-12-16** (owner, voice): client groups are removed -- atomos manages networks alone, segmentation is network-to-network, and a device's network comes from its 802.1X certificate or its port; a peer's address is written so that nothing renumbers it, and a route names its network.
 A network of the VPN's own is a `provider` network with no `dhcp` and — the one
 internal network without one, since it is no wire — no `vlan`: the check step
 knows it is a tunnel because a `wireguard` entry names it, and refuses it a
@@ -243,6 +244,8 @@ given the private half as a credential through the keyring (decision 0033), neve
 on a disk.
 
 ## Q-133 — The reverse proxy
+
+**Superseded 2026-12-16** (owner, voice; Q-314, decision 0047): Caddy is retired; Traefik is the ingress in k3s, public names take their certificates from cert-manager with Let's Encrypt and ZeroSSL (M5.3).
 
 **Changed 2026-10-18:** Caddy is the one ACME client for every service, and
 whether a certificate is Let's Encrypt's or the internal CA's is said per
@@ -440,12 +443,15 @@ time: Q-166, Q-167, and Q-168 for Bun's signing key.
 
 ## Q-141 — PostgreSQL
 
+**Superseded 2026-12-16** (owner, voice; Q-362): the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s, even on one machine (roadmap M5.9).
+
 **Changed 2026-10-18:** without a pool PostgreSQL runs in memory with a loud
 warning rather than being refused; databases, connector roles and the
 connection string are [round 14's](#postgresql).
 
-**Planned:** [how it is built](postgresql.md), which waits on Q-171 (what the
-block says) and Q-172 (a machine without a pool).
+**Planned:** how it was to be built (a plan removed with the module,
+2026-12-16), which waited on Q-171 (what the block says) and Q-172 (a
+machine without a pool).
 
 **Way a.** **Debian's PostgreSQL, no `version` field**: the major moves with the
 Debian release. An image whose major differs from the cluster's does not start
@@ -476,7 +482,8 @@ no socket, no group `atomos-admin`, no addition at run time —
 **1a, 2a, 3**, as recommended.
 
 - **Additions only, kept on the first pool, never over what the YAML
-  declares**: a WireGuard peer, a firewall group's client. A name the YAML
+  declares**: a WireGuard peer, a firewall group's client (**superseded in
+  part 2026-12-16**, owner, voice: client groups are removed -- atomos manages networks alone, segmentation is network-to-network, and a device's network comes from its 802.1X certificate or its port -- a peer alone). A name the YAML
   declares cannot be written; one written that a later image's YAML declares
   too stops the keyring at boot, as a name in both vault halves does. `atomos`
   exports what was added as YAML, to fold back into the file. A machine without
@@ -554,6 +561,8 @@ machine runs.
 
 ### Client certificates
 
+**Superseded 2026-12-16** (owner, voice; Q-314, decision 0047): Caddy is retired; Traefik is the ingress in k3s, public names take their certificates from cert-manager with Let's Encrypt and ZeroSSL (M5.3).
+
 - **Optional, per site** (Q-180): a Caddy site that wants client certificates
   says so and names the client intermediate it accepts; nothing forces them
   elsewhere.
@@ -576,6 +585,8 @@ machine runs.
   and `reachable_from[].users` are gone.
 
 ### Exposure
+
+**Superseded 2026-12-16** (owner, voice; Q-314, decision 0047): Caddy is retired; Traefik is the ingress in k3s, public names take their certificates from cert-manager with Let's Encrypt and ZeroSSL (M5.3).
 
 - **To the outside, without a warning, only**: SSH (keys only, hardened),
   HTTPS on 443 with 80 as a mere redirect, and WireGuard (Q-183). Anything else
@@ -889,6 +900,7 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   fixed shares of it in the ruleset: static and claimed. **Built**: the table
   131,072 whatever the memory (measurement 0051), 8,192 connections at once
   and 256 new a second a client, `connections:` per group.
+  **Superseded in part 2026-12-16** (owner, voice): client groups are removed -- atomos manages networks alone, segmentation is network-to-network, and a device's network comes from its 802.1X certificate or its port. What that took with it was not the owner's word but its consequence, and each has a successor of the coordinator's (2026-12-16, after the removal block's review): `connections:` per group becomes a ceiling per network (roadmap M5.64), and a reservation made from a group's client one the device directory assigns at run time (roadmap M18.33), not built yet. A group's rate becomes a network's rate, one bucket each way over every route from it (the coordinator's decision of 2026-12-16, built with M5.64 beside its ceilings). A client's own rate has none: inside a network no client is told apart by anything the firewall can hold.
 
 ### WireGuard
 
@@ -1018,6 +1030,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   optimised. The cache's page says why the number may be settable now.
 
 ### PostgreSQL
+
+**Superseded 2026-12-16** (owner, voice; Q-362): the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s, even on one machine (roadmap M5.9).
 
 - **Debian's PostgreSQL**, databases declared in the YAML, root administering
   through the socket by `peer`, without input.
@@ -1306,7 +1320,8 @@ Every rename of the language audit is built (M3.49): `pools`, `datasets`,
 (since `client_groups`, as the firewall's own; with `isolation` and a test's
 `authenticated`, one word being of one kind -- the second review's N3);
 the written machine file is a type of its own (`project::MachineFile`), and
-nothing reads the assembled machine from text. What waits, each for its
+nothing reads the assembled machine from text.
+**Superseded in part 2026-12-16** (owner, voice): client groups are removed -- atomos manages networks alone, segmentation is network-to-network, and a device's network comes from its 802.1X certificate or its port; `client_groups`, the firewall's, a route's and an allowance's, is a removed key, refused at its line. What waits, each for its
 reason:
 
 - **A pool encrypted where nothing is written** (finding 5, Q-337 f) waits
@@ -1408,9 +1423,9 @@ reason:
   does not allow it, 256 MiB. Old vaults keep their cost.
 - **Q-246** — c: no choice "self-signed". The internal CA is exactly that,
   once for all sites.
-- **Q-247** — a: a field `acme: { email }`. The same address goes to Let's
+- **Q-247** — *Superseded 2026-12-16: Caddy is retired; cert-manager is the ACME client (M5.3).* a: a field `acme: { email }`. The same address goes to Let's
   Encrypt and ZeroSSL; Caddy makes the ZeroSSL account itself.
-- **Q-248** — **No watcher of our own.** Renewing is Caddy's job, and Caddy
+- **Q-248** — *Superseded 2026-12-16: Caddy is retired; cert-manager renews (M5.3).* **No watcher of our own.** Renewing is Caddy's job, and Caddy
   must log it properly (the journal priorities of Q-238). Evaluating all
   events and logs — the new hardware topics too — is later a central tool's,
   which atomos does not model yet.
@@ -1447,13 +1462,13 @@ reason:
 - **Q-256** — a: the bound beside the kind, its direction the kind's own
   (`memory: 256MiB` means at least, `latency: tcp/22` with `within: 5ms` at
   most), `not` turns it round.
-- **Q-257** — a and d: `postgres: { databases }`, the apps naming their
+- **Q-257** — *Superseded 2026-12-16: the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, M5.9).* a and d: `postgres: { databases }`, the apps naming their
   databases; atomos's own systemd unit with Debian's programs, the
   configuration in the image, everything in the journal. **And**: the **major
   version upgrade** (17 to 18, say) is atomos's to solve cleanly —
   `pg_upgrade`, a btrfs snapshot before, a rollback on failure — with a test
   in `atomos test` (see [data that outlives versions](#data-that-outlives-versions)).
-- **Q-258** — a: Debian's packages as shipped; the ballast (LLVM, Perl, some
+- **Q-258** — *Superseded 2026-12-16: the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, M5.9).* a: Debian's packages as shipped; the ballast (LLVM, Perl, some
   93 MB of image) accepted and documented. **No external PostgreSQL
   archive.** The JIT is **always off** and expressly **not** a field — it
   would weaken W^X. **Exposed as fields**, since they really differ between
@@ -1474,7 +1489,7 @@ reason:
   refused. **NTS is always offered first and propagated.** **And** beside it
   an ordinary NTP server as the **fallback** for devices that cannot speak
   NTS. atomos machines themselves use NTS alone.
-- **Q-264** — a, but **certificate only, no password**: PostgreSQL's method
+- **Q-264** — *Superseded 2026-12-16 for PostgreSQL: the native module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, M5.9). The general rule stands.* a, but **certificate only, no password**: PostgreSQL's method
   `cert`, issued by the internal CA from the vault (`atomos vault postgres`).
   **The general rule**: what goes over the network goes encrypted and with a
   certificate only. Without a client entry PostgreSQL listens on no network.
@@ -1632,6 +1647,8 @@ machine needs.
 
 ### Printing
 
+**Superseded 2026-12-16** (owner, voice): Caddy is retired, and the print service is atomos's own (Q-366, M12.2).
+
 A new module in two parts. **The client**: no print service of its own —
 the CUPS client library and one line naming the server, which by the
 principle of the project it does not even need where the project has
@@ -1737,8 +1754,9 @@ endpoint, the firewall's rules from it. Tested project-wide.
 Everything of the user's data on pools must **survive atomos versions and
 Debian versions**, always adapted cleanly to the software of the day. A
 general problem, not a detail: designed with care and tested in every
-conceivable behaviour. The first case is PostgreSQL's major upgrade
-(Q-257). The others are searched for — data formats on pools, Caddy's
+conceivable behaviour. The first case was PostgreSQL's major upgrade
+(Q-257), which CloudNativePG's own upgrade takes over since the native
+module's removal (2026-12-16, Q-362, M5.9). The others are searched for — data formats on pools, Caddy's
 certificate store, Podman's store, the vault, the journal — and solved by
 one pattern: a snapshot before, the conversion, a rollback on failure, and a
 test that plays exactly that through.

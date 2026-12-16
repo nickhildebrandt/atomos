@@ -120,19 +120,23 @@ fn an_acknowledgement_is_refused_that_names_no_warning() {
 #[test]
 fn an_acknowledgement_of_a_warning_raised_no_more_is_refused_saying_why() {
     // The boot image's size, warned of while a machine's UKI could carry its
-    // system: gone with the network boot (Q-404).
-    let said = expect_contradiction(
-        "acknowledge:\n  - warning: large-boot-image\n    because: it has 16 GiB of memory\n",
-    )
-    .to_string();
-    for part in [
-        "\"large-boot-image\" is raised no more",
-        "Q-404",
-        "take the acknowledgement out",
+    // system: gone with the network boot (Q-404). And databases in memory,
+    // warned of while a machine ran a PostgreSQL of its own: gone with it
+    // (Q-362).
+    for (id, decision) in [
+        ("large-boot-image", "Q-404"),
+        ("databases-in-memory", "Q-362"),
     ] {
-        assert!(said.contains(part), "{part}: {said}");
+        let said = expect_contradiction(&format!(
+            "acknowledge:\n  - warning: {id}\n    because: it has 16 GiB of memory\n"
+        ))
+        .to_string();
+        let raised = format!("\"{id}\" is raised no more");
+        for part in [raised.as_str(), decision, "take the acknowledgement out"] {
+            assert!(said.contains(part), "{part}: {said}");
+        }
+        assert!(warnings::entry(id).is_none());
     }
-    assert!(warnings::entry("large-boot-image").is_none());
 }
 
 #[test]
@@ -179,33 +183,6 @@ fn a_warning_is_acknowledged_once() {
                  keeps them apart\n  - warning: clients-isolated-on-a-wire\n    because: and the \
                  other reason too\n";
     assert!(refusal(&isolated(twice)).contains("acknowledged twice"));
-}
-
-#[test]
-fn databases_are_warned_of_where_no_pool_keeps_them() {
-    // Q-172: on a machine with no pool PostgreSQL runs in memory, and every
-    // reboot begins with its databases empty -- said; on one with a pool it
-    // keeps them there, and there is nothing to say.
-    let postgres = "postgres:\n  databases:\n    - name: notes\n";
-    let warned = |source: &str| -> Vec<String> {
-        let config = alone(source).expect("accepted");
-        atomos_config::caveats::derive(&config)
-            .iter()
-            .filter(|warning| warning.id() == "databases-in-memory")
-            .map(|warning| warning.text.clone())
-            .collect()
-    };
-    let in_memory = warned(postgres);
-    assert_eq!(in_memory.len(), 1, "{in_memory:?}");
-    assert!(
-        in_memory[0].contains("keeps notes in memory"),
-        "{in_memory:?}"
-    );
-    let pooled = format!(
-        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
-         name: srv\n        path: /srv\n{postgres}"
-    );
-    assert_eq!(warned(&pooled), Vec::<String>::new());
 }
 
 #[test]

@@ -45,7 +45,6 @@
 - [Services](guides/services/index.md)
   - [Expose a service](guides/services/expose-a-service.md)
   - [Run a Debian service](guides/services/run-a-debian-service.md)
-  - [Run PostgreSQL](guides/services/run-postgresql.md)
   - [Run a kiosk](guides/services/run-a-kiosk.md)
 - [Storage](guides/storage/index.md)
   - [Add a ZFS pool](guides/storage/add-a-zfs-pool.md)

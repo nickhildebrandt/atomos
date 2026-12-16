@@ -1,5 +1,4 @@
 Debian
-PostgreSQL
 QEMU
 Secure Boot
 TPM

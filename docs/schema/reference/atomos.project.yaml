@@ -105,6 +105,9 @@ networks:
     # The run of addresses its provider hands out, `first-last`. Default:
     # none, and nothing handed out.
     dhcp: 192.168.10.100-192.168.10.200
+    # A limit on what its clients start through its provider, every route
+    # from it taken together, each way alike. Default: none, not held.
+    rate: 50MiB/s
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
@@ -112,6 +115,19 @@ networks:
     # clients reaching each other through it, or its clients. Default: none.
     isolation: clients
     dhcp: 192.168.20.100-192.168.20.250
+    # What its clients send through the routes from it, together. Default:
+    # none, not held.
+    upload: 10MiB/s
+    # What comes back to them. Default: none, not held.
+    download: 50MiB/s
+    # What each of its clients may have forwarded through its provider.
+    # Default: what every client may.
+    connections:
+      # Connections at once, 1 to 131072. Default: 8192.
+      concurrent: 1024
+      # New ones a second, 1/s to 65535/s, four seconds' worth at once.
+      # Default: 256/s.
+      new: 64/s
   - name: fibre
     # `none`, `outbound` (the internet behind it, not reaching in) or
     # `exposed` (the internet reaching in). Required on a network no machine

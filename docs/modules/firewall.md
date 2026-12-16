@@ -63,39 +63,36 @@ running machine to it.
 ## Parameters
 
 The `firewall` block ([the schema](../schema/README.md#the-firewall-permits-nothing-denies)):
-`client_groups` naming clients, and `routes` saying what may cross. Every entry is a
+`routes` saying what may cross from one network to another. Every entry is a
 **permission** and nothing anywhere denies, so there is no precedence to get
-wrong: an entry naming `client_groups`, `ports` or `rate` permits less than one that does
+wrong: an entry naming `ports` or `rate` permits less than one that does
 not, and cannot permit more.
+
+**A route is from a network to a network, and that is the whole unit of
+segmentation** (the owner's decision of 2026-12-16). Nothing inside a network
+is told apart: an address or a hardware address there is no boundary a
+firewall can hold, since any client on the network may take it, and a second
+way of segmenting beside the networks would be one more place to get wrong. A
+device is on the network its 802.1X certificate or the port it is plugged
+into puts it on, at run time; a class of devices that needs other rules --
+printers, cameras, a building's controllers -- is a network of its own, with
+its own routes. The example below gives the printers theirs.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `firewall.client_groups` | list | empty | no | Named sets of clients, each on one network |
-| `client_groups[].name` | a [name](../schema/rules.md#names) | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
-| `client_groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
-| `client_groups[].clients` | list | — | yes, not empty | The clients |
-| `clients[].ip` | IPv4 address | — | yes | Another host's on the network, when the network has a static address: inside its range, and not this machine's address, the network's own or its broadcast address. Outside its DHCP pool, unless the client has a `mac` |
-| `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware — and on a network with a pool, the address is reserved for it |
-| `clients[].rate` | rate | none | no | A limit on this client alone, both ways alike, on the routes narrowed to its group |
-| `clients[].upload`, `clients[].download` | rate | none | no | The same, each way its own: what the client sends, and what comes back to it |
-| `client_groups[].rate` | rate | none | no | A limit on the group's traffic taken together, both ways alike: one bucket each way however many routes are narrowed to it |
-| `client_groups[].upload`, `client_groups[].download` | rate | none | no | The same, each way its own |
-| `client_groups[].connections` | map: `concurrent`, `new`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `new` ones a second, `1/s` to `65535/s`, four seconds' worth at once. What it leaves out stays everyone's |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
 | `routes[].from` | network name | — | yes | Where the traffic starts; never a network the internet reaches into (`internet: exposed`): the internet reaches services, named one by one, never a whole network |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
-| `routes[].client_groups` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
 | `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
-| `routes[].rate` | rate | none | no | A limit on what this entry permits — its groups and its ports — counted together across all of its rules, both ways alike |
+| `routes[].rate` | rate | none | no | A limit on what this entry permits — its ports — counted together across all of its rules, both ways alike |
 | `routes[].upload`, `routes[].download` | rate | none | no | The same, each way its own: what the source network sends, and what comes back to it |
 
 A **rate** is a count, `/` and a unit of time in packets — `100/min` — or a
 size in bytes: `10MiB/s` ([the rules](../schema/rules.md#values)). Sizes are
 binary, as nftables counts them — `1024KiB/s` is listed as `1 mbytes`; the
 units of time are `s`, `min` and `h`, and a byte rate is per second or per
-minute only, because nftables counts no further. The three levels — route,
-group, client — each count on their own, and the strictest bites first. Nothing
-is summed, and a limit never widens anything.
+minute only, because nftables counts no further. A limit never widens
+anything: it can only drop.
 
 **A rate holds each way on its own** (Q-124): `upload`, what the source
 network sends, and `download`, what comes back to it. `rate: 1MiB/s` is the
@@ -120,11 +117,29 @@ new connection of everyone. The image sizes the table itself, 131072 entries
 and as many buckets, rather than leaving it to the kernel, which makes it 8192
 on a machine of 1 GiB — one client's worth — and moves it with the memory,
 where the ceilings are written into the ruleset
-([measurement 0051](../measurements/0051-the-connection-table.md)). A group
-says more, or less, for its clients — `connections: { concurrent: 20000 }` for
-a server that holds many, `{ new: 10/s }` for printers that have no
-business starting more — and each of its clients is held to it on its own, not
-the group together.
+([measurement 0051](../measurements/0051-the-connection-table.md)). The
+ceilings are the same for every client but where its network says another
+share for all of its clients -- a terminal server's network, a build host's,
+or less for the guests: `connections` on the network in the project file,
+`concurrent` from 1 to the table's 131072 and `new` from `1/s` to
+`65535/s`, four seconds' worth at once (roadmap M5.64, Q-156's successor).
+Its clients are counted in sets of the network's own,
+`network.<network>.concurrent` and `network.<network>.new`, told apart by
+the interfaces they arrive on -- the network's own and the tunnel beside
+it -- and everyone's ceilings leave those interfaces out. A client is told
+apart from another by nothing the firewall can hold, so no client inside a
+network is given more than another.
+
+**A network's rate holds what its clients start, together** (roadmap
+M5.64, Q-124's successor): `rate`, or `upload` and `download` apart, on the
+network in the project file, is one named limit each way,
+`network.<network>.<way>`, which every rule of every route from the network
+drops through -- whichever route the traffic takes, its way out by the
+route's own match and the replies by what conntrack recorded. It counts what
+the routes carry and nothing else, as a route's rate does, and beside each
+route's own: each counts on its own, and the strictest bites first. The
+guests together held to fifty megabytes a second down, and their web traffic
+to ten of it, are the two levels.
 
 Fields elsewhere in the configuration reach the ruleset too:
 
@@ -135,10 +150,11 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a fixed address's -- and IPv6 link-local alone (Q-330) |
 | `networks[].range` | The subnet an opening on a network whose `internet` is `outbound` is accepted from, where the machine takes its address by DHCP |
+| `networks[].rate`, `networks[].upload`, `networks[].download` | A named limit each way, `network.<network>.<way>`, on what every route from the network carries taken together, on its provider (roadmap M5.64) |
+| `networks[].connections` | Each of the network's clients' own ceilings, `concurrent` and `new`, in place of everyone's, on its provider (roadmap M5.64) |
 | `domain`, with a vault that opens at boot | The keys of the clock over NTS, 4460/tcp, from each `provider` network ([`time`](time.md)) |
-| `postgres.clients[].reachable_from` | PostgreSQL's 5432/tcp, from each network a client connects from ([`postgres`](postgres.md)) |
 | `ssh.reachable_from` | Port 22, from each network named |
-| `wireguard[].network`, `wireguard[].port` | That UDP port, from the exposed network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
+| `wireguard[].network`, `wireguard[].port` | That UDP port, from the exposed network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
 
 ## Prerequisites
 
@@ -148,10 +164,9 @@ each reads and writes (Q-106). It needs
 nothing from the configuration — a file with only a `name` gets a
 firewall.
 
-Every reference in the block is checked before anything is built: a group or a
-route naming a network nobody declared, a route naming a group that does not
-exist, and a client outside its network's range are refused, naming the lines
-involved.
+Every reference in the block is checked before anything is built: a route
+naming a network nobody declared is refused, naming the line and the networks
+there are.
 
 ## Declared ports
 
@@ -164,7 +179,6 @@ What is opened, and from where. Nothing else is:
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, by address | new connections |
-| PostgreSQL | `tcp/5432` | each network a client in `postgres.clients` connects from | 300 a second, a burst of 50, by address | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 30 a minute, by address | new flows |
 
 Why each number is what it is, as the module records it:
@@ -188,10 +202,6 @@ Why each number is what it is, as the module records it:
 - **SSH**: a person opens one connection, or a few. Thirty a minute leaves that
   untouched and makes a password-guessing run pointless as well as slow — it
   cannot succeed anyway, since there are no passwords.
-- **PostgreSQL**: this project does not know what a client does with it, so
-  the number is one that cannot plausibly be reached by using it. It counts
-  connections rather than packets, because the traffic inside a connection is
-  the operator's business.
 - **A WireGuard access** ([`wireguard`](wireguard.md)): a peer starts a flow
   when it comes up, again when its address or its port changes — a phone
   moving between networks, a NAT that forgot it — and again after lying idle
@@ -227,18 +237,13 @@ The baseline, and why each line is in it:
 And what the rest of the ruleset holds to:
 
 - **No rule names a public address of this machine.** A rule that named one
-  would be stale the moment the address moved. Rules name interfaces; a
-  client's address — the operator's own — is written down, and so is the
-  fixed address a network has on this machine where a tunnel shares it -- one
+  would be stale the moment the address moved. Rules name interfaces; the
+  fixed address a network has on this machine is written down where a tunnel
+  shares it -- one
   beside the network's wire, or a link between sites, whose other end's echo
   is let in from its address there to this end's.
 - **A route carries TCP and UDP, and nothing else.** With no ports named it is
   `meta l4proto { tcp, udp }`; there is no field for another protocol.
-- **A group is a named set**, so a rule reads `ip saddr @group.printers` rather than a
-  list of addresses somebody has to recognise. A client that gave a `mac` is in a
-  second set, `group.<group>.bound`, of hardware-and-address pairs, and has to match
-  both halves; one set for both kinds would let a bound client in from any
-  hardware.
 - **The operator's limits sit above the state check too**, so they count every
   forwarded packet rather than the first of each conversation — the way out by
   the route's own match, the way back as `ct direction reply`, by
@@ -246,9 +251,10 @@ And what the rest of the ruleset holds to:
 - **The connection ceilings sit above the state check too**, on a
   connection's first packet: `ct count` in a set keyed by the client's address,
   `atomos_concurrent`, and a limit in another, `atomos_new`, forgotten a minute
-  after the client last started one. A group that says its own has sets of its
-  own, `atomos_concurrent_<group>` and `atomos_new_<group>`, and its clients are
-  left out of everyone's.
+  after the client last started one -- the same for every client but a
+  network's that says its own, whose sets `network.<network>.concurrent` and
+  `network.<network>.new` count its clients by `iifname`, which everyone's
+  rules leave out with `iifname !=`.
 - **The connection table is the image's to size**
   ([measurement 0097](../measurements/0097-floods-forgeries-and-the-connection-table.md)).
   On a machine that carries other machines' connections -- it serves a
@@ -285,9 +291,9 @@ And what the rest of the ruleset holds to:
   `/etc/modules-load.d/atomos-conntrack.conf` loads
   `nf_conntrack` at boot, before `systemd-sysctl` applies them: a setting of
   a module that is not loaded yet is not there to be set.
-- **Every rate is a named limit each way**: `route.<from>.<to>[.for.<groups>].<way>`,
-  `group.<name>.<way>` and `client.<group>.<ip>.<way>`, declared once in the
-  table and counted through by every rule that applies it.
+- **Every rate is a named limit each way**: `route.<from>.<to>.<way>` and
+  `network.<network>.<way>`, declared once in the table and counted through
+  by every rule that applies it.
 - **Routing to a network the internet is behind translates, and nothing else
   does.** A route to a network whose `internet` is `outbound` or `exposed`
   gets a `masquerade` rule that names the interface, never an address: the
@@ -458,25 +464,23 @@ one, and organised by what can go wrong quietly:
 | --- | --- |
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else before the tracker; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
-| Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; PostgreSQL opens 5432 on its clients' networks alone, counted by address; two orderings of one configuration give the same ruleset |
-| Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
-| Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and by the IPv6 address -- from the internet by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
+| Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; two orderings of one configuration give the same ruleset |
+| Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; a route names its two networks' interfaces and nothing inside them |
+| Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and by the IPv6 address -- from the internet by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; a route's rate is one named limit each way, which every rule of its entry shares; a network's rate is one named limit each way over every route from it, its tunnel's peers in it too, beside the route's own; a route with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have the same ceilings, in one table, but a network's that says its own, counted in its own sets by the interfaces it arrives on and left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
-| Refusals | A step missing one of its fourteen template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
+| Refusals | A step missing one of its sixteen template slots is refused by name, and so is one that does not say what brings the networks up, or how the connection table is sized; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: fourteen rulesets — a machine that serves nothing, one that serves a
+oracle: thirteen rulesets — a machine that serves nothing, one that serves a
 network, one reached over SSH from the network it serves, a gateway with a
-WireGuard network of its own, a router whose private
-network WireGuard peers join, a router with groups, limits and translation, the
-same with its way out a PPPoE session, with a route narrowed to eight
-long-named groups, with byte rates, with a group no client of which is bound to
-hardware, with a group whose clients may have more connections and start more,
-with one whose clients may start fewer, with rates held each way apart, and
-and with groups named like the ruleset's own sets — each put through `nft --check`
-in a
-user and network namespace of its own. The `mechanism` stage runs it, together
+WireGuard network of its own, a router whose private network WireGuard peers
+join, a router with ports, a limit and translation, the same with its way out
+a PPPoE session, with byte rates held each way apart, with a rate held one way
+and the other left out, with a route that names no port, with a network's
+rate and ceilings of its own, the same beside a wire WireGuard peers join,
+and an end of a link between sites — each put through `nft --check` in a user and network namespace
+of its own. The `mechanism` stage runs it, together
 with the claims oracle below.
 
 `crates/atomos-modules/tests/filtering.rs` holds what is decided before
@@ -522,7 +526,7 @@ configuration:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it — sent, where every entry for the pair is narrowed to groups, as the first client of the first entry's first group, with its hardware address where the group bound it to one |
+| `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it, sent by a host on the source network |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
 
 Both for every ordered pair but two of the machine's several ways out
@@ -530,28 +534,20 @@ Both for every ordered pair but two of the machine's several ways out
 one reaches the other without it, as the prober's world joins them; the
 prober asks a pair it stands on both of.
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. DHCP's `udp/67` is asked as a client asks -- whether the prober was handed an address -- since a server answers at the client's port, never at a scanner's (RFC 2131, 4.1). Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
-| `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) — as a client of the entry's group, where the entry is narrowed to groups |
-| `firewall:narrowed_out/<pair>/<port>`, `…/any` | L4 | For an entry narrowed to groups: a host on the source network that is in none of them does **not** get through, on each port the entry names — or, for an entry that names none, on a port nothing else on the pair opens. Where the claim above is the group's way through, this is its narrowing |
+| `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
 | `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
 | `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330). Broken by flushing the ruleset |
 | `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`. Broken by adding that rule |
-| `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port and no group, sent as a host on the source network pings one on the other; and does not cross one that names its ports. A pair with an entry narrowed to groups alone and no port is not claimed: the echo is its clients' |
+| `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port, sent as a host on the source network pings one on the other; and does not cross one that names its ports |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool; the keys of its clock over NTS on 4460/tcp, where the machine serves NTS, are [`time`](time.md)'s to claim |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
 | `ssh:reachable/<net>`, `ssh:unreachable/<net>` | L4 | SSH answers from the networks named, and from no other |
 | `firewall:before_the_network` | L2 | `systemctl show` says NetworkManager requires `nftables.service` and starts after it. Only on a machine with a network |
-| `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
-| `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
-| `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware — asked as a yes or no, with the bound set there first |
-| `firewall:reserved/<name>/<ip>` | L1 | A bound client on a network this machine hands addresses out on has its reservation in that network's part of Kea's configuration, `/etc/kea/subnets/<network>.json` |
-| `firewall:only/<pair>/<group>` | L2 | The pair's rule matches on the group's set |
-| `firewall:narrowed/<pair>/<port>` | L2 | Of the rules that accept the port across the pair, every one matches the sets of the entries that grant it, and one does — asked of what `nft -j list ruleset` answers, rule by rule, not of how its text is laid out (Q-095). One claim per port a narrowed entry names; tried against the same port opened to everyone, where it says no |
-| `firewall:narrowed/<pair>/any` | L2 | For a narrowed entry with no ports: every port the open entry does not carry and no other entry names goes through its groups' sets only |
-| `firewall:rate/<pair>[/<groups>]/<way>` | L2 | The entry's named limit that way, as `nft list limit` prints it: an entry's ceiling counts what it permits and nothing else on the pair (Q-095), each way on its own (Q-124). Only the ways the rate holds |
-| `firewall:rate_counts/<pair>[/<groups>]/<way>` | L2 | The entry's rules drop through that limit |
-| `firewall:group_rate/<name>/<way>`, `firewall:member_rate/<name>/<ip>/<way>` | L2 | The group's or the client's named limit that way, as `nft list limit` prints it — one for the group, however many routes are narrowed to it |
-| `firewall:group_rate_counts/<name>/<way>`, `firewall:member_rate_counts/<name>/<ip>/<way>` | L2 | Rules drop through it. Only where a route narrows to the group |
+| `firewall:rate/<pair>/<way>` | L2 | The entry's named limit that way, as `nft list limit` prints it: an entry's ceiling counts what it permits (Q-095), each way on its own (Q-124). Only the ways the rate holds |
+| `firewall:rate_counts/<pair>/<way>` | L2 | The entry's rules drop through that limit |
+| `firewall:network_rate/<network>/<way>` | L2 | The network's named limit that way, as `nft list limit` prints it: one for what every route from it carries (roadmap M5.64). Only the ways its rate holds |
+| `firewall:network_rate_counts/<network>/<way>` | L2 | The routes' rules drop through it |
 | `firewall:connection_table` | L3 | The kernel holds the connection table, entries and buckets, at the size the image gave it -- on a machine that carries other machines' connections worked out on the machine from `MemTotal` as `atomos-init` works it out, its buckets rounded up to a whole page of them as the kernel rounds them. Broken by a smaller one |
 | `firewall:tracking/whole` | L3 | Where a port is proxied, the tracker takes up no connection in its middle, as `sysctl -n` says |
 | `firewall:handshake_thresholds` | L3 | Where a port is proxied, each port's limit is the rate `atomos-init` derives from the table it sized, worked out on the machine as it works it out: a sixteenth of the table over 120 s over the proxied ports, at least one. Broken by every limit at one a second, the ruleset loaded again |
@@ -562,13 +558,13 @@ prober asks a pair it stands on both of.
 | `firewall:unspoofed/<network>` | L4 | On a network this machine serves, a SYN to its resolver over TCP whose source is the prober's address on another network is dropped: nothing reaches that network, where an honest SYN is answered ([`unspoofed`](../boot/testd.md#the-file-it-reads)). Broken by the ruleset's `fib saddr` rules taken out: the kernel's own filter is off, so nothing else drops it. And on a network the internet reaches into, a SYN to its first proxied port whose source is the prober's address on the first network this machine serves -- a client's of its own, which nothing from the internet carries -- is dropped the same; broken there by the `fib saddr` rules and the `@bogons` rules taken out, as an address of a private range is a bogon as well |
 | `firewall:reverse_path/<tunnel>` | L2 | Each `WireGuard` tunnel's interface, an access's or a link's, is filtered loosely: the early chain's loose rule names it and the strict one leaves it out. Broken by the loose rules taken out |
 | `firewall:bogons/<network>` | L4 | On a network the internet reaches into at a written address it routes to, a handshake from 192.0.2.66 to the first proxied port is refused, where the prober's own is answered ([`bogon-refused`](../boot/testd.md#the-file-it-reads)). Broken by the `@bogons` rules taken out |
-| `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings |
-| `firewall:ceiling/<name>/concurrent`, `firewall:ceiling/<name>/new` | L2 | And a group's own, for each it says |
+| `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings, the same for each |
+| `firewall:ceiling/<network>/concurrent`, `firewall:ceiling/<network>/new` | L2 | And a network's own, for each it says, of its line in the project file |
 
 The ceilings are claimed as rules and not driven: reaching one from a network
 takes 8193 connections of one client held open, and what `ct count over` does
-with them is nftables' to test. Which addresses each rule holds, and which it
-leaves to everyone's, the module's tests pin.
+with them is nftables' to test. That each rule holds every client alike, the
+module's tests pin.
 
 The L4 claims are approached from the networks, not asked of the machine, so the
 daemon in the image reports them as **elsewhere**
@@ -609,35 +605,34 @@ divides it, a set's addresses in ascending order.
   `to`, naming the way out it lacks. Each way out masquerades what leaves by
   it, and each that the internet reaches into answers a WireGuard access's or
   a link's port.
-- **A group's rates need a route narrowed to it.** The group and client rates
-  count what the routes that list the group in `client_groups` carry, and nothing else —
-  on each pair, the ports those routes carry together, so that no packet is
-  counted twice and a port none of them names is not the group's to count. A
-  rate on a group no route uses would limit nothing, and is refused (Q-089). The group itself stays allowed — a client with a `mac` gets its
-  address reservation from it — only the rate needs a route to apply to.
-- **A group's ceilings need a route from its network.** They hold what its
-  clients have forwarded, which only a route from their network carries — one
-  open to the whole network, or narrowed to the group. Without one they would
-  hold nothing, and are refused; the group stays.
-- **A group is usable only from its own network.** A route from another network
-  narrowed to it would permit nothing, and is refused — so is a group with no
-  clients, a route from a network to itself, and the same permission written
-  twice: a port twice in one entry, or two entries for the same pair and the
-  same clients, where one carrying every port of the other adds nothing and
-  otherwise one entry with the ports of both says the same.
-- **A port is everyone's or the groups', not both.** A pair may be open to the
-  whole source network on some ports and narrowed to groups on others — the web
-  for everyone, SSH for the administrators — and a narrowed entry with no ports
-  is everything else for its groups. A port in both entries is refused: the open
-  entry is what holds, so the narrowed one would say something false. An open
-  entry with no ports carries every port, so nothing can be narrowed beside it
-  (Q-095). Several entries narrowed to different groups are fine.
-- **A route's rate counts its entry.** Each entry with a rate is a named limit
-  of its own each way, `route.<from>.<to>.<way>` or
-  `route.<from>.<to>.for.<groups>.<way>`, and every rule the entry becomes —
-  TCP and UDP, a group's loose and bound sets — drops through it, so one ceiling
-  stays one and a rate on the web for everyone does not slow the administrators'
-  SSH beside it (Q-095).
+- **Networks are the unit, and nothing inside one is told apart** (the
+  owner's decision of 2026-12-16). There is no field for a set of clients
+  inside a network, a client's address or its hardware address: any client
+  on the network may take either, so a rule about one holds nothing, and it
+  would be a second way of segmenting beside the networks. A device is on the
+  network its 802.1X certificate or its port puts it on; a class of devices
+  that needs other rules is a network of its own, as the printers are below.
+  A fixed address or a reservation for a device that runs no atomos image is
+  the device directory's, at run time, and not this file's: `atomos device`
+  assigns it ([roadmap M18.33](../planning/roadmap.md)), which is not built
+  yet. Until it is, such a device takes an address outside the network's pool
+  by hand, and nothing here gives it one.
+- **The same permission twice is refused**: a route from a network to itself,
+  a port twice in one entry, and two entries for the same pair -- where one
+  carrying every port of the other adds nothing, and otherwise one entry with
+  the ports of both says the same.
+- **A route's rate counts its entry.** An entry with a rate is a named limit
+  of its own each way, `route.<from>.<to>.<way>`, and every rule the entry
+  becomes -- TCP and UDP, an echo -- drops through it, so one ceiling stays
+  one (Q-095).
+- **A network's rate needs a route from it, and its ceilings something its
+  clients start here.** The rate counts what the routes from the network
+  carry; on a network no route leaves it would hold nothing, and is
+  refused. The ceilings hold what its clients start through this machine --
+  through a route from it, to each other where it does not keep them apart
+  (Q-199), or across a link between sites (Q-274); where none does, they are
+  refused. Both are the network's provider's: written on a network nobody of
+  the project provides, they are refused at their line (§11b).
 - **A machine that runs no network cannot route.** A route on a machine whose
   networks are all `consumer` is refused.
 - **A port number is just a number.** Routing to `udp/53` on another network is
@@ -670,14 +665,15 @@ output is open, and a machine that serves nothing opens nothing.
 
 ### Realistic
 
-A router with two networks of its own and an uplink. Each provider network is
-served its resolver, DHCP and clock, the clock's keys over NTS since the
-machine has a domain and a vault that opens at boot; `private` reaches SSH;
-the printers group — one client bound to its hardware, limited on its own and
-together, and each of them starting ten connections a second at most — may
-reach the guest network's print port; guests may browse,
-slowed to ten megabytes a second down and two up; and everything leaving
-through `external` leaves as this machine:
+A router with three networks of its own and an uplink. Each provider network
+is served its resolver, DHCP and clock, the clock's keys over NTS since the
+machine has a domain and a vault that opens at boot; `private` reaches SSH.
+The printers are a network of their own, `printers`, which their port or
+their certificate puts them on: `private` may reach their print port, held to
+a thousand packets a minute, and they reach nothing themselves -- no route
+leaves their network. Guests may browse, slowed to ten megabytes a
+second down and two up; and everything leaving through `external` leaves as
+this machine:
 
 ```yaml
 # gw01.atomos.yaml
@@ -685,6 +681,8 @@ networks:
   - network: private
     role: provider
   - network: guests
+    role: provider
+  - network: printers
     role: provider
   - network: external
 
@@ -705,18 +703,6 @@ vault:
   unlock: passphrase
 
 firewall:
-  client_groups:
-    - name: printers
-      network: private
-      rate: 1000/min
-      clients:
-        - address: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
-          rate: 100/min
-        - address: 192.168.10.51
-      connections:
-        new: 10/s
-
   routes:
     - from: private
       to: external
@@ -726,83 +712,12 @@ firewall:
       download: 10MiB/s
       upload: 2MiB/s
     - from: private
-      to: guests
-      client_groups: [printers]
+      to: printers
       ports: [tcp/631]
-      rate: 500/h
+      rate: 1000/min
 ```
 
 ### Refused
-
-A group on `private` cannot narrow a route that starts on `guests`: none of its
-clients is ever the source of that traffic.
-
-```yaml refused firewall.routes.client_groups
-# gw01.atomos.yaml
-networks:
-  - network: private
-    role: provider
-  - network: guests
-    role: provider
-
-  - network: external
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-
-firewall:
-  client_groups:
-    - name: printers
-      network: private
-      clients:
-        - address: 192.168.10.50
-  routes:
-    - from: guests
-      to: private
-      client_groups: [printers]
-```
-
-A rate on a group no route is narrowed to:
-
-```yaml refused firewall.client_groups.rate
-# gw01.atomos.yaml
-networks:
-  - network: private
-    role: provider
-
-  - network: external
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-
-firewall:
-  client_groups:
-    - name: printers
-      network: private
-      rate: 100/min
-      clients:
-        - address: 192.168.10.50
-```
-
-Ceilings on a group whose clients no route carries:
-
-```yaml refused firewall.client_groups.connections
-# gw01.atomos.yaml
-networks:
-  - network: private
-    role: provider
-
-  - network: external
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-
-firewall:
-  client_groups:
-    - name: printers
-      network: private
-      connections:
-        concurrent: 64
-      clients:
-        - address: 192.168.10.50
-```
 
 nftables counts bytes per second or per minute, and no further:
 

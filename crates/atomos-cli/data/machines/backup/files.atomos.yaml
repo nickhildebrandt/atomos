@@ -1,6 +1,5 @@
 # A machine its site's hub pulls (Q-454): its encrypted pool snapshotted at
-# one moment every day -- its PostgreSQL's databases among it, written out
-# by a CHECKPOINT first -- each snapshot bookmarked, and sent raw to the hub
+# one moment every day, each snapshot bookmarked, and sent raw to the hub
 # by its endpoint, which may send nothing else. Its keys are given by the
 # keyring from a vault the hypervisor opens.
 
@@ -24,10 +23,6 @@ pools:
 
 vault:
   unlock: hypervisor
-
-postgres:
-  databases:
-    - name: notes
 
 acknowledge:
   - warning: pool-without-integrity

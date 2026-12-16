@@ -912,8 +912,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         exception: Exception::Ex2,
         place: "every certificate the internal CA issues, and browser-facing chains",
         algorithm: "ECDSA P-384 with SHA-384; a root until 2035-12-31 at the latest",
-        constraint: "TLS 1.3 carries one signature per certificate; browsers, GnuTLS and \
-                     PostgreSQL's clients verify no ML-DSA",
+        constraint: "TLS 1.3 carries one signature per certificate; browsers and GnuTLS \
+                     verify no ML-DSA",
         ends: "the clients accept composite or ML-DSA-87 certificates",
     },
     ExceptionRow {
@@ -967,13 +967,11 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex8,
-        place: "classical key agreement where the other side can do nothing else: PostgreSQL \
-                17, chrony's NTS, the world client profile's classical groups, EAP-TLS \
-                supplicants",
+        place: "classical key agreement where the other side can do nothing else: chrony's \
+                NTS, the world client profile's classical groups, EAP-TLS supplicants",
         algorithm: "ECDHE",
-        constraint: "PostgreSQL 17 takes one group; Debian's GnuTLS has no ML-KEM; the peers \
-                     offer no hybrid",
-        ends: "PostgreSQL 18 with OpenSSL 3.5 or later; an ML-KEM GnuTLS; the peers",
+        constraint: "Debian's GnuTLS has no ML-KEM; the peers offer no hybrid",
+        ends: "an ML-KEM GnuTLS; the peers",
     },
     ExceptionRow {
         exception: Exception::Ex9,

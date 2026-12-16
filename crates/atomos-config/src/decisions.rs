@@ -643,32 +643,15 @@ fn filesystem(config: &Config) -> Option<Decision> {
 }
 
 /// How much of the memory ZFS's cache, the ARC, may hold, for a machine
-/// with a pool (decision 0054): derived from what else it runs, never
-/// written.
+/// with a pool (decision 0054): never written.
 fn arc(config: &Config) -> Option<Decision> {
-    use crate::schema::units::Memory;
-    let share = config.arc_share();
+    let share = crate::schema::storage::ARC_SHARE;
     config.is_persistent().then(|| Decision {
         about: "arc",
         decided: format!("at most {share} % of the memory"),
-        because: match config
-            .postgres
-            .as_ref()
-            .map(|postgres| postgres.value.memory())
-        {
-            None => "half the memory caches the pools, and half is left to what the machine \
-                     runs, whose own caches a cache that grows into all of it would push out"
-                .to_owned(),
-            Some(Memory::Share(written)) => format!(
-                "PostgreSQL's shared buffers hold {} % of the memory, and the cache takes half \
-                 of what they leave: the databases cache what they read twice otherwise",
-                written.percent()
-            ),
-            Some(Memory::Size(_)) => "PostgreSQL's shared buffers are a size rather than a \
-                                      share, which the image cannot weigh against a memory \
-                                      it does not know: the cache takes a quarter"
-                .to_owned(),
-        },
+        because: "half the memory caches the pools, and half is left to what the machine runs, \
+                  whose own caches a cache that grows into all of it would push out"
+            .to_owned(),
     })
 }
 

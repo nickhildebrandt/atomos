@@ -12,7 +12,6 @@ use std::time::Duration;
 use super::crossing::received;
 use super::dhcp::leases;
 use super::lookup::{a_card, found_by_card, looked_up};
-use super::postgres::certificates;
 use super::ssh::keys;
 use super::world::{Beyond, on_the_host_s_time, zone};
 use super::{
@@ -30,7 +29,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider, logins, clients, hub): (&str, &str, &str, &str, &str, &str),
+        (clock, authority, provider, logins, hub): (&str, &str, &str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         // In the directory the DHCP client's scripts were written to, as
@@ -45,7 +44,6 @@ impl Prober {
             leased: BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
-            members: BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
@@ -56,7 +54,6 @@ impl Prober {
                     .to_owned(),
             ),
             logins: BTreeMap::new(),
-            clients: BTreeMap::new(),
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");
@@ -64,7 +61,6 @@ impl Prober {
             prober.instance_root = Some(root);
         }
         prober.logins = keys(logins)?;
-        prober.clients = certificates(clients)?;
         // The networks it runs first, so that a machine that boots after it
         // finds its address waiting; then the ones it is a client on, which
         // wait for the machine.
@@ -120,112 +116,9 @@ impl Prober {
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;
-        prober.membered(claims)?;
         prober.listening(claims)?;
         prober.narrowed = narrowed(claims);
         Ok(prober)
-    }
-
-    /// A namespace for each client of a group the claims are asked as, on its
-    /// network's wire: a card of its own beside the prober's -- with the
-    /// client's hardware address where the group bound it to one -- the
-    /// client's address, and every other network through the machine.
-    fn membered(&mut self, claims: &[Claim]) -> Result<(), String> {
-        for claim in claims {
-            let (("routes", [from, _, ip, mac]) | ("forwards-port", [from, _, _, ip, mac])) =
-                (claim.kind.as_str(), &claim.fields[..])
-            else {
-                continue;
-            };
-            // A network the prober does not stand on, or one with no
-            // address of the machine's to route through: the claim says so
-            // when it is asked.
-            let Some(side) = self.side(from).cloned() else {
-                continue;
-            };
-            let (Some(via), Address::Static { prefix, .. }) =
-                (self.targets.get(from).copied(), side.network.address)
-            else {
-                continue;
-            };
-            // A client of a group stands on a wire, which a network of its
-            // own has none of.
-            if self.members.contains_key(ip) || matches!(side.stand, Stand::Not(_) | Stand::Peer) {
-                continue;
-            }
-            let card = format!("member{}", self.members.len());
-            let namespace = format!("{}-{card}", side.namespace);
-            run(&[
-                "ip",
-                "-n",
-                &side.namespace,
-                "link",
-                "add",
-                "link",
-                "wire",
-                "name",
-                &card,
-                "type",
-                "macvlan",
-                "mode",
-                "bridge",
-            ])?;
-            if mac != "-" {
-                run(&[
-                    "ip",
-                    "-n",
-                    &side.namespace,
-                    "link",
-                    "set",
-                    &card,
-                    "address",
-                    mac,
-                ])?;
-            }
-            run(&["ip", "netns", "add", &namespace])?;
-            run(&[
-                "ip",
-                "-n",
-                &side.namespace,
-                "link",
-                "set",
-                &card,
-                "netns",
-                &namespace,
-            ])?;
-            run(&["ip", "-n", &namespace, "link", "set", &card, "name", "wire"])?;
-            run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
-            run(&["ip", "-n", &namespace, "link", "set", "wire", "up"])?;
-            run(&[
-                "ip",
-                "-n",
-                &namespace,
-                "addr",
-                "add",
-                &format!("{ip}/{prefix}"),
-                "dev",
-                "wire",
-            ])?;
-            for other in &self.sides {
-                if other.namespace == side.namespace {
-                    continue;
-                }
-                if let Some(subnet) = other.subnet() {
-                    run(&[
-                        "ip",
-                        "-n",
-                        &namespace,
-                        "route",
-                        "replace",
-                        &subnet,
-                        "via",
-                        &via.to_string(),
-                    ])?;
-                }
-            }
-            self.members.insert(ip.clone(), namespace);
-        }
-        Ok(())
     }
 
     /// The card in its namespace, up.
@@ -476,15 +369,14 @@ impl Prober {
 }
 
 /// The first port each crossing the claims name is let through on, by its two
-/// networks and the client it is asked as: the port a route narrowed to
-/// ports is crossed on.
-fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String, Option<String>), String> {
+/// networks: the port a route narrowed to ports is crossed on.
+fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
     let mut out = BTreeMap::new();
     for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-        if let [from, to, written, member @ ..] = &claim.fields[..]
+        if let [from, to, written] = &claim.fields[..]
             && port(written).is_some()
         {
-            out.entry((from.clone(), to.clone(), member.first().cloned()))
+            out.entry((from.clone(), to.clone()))
                 .or_insert_with(|| written.clone());
         }
     }
@@ -556,31 +448,16 @@ mod tests {
         let narrowed = super::narrowed(&[
             claim("forwards-port", &["lan", "wan", "tcp/443"]),
             claim("forwards-port", &["lan", "wan", "tcp/22"]),
-            claim(
-                "forwards-port",
-                &["lan", "wan", "udp/53", "office", "10.0.0.9"],
-            ),
+            claim("forwards-port", &["lan", "dmz", "udp/53", "10.0.0.9"]),
             claim("forwards-port", &["lan", "dmz", "echo"]),
             claim("forwards-port", &["lan"]),
             claim("routes", &["lan", "dmz", "tcp/80"]),
         ]);
         assert_eq!(
             narrowed.into_iter().collect::<Vec<_>>(),
-            [
-                (
-                    ("lan".to_owned(), "wan".to_owned(), None),
-                    "tcp/443".to_owned()
-                ),
-                (
-                    (
-                        "lan".to_owned(),
-                        "wan".to_owned(),
-                        Some("office".to_owned())
-                    ),
-                    "udp/53".to_owned()
-                ),
-            ],
-            "the first port each crossing names; nothing for one with no port, nor for a route"
+            [(("lan".to_owned(), "wan".to_owned()), "tcp/443".to_owned()),],
+            "the first port each crossing names; nothing for one with no port, nor for a \
+             route, nor for a crossing of more fields than its two networks and a port"
         );
     }
 }

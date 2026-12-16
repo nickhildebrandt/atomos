@@ -131,10 +131,8 @@ feed's word (`rpz-log-name`). A name a feed lists by name is answered with
 authority and recursion said unavailable (`rpz-signal-nxdomain-ra`), which
 tells it from a name that does not exist; an answer refused for an address a
 feed lists keeps recursion available, as Unbound answers response-IP
-refusals, and only the log tells it from a name that does not exist. A client of an allowance scoped to networks or groups is told
-apart by a tag: a network by its range, a group's client by its address --
-with the view of the network it is on, so that it is answered its network's
-own names as before.
+refusals, and only the log tells it from a name that does not exist. A client of an allowance scoped to networks is told
+apart by a tag, its network's by its range.
 
 ## Parameters
 
@@ -330,7 +328,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 ([decision 0077](../decisions/0077-oracles-from-pinned-debian-packages.md)).
 
 - `unbound_reads_every_file_this_build_writes_for_it`: `unbound-checkconf`
-  reads six shapes -- pools, a network without one, a reservation, an access,
+  reads six shapes -- pools, a network without one, an access,
   over TLS, unchecked, a router with no way out and one with neighbours on two
   networks -- each with the test world's key beside the root's, in a mount
   namespace that puts the files where the configuration says.

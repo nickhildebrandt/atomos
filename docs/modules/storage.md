@@ -64,8 +64,7 @@ imported by another without `-f`, which atomos never says.
 **Datasets more, which are atomos's.** The first pool always holds the
 journal: a dataset `<pool>/atomos-journal` — a name with a hyphen, which no
 dataset a configuration declares can have — mounted at `/var/log/journal`,
-`noexec` as well ([`journal`](journal.md)). Where PostgreSQL runs, the first
-pool holds `<pool>/atomos-postgresql` at its data directory, `noexec`. And
+`noexec` as well ([`journal`](journal.md)). And
 where the vault opens at boot, the first pool also holds the runtime vault:
 `<pool>/atomos-keyring`, mounted at `/var/lib/atomos-keyring/vault` for the
 keyring alone, `nodev`, `nosuid` and `noexec`, by a unit the build writes with
@@ -463,13 +462,9 @@ check step says so.
 ### The ARC
 
 ZFS keeps its own cache, the ARC, beside the kernel's page cache. Its most is
-derived (`Config::arc_share`), said as the `arc` decision with its reason:
-
-| The machine runs | The ARC holds at most |
-| --- | --- |
-| no PostgreSQL | half the memory |
-| PostgreSQL, its buffers a share | half of what its buffers leave |
-| PostgreSQL, its buffers a size | a quarter |
+half the memory (`schema::storage::ARC_SHARE`), said as the `arc` decision with its
+reason: half caches the pools, and half is left to what the machine runs,
+whose own caches a cache that grows into all of it would push out.
 
 The image does not know the machine's memory, so it carries the share,
 `/etc/atomos/zfs-arc-share`, and [atomos-init](../boot/atomos-init.md) works
@@ -629,7 +624,7 @@ What was decided:
 | Stability | A degraded pool imported after ten seconds, and said | Its data is there; refusing it would take a machine down for a disk the mirror exists to lose |
 | Stability | `mountpoint=legacy`, no cache file | The units, not ZFS, decide what is mounted where and when; a root in memory keeps no cache |
 | Stability | Scrub monthly, trim weekly, health and room daily | What goes bad silently is found within a month; a full pool is seen at nine tenths |
-| Speed | The ARC half the memory, less beside PostgreSQL | The ARC gives memory back later than the page cache; a database's own cache is not cached twice |
+| Speed | The ARC half the memory | The ARC gives memory back later than the page cache, and the programs' own caches keep the other half |
 | Logging | `zed` saying every event in the journal; every unit's errors at their level | §12d: one journal, a failure visible where everything else is |
 
 ## Tests
@@ -641,7 +636,7 @@ What was decided:
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
 | The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
-| ZFS loaded at boot, its ARC's `install` line at 50 %, and at 35 % beside PostgreSQL's 30 % | The ARC derived |
+| ZFS loaded at boot, its ARC's `install` line at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
 | An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, root, keeping the sealed key before it makes a dataset `-u`, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool, the runtime vault's 64 MiB, Kea's leases' 32 MiB and the threat zones' 128 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
@@ -715,13 +710,12 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 
 Per dataset, `storage:mounted<path>` (`FSTYPE` zfs, of what is mounted there
 last) and `storage:dataset<path>` (`SOURCE`, the dataset's whole name). Per
-dataset atomos makes — each declared, the journal's, the kept state's,
-PostgreSQL's and the runtime vault's — `storage:owned<path>`: the dataset seen at its place, and
+dataset atomos makes — each declared, the journal's, the kept state's
+and the runtime vault's — `storage:owned<path>`: the dataset seen at its place, and
 its root's owner, group and mode as `stat -c '%U:%G %a'` says them, what its
 module makes them — `root:root 755` as ZFS makes it for the root that makes
 it, `root:systemd-journal 2755` for the journal's, as systemd's own
-`tmpfiles.d` rule makes it, and `postgres:postgres 755` for PostgreSQL's, its
-server's state directory. Broken by giving it to uid 61184, the first a user
+`tmpfiles.d` rule makes it. Broken by giving it to uid 61184, the first a user
 of the moment is given, as one that made it would have; mended by giving it
 back to its owner at its mode (`chown`, `chmod`). And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
@@ -750,7 +744,7 @@ create real pools:
 
 - **the gateway** boots with two disks marked as its pool `system`'s
   members, as the installer marks them, creates the mirror on them, and
-  answers every claim of the pool's, the journal's on it and PostgreSQL's;
+  answers every claim of the pool's and the journal's on it;
 - **the runner** creates its pool on the partition its build marked
   (`a_virtual_machine_boots_from_the_disk_it_was_built_as`), and so do
   **`a_machine_with_a_pool_loads_the_openzfs_its_build_signed`** — under

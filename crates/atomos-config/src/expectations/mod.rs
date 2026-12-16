@@ -38,7 +38,6 @@ mod networks;
 mod nss;
 mod operator_tests;
 mod packages;
-mod postgres;
 mod services;
 mod ssh;
 mod state;
@@ -57,11 +56,10 @@ use crate::schema::Config;
 use crate::schema::firewall::Port;
 
 pub use hardening::{
-    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,
-    DHCP_EXPOSURE, DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
-    NODE_EXPOSURE, RESOLVER_EXPOSURE, SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE,
-    SUPPLICANT_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
-    ZED_EXPOSURE,
+    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
+    DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, NODE_EXPOSURE,
+    RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, THREATS_EXPOSURE,
+    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, ZED_EXPOSURE,
 };
 pub use networks::{
     ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_subnet_file,
@@ -180,16 +178,6 @@ impl Origin {
             String::new()
         }
     }
-}
-
-/// A client of a firewall group, as the prober stands for it: by its address,
-/// and by its hardware too when the group bound it to some.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Member {
-    /// Its address, as the group lists it.
-    pub ip: String,
-    /// Its hardware address, when the group bound it to one.
-    pub mac: Option<String>,
 }
 
 /// What to verify against the system.
@@ -375,9 +363,6 @@ pub enum Check {
         from: String,
         /// The destination network.
         to: String,
-        /// Sent as this client of a firewall group, where only the group's
-        /// clients may cross; by anybody on the network otherwise.
-        member: Option<Member>,
     },
     /// A port of a host on one network answers from the other, through this
     /// host: what a route narrowed to ports lets through.
@@ -392,9 +377,6 @@ pub enum Check {
         to: String,
         /// The port.
         port: Port,
-        /// Sent as this client of a firewall group, where the port is the
-        /// group's alone.
-        member: Option<Member>,
     },
     /// This machine's address on a network answers an echo sent from it --
     /// or, where not `answered`, does not (Q-255).
@@ -652,15 +634,14 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
-    /// A TLS server of this machine's -- the keys of its clock, PostgreSQL --
-    /// at its address on `on`, asked from `network` as a client meets it,
-    /// holds to atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and
-    /// nothing older; the key agreed in the post-quantum hybrid with a
-    /// client that offers it, and X25519 with one that does not -- the keys
-    /// of its clock held to X25519 and PostgreSQL to P-384, which their
-    /// software in Debian 13 agrees instead (decision 0066), as [`Speaks`]
-    /// says which it is; no suite with a short tag, no group under 128
-    /// bits; a
+    /// A TLS server of this machine's -- the keys of its clock -- at its
+    /// address on `on`, asked from `network` as a client meets it, holds to
+    /// atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and nothing
+    /// older; the key agreed in the post-quantum hybrid with a client that
+    /// offers it, and X25519 with one that does not -- the keys of its clock
+    /// held to X25519, which their software in Debian 13 agrees instead
+    /// (decision 0066), as [`Speaks`] says; no suite with a short tag, no
+    /// group under 128 bits; a
     /// certificate for the name, within its lifetime, of a key strong
     /// enough, signed with neither SHA-1 nor MD5, and chained to the root
     /// its clients trust where the prober holds it -- for a server of the
@@ -687,50 +668,6 @@ pub enum Check {
         within: u64,
         /// Whether it is to answer within that -- else to take longer.
         answered: bool,
-    },
-    /// The machine's PostgreSQL, on its port at this machine's address on
-    /// `on`, asked from `network` over its direct TLS for `database` as
-    /// `role` by a client that shows no certificate, refuses it (Q-264): the
-    /// handshake made, and the client's start answered with PostgreSQL's
-    /// refusal of one that is not who it says.
-    ///
-    /// Asked from outside, as a stranger asks: what the server lets in is
-    /// what it does when one connects, not what its access file says.
-    PostgresRefused {
-        /// The network it is asked from.
-        network: String,
-        /// The network whose address of this machine is asked.
-        on: String,
-        /// The name the server's certificate is for, which the client names.
-        name: String,
-        /// The port it is asked on.
-        port: u16,
-        /// The role it says it is: a client's.
-        role: String,
-        /// The database it asks for: one the role uses.
-        database: String,
-    },
-    /// The machine's PostgreSQL, on its port at this machine's address on
-    /// `on`, asked from `network` over its direct TLS by the client `role`,
-    /// with the certificate the test issued it as `atomos vault postgres`
-    /// does (Q-264): its certificate for `name` chained to the instance's
-    /// root, and the client let in to `database` as the role.
-    ///
-    /// Asked from outside, as the client: what it is let into with its own
-    /// certificate is what the server does, not what its access file says.
-    PostgresConnects {
-        /// The network it is asked from.
-        network: String,
-        /// The network whose address of this machine is asked.
-        on: String,
-        /// The name the server's certificate is for, which the client names.
-        name: String,
-        /// The port it is asked on.
-        port: u16,
-        /// The client: the role it connects as.
-        role: String,
-        /// The database it asks for: one it uses.
-        database: String,
     },
     /// The device `peer` of the network `network`, as the prober stands
     /// where it does with the file the build handed it (Q-159): its
@@ -796,29 +733,9 @@ pub enum Check {
         from: String,
         /// The destination network.
         to: String,
-        /// The port it does not cross on, where a route lets some clients
-        /// across on it and not this one -- sent by a host that is in none of
-        /// the route's groups. Absent, nothing crosses at all.
+        /// The port it does not cross on, where an operator's test names
+        /// one. Absent, nothing crosses at all.
         port: Option<Port>,
-    },
-    /// Of the rules nftables holds that accept a port from one network to the
-    /// other, every one matches one of these sets, and one does (Q-095).
-    ///
-    /// Asked of what `nft -j list ruleset` answers, rule by rule: a pair may be
-    /// open to its whole source network on some ports and narrowed to groups on
-    /// others, and a needle in the listed text cannot tell the two apart.
-    NarrowedTo {
-        /// The source network.
-        from: String,
-        /// The destination network.
-        to: String,
-        /// The port, or none for every port but the exempt ones.
-        port: Option<Port>,
-        /// With no port: the ports the open entry and the other narrowed
-        /// entries answer for.
-        exempt: Vec<Port>,
-        /// The sets a rule that accepts it has to match, loose and bound.
-        sets: Vec<String>,
     },
     /// The build produced this artefact.
     ///
@@ -923,20 +840,14 @@ pub enum Speaks {
     /// handshake alone, and its key held to X25519, which `GnuTLS` 3.8.9
     /// agrees for want of the hybrid (decision 0066).
     Nts,
-    /// PostgreSQL, over its direct TLS (Q-264): the handshake names its
-    /// protocol, `postgresql`, as PostgreSQL asks of a client that does not
-    /// ask it for TLS first; its key held to P-384, the one curve
-    /// PostgreSQL 17 is told (decision 0066).
-    Postgres,
 }
 
 impl Speaks {
-    /// How the wire writes it: `nts` or `postgresql`.
+    /// How the wire writes it: `nts`.
     #[must_use]
     pub fn written(self) -> &'static str {
         match self {
             Self::Nts => "nts",
-            Self::Postgres => "postgresql",
         }
     }
 }
@@ -1377,7 +1288,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(operator_tests::derive(config));
     out.extend(asks::derive(config));
     out.extend(links::derive(config));
-    out.extend(postgres::derive(config));
     out.extend(services::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
@@ -1490,9 +1400,7 @@ const SEALED_POOL: &str = "an encrypted pool's keys are derived from the vault, 
 const NEEDS_NO_POOL: &[&str] = &["storage:hostid", "storage:arc", "storage:zed_said"];
 
 /// Every claim a pool declares -- its own, and the journal's and the vault's
-/// runtime half kept on it -- and those of what starts only once its
-/// dataset is mounted -- PostgreSQL and its unit, which keeps its databases
-/// on the first pool -- said to be not built where it does not hold: where
+/// runtime half kept on it -- said to be not built where it does not hold: where
 /// a pool is encrypted and the vault its keys are derived from is one a TPM
 /// opens, which only the installer seals (`unbuilt-storage-pools`). The
 /// machine creates its pools at its first start (Q-370), which is built.
@@ -1504,15 +1412,12 @@ fn sealed_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
     if opens || !config.has_an_encrypted_pool() {
         return claims;
     }
-    let databases = config.postgres_pool().is_some();
     claims
         .into_iter()
         .map(|mut claim| {
             let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
-            let on_the_pool = (claim.origin.field.starts_with("pools")
-                && !NEEDS_NO_POOL.contains(&claim.id.as_str()))
-                || (databases
-                    && (claim.id.starts_with("postgres:") || claim.id.ends_with(postgres::SERVER)));
+            let on_the_pool = claim.origin.field.starts_with("pools")
+                && !NEEDS_NO_POOL.contains(&claim.id.as_str());
             if on_the_pool && !unbuilt {
                 claim.check = Check::Unbuilt {
                     why: SEALED_POOL.to_owned(),

@@ -163,9 +163,6 @@ struct Draft {
     unlock: &'static str,
     /// Whether a level references a secret in the vault.
     secrets: bool,
-    /// Whether PostgreSQL keeps databases: in memory, and acknowledged so,
-    /// where there is no pool.
-    databases: bool,
     /// The networks a level names and does not declare: `lan` and `wan`,
     /// declared as the served and the uplink's factors declare them where
     /// those leave them out.
@@ -251,11 +248,6 @@ impl Draft {
                     1,
                 );
             }
-        }
-        if self.databases && !pooled {
-            self.acknowledge.push(
-                "  - warning: databases-in-memory\n    because: a variant's notes\n".to_owned(),
-            );
         }
         let mut project = format!("name: {name}\n");
         if self.domain {
@@ -384,6 +376,26 @@ const FACTORS: &[Factor] = &[
             }),
         ],
     },
+    // Here rather than among the blocks it sits beside in the schema: the
+    // rows are built greedily in the factors' order, and from here they keep
+    // a row with no way out and no resolver (Q-268's offline variant, which
+    // `a_row_serves_networks_with_no_way_out_and_names_no_resolver` holds).
+    Factor {
+        name: "dyndns",
+        levels: &[
+            ("none", nothing),
+            ("kept", |d| {
+                d.top.push(
+                    "dyndns:\n  rfc2136: ns1.example.net\n  key_name: \
+                     office-update.example.net\n  key: vault:tsig\n"
+                        .into(),
+                );
+                d.needs.insert("wan");
+                d.secrets = true;
+                d.domain = true;
+            }),
+        ],
+    },
     // Written where something needs it, and only there: a vault opened for
     // nothing and a secret in none are each refused on their own, which
     // coherence's tests hold.
@@ -474,17 +486,6 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
-        name: "postgres",
-        levels: &[
-            ("none", nothing),
-            ("a database", |d| {
-                d.top
-                    .push("postgres:\n  databases:\n    - name: notes\n".into());
-                d.databases = true;
-            }),
-        ],
-    },
-    Factor {
         name: "services",
         levels: &[
             ("none", nothing),
@@ -565,22 +566,6 @@ const FACTORS: &[Factor] = &[
                 d.site = Some("    timezone: Europe/Berlin\n    country: DE\n");
                 d.top
                     .push("locale: de_DE.UTF-8\nkeyboard: de\nsleep: never\n".into());
-            }),
-        ],
-    },
-    Factor {
-        name: "dyndns",
-        levels: &[
-            ("none", nothing),
-            ("kept", |d| {
-                d.top.push(
-                    "dyndns:\n  rfc2136: ns1.example.net\n  key_name: \
-                     office-update.example.net\n  key: vault:tsig\n"
-                        .into(),
-                );
-                d.needs.insert("wan");
-                d.secrets = true;
-                d.domain = true;
             }),
         ],
     },

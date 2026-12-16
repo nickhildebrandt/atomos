@@ -17,6 +17,8 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::firewall::{Connections, Rated};
+use super::units::Rate;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
 
@@ -113,6 +115,22 @@ pub struct Network {
     /// reach each other through the switch, unless the switch keeps them
     /// apart.
     pub isolation: Option<Spanned<Isolation>>,
+
+    /// A limit on what its clients start through this machine, every route
+    /// from it taken together, each way alike (Q-124's successor, roadmap
+    /// M5.64): its provider's alone, as `isolation` is.
+    pub rate: Option<Spanned<Rate>>,
+
+    /// What its clients may send through the routes from it, held apart.
+    pub upload: Option<Spanned<Rate>>,
+
+    /// What may come back to them through those routes, held apart.
+    pub download: Option<Spanned<Rate>>,
+
+    /// What each of its clients may have forwarded through this machine,
+    /// where it is not what every client may (Q-156's successor, roadmap
+    /// M5.64): its provider's alone.
+    pub connections: Option<Spanned<Connections>>,
 
     /// The other machines of its project on it, where this machine runs it:
     /// never in a file, told as the project's machines are assembled
@@ -211,6 +229,17 @@ pub enum Isolation {
 }
 
 impl Network {
+    /// The rates what its clients start through this machine is held to,
+    /// each way; `None` where it is held to none.
+    #[must_use]
+    pub fn rated(&self) -> Option<Rated<'_>> {
+        Rated::of(
+            self.rate.as_ref(),
+            self.upload.as_ref(),
+            self.download.as_ref(),
+        )
+    }
+
     /// What it keeps apart, written or defaulted.
     #[must_use]
     pub fn isolation_or_default(&self) -> Isolation {

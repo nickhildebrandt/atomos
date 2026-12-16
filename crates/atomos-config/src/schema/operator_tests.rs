@@ -139,14 +139,12 @@ pub struct Test {
     /// to be made, the middle of five.
     #[serde(default)]
     pub latency: Option<Spanned<String>>,
-    /// A query of the machine's PostgreSQL, run as its superuser in
-    /// `database`: the test holds where it answers true -- or, with
-    /// `contains`, where what it answers holds that.
+    /// Refused: a query of the machine's own PostgreSQL, which runs only
+    /// through `CloudNativePG` in k3s (Q-362).
     #[serde(default)]
-    pub postgres: Option<Spanned<String>>,
+    pub postgres: super::removed::Removed<super::removed::Postgres>,
 
-    /// What a `file`, a page or a query's answer holds: a line, or a part of
-    /// one.
+    /// What a `file` or a page holds: a line, or a part of one.
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
     /// What a `sysctl` is set to.
@@ -164,10 +162,6 @@ pub struct Test {
     /// How long a `latency` takes at most: a duration, `5ms`.
     #[serde(default)]
     pub within: Option<Spanned<Duration>>,
-    /// The database a `postgres` query runs in: one `postgres.databases`
-    /// declares, or `postgres`, the server's own.
-    #[serde(default)]
-    pub database: Option<Spanned<String>>,
     /// The network a kind asked from outside is asked from: where the prober
     /// stands.
     #[serde(default)]
@@ -260,8 +254,6 @@ pub enum Kind<'a> {
     Audit(&'a Spanned<String>),
     /// `latency`, and how long it takes at most -- which the check requires.
     Latency(&'a Spanned<String>, Option<&'a Spanned<Duration>>),
-    /// `postgres`, and what its answer holds.
-    Postgres(&'a Spanned<String>, Option<&'a Spanned<String>>),
 }
 
 impl Kind<'_> {
@@ -296,8 +288,7 @@ impl Kind<'_> {
             | Self::Link(..)
             | Self::Listening(_)
             | Self::Memory(_)
-            | Self::Disk(..)
-            | Self::Postgres(..) => None,
+            | Self::Disk(..) => None,
         }
     }
 }
@@ -334,10 +325,8 @@ impl Test {
             &self.encrypted,
             &self.audit,
             &self.latency,
-            &self.postgres,
             &self.contains,
             &self.value,
-            &self.database,
             &self.from,
             &self.network,
             &self.address,
@@ -368,7 +357,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 28] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 27] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -416,9 +405,6 @@ impl Test {
             self.latency
                 .as_ref()
                 .map(|port| Kind::Latency(port, self.within.as_ref())),
-            self.postgres
-                .as_ref()
-                .map(|query| Kind::Postgres(query, self.contains.as_ref())),
         ]
     }
 
@@ -626,7 +612,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, group, \
              package, link, listening, memory, disk, port, route, ping, resolves, http, tls, ntp, \
-             dhcp, reachable, encrypted, audit, latency, postgres",
+             dhcp, reachable, encrypted, audit, latency",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -677,7 +663,6 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
         Some(Kind::Encrypted(port)) => encrypted(path, port),
         Some(Kind::Latency(port, _)) => latent(path, port),
         Some(Kind::Audit(target)) => audited(path, target),
-        Some(Kind::Postgres(query, _)) => queried(path, test, query),
         // A clock's network, which the file as a whole is held to declaring;
         // and memory, a size, which is more than nothing as it is read.
         Some(Kind::Command(_) | Kind::Ntp(_) | Kind::Memory(_)) | None => Ok(()),
@@ -902,39 +887,6 @@ fn latent(path: &str, port: &Spanned<String>) -> Result<(), Error> {
     ))
 }
 
-/// A query, of no character a line would break on but a line's own end and
-/// a tab, and the database it runs in, which it says.
-fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), Error> {
-    let fine = !query.value.trim().is_empty()
-        && !query
-            .value
-            .chars()
-            .any(|character| character.is_control() && !matches!(character, '\n' | '\t'));
-    if !fine {
-        return Err(invalid(
-            path,
-            at(query),
-            "tests.postgres",
-            "not a query",
-            "SQL, a line or several",
-            format!("{:?}", query.value),
-            "write the query as psql takes it",
-        ));
-    }
-    if test.database.is_none() {
-        return Err(invalid(
-            path,
-            at(query),
-            "tests.database",
-            "a query with no database to run in",
-            "database beside postgres: a database the block declares, or postgres",
-            "postgres without database".to_owned(),
-            "name the database it asks",
-        ));
-    }
-    Ok(())
-}
-
 /// What an auditor is asked of: `ssh`, or a TLS server by its name, and a
 /// port after a colon where it is not 443, as `tls` writes it.
 fn audited(path: &str, target: &Spanned<String>) -> Result<(), Error> {
@@ -1001,14 +953,8 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
         (
             "tests.contains",
             test.contains.as_ref().map(at),
-            test.file.is_none() && test.http.is_none() && test.postgres.is_none(),
-            "file, http or postgres",
-        ),
-        (
-            "tests.database",
-            test.database.as_ref().map(at),
-            test.postgres.is_none(),
-            "postgres",
+            test.file.is_none() && test.http.is_none(),
+            "file or http",
         ),
         (
             "tests.value",
@@ -1019,8 +965,8 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
         (
             "tests.timeout",
             test.timeout.as_ref().map(at),
-            test.command.is_none() && test.http.is_none() && test.postgres.is_none(),
-            "command, http or postgres",
+            test.command.is_none() && test.http.is_none(),
+            "command or http",
         ),
         (
             "tests.status",

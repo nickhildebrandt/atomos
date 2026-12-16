@@ -27,9 +27,9 @@
 //! - **nothing, on the machine either**, where nothing atomos configures
 //!   reads it and what the package would make is below the cryptography
 //!   standard of 2026-12-13 -- ssl-cert's snakeoil pair, a self-signed
-//!   RSA-2048 certificate, which PostgreSQL's, Dovecot's and Postfix's
-//!   Debian configurations name and atomos's `postgres` module does not: it
-//!   serves the internal CA's certificate.
+//!   RSA-2048 certificate, which some of Debian's configurations name --
+//!   Dovecot's and Postfix's among them -- and nothing atomos configures
+//!   reads.
 //!
 //! Material that is in no entry of the catalogue is what the build's audit
 //! refuses at its end, when it is a private key: a package found making one
@@ -167,8 +167,7 @@ const SNAKEOIL: &str = "ssl-cert-snakeoil.pem";
 
 /// Why ssl-cert's snakeoil pair is not made, in the image or on the
 /// machine (the cryptography standard of 2026-12-13): nothing atomos
-/// configures reads it -- the `postgres` module serves the internal CA's
-/// certificate -- and what ssl-cert makes is a self-signed RSA-2048
+/// configures reads it, and what ssl-cert makes is a self-signed RSA-2048
 /// certificate, below the standard's floor and refused by atomos's own TLS
 /// audit. A program an operator adds that names the pair finds none, and
 /// says so, rather than serving it.

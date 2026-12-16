@@ -397,18 +397,20 @@ kept.
 | --- | --- | --- | --- |
 | `use` (project) | `commercial`, `not_for_profit` or `licensed` | `commercial` | What the project's machines are used for, which the feeds' terms are held to |
 | `dns.threat_protection` (project) | boolean | `true` | `false` turns the protection off for every machine, acknowledged |
-| `dns.allowances` (project) | list | none | Names every machine of the project lets through; networks are the project's; a client group, one machine's firewall's, is no key of the project's allowance |
+| `dns.allowances` (project) | list | none | Names every machine of the project lets through; networks are the project's |
 | `dns.feeds_key` | vault reference | none | abuse.ch's key, with which URLhaus and ThreatFox are fetched |
 | `dns.allowances` | list | none | Names let through all the same |
 | `dns.allowances.name` | DNS name | required | The name, with every name below it |
 | `dns.allowances.because` | text | required | Why it is safe, said wherever it is let through |
 | `dns.allowances.networks` | network names | none | Networks this machine serves whose clients it is let through for |
-| `dns.allowances.client_groups` | firewall client group names | none | The firewall's client groups whose clients it is let through for |
 | `firewall.threat_protection` (project) | boolean | `true` | `false` turns the firewall's lists off for every machine, acknowledged (`firewall-threat-protection-off`) |
 | `services.countries` | ISO 3166 codes | none, the whole internet | The countries a public service is reached from, over the network the internet reaches into |
 
-An allowance with neither networks nor client groups is let through for
-every client. A project's allowance scoped to networks holds on the machines that
+An allowance without networks is let through for every client. One is never
+scoped to a part of a network -- an address or a hardware address any of its
+clients may take -- but to a network alone: a class of devices that needs a
+name let through, as printers need their vendor's, is a network of its own
+(the owner's decision of 2026-12-16). A project's allowance scoped to networks holds on the machines that
 serve one of them. The full reference is
 [docs/schema/reference](../schema/reference/reference.atomos.yaml).
 

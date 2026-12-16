@@ -14,6 +14,8 @@ superseded** -- see
 encrypted") · Q-202, Q-204, Q-237, Q-249; extends
 [0040](0040-openssl-everywhere.md)
 
+**Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
+
 ## Context
 
 A key agreed today in X25519 or an elliptic curve of NIST's can be
@@ -44,7 +46,7 @@ Measured on Debian 13 at the archive's state of 2026-12-13: OpenSSL
 | The test daemon's TLS checker (`audit-tls`, Q-249) | client | OpenSSL 3.5 | yes | groups left to OpenSSL | **`Offer::tls13()` offers `GROUPS`; the group agreed is read and judged; what is to be refused is offered with OpenSSL's own groups** |
 | The project's tests a machine asks of another (`tests.port`, `tests.tls`, `tests.http`: `openssl s_client` in a script, on every image) | client | OpenSSL 3.5 | yes | groups left to OpenSSL | **`-groups` and `GROUPS`, the scripts held to the constant by a test** |
 | The prober's `openssl s_client` (`tls`, `encrypted`) and its `curl` (`http`), test side | client | OpenSSL 3.5; curl on OpenSSL | yes | groups left to OpenSSL | **`-groups`, `--curves`: `GROUPS`** |
-| PostgreSQL 17, direct TLS on 5432 ([postgres](../modules/postgres.md)) | server | OpenSSL 3.5 | **no, and cannot**: `ssl_ecdh_curve` names one curve, which PostgreSQL sets with `SSL_CTX_set_tmp_ecdh` as the only group; `X25519` refused at start ("could not create key"), `X25519MLKEM768` refused as an unknown curve. A client offering X25519 alone is refused | `ssl_min_protocol_version = 'TLSv1.3'`; the curve left at P-256 | **`ssl_ecdh_curve = 'secp384r1'`: the strongest curve every client has; held to P-384 by its claim** |
+| PostgreSQL 17, direct TLS on 5432 | server | OpenSSL 3.5 | **no, and cannot**: `ssl_ecdh_curve` names one curve, which PostgreSQL sets with `SSL_CTX_set_tmp_ecdh` as the only group; `X25519` refused at start ("could not create key"), `X25519MLKEM768` refused as an unknown curve. A client offering X25519 alone is refused | `ssl_min_protocol_version = 'TLSv1.3'`; the curve left at P-256 | **`ssl_ecdh_curve = 'secp384r1'`: the strongest curve every client has; held to P-384 by its claim** |
 | chrony's NTS key exchange on 4460, and its NTS client ([time](../modules/time.md)) | server and client | GnuTLS 3.8.9 | **no, and cannot**: Debian builds GnuTLS without liboqs or leancrypto, so it knows no ML-KEM group (`+GROUP-X25519-MLKEM768` is a syntax error to it) | `ffdhe2048` refused (Q-249) | **unchanged; the server held to X25519, which it agrees from what a hybrid client shares; the client a named exception below** |
 | The kiosk's Chromium | client | BoringSSL, bundled in Debian's `chromium` | yes, and always: the policy `PostQuantumKeyAgreementEnabled` was removed in Chromium 147 | -- | nothing to say: a named exception below |
 | SSH ([ssh](../modules/ssh.md)) | both | OpenSSH | not TLS | `mlkem768x25519-sha256` first, post-quantum hybrids alone | unchanged |

@@ -31,12 +31,6 @@ pub(crate) enum Error {
         /// What OpenSSL said.
         why: openssl::error::ErrorStack,
     },
-    /// A protocol's name longer than the byte its length is written in.
-    #[error("{protocol:?} is too long a protocol's name")]
-    LongProtocol {
-        /// The name.
-        protocol: String,
-    },
     /// The handshake could not be begun.
     #[error("no handshake: {why}")]
     Unbegun {
@@ -80,12 +74,6 @@ pub(crate) struct Offer<'a> {
     /// trusts besides; none, where none are given, and the chain is then not
     /// verified.
     pub(crate) roots: Option<&'a Path>,
-    /// The protocol the handshake names (ALPN, RFC 7301), where one is
-    /// asked for: `postgresql`, which PostgreSQL takes TLS at once for.
-    pub(crate) protocol: Option<&'a str>,
-    /// The certificate the client shows, and its key, by their files --
-    /// none where it shows none.
-    pub(crate) identity: Option<(&'a Path, &'a Path)>,
 }
 
 impl Offer<'_> {
@@ -98,8 +86,6 @@ impl Offer<'_> {
             suites: None,
             groups: Some(GROUPS),
             roots: None,
-            protocol: None,
-            identity: None,
         }
     }
 }
@@ -216,23 +202,6 @@ pub(crate) fn handshake(
     // Verified afterwards rather than refused here: what a server shows that
     // does not verify is a finding, and not the end of the handshake.
     builder.set_verify(SslVerifyMode::NONE);
-    if let Some((certificate, key)) = offer.identity {
-        builder
-            .set_certificate_chain_file(certificate)
-            .map_err(refused)?;
-        builder
-            .set_private_key_file(key, openssl::ssl::SslFiletype::PEM)
-            .map_err(refused)?;
-    }
-    if let Some(protocol) = offer.protocol {
-        // On the wire, each name after its length in a byte.
-        let named = u8::try_from(protocol.len()).map_err(|_| Error::LongProtocol {
-            protocol: protocol.to_owned(),
-        })?;
-        let mut wire = vec![named];
-        wire.extend_from_slice(protocol.as_bytes());
-        builder.set_alpn_protos(&wire).map_err(refused)?;
-    }
     let connector = builder.build();
     let mut configured = connector.configure().map_err(refused)?;
     configured.set_verify_hostname(offer.roots.is_some());
@@ -550,6 +519,25 @@ mod tests {
         assert_eq!(unrooted.chain.len(), 1);
     }
 
+    #[test]
+    fn an_answer_refused_after_the_handshake_is_said_not_read() {
+        // A server that requires a certificate of its clients meets the
+        // handshake in TLS 1.3 and refuses at the first request of a client
+        // that showed none: what `headers` reads is the refusal, said.
+        let temporary = directory("refused");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
+        let mut met =
+            handshake(connected(server.port()), "site.test", &Offer::tls13()).expect("a handshake");
+        let refused = headers(&mut met.stream, "site.test").expect_err("refused");
+        assert!(
+            matches!(refused, super::Error::Unanswered { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+    }
+
     /// Set in the test run again, for the part of it that runs there.
     const AGAIN: &str = "ATOMOS_TESTD_TEST_HANDSHAKE_AGAIN";
 
@@ -617,8 +605,8 @@ mod tests {
             met(&["-groups", "X25519"], tls13).as_deref(),
             Some("x25519")
         );
-        // One with P-256 alone, as PostgreSQL 17: no share of it was sent,
-        // so it asks again, and the hello after its retry is read.
+        // One with P-256 alone: no share of it was sent, so it asks again,
+        // and the hello after its retry is read.
         assert_eq!(
             met(&["-groups", "P-256"], tls13).as_deref(),
             Some("secp256r1")
@@ -718,78 +706,6 @@ mod tests {
         assert_eq!(recorded.heard().len(), super::HEARD_AT_MOST);
         // Once taken, nothing more is kept.
         assert_eq!(recorded.heard(), Vec::<u8>::new());
-    }
-
-    #[test]
-    fn the_protocol_asked_for_is_named_in_the_handshake() {
-        // As PostgreSQL's direct TLS asks (Q-264): the server agrees to the
-        // protocol the client names.
-        let temporary = directory("named");
-        let at = temporary.path();
-        certificates(at, "site.test");
-        let server = Server::start(at, &["-alpn", "postgresql"]);
-        let met = handshake(
-            connected(server.port()),
-            "site.test",
-            &Offer {
-                protocol: Some("postgresql"),
-                ..Offer::tls13()
-            },
-        )
-        .expect("a handshake");
-        assert_eq!(
-            met.stream.ssl().selected_alpn_protocol(),
-            Some(&b"postgresql"[..])
-        );
-        let long = "p".repeat(256);
-        let refused = handshake(
-            connected(server.port()),
-            "site.test",
-            &Offer {
-                protocol: Some(&long),
-                ..Offer::tls13()
-            },
-        );
-        assert!(refused.is_err_and(|error| error.to_string().contains("too long")));
-    }
-
-    #[test]
-    fn a_client_shows_the_certificate_it_is_given() {
-        // As a client of PostgreSQL's shows one (Q-264): a server that
-        // requires one answers a client that shows it, and refuses one that
-        // shows none at the first request.
-        let temporary = directory("identity");
-        let at = temporary.path();
-        certificates(at, "site.test");
-        let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
-        let (certificate, key) = (at.join("server.crt"), at.join("server.key"));
-        let mut shown = handshake(
-            connected(server.port()),
-            "site.test",
-            &Offer {
-                identity: Some((&certificate, &key)),
-                ..Offer::tls13()
-            },
-        )
-        .expect("a handshake");
-        let head = headers(&mut shown.stream, "site.test").expect("an answer");
-        assert!(head.starts_with("HTTP/1."), "{head}");
-        drop(shown);
-        let mut none =
-            handshake(connected(server.port()), "site.test", &Offer::tls13()).expect("a handshake");
-        assert!(headers(&mut none.stream, "site.test").is_err());
-        drop(none);
-        // A key that is not there is said before anything is sent.
-        let missing = at.join("missing.key");
-        let refused = handshake(
-            connected(server.port()),
-            "site.test",
-            &Offer {
-                identity: Some((&certificate, &missing)),
-                ..Offer::tls13()
-            },
-        );
-        assert!(refused.is_err_and(|error| error.to_string().starts_with("OpenSSL's client: ")));
     }
 
     #[test]

@@ -60,6 +60,8 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's. A network with a pool and no `subdomain` answers under its `name`: its clients name themselves, and a client's name is never directly under the `domain`, where it could shadow a public name ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
 | `isolation` | `none` \| `clients` | `none` | no | What the network's provider keeps apart: nothing, or its clients from each other — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
+| `rate`, `upload`, `download` | [a rate](../schema/rules.md#values), `20MiB/s` | none | no | What the network's clients start through its provider, every route from it taken together: `rate` both ways alike, or `upload` and `download` each its own, a way left out not held. One named limit each way beside each route's own; refused on a network no route leaves, and on one nobody of the project provides (roadmap M5.64, [firewall](firewall.md)) | Yes |
+| `connections.concurrent`, `connections.new` | 1 to 131072; `1/s` to `65535/s` | what every client may: 8192 and `256/s` | no | What each of the network's clients may have forwarded through its provider, raised or lowered from the image's own, either or both; refused where its clients start nothing through its provider, and on a network nobody of the project provides (roadmap M5.64, [firewall](firewall.md)) | Yes |
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
 | `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
@@ -88,11 +90,11 @@ sits under it. Every network with a pool has one: the `subdomain` it
 declares, or its `name` -- `office.example.com` for a network `office` under
 `example.com` -- and no two networks share one.
 
-One more input is not in this block, on purpose
-([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)): a client a
-[firewall](firewall.md) group names with both `ip` and `mac`, on a network this
-machine runs, keeps that address. The address is written once, in the group,
-and the DHCP reservation follows from it.
+No client of a network is written down here, nor anywhere else: which
+network a device is on comes from its 802.1X certificate or its port, at
+runtime, and its address from the pool. A class of devices that needs rules of
+its own -- printers, cameras -- is a network of its own, which the
+[firewall](firewall.md) routes.
 
 What this module derives and does not let anybody set: who writes
 `/etc/resolv.conf` (from the roles), that a `consumer` network is never served,
@@ -538,12 +540,6 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  client_groups:
-    - name: printers
-      network: private
-      clients:
-        - address: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
   routes:
     - from: private
       to: uplink

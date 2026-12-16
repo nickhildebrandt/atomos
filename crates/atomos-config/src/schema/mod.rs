@@ -25,8 +25,8 @@ pub mod mounts;
 pub mod networks;
 pub mod operator_tests;
 mod packages;
-pub mod postgres;
 pub mod recovery;
+pub mod removed;
 pub mod secret_floor;
 pub mod services;
 mod ssh;
@@ -166,10 +166,6 @@ pub struct Config {
     /// to, or what it holds as its site's hub. Never in a file, derived as
     /// the project is assembled; absent, the machine is backed up nowhere.
     pub backup: Option<backup::Backup>,
-
-    /// The machine's PostgreSQL and its databases (Q-141, Q-257). Absent
-    /// means none.
-    pub postgres: Option<Spanned<postgres::Postgres>>,
 
     /// Programs run as services of the operator's own (M3.22, Q-314), each
     /// under a unit atomos writes and confines, reached on its ports from
@@ -444,14 +440,6 @@ impl Config {
         self.runtime_vault_pool().is_some() && !self.recipients.is_empty()
     }
 
-    /// The pool PostgreSQL keeps its data on, where it runs and the machine
-    /// has one: the first. None keeps it in memory (Q-172).
-    #[must_use]
-    pub fn postgres_pool(&self) -> Option<&storage::Pool> {
-        self.postgres.as_ref()?;
-        self.pools.first()
-    }
-
     /// How many days the journal keeps an entry.
     #[must_use]
     pub fn journal_keeps(&self) -> u32 {
@@ -579,9 +567,6 @@ impl Config {
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
         operator_tests::validate(path, &self.tests)?;
-        if let Some(postgres) = &self.postgres {
-            postgres::validate(path, postgres)?;
-        }
         services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
@@ -599,7 +584,7 @@ impl Config {
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
         }
-        firewall::validate(path, &self.firewall)?;
+        firewall::validate(path, &self.firewall, &self.networks)?;
         if let Some(domain) = &self.domain {
             validate_domain(path, domain)?;
         }
@@ -974,24 +959,6 @@ impl Config {
             out.push(Reference {
                 field: "networks.role",
                 at: at(&provider.role),
-                entry: vault::CA_ROOT.into(),
-            });
-        }
-        // Or, where nothing else reads it, for the PostgreSQL clients over a
-        // network, whose server's certificate and whose authority the
-        // keyring issues from it (Q-264).
-        if !out
-            .iter()
-            .any(|reference| reference.entry == vault::CA_ROOT)
-            && postgres::served_names(self).is_some()
-            && let Some(client) = self
-                .postgres
-                .as_ref()
-                .and_then(|postgres| postgres.value.clients.first())
-        {
-            out.push(Reference {
-                field: "postgres.clients.name",
-                at: at(&client.name),
                 entry: vault::CA_ROOT.into(),
             });
         }

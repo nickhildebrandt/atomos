@@ -206,7 +206,6 @@ fn no_example_writes_a_default() {
         ("networks.role", "consumer"),
         ("pools.mirrored", "true"),
         ("target", "installation"),
-        ("postgres.clients.databases.access", "read"),
     ] {
         assert_eq!(machine.get(path).map(String::as_str), Some(value), "{path}");
     }
@@ -321,7 +320,7 @@ fn of_either_file(out: &mut Defaults) {
 
 /// What the fields of a machine's blocks default to.
 fn of_a_machine_s_blocks(out: &mut Defaults) {
-    use atomos_config::schema::{self, bonds, dns, dyndns, firewall, journal};
+    use atomos_config::schema::{self, bonds, dns, dyndns, journal};
     let m = "machine";
     let file: schema::FileCopy = block("from: a\nto: /b\n");
     let bond: bonds::Bond = block("name: uplink\nsockets: [eth0, eth1]\n");
@@ -343,18 +342,6 @@ fn of_a_machine_s_blocks(out: &mut Defaults) {
         "files.replaces_atomos",
         file.replaces_atomos().to_string(),
     );
-    default_of(
-        out,
-        m,
-        "firewall.client_groups.connections.concurrent",
-        firewall::CONCURRENT.to_string(),
-    );
-    default_of(
-        out,
-        m,
-        "firewall.client_groups.connections.new",
-        format!("{}/s", firewall::PER_SECOND),
-    );
     default_of(out, m, "journal.keep", format!("{}d", journal::KEEP));
     let kiosk: schema::kiosk::Kiosk = block("user: kiosk\nurl: https://example.com/\n");
     default_of(out, m, "kiosk.display", word(kiosk.display_or_default()));
@@ -366,43 +353,6 @@ fn of_a_machine_s_blocks(out: &mut Defaults) {
     let account: schema::User = block("name: ada\n");
     default_of(out, m, "users.service", account.is_a_service().to_string());
     default_of(out, m, "users.shell", account.shell_or_default().to_owned());
-    of_postgres(out);
-}
-
-/// What the fields of a machine's `postgres` block default to.
-fn of_postgres(out: &mut Defaults) {
-    use atomos_config::schema::postgres;
-    let m = "machine";
-    let postgres: postgres::Postgres = block("databases:\n  - name: notes\n");
-    let database_use: postgres::UsedDatabase = block("database: notes\n");
-    default_of(
-        out,
-        m,
-        "postgres.clients.databases.access",
-        if database_use.writes() {
-            "write"
-        } else {
-            "read"
-        }
-        .to_owned(),
-    );
-    let connections: postgres::Concurrency = block("{}\n");
-    default_of(
-        out,
-        m,
-        "postgres.connections.concurrent",
-        connections.concurrent.to_string(),
-    );
-    let unlimited =
-        |limit: Option<u64>| limit.map_or_else(|| "unlimited".to_owned(), |ms| format!("{ms}ms"));
-    default_of(
-        out,
-        m,
-        "postgres.logged_after",
-        unlimited(postgres.logged_after()),
-    );
-    default_of(out, m, "postgres.timeout", unlimited(postgres.timeout()));
-    default_of(out, m, "postgres.memory", postgres.memory().to_string());
 }
 
 /// What a machine's own top-level fields and attachments default to.
@@ -443,6 +393,19 @@ fn of_the_project(out: &mut Defaults) {
         p,
         "networks.wireguard.peers.tunnel",
         if peer.whole_tunnel() { "full" } else { "split" }.to_owned(),
+    );
+    // A network's ceilings, where it says none: what every client may.
+    default_of(
+        out,
+        p,
+        "networks.connections.concurrent",
+        schema::firewall::CONCURRENT.to_string(),
+    );
+    default_of(
+        out,
+        p,
+        "networks.connections.new",
+        format!("{}/s", schema::firewall::PER_SECOND),
     );
     let dns: schema::dns::ProjectDns = block("{}\n");
     default_of(out, p, "dns.threat_protection", dns.protects().to_string());

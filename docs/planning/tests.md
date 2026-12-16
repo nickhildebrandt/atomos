@@ -7,7 +7,8 @@ What is decided ([the test foundation](decided.md#the-test-foundation)): a
 `latency`, `throughput`; services -- `unit`, `process`, `socket`,
 `journal`; files -- `file`, `directory`, `mount`; system -- `sysctl`,
 `kernel`, `user`, `time`, `memory`, `disk`, `hardware`; security --
-`reachable`, `encrypted`, `audit`; data -- `postgres`, `container`. Every kind
+`reachable`, `encrypted`, `audit`; data -- `container`, and a kind
+asking the project's CloudNativePG database (M5.9). Every kind
 negatable, with a time limit, never retried, documented with an example; any
 test case coverable with what is built in. How an entry is written is Q-254.
 
@@ -28,7 +29,7 @@ test case coverable with what is built in. How an entry is written is Q-254.
 4. **Security**: `reachable` (what the internet reaches, nothing else),
    `encrypted` (a port speaks TLS), `audit` (`ssh-audit`, the daemon's TLS
    checker since Q-249).
-5. **Data**: `postgres` and `container`, with W9 and W10.
+5. **Data**: `postgres` (dropped 2026-12-16, below) and `container`, with W9 and W10.
 
 Each kind is a row and an example in [the schema's page](../schema/README.md#where-your-own-assertions-fit),
 whose examples are held to the schema as every page's are.
@@ -42,8 +43,11 @@ is asked from outside is the prober's, which `atomos test` asks on its line
 once the machine's own daemon has answered: the prober's round asks again
 while the machine settles, and a test is asked once. `ping` crosses a
 route that names no port, which carries an echo beside TCP and UDP (Q-255). Of step 5,
-`postgres` is *built* -- a query as the server's superuser, answering true or
-holding a text; `container` waits on W10. Step 3, what is measured, waits on
+`postgres` was built -- a query as the server's superuser, answering true or
+holding a text -- and is removed with the native PostgreSQL module
+(**Dropped 2026-12-16**, owner, voice: PostgreSQL runs only through
+CloudNativePG in k3s, Q-362, roadmap M5.9); its successor, a kind that
+asks the project's CloudNativePG database, comes with M5.9. `container` waits on W10. Step 3, what is measured, waits on
 how a bound is written (Q-256).
 
 ## Not here

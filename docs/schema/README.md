@@ -74,16 +74,15 @@ accident — which is how ports get left open.
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer`, the default, or `provider`), `address` (`dhcp` or an address; unwritten, a network with a `pppoe` block dials it, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `socket` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls_name`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves and firewall `client_groups` whose clients it is for, every client where neither is written; `feeds_key`, abuse.ch's key as a `vault:` reference, with which URLhaus and ThreatFox are fetched where the project's `use` is `not_for_profit` or `licensed`. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks and never to a group; `threat_protection: false`, the protection off for every machine, a build error until the project acknowledges `threat-protection-off` |
-| `firewall` | map | `client_groups` naming clients, and `routes` saying what is permitted. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). **The project's `firewall`**: `threat_protection: false`, that off for every machine, a build error until the project acknowledges `firewall-threat-protection-off` |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls_name`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written; `feeds_key`, abuse.ch's key as a `vault:` reference, with which URLhaus and ThreatFox are fetched where the project's `use` is `not_for_profit` or `licensed`. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks; `threat_protection: false`, the protection off for every machine, a build error until the project acknowledges `threat-protection-off` |
+| `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). **The project's `firewall`**: `threat_protection: false`, that off for every machine, a build error until the project acknowledges `firewall-threat-protection-off` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
-| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses, with `access` `read`, the default, or `write` -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
 | `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
@@ -422,7 +421,8 @@ scrolling past packaging detail to reach the substance.
 
 ## A whole configuration
 
-A router with two networks, a printer group and a pool of two disks.
+A router with three networks -- the office's, the printers' of their own
+and the provider's line -- and a pool of two disks.
 If it cannot be understood in one pass, the schema is wrong and the schema is
 what changes.
 
@@ -457,13 +457,16 @@ pools:
   - name: system
     disks: 2
     datasets:
-      - name: postgres
-        path: /var/lib/postgresql
       - name: srv
         path: /srv
 
 networks:
   - network: private
+    role: provider
+
+  # The printers, a network of their own: a printer is put on it by its
+  # port or its certificate, and what it may do is its network's.
+  - network: printers
     role: provider
 
   - network: external
@@ -475,22 +478,13 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  client_groups:
-    - name: printers
-      network: private
-      rate: 1000/min
-      clients:
-        - address: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
-          rate: 100/min
-
   routes:
     - from: private
       to: external
       ports: [tcp/80, tcp/443]
+    # The office prints, over IPP; the printers reach nothing at all.
     - from: private
-      to: external
-      client_groups: [printers]
+      to: printers
       ports: [tcp/631]
 
 ssh:
@@ -521,7 +515,7 @@ settled — WireGuard joins a network and never creates one
 What is named for it (Q-336), service by service: the network marked
 `internet: exposed` is named in a `reachable_from` like any other network,
 and a public service is an ordinary setting. Where what it opens has no
-business on the internet -- SSH, a database, a resolver, a clock, DHCP,
+business on the internet -- SSH, a resolver, a clock, DHCP,
 administration -- the build warns with the reason
 ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)).
 WireGuard's port needs no line: reaching it from outside is what an access is
@@ -562,7 +556,7 @@ code cannot drift.
 | [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
-| [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml), a [database](../../examples/studio/db.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
+| [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
 
 Several rather than one because the interesting rules are the ones that apply to
 only some machines -- a virtual machine's disk partitions, a machine with no
@@ -660,7 +654,11 @@ stack draws it is `hardware`'s.
 
 SSH is off unless an `ssh:` block exists, and the block carries no hardening
 settings — keys only, root by key alone and only where it is named, no legacy
-ciphers — because none of that is optional.
+ciphers — because none of that is optional. The owner's default of
+2026-12-16 -- the administrators' shell on wherever a machine provides
+services or serves networks, a read-only diagnostics principal everywhere --
+needs no field either: it is derived from contents and comes with the SSH CA's
+short-lived certificates ([ssh](../modules/ssh.md), roadmap M18.11).
 
 Two rules in it are worth stating on their own:
 
@@ -770,60 +768,6 @@ through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-
 is the network's name and `-wg`, so the first twelve characters of two joined
 networks' names differ; and a device whose key the build makes, handed its
 file.
-
-## PostgreSQL keeps the databases
-
-The `postgres` block declares the machine's databases (Q-141, Q-257):
-
-```yaml
-# notes.atomos.yaml
-target: vm
-postgres:
-  databases:
-    - name: notes
-    - name: archive
-pools:
-  - name: data
-    disks: 1
-    mirrored: false
-    capacity: 4GiB
-    datasets:
-      - name: srv
-        path: /srv
-acknowledge:
-  - warning: pool-without-integrity
-    because: the hypervisor keeps the virtual disk on redundant storage
-```
-
-Debian's server serves them through its socket, `/run/postgresql`, and no
-port; whoever connects is the role of the account it runs as (`peer`). Each
-database is owned by `<name>_owner`, a role that logs in as nobody, and open
-to no other role; it is made at the first boot that lacks it, and never
-dropped. The data is kept on the first pool; a machine with none keeps it in
-memory, and the build warns (`databases-in-memory`).
-
-Four of its settings may be given, as they differ between machines (Q-258):
-`memory`, its share of the machine's -- a size, `512MiB`, or a share,
-`25%`, 12% where nothing says, worked out at every start on the machine it
-runs on; `connections`, said as a firewall group's are -- `concurrent`, how
-many at once, 100 where nothing says; `timeout`, how long a
-statement may run, and `logged_after`, how long before one is logged with its text
--- each a duration, or `unlimited`, which both are where nothing says. Its
-JIT is off, always, and no field: it would need memory written and then
-run.
-
-Over a network, only a client the block names connects (Q-264), and only
-with a certificate: `clients`, each a `name` -- the role it connects as,
-which no account of the machine's may be called -- the networks it connects
-from, `reachable_from`, and the `databases` it uses -- each a declared
-`database` and its `access`: `read`, the default, reads what is there and
-what is made there after, and `write` works as the database's owner. The server
-then listens on 5432 over TLS 1.3 alone, opened on those networks alone,
-with a certificate the internal CA issues at every start; `atomos vault
-postgres <client>` issues the client its own ([the
-module](../modules/postgres.md#a-client-over-a-network)). It needs the
-machine's domain and a vault it opens at boot, and a network with a range
-the image says: never the public one.
 
 ## A program runs as a service of its own
 
@@ -1121,6 +1065,60 @@ front of it — or here, beside the socket, when every machine has the same one
 A network this machine only **joins** may leave it out, and often should: that
 id is somebody else's to decide. It may also set one — with PPPoE a provider
 frequently insists on a particular id, which is VLAN 7 at most German ones.
+
+**What a network's clients start through its provider is the network's to
+hold too** (roadmap M5.64): `rate`, or `upload` and `download` apart, is one
+named limit each way on what every route from the network carries taken
+together -- whichever route the traffic takes -- beside each route's own;
+and `connections` raises or lowers, for every client of the network, what
+the image lets each client have forwarded (8192 at once, 256 new a second).
+A client is the network its 802.1X certificate or its port puts it on, so a
+class of devices that needs another share is a network of its own. Both are
+its provider's, as isolation (below) is: written on a network nobody of the project
+provides they are refused, and a rate on a network no route leaves, or
+ceilings on one whose clients start nothing through its provider, limit
+nothing and are refused too.
+
+```yaml
+# atomos.project.yaml
+name: office
+domain: office.example.com
+networks:
+  - name: guests
+    range: 192.168.40.0/24
+    vlan: 40
+    upload: 10MiB/s            # every guest together, through every route from guests
+    download: 50MiB/s
+    connections:
+      concurrent: 1024         # each guest; 8192 without it
+      new: 64/s                # each guest, 256 at once
+  - name: external
+    internet: exposed
+machines:
+  - name: gw01
+    instances: one
+```
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - network: guests
+    role: provider
+  - network: external
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+vault:
+  unlock: tpm
+
+firewall:
+  routes:
+    - from: guests
+      to: external
+      ports: [tcp/80, tcp/443]
+      download: 10MiB/s        # the web, one route, within the guests' fifty
+```
 
 **Whether a network's clients reach each other is the network's** (Q-199):
 `isolation: none`, the default, or `clients`, on a network this machine
@@ -1445,21 +1443,9 @@ One list, and everything not in it is denied.
 
 ```yaml
 firewall:
-  client_groups:
-    - name: printers
-      network: private
-      rate: 1000/min             # the group together
-      connections:               # optional: what each client may have forwarded
-        new: 10/s                #   new connections a second; or concurrent, at once
-      clients:
-        - address: 192.168.10.50
-          mac: "aa:bb:cc:dd:ee:ff"
-          rate: 100/min          # one client inside it
-
   routes:
     - from: private
       to: external
-      client_groups: [printers]  # optional: whose traffic
       ports: [tcp/443]           # optional: which ports
       rate: 10000/min            # optional: what this entry permits, counted together
 ```
@@ -1475,12 +1461,10 @@ and each opening carries the reason it exists into the ruleset, so that
 somebody reading a running machine's firewall finds out *why* a port is open
 rather than only that it is.
 
-A rate may sit at three levels — route, group, client — and they do not
-interfere: each counts independently and the strictest bites first. Nothing is
-summed. Three levels of limit do not reintroduce a precedence problem, because
-a limit never widens anything. The rules that enforce one sit above the state
-check, so that a limit counts every packet rather than only the first of each
-conversation.
+A rate sits on a route, and only there: it counts what its entry permits,
+and a limit never widens anything. The rules that enforce one sit above the
+state check, so that a limit counts every packet rather than only the first of
+each conversation.
 
 **A rate is packets, or bytes if you say so.** `100/min` is a hundred
 packets a minute; `10MiB/s` is ten mebibytes a second, which is what somebody
@@ -1498,9 +1482,6 @@ is not held:
       upload: 1MiB/s
 ```
 
-A group's and a client's rate count what the routes narrowed to the group carry
-and nothing else — one bucket each way, however many routes those are.
-
 **Everything is already limited, and you never switch it on.** The resolver,
 the address service, the clock, SSH and every service you declare have a
 ceiling whether or not this block exists, because a service without one is a
@@ -1514,19 +1495,22 @@ them and add limits of your own; there is nothing here to turn them on with.
 **So is what a client has forwarded** (Q-156, Q-196): every client may have
 8192 connections through this machine at once and start 256 new ones a second,
 in a connection table the image sizes to 131072 whatever its memory, so that
-no one client fills it for everybody. A group's `connections` says more or less
-for each of its clients — `concurrent`, at once, and `new`, new ones a
-second — and is refused where no route from its network carries what they
-forward.
+no one client fills it for everybody. The two ceilings are the same for every
+client, and nothing here changes them.
 
 **A route is one direction.** `from: private, to: external` permits what starts
 on `private`; the answers come back because they belong to a conversation this
-machine already saw, and nothing else does. A group narrows it to some clients
-and becomes a named set in the ruleset, so the rule reads `ip saddr @group.printers`
-rather than a list of addresses somebody has to recognise. A client that also
-gave a `mac` is in a second set, of address-and-hardware pairs, and has to
-match both halves — which is the whole point of writing the hardware address
-down, and would be lost if one set of addresses stood for both kinds of client.
+machine already saw, and nothing else does.
+
+**Networks are the unit, and nothing inside one is told apart** (the owner's
+decision of 2026-12-16). A route names two networks; there is no set of
+clients inside a network, and no rule about a client's address or its hardware
+address — any client on the network may take either, so a rule about one would
+hold nothing, and it would be a second way of segmenting beside the networks.
+A device is on the network its 802.1X certificate or its port puts it on, at
+run time. A class of devices that needs other rules — the printers, the
+administrators' machines — is a network of its own, and a route says what it
+may reach.
 
 **Routing to a network the internet is behind translates.** A machine that
 routes to a network whose `internet` is `outbound` or `exposed` masquerades
@@ -1537,35 +1521,25 @@ sides are the operator's, and hiding one behind the other would only cost them
 the ability to see which machine asked.
 
 The specification asks for a network-to-network matrix as the upper bound, with
-ACLs and groups narrowing inside it and never widening. **That is achieved by
+narrowing inside it and never widening. **That is achieved by
 having one layer rather than two.** Every entry is a permission and nothing
 anywhere denies, so there is no precedence to get wrong and nothing to
-reconcile while debugging. An entry naming `client_groups`, `ports` or `rate` permits
-less than one that does not; it cannot permit more.
+reconcile while debugging. An entry naming `ports` or `rate` permits less than
+one that does not; it cannot permit more.
 
-**One pair, several entries, each for its own clients.** A pair may have an
-entry for each set of groups, and one open to the whole network beside them: the
-web for everyone, SSH for the administrators ([Q-095](../QUESTIONS.md)). The
-check step refuses what reads as more than it says: a second entry for the same
-clients — write one entry with the ports of both — and a port that is open to
-everyone and narrowed to groups at once, since the open entry is what holds. An
-open entry naming no ports carries all of them. A route's `rate` counts what its
-entry permits, together across all of the entry's rules, and nothing else on
-the pair.
+**One pair, one entry.** The check step refuses what reads as more than it
+says: a second entry for the same pair — write one entry with the ports of
+both. An entry naming no ports carries all of them. A route's `rate` counts
+what its entry permits, together across all of the entry's rules.
 
-Two consequences fall out rather than being ruled:
-
-- A group is usable only from the network it is on. That also settles hardware
-  addresses: a MAC is visible only on its own segment, and a group's traffic
-  has never been routed when the rule sees it.
-- **A port number is just a number.** Nothing stops you routing to 53; you may
-  well be running your own service there. What is protected is atomos's *own*
-  resolver, DHCP server and time service — and their reachability follows from
-  the network role and this matrix, not from a rule about numbers. Unbound is
-  one process on several addresses, so a client on `A` reaches the resolver
-  serving `B` exactly when `A` to `B` is permitted. Both halves of that are
-  derived as claims: where the matrix permits, the service answers; where it
-  does not, it must not.
+One consequence falls out rather than being ruled: **a port number is just a
+number.** Nothing stops you routing to 53; you may well be running your own
+service there. What is protected is atomos's *own* resolver, DHCP server and
+time service — and their reachability follows from the network role and this
+matrix, not from a rule about numbers. Unbound is one process on several
+addresses, so a client on `A` reaches the resolver serving `B` exactly when `A`
+to `B` is permitted. Both halves of that are derived as claims: where the
+matrix permits, the service answers; where it does not, it must not.
 
 Making a service on *this host* reachable is a different thing, with one
 expression: `reachable_from` on the service — and it answers one question only:
@@ -1582,7 +1556,7 @@ configuration, not of how it is delivered** (Q-063, Q-114): a configuration
 with a pool is persistent, and one without is **stateless** — an installation
 and a virtual machine alike. A persistent machine
 keeps on its pool what its services made the first time they started — the
-SSH host key in the vault's runtime half, a database's files — and finds it
+SSH host key in the vault's runtime half, a service's own state — and finds it
 there at every boot after; a stateless one has nowhere to, so that work runs
 every time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
 image that it is one, among the decisions: a fact, not a warning.
@@ -1674,7 +1648,6 @@ tests:
 | `listening` | Something on the machine listens on the port, `tcp/22` or `udp/53`, in the machine's own network: asked of the kernel's sockets there, whatever the firewall lets through -- which `port` asks from outside |
 | `memory` | The machine has that much memory available at least (Q-256), `256MiB`, as the kernel counts what it can give without swapping |
 | `disk` | The filesystem the path is on has `free` space at least, `1GiB` |
-| `postgres` | The query, run as the machine's PostgreSQL's superuser in `database` -- a database the block declares, or `postgres` -- within `timeout`, answers true, `t`, the whole of its answer; with `contains`, its answer holds that text. Turned round, it answers false, or does not hold the text; a query that fails answers neither |
 
 The project file's `tests:` holds tests between machines too:
 each says which machine it is a test of with `on`, and is that machine's,
@@ -1782,7 +1755,7 @@ vault:
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, or a run of addresses `first-last`, as a network's `dhcp` is written. Turned round, it is handed none within it |
 | `reachable` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, the clock and the like, never a WireGuard access, which answers nothing it is not asked in its own protocol; DHCP's `udp/67` asked as a client asks, where `from` is `network`; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
 | `encrypted` | The TCP port at the machine's address on `network`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer, or closes or resets the connection before any handshake with no alert, fails either way: neither is evidence of what it speaks |
-| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name and a port after a colon where it is not 443, as `tls` writes it, by the test daemon's own TLS checker (Q-249) trusting the instance's root: met as the machine's own server on that port is: a page on 443, its headers asked; PostgreSQL on 5432, its protocol named; the clock's key exchange on 4460; and bare on any other -- its key held to the post-quantum hybrid X25519MLKEM768, but to P-384 on 5432 and X25519 on 4460, what PostgreSQL 17 and chrony's GnuTLS agree instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)). Turned round, it finds something; an auditor that could not audit fails either way |
+| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name and a port after a colon where it is not 443, as `tls` writes it, by the test daemon's own TLS checker (Q-249) trusting the instance's root: met as the machine's own server on that port is: a page on 443, its headers asked; the clock's key exchange on 4460; and bare on any other -- its key held to the post-quantum hybrid X25519MLKEM768, but to X25519 on 4460, what chrony's GnuTLS agrees instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)). Turned round, it finds something; an auditor that could not audit fails either way |
 | `latency` | A connection to the TCP port at the machine's address on `network`, made from `from`, is made `within` a time, `5ms`: the middle of five (Q-256). Turned round, it takes longer; one that is not made at all is neither. Broken by the port dropped there. A port the firewall holds one client to a rate on -- SSH's, thirty connections a minute -- counts the five, and whatever else that client opened: time a service's port |
 | `http` | The page, by its URL, asked from `from` with its host at the machine's address on `network`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the instance's root. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
 

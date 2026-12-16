@@ -14,7 +14,7 @@ mod common;
 use atomos_config::error::Error;
 use atomos_config::project;
 
-use common::projects::{FILE, alone, on};
+use common::projects::{FILE, on};
 use common::refusals::{expect_invalid, expect_invalid_on};
 
 /// A machine's file, refused as it is read: the parser's words, and the
@@ -172,75 +172,50 @@ fn an_ssh_grant_s_name_is_no_key_and_its_user_is_said() {
     .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
-/// The project's office network, its range somebody else's.
-const OFFICE: &str = "domain: office.example.com\nnetworks:\n  - name: office\n    range: \
-                      192.168.40.0/24\n    internet: none\n";
-
-/// A machine whose PostgreSQL a client reaches, `used` the lines of the one
-/// database it uses, each at ten spaces.
-fn reached(used: &str) -> String {
-    format!(
-        "vault:\n  unlock: passphrase\nnetworks:\n  - network: office\n    address: \
-         192.168.40.5\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
-         reporting\n      reachable_from: [office]\n      databases:\n        - access: read\n\
-         {used}"
-    )
-}
-
 #[test]
-fn a_client_s_database_by_name_is_no_key_and_database_is_said() {
-    no_key(&reached("          name: notes\n"), "name", 14, "database");
-    let (message, _) = refused_as_read(&reached(""));
-    assert!(message.contains("missing field `database`"), "{message}");
-    let config = on(OFFICE, &reached("          database: notes\n"))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let used = &config.postgres.as_ref().expect("postgres").value.clients[0].databases[0];
-    assert_eq!(
-        (used.database.value.as_str(), used.writes()),
-        ("notes", false)
-    );
-}
-
-/// A machine with a database, `connections` the lines that say how many may
-/// be connected to it at once, at two spaces.
-fn connected(connections: &str) -> String {
-    format!("postgres:\n  databases:\n    - name: notes\n{connections}")
-}
-
-#[test]
-fn postgresql_s_bare_count_of_connections_is_refused_for_its_map() {
-    let (message, line) = refused_as_read(&connected("  connections: 40\n"));
-    assert!(
-        message.contains("`key: value` lines"),
-        "the refusal asks for the map: {message}"
-    );
-    assert_eq!(line, 4);
-    for written in [
-        "  connections:\n    concurrent: 40\n",
-        "  connections: {concurrent: 40}\n",
+fn postgres_is_no_key_and_cloudnativepg_in_k3s_is_said() {
+    // A key whose function left the language (Q-362): no successor to
+    // offer, so the refusal names the decision and the roadmap row that
+    // follows it -- written as a block, written empty, and as a test's kind,
+    // each where its value begins, as every value refused is: a block's on
+    // its first line, below the key.
+    for (source, line) in [
+        ("postgres:\n  databases:\n    - name: notes\n", 2),
+        ("locale: C.UTF-8\npostgres:\n", 2),
+        (
+            "tests:\n  - name: notes\n    postgres: SELECT true\n    database: notes\n",
+            3,
+        ),
     ] {
-        let config = alone(&connected(written))
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        assert_eq!(
-            config
-                .postgres
-                .as_ref()
-                .map(|postgres| postgres.value.connections()),
-            Some(40),
-            "{written}"
+        let (message, at) = refused_as_read(source);
+        for part in [
+            "postgres is no key any more",
+            "CloudNativePG in k3s",
+            "Q-362",
+            "M5.9",
+        ] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert_eq!(at, line, "{source}: {message}");
+    }
+    // Nor is it offered among the keys a block takes, where a key nobody
+    // knows is refused: no file may write it.
+    for (source, block) in [
+        ("keybord: de\n", "dns"),
+        ("tests:\n  - name: notes\n    querry: SELECT true\n", "unit"),
+    ] {
+        let (message, _) = refused_as_read(source);
+        let offered: Vec<&str> = message
+            .split_once("expected one of ")
+            .map_or("", |(_, offered)| offered)
+            .split(", ")
+            .map(str::trim)
+            .collect();
+        assert!(
+            offered.contains(&block) && !offered.contains(&"postgres"),
+            "{message}"
         );
     }
-    no_key(
-        &connected("  connections:\n    concurrently: 40\n"),
-        "concurrently",
-        5,
-        "concurrent",
-    );
-}
-
-#[test]
-fn postgresql_s_slow_is_no_key_and_logged_after_is_said() {
-    no_key(&connected("  slow: 500ms\n"), "slow", 4, "logged_after");
 }
 
 #[test]
@@ -270,28 +245,136 @@ fn a_kiosk_s_display_weston_or_console_is_refused_for_graphical_or_text() {
 }
 
 #[test]
-fn a_route_s_only_and_groups_are_no_keys_and_client_groups_is_said() {
-    // `groups` is an account's Unix groups alone: the firewall's are its
-    // client groups, the word a route names them by (N1, P3).
-    for former in ["only", "groups"] {
-        no_key(
-            &format!(
-                "firewall:\n  routes:\n    - from: lan\n      to: wan\n      {former}: [admins]\n"
-            ),
-            former,
+fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
+    // A key whose function left the language (the owner's decision of
+    // 2026-12-16): atomos manages networks alone. No successor to offer, so
+    // the refusal names the decision and what follows it -- the firewall's
+    // groups, a route's narrowing to them and an allowance's scope, each
+    // where its value begins, in a machine's file and in the project's.
+    let parts = [
+        "client_groups is no key any more",
+        "802.1X certificate or its port",
+        "2026-12-16",
+        "a network of its own",
+    ];
+    for (source, line) in [
+        (
+            "firewall:\n  client_groups:\n    - name: printers\n      network: lan\n",
+            3,
+        ),
+        ("firewall:\n  client_groups: []\n", 2),
+        (
+            "firewall:\n  routes:\n    - from: lan\n      to: wan\n      client_groups: [admins]\n",
             5,
-            "client_groups",
+        ),
+        (
+            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  allowances:\n    - name: a.example.net\n      \
+             because: one\n      client_groups: [printers]\n",
+            6,
+        ),
+    ] {
+        let (message, at) = refused_as_read(source);
+        for part in parts {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert_eq!(at, line, "{source}: {message}");
+    }
+    let (message, at) = project_refused_as_read(
+        "name: club\ndomain: club.example.org\ndns:\n  allowances:\n    - name: a.example.net\n      \
+         because: one\n      client_groups: [printers]\n",
+    );
+    for part in parts {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    assert_eq!(at, 7, "{message}");
+    // Nor is it offered among the keys a block takes, where a key nobody
+    // knows is refused; and the spellings before it, `groups` and a route's
+    // `only`, are keys nobody knows, with nothing offered in their place.
+    for (source, field, line) in [
+        ("firewall:\n  groups: []\n", "groups", 2),
+        (
+            "firewall:\n  routes:\n    - from: lan\n      to: wan\n      only: [admins]\n",
+            "only",
+            5,
+        ),
+        (
+            "firewall:\n  routes:\n    - from: lan\n      to: wan\n      groups: [admins]\n",
+            "groups",
+            5,
+        ),
+    ] {
+        let (message, at) = refused_as_read(source);
+        assert!(
+            message.contains(&format!("unknown field `{field}`")),
+            "{message}"
         );
+        assert!(!message.contains("client_groups"), "{message}");
+        assert_eq!(at, line, "{message}");
     }
 }
 
 #[test]
-fn the_firewall_s_groups_are_no_key_and_client_groups_is_said() {
-    no_key(
-        "firewall:\n  groups:\n    - name: admins\n      network: lan\n",
-        "groups",
-        2,
-        "client_groups",
+fn a_near_miss_of_a_removed_key_hears_why_it_went() {
+    // `client_group`, a letter short: a key nobody knows, refused as one,
+    // with the keys the block takes offered -- the removal not among them --
+    // and the refusal of the removed key it is near said beside them.
+    for (source, line) in [
+        ("firewall:\n  client_group: []\n", 2),
+        (
+            "firewall:\n  routes:\n    - from: lan\n      to: wan\n      clientgroups: [a]\n",
+            5,
+        ),
+    ] {
+        let (message, at) = refused_as_read(source);
+        assert!(message.contains("unknown field `client"), "{message}");
+        assert!(message.contains("expected one of "), "{message}");
+        assert!(
+            message.contains("client_groups is no key any more"),
+            "{message}"
+        );
+        assert!(message.contains("a network of its own"), "{message}");
+        assert!(
+            !message.contains("expected one of client_groups"),
+            "{message}"
+        );
+        assert!(!message.contains(", client_groups"), "{message}");
+        assert_eq!(at, line, "{message}");
+    }
+    // A block that refuses no such removal hears no such word: `postgre`
+    // in the firewall is a key nobody knows, and nothing else.
+    let (message, _) = refused_as_read("firewall:\n  postgre: []\n");
+    assert!(!message.contains("is no key any more"), "{message}");
+}
+
+#[test]
+fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
+    // A removal's word is left out of the keys every block offers. So no
+    // block may take that word as a key of its own: it would never be
+    // offered. When a successor brings the word back (CloudNativePG's
+    // `postgres`, roadmap M5.9), the removal goes in the same change.
+    let fields = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
+    )
+    .expect("docs/schema/fields.md is read");
+    let mut refusals = 0;
+    for row in fields.lines().filter(|row| row.starts_with("| `")) {
+        let mut cells = row.split('|').map(str::trim).skip(1);
+        let (Some(field), Some(kind)) = (cells.next(), cells.next()) else {
+            panic!("a row of a field and its kind: {row}");
+        };
+        let key = field
+            .trim_matches('`')
+            .rsplit('.')
+            .next()
+            .unwrap_or_default();
+        if atomos_config::schema::removed::is_removed(key) {
+            refusals += 1;
+            assert_eq!(kind, "removed", "{field} takes a removed key's word: {row}");
+        }
+    }
+    assert!(
+        refusals >= atomos_config::schema::removed::REMOVALS.len(),
+        "every removal has a row of its refusal: {refusals}"
     );
 }
 

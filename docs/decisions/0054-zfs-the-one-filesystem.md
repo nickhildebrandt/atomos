@@ -10,6 +10,8 @@ the early key is sealed by the TPM alone, never under a passphrase or the
 hypervisor's credential, and no machine boots over the network, so every
 machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 
+**Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
+
 ## Context
 
 Every pool atomos made was Btrfs: a mirror (`raid1`) across two disks, its

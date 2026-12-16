@@ -218,8 +218,8 @@ fn a_realistic_two_pool_layout_is_accepted() {
             - name: system
               disks: 2
               datasets:
-                - name: postgres
-                  path: /var/lib/postgresql
+                - name: www
+                  path: /var/www
                 - name: srv
                   path: /srv
             - name: backup

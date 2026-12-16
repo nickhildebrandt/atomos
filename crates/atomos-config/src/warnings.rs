@@ -261,10 +261,6 @@ entries! {
     /// A raw disk of a machine that is not virtual: a boot stick.
     RAW_IMAGE_IS_ONLY_THE_ESP = "raw-image-is-only-the-esp", Sense, true, false,
         "The raw image is a boot stick, not an installed system";
-    /// PostgreSQL's databases on a machine with no pool, in memory and gone
-    /// at every reboot (Q-172).
-    DATABASES_IN_MEMORY = "databases-in-memory", Sense, true, false,
-        "PostgreSQL keeps its databases in memory, and loses them at every reboot";
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
         "A warning is acknowledged that nothing raises";
@@ -497,11 +493,18 @@ pub fn entry(id: &str) -> Option<&'static Entry> {
 /// The warnings no build raises any more, each with why: an
 /// acknowledgement of one answers nothing, and is refused saying so rather
 /// than as an identifier nobody knows (Q-331).
-pub const REMOVED: &[(&str, &str)] = &[(
-    "large-boot-image",
-    "no boot image carries its system any more, and none is too large to start: there is \
-     no network boot (Q-404, decision 0063)",
-)];
+pub const REMOVED: &[(&str, &str)] = &[
+    (
+        "large-boot-image",
+        "no boot image carries its system any more, and none is too large to start: there is \
+         no network boot (Q-404, decision 0063)",
+    ),
+    (
+        "databases-in-memory",
+        "no machine runs a PostgreSQL of its own any more: PostgreSQL runs only through \
+         CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16)",
+    ),
+];
 
 /// Refuse a setting that weakens the machine and that the configuration does
 /// not acknowledge (round 15, rule 3.1): what was a warning is a build error

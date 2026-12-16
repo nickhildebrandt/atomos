@@ -155,7 +155,6 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
         | Kind::Listening(_)
         | Kind::Memory(_)
         | Kind::Disk(..)
-        | Kind::Postgres(..)
         | Kind::Route(..)
         | Kind::Ping(_)
         | Kind::Ntp(_)

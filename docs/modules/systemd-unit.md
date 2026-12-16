@@ -30,7 +30,7 @@ package facility keeps (`systemd::OWN`).
 ## Parameters
 
 None. No field of the configuration writes a unit: a service runs because a
-module that needs it -- [dyndns](dyndns.md), [postgres](postgres.md), the
+module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 [kiosk](kiosk.md) -- describes it, and a port is opened by
 [the firewall](firewall.md), never by the unit.
 
@@ -62,7 +62,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `writable` | Paths it may write beside its own directories (`ReadWritePaths=`), each a visible exception to `ProtectSystem=strict` -- for a user of the moment only with `leaves_nothing` (below) |
 | `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always` or `OnFailure` |
-| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`), `AsADatabase` (PostgreSQL's fast shutdown, `SIGINT` to the server alone, `KillMode=mixed`, no time limit) or `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure) |
+| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`) or `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure) |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it), `Internet`, or `Interfaces` (the machine's own namespace, whose interfaces a packet filter is attached to, and no socket at all: decision 0086) |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
@@ -93,8 +93,8 @@ with a control character, a directory's name with a double quote, a
 credential's name with a slash or a colon or read from a path that is not
 absolute.
 
-The [kiosk](kiosk.md), [dyndns](dyndns.md) and [postgres](postgres.md) are
-the callers of `install`. `enable` is called
+The [kiosk](kiosk.md), [dyndns](dyndns.md) and [services](services.md) are
+among the callers of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) and
 [health](health.md) for the units their packages ship; `harden` by [time](time.md),
@@ -350,7 +350,7 @@ written there without either breaks it.
 | `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
 | `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses — a credential from the keyring's socket among it, and the ceiling on open files and the two bounds on swap |
 | `what_runs_once_it_is_up_runs_in_order_after_its_program` | L1 | Each `ExecStartPost=` after `ExecStart=`, in the order given, and a word of one holding a NUL byte refused like any command's |
-| `each_way_of_stopping_says_what_its_program_needs_and_nothing_else` | L1 | `AsAnything` writes nothing, `AsADatabase` its three lines, `AsAnSshAgent` `SuccessExitStatus=2` alone |
+| `each_way_of_stopping_says_what_its_program_needs_and_nothing_else` | L1 | `AsAnything` writes nothing, `AsAnSshAgent` `SuccessExitStatus=2` alone |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |
 | `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |
 | `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |
@@ -421,25 +421,27 @@ such unit.
 
 ### Minimal
 
-PostgreSQL, the one unit a block of a single line leads to:
-`atomos-postgresql.service`, written by [postgres](postgres.md) through this
-module with the whole baseline:
+A service of the operator's own, the unit a short block leads to:
+`iperf.service`, written by [services](services.md) through this module
+with the whole baseline, its port opened on the one network that reaches it:
 
 ```yaml
 # notes.atomos.yaml
-postgres:
-  databases:
-    - name: notes
+networks:
+  - network: home
 
-acknowledge:
-  - warning: databases-in-memory
-    because: a machine to try things on, whose notes need not outlive it
+services:
+  - name: iperf
+    package: iperf3
+    command: [/usr/bin/iperf3, --server]
+    ports: [tcp/5201]
+    reachable_from: [home]
 ```
 
 ### Realistic
 
-The same server on a pool, as an office keeps it: the unit waits for the
-pool's dataset, made at the first boot, and writes nowhere else:
+The same server on the office's gateway, reached from the network it
+provides and from no other:
 
 ```yaml
 # gw01.atomos.yaml
@@ -454,27 +456,18 @@ dns:
 vault:
   unlock: passphrase
 
-postgres:
-  databases:
-    - name: notes
-
-pools:
-  - name: data
-    disks: 1
-    mirrored: false
-    datasets:
-      - name: srv
-        path: /srv
-
-acknowledge:
-  - warning: pool-without-integrity
-    because: its one disk is backed up every night, and that copy is the repair
+services:
+  - name: iperf
+    package: iperf3
+    command: [/usr/bin/iperf3, --server]
+    ports: [tcp/5201]
+    reachable_from: [private]
 ```
 
 ## See also
 
-- [postgres](postgres.md), [dyndns](dyndns.md), [kiosk](kiosk.md) — the
-  modules that install a unit through this one
+- [services](services.md), [dyndns](dyndns.md), [kiosk](kiosk.md) — modules
+  that install a unit through this one
 - [account](account.md) — where a fixed user comes from
 - [firewall](firewall.md) — where a service's port is opened
 - [system-file](system-file.md) — how the unit file itself is written

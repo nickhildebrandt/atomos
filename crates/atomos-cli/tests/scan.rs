@@ -236,7 +236,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     );
     assert_eq!(
         report_line(&tables, "golang-1.24"),
-        "1.24.4-1 1 finding, held by caddy"
+        "1.24.4-1 1 finding, held by containerd"
     );
     // The package atomos built, as the upstream release it was built from.
     assert_eq!(

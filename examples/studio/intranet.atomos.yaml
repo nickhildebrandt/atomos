@@ -11,8 +11,8 @@
 # the internet like this.
 #
 # And the site's backup hub: its pool holds the backups, so it pulls the
-# file server and the database -- ZFS raw sends of their encrypted pools,
-# which it keeps and thins without ever holding their keys (Q-454).
+# file server -- ZFS raw sends of its encrypted pool, which it keeps and
+# thins without ever holding its keys (Q-454).
 
 description: The studio's intranet
 

@@ -13,7 +13,7 @@ package that ships the unit where that is another, and the module that runs
 the unit, where atomos has one:
 
 ```text
-note[package-unit-disabled]: postgresql-17 brings postgresql.service (from postgresql-common); it is left disabled -- the `postgres` module runs it
+note[package-unit-disabled]: openssh-server brings ssh.service; it is left disabled -- the `ssh` module runs it
 note[package-unit-disabled]: iperf3 brings iperf3.service; it is left disabled -- no module runs it yet
 ```
 
@@ -28,10 +28,10 @@ says, on every machine the image boots. So after every install the build
 takes back every link a package's script made to start a unit, but
 systemd's own ([the package facility](../modules/apt.md#a-plain-package-brings-programs)).
 
-An operator who wrote `postgresql-17` under `packages` may expect a
+An operator who wrote `openssh-server` under `packages` may expect a
 running server. The notice says that there is none, and where the service
 comes from instead. Where a module of the configuration runs or decides the
-unit -- a `postgres` block beside the package, say -- or a module's step
+unit -- an `ssh` block beside the package, say -- or a module's step
 asked for the same package by name -- a [`services`](../modules/services.md)
 entry, which runs its program as a unit of its own -- there is nothing to
 say, and the build says nothing.

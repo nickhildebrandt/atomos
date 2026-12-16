@@ -184,8 +184,8 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     let go = &image.vulnerabilities[3];
     assert_eq!(
         go.package.carried_by,
-        BTreeSet::from(["caddy".to_owned()]),
-        "linked into caddy statically"
+        BTreeSet::from(["containerd".to_owned()]),
+        "linked into containerd statically"
     );
     let openzfs = &image.vulnerabilities[4];
     assert_eq!(

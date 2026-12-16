@@ -627,7 +627,7 @@ pub struct Protected {
     /// The feeds' zones, as their fetcher keeps them.
     pub feeds: Vec<Fed>,
     /// The clients the zones let through for are told apart by: each
-    /// network or address, and the tags it carries.
+    /// network, and the tags it carries.
     pub tagged: Vec<Tagged>,
 }
 
@@ -656,12 +656,8 @@ pub struct Fed {
 /// Clients told apart by tags.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tagged {
-    /// A network, `192.168.10.0/24`, or one client's address, `/32`.
+    /// A network, `192.168.10.0/24`.
     pub clients: String,
-    /// The network whose view a client's own address is answered from:
-    /// the one it is on. None for a whole network, whose view is said
-    /// with it.
-    pub view: Option<String>,
     /// Its tags.
     pub tags: Vec<String>,
 }
@@ -753,14 +749,6 @@ pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error
         );
     }
     for tagged in &protected.tagged {
-        if let Some(view) = &tagged.view {
-            let _ = writeln!(
-                out,
-                "    access-control: {clients} allow\n\
-                 \x20   access-control-view: {clients} {view}",
-                clients = tagged.clients
-            );
-        }
         let _ = writeln!(
             out,
             "    access-control-tag: {} \"{}\"",

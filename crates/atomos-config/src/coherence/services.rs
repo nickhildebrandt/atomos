@@ -266,19 +266,6 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                     note: "ssh answers on 22".to_owned(),
                 })
         }),
-        Of::Database => config.postgres.as_ref().and_then(|postgres| {
-            postgres
-                .value
-                .clients
-                .iter()
-                .flat_map(|client| &client.reachable_from)
-                .find(|wanted| wanted.value == opening.from)
-                .map(|wanted| Anchor {
-                    location: location(wanted),
-                    field: "postgres.clients.reachable_from".to_owned(),
-                    note: "PostgreSQL answers its clients here".to_owned(),
-                })
-        }),
         Of::WireGuard(network) => config
             .wireguard
             .iter()

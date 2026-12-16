@@ -5,7 +5,7 @@
 use indoc::indoc;
 
 use super::accepts_on;
-use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
+use crate::common::refusals::expect_contradiction_on;
 
 /// A project under `home.arpa`: the internet's network, `uplink`; `lan`,
 /// with a wire; and `vpn`, a network of its tunnel's own, with a sensor on
@@ -91,20 +91,6 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
         assert_eq!(refused.primary.field, field, "{tests}");
         assert!(refused.problem.contains(said), "{tests}: {refused:?}");
     }
-}
-
-#[test]
-fn a_query_asks_a_database_the_machine_has() {
-    let refused = expect_contradiction(
-        "postgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
-         databases-in-memory\n    because: a test bench\ntests:\n  - name: q\n    postgres: \
-         select true\n    database: books\n",
-    );
-    assert_eq!(refused.primary.field, "tests.database");
-    let nothing = expect_contradiction(
-        "tests:\n  - name: q\n    postgres: select true\n    database: postgres\n",
-    );
-    assert!(nothing.problem.contains("runs none"), "{nothing:?}");
 }
 
 #[test]

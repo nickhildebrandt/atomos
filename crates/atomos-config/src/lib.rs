@@ -107,6 +107,26 @@ impl serde_saphyr::MessageFormatter for InTheFileSTerms {
             // Only the widths this file has: another falls back to the
             // library's words rather than to a line no file reaches.
             Error::InvalidScalar { ty: "boolean", .. } => "expected true or false here".into(),
+            // The library's words, but for the keys offered: a key that left
+            // the language is read only to be refused, and offered nowhere;
+            // a near miss of one its block refuses says why it went
+            // (`schema::removed`).
+            Error::SerdeUnknownField {
+                field, expected, ..
+            } => {
+                let offered = expected
+                    .iter()
+                    .filter(|key| !crate::schema::removed::is_removed(key))
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                match crate::schema::removed::meant(field, expected) {
+                    Some(why) => {
+                        format!("unknown field `{field}`, expected one of {offered}; {why}").into()
+                    }
+                    None => format!("unknown field `{field}`, expected one of {offered}").into(),
+                }
+            }
             Error::InvalidScalar { ty: "u16", .. } => up_to(u16::MAX.into()),
             Error::InvalidScalar { ty: "u32", .. } => up_to(u32::MAX.into()),
             _ => serde_saphyr::UserMessageFormatter.format_message(error),

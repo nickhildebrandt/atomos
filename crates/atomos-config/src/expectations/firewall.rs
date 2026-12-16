@@ -21,15 +21,14 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
-use super::{Breaker, Check, Expectation, Level, Member, Origin, Why, answers, quoted, reassigned};
+use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reassigned};
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
 use crate::schema::firewall::{
-    Group, Port, Protocol, Rated, Route, Way, bound_set, client_limit, group_limit, group_set,
-    nft_named_limit, parse_port, route_limit,
+    Connections, Port, Protocol, Rated, Route, Way, network_concurrent_set, network_limit,
+    network_new_set, nft_named_limit, parse_port, route_limit,
 };
 use crate::schema::networks::{Network, Role};
 
@@ -43,7 +42,8 @@ const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
 /// DHCP's server port.
 const DHCP: u16 = 67;
 
-/// One claim per ordered pair, plus the narrowings and the standing promises.
+/// One claim per ordered pair, plus the ports and rates and the standing
+/// promises.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
@@ -65,20 +65,21 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
     }
 
-    // A pair may have several entries, and two of them naming the same port
-    // or the same group make the same claim, which is claimed once -- from
-    // the first entry that makes it, and as the client of its group where
-    // two entries narrowed to different groups both name the port.
     for route in &config.firewall.routes {
-        for claim in narrowing(config, route) {
-            if !out.iter().any(|kept| kept.id == claim.id) {
-                out.push(claim);
-            }
+        out.extend(narrowing(route));
+    }
+    for network in &config.networks {
+        if let Some(rated) = network.rated() {
+            let name = network.name.value.as_str();
+            out.extend(limited(
+                ("firewall:network_rate", name),
+                ["networks.rate", "networks.upload", "networks.download"],
+                rated,
+                |way| network_limit(name, way),
+            ));
         }
     }
-    out.extend(narrowed(config));
     out.extend(clients(config));
-    out.extend(groups(config));
     out.extend(core_services(config));
     out.extend(echoes(config));
     out.extend(within_the_subnet(config));
@@ -809,22 +810,13 @@ fn before_the_network() -> Expectation {
     }
 }
 
-/// Whether this pair passes traffic, and where the answer came from -- asked
-/// as a client of a group where every entry for the pair is narrowed to
-/// groups, because from anybody else it does not.
+/// Whether this pair passes traffic, and where the answer came from.
 fn routing(config: &Config, from: &str, to: &str) -> Expectation {
-    let entries: Vec<&Route> = config
+    let route = config
         .firewall
         .routes
         .iter()
-        .filter(|r| r.from.value == from && r.to.value == to)
-        .collect();
-    let route = entries.first().copied();
-    let member = if entries.iter().all(|entry| !entry.client_groups.is_empty()) {
-        route.and_then(|route| member_of(config, route))
-    } else {
-        None
-    };
+        .find(|r| r.from.value == from && r.to.value == to);
 
     let origin = route.map_or_else(
         // No entry at all: the claim comes from the default, which is closed.
@@ -844,7 +836,6 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
             Check::RoutesFrom {
                 from: from.to_owned(),
                 to: to.to_owned(),
-                member,
             }
         } else {
             Check::DoesNotRouteFrom {
@@ -856,24 +847,9 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
     }
 }
 
-/// The client a route narrowed to groups is asked as: the first of the first
-/// group it names. None for a route open to its whole network.
-fn member_of(config: &Config, route: &Route) -> Option<Member> {
-    let named = route.client_groups.first()?;
-    let group = config
-        .firewall
-        .client_groups
-        .iter()
-        .find(|group| group.name.value == named.value)?;
-    let client = group.clients.first()?;
-    Some(Member {
-        ip: client.address.value.clone(),
-        mac: client.mac.as_ref().map(|mac| mac.value.clone()),
-    })
-}
-
-/// What a route restricts itself to, when it restricts itself.
-fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
+/// What a route restricts itself to, when it restricts itself: its ports,
+/// each forwarded, and its rate, each way it holds.
+fn narrowing(route: &Route) -> Vec<Expectation> {
     let mut out = Vec::new();
     let pair = format!("{}->{}", route.from.value, route.to.value);
 
@@ -882,25 +858,6 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
         .ports
         .iter()
         .filter_map(|declared| parse_port(&declared.value).map(|port| (declared, port)));
-
-    // Narrowed to groups: asked as one of their clients, and -- what makes
-    // it a narrowing -- not let through for a host on the network that is in
-    // none of them.
-    let member = member_of(config, route);
-    let shut_out = |port: Option<Port>, line| Expectation {
-        breaker: Breaker::OfItsKind,
-        id: format!(
-            "firewall:narrowed_out/{pair}/{}",
-            port.map_or_else(|| "any".to_owned(), Port::written)
-        ),
-        level: Level::Four,
-        origin: Origin::declared("firewall.routes.client_groups", line),
-        check: Check::DoesNotRouteFrom {
-            from: route.from.value.clone(),
-            to: route.to.value.clone(),
-            port,
-        },
-    };
     for (declared, port) in ports {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
@@ -913,62 +870,13 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
                 from: route.from.value.clone(),
                 to: route.to.value.clone(),
                 port,
-                member: member.clone(),
-            },
-        });
-        if let Some(named) = route.client_groups.first().filter(|_| member.is_some()) {
-            out.push(shut_out(Some(port), named.defined.line()));
-        }
-    }
-    if route.ports.is_empty()
-        && let Some(named) = route.client_groups.first().filter(|_| member.is_some())
-    {
-        out.push(shut_out(None, named.defined.line()));
-    }
-
-    // The pair, as every rule about it begins in what nftables lists.
-    let between = format!(
-        "iifname \"{}\" oifname \"{}\"",
-        route.from.value, route.to.value
-    );
-
-    // Every group a route names exists: the check step refused the rest.
-    let named = route.client_groups.iter().filter_map(|named| {
-        let group = config
-            .firewall
-            .client_groups
-            .iter()
-            .find(|group| group.name.value == named.value)?;
-        Some((named, group))
-    });
-    for (named, group) in named {
-        out.push(Expectation {
-            breaker: flushed(),
-            id: format!("firewall:only/{pair}/{}", named.value),
-            level: Level::Two,
-            origin: Origin::declared("firewall.routes.client_groups", named.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: nft_ruleset(),
-                needle: format!("{between} {} ", matched(group)),
             },
         });
     }
+
     if let Some(rated) = route.rated() {
-        // An entry's own: a pair may have one for each set of groups, and the
-        // check step refuses two for the same set.
-        let entry = if route.client_groups.is_empty() {
-            pair.clone()
-        } else {
-            let mut groups: Vec<&str> = route
-                .client_groups
-                .iter()
-                .map(|g| g.value.as_str())
-                .collect();
-            groups.sort_unstable();
-            format!("{pair}/{}", groups.join(","))
-        };
         out.extend(limited(
-            ("firewall:rate", &entry),
+            ("firewall:rate", &pair),
             [
                 "firewall.routes.rate",
                 "firewall.routes.upload",
@@ -983,8 +891,8 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
 }
 
 /// What a rate claims, each way it holds (Q-124): the ceiling, as nftables
-/// holds it in the named limit -- one for the entry, the group or the client,
-/// however many rules count through it -- and that rules do count through it.
+/// holds it in the named limit -- one for the entry, however many rules count
+/// through it -- and that rules do count through it.
 /// `kind/subject/way` is the first claim's id, and `kind_counts/subject/way`
 /// the second's.
 fn limited(
@@ -1036,265 +944,6 @@ fn limited(
     out
 }
 
-/// The half that makes a narrowing one, asked of nftables port by port
-/// (Q-095): of the rules that accept a port a narrowed entry grants, every one
-/// matches the sets of the entries that grant it, and one does.
-///
-/// A pair may be open to its whole source network on some ports beside them --
-/// the check step refuses a port in both -- so the claim is about the ports the
-/// narrowed entries name, each on its own. A narrowed entry with no ports
-/// grants every port nothing else on the pair answers for, and that is one
-/// more claim: every such port, through its groups' sets only.
-fn narrowed(config: &Config) -> Vec<Expectation> {
-    let mut pairs: BTreeMap<(&str, &str), Vec<&Route>> = BTreeMap::new();
-    for route in config
-        .firewall
-        .routes
-        .iter()
-        .filter(|route| !route.client_groups.is_empty())
-    {
-        pairs
-            .entry((route.from.value.as_str(), route.to.value.as_str()))
-            .or_default()
-            .push(route);
-    }
-
-    let mut out = Vec::new();
-    for ((from, to), narrowed) in pairs {
-        let ports_of = |route: &Route| -> BTreeSet<Port> {
-            route
-                .ports
-                .iter()
-                .filter_map(|port| parse_port(&port.value))
-                .collect()
-        };
-        let named: BTreeSet<Port> = narrowed.iter().flat_map(|route| ports_of(route)).collect();
-        let claim =
-            |port: Option<Port>, exempt: Vec<Port>, grantors: &[&Route], origin| Expectation {
-                breaker: flushed(),
-                id: format!(
-                    "firewall:narrowed/{from}->{to}/{}",
-                    port.map_or_else(|| "any".to_owned(), Port::written)
-                ),
-                level: Level::Two,
-                origin,
-                check: Check::NarrowedTo {
-                    from: from.to_owned(),
-                    to: to.to_owned(),
-                    port,
-                    exempt,
-                    sets: sets_of(config, grantors),
-                },
-            };
-
-        // Each port once, from the first entry that names it -- whose line the
-        // claim points at -- granted by every entry that names it or no port.
-        let mut claimed = BTreeSet::new();
-        let declared = narrowed
-            .iter()
-            .flat_map(|route| &route.ports)
-            // Level one accepted every port, so each one parses.
-            .filter_map(|written| Some((written, parse_port(&written.value)?)));
-        for (written, port) in declared {
-            if !claimed.insert(port) {
-                continue;
-            }
-            let grantors: Vec<&Route> = narrowed
-                .iter()
-                .copied()
-                .filter(|route| route.ports.is_empty() || ports_of(route).contains(&port))
-                .collect();
-            out.push(claim(
-                Some(port),
-                Vec::new(),
-                &grantors,
-                Origin::declared("firewall.routes.ports", written.defined.line()),
-            ));
-        }
-
-        let everything: Vec<&Route> = narrowed
-            .iter()
-            .copied()
-            .filter(|route| route.ports.is_empty())
-            .collect();
-        if let Some(first) = everything.first() {
-            // Every port but the ones the open entry carries and the other
-            // narrowed entries name, which the claims above answer for.
-            let open = config
-                .firewall
-                .routes
-                .iter()
-                .filter(|route| {
-                    route.client_groups.is_empty()
-                        && route.from.value == from
-                        && route.to.value == to
-                })
-                .flat_map(ports_of);
-            let exempt: BTreeSet<Port> = open.chain(named.iter().copied()).collect();
-            out.push(claim(
-                None,
-                exempt.into_iter().collect(),
-                &everything,
-                Origin::declared(
-                    "firewall.routes.client_groups",
-                    first.client_groups[0].defined.line(),
-                ),
-            ));
-        }
-    }
-    out
-}
-
-/// The sets the entries' groups are, loose and bound, each once and in order.
-fn sets_of(config: &Config, entries: &[&Route]) -> Vec<String> {
-    let mut sets = BTreeSet::new();
-    for group in entries
-        .iter()
-        .flat_map(|route| &route.client_groups)
-        .filter_map(|named| {
-            config
-                .firewall
-                .client_groups
-                .iter()
-                .find(|group| group.name.value == named.value)
-        })
-    {
-        if group.clients.iter().any(|client| client.mac.is_none()) {
-            sets.insert(group_set(&group.name.value));
-        }
-        if group.clients.iter().any(|client| client.mac.is_some()) {
-            sets.insert(bound_set(&group.name.value));
-        }
-    }
-    sets.into_iter().collect()
-}
-
-/// A group becomes a named set in the ruleset; its members become entries.
-///
-/// Membership is asked with `nft get element`, which answers for the one
-/// element asked about: a needle in the listed set would let `192.168.10.5`
-/// pass on `192.168.10.50`, and nftables wraps a long list over several lines.
-fn groups(config: &Config) -> Vec<Expectation> {
-    let mut out = Vec::new();
-    for group in &config.firewall.client_groups {
-        let name = &group.name.value;
-        let network = &group.network.value;
-        // A limit is written into the rules of the routes that narrow to the
-        // group; a group no route uses has none to claim.
-        let routed = config
-            .firewall
-            .routes
-            .iter()
-            .any(|route| route.client_groups.iter().any(|named| named.value == *name));
-        let served = config
-            .networks
-            .iter()
-            .any(|n| n.name.value == *network && n.role.value == Role::Provider);
-
-        out.push(Expectation {
-            breaker: flushed(),
-            id: format!("firewall:group/{name}"),
-            level: Level::Two,
-            origin: Origin::declared("firewall.client_groups.name", group.name.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: nft_ruleset(),
-                needle: format!("set {} {{", set_of(group)),
-            },
-        });
-
-        for client in &group.clients {
-            let ip = &client.address.value;
-            let (set, element) = match &client.mac {
-                None => (group_set(name), ip.clone()),
-                Some(mac) => (bound_set(name), format!("{} . {ip}", mac.value)),
-            };
-            out.push(Expectation {
-                breaker: flushed(),
-                id: format!("firewall:member/{name}/{ip}"),
-                level: Level::Two,
-                origin: Origin::declared(
-                    "firewall.client_groups.clients.address",
-                    client.address.defined.line(),
-                ),
-                check: Check::CommandOutputContains {
-                    argv: nft_element(&set, &element),
-                    needle: format!("elements = {{ {element} }}"),
-                },
-            });
-
-            if let Some(mac) = &client.mac {
-                out.push(bound_only(group, ip, mac));
-                // And the address is kept for it on the network the group is
-                // on, where this machine hands addresses out.
-                if served {
-                    out.push(Expectation {
-                        breaker: Breaker::OfItsKind,
-                        id: format!("firewall:reserved/{name}/{ip}"),
-                        level: Level::One,
-                        origin: Origin::declared(
-                            "firewall.client_groups.network",
-                            group.network.defined.line(),
-                        ),
-                        check: Check::FileContains {
-                            path: format!("/etc/kea/subnets/{network}.json"),
-                            needle: format!(
-                                "{{ \"hw-address\": \"{}\", \"ip-address\": \"{ip}\" }}",
-                                mac.value
-                            ),
-                        },
-                    });
-                }
-            }
-
-            if let Some(rated) = client.rated().filter(|_| routed) {
-                out.extend(limited(
-                    ("firewall:member_rate", &format!("{name}/{ip}")),
-                    [
-                        "firewall.client_groups.clients.rate",
-                        "firewall.client_groups.clients.upload",
-                        "firewall.client_groups.clients.download",
-                    ],
-                    rated,
-                    |way| client_limit(name, ip, way),
-                ));
-            }
-        }
-
-        if let Some(rated) = group.rated().filter(|_| routed) {
-            out.extend(limited(
-                ("firewall:group_rate", name),
-                [
-                    "firewall.client_groups.rate",
-                    "firewall.client_groups.upload",
-                    "firewall.client_groups.download",
-                ],
-                rated,
-                |way| group_limit(name, way),
-            ));
-        }
-    }
-    out
-}
-
-/// The set a rule names for a group: the plain one when any client is named
-/// by address alone, the hardware-bound one when every client is bound.
-fn set_of(group: &Group) -> String {
-    if group.clients.iter().any(|client| client.mac.is_none()) {
-        group_set(&group.name.value)
-    } else {
-        bound_set(&group.name.value)
-    }
-}
-
-/// How a rule matches a group's clients, as nftables lists it.
-fn matched(group: &Group) -> String {
-    if group.clients.iter().any(|client| client.mac.is_none()) {
-        format!("ip saddr @{}", group_set(&group.name.value))
-    } else {
-        format!("ether saddr . ip saddr @{}", bound_set(&group.name.value))
-    }
-}
-
 /// Kea's unit, where the machine hands addresses out.
 const DHCP_SERVER: &str = "kea-dhcp4-server.service";
 
@@ -1339,8 +988,9 @@ fn pooled(target: &str, address: &str, kea: bool) -> Breaker {
 }
 
 /// Every client's ceiling in the connection table, as nftables holds them
-/// (Q-156, Q-196, measurement 0051): everyone's, and a group's own where it
-/// says. The table itself is [`tracking`]'s.
+/// (Q-156, Q-196, measurement 0051): the same for every client, and a
+/// network's own for its clients where it says (roadmap M5.64). The table
+/// itself is [`tracking`]'s.
 fn ceilings(config: &Config) -> Vec<Expectation> {
     use crate::schema::firewall::{AT_ONCE, CONCURRENT, PER_SECOND};
     let ruled = |id: String, origin: Origin, needle: String| Expectation {
@@ -1368,20 +1018,18 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
             ),
         ),
     ];
-    for group in &config.firewall.client_groups {
-        let Some(connections) = &group.connections else {
+    for network in &config.networks {
+        let Some(connections) = &network.connections else {
             continue;
         };
-        let name = &group.name.value;
+        let name = network.name.value.as_str();
         if let Some(concurrent) = &connections.value.concurrent {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/concurrent"),
-                Origin::declared(
-                    "firewall.client_groups.connections.concurrent",
-                    concurrent.defined.line(),
-                ),
+                Origin::declared("networks.connections.concurrent", concurrent.defined.line()),
                 format!(
-                    "add @atomos_concurrent_{name} {{ ip saddr ct count over {} }}",
+                    "add @{} {{ ip saddr ct count over {} }}",
+                    network_concurrent_set(name),
                     concurrent.value
                 ),
             ));
@@ -1391,11 +1039,11 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
         {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/new"),
-                Origin::declared("firewall.client_groups.connections.new", new.defined.line()),
+                Origin::declared("networks.connections.new", new.defined.line()),
                 format!(
-                    "add @atomos_new_{name} {{ ip saddr limit rate over {per_second}/second burst \
-                     {} packets }}",
-                    per_second.saturating_mul(4)
+                    "add @{} {{ ip saddr limit rate over {per_second}/second burst {} packets }}",
+                    network_new_set(name),
+                    Connections::at_once(per_second)
                 ),
             ));
         }
@@ -1502,8 +1150,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
 
 /// Where this machine answers an echo, and where an echo crosses it (Q-255):
 /// on each network it serves, and on none other -- one the internet is
-/// behind least of all; and through each route that names no port and no
-/// group, which
+/// behind least of all; and through each route that names no port, which
 /// carries one beside TCP and UDP, while a route that names its ports
 /// carries none.
 fn echoes(config: &Config) -> Vec<Expectation> {
@@ -1537,25 +1184,7 @@ fn echoes(config: &Config) -> Vec<Expectation> {
         .collect();
     for route in &config.firewall.routes {
         let (from, to) = (&route.from.value, &route.to.value);
-        let entries: Vec<&Route> = config
-            .firewall
-            .routes
-            .iter()
-            .filter(|entry| entry.from.value == *from && entry.to.value == *to)
-            .collect();
-        // A pair is claimed once, from its first entry; one narrowed to
-        // groups alone carries the echo of their clients, which the claim
-        // does not ask as.
-        if !std::ptr::eq(entries[0], route)
-            || entries
-                .iter()
-                .any(|entry| entry.ports.is_empty() && !entry.client_groups.is_empty())
-        {
-            continue;
-        }
-        let answered = entries
-            .iter()
-            .any(|entry| entry.ports.is_empty() && entry.client_groups.is_empty());
+        let answered = route.ports.is_empty();
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!(
@@ -1715,46 +1344,4 @@ fn flushed() -> Breaker {
 
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
-}
-
-/// Ask nftables about one element of one of atomos's sets.
-/// Bound means only from that hardware: the address is not also in the set
-/// that does not ask -- or there is no such set, when every client of the
-/// group is bound. Asked as a yes or no, with the bound set there first: a
-/// command that fails because nothing is loaded has not said the address is
-/// absent.
-fn bound_only(group: &Group, ip: &str, mac: &serde_saphyr::Spanned<String>) -> Expectation {
-    let name = &group.name.value;
-    let loose = group_set(name);
-    let bound = bound_set(name);
-    let absent = if group.clients.iter().any(|client| client.mac.is_none()) {
-        format!("! nft get element inet atomos {loose} '{{ {ip} }}' >/dev/null 2>&1")
-    } else {
-        format!("! nft list set inet atomos {loose} >/dev/null 2>&1")
-    };
-    Expectation {
-        breaker: flushed(),
-        id: format!("firewall:member_mac/{name}/{ip}"),
-        level: Level::Two,
-        origin: Origin::declared("firewall.client_groups.clients.mac", mac.defined.line()),
-        check: Check::CommandSucceeds {
-            argv: shell(&format!(
-                "nft list set inet atomos {bound} >/dev/null && {absent}"
-            )),
-        },
-    }
-}
-
-/// A script, for a claim whose question is the yes or no of a pipeline. Every
-/// value put into one has been held to a name's or an address's characters.
-fn shell(script: &str) -> Vec<String> {
-    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
-}
-
-fn nft_element(set: &str, element: &str) -> Vec<String> {
-    ["nft", "get", "element", "inet", "atomos", set]
-        .map(str::to_owned)
-        .into_iter()
-        .chain([format!("{{ {element} }}")])
-        .collect()
 }

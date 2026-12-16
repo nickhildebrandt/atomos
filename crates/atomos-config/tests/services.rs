@@ -120,6 +120,44 @@ fn a_command_is_a_program_by_its_absolute_path() {
 }
 
 #[test]
+fn no_service_runs_a_postgresql_server_and_cloudnativepg_is_said() {
+    // One way for one function (Q-362): PostgreSQL runs through
+    // CloudNativePG in k3s alone. The server, by any path, and each program
+    // that starts it are refused where the command is written, the decision
+    // and its successor said.
+    for program in [
+        "/usr/lib/postgresql/17/bin/postgres",
+        "/usr/local/bin/postgres",
+        "/usr/lib/postgresql/17/bin/postmaster",
+        "/usr/lib/postgresql/17/bin/pg_ctl",
+        "/usr/bin/pg_ctlcluster",
+        "/usr/bin/pg_createcluster",
+    ] {
+        let refused = refused_at_home(&one(&format!(
+            "    package: postgresql-17\n    command: [{program}, -D, /srv/db]\n"
+        )));
+        assert_eq!(refused.field, "services.command", "{program}");
+        assert_eq!(refused.problem, "a PostgreSQL server run natively");
+        assert_eq!(refused.found, program);
+        assert_eq!(refused.location.line, 8, "{program}");
+        for part in [
+            "CloudNativePG in k3s",
+            "Q-362",
+            "M5.9",
+            "Take the service out",
+        ] {
+            assert!(refused.remedy.contains(part), "{part}: {}", refused.remedy);
+        }
+    }
+    // A PostgreSQL package nothing starts stays a package, and a program
+    // that only names the server among its arguments is no server.
+    accepted_at_home(&one(
+        "    package: postgresql-client-17\n    command: [/usr/bin/pg_isready, -U, postgres]\n",
+    ));
+    accepted_at_home(&at_home("packages:\n  - postgresql-17\n"));
+}
+
+#[test]
 fn a_port_is_a_port_once_and_reached_from_a_network() {
     let refused = refused_at_home(&one(&format!(
         "{COMMAND}    ports: [80/tcp]\n    reachable_from: [home]\n"
@@ -281,15 +319,6 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
                     ports: [tcp/53]\n    reachable_from: [lan]\n";
     let refused = expect_contradiction_on(&lan("home.arpa"), resolver);
     assert_eq!(refused.related[0].field, "networks.role");
-
-    // PostgreSQL, for the clients a network reaches it from.
-    let database = "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
-                    passphrase\npostgres:\n  databases:\n    - name: wiki\n  clients:\n    - \
-                    name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
-                    database: wiki\nservices:\n  - name: proxy\n    command: [/usr/bin/pgbouncer]\n    \
-                    ports: [tcp/5432]\n    reachable_from: [lan]\n";
-    let refused = expect_contradiction_on(&lan("office.example.com"), database);
-    assert_eq!(refused.related[0].field, "postgres.clients.reachable_from");
 
     // A WireGuard access, which the exposed network reaches.
     let tunnelled = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \

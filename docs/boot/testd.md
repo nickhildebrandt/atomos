@@ -103,9 +103,9 @@ unescaped is part of the field it is in.
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `echo-answered`, `echo-unanswered` | network; the claim is that an echo (ICMP) sent from a host on it to the machine's address there is answered -- or, `echo-unanswered`, is not (Q-255) |
 | `ntp-answers` | the address; the claim is that a time request sent to its port 123 gets the clock's answer to it |
-| `routes` | from, to, and — sent as a client of a group — its address and its hardware address or `-` |
-| `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
-| `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
+| `routes` | from, to |
+| `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
+| `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other ports does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
 | `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either |
 | `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: chrony's key exchange closes at once, without close_notify, on a client that offers no `ntske/1`. A port that serves no certificate fails either |
@@ -128,12 +128,9 @@ unescaped is part of the field it is in.
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
-| `postgres-connects` | network, the name the server's certificate is for, the network whose address is asked, the port, a role, a database; the claim is that the machine's PostgreSQL there, met over its direct TLS with the certificate and key of the client of that name -- which `atomos test` issued from its copy of the vault and handed the prober as `postgres` -- shows a certificate for the name chained to the instance's root, and lets the client into the database: asked `select session_user`, it says the role (Q-264), asked as `connects-postgres` |
-| `postgres-refused` | network, the name the server's certificate is for, the network whose address is asked, the port, a role, a database; the claim is that the machine's PostgreSQL there, met over its direct TLS (ALPN `postgresql`) by a client that shows no certificate, makes its handshake and refuses the client's start for the database as the role, with an error of PostgreSQL's class 28 that names its certificate (Q-264), asked as `refused-postgres` |
-| `tls-audited` | network, the name, the network whose address is audited, the port, and which server it is, `nts` or `postgresql`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it and X25519 with one that does not -- PostgreSQL 17 held to P-384 and NTS to X25519, which their software agrees instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked. A `postgresql` server is met over its direct TLS, every handshake naming the protocol `postgresql` (ALPN), as PostgreSQL asks of a client that does not ask it for TLS first |
+| `tls-audited` | network, the name, the network whose address is audited, the port, and which server it is, `nts`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it and X25519 with one that does not -- NTS held to X25519, which its software agrees instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
-| `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
 | `file-matches-source` | path, source |
 | `mode-from-source` | path, source |
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
@@ -798,21 +795,17 @@ stays on.
 
 ### A TLS server, audited
 
-Every TLS server a machine runs -- the keys of its clock on 4460, PostgreSQL
-on 5432 -- is audited from a network it serves by the daemon's own checker
+Every TLS server a machine runs -- the keys of its clock on 4460 -- is audited from a network it serves by the daemon's own checker
 (Q-249), run in the namespace it asks from as `audit-tls <address> <port>
-<name> <root|-> <page|bare|postgresql|nts>` -- which server it is, said by
+<name> <root|-> <page|bare|nts>` -- which server it is, said by
 the claim that knows, and never guessed from the port -- a finding a line
-and none where it found none. The same handshake answers `postgres-refused` as `refused-postgres <address> <port> <name>
-<role> <database>`, which sends PostgreSQL's start after it, and
-`postgres-connects` as `connects-postgres <address> <port> <name> <role>
-<database> <root> <certificate> <key>`, which shows the client's own.
+and none where it found none.
 What it holds a server to is deliberately narrow:
 
 | Asked | Holds where |
 | --- | --- |
 | TLS 1.3, in OpenSSL's suites and the groups atomos's clients offer -- `*X25519MLKEM768:*X25519:secp384r1:secp256r1` | it is agreed, as OpenSSL alone says -- nothing more is asked of a server that does not speak it |
-| The group that key is agreed in, read from the server's hello as it came off the wire, past what OpenSSL passes over before it ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) | it is the hybrid X25519MLKEM768; but PostgreSQL's, told P-384 because PostgreSQL 17 names one curve, is `secp384r1`, and NTS's, whose GnuTLS has no ML-KEM, `x25519` -- each held to it, so that the day either has the hybrid is seen. A hello the checker cannot read is a finding of its own -- `TLS 1.3 is agreed, but the server's hello is not read` -- never a handshake refused |
+| The group that key is agreed in, read from the server's hello as it came off the wire, past what OpenSSL passes over before it ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) | it is the hybrid X25519MLKEM768; but NTS's, whose GnuTLS has no ML-KEM, is `x25519` -- held to it, so that the day it has the hybrid is seen. A hello the checker cannot read is a finding of its own -- `TLS 1.3 is agreed, but the server's hello is not read` -- never a handshake refused |
 | The hybrid listed and a share of X25519 alone sent, where the hybrid is asked | the hybrid is agreed all the same, after the server asks again: a server whose hybrid shares one choice with X25519 takes the classical share instead |
 | X25519 offered alone, where the hybrid is asked | it is agreed: a client without the hybrid is still served |
 | TLS 1.2, 1.1 and 1.0, each offered alone, with OpenSSL's own groups | each is refused: forward secrecy and an AEAD come with 1.3, and no client atomos serves needs less |

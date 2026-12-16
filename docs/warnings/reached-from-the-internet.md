@@ -19,7 +19,6 @@ network has no business reaching. It is said once for each of them, naming
 the line:
 
 - SSH, by `ssh.reachable_from`;
-- a PostgreSQL client, by `postgres.clients.reachable_from`;
 - a service, by one of its `ports` that is a resolver's (53), DHCP's (67,
   68, 547), a clock's (123, and its key exchange's 4460), SNMP's (161), a
   database's or a cache's (1433, 1521, 3306, 5432, 5984, 6379, 9042, 11211,

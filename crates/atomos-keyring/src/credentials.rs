@@ -21,14 +21,6 @@
 //! issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
 //! ```
 //!
-//! `postgres` a unit the certificate of the authority the machine's
-//! PostgreSQL's clients are issued by (Q-264) -- which only checks what it
-//! signed, so never its key:
-//!
-//! ```text
-//! postgres\tatomos-postgresql.service\tclients.pem
-//! ```
-//!
 //! and `pool` a unit the key a pool is encrypted with (Q-131, Q-369),
 //! derived from the vault for the pool it names and stored nowhere:
 //!
@@ -69,11 +61,6 @@ pub fn issued_as(unit: &str, credential: &str) -> String {
 
 /// What the entries the keyring issues a server's certificate as begin with.
 pub const ISSUED: &str = "issued/";
-
-/// The entry the certificate of the PostgreSQL clients' authority is given
-/// as (Q-264): a name with a slash in it, which no vault's entry can have,
-/// and none [`issued_as`] makes.
-pub const POSTGRES_CLIENTS: &str = "postgres/clients";
 
 /// What the entries a pool's key is given as begin with, the pool's name
 /// after it: a name with a slash in it, which no vault's entry can have.
@@ -192,12 +179,6 @@ impl Table {
                     }
                     self.issues.insert(entry, names);
                 }
-                ["postgres", unit, certificate] => {
-                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
-                    credential_name(certificate).map_err(|error| malformed(said(&error)))?;
-                    self.give(unit, certificate, POSTGRES_CLIENTS.to_owned())
-                        .map_err(|error| malformed(said(&error)))?;
-                }
                 ["pool", unit, credential, pool] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
                     credential_name(credential).map_err(|error| malformed(said(&error)))?;
@@ -215,9 +196,8 @@ impl Table {
                 _ => {
                     return Err(malformed(
                         "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
-                         and an entry, `issue`, a unit, two credentials and names, \
-                         `postgres`, a unit and a credential, or `pool`, a unit, a credential \
-                         and a pool, apart by tabs"
+                         and an entry, `issue`, a unit, two credentials and names, or `pool`, \
+                         a unit, a credential and a pool, apart by tabs"
                             .to_owned(),
                     ));
                 }
@@ -430,41 +410,6 @@ mod tests {
                 "issue\tchrony\tnts.pem\tnts.key\tgw.example.com\n",
                 "no unit's name",
             ),
-        ] {
-            let refused = Table::default().read("t", line).expect_err("refused");
-            assert!(
-                refused.to_string().contains(why),
-                "{line}: {}",
-                atomos_journal::said(&refused)
-            );
-        }
-    }
-
-    #[test]
-    fn a_table_says_which_unit_checks_the_postgresql_clients() {
-        let mut table = Table::default();
-        table
-            .read(
-                "postgres",
-                "postgres\tatomos-postgresql.service\tclients.pem\n",
-            )
-            .expect("a table");
-        assert_eq!(
-            table.given("atomos-postgresql.service", "clients.pem"),
-            Some(super::POSTGRES_CLIENTS)
-        );
-        assert!(!table.is_empty());
-        for (line, why) in [
-            (
-                "postgres\tatomos-postgresql\tclients.pem\n",
-                "no unit's name",
-            ),
-            ("postgres\ta.service\ta/b\n", "no credential's name"),
-            (
-                "postgres\ta.service\tc.pem\npostgres\ta.service\tc.pem\n",
-                "given twice",
-            ),
-            ("postgres\ta.service\tc.pem\tc.key\n", "a line is"),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
             assert!(

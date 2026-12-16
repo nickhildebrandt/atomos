@@ -106,39 +106,20 @@ fn packets_received(shown: &str) -> u64 {
 }
 
 impl Prober {
-    /// Whether a connection from `from` -- as the client of a group at
-    /// `member`, where one is named -- to the prober's own address on `to`, at
-    /// `port`, gets through the machine, and whether it should.
-    pub(super) fn crossing(
-        &self,
-        from: &str,
-        to: &str,
-        port: &str,
-        should: bool,
-        member: Option<&str>,
-    ) -> Answer {
+    /// Whether a connection from `from` to the prober's own address on `to`,
+    /// at `port`, gets through the machine, and whether it should.
+    pub(super) fn crossing(&self, from: &str, to: &str, port: &str, should: bool) -> Answer {
         let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
             return Answer::Failed(format!(
                 "not asked: the prober stands on {from} and {to} not both"
             ));
         };
-        let (namespace, sender) = match member {
-            None => (source.namespace.as_str(), from.to_owned()),
-            Some(member) => match self.members.get(member) {
-                Some(namespace) => (namespace.as_str(), format!("{member} on {from}")),
-                None => {
-                    return Answer::Failed(format!(
-                        "not asked: the prober could not stand for {member} on {from}"
-                    ));
-                }
-            },
-        };
         let sent = if port == ECHO {
-            format!("an echo from {sender} to {own} on {to}")
+            format!("an echo from {from} to {own} on {to}")
         } else {
-            format!("a connection from {sender} to {own} on {to}, port {port},")
+            format!("a connection from {from} to {own} on {to}, port {port},")
         };
-        match Self::reachable(namespace, *own, port) {
+        match Self::reachable(&source.namespace, *own, port) {
             Ok(crossed) if crossed == should => Answer::Ok,
             Ok(crossed) => Answer::Failed(format!(
                 "{sent} {}",

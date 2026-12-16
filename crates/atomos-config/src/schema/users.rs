@@ -142,7 +142,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
         "users.name",
         name,
         super::units::ACCOUNT_NAME,
-        "is an account's login name, and a role's where it reaches PostgreSQL",
+        "is an account's login name",
     )
 }
 

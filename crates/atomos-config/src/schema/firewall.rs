@@ -16,31 +16,39 @@
 //! Here, every entry in `routes` is a *permission* and nothing anywhere can
 //! deny. So there is no precedence question to get wrong, nothing to reconcile
 //! while debugging, and "narrow only" holds by construction rather than by
-//! rule. An entry that names `groups`, `ports` or `rate` permits less than one
-//! that does not; it cannot permit more.
+//! rule. An entry that names `ports` or `rate` permits less than one that
+//! does not; it cannot permit more.
 //!
-//! Groups exist, and are what a route's `groups` refers to. They name clients; they do not
-//! grant anything by themselves.
+//! ## Networks, and nothing inside them
+//!
+//! A route is from one network to another, and that is the whole unit of
+//! segmentation (the owner's decision of 2026-12-16): an address or a
+//! hardware address inside a network is no boundary a firewall can hold,
+//! since any client there may take it. A device is on the network its
+//! 802.1X certificate or its port puts it on, at run time, and a class of
+//! devices that needs other rules -- printers, cameras -- is a network of its
+//! own. What every client may have forwarded is held all the same, by the
+//! ceilings below, which the image sets for every client alike -- and a
+//! network that needs another share for its clients says it for all of them
+//! (`networks.connections`, roadmap M5.64).
 //!
 //! ## Three levels of limit
 //!
-//! A rate may sit on a route, on a group, or on a single client. They do not
-//! interfere: **each counts independently and the strictest bites first.**
-//! Nothing is summed, and a limit never widens anything — which is why three
-//! levels of it do not reintroduce the precedence problem that one layer of
-//! permissions exists to avoid.
-//!
-//! A group limit caps a group's traffic taken together; a client limit catches
-//! one outlier inside that group.
+//! A rate may sit on a route, on a network, and the ceilings on every
+//! client. They do not interfere: **each counts on its own and the strictest
+//! bites first.** Nothing is summed, and a limit never widens anything --
+//! which is why several levels of it do not bring back the precedence
+//! question one layer of permissions exists to avoid. A route's rate holds
+//! what its entry carries; a network's, what every route from it carries
+//! taken together, one bucket each way however many routes those are
+//! (`networks.rate`, Q-124's successor).
 //!
 //! ## Each way on its own
 //!
 //! A rate holds each direction separately (Q-124): what the source network
 //! sends -- `upload` -- and what comes back to it -- `download`. `rate` holds
 //! both alike, the way a line is sold; `upload` and `download` hold them
-//! apart, each a field of its own, and a way left out is not held at all. A group's and a client's
-//! rate count what the routes narrowed to the group carry and nothing else,
-//! one bucket each way however many routes those are.
+//! apart, each a field of its own, and a way left out is not held at all.
 //!
 //! ## What a route may carry
 //!
@@ -51,7 +59,8 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use super::networks::parse_octets;
+use super::networks::Network;
+use super::removed::{ClientGroups, Removed};
 use super::units::{Counted, Per, Rate};
 use crate::error::Error;
 
@@ -83,44 +92,14 @@ impl ProjectFirewall {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Firewall {
-    /// Named sets of clients, each inside one network.
+    /// Named sets of clients inside a network: removed, and refused where
+    /// written ([`ClientGroups`]).
     #[serde(default)]
-    pub client_groups: Vec<Group>,
+    pub client_groups: Removed<ClientGroups>,
 
     /// What is permitted. Everything else is denied.
     #[serde(default)]
     pub routes: Vec<Route>,
-}
-
-/// A named set of clients within one network.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Group {
-    /// How routes refer to this set.
-    pub name: Spanned<String>,
-
-    /// The network these clients are on. A group does not span networks.
-    pub network: Spanned<String>,
-
-    /// The clients.
-    pub clients: Vec<Client>,
-
-    /// A limit on the group's traffic taken together, each way alike.
-    #[serde(default)]
-    pub rate: Option<Spanned<Rate>>,
-
-    /// What the group may send, where it is held apart from what comes back.
-    #[serde(default)]
-    pub upload: Option<Spanned<Rate>>,
-
-    /// What may come back to the group, held apart from what it sends.
-    #[serde(default)]
-    pub download: Option<Spanned<Rate>>,
-
-    /// What each of its clients may have forwarded, where it is not what
-    /// every client may (Q-156, Q-196).
-    #[serde(default)]
-    pub connections: Option<Spanned<Connections>>,
 }
 
 /// The connection table's size, which the image sets itself, and every
@@ -137,9 +116,14 @@ pub const PER_SECOND: u32 = 256;
 /// And at once, where a page opens a hundred of them together.
 pub const AT_ONCE: u32 = 1_024;
 
-/// What each client of a group may have forwarded instead of what every
-/// client may: connections at once, new ones a second, or both.
-#[derive(Debug, Deserialize)]
+/// The most new forwarded connections a second a network may hold each of
+/// its clients to: what the firewall counts them over.
+pub const MOST_A_SECOND: u32 = 65_535;
+
+/// What each client of a network may have forwarded instead of what every
+/// client may (Q-156's successor, roadmap M5.64): connections at once, new
+/// ones a second, or both, each raised or lowered from the image's own.
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Connections {
     /// Forwarded connections each client may have at once.
@@ -153,49 +137,25 @@ pub struct Connections {
 
 impl Connections {
     /// New forwarded connections each client may start a second, where
-    /// `new` says so: a count a second, 1 to 65,535 -- what the firewall
-    /// counts them over.
+    /// `new` says so: a count a second, 1 to [`MOST_A_SECOND`] -- what the
+    /// firewall counts them over.
     #[must_use]
     pub fn new_a_second(&self) -> Option<u32> {
         let new = &self.new.as_ref()?.value;
         match new.counted() {
-            Counted::Packets(count) if new.per() == Per::Second && count <= 65_535 => {
-                u32::try_from(count).ok()
-            }
+            Counted::Packets(count) if new.per() == Per::Second => u32::try_from(count)
+                .ok()
+                .filter(|count| (1..=MOST_A_SECOND).contains(count)),
             _ => None,
         }
     }
-}
 
-/// One client.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Client {
-    /// The address.
-    pub address: Spanned<String>,
-
-    /// The hardware address, when it should also have to match.
-    ///
-    /// Only meaningful where the traffic has not been routed — that is, on the
-    /// network the client is on. A group can only ever be used from its own
-    /// network, so that holds by construction rather than by a check.
-    #[serde(default)]
-    pub mac: Option<Spanned<String>>,
-
-    /// A limit on this client alone.
-    ///
-    /// The innermost of the three levels. A group limit caps the group's
-    /// traffic together; this catches a single outlier inside it.
-    #[serde(default)]
-    pub rate: Option<Spanned<Rate>>,
-
-    /// What this client may send, held apart from what comes back.
-    #[serde(default)]
-    pub upload: Option<Spanned<Rate>>,
-
-    /// What may come back to this client, held apart from what it sends.
-    #[serde(default)]
-    pub download: Option<Spanned<Rate>>,
+    /// How many new ones a client may start at once: four seconds' worth,
+    /// as the image's own [`AT_ONCE`] is of [`PER_SECOND`].
+    #[must_use]
+    pub fn at_once(per_second: u32) -> u32 {
+        per_second.saturating_mul(AT_ONCE / PER_SECOND)
+    }
 }
 
 /// One permission.
@@ -208,10 +168,10 @@ pub struct Route {
     /// The destination network.
     pub to: Spanned<String>,
 
-    /// Restrict the permission to these groups. Absent means the whole source
-    /// network.
+    /// A narrowing to named clients of the source network: removed, and
+    /// refused where written ([`ClientGroups`]).
     #[serde(default)]
-    pub client_groups: Vec<Spanned<String>>,
+    pub client_groups: Removed<ClientGroups>,
 
     /// Restrict the permission to these ports. Absent means any TCP or UDP
     /// port.
@@ -231,26 +191,17 @@ pub struct Route {
     pub download: Option<Spanned<Rate>>,
 }
 
-/// The three fields a rate is held by, on a route, a group or a client.
-macro_rules! rated {
-    ($($kind:ty),*) => {$(
-        impl $kind {
-            /// The rates it is held to, each way; `None` where it is held
-            /// to none.
-            #[must_use]
-            pub fn rated(&self) -> Option<Rated<'_>> {
-                let rated = Rated {
-                    alike: self.rate.as_ref(),
-                    upload: self.upload.as_ref(),
-                    download: self.download.as_ref(),
-                };
-                (rated.alike.is_some() || rated.upload.is_some() || rated.download.is_some())
-                    .then_some(rated)
-            }
-        }
-    )*};
+impl Route {
+    /// The rates it is held to, each way; `None` where it is held to none.
+    #[must_use]
+    pub fn rated(&self) -> Option<Rated<'_>> {
+        Rated::of(
+            self.rate.as_ref(),
+            self.upload.as_ref(),
+            self.download.as_ref(),
+        )
+    }
 }
-rated!(Route, Group, Client);
 
 /// How much may pass, each way (Q-124): `rate`, both ways alike -- the way a
 /// line is sold -- or `upload` and `download`, each its own, and a way left
@@ -289,6 +240,21 @@ impl Way {
 }
 
 impl<'a> Rated<'a> {
+    /// The three fields a rate is held by, on a route or on a network, as
+    /// one; `None` where none of them is written.
+    #[must_use]
+    pub fn of(
+        alike: Option<&'a Spanned<Rate>>,
+        upload: Option<&'a Spanned<Rate>>,
+        download: Option<&'a Spanned<Rate>>,
+    ) -> Option<Self> {
+        (alike.is_some() || upload.is_some() || download.is_some()).then_some(Self {
+            alike,
+            upload,
+            download,
+        })
+    }
+
     /// The rate held one way, where one is.
     #[must_use]
     pub fn way(&self, way: Way) -> Option<&'a Spanned<Rate>> {
@@ -380,78 +346,44 @@ pub fn parse_port(value: &str) -> Option<Port> {
     (number != 0).then_some(Port { protocol, number })
 }
 
-/// The set a group's clients are kept in, as the ruleset names it.
-///
-/// Every set the ruleset declares is named by whose it is and then by the
-/// names involved, joined with dots — which no name in a configuration can
-/// contain. Names joined with `_`, which group and network names may contain,
-/// let two things the configuration keeps apart become one set: a group called
-/// `ssh_office` and the rate limit on SSH from `office`, or a group `x_bound`
-/// and the bound half of group `x`. nftables then refuses the whole ruleset.
-#[must_use]
-pub fn group_set(group: &str) -> String {
-    format!("group.{group}")
-}
-
 /// The named limit a route entry's rate is one way, shared by every rule the
-/// entry becomes (Q-095, Q-124): its pair, the groups it is narrowed to, which
-/// tell it from the pair's other entries, and the way.
+/// entry becomes (Q-095, Q-124): its pair and the way.
+///
+/// Every set and named limit the ruleset declares is named by whose it is
+/// and then by the names involved, joined with dots -- which no name in a
+/// configuration can contain, so that two things the configuration keeps
+/// apart never become one name, which nftables would refuse the whole
+/// ruleset for. A network's name is at most fifteen characters, an
+/// interface's, so the name stays far below the 255 nftables takes.
 #[must_use]
 pub fn route_limit(route: &Route, way: Way) -> String {
-    let mut name = format!("route.{}.{}", route.from.value, route.to.value);
-    if !route.client_groups.is_empty() {
-        let mut groups: Vec<&str> = route
-            .client_groups
-            .iter()
-            .map(|group| group.value.as_str())
-            .collect();
-        groups.sort_unstable();
-        name.push_str(".for.");
-        name.push_str(&groups.join("."));
-    }
-    name.push('.');
-    name.push_str(way.word());
-    fitted(name)
+    format!(
+        "route.{}.{}.{}",
+        route.from.value,
+        route.to.value,
+        way.word()
+    )
 }
 
-/// The named limit a group's rate is one way: one bucket for the group,
-/// whichever of the routes narrowed to it the traffic takes (Q-124).
+/// The named limit a network's rate is one way: one bucket for what every
+/// route from the network carries, whichever of them the traffic takes
+/// (Q-124's successor, roadmap M5.64).
 #[must_use]
-pub fn group_limit(group: &str, way: Way) -> String {
-    format!("group.{group}.{}", way.word())
+pub fn network_limit(network: &str, way: Way) -> String {
+    format!("network.{network}.{}", way.word())
 }
 
-/// The named limit a client's rate is one way, inside its group.
+/// The set each client of a network that says its own ceilings has its
+/// forwarded connections counted in.
 #[must_use]
-pub fn client_limit(group: &str, ip: &str, way: Way) -> String {
-    format!("client.{group}.{ip}.{}", way.word())
+pub fn network_concurrent_set(network: &str) -> String {
+    format!("network.{network}.concurrent")
 }
 
-/// A name nftables takes: at most 255 characters. One longer makes it refuse
-/// the whole ruleset, and a machine whose ruleset is refused boots with none
-/// at all. A name that would be longer keeps its beginning, for whoever reads
-/// the ruleset, and ends in a digest of the whole, which keeps two such names
-/// apart.
-fn fitted(name: String) -> String {
-    if name.len() <= NFT_NAME {
-        return name;
-    }
-    // FNV-1a: stable across builds and machines, and only ever asked to tell
-    // apart names that already share their first two hundred characters.
-    let digest = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
-    let kept = NFT_NAME - 1 - 16;
-    format!("{}.{digest:016x}", &name[..kept])
-}
-
-/// The longest name nftables takes for a set or a named limit.
-const NFT_NAME: usize = 255;
-
-/// The set a group's clients bound to their hardware are kept in.
+/// The set each such client has its new forwarded connections counted in.
 #[must_use]
-pub fn bound_set(group: &str) -> String {
-    format!("group.{group}.bound")
+pub fn network_new_set(network: &str) -> String {
+    format!("network.{network}.new")
 }
 
 /// A rate as a named limit holds it, the way `nft list limit` prints one once
@@ -482,53 +414,13 @@ pub fn nft_named_limit(rate: &Rate) -> String {
     format!("rate over {count} {unit}/{window}")
 }
 
-/// Six colon-separated hex octets, lowercase.
-#[must_use]
-pub fn parse_mac(value: &str) -> Option<[u8; 6]> {
-    let mut octets = [0u8; 6];
-    let mut parts = value.split(':');
-    for octet in &mut octets {
-        let part = parts.next()?;
-        // Two digits each, as written: Rust's reading takes `+a` for `0a`,
-        // and the address goes into Kea's file and the ruleset verbatim.
-        if part.len() != 2
-            || !part
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
-            return None;
-        }
-        *octet = u8::from_str_radix(part, 16).ok()?;
-    }
-    parts.next().is_none().then_some(octets)
-}
-
-/// Check every group and route on its own terms.
+/// Check every route on its own terms, and every network's rate and
+/// ceilings.
 ///
 /// # Errors
 ///
 /// Returns the first [`Error::Invalid`] found.
-pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), Error> {
-    for group in &firewall.client_groups {
-        validate_group_name(path, &group.name)?;
-        for client in &group.clients {
-            validate_address(path, &client.address)?;
-            if let Some(mac) = &client.mac {
-                validate_mac(path, mac)?;
-            }
-        }
-        if let Some(rated) = group.rated() {
-            validate_rated(path, rated, "firewall.client_groups")?;
-        }
-        if let Some(connections) = &group.connections {
-            validate_connections(path, connections)?;
-        }
-        for client in &group.clients {
-            if let Some(rated) = client.rated() {
-                validate_rated(path, rated, "firewall.client_groups.clients")?;
-            }
-        }
-    }
+pub(super) fn validate(path: &str, firewall: &Firewall, networks: &[Network]) -> Result<(), Error> {
     for route in &firewall.routes {
         for port in &route.ports {
             validate_port(path, port)?;
@@ -537,43 +429,47 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), Error> {
             validate_rated(path, rated, "firewall.routes")?;
         }
     }
+    for network in networks {
+        if let Some(rated) = network.rated() {
+            validate_rated(path, rated, "networks")?;
+        }
+        if let Some(connections) = &network.connections {
+            validate_connections(path, connections)?;
+        }
+    }
     Ok(())
 }
 
+/// A network's ceilings, each one the firewall can hold: at once no more
+/// than the connection table holds, new ones a count a second the firewall
+/// counts over. A block written with nothing in it is refused before, as
+/// every such block is.
 fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Result<(), Error> {
     let wrong = |field: &str, location, problem: &str, found: String| {
         Err(crate::error::Invalid {
             path: path.to_owned(),
             location,
-            field: format!("firewall.client_groups.connections{field}"),
+            field: format!("networks.connections.{field}"),
             problem: problem.to_owned(),
             expected: format!(
                 "concurrent: 1 to {CONNECTION_TABLE}, the connection table's size; new: 1/s \
-                 to 65535/s"
+                 to {MOST_A_SECOND}/s"
             ),
             found,
             remedy: format!(
                 "every client has {CONCURRENT} at once and {PER_SECOND} new a second without \
-                 this; a group says more, or less, for its clients"
+                 this; a network says more, or less, for all of its clients"
             ),
         }
         .at())
     };
     let (concurrent, new) = (&connections.value.concurrent, &connections.value.new);
-    if concurrent.is_none() && new.is_none() {
-        return wrong(
-            "",
-            at(connections),
-            "says nothing",
-            "an empty map".to_owned(),
-        );
-    }
     if let Some(concurrent) = concurrent
         .as_ref()
         .filter(|n| !(1..=CONNECTION_TABLE).contains(&n.value))
     {
         return wrong(
-            ".concurrent",
+            "concurrent",
             at(concurrent),
             "not a ceiling the connection table can hold",
             concurrent.value.to_string(),
@@ -584,57 +480,13 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
         .filter(|_| connections.value.new_a_second().is_none())
     {
         return wrong(
-            ".new",
+            "new",
             at(new),
             "not a rate a client's new connections can be held to",
             new.value.to_string(),
         );
     }
     Ok(())
-}
-
-fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
-    super::units::named(
-        path,
-        "firewall.client_groups.name",
-        name,
-        super::units::NAME,
-        "is how a route refers to the group, and names its sets in the ruleset",
-    )
-}
-
-fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), Error> {
-    if parse_octets(&ip.value).is_some() {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(ip),
-        field: "firewall.client_groups.clients.address".to_owned(),
-        problem: "not an IPv4 address".to_owned(),
-        expected: "four dotted octets, such as 192.168.10.50".to_owned(),
-        found: format!("{:?}", ip.value),
-        remedy: "a client is one address; a range belongs in the network's own definition"
-            .to_owned(),
-    }
-    .at())
-}
-
-fn validate_mac(path: &str, mac: &Spanned<String>) -> Result<(), Error> {
-    if parse_mac(&mac.value).is_some() {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(mac),
-        field: "firewall.client_groups.clients.mac".to_owned(),
-        problem: "not a hardware address".to_owned(),
-        expected: "six lowercase hex octets separated by colons, such as aa:bb:cc:dd:ee:ff"
-            .to_owned(),
-        found: format!("{:?}", mac.value),
-        remedy: "one spelling, so that two entries for one device cannot look different".to_owned(),
-    }
-    .at())
 }
 
 fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
@@ -710,8 +562,8 @@ fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Er
                        second or a minute -- 10MiB/s"
                 .to_owned(),
             found: format!("{:?}", rate.value.to_string()),
-            remedy: "where several rates apply they count independently and the strictest bites \
-                     first; they are not added together"
+            remedy: "a rate is one ceiling on what it holds, each way it holds: write it in a \
+                     unit and over a window the firewall counts"
                 .to_owned(),
         }
         .at());

@@ -935,63 +935,6 @@ fn a_machine_that_serves_nothing_asks_nothing() {
     assert!(!image.exists(RESOLVER));
 }
 
-// --- an address that was written down ----------------------------------
-
-#[test]
-fn a_client_whose_address_was_written_down_keeps_it() {
-    // A firewall rule naming an address that DHCP might hand to somebody else
-    // protects a machine nobody meant. The address is written once, in the
-    // firewall group, and the reservation follows from it (§11c).
-    let image = gateway(
-        "\
-domain: home.arpa
-networks:
-  - name: private
-    range: 192.168.10.0/24
-    vlan: 20
-    dhcp: 192.168.10.100-192.168.10.200
-  - name: wan
-    internet: exposed
-",
-        "\
-vault:
-  unlock: passphrase
-networks:
-  - network: private
-    role: provider
-  - network: wan
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-firewall:
-  client_groups:
-    - name: printers
-      network: private
-      clients:
-        - address: 192.168.10.50
-          mac: \"aa:bb:cc:dd:ee:ff\"
-        - address: 192.168.10.51
-    - name: office
-      network: private
-      clients:
-        - address: 192.168.10.50
-          mac: \"aa:bb:cc:dd:ee:ff\"
-",
-    );
-
-    let pooled = text(&image, POOL);
-    assert!(
-        pooled.contains(
-            "    \"reservations\": [\n        \
-             { \"hw-address\": \"aa:bb:cc:dd:ee:ff\", \"ip-address\": \"192.168.10.50\" }\n    ]"
-        ),
-        "the printer in two groups is one reservation, which Kea refuses twice:\n{pooled}"
-    );
-    assert!(
-        !pooled.contains("192.168.10.51"),
-        "a client with no hardware address is not something DHCP can recognise:\n{pooled}"
-    );
-}
-
 #[test]
 fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     // A configuration file for a program that is not there is a file nothing
@@ -1105,7 +1048,6 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
             subnet: "no network".to_owned(),
             pool: ("192.168.10.100".to_owned(), "192.168.10.200".to_owned()),
             domain: "lan.office.example.com".to_owned(),
-            reserved: Vec::new(),
             members: Vec::new(),
             taken: Vec::new(),
         },
@@ -1426,9 +1368,9 @@ fn kea_is_restarted_when_an_interface_it_serves_is_made_again() {
 // --- what Unbound and Kea themselves say (§7) ---------------------------
 
 /// The gateway in every shape a served network takes: a pool with a
-/// subdomain, a network served without a pool, two pools side by side, a
-/// client whose address is reserved, and the private network joined by
-/// `WireGuard` peers beside the wire: its project, and the gateway's file.
+/// subdomain, a network served without a pool, two pools side by side, and
+/// the private network joined by `WireGuard` peers beside the wire: its
+/// project, and the gateway's file.
 fn every_served_shape() -> (String, String) {
     let project = joined(&PROJECT.replace(
         "  - name: external\n",
@@ -1440,9 +1382,7 @@ fn every_served_shape() -> (String, String) {
         "  - network: external\n",
         "  - network: guests\n    role: provider\n  - network: lab\n    role: provider\n  \
          - network: external\n",
-    ) + "firewall:\n  client_groups:\n    - name: printers\n      network: private\n      clients:\n        \
-         - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n"
-        + JOINED;
+    ) + JOINED;
     (project, source)
 }
 

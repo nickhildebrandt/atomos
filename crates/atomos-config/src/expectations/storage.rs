@@ -84,7 +84,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(config.mounted().iter().flat_map(dataset_claims));
     out.extend(config.made().iter().map(owned));
     if let Some(first) = config.pools.first() {
-        out.extend(machine_claims(config, first));
+        out.extend(machine_claims(first));
         out.push(reserved(config, first));
     }
     out
@@ -632,9 +632,9 @@ fn visible(mount: &str, field: &str) -> String {
 /// What a machine with a pool is beside its pools, claimed once, from its
 /// first pool's line: its host ID, its ARC, and `zed` saying what the pools
 /// went through.
-fn machine_claims(config: &Config, first: &Pool) -> Vec<Expectation> {
+fn machine_claims(first: &Pool) -> Vec<Expectation> {
     let origin = Origin::declared("pools.name", first.name.defined.line());
-    let share = config.arc_share();
+    let share = crate::schema::storage::ARC_SHARE;
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
     let wanted = format!(
         "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * {share} / 100 ))"

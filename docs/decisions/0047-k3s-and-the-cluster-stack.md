@@ -3,6 +3,8 @@
 **Date:** 2026-12-05 · **Status:** accepted; Kea and Unbound built (M5.4), the rest not ·
 **Paragraphs:** §3, §12 · [round 16](../planning/round-16.md#clusters-and-high-availability)
 
+**Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
+
 ## Context
 
 Round 16 makes clusters and high availability a core idea of atomos, and adds

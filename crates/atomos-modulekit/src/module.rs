@@ -235,7 +235,7 @@ pub trait Module: Sync {
     /// is -- so that a build that leaves a unit disabled names the module
     /// that runs it, and says nothing where a module of the build decided.
     ///
-    /// Each entry is a unit's name, `postgresql.service`; empty for almost
+    /// Each entry is a unit's name, `wpa_supplicant.service`; empty for almost
     /// every module.
     fn package_units(&self) -> &'static [&'static str] {
         &[]

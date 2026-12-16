@@ -243,7 +243,8 @@ project by default, or on one machine.
 - **Storage:** btrfs raid1 locally; **Ceph via Rook** for distributed storage
   (three or more machines); no Longhorn, no DRBD.
 - **Databases always in Kubernetes via CloudNativePG**, a single instance
-  included; the native postgres module is reworked. Every container service,
+  included; the native postgres module is reworked. *(Changed 2026-12-16,
+  owner, voice: the native module is removed rather than reworked, Q-362.)* Every container service,
   PostgreSQL first, is tuned with officially supported parameters to our
   environment (btrfs with nodatacow for database files, Ceph, k3s, the
   kernel) and measured (pgbench, fio).

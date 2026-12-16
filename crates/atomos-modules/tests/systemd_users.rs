@@ -364,12 +364,12 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
 #[test]
 fn a_named_account_is_rendered_for_a_service_that_owns_files() {
     let service = Service {
-        user: User::Fixed("postgres".to_owned()),
+        user: User::Fixed("www-data".to_owned()),
         ..plain()
     };
     let rendered = directives(&unit_of(&service));
-    assert_eq!(rendered.get("User").map(String::as_str), Some("postgres"));
-    assert_eq!(rendered.get("Group").map(String::as_str), Some("postgres"));
+    assert_eq!(rendered.get("User").map(String::as_str), Some("www-data"));
+    assert_eq!(rendered.get("Group").map(String::as_str), Some("www-data"));
     assert!(!rendered.contains_key("DynamicUser"));
 }
 

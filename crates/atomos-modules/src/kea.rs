@@ -330,8 +330,6 @@ fn configuration(networks: &[String]) -> String {
          \x20   # Twelve hours, renewed at half of it and rebound at seven eighths.\n\
          \x20   \"valid-lifetime\": {LEASE},\n\
          \x20   \"calculate-tee-times\": true,\n\
-         \x20   # A client's address written down is found before any other.\n\
-         \x20   \"reservations-lookup-first\": true,\n\
          \x20   # The name a client asks for, of letters, digits, dots and hyphens alone,\n\
          \x20   # qualified with its network's domain and kept with its lease. Nothing is\n\
          \x20   # sent to a DNS server: the resolver is told by a service that reads it.\n\
@@ -370,13 +368,6 @@ pub struct Pooled {
     /// names a name at the top of the tree, or one directly under the
     /// instance's domain, where it could be a public one.
     pub domain: String,
-    /// Clients whose address was written down, by hardware address.
-    ///
-    /// A configuration that names a client's address in a firewall rule and
-    /// lets DHCP hand that address to somebody else has written a rule that
-    /// protects a machine it did not mean. So an address that was written down
-    /// is an address that is kept for the machine it was written for.
-    pub reserved: Vec<Reservation>,
     /// The project's other machines that take their address here by DHCP
     /// (round 15): the name each one's lease asks for, which is its alone.
     pub members: Vec<Member>,
@@ -400,15 +391,6 @@ pub struct Member {
     pub aliases: Vec<String>,
 }
 
-/// One client that always gets the same address.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reservation {
-    /// The hardware address, which is how the client is recognised.
-    pub mac: String,
-    /// The address it is given.
-    pub address: String,
-}
-
 /// Hand addresses out on a network: its part of Kea's configuration.
 ///
 /// The interface other modules call (§5a).
@@ -424,7 +406,6 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
         subnet,
         pool: (first, last),
         domain,
-        reserved,
         members,
         taken,
     } = pooled;
@@ -452,7 +433,7 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
         format!("{{ \"name\": \"ntp-servers\", \"data\": \"{address}\" }}"),
         format!("{{ \"name\": \"domain-name\", \"data\": \"{domain}\" }}"),
     ];
-    let mut out = format!(
+    let out = format!(
         "{{\n\
          \x20   # Kea's number for {network}: its first address, as 32 bits.\n\
          \x20   \"id\": {id},\n\
@@ -463,27 +444,10 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
          \x20   \"option-data\": [\n\
          \x20       {}\n\
          \x20   ],\n\
-         \x20   \"ddns-qualifying-suffix\": \"{domain}\"",
+         \x20   \"ddns-qualifying-suffix\": \"{domain}\"\n\
+         }}\n",
         options.join(",\n        ")
     );
-    if !reserved.is_empty() {
-        let kept: Vec<String> = reserved
-            .iter()
-            .map(|reservation| {
-                format!(
-                    "{{ \"hw-address\": \"{}\", \"ip-address\": \"{}\" }}",
-                    reservation.mac, reservation.address
-                )
-            })
-            .collect();
-        let _ = write!(
-            out,
-            ",\n    # Kept for the client it was written down for.\n    \"reservations\": [\n        \
-             {}\n    ]",
-            kept.join(",\n        ")
-        );
-    }
-    out.push_str("\n}\n");
     systemfile::install(
         build.image,
         &SystemFile {

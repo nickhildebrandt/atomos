@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `dns`'s threat protection against the rest of the project (decision
-//! 0089): an allowance names networks this machine serves and groups its
-//! firewall declares, and abuse.ch's key is given only where the project's
-//! `use` allows the feeds it fetches.
+//! 0089): an allowance names networks this machine serves, and abuse.ch's
+//! key is given only where the project's `use` allows the feeds it fetches.
 
 use super::{Anchor, Contradiction, Error, location};
 use crate::schema::Config;
@@ -34,33 +33,6 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
                     related: Vec::new(),
                     remedy: "an allowance is for the clients of a network whose resolver this \
                              machine is: name one it serves (`role: provider`)"
-                        .to_owned(),
-                }
-                .at());
-            }
-        }
-        for group in &allowance.client_groups {
-            if !config
-                .firewall
-                .client_groups
-                .iter()
-                .any(|declared| declared.name.value == group.value)
-            {
-                return Err(Contradiction {
-                    path: path.to_owned(),
-                    problem: format!(
-                        "{} is let through for the group {}, which the firewall does not \
-                         declare",
-                        allowance.name.value, group.value
-                    ),
-                    primary: anchor(
-                        location(group),
-                        "dns.allowances.client_groups",
-                        "named here",
-                    ),
-                    related: Vec::new(),
-                    remedy: "declare the group under `firewall.client_groups`, with its clients' \
-                             addresses, or name a network"
                         .to_owned(),
                 }
                 .at());

@@ -96,6 +96,25 @@ const NOT_READ: &[(&str, &str)] = &[
     ),
 ];
 
+/// The programs that run PostgreSQL's server, or start it: the server
+/// itself, its former name, and the controllers of Debian's and of
+/// PostgreSQL's own that start it in the background.
+const POSTGRESQL_SERVERS: &[&str] = &[
+    "postgres",
+    "postmaster",
+    "pg_ctl",
+    "pg_ctlcluster",
+    "pg_createcluster",
+];
+
+/// Why a machine runs no PostgreSQL server of its own: the decision, and
+/// what follows it.
+const POSTGRESQL_REFUSED: &str = "PostgreSQL runs only through CloudNativePG in k3s, even \
+     on one machine (Q-362, the owner's decision of 2026-12-16), which is not built yet \
+     (roadmap M5.9); one way for one function, and no service runs a PostgreSQL server of its \
+     own. A PostgreSQL package that nothing starts -- its programs, its libraries -- stays a \
+     package as any is";
+
 /// One service.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -209,6 +228,7 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
         if let Some(package) = &service.package {
             super::packages::package_name(path, package, "services.package")?;
         }
+        no_postgresql_server(path, service)?;
         ports(path, service)?;
         countries(path, service)?;
         reads(path, service)?;
@@ -245,6 +265,38 @@ fn countries(path: &str, service: &Service) -> Result<(), Error> {
         )),
         _ => Ok(()),
     }
+}
+
+/// Its program is no PostgreSQL server's, and none that starts one: the one
+/// way PostgreSQL runs is `CloudNativePG`'s ([`POSTGRESQL_REFUSED`]). Read by
+/// the program's file name, wherever it lies, so that a copy or a version's
+/// own directory (`/usr/lib/postgresql/17/bin/postgres`) is the same server.
+fn no_postgresql_server(path: &str, service: &Service) -> Result<(), Error> {
+    let server = service
+        .command
+        .value
+        .words()
+        .iter()
+        .take(1)
+        .find(|program| {
+            program
+                .rsplit('/')
+                .next()
+                .is_some_and(|name| POSTGRESQL_SERVERS.contains(&name))
+        });
+    let Some(program) = server else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(&service.command),
+        field: "services.command".to_owned(),
+        problem: "a PostgreSQL server run natively".to_owned(),
+        expected: "a program that is no PostgreSQL server and starts none".to_owned(),
+        found: program.clone(),
+        remedy: format!("{POSTGRESQL_REFUSED}. Take the service out"),
+    }
+    .at())
 }
 
 /// Its ports, each a port; its networks, each once; and the two together or

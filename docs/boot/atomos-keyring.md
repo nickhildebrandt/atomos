@@ -38,15 +38,6 @@ key of its own. The certificate is the chain a client is handed, the server's
 first and the intermediate after it. chrony serves NTS with one (Q-263,
 [`time`](../modules/time.md)).
 
-And where a table says `postgres` — a unit and the credential a certificate
-is — the keyring issues the authority of the machine's PostgreSQL's clients
-at every start (Q-264): its own root, signed by itself, for clients alone, a
-year at most and never past the instance's root, with a key derived from the
-root's for that alone, the same at every start (Q-285) — the key
-`atomos vault postgres` issues a client's certificate with on the build
-machine, and never on this one. The unit is given its certificate, which the
-server checks what a client shows against ([`postgres`](../modules/postgres.md#a-client-over-a-network)).
-
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs
@@ -64,7 +55,7 @@ Where it issues, the keyring watches what it issued for as long as it runs
   machine up for longer, thirty days before it ends the keyring issues
   another, gives it from then on, and asks systemd over the system bus
   (`TryRestartUnit`) to restart the units given it, which take it as they
-  start: chrony and PostgreSQL, whose certificates are issued from it anew.
+  start: chrony, whose certificate is issued from it anew.
   A unit systemd did not restart is
   said as critical, with the date the intermediate it still serves ends, and
   asked for again the next day. Not where the root ends first, as another

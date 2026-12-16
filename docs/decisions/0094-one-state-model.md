@@ -8,6 +8,8 @@ stage 3 to confirm · **Corrects:** decision 0078, "In
 its place, the last version proven and marked good" · **Amends:** Q-399 (the
 kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
 
+**Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
+
 ## Context
 
 atomos boots a verified root -- a squashfs under dm-verity -- with a writable

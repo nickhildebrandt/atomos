@@ -561,7 +561,7 @@ fn provenance_kept(
 /// which every Debian image has:
 ///
 /// - a server that is root asks a client that became `42:43` who it is
-///   (`SO_PEERCRED`, as D-Bus and PostgreSQL's `peer` ask): `42:43`;
+///   (`SO_PEERCRED`, as D-Bus asks): `42:43`;
 /// - a process that became `44` starts a child beside itself, its own
 ///   parent's (`clone` with `CLONE_PARENT`): the child is `44`, as the one
 ///   that started it, not its parent's root;

@@ -227,9 +227,7 @@ address is in its file — and every route from it and to it are written for the
 tunnel as for the wire, in the same sets and named limits, so that one ceiling
 stays one; the tunnel and the wire are let through to each other both ways
 where the network's clients are `together`, and not at all where they are
-`isolated`.
-A firewall group's client bound to its hardware is on the wire alone, and no
-rule about one is written for the tunnel. [`unbound`](unbound.md) answers the
+`isolated`. [`unbound`](unbound.md) answers the
 peers too, which hold the network's addresses and ask at its address, and
 [`kea`](kea.md) hands nothing out on the tunnel.
 
@@ -302,7 +300,7 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
 | `wireguard:answered_for/<network>/<name>` | L4 | Beside a wire, asked on it by [the prober](../planning/the-prober.md) as a host there asks for a neighbour: the peer's address is answered with the hardware address the machine answers for its own |
-| `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's, a firewall client's or the pool's — is not answered by the machine |
+| `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's or the pool's — is not answered by the machine |
 | `wireguard:joined/<network>/<name>` | L4 | For a device whose pair the build made, asked by [the prober](../planning/the-prober.md) as that device, from the internet, with the file the build handed it (Q-159): a handshake with the machine is made, afresh each time it is asked -- the machine took its key, and its file names the machine's. A handshake rather than an echo, which the firewall does not answer. Broken by taking the device off the machine's tunnel |
 | `wireguard:out/<network>/<name>` | L4 | For such a device that says `tunnel: full` (Q-197): the world answers through the tunnel, the machine its way out. Broken as above |
 

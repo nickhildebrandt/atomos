@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `ssh` — remote access, off unless the configuration asks for it.
+//! `ssh` — remote access for the accounts the `ssh` block names.
+//!
+//! The block is the one way in by SSH that is built. The owner's default of
+//! 2026-12-16 -- the administrators' shell on wherever a machine provides
+//! services or serves networks, off elsewhere, a read-only diagnostics
+//! principal on every machine -- is one of the SSH CA's short-lived
+//! certificates (Q-392), and this module is rebuilt on it (roadmap M18.11).
 //!
 //! There are no hardening knobs here and there will not be any: the
 //! configuration from the master prompt — keys only, no root, no legacy

@@ -16,6 +16,8 @@ trusted with this one:
 - a kind the rules do not have, or a container's kind for a value;
 - a required field whose row does not begin `Refused:` and say why, or a
   field with a default whose row begins with a refusal, in any case;
+- a removed key that is required, or whose row does not say it is refused
+  wherever it is written, and why;
 - an identity that is not required;
 - a `choice`, `derived`, `narrowing`, `tuning` or `opening` field required,
   but as the one field of its block (D4);
@@ -31,9 +33,8 @@ trusted with this one:
   Apart are a record, as no person writes one; a test's kind key, which
   names the property the test asks of (`tests.dhcp`) rather than setting it
   (`networks.dhcp`); and a reference named, by P3, for the list it refers
-  to in a block that encloses it (a route's `client_groups`, the names of
-  `firewall.client_groups`), or, for a narrowing, anywhere in its file (an
-  allowance's `client_groups`).
+  to in a block that encloses it (an allowance's `networks`, the names of
+  the file's `networks`).
 
 The kinds, in short:
 
@@ -50,6 +51,7 @@ The kinds, in short:
 | feature | a block that turns something on | the feature off |
 | settings | a block of settings that all have defaults | every default |
 | record | what atomos's own commands write and sign | never written by hand |
+| removed | a key the language once had, whose function left it (Q-331) | nothing; written, it is refused at its line, naming the decision that took it and what follows it |
 
 A section for each file a person writes, and paths as that file writes
 them: a list's entries share their list's path (`pools.datasets.path` is
@@ -73,7 +75,7 @@ row of each.
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.allowances` | list | none: every name a threat feed lists is refused, but those the machine and atomos need and those the project lets through (decision 0089) |
 | `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
-| `dns.allowances.client_groups` | narrowing | every client of the networks it names, or of the machine |
+| `dns.allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
 | `dns.allowances.name` | identity | Refused: the name let through, with every name below it |
 | `dns.allowances.networks` | narrowing | every network the machine serves |
 | `dns.dnssec` | choice | true |
@@ -99,23 +101,9 @@ row of each.
 | `files.replaces_atomos` | choice | false |
 | `files.to` | fact | Refused: where it goes in the image; nothing else says it |
 | `firewall` | settings | nothing is permitted |
-| `firewall.client_groups` | list | none |
-| `firewall.client_groups.clients` | list | Refused: the group's members; a group of nobody narrows to nothing |
-| `firewall.client_groups.clients.address` | fact | Refused: the client itself; a client is its address |
-| `firewall.client_groups.clients.download` | tuning | none, not held |
-| `firewall.client_groups.clients.mac` | fact | none |
-| `firewall.client_groups.clients.rate` | tuning | none, not held |
-| `firewall.client_groups.clients.upload` | tuning | none, not held |
-| `firewall.client_groups.connections` | settings | 8192 at once, 256 a second |
-| `firewall.client_groups.connections.concurrent` | tuning | 8192 |
-| `firewall.client_groups.connections.new` | tuning | 256/s |
-| `firewall.client_groups.download` | tuning | none, not held |
-| `firewall.client_groups.name` | identity | Refused: how a route's `client_groups` names the group |
-| `firewall.client_groups.network` | fact | Refused: the network the clients are on; a group is of one network |
-| `firewall.client_groups.rate` | tuning | none, not held |
-| `firewall.client_groups.upload` | tuning | none, not held |
+| `firewall.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
 | `firewall.routes` | list | nothing |
-| `firewall.routes.client_groups` | narrowing | the whole network |
+| `firewall.routes.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
 | `firewall.routes.download` | tuning | none, not held |
 | `firewall.routes.from` | fact | Refused: where the route starts; a route from anywhere would open everything |
 | `firewall.routes.ports` | narrowing | every port |
@@ -166,20 +154,7 @@ row of each.
 | `pools.holds` | fact | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
 | `pools.mirrored` | choice | true |
 | `pools.name` | identity | Refused: the pool's name, which the installer and the settings name it by |
-| `postgres` | feature | none |
-| `postgres.clients` | list | nobody |
-| `postgres.clients.databases` | list | Refused: what the client uses; a client of nothing is no client |
-| `postgres.clients.databases.access` | choice | read, the lesser: `write` works as the database's owning role |
-| `postgres.clients.databases.database` | fact | Refused: which of the databases the client uses |
-| `postgres.clients.name` | identity | Refused: the role the client connects as |
-| `postgres.clients.reachable_from` | opening | none, and nothing reaches the server for it -- a client over a network that no network reaches, refused |
-| `postgres.connections` | settings | 100 at once |
-| `postgres.connections.concurrent` | tuning | 100 |
-| `postgres.databases` | list | Refused: PostgreSQL written runs for its databases; none is nothing to run |
-| `postgres.databases.name` | identity | Refused: the database's name |
-| `postgres.logged_after` | tuning | unlimited: no statement is logged with its text |
-| `postgres.memory` | tuning | 12% |
-| `postgres.timeout` | tuning | unlimited |
+| `postgres` | removed | none: refused wherever it is written -- PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
 | `services` | list | none |
 | `services.command` | fact | Refused: the program it runs; nothing else says it |
 | `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
@@ -202,7 +177,6 @@ row of each.
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
-| `tests.database` | fact | none: the server's own database, `postgres` |
 | `tests.dhcp` | fact | none: a kind of test, one of which each test writes |
 | `tests.directory` | fact | none: a kind of test, one of which each test writes |
 | `tests.disk` | fact | none: a kind of test, one of which each test writes |
@@ -226,7 +200,7 @@ row of each.
 | `tests.package` | fact | none: a kind of test, one of which each test writes |
 | `tests.ping` | fact | none: a kind of test, one of which each test writes |
 | `tests.port` | fact | none: a kind of test, one of which each test writes |
-| `tests.postgres` | fact | none: a kind of test, one of which each test writes |
+| `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
@@ -287,6 +261,7 @@ row of each.
 | `dns` | settings | its defaults: no name let through, and every machine that asks upstream refuses what the threat feeds list |
 | `dns.allowances` | list | none |
 | `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
+| `dns.allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
 | `dns.allowances.name` | identity | Refused: the name let through on every machine, with every name below it |
 | `dns.allowances.networks` | narrowing | every client of every machine |
 | `dns.threat_protection` | choice | true: every machine that asks upstream refuses what the threat feeds list |
@@ -304,12 +279,18 @@ row of each.
 | `machines.site` | fact | the project's one site; refused where it has several |
 | `name` | identity | Refused: what the file builds; nothing names it otherwise |
 | `networks` | list | none, and no network at all |
+| `networks.connections` | settings | 8192 at once and 256 new a second, what every client may |
+| `networks.connections.concurrent` | tuning | 8192, a sixteenth of the connection table |
+| `networks.connections.new` | tuning | 256/s, four seconds' worth at once |
 | `networks.dhcp` | opening | none, and nothing handed out |
+| `networks.download` | tuning | none, not held |
 | `networks.internet` | fact | none, where a machine of the project provides the network; where none does, refused: only its provider knows, and `none` would be the less careful answer (D5) |
 | `networks.isolation` | choice | none: its clients reach each other through its provider |
 | `networks.name` | identity | Refused: the network's name, its interface's |
 | `networks.range` | fact | none, where somebody else runs it and hands out an address on it |
+| `networks.rate` | tuning | none, not held |
 | `networks.subdomain` | derived | the network's name, where its provider hands addresses out (decision 0076); none where it hands none out |
+| `networks.upload` | tuning | none, not held |
 | `networks.vlan` | fact | none |
 | `networks.wifi` | feature | none |
 | `networks.wifi.passphrase` | fact | Refused: the radio network's key, in the vault; atomos cannot know it |
@@ -355,7 +336,6 @@ row of each.
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
-| `tests.database` | fact | none: the server's own database, `postgres` |
 | `tests.dhcp` | fact | none: a kind of test, one of which each test writes |
 | `tests.directory` | fact | none: a kind of test, one of which each test writes |
 | `tests.disk` | fact | none: a kind of test, one of which each test writes |
@@ -379,7 +359,7 @@ row of each.
 | `tests.package` | fact | none: a kind of test, one of which each test writes |
 | `tests.ping` | fact | none: a kind of test, one of which each test writes |
 | `tests.port` | fact | none: a kind of test, one of which each test writes |
-| `tests.postgres` | fact | none: a kind of test, one of which each test writes |
+| `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |

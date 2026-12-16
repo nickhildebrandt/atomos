@@ -65,10 +65,10 @@ every rule below serves:
 - **Keys are English words in `snake_case`**: `reachable_from`,
   `working_directory`. A key is a whole word, never an abbreviation, but for
   the abbreviations that are the thing's own name: `dns`, `dhcp`, `vlan`,
-  `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `pppoe`,
+  `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `pppoe`,
   `ssid`.
 - **One word for one thing, everywhere, values included** (N1). An address
-  is `address` — a client's in a firewall group as much as a machine's on a
+  is `address` — a WireGuard peer's as much as a machine's on a
   network; a network named is `network`; a TCP or UDP port is `port`, and a
   machine's connector for a network its `socket`. The [glossary](#the-glossary)
   lists the words and the values, and a new field takes one of them before
@@ -84,7 +84,7 @@ every rule below serves:
 
 - **A block that is a list is named by a plural noun** — `networks`, `users`,
   `pools`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
-  `postgres`, the project's `backup`. The one block named for what the file does rather
+  `kiosk`, the project's `backup`. The one block named for what the file does rather
   than what it holds is `acknowledge`.
 - **A field sits on the noun whose property it is** (P1). Nesting only where
   something belongs to something: a pool owns its datasets and its size, a
@@ -94,7 +94,7 @@ every rule below serves:
   the file's.
 - **What only one kind of thing has is said on that thing**, and what every
   kind has is said the same way on each: `reachable_from` is spelled alike on
-  SSH and on a client of PostgreSQL.
+  SSH and on a service.
 
 ## Names
 
@@ -150,7 +150,6 @@ added there.
 | **Yes or no** | `true` or `false` | `yes`, `on`, `1`, a quoted `"true"` |
 | **A count** | a whole number: `disks: 2`, `concurrent: 8192` | a unit beside it |
 | **A size** | a whole number and a binary unit, `B`, `KiB`, `MiB`, `GiB`, `TiB`: `512MiB`, `8GiB` | `8G`, `8GB`, `8 GiB`, a fraction |
-| **A share** | a whole number and `%`: `10%` | `0.1`, `10 %` |
 | **A duration** | a whole number and one unit, `ms`, `s`, `min`, `h`, `d`: `30s`, `5min`, `90d` | `5m`, `1h30min`, a number alone |
 | **No limit**, where one may be lifted | `unlimited` | `0`, `-1`, `none` |
 | **A rate of packets or requests** | a count, `/` and a unit of time, `s`, `min`, `h`: `100/s`, `1000/min` | `100/minute`, `100 per second` |
@@ -206,7 +205,7 @@ with one.
 - **An enumeration, not a yes/no**, where the two answers are not "with" and
   "without" one thing, or where a third answer is conceivable:
   `isolation: none | clients`, `tunnel: split | full`,
-  `access: read | write`, `instances: one | many`.
+  `instances: one | many`.
 
 ## Defaults and absence
 
@@ -219,31 +218,37 @@ marked required, each fails.
 
 | Kind | Examples | Absent means |
 | --- | --- | --- |
-| **Identity** | `name`: a pool's, a dataset's, a test's, a PostgreSQL client's | Never absent: required |
+| **Identity** | `name`: a pool's, a dataset's, a test's, a service's | Never absent: required |
 | **Fact of the world**, which atomos cannot know | `disks`, `range`, `vlan`, `instances`, a machine's `address`, its `site` and its `way_out`, a virtual machine's pool's `capacity`, `internet` on a network nobody of the project provides | What atomos derives of it from the rest of the project, where it can (D8: a provider's address, a single machine's from its name, its way out where it has one); else the conservative assumption, where one exists (D5); otherwise required (D4) |
-| **Choice with a safe answer** | `mirrored`, `dnssec`, `tunnel`, `access` (`read`), `role` (`consumer`) | The safe answer |
+| **Choice with a safe answer** | `mirrored`, `dnssec`, `tunnel`, `role` (`consumer`) | The safe answer |
 | **Opening** | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` | Nothing is reached |
-| **Narrowing of an opening** | a route's `ports` and `client_groups` | No narrowing of what its own entry opened (D3) |
+| **Narrowing of an opening** | a route's `ports`, an allowance's `networks` | No narrowing of what its own entry opened (D3) |
 | **Derived** | the host name, a machine's clock and country from its site, a network's subdomain, the backup's hub, the machines it pulls and their keys | The derivation, printed among the decisions (D8) |
-| **Tuning** | `postgres.memory`, `journal.keep`, rates | atomos's measured value; never required |
+| **Tuning** | `journal.keep`, rates | atomos's measured value; never required |
 
 A field that holds others is a *list* of one noun, a *feature* block that
 turns something on, or a *settings* block whose fields all have defaults;
 what atomos's own commands write and sign -- the administrators, the
-recovery key -- is a *record*, never written by hand.
+recovery key -- is a *record*, never written by hand. A key the language
+once had and whose function left it altogether -- `postgres`, when
+PostgreSQL went to CloudNativePG in k3s (Q-362), and `client_groups`, when
+atomos came to manage networks alone (the owner, 2026-12-16) -- is
+*removed*: never
+written, so its absence is nothing, and written it is refused at its line,
+naming the decision that took it and what follows it. A key whose meaning
+went to another key is no such row: it is a key nobody knows, refused with
+the keys its block takes, its successor among them (Q-331).
 
 **One word, one kind** (N1): a leaf name is of one kind wherever a file
-writes it -- `reachable_from` an opening on SSH as on a PostgreSQL client,
+writes it -- `reachable_from` an opening on SSH as on a service,
 `address` a fact. A word that holds others in one place does so
-everywhere: `clients` is a list wherever it is written. An opening and its
+everywhere: `users` is a list wherever it is written. An opening and its
 narrowing count as one, the two sides of who reaches what (a service's
 `ports` open, a route's narrow). Apart are a record, as no person writes
-one; a test's kind key, which names the property the test asks of
+one; a removed key, which names nothing there is; a test's kind key, which names the property the test asks of
 (`tests.dhcp`) rather than setting it (`networks.dhcp`); and a reference
-named, by P3, for the list it refers to in a block that encloses it (a
-route's `client_groups`, the names of `firewall.client_groups`) -- or, for a
-narrowing, anywhere in its file, the entries it narrows to (an allowance's
-`client_groups`, decision 0089). An
+named, by P3, for the list it refers to in a block that encloses it (an
+allowance's `networks`, the names of the file's `networks`). An
 identity is always required; an opening never is, but as its block's one
 field; no field of a settings block is. A choice, a derived field, a
 narrowing or a tuning is never refused where it is absent, anywhere: one
@@ -253,7 +258,7 @@ to each of these.
 
 - **D1. Absence means the field's one default**, named in [the
   table](fields.md) and in the reference. A feature block (`ssh`, `kiosk`,
-  `postgres`, `dyndns`, `dns`, `vault`) absent means the feature
+  `dyndns`, `dns`, `vault`) absent means the feature
   is off; a settings block (`journal`, `time`, `firewall`, the project's
   `backup`) absent means its
   defaults; a
@@ -281,8 +286,8 @@ to each of these.
      installer seals a vault to it (M8.4), and a default that opened
      nothing would make the host key anew at every boot, fall back to plain
      NTP and leave an encrypted pool shut -- without a line that says so.
-- **D3. A narrowing never opens.** An absent narrowing -- a route's `ports`
-  or `client_groups`, a kiosk's `deny` -- leaves what its own entry deliberately
+- **D3. A narrowing never opens.** An absent narrowing -- a route's `ports`,
+  a kiosk's `deny` -- leaves what its own entry deliberately
   opened as it is. It is the single case where absence means "more", and
   only within what that entry opened.
 - **D4. A field is required only where all three hold:** atomos can neither
@@ -514,5 +519,5 @@ And the values, which are words of the language as much as the keys are:
 | Every example follows them | Every whole configuration in the documentation is checked |
 | A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |
 | A class provides nothing, has no fixed address, ends no link | The check, as the project assembles the machine (`project::assemble`): the network's `role` and `address`, the link's `between` |
-| Nothing one device makes for itself in a class's image (rule 4) | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a database the CA certifies, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the runtime vault's key, which the installer makes each device's |
+| Nothing one device makes for itself in a class's image (rule 4) | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the runtime vault's key, which the installer makes each device's |
 | No class pulled by a backup hub (rule 5) | The derivation of the hub's machines (`project::backups`): a single machine alone |

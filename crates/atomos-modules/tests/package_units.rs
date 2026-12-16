@@ -3,7 +3,7 @@
 //! A plain package brings programs; a service runs only through a module
 //! (Q-398), in a real build.
 //!
-//! `postgresql-17` in a plain `packages` list, with no `postgres` block:
+//! `postgresql-17` in a plain `packages` list, which no module runs:
 //! Debian's scripts enable PostgreSQL's unit as the package is installed, and
 //! a machine started from an image that kept the link would run a daemon no
 //! module confines, writing a log of its own beside the journal. The package
@@ -25,7 +25,7 @@ use std::process::ExitCode;
 const SENTINEL: &str = "__sandbox";
 
 /// A machine with PostgreSQL's server as a plain package, and nothing else
-/// that knows it: no `postgres` block.
+/// that knows it: no module runs it.
 const PLAIN: &str = "target: vm\npackages:\n  - postgresql-17\n";
 
 /// Where the server's programs are, by Debian's layout for its major.
@@ -208,7 +208,7 @@ fn what_the_build_says(assembled: &atomos_engine::build::Assembled) -> Vec<(Stri
         ),
         (
             format!(
-                "one notice says postgresql.service is left disabled, and names the postgres module: {notices:?}"
+                "one notice says postgresql.service is left disabled, and that no module runs it: {notices:?}"
             ),
             notices
                 .iter()
@@ -218,7 +218,7 @@ fn what_the_build_says(assembled: &atomos_engine::build::Assembled) -> Vec<(Stri
                 && notices.iter().any(|text| {
                     text.contains("postgresql.service")
                         && text.contains("left disabled")
-                        && text.contains("`postgres` module")
+                        && text.contains("no module runs it yet")
                 }),
         ),
     ]

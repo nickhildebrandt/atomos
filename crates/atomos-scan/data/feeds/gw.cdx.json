@@ -225,13 +225,13 @@
     },
     {
       "type": "library",
-      "bom-ref": "package-caddy",
+      "bom-ref": "package-containerd",
       "supplier": {
         "name": "Debian"
       },
-      "name": "caddy",
-      "version": "2.6.2-12",
-      "purl": "pkg:deb/debian/caddy@2.6.2-12?arch=amd64&distro=trixie",
+      "name": "containerd",
+      "version": "1.7.24-1",
+      "purl": "pkg:deb/debian/containerd@1.7.24-1?arch=amd64&distro=trixie",
       "pedigree": {
         "ancestors": [
           {
@@ -239,9 +239,9 @@
             "supplier": {
               "name": "Debian"
             },
-            "name": "caddy",
-            "version": "2.6.2-12",
-            "purl": "pkg:deb/debian/caddy@2.6.2-12?arch=source&distro=trixie",
+            "name": "containerd",
+            "version": "1.7.24-1",
+            "purl": "pkg:deb/debian/containerd@1.7.24-1?arch=source&distro=trixie",
             "properties": [
               {
                 "name": "atomos:relation",

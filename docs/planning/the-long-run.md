@@ -21,7 +21,7 @@ the period it does it by:
 | A server certificate (`issue`), for as long as its intermediate | `atomos-keyring` | as the intermediate | as the intermediate |
 | The root's warning, sixty days before it ends | `atomos-keyring` watch | ten years | never reached: claimed apart (`trust:root_lasts`) |
 | The journal's retention | `journal` | `journal.keep` days | hours |
-| A lease the machine hands out | `dnsmasq` | twelve hours | two minutes |
+| A lease the machine hands out | `kea` | twelve hours | two minutes |
 | A lease the machine takes | NetworkManager, its provider's | the provider's | as it is: the prober's is a minute |
 | The address told to the dynamic DNS provider | `atomos-dyndns` | five and ten minutes | as it is: already short |
 | chrony's polling | `time` | minutes to an hour | as it is |

@@ -537,24 +537,4 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
         "{}",
         refused_keeping.problem
     );
-    // A database served by the internal CA: its key is on one machine.
-    let serving = "networks:\n  - network: lan\n    role: consumer\n  - network: uplink\n    role: \
-                   consumer\nvault:\n  unlock: passphrase\npostgres:\n  databases:\n    - \
-                   name: notes\n  clients:\n    - name: reporting\n      reachable_from: [lan]\n      \
-                   databases:\n        - database: notes\nacknowledge:\n  - warning: \
-                   databases-in-memory\n    because: a test whose notes need not last\n";
-    let refused_serving = refused(of_the_office("desk", serving));
-    assert_eq!(refused_serving.field, "postgres.clients.name");
-    assert!(
-        refused_serving
-            .problem
-            .contains("database of the internal CA on a class"),
-        "{}",
-        refused_serving.problem
-    );
-    assert!(
-        refused_serving.remedy.contains("the CA's key"),
-        "{}",
-        refused_serving.remedy
-    );
 }

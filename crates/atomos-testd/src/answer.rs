@@ -89,9 +89,6 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = about_a_command(kind, &fields) {
         return answer;
     }
-    if let Some(answer) = about_the_firewall(kind, &fields) {
-        return answer;
-    }
     if let Some(answer) = about_the_clock(kind, &fields) {
         return answer;
     }
@@ -278,47 +275,6 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
     })
 }
 
-/// The claims that are about what nftables holds, asked of its own answer
-/// rather than of how its text is laid out (Q-095).
-fn about_the_firewall(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("nft-narrowed", [from, to, port, exempt, sets]) = (kind, fields) else {
-        return None;
-    };
-    let list = |written: &str| -> Option<Vec<crate::nft::Port>> {
-        if written == "-" {
-            return Some(Vec::new());
-        }
-        written.split(',').map(crate::nft::Port::written).collect()
-    };
-    let narrowing = crate::nft::Narrowing {
-        from,
-        to,
-        port: match *port {
-            "any" => None,
-            written => Some(crate::nft::Port::written(written)?),
-        },
-        exempt: list(exempt)?,
-        sets: sets.split(',').collect(),
-    };
-    let argv = ["nft", "-j", "list", "ruleset"];
-    Some(match output_of(&argv) {
-        Ok(Ran {
-            worked: true, said, ..
-        }) => match crate::json::read(&said) {
-            Ok(answer) => {
-                crate::nft::judge(&answer, &narrowing).map_or_else(Answer::Failed, |()| Answer::Ok)
-            }
-            Err(why) => Answer::Failed(format!("what {} said is not JSON: {why}", argv.join(" "))),
-        },
-        Ok(Ran { status, said, .. }) => Answer::Failed(format!(
-            "{} exited with {status}: {}",
-            argv.join(" "),
-            shorten(said.trim())
-        )),
-        Err(why) => Answer::Failed(why),
-    })
-}
-
 /// The claim about the clock as a server: asked for the time the way a client
 /// asks, it answers (Q-091).
 fn about_the_clock(kind: &str, fields: &[&str]) -> Option<Answer> {
@@ -473,14 +429,6 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "tls-audited" => Answer::Elsewhere(
             "a site is audited as a client meets it, from a network, and not by reading its \
              configuration",
-        ),
-        "postgres-connects" => Answer::Elsewhere(
-            "a client reaches PostgreSQL with its certificate as it does, from a network, and \
-             not by reading its access file",
-        ),
-        "postgres-refused" => Answer::Elsewhere(
-            "PostgreSQL refuses a client without a certificate as a stranger meets it, from a \
-             network, and not by reading its access file",
         ),
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
@@ -2044,8 +1992,6 @@ mod tests {
             "audited-not",
             "ssh-audited",
             "tls-audited",
-            "postgres-refused",
-            "postgres-connects",
             "joined",
             "joined-out",
             "kept",

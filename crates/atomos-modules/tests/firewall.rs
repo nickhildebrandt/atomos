@@ -470,9 +470,8 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
 
 // --- what crosses ------------------------------------------------------
 
-/// A machine that routes, with everything a route can say on it: a group, a
-/// client bound to its hardware, ports, and a limit at each of the three
-/// levels.
+/// A machine that routes, with everything a route can say on it: ports, and a
+/// limit.
 fn router() -> Case {
     Case::new(
         concat!(
@@ -495,19 +494,9 @@ fn router() -> Case {
             "dns:\n",
             "  upstream: [9.9.9.9, 149.112.112.112]\n",
             "firewall:\n",
-            "  client_groups:\n",
-            "    - name: printers\n",
-            "      network: private\n",
-            "      rate: 100/min\n",
-            "      clients:\n",
-            "        - address: 192.168.10.50\n",
-            "        - address: 192.168.10.51\n",
-            "          mac: \"aa:bb:cc:dd:ee:ff\"\n",
-            "          rate: 10/s\n",
             "  routes:\n",
             "    - from: private\n",
             "      to: external\n",
-            "      client_groups: [printers]\n",
             "      ports: [tcp/443, udp/123]\n",
             "      rate: 1000/s\n",
         ),
@@ -542,15 +531,13 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
          200/second burst 100 packets } drop",
         "iifname \"private-wg\" udp dport 53 ",
         "iifname \"private-wg\" udp dport 123 ",
-        // The network's routes, narrowed to its groups by address, and
-        // counted in the same named limits as the wire's.
-        "iifname \"private-wg\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
-         accept",
-        "iifname \"private-wg\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
-         limit name \"route.private.external.for.printers.egress\" drop",
-        "iifname \"external\" oifname \"private-wg\" ct direction reply ct original ip saddr \
-         @group.printers meta l4proto tcp ct original proto-dst { 443 } limit name \
-         \"group.printers.ingress\" drop",
+        // The network's routes, counted in the same named limits as the
+        // wire's.
+        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } accept",
+        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } limit name \
+         \"route.private.external.egress\" drop",
+        "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
+         original proto-dst { 443 } limit name \"route.private.external.ingress\" drop",
         // And the network's clients reach each other, as its setting says
         // by default (Q-199): the wire's hosts and the peers, both ways, and
         // the peers among themselves.
@@ -561,12 +548,12 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
-    // Nothing hands a peer an address, and a client bound to its hardware is
-    // on the wire alone: no rule about either is written for the tunnel.
+    // Nothing hands a peer an address, and what is counted by hardware is
+    // counted on the wire alone: no rule about either is written for the
+    // tunnel.
     for line in baseline.lines().filter(|line| line.contains("private-wg")) {
         assert!(!line.contains("dport 67"), "{line}");
         assert!(!line.contains("ether saddr"), "{line}");
-        assert!(!line.contains("192.168.10.51"), "{line}");
     }
     // And nothing crosses from the public network into the tunnel that the
     // configuration did not say.
@@ -620,53 +607,6 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     );
 }
 
-/// The router, its route narrowed to eight groups whose names are long: a
-/// named limit whose name, joined, would be longer than nftables takes.
-fn many_groups() -> Case {
-    let mut groups = String::new();
-    let mut names = Vec::new();
-    for i in 0..8 {
-        let name = format!("a-group-with-a-long-name-{i:03}");
-        let _ = std::fmt::Write::write_fmt(
-            &mut groups,
-            format_args!(
-                "    - name: {name}\n      network: private\n      clients:\n        - address: \
-                 192.168.10.{}\n",
-                60 + i
-            ),
-        );
-        names.push(name);
-    }
-    router()
-        .machine_with("  routes:\n", &format!("{groups}  routes:\n"))
-        .machine_with(
-            "client_groups: [printers]",
-            &format!("client_groups: [printers, {}]", names.join(", ")),
-        )
-}
-
-#[test]
-fn a_limit_s_name_fits_what_nftables_takes() {
-    // Longer than 255 characters, nftables refuses the whole ruleset, and the
-    // machine boots with none.
-    let baseline = many_groups().rules();
-    let names: Vec<&str> = baseline
-        .split("limit name \"")
-        .skip(1)
-        .filter_map(|rest| rest.split('"').next())
-        .collect();
-    assert!(!names.is_empty(), "{baseline}");
-    for name in &names {
-        assert!(name.len() <= 255, "{} characters: {name}", name.len());
-    }
-    assert!(
-        names
-            .iter()
-            .any(|name| name.starts_with("route.private.external.for.")),
-        "{names:?}"
-    );
-}
-
 /// The router, its way out a PPPoE session.
 fn dialling_router() -> Case {
     router().machine_with(
@@ -713,86 +653,22 @@ fn a_route_permits_one_direction_between_two_named_networks() {
 }
 
 #[test]
-fn a_group_is_a_named_set_rather_than_a_list_repeated_in_every_rule() {
-    // What somebody reading the running ruleset sees is the group's name, not
-    // a list of addresses they have to recognise.
+fn a_route_is_from_a_network_to_a_network_and_tells_nothing_inside_them_apart() {
+    // The owner's decision of 2026-12-16: segmentation is network to
+    // network. No rule of the forward chain matches a source or a hardware
+    // address inside a network -- every client of it takes the route alike.
     let baseline = router().rules();
-
-    assert!(baseline.contains("set group.printers {"), "{baseline}");
-    assert!(baseline.contains("type ipv4_addr"), "{baseline}");
-    assert!(
-        baseline.contains("elements = { 192.168.10.50 }"),
-        "{baseline}"
-    );
-    assert!(baseline.contains("ip saddr @group.printers"), "{baseline}");
-}
-
-#[test]
-fn a_client_bound_to_its_hardware_has_to_come_from_it() {
-    // One set of addresses would permit a bound client whatever hardware it
-    // came from, which is the thing the field exists to refuse. So the bound
-    // clients are a set of their own, and the rule matches on both halves.
-    let baseline = router().rules();
-
-    assert!(
-        baseline.contains("set group.printers.bound {"),
-        "{baseline}"
-    );
-    assert!(
-        baseline.contains("type ether_addr . ipv4_addr"),
-        "{baseline}"
-    );
-    assert!(
-        baseline.contains("elements = { aa:bb:cc:dd:ee:ff . 192.168.10.51 }"),
-        "{baseline}"
-    );
-    assert!(
-        baseline.contains("ether saddr . ip saddr @group.printers.bound"),
-        "{baseline}"
-    );
-    assert!(
-        !baseline.contains("elements = { 192.168.10.50, 192.168.10.51 }"),
-        "and it is not also in the set that ignores hardware:\n{baseline}"
-    );
-    assert!(
-        baseline.contains("# ...and the ones in printers that also have to come from"),
-        "and the second set says whose it is:\n{baseline}"
-    );
-}
-
-#[test]
-fn a_group_nobody_bound_to_hardware_is_one_set() {
-    // The other two shapes of the same group: all bound, and none. The
-    // comment above the set has to read as a sentence in each of them, since
-    // it is what somebody finds when they go looking on a running machine.
-    let sandbox = Recording::default();
-    let loose = rules(&Case::build(
-        &router().machine_with("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
-        &sandbox,
-    ));
-    assert!(!loose.contains(".bound"), "{loose}");
-    assert!(
-        loose.contains("elements = { 192.168.10.50, 192.168.10.51 }"),
-        "{loose}"
-    );
-    assert!(
-        loose.contains("# The printers group: clients on private, which a route may narrow"),
-        "{loose}"
-    );
-
-    let sandbox = Recording::default();
-    let bound = rules(&Case::build(
-        &router().machine_with("        - address: 192.168.10.50\n", ""),
-        &sandbox,
-    ));
-    assert!(
-        !bound.contains("set group.printers {"),
-        "a set nothing would be in is not declared:\n{bound}"
-    );
-    assert!(
-        bound.contains("# The printers group: clients on private, each of which has to come from"),
-        "{bound}"
-    );
+    let forward = baseline
+        .split_once("chain forward")
+        .expect("there is one")
+        .1;
+    for line in forward
+        .lines()
+        .filter(|line| line.contains("iifname \"private\" oifname \"external\""))
+    {
+        assert!(!line.contains(" saddr "), "{line}");
+    }
+    assert!(!baseline.contains("ether_addr . ipv4_addr"), "{baseline}");
 }
 
 #[test]
@@ -880,34 +756,21 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
 // --- how much crosses --------------------------------------------------
 
 #[test]
-fn the_three_levels_of_limit_are_three_rules_that_each_count_on_their_own() {
+fn a_route_s_rate_is_one_named_limit_each_way_that_its_rules_share() {
     let baseline = router().rules();
 
     for rule in [
-        // One client: what it sends on the routes narrowed to its group, and
-        // the replies to what it began there -- each way its own bucket.
-        "limit client.printers.192.168.10.51.egress {\n\t\trate over 10/second\n\t}",
-        "iifname \"private\" oifname \"external\" ip saddr 192.168.10.51 udp dport { 123 } \
-         limit name \"client.printers.192.168.10.51.egress\" drop",
-        "iifname \"external\" oifname \"private\" ct direction reply ct original ip saddr \
-         192.168.10.51 meta l4proto tcp ct original proto-dst { 443 } \
-         limit name \"client.printers.192.168.10.51.ingress\" drop",
-        // The group together, through its sets one way and by who began the
-        // conversation the other.
-        "limit group.printers.ingress {\n\t\trate over 100/minute\n\t}",
-        "iifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
-         limit name \"group.printers.egress\" drop",
-        "iifname \"external\" oifname \"private\" ct direction reply ct original ip saddr \
-         @group.printers meta l4proto udp ct original proto-dst { 123 } \
-         limit name \"group.printers.ingress\" drop",
-        // The route's own, as a limit the entry's rules share (Q-095): the
-        // group's loose and bound sets, TCP and UDP, through one ceiling.
-        "limit route.private.external.for.printers.egress {\n\t\trate over 1000/second\n\t}",
-        "iifname \"private\" oifname \"external\" ether saddr . ip saddr @group.printers.bound \
-         udp dport { 123 } limit name \"route.private.external.for.printers.egress\" drop",
-        "iifname \"external\" oifname \"private\" ct direction reply ct original ip saddr \
-         192.168.10.51 meta l4proto udp ct original proto-dst { 123 } \
-         limit name \"route.private.external.for.printers.ingress\" drop",
+        // The route's own, as a limit the entry's rules share (Q-095): TCP
+        // and UDP through one ceiling, what the network sends one way and the
+        // replies to what it began the other (Q-124).
+        "limit route.private.external.egress {\n\t\trate over 1000/second\n\t}",
+        "limit route.private.external.ingress {\n\t\trate over 1000/second\n\t}",
+        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+         limit name \"route.private.external.egress\" drop",
+        "iifname \"private\" oifname \"external\" udp dport { 123 } \
+         limit name \"route.private.external.egress\" drop",
+        "iifname \"external\" oifname \"private\" ct direction reply meta l4proto udp ct \
+         original proto-dst { 123 } limit name \"route.private.external.ingress\" drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -923,8 +786,8 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
         &sandbox,
     ));
     for limit in [
-        "limit route.private.external.for.printers.ingress {\n\t\trate over 10 mbytes/second\n\t}",
-        "limit route.private.external.for.printers.egress {\n\t\trate over 1 mbytes/second\n\t}",
+        "limit route.private.external.ingress {\n\t\trate over 10 mbytes/second\n\t}",
+        "limit route.private.external.egress {\n\t\trate over 1 mbytes/second\n\t}",
     ] {
         assert!(apart.contains(limit), "{limit} is missing:\n{apart}");
     }
@@ -932,16 +795,16 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
         &router().machine_with("rate: 1000/s", "download: 10MiB/s"),
         &sandbox,
     ));
-    assert!(back_only.contains("route.private.external.for.printers.ingress"));
+    assert!(back_only.contains("route.private.external.ingress"));
     assert!(
-        !back_only.contains("route.private.external.for.printers.egress"),
+        !back_only.contains("route.private.external.egress"),
         "{back_only}"
     );
 }
 
 #[test]
 fn an_open_route_counts_its_whole_network_each_way() {
-    // No group: what the network sends to the other, and every reply to a
+    // What the network sends to the other, and every reply to a
     // conversation it began there.
     let open = serving(
         50,
@@ -957,144 +820,6 @@ fn an_open_route_counts_its_whole_network_each_way() {
          limit name \"route.private.external.ingress\" drop",
     ] {
         assert!(open.contains(rule), "{rule} is missing:\n{open}");
-    }
-}
-
-#[test]
-fn the_replies_to_clients_bound_to_hardware_are_told_by_their_addresses() {
-    // A reply comes from the other side, so it carries none of the client's
-    // hardware: the bound clients are matched by address, in the order
-    // nftables lists them -- by number, so .9 before .10.
-    let sandbox = Recording::default();
-    let bound = rules(&Case::build(
-        &router().machine_with(
-            "        - address: 192.168.10.50\n",
-            "        - address: 192.168.10.10\n          mac: \"aa:bb:cc:dd:ee:01\"\n        \
-             - address: 192.168.10.9\n          mac: \"aa:bb:cc:dd:ee:02\"\n",
-        ),
-        &sandbox,
-    ));
-    assert!(
-        bound.contains(
-            "ct direction reply ct original ip saddr { 192.168.10.9, 192.168.10.10, \
-             192.168.10.51 } meta l4proto tcp ct original proto-dst { 443 } \
-             limit name \"group.printers.ingress\" drop"
-        ),
-        "{bound}"
-    );
-}
-
-#[test]
-fn a_group_narrowed_in_two_routes_is_one_bucket_each_way() {
-    // Q-124: the group's rate is the group's, whichever route its traffic
-    // takes -- declared once, and every rule of both routes counts through
-    // it. Without it, each route was a bucket of its own.
-    let sandbox = Recording::default();
-    let two = rules(&Case::build(
-        &with_admins(router().machine_with(
-            "      rate: 1000/s\n",
-            "      rate: 1000/s\n    - from: private\n      to: external\n      \
-             client_groups: [printers, admins]\n      ports: [tcp/22]\n",
-        )),
-        &sandbox,
-    ));
-    assert_eq!(
-        two.matches("limit group.printers.egress {").count(),
-        1,
-        "{two}"
-    );
-    assert_eq!(
-        two.matches("limit group.printers.ingress {").count(),
-        1,
-        "{two}"
-    );
-    // On the pair, what both routes carry together: no packet goes through
-    // the group's bucket twice.
-    assert!(
-        two.contains(
-            "iifname \"private\" oifname \"external\" ip saddr @group.printers \
-             tcp dport { 443, 22 } limit name \"group.printers.egress\" drop"
-        ),
-        "{two}"
-    );
-    // And it counts what those routes carry, not everything the clients
-    // send: a port none of them names is not the group's to count.
-    assert!(
-        !two.lines()
-            .any(|line| line.contains("\"group.printers.egress\"")
-                && line.contains("meta l4proto { tcp, udp }")),
-        "{two}"
-    );
-}
-
-#[test]
-fn a_group_narrowed_on_two_pairs_is_counted_on_each_by_what_each_carries() {
-    // From the same network to two others: each pair counted by what its own
-    // routes carry, not one pair's ports on the other's wire.
-    let sandbox = Recording::default();
-    let two = rules(&Case::build(
-        &router()
-            .project_with(
-                "  - name: external\n",
-                "  - name: lab\n    range: 192.168.11.0/24\n    vlan: 21\n  - name: external\n",
-            )
-            .machine_with(
-                "  - network: external\n",
-                "  - network: lab\n    role: provider\n  - network: external\n",
-            )
-            .machine_with(
-                "      rate: 1000/s\n",
-                "      rate: 1000/s\n    - from: private\n      to: lab\n      \
-                 client_groups: [printers]\n      ports: [tcp/8080]\n",
-            ),
-        &sandbox,
-    ));
-    for line in [
-        "iifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
-         limit name \"group.printers.egress\" drop",
-        "iifname \"private\" oifname \"lab\" ip saddr @group.printers tcp dport { 8080 } \
-         limit name \"group.printers.egress\" drop",
-    ] {
-        assert!(two.contains(line), "{line}\n{two}");
-    }
-    for line in [
-        "oifname \"external\" ip saddr @group.printers tcp dport { 8080 }",
-        "oifname \"external\" ip saddr @group.printers tcp dport { 443, 8080 }",
-        "oifname \"lab\" ip saddr @group.printers tcp dport { 443",
-    ] {
-        assert!(!two.contains(line), "{line}\n{two}");
-    }
-}
-
-#[test]
-fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
-    // Two routes narrowed to the group on one pair, one of them open on every
-    // port: together they carry every TCP and UDP port and an echo (Q-255),
-    // which is one rule per set and kind rather than one per route.
-    let sandbox = Recording::default();
-    let open = rules(&Case::build(
-        &with_admins(router().machine_with(
-            "      rate: 1000/s\n",
-            "      rate: 1000/s\n    - from: private\n      to: external\n      \
-             client_groups: [printers, admins]\n",
-        )),
-        &sandbox,
-    ));
-    let counted: Vec<&str> = open
-        .lines()
-        .filter(|line| line.contains("limit name \"group.printers.egress\""))
-        .collect();
-    assert_eq!(
-        counted.len(),
-        4,
-        "a loose set and a bound one, each for TCP and UDP and for an echo: {counted:#?}"
-    );
-    for carried in ["meta l4proto { tcp, udp }", "icmp type echo-request"] {
-        assert_eq!(
-            counted.iter().filter(|line| line.contains(carried)).count(),
-            2,
-            "{carried}: {counted:#?}"
-        );
     }
 }
 
@@ -1117,44 +842,21 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
 }
 
 #[test]
-fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead() {
+fn every_client_has_the_same_ceilings_in_a_table_the_image_sizes() {
     // Q-156, Q-196: a sixteenth of the connection table at once, and 256 new
-    // ones a second, for every client; a group's own, where it says, for its
-    // clients alone -- by their addresses, the one bound to its hardware as
-    // well -- and everyone's ceiling no more for them.
-    let sandbox = Recording::default();
-    let everyone = router().rules();
-    assert!(
-        everyone.contains(
-            "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop"
-        ),
-        "{everyone}"
-    );
-    // And whom the ruleset says the ceiling is for, to whoever reads it.
-    assert!(everyone.contains("# Every client: "), "{everyone}");
-    let image = Case::build(
-        &router().machine_with(
-            "      rate: 100/min\n",
-            "      rate: 100/min\n      connections: { concurrent: 20000 }\n",
-        ),
-        &sandbox,
-    );
-    let raised = rules(&image);
-    assert!(
-        raised.contains("# Every client no group gives its own: "),
-        "{raised}"
-    );
+    // ones a second, for every client alike -- none is told apart from
+    // another by anything the firewall can hold.
+    let image = Case::build(&router(), &Recording::default());
+    let everyone = rules(&image);
     for line in [
-        "ct state new ip saddr { 192.168.10.50, 192.168.10.51 } add @atomos_concurrent_printers { ip saddr ct count \
-         over 20000 } counter drop",
-        "ct state new ip saddr != { 192.168.10.50, 192.168.10.51 } add @atomos_concurrent { ip saddr ct count over \
-         8192 } counter drop",
-        // Only what it said: the rate of new ones stays everyone's.
+        "# Every client: ",
+        "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop",
         "ct state new add @atomos_new { ip saddr limit rate over 256/second burst 1024 packets } \
          counter drop",
     ] {
-        assert!(raised.contains(line), "{line}\n{raised}");
+        assert!(everyone.contains(line), "{line}\n{everyone}");
     }
+    assert_eq!(everyone.matches("add @atomos_").count(), 2, "{everyone}");
     // And the table it is a share of, sized by the image, with its module
     // loaded before the setting is applied.
     let text = |path: &str| String::from_utf8(image.read(path).expect("written").to_vec());
@@ -1167,53 +869,128 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     assert!(share.ends_with("\n6\n"), "{share}");
     let loaded = text("/etc/modules-load.d/atomos-conntrack.conf").expect("text");
     assert!(loaded.ends_with("\nnf_conntrack\n"), "{loaded}");
+}
 
-    // Two groups that say their own, one client in both: held by each of
-    // theirs, and left out of everyone's once.
-    let two = rules(&Case::build(
-        &router()
-            .machine_with(
-                "      rate: 100/min\n",
-                "      rate: 100/min\n      connections: { concurrent: 20000 }\n",
-            )
-            .machine_with(
-                "  routes:\n",
-                "    - name: scanners\n      network: private\n      connections: { concurrent: \
-                 100 }\n      clients:\n        - address: 192.168.10.52\n        - address: 192.168.10.51\n  \
-                 routes:\n",
-            )
-            .machine_with("client_groups: [printers]", "client_groups: [printers, scanners]"),
-        &sandbox,
-    ));
+/// The router, its private network saying `lines` of its own in the
+/// project file: a rate, its ceilings (roadmap M5.64).
+fn router_whose_private_says(lines: &str) -> Case {
+    router().project_with("    vlan: 20\n", &format!("    vlan: 20\n{lines}"))
+}
+
+#[test]
+fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
+    // What the network's clients start, whichever route it takes, counted
+    // in one named limit each way -- through each of the route's own
+    // clauses, so that a port no route carries is not the network's to
+    // count; beside the route's own limit, each on its own.
+    let written = router_whose_private_says("    upload: 2MiB/s\n    download: 20MiB/s\n").rules();
+    for rule in [
+        "limit network.private.egress {\n\t\trate over 2 mbytes/second\n\t}",
+        "limit network.private.ingress {\n\t\trate over 20 mbytes/second\n\t}",
+        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+         limit name \"network.private.egress\" drop\t# what private starts, together, egress",
+        "iifname \"private\" oifname \"external\" udp dport { 123 } \
+         limit name \"network.private.egress\" drop",
+        "iifname \"external\" oifname \"private\" ct direction reply meta l4proto tcp ct \
+         original proto-dst { 443 } limit name \"network.private.ingress\" drop",
+        // The route's own stays, a level of its own.
+        "iifname \"private\" oifname \"external\" tcp dport { 443 } \
+         limit name \"route.private.external.egress\" drop",
+    ] {
+        assert!(written.contains(rule), "{rule} is missing:\n{written}");
+    }
+    // Above the state check, as every limit is.
+    let forward = written.split_once("chain forward").expect("there is one").1;
+    let network = forward.find("limit name \"network.").expect("counted");
+    let state = forward
+        .find("ct state established,related accept")
+        .expect("the state check");
+    assert!(network < state, "{forward}");
+
+    // Beside a wire, its WireGuard peers are its clients: what they start
+    // goes through the same bucket.
+    let joined = joined_router()
+        .project_with("    vlan: 20\n", "    vlan: 20\n    rate: 5MiB/s\n")
+        .rules();
+    for rule in [
+        "iifname \"private-wg\" oifname \"external\" tcp dport { 443 } \
+         limit name \"network.private.egress\" drop",
+        "iifname \"external\" oifname \"private-wg\" ct direction reply meta l4proto tcp ct \
+         original proto-dst { 443 } limit name \"network.private.ingress\" drop",
+    ] {
+        assert!(joined.contains(rule), "{rule} is missing:\n{joined}");
+    }
+    assert_eq!(
+        joined.matches("limit network.private.").count(),
+        2,
+        "{joined}"
+    );
+
+    // A way left out is not held: nothing counts through a limit of it.
+    let back_only = router_whose_private_says("    download: 20MiB/s\n").rules();
+    assert!(
+        back_only.contains("limit name \"network.private.ingress\" drop"),
+        "{back_only}"
+    );
+    assert!(!back_only.contains("network.private.egress"), "{back_only}");
+}
+
+#[test]
+fn a_network_s_ceilings_hold_its_clients_and_everyone_s_holds_the_rest() {
+    // Q-156's successor: the network says another share for all of its
+    // clients, counted in sets of its own, told apart by the interface
+    // they arrive on; everyone's ceilings leave them out.
+    let written =
+        router_whose_private_says("    connections:\n      concurrent: 512\n      new: 32/s\n")
+            .rules();
     for line in [
-        "ct state new ip saddr { 192.168.10.51, 192.168.10.52 } add @atomos_concurrent_scanners { ip saddr ct \
-         count over 100 } counter drop",
-        "ct state new ip saddr != { 192.168.10.50, 192.168.10.51, 192.168.10.52 } add @atomos_concurrent { ip \
+        "\tset network.private.concurrent {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
+         dynamic\n\t}",
+        "\tset network.private.new {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
+         dynamic,timeout\n\t\ttimeout 1m\n\t}",
+        "# Each client of private: 512 forwarded connections at once.",
+        "ct state new iifname \"private\" add @network.private.concurrent { ip saddr ct count \
+         over 512 } counter drop",
+        // Four seconds' worth at once, as everyone's is.
+        "ct state new iifname \"private\" add @network.private.new { ip saddr limit rate over \
+         32/second burst 128 packets } counter drop",
+        "# Every client no network gives its own: 8192",
+        "ct state new iifname != \"private\" add @atomos_concurrent { ip saddr ct count over \
+         8192 } counter drop",
+        "ct state new iifname != \"private\" add @atomos_new { ip saddr limit rate over \
+         256/second burst 1024 packets } counter drop",
+    ] {
+        assert!(written.contains(line), "{line}\n{written}");
+    }
+
+    // One of the two said: the other stays everyone's for its clients too.
+    let new_only = router_whose_private_says("    connections:\n      new: 32/s\n").rules();
+    assert!(
+        new_only.contains(
+            "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop"
+        ),
+        "{new_only}"
+    );
+    assert!(
+        !new_only.contains("network.private.concurrent"),
+        "{new_only}"
+    );
+
+    // Beside a wire, the tunnel's peers are the network's clients.
+    let joined = joined_router()
+        .project_with(
+            "    vlan: 20\n",
+            "    vlan: 20\n    connections:\n      concurrent: 512\n",
+        )
+        .rules();
+    for line in [
+        "ct state new iifname { \"private\", \"private-wg\" } add @network.private.concurrent { \
+         ip saddr ct count over 512 } counter drop",
+        "ct state new iifname != { \"private\", \"private-wg\" } add @atomos_concurrent { ip \
          saddr ct count over 8192 } counter drop",
     ] {
-        assert!(two.contains(line), "{line}\n{two}");
+        assert!(joined.contains(line), "{line}\n{joined}");
     }
-
-    // Fewer new ones a second for the printers, four seconds' worth at once,
-    // in a set of their own that forgets them; their count stays everyone's.
-    let fewer = rules(&Case::build(
-        &router().machine_with(
-            "      rate: 100/min\n",
-            "      rate: 100/min\n      connections: { new: 10/s }\n",
-        ),
-        &sandbox,
-    ));
-    for line in [
-        "set atomos_new_printers {",
-        "ct state new ip saddr { 192.168.10.50, 192.168.10.51 } add @atomos_new_printers { ip saddr limit rate \
-         over 10/second burst 40 packets } counter drop",
-        "ct state new ip saddr != { 192.168.10.50, 192.168.10.51 } add @atomos_new { ip saddr limit rate over \
-         256/second burst 1024 packets } counter drop",
-        "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop",
-    ] {
-        assert!(fewer.contains(line), "{line}\n{fewer}");
-    }
-    assert!(!fewer.contains("atomos_concurrent_printers"), "{fewer}");
 }
 
 #[test]
@@ -1627,32 +1404,6 @@ fn every_service_this_machine_offers_has_a_ceiling() {
 }
 
 #[test]
-fn postgresql_is_opened_for_its_clients_networks_and_counted_by_address() {
-    // Q-264: 5432 on the network a client connects from, with a ceiling of
-    // its own there, and on no other.
-    let baseline = Case::new(
-        "domain: office.example.com\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
-         vlan: 140\n  - name: guests\n    range: 192.168.20.0/24\n    vlan: 141\n",
-        "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  - \
-         network: guests\n    role: provider\npostgres:\n  databases:\n    - name: notes\n  \
-         clients:\n    - name: reporting\n      reachable_from: [private]\n      databases:\n        \
-         - database: notes\n",
-    )
-    .rules();
-    assert!(
-        baseline.contains(
-            "iifname \"private\" tcp dport 5432 ct state new update @postgres.private { ip saddr \
-             limit rate over"
-        ),
-        "{baseline}"
-    );
-    assert!(
-        !baseline.contains("iifname \"guests\" tcp dport 5432"),
-        "{baseline}"
-    );
-}
-
-#[test]
 fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     // A DHCP discover comes from 0.0.0.0, so counting by address would put
     // every client in the world into one bucket -- and the first machine to
@@ -1800,18 +1551,22 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     // nftables lists it once loaded -- in the largest unit that divides it,
     // 1024 to the next -- so that the file and the running ruleset agree.
     let sandbox = Recording::default();
-    let baseline = rules(&Case::build(
-        &router()
-            .machine_with("rate: 100/min", "rate: 10MiB/s")
-            .machine_with("rate: 10/s", "rate: 500KiB/min")
-            .machine_with("rate: 1000/s", "rate: 4096B/s"),
+    let apart = rules(&Case::build(
+        &router().machine_with(
+            "rate: 1000/s",
+            "download: 10MiB/s\n      upload: 500KiB/min",
+        ),
+        &sandbox,
+    ));
+    let alike = rules(&Case::build(
+        &router().machine_with("rate: 1000/s", "rate: 4096B/s"),
         &sandbox,
     ));
 
-    for rule in [
-        "\t\trate over 10 mbytes/second\n",
-        "\t\trate over 500 kbytes/minute\n",
-        "\t\trate over 4 kbytes/second\n",
+    for (baseline, rule) in [
+        (&apart, "\t\trate over 10 mbytes/second\n"),
+        (&apart, "\t\trate over 500 kbytes/minute\n"),
+        (&alike, "\t\trate over 4 kbytes/second\n"),
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -1861,54 +1616,39 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             "a router whose private network WireGuard peers join",
             joined_router(),
         ),
-        ("a router, with groups, limits and translation", router()),
-        ("a router whose way out is a PPPoE session", dialling_router()),
-        ("a route narrowed to eight long-named groups", many_groups()),
+        ("a router, with ports, a limit and translation", router()),
         (
-            "a router whose limits are in bytes",
-            router()
-                .machine_with("rate: 100/min", "rate: 10MiB/s")
-                .machine_with("rate: 10/s", "rate: 500KiB/min"),
+            "a router whose way out is a PPPoE session",
+            dialling_router(),
         ),
         (
-            "a group nobody bound to hardware",
-            router().machine_with("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
-        ),
-        (
-            "a group whose clients may have more connections, and start more",
+            "a router whose limits are in bytes, each way apart",
             router().machine_with(
-                "      rate: 100/min\n",
-                "      rate: 100/min\n      connections: { concurrent: 20000, new: 1000/s }\n",
+                "rate: 1000/s",
+                "download: 10MiB/s\n      upload: 500KiB/min",
             ),
         ),
         (
-            "a group whose clients may start fewer, and have as many as everyone",
-            router().machine_with(
-                "      rate: 100/min\n",
-                "      rate: 100/min\n      connections: { new: 10/s }\n",
+            "a rate held one way, the other left out",
+            router().machine_with("rate: 1000/s", "upload: 100/min"),
+        ),
+        (
+            "a route that names no port",
+            router().machine_with("      ports: [tcp/443, udp/123]\n", ""),
+        ),
+        (
+            "a network with a rate each way and ceilings of its own",
+            router_whose_private_says(
+                "    upload: 2MiB/s\n    download: 20MiB/s\n    connections:\n      \
+                 concurrent: 512\n      new: 32/s\n",
             ),
         ),
         (
-            "rates held each way apart, one way left out",
-            router()
-                .machine_with(
-                    "rate: 1000/s",
-                    "download: 10MiB/s\n      upload: 1MiB/s",
-                )
-                .machine_with("rate: 100/min", "upload: 100/min"),
-        ),
-        (
-            // Names that, joined with `_`, were the names of other sets: the
-            // DHCP limit on private, and the bound half of printers.
-            "groups named like the ruleset's own sets",
-            router()
-                .machine_with(
-                    "  routes:\n",
-                    "    - name: dhcp-private\n      network: private\n      clients:\n        \
-                     - address: 192.168.10.60\n    - name: printers-bound\n      network: private\n      \
-                     clients:\n        - address: 192.168.10.61\n  routes:\n",
-                )
-                .machine_with("client_groups: [printers]", "client_groups: [printers, dhcp-private, printers-bound]"),
+            "a network joined by WireGuard peers, with a rate and ceilings of its own",
+            joined_router().project_with(
+                "    vlan: 20\n",
+                "    vlan: 20\n    rate: 1000/s\n    connections:\n      concurrent: 64\n",
+            ),
         ),
     ] {
         nftables_accepts(what, &case.rules());
@@ -2039,24 +1779,6 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
 }
 
 #[test]
-fn a_group_nobody_limited_gets_no_limit_invented_for_it() {
-    // The three levels are three separate statements: a group with a rate and
-    // a group without one differ in one rule, and nothing here fills the gap
-    // in with a number somebody would then have to discover.
-    let sandbox = Recording::default();
-    let baseline = rules(&Case::build(
-        &router().machine_with("      rate: 100/min\n", ""),
-        &sandbox,
-    ));
-
-    assert!(!baseline.contains("printers together"), "{baseline}");
-    assert!(
-        baseline.contains("one client in printers"),
-        "and the client's own limit is untouched:\n{baseline}"
-    );
-}
-
-#[test]
 fn an_hour_is_a_window_like_the_other_two() {
     // For something that should happen a handful of times a day at most.
     let sandbox = Recording::default();
@@ -2130,165 +1852,6 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
         .collect()
 }
 
-/// A case with a second group, `admins`, on `private`.
-fn with_admins(case: Case) -> Case {
-    case.machine_with(
-        "  routes:\n",
-        "    - name: admins\n      network: private\n      clients:\n        \
-         - address: 192.168.10.60\n  routes:\n",
-    )
-}
-
-/// The narrowing claim, answered from what `nft -j list ruleset` says -- a
-/// second reading of it, independent of the daemon's, so that the two are held
-/// to one specification rather than to each other (Q-095).
-fn narrowing_holds(answer: &str, check: &atomos_config::expectations::Check) -> Result<(), String> {
-    use atomos_config::schema::firewall::Port;
-    use serde_json::Value;
-
-    let atomos_config::expectations::Check::NarrowedTo {
-        from,
-        to,
-        port,
-        exempt,
-        sets,
-    } = check
-    else {
-        return Err(format!("not a narrowing: {check:?}"));
-    };
-    let answer: Value = serde_json::from_str(answer).map_err(|error| said(&error))?;
-    let protocol_of = |port: Port| port.written().split('/').next().map(str::to_owned);
-    let mut granted = false;
-    for rule in answer["nftables"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| entry.get("rule"))
-        .filter(|rule| rule["table"] == "atomos" && rule["chain"] == "forward")
-    {
-        let terms = rule["expr"].as_array().cloned().unwrap_or_default();
-        let matches: Vec<&Value> = terms.iter().filter_map(|term| term.get("match")).collect();
-        let named = |key: &str| {
-            matches
-                .iter()
-                .find(|m| m["left"]["meta"]["key"] == key)
-                .and_then(|m| m["right"].as_str())
-        };
-        if !terms.iter().any(|term| term.get("accept").is_some())
-            || named("iifname") != Some(from.as_str())
-            || named("oifname") != Some(to.as_str())
-        {
-            continue;
-        }
-        let set = matches.iter().find_map(|m| {
-            m["right"]
-                .as_str()
-                .and_then(|right| right.strip_prefix('@'))
-        });
-        let (mut ports, mut protocols, mut restricted) = (Vec::new(), Vec::new(), false);
-        for m in &matches {
-            if m["left"]["payload"]["field"] == "dport" {
-                restricted = true;
-                let protocol = m["left"]["payload"]["protocol"]
-                    .as_str()
-                    .unwrap_or_default();
-                let numbers: Vec<u64> = match &m["right"] {
-                    Value::Number(number) => number.as_u64().into_iter().collect(),
-                    other => other["set"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_u64)
-                        .collect(),
-                };
-                ports.extend(numbers.into_iter().filter_map(|number| {
-                    atomos_config::schema::firewall::parse_port(&format!("{protocol}/{number}"))
-                }));
-            } else if m["left"]["meta"]["key"] == "l4proto" {
-                restricted = true;
-                protocols.extend(
-                    m["right"]["set"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .chain(m["right"].as_str().map(|_| &m["right"]))
-                        .filter_map(|name| name.as_str().map(str::to_owned)),
-                );
-            }
-        }
-        let carries = |asked: Port| {
-            !restricted
-                || ports.contains(&asked)
-                || protocol_of(asked).is_some_and(|name| protocols.contains(&name))
-        };
-        let relevant = match port {
-            Some(asked) => carries(*asked),
-            None => {
-                !restricted || !protocols.is_empty() || ports.iter().any(|p| !exempt.contains(p))
-            }
-        };
-        if !relevant {
-            continue;
-        }
-        if set.is_some_and(|set| sets.iter().any(|named| named == set)) {
-            granted = true;
-        } else {
-            return Err(format!(
-                "rule {} lets it through as {set:?}",
-                rule["handle"]
-            ));
-        }
-    }
-    if granted {
-        Ok(())
-    } else {
-        Err("nothing lets it through for those sets".to_owned())
-    }
-}
-
-#[test]
-#[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
-fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
-    // The claim the ruleset passes has to be one it can fail: asked of the
-    // ruleset of the same route left open, or with the port opened to the
-    // whole network beside it, it says no.
-    use atomos_config::expectations;
-
-    let config = router().config();
-    let claimed = expectations::derive(&config)
-        .into_iter()
-        .find(|claim| claim.id == "firewall:narrowed/private->external/tcp/443")
-        .expect("a narrowed port is claimed narrowed");
-
-    let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned);
-    let narrowed = router().rules();
-    let answers = answered(&narrowed, "narrowed", &[listing.as_slice()]);
-    narrowing_holds(&answers[0].0, &claimed.check).unwrap_or_else(|why| panic!("{why}"));
-
-    for (n, written) in [
-        // The route left open, and with it the group's rates, which would
-        // limit nothing and are refused without a route narrowed to them.
-        router()
-            .machine_with("      client_groups: [printers]\n", "")
-            .machine_with("      rate: 100/min\n", "")
-            .machine_with("          rate: 10/s\n", "")
-            .rules(),
-        narrowed.replace(
-            "\t\tiifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } accept",
-            "\t\tiifname \"private\" oifname \"external\" tcp dport { 443 } accept",
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let answers = answered(&written, &format!("unnarrowed{n}"), &[listing.as_slice()]);
-        assert!(
-            narrowing_holds(&answers[0].0, &claimed.check).is_err(),
-            "the narrowing held for an open port:\n{written}"
-        );
-    }
-}
-
 /// The transaction `atomos-feeds load` writes for `config`, each feed's
 /// set holding its canary alone and each set of countries one network.
 fn loaded(config: &atomos_config::schema::Config) -> String {
@@ -2325,41 +1888,26 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
 
     let fixtures = [
         router(),
-        router()
-            .machine_with("rate: 100/min", "rate: 10MiB/s")
-            .machine_with("rate: 10/s", "rate: 2048KiB/min")
-            .machine_with("rate: 1000/s", "rate: 5MiB/min"),
-        // Each way apart, and one way left out (Q-124).
-        router()
-            .machine_with(
-                "rate: 1000/s",
-                "download: 10MiB/s\n      upload: 1MiB/s",
-            )
-            .machine_with("rate: 10/s", "download: 20/s"),
-        // Every client bound to its hardware, so the group is one set.
-        router().machine_with(
-            "        - address: 192.168.10.50\n",
-            "        - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:01\"\n",
-        ),
-        // A route that names no port, so its narrowing is over any protocol.
+        router().machine_with("rate: 1000/s", "rate: 5MiB/min"),
+        // Each way apart (Q-124).
+        router().machine_with("rate: 1000/s", "download: 10MiB/s\n      upload: 1MiB/s"),
+        // One way left out.
+        router().machine_with("rate: 1000/s", "download: 20/s"),
+        // A route that names no port, which carries every TCP and UDP port
+        // and an echo through its limit.
         router().machine_with("      ports: [tcp/443, udp/123]\n", ""),
-        // The web for everyone, SSH for the administrators, and everything
-        // else for the printers, each entry with a ceiling of its own (Q-095).
-        with_admins(router().machine_with(
-            "      client_groups: [printers]\n      ports: [tcp/443, udp/123]\n      rate: 1000/s\n",
-            "      ports: [tcp/80]\n      rate: 50/s\n    - from: private\n      to: external\n      \
-             client_groups: [admins]\n      ports: [tcp/22]\n    - from: private\n      to: external\n      \
-             client_groups: [printers]\n      rate: 1000/s\n",
-        )),
-        // Two entries for the pair, one for each set of groups, each with a
-        // ceiling of its own.
-        with_admins(router().machine_with(
-            "      rate: 1000/s\n",
-            "      rate: 1000/s\n    - from: private\n      to: external\n      client_groups: [admins, \
-             printers]\n      ports: [tcp/22, tcp/443]\n      rate: 500/s\n",
-        )),
+        // A network's own rate, each way apart, and its own ceilings
+        // (roadmap M5.64).
+        router_whose_private_says(
+            "    upload: 2MiB/s\n    download: 20MiB/s\n    connections:\n      concurrent: \
+             512\n      new: 32/s\n",
+        ),
+        // And beside a wire, one way of each.
+        joined_router().project_with(
+            "    vlan: 20\n",
+            "    vlan: 20\n    download: 300/min\n    connections:\n      new: 8/s\n",
+        ),
     ];
-    let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned).to_vec();
     for (n, case) in fixtures.iter().enumerate() {
         let config = case.config();
         // And the sets as the loader fills them on such a machine (decision
@@ -2376,8 +1924,6 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
                     Check::CommandOutputContains { argv, needle } => (argv, Some((needle, true))),
                     Check::CommandOutputExcludes { argv, needle } => (argv, Some((needle, false))),
                     Check::CommandSucceeds { argv } => (argv, None),
-                    // Asked of nftables' own answer, read the second way.
-                    Check::NarrowedTo { .. } => (&listing, None),
                     _ => return None,
                 };
                 let asks_nft = argv.first().map(String::as_str) == Some("nft")
@@ -2388,26 +1934,25 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
                         claim.id.clone(),
                         argv.clone(),
                         needle.map(|(needle, present)| (needle.clone(), present)),
-                        claim.check.clone(),
                     )
                 })
             })
             .collect();
+        // Every fixture's: the two ceilings, the network's isolation, the
+        // translation's timeout, and its rate one way at least -- each as a
+        // limit and as its rules' counting through it.
         assert!(
-            claims.len() >= 8,
+            claims.len() >= 6,
             "fixture {n}: too few claims to mean anything"
         );
 
         let commands: Vec<&[String]> = claims.iter().map(|(_, argv, ..)| argv.as_slice()).collect();
         let answers = answered(&written, &format!("claims{n}"), &commands);
-        for ((id, argv, asked, check), (said, status)) in claims.iter().zip(&answers) {
+        for ((id, argv, asked), (said, status)) in claims.iter().zip(&answers) {
             let holds = match asked {
                 Some((needle, true)) => said.contains(needle.as_str()),
                 // What a failed command did not print is not an answer.
                 Some((needle, false)) => *status == 0 && !said.contains(needle.as_str()),
-                None if matches!(check, Check::NarrowedTo { .. }) => {
-                    *status == 0 && narrowing_holds(said, check).is_ok()
-                }
                 None => *status == 0,
             };
             assert!(

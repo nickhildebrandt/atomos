@@ -1,0 +1,154 @@
+# Mentions of a removed component (ci/stale-components.tsv) that are not the
+# component as a part of atomos: its refusal, a comparison, a dated record, a
+# homonym. Each line: the file, a tab, the component as the table names it, a
+# tab, an excerpt of the file that names it -- a space standing for any white
+# space and a comment's leaders, so that a sentence broken over lines is one
+# excerpt -- a tab, and why it may. An allowance covers only a mention wholly
+# inside an occurrence of its excerpt, and its excerpt must itself name the
+# component, so that a new mention in the same file is a finding of its own.
+# Held by the contract stage (check_stale_components, ci/stale-components.py),
+# which fails an allowance that covers nothing, so that the list only shrinks.
+crates/atomos-config/src/schema/removed.rs	client groups	(ClientGroups::KEY, ClientGroups::WHY)	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	`client_group` for `client_groups`	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	`client_groups`, the firewall's named sets of clients	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	pub enum ClientGroups {}	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	impl Removal for ClientGroups {	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	const KEY: &'static str = "client_groups";	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	const WHY: &'static str = "client_groups is no key any more	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	native PostgreSQL module	the native PostgreSQL module is removed	the refusal: why `postgres` went and what follows it
+crates/atomos-config/src/schema/firewall.rs	client groups	use super::removed::{ClientGroups, Removed};	the refusal: the type a removed key is read as
+crates/atomos-config/src/schema/firewall.rs	client groups	written ([`ClientGroups`])	the refusal: the removed field says where its reason is
+crates/atomos-config/src/schema/firewall.rs	client groups	pub client_groups: Removed<ClientGroups>	the refusal: the removed key, a field never read, refused at its line
+crates/atomos-config/src/schema/dns.rs	client groups	use super::removed::{ClientGroups, Removed};	the refusal: the type a removed key is read as
+crates/atomos-config/src/schema/dns.rs	client groups	written ([`ClientGroups`])	the refusal: the removed field says where its reason is
+crates/atomos-config/src/schema/dns.rs	client groups	pub client_groups: Removed<ClientGroups>	the refusal: the removed key, a field never read, refused at its line
+crates/atomos-config/src/project/mod.rs	native PostgreSQL module	pub postgres: crate::schema::removed::Removed<crate::schema::removed::Postgres>	the refusal: the project file's removed key, refused at its line
+crates/atomos-config/src/schema/operator_tests.rs	native PostgreSQL module	pub postgres: super::removed::Removed<super::removed::Postgres>	the refusal: the removed kind of test, refused at its line
+crates/atomos-config/tests/reference.rs	client groups	field: "firewall.client_groups"	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	client groups	field: "firewall.routes.client_groups"	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	client groups	field: "dns.allowances.client_groups"	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	client groups	"firewall:\n  client_groups:\n	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	client groups	client_groups: [admins]	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	client groups	client_groups: [printers]	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	native PostgreSQL module	"postgres:\n  databases:	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/reference.rs	native PostgreSQL module	postgres: SELECT true	the refusal: each removed key refused where the reference walker writes it
+crates/atomos-config/tests/spellings.rs	client groups	fn client_groups_are_no_key_and_a_network_of_their_own_is_said()	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	client_groups is no key any more	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	"firewall:\n  client_groups:\n	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	client_groups: []	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	client_groups: [admins]	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	client_groups: [printers]	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	!message.contains("client_groups")	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	`client_group`, a letter short	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	client_group: []	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	clientgroups: [a]	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	!message.contains("expected one of client_groups")	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	client groups	!message.contains(", client_groups")	the refusal: the removed key refused in every block that had it, a near miss told why, and never offered
+crates/atomos-config/tests/spellings.rs	native PostgreSQL module	"postgres:\n  databases:	the refusal: the removed block and kind of test refused where written
+crates/atomos-config/tests/spellings.rs	native PostgreSQL module	postgres: SELECT true	the refusal: the removed block and kind of test refused where written
+crates/atomos-config/tests/spellings.rs	restic	restic's SFTP targets are gone	the refusal of the spelling restic's targets had (Q-331), so that it never comes back
+crates/atomos-config/tests/spellings.rs	restic	sftp://restic@nas.example.com/srv/restic	the refusal of the spelling restic's targets had (Q-331), so that it never comes back
+crates/atomos-cryptography/src/policy.rs	client groups	client.oldest.word(), client.groups	a homonym: the key-exchange groups a TLS client offers
+crates/atomos-cryptography/src/tls/mod.rs	client groups	policy::TLS_CLIENT.groups	a homonym: the key-exchange groups a TLS client offers
+crates/atomos-cryptography/tests/policy.rs	client groups	policy::TLS_CLIENT.groups	a homonym: the key-exchange groups a TLS client offers
+crates/atomos-engine/src/sandbox/mod.rs	podman	(Docker's default one does, Podman's does not)	a comparison: which runtimes' seccomp profiles allow what the sandbox needs
+crates/atomos-oci/src/reference.rs	podman	by Podman, Docker	a comparison: how an image's name is written by the common clients
+crates/atomos-oci/src/reference.rs	podman	as Podman and Docker write it	a comparison: how an image's name is written by the common clients
+crates/atomos-oci/src/reference.rs	podman	fn the_name_is_written_as_podman_writes_it()	a comparison: how an image's name is written by the common clients
+crates/atomos-modules/src/kea.rs	dnsmasq	which put Kea where dnsmasq was	history: decision 0047 put Kea where dnsmasq was
+crates/atomos-modules/src/unbound.rs	dnsmasq	which put Unbound where dnsmasq was	history: decision 0047 put Unbound where dnsmasq was
+crates/atomos-modules/src/unbound.rs	dnsmasq	dnsmasq's `bind-dynamic` had	history: the fault measurement 0058 found, which Unbound must not have
+crates/atomos-modules/src/unbound.rs	dnsmasq	dnsmasq's guard refused them with the rest	a comparison: what dnsmasq's guard refused, which Unbound refuses as well
+crates/atomos-modules/src/unbound.rs	dnsmasq	dnsmasq's guard refused each	a comparison: what dnsmasq's guard refused, which Unbound refuses as well
+crates/atomos-modules/tests/claims.rs	dnsmasq	dnsmasq's range line gained a tag	history: the drift that made claims derive from the configuration
+crates/atomos-modules/tests/networkmanager.rs	dnsmasq	and dnsmasq, the resolver then, did not bind	history: the fault the test was written for
+crates/atomos-modules/tests/networks.rs	dnsmasq	dnsmasq's guard refused them too	a comparison: what dnsmasq's guard refused, which the resolver still refuses
+crates/atomos-config/data/package-accounts.tab	caddy	caddy user group caddy	Debian's table of the accounts its packages make, every package of the archive
+crates/atomos-config/data/package-accounts.tab	dnsmasq	dnsmasq user dnsmasq-base,dnsmasq-base-lua	Debian's table of the accounts its packages make, every package of the archive
+crates/atomos-config/data/package-accounts.tab	restic	restic-rest-server user group restic-rest-server	Debian's table of the accounts its packages make, every package of the archive
+fuzz/corpus/read_https_head/ok.txt	caddy	Server: caddy	an input of the fuzz corpus: a response head as a server once sent it
+CONTRIBUTING.md	caddy	made Caddy the one ACME client	§12f's history: the rule of 2026-10-18, and what replaced it
+CONTRIBUTING.md	caddy	Caddy went with the apps (F12, 2026-12-08)	§12f's history: the rule of 2026-10-18, and what replaced it
+docs/boot/testd.md	caddy	Ninety, set for Caddy's certificates, went with Caddy.	history: the settling time once set for Caddy's certificates, and why it went
+docs/cli.md	caddy	86 findings, held by caddy	a scan recorded on 2026-12-14 against the live feeds, of a bill of materials that named Caddy then; recorded again with the next real run
+docs/cli.md	caddy	caddy 2.6.2-12 12 findings, held by caddy	a scan recorded on 2026-12-14 against the live feeds, of a bill of materials that named Caddy then; recorded again with the next real run
+docs/cli.md	podman	rootless Podman works there	a comparison: where rootless containers work, the sandbox works
+docs/cli.md	podman	(Docker's default one does, Podman's does not)	a comparison: which runtimes' seccomp profiles allow what the sandbox needs
+docs/modules/journal.md	caddy	Caddy, PostgreSQL, Podman and its containers	the dated record of the check of 2026-10-23, what it read then
+docs/modules/journal.md	podman	Caddy, PostgreSQL, Podman and its containers	the dated record of the check of 2026-10-23, what it read then
+docs/modules/journal.md	journal upload	sending the journal to a collector with `systemd-journal-upload`	why atomos sends no journal off the machine: the upload service named to say it is not used
+docs/modules/kea.md	dnsmasq	which put it where dnsmasq was	history: decision 0047 put Kea where dnsmasq was
+docs/modules/kea.md	dnsmasq	as dnsmasq held it	a comparison: what Kea keeps of what dnsmasq did
+docs/modules/kea.md	dnsmasq	Against dnsmasq's 4.4 MB for both jobs	a comparison: what Kea costs against what it replaced
+docs/modules/kea.md	dnsmasq	dnsmasq gave a name to the client that asked for it last	a comparison: which client keeps a name, Kea's way against dnsmasq's
+docs/modules/networkmanager.md	dnsmasq	`dnsmasq`, binding to addresses as they come, did not bind	history: the resolver of the time a measurement was taken with
+docs/modules/unbound.md	dnsmasq	which put it where dnsmasq was	history: decision 0047 put Unbound where dnsmasq was
+docs/modules/unbound.md	dnsmasq	as dnsmasq's anchors did	a comparison: the trust anchors updated as before
+docs/modules/unbound.md	dnsmasq	dnsmasq's `bind-dynamic` had	history: the fault measurement 0058 found, which Unbound must not have
+docs/modules/unbound.md	dnsmasq	as dnsmasq's guard refused them	a comparison: what dnsmasq's guard refused, which Unbound refuses as well
+docs/modules/unbound.md	dnsmasq	(dnsmasq's `domain-needed` kept it)	a comparison: a guard dnsmasq had and Unbound needs not
+docs/modules/unbound.md	dnsmasq	as dnsmasq's `dnssec-check-unsigned` did	a comparison: the guard Q-234 decided, kept in Unbound
+docs/modules/unbound.md	dnsmasq	As dnsmasq's `stop-dns-rebind`	a comparison: the guard kept in Unbound
+docs/modules/unbound.md	dnsmasq	as dnsmasq's 10,000 did	a comparison: what Unbound's caches cost against what they replaced
+docs/modules/unbound.md	dnsmasq	against dnsmasq's 4.4	a comparison: what Unbound's caches cost against what they replaced
+docs/modules/unbound.md	dnsmasq	dnsmasq was no different	a comparison: the clock's problem every validating resolver has
+docs/planning/monitoring-baseline.md	dnsmasq	PPPoE, dnsmasq, chrony	the owner's own router, described as the example it is
+docs/planning/projects.md	caddy	the sites went with Caddy	history: what a host name was said of before F12
+docs/planning/tests.md	native PostgreSQL module	removed with the native PostgreSQL module	the plan's record that the kind went with the module, and what follows it
+docs/planning/the-project-test-world.md	dnsmasq	the first run of two dnsmasq clients showed it	history: the run that found which client keeps a name
+docs/planning/the-project-test-world.md	dnsmasq	as dnsmasq gave a name to the lease	history: the run that found which client keeps a name
+docs/schema/fields.md	client groups	`dns.allowances.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
+docs/schema/fields.md	client groups	`firewall.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
+docs/schema/fields.md	client groups	`firewall.routes.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
+docs/schema/rules.md	client groups	and `client_groups`, when atomos came to manage networks alone	the refusal: the removed keys the rulebook names, with the decision that took them
+docs/unassertable-schema-fields.md	client groups	`firewall.client_groups`, `firewall.routes.client_groups`, `dns.allowances.client_groups` | Removed keys	the refusal: the removed keys, which no machine has a claim of
+docs/planning/roadmap.md	podman	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	dnsmasq	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	the containers, caddy, dnsmasq and apps pages	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	dnsmasq	the containers, caddy, dnsmasq and apps pages	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	podman	Podman and Caddy removed with their tests	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	Podman and Caddy removed with their tests	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	the apps, caddy and containers modules with Quadlet	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	podman	the apps, caddy and containers modules with Quadlet	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	measured again without Caddy	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	Caddy's last live wording	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	Caddy retired	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	caddy	Caddy is retired (M1.6)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	podman	Podman module retired	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	dnsmasq	provider and dnsmasq oracles	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	dnsmasq	dnsmasq retired	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	restic dropped	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	restic: the repository key from the vault	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	a restic snapshot kept every epoch's state	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	the restic exclusion dropped with restic	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	not by restic	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	no restic, no REST protocol	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	`backup.rs` without restic, and restic out of the image	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	restic, its fields, packages, tests	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	Debian's restic 0.18 run by anybody but root	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	restic from fixed mounts	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	which removed restic	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	and restic run by `atomos-backup-<pool>.service`	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	a backup restic made of more than those places	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	then `restic check`	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	restic	read back on the host by restic	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	`firewall.client_groups` (segmentation by network alone)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	the firewall's and a route's `client_groups`	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	with the rest of the client groups (M1.8)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	(client groups removed, M1.8)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	(`dns.allowances.client_groups`, a project's allowance without one)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	`dns.allowances.client_groups` removed	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	client groups	the client groups' reservations, removed with them	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	the native PostgreSQL module is removed	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	removed with the native PostgreSQL module	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	removed already, with the native PostgreSQL module	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	`vault postgres` is removed	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	`vault postgres` removed	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	Left: `vault postgres`, which the decision also takes away	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	the native PostgreSQL module and `atomos vault postgres` (Q-362, M5.9)	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	when the database server left with the native PostgreSQL module	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	whose `postgres:` is refused at its line	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	the native postgres module is removed rather than reworked	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	`postgres:postgres 755`	the roadmap's record, in a row that keeps its history, of what was removed
+docs/planning/roadmap.md	native PostgreSQL module	`logged_after`, a word of the native PostgreSQL module's	the roadmap's record, in a row that keeps its history, of what was removed

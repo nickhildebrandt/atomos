@@ -66,8 +66,8 @@ files:
     dot_files: false
   - from: ./intranet.conf
     to: /etc/intranet/nginx.conf
-  # A quarter of the memory as compressed swap rather than atomos's half:
-  # PostgreSQL holds a quarter of its own (postgres.memory).
+  # A quarter of the memory as compressed swap rather than atomos's half,
+  # leaving more to the services the machine runs.
   - from: ./zram-generator.conf
     to: /etc/systemd/zram-generator.conf
     # That this one named file replaces a file atomos writes. Default: false.
@@ -174,50 +174,11 @@ dns:
       # through. Required.
       because: the printers' firmware, which a feed listed by mistake
       # The networks this machine serves whose clients it is let through
-      # for. Default: none -- with no client groups either, every client.
+      # for. Default: none, every client.
       networks: [lan]
-      # The firewall's client groups whose clients it is let through for.
-      # Default: none.
-      client_groups: [printers]
 
 # Who may reach whom through this machine. Default: nothing is permitted.
 firewall:
-  # Clients named, for a route to narrow to. Default: none.
-  client_groups:
-    # The group's name. Required.
-    - name: printers
-      # The network its clients are on. Required.
-      network: lan
-      # What the group sends through the machine, together. Default: none, not held.
-      upload: 1MiB/s
-      # What comes back to it, together. Default: none, not held.
-      download: 10MiB/s
-      # What each client may have forwarded. Default: 8192 at once, 256 a second.
-      connections:
-        # Connections at once. Default: 8192.
-        concurrent: 64
-        # New connections a second. Default: 256/s.
-        new: 10/s
-      # The group's clients. Required.
-      clients:
-        # The client's address. Required.
-        - address: 192.168.10.50
-          # Its hardware address, which it has to match too. Default: none.
-          mac: "aa:bb:cc:dd:ee:ff"
-          # Packets or bytes it may send and receive, each way alike.
-          # Default: none, not held.
-          rate: 100/min
-        - address: 192.168.10.51
-          # What it sends. Default: none, not held.
-          upload: 512KiB/s
-          # What comes back to it. Default: none, not held.
-          download: 2MiB/s
-    - name: scanners
-      network: lan
-      # The group's packets or bytes, each way alike. Default: none, not held.
-      rate: 1000/min
-      clients:
-        - address: 192.168.10.60
   # What is permitted from one network to another. Default: nothing.
   routes:
     # Where it starts, a network. Required.
@@ -246,11 +207,6 @@ firewall:
       to: fibre
     - from: vpn
       to: lte
-    - from: lan
-      to: guests
-      # Whose traffic: groups on `from`. Default: the whole network.
-      client_groups: [printers, scanners]
-      ports: [tcp/631]
 
 # Remote access, by key alone. Default: none, and SSH off.
 ssh:
@@ -330,35 +286,6 @@ journal:
 # Where the clock comes from, over NTS alone. Default: PTB's and Netnod's.
 time:
   servers: [ptbtime2.ptb.de, ptbtime3.ptb.de]
-
-# The machine's PostgreSQL. Default: none.
-postgres:
-  # Its databases, each owned by a role of its own. Required.
-  databases:
-    # The database's name. Required.
-    - name: notes
-  # Its share of the memory, a size or a share. Default: 12%.
-  memory: 25%
-  # How many connections at once. Default: 100.
-  connections:
-    concurrent: 200
-  # How long a statement may run. Default: unlimited.
-  timeout: 30s
-  # How long before a statement is logged with its text. Default: unlimited.
-  logged_after: 1s
-  # Who connects over a network, by a certificate alone. Default: nobody.
-  clients:
-    # The role it connects as. Required.
-    - name: reporting
-      # The networks it connects from. Required.
-      reachable_from: [lan]
-      # The databases it uses. Required.
-      databases:
-        # A database `databases` declares. Required.
-        - database: notes
-          # `read`, or `write` where the client changes the database. Default:
-          # read.
-          access: read
 
 # Programs run as services of the operator's own, confined: each writes its
 # runtime and state directories alone, as intranet.conf has nginx do.
@@ -461,12 +388,6 @@ tests:
     disk: /srv
     # ...has this much free. Required with disk.
     free: 1GiB
-  - name: notes-answer
-    # A query of the machine's PostgreSQL answers true...
-    postgres: SELECT count(*) >= 0 FROM pg_tables
-    # ...in this database. Default: postgres.
-    database: notes
-    timeout: 20s
   - name: no-telnet
     # A port answers at the machine's address, asked from outside...
     port: tcp/23

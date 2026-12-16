@@ -1,6 +1,6 @@
 # An architecture studio in Hamburg: twelve people, their desks, a router,
-# and three servers -- files, a database and the intranet -- on a network of
-# their own. The example of how a project's machines refer to each other
+# and two servers -- files and the intranet -- on a network of their own.
+# The example of how a project's machines refer to each other
 # (docs/planning/projects.md): every reference is a name, said once, and what
 # one machine needs of another is derived and printed by `atomos validate`.
 #
@@ -9,7 +9,8 @@
 #   so its DHCP, resolver and clock are every other machine's there.
 # - A single machine on a network the router provides is given an address
 #   derived from its name, and the router's resolver answers that name:
-#   db.srv.studio.example.com is the database, wherever its address falls.
+#   files.srv.studio.example.com is the file server, wherever its address
+#   falls.
 # - What one network may reach of another is the router's to route: the
 #   desks reach the file server and the intranet through it, and nothing
 #   else does.
@@ -82,8 +83,6 @@ machines:
   - name: router
     instances: one
   - name: files
-    instances: one
-  - name: db
     instances: one
   - name: intranet
     instances: one

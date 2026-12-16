@@ -401,13 +401,13 @@ mod tests {
     fn a_notice_names_the_package_the_unit_and_who_runs_it() {
         assert_eq!(
             said(
-                "postgresql-17",
-                "postgresql.service",
-                "postgresql-common",
-                Some("postgres")
+                "network-manager",
+                "wpa_supplicant.service",
+                "wpasupplicant",
+                Some("drivers")
             ),
-            "postgresql-17 brings postgresql.service (from postgresql-common); it is left \
-             disabled -- the `postgres` module runs it"
+            "network-manager brings wpa_supplicant.service (from wpasupplicant); it is left \
+             disabled -- the `drivers` module runs it"
         );
         assert_eq!(
             said("iperf3", "iperf3.service", "iperf3", None),
@@ -463,16 +463,16 @@ mod tests {
     #[test]
     fn a_unit_is_said_unless_a_module_of_the_build_decides_it_or_asked_for_its_package() {
         // Two plain packages, each with a unit its script enabled and the
-        // build took back: PostgreSQL's, which a module runs, and iperf3's,
-        // which none does.
+        // build took back: the supplicant's, which a module runs, and
+        // iperf3's, which none does.
         let mut image = installed(&[
-            ("postgresql-17", "postgresql-common", ""),
-            ("postgresql-common", "", ""),
+            ("network-manager", "wpasupplicant", ""),
+            ("wpasupplicant", "", ""),
             ("iperf3", "", ""),
         ]);
         let record = "/var/lib/systemd/deb-systemd-helper-enabled";
         for (package, unit) in [
-            ("postgresql-common", "postgresql.service"),
+            ("wpasupplicant", "wpa_supplicant.service"),
             ("iperf3", "iperf3.service"),
         ] {
             let link = format!("/etc/systemd/system/multi-user.target.wants/{unit}");
@@ -493,20 +493,20 @@ mod tests {
             }
         }
         let config = atomos_config::project::alone(
-            "db.atomos.yaml",
-            "db",
-            "packages:\n  - postgresql-17\n  - iperf3\n",
+            "gw.atomos.yaml",
+            "gw",
+            "packages:\n  - network-manager\n  - iperf3\n",
         )
         .expect("the case reads");
         let mut registry = Registry::new();
         for module in [
             Deciding("packages", &[]),
-            Deciding("postgres", &["postgresql.service"]),
+            Deciding("drivers", &["wpa_supplicant.service"]),
             Deciding("services", &[]),
         ] {
             registry.add(Box::new(module)).expect("registered");
         }
-        let plain = ("packages", &["iperf3", "postgresql-17"][..]);
+        let plain = ("packages", &["iperf3", "network-manager"][..]);
         let said = |plan: &Plan, image: &Rootfs| -> Vec<String> {
             notices(&config, plan, &registry, image)
                 .into_iter()
@@ -521,21 +521,21 @@ mod tests {
             said(&plan(&[plain]), &image),
             [
                 "iperf3 brings iperf3.service; it is left disabled -- no module runs it yet",
-                "postgresql-17 brings postgresql.service (from postgresql-common); it is left \
-                 disabled -- the `postgres` module runs it",
+                "network-manager brings wpa_supplicant.service (from wpasupplicant); it is left \
+                 disabled -- the `drivers` module runs it",
             ]
         );
         // The module that decides the unit is in the build: it decided.
         assert_eq!(
-            said(&plan(&[plain, ("postgres", &["postgresql"])]), &image),
+            said(&plan(&[plain, ("drivers", &["wpasupplicant"])]), &image),
             ["iperf3 brings iperf3.service; it is left disabled -- no module runs it yet"]
         );
         // A module's step installs the plain package by name: it asked for it.
         assert_eq!(
             said(&plan(&[plain, ("services", &["iperf3"])]), &image),
             [
-                "postgresql-17 brings postgresql.service (from postgresql-common); it is left \
-                 disabled -- the `postgres` module runs it"
+                "network-manager brings wpa_supplicant.service (from wpasupplicant); it is left \
+                 disabled -- the `drivers` module runs it"
             ]
         );
         // Enabled after all, by a link that is there: nothing to say of it.
@@ -553,7 +553,7 @@ mod tests {
         );
         // No plain package at all: nothing.
         let bare =
-            atomos_config::project::alone("db.atomos.yaml", "db", "").expect("the case reads");
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("the case reads");
         assert_eq!(notices(&bare, &plan(&[]), &registry, &image).len(), 0);
     }
 

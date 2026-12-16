@@ -18,7 +18,7 @@ clear). A machine whose vault does not open at boot is not pulled: nothing
 would give its units their keys, and its claims say the backup is not built.
 
 **On a machine pulled**, every dataset atomos makes on a pool -- the
-declared ones, the journal's, PostgreSQL's and the runtime vault's -- is
+declared ones, the journal's and the runtime vault's -- is
 snapshotted by one `zfs snapshot`, at one moment
 ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)), under the
 name `atomos-<UTC moment>`. Each snapshot is bookmarked, and **signed** with
@@ -269,8 +269,8 @@ network; a restore order carried as its file and its units, the restore
 early, before the pool's key; on a hub, the sources, each pull as its
 machine's own account with `@mount` refused, the timer weekly, the thinning,
 the delegation and no key of the data it keeps, and nothing of its own pool
-sent to itself; the programs whole; nothing where a TPM opens the vault;
-PostgreSQL's checkpoint before its pool's snapshot. A step said otherwise
+sent to itself; the programs whole; nothing where a TPM opens the vault.
+A step said otherwise
 than the planner says it, an order of a pool it does not list, a list that
 names the pool's root, a dataset further down or the journal's sealing
 key's, or a key no build read, is refused (`tests/build.rs`, the module's own tests). Goldens:
@@ -325,8 +325,7 @@ each dataset's moment marker naming the moment fetched (broken by handing an
 older snapshot back under the newest's name, as a hub that renames one
 would: the prober holds streams, not datasets, so each new snapshot is
 replaced on the machine, as soon as it is taken, by the one before under its
-name, which is what the hub is then sent, holds and lists). Where PostgreSQL runs,
-`backup:checkpointed` and `backup:postgres_whole`. On a hub, per machine:
+name, which is what the hub is then sent, holds and lists). On a hub, per machine:
 `backup:append_only/<machine>`, its receiving account's powers on its part
 alone, without `receive` whole or `destroy`, the part read-only;
 `backup:bounded/<machine>`, its quota below the pool (broken by taking it
@@ -357,10 +356,9 @@ asks, is left (roadmap M10.7).
 ## Pitfalls
 
 **A snapshot is the dataset as it was at that moment**: what a service had
-not written out is not in it, as after a power cut. PostgreSQL is told to
-write out what it holds first -- `atomos-backup-checkpoint.service`, which
-the databases' pool's snapshot wants and waits for -- and recovers the rest
-from its write-ahead log as it starts.
+not written out is not in it, as after a power cut. A service that keeps
+data a power cut would leave half written recovers it as it starts, as a
+database does from its write-ahead log.
 
 **One ZFS release on both ends**: a raw stream is OpenZFS's own; every atomos
 image carries the same release, and a hub and a machine on different

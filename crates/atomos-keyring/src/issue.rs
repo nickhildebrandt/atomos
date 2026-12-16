@@ -3,10 +3,7 @@
 //! What the keyring issues rather than keeps (Q-201): the internal CA's
 //! servers' intermediate, issued from the root the vault holds afresh at every
 //! start -- nothing stored, nothing renewed by hand -- and given, with the
-//! root's certificate, to the units the table says may have them. And the
-//! authority the machine's PostgreSQL's clients are issued by (Q-264), its
-//! own root, issued at every start as well, with the key derived from the
-//! instance's root's that it has at every one (Q-279).
+//! root's certificate, to the units the table says may have them.
 //!
 //! Issued only where the table gives one of the CA's names to a unit: a
 //! machine whose units ask for none of them makes no key for nobody.
@@ -61,13 +58,10 @@ impl Issued {
 const NAMES: [&str; 3] = [ROOT_CERTIFICATE, SERVERS_CERTIFICATE, SERVERS_KEY];
 
 /// Whether `name` is one the keyring issues rather than finds in a vault: the
-/// CA's, each server's certificate a table asks for (Q-263), and the
-/// PostgreSQL clients' authority (Q-264).
+/// CA's, and each server's certificate a table asks for (Q-263).
 #[must_use]
 pub fn issues(name: &str) -> bool {
-    NAMES.contains(&name)
-        || name == crate::credentials::POSTGRES_CLIENTS
-        || name.starts_with(crate::credentials::ISSUED)
+    NAMES.contains(&name) || name.starts_with(crate::credentials::ISSUED)
 }
 
 /// Why the internal CA's could not be issued, in words for the journal.
@@ -136,18 +130,6 @@ pub fn issued_lasting(
         let server = servers.server(&names, now).map_err(unissued)?;
         given.insert(certificate.to_owned(), bytes(server.certificate()));
         given.insert(key, bytes(server.key().expose_secret()));
-    }
-    // The PostgreSQL clients' authority, for the server that checks what it
-    // signed: its certificate alone, as the key is the build machine's.
-    if table
-        .entries_given()
-        .any(|entry| entry == crate::credentials::POSTGRES_CLIENTS)
-    {
-        let authority = root.postgres_clients(now).map_err(unissued)?;
-        given.insert(
-            crate::credentials::POSTGRES_CLIENTS.to_owned(),
-            bytes(authority.certificate()),
-        );
     }
     Ok(Issued {
         given,

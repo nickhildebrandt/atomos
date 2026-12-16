@@ -770,55 +770,6 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     assert!(why.contains("before 1970"), "{why}");
 }
 
-#[test]
-fn the_postgresql_clients_authority_is_issued_as_a_root_of_its_own_and_no_key() {
-    // Q-264: the server is given its certificate, which only checks; the key
-    // that signs a client is the build machine's, derived from the root's as
-    // well, so the same at every start.
-    use atomos_keyring::credentials::POSTGRES_CLIENTS;
-    use atomos_vault::authority::{ENTRY, Root};
-    use openssl::x509::X509;
-
-    let mut vault = a_vault();
-    let root =
-        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
-    vault
-        .put(ENTRY, &root.entry().expect("written"))
-        .expect("put");
-    let mut table = Table::default();
-    table
-        .read(
-            "postgres",
-            "postgres\tatomos-postgresql.service\tclients.pem\n",
-        )
-        .expect("a table");
-    assert!(issue::issues(POSTGRES_CLIENTS));
-    let now = std::time::SystemTime::now();
-    let issued = issue::issued(&table, &vault, now).expect("issued");
-    let certificate = X509::from_pem(
-        issued
-            .get(POSTGRES_CLIENTS)
-            .expect("issued")
-            .expose_secret(),
-    )
-    .expect("PEM");
-    assert!(issued.get(&format!("{POSTGRES_CLIENTS}/key")).is_none());
-    let on_the_build_machine = root.postgres_clients(now).expect("issued");
-    assert!(
-        certificate.public_key().expect("its key").public_eq(
-            &X509::from_pem(on_the_build_machine.certificate().as_bytes())
-                .expect("PEM")
-                .public_key()
-                .expect("its key")
-        )
-    );
-    assert_eq!(
-        format!("{:?}", certificate.subject_name()),
-        format!("{:?}", certificate.issuer_name()),
-        "its own root"
-    );
-}
-
 /// The unit the early unit's tests say the kernel puts the asker in.
 static EARLY_ASKER: Mutex<&str> = Mutex::new("");
 

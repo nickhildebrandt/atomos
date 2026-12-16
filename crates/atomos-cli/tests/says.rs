@@ -512,7 +512,6 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["vault", "check", "gw.atomos.yaml"],
         &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
         &["vault", "rotate", "gw.atomos.yaml", "vpn"],
-        &["vault", "postgres", "gw.atomos.yaml", "reporting"],
         &["completions", "bash"],
         &["settings", "check", "machine.yaml"],
         // Ends at the configuration, a machine of no project, before any

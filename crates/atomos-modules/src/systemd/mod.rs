@@ -535,12 +535,6 @@ pub enum Stopped {
     /// As systemd stops anything: `SIGTERM` to every process it has, and a
     /// minute and a half before the rest.
     AsAnything,
-    /// As a database server asks to be, as PostgreSQL's own documentation
-    /// writes its unit: its fast shutdown, `SIGINT`, sent to the server
-    /// alone, which stops its own processes -- its `SIGTERM` would wait for
-    /// every client to leave -- and as long as recovering what it wrote takes,
-    /// to start and to stop.
-    AsADatabase,
     /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
     /// its socket away and exiting with status 2 -- the end of a stop that was
     /// asked for, said as one (`SuccessExitStatus=2`), never a failure.
@@ -1116,7 +1110,6 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],
-        Stopped::AsADatabase => &["KillMode=mixed", "KillSignal=SIGINT", "TimeoutSec=infinity"],
         Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
     };
     for line in stopping {

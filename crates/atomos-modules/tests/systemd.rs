@@ -46,7 +46,7 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
         Service {
             capabilities: vec![Capability::BindPrivilegedPort],
             writable: vec!["/srv/data".to_owned()],
-            user: User::Fixed("postgres".to_owned()),
+            user: User::Fixed("www-data".to_owned()),
             ..plain()
         },
     ] {
@@ -261,7 +261,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         after: vec!["network-online.target".to_owned()],
         before: vec!["chrony.service".to_owned()],
         wants: vec!["network-online.target".to_owned()],
-        requires: vec!["postgresql.service".to_owned()],
+        requires: vec!["nginx.service".to_owned()],
         conditions: vec![(
             "ConditionVirtualization".to_owned(),
             Checked::Literal("kvm".to_owned()),
@@ -302,7 +302,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["After"], "network-online.target");
     assert_eq!(rendered["Before"], "chrony.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
-    assert_eq!(rendered["Requires"], "postgresql.service");
+    assert_eq!(rendered["Requires"], "nginx.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
     assert_eq!(
         rendered["LoadCredential"],
@@ -353,14 +353,6 @@ fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
 fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
     for (stopped, lines) in [
         (Stopped::AsAnything, &[][..]),
-        (
-            Stopped::AsADatabase,
-            &[
-                ("KillMode", "mixed"),
-                ("KillSignal", "SIGINT"),
-                ("TimeoutSec", "infinity"),
-            ][..],
-        ),
         // ssh-agent ends a stop with status 2, which is no failure.
         (Stopped::AsAnSshAgent, &[("SuccessExitStatus", "2")][..]),
     ] {

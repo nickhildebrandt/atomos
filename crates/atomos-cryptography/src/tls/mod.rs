@@ -614,8 +614,8 @@ pub(crate) mod tests {
         );
         assert!(page.contains("Shared groups: X25519MLKEM768\n"), "{page}");
         drop(hybrid);
-        // A server without it: X25519, or the curves of NIST -- PostgreSQL
-        // 17 agrees P-256 alone -- and TLS 1.2's.
+        // A server without it: X25519, or the curves of NIST alone, and
+        // TLS 1.2's.
         for groups in [
             &["-groups", "X25519"][..],
             &["-groups", "P-256"],

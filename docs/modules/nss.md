@@ -5,9 +5,9 @@
 The accounts systemd makes up, found by name, on every image (Q-232). A
 service that names no account of its own runs as one systemd makes up for it
 while it runs — `DynamicUser=` — and without systemd's module of the name
-service switch nothing on the machine can say its name: PostgreSQL, which
-asks it to know who a program reaching it by peer is, and `ps` and the
-journal, which show a number where a name was. This module installs Debian's
+service switch nothing on the machine can say its name: `ps` and the journal show a
+number where a name was, and a server that asks who a program reaching it
+by its socket is gets no answer. This module installs Debian's
 `libnss-systemd`, which writes itself into `/etc/nsswitch.conf` when it is
 installed, on every image, as one step.
 
@@ -67,6 +67,5 @@ Every image, including the smallest:
 
 ## See also
 
-- [postgres](postgres.md) — what asks a made-up account's name
 - [account](account.md) — the accounts atomos writes itself
 - [what every image has](../build/what-every-image-has.md)

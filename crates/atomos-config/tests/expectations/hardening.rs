@@ -482,7 +482,7 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
             "X-AtomosMachinePIDs=it reads who asks it from /proc\n",
         ),
         ("site.service", "", "yes", "no", ""),
-        ("database.service", "postgres", "no", "no", ""),
+        ("web.service", "www-data", "no", "no", ""),
     ];
     assert_eq!(pids_against(&fine), (true, String::new()));
     // Root in the machine's, by name, by number or by no name; and a

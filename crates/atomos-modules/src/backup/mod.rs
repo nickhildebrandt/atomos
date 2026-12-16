@@ -129,19 +129,6 @@ const SOURCE: &str = "source:";
 /// line ([`Order::line`]).
 const ORDER: &str = "order:";
 
-/// Whether the machine is backed up: a hub pulls it, and its vault opens at
-/// boot to give its units their keys -- nothing else would, and where
-/// nothing does, nothing of it is written and its claims say it is not
-/// built.
-#[must_use]
-pub fn runs(config: &Config) -> bool {
-    config
-        .backup
-        .as_ref()
-        .is_some_and(|backup| backup.to.is_some())
-        && opens(config)
-}
-
 /// Whether the machine's vault opens at boot.
 fn opens(config: &Config) -> bool {
     config
@@ -232,9 +219,6 @@ impl Module for Backup {
                 step = step.with(format!("{LISTED}{pool}"), listed.join("\n"));
             }
             step = step.with("pools", pools.join(" "));
-            if let Some(pool) = config.postgres_pool() {
-                step = step.with("checkpointed", pool.name.value.clone());
-            }
             for order in &backup.orders {
                 step = step.with(format!("{ORDER}{}", order.pool()), order.line());
             }
@@ -375,8 +359,6 @@ struct Sent<'a> {
     signer: &'a str,
     /// Each pool, with its datasets.
     pools: Vec<Listed<'a>>,
-    /// The pool PostgreSQL keeps its databases on, if it runs.
-    checkpointed: Option<&'a str>,
     /// The restore orders the image carries, a pool's at most each.
     orders: Vec<Order>,
 }
@@ -489,7 +471,6 @@ impl<'a> Inputs<'a> {
                         "the key the machine signs its snapshots with",
                     )?,
                     pools,
-                    checkpointed: step.inputs.get("checkpointed").map(String::as_str),
                     orders,
                 })
             }
@@ -602,12 +583,7 @@ fn backed_up(
                 ),
             },
         )?;
-        snapshotted(
-            build,
-            pool,
-            inputs.every,
-            sent.checkpointed == Some(pool.pool),
-        )?;
+        snapshotted(build, pool, inputs.every)?;
         let _ = writeln!(
             table,
             "give\t{}\t{KEY}\t{}",
@@ -861,15 +837,9 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
 
 /// The units that snapshot one pool: the one its timer starts, as the
 /// snapshots' account, with no network, given the key it signs with,
-/// writing the moment markers' directories alone -- after PostgreSQL's
-/// checkpoint where the pool holds its databases -- and the one it starts
+/// writing the moment markers' directories alone -- and the one it starts
 /// first, which makes those directories its own.
-fn snapshotted(
-    build: &mut Build<'_>,
-    listed: &Listed<'_>,
-    every: u64,
-    checkpointed: bool,
-) -> Result<(), Error> {
+fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result<(), Error> {
     let pool = listed.pool;
     let marked = listed.marked();
     marking(build, pool, &marked)?;
@@ -890,14 +860,6 @@ fn snapshotted(
         mark_unit(pool),
         "atomos-keyring.service".to_owned(),
     ];
-    // PostgreSQL's pool: its server writes out what it holds first. Wanted,
-    // not required: a server that does not answer leaves a snapshot as a
-    // power cut would, which it recovers from, and better that than none.
-    if checkpointed {
-        let checkpoint = format!("{}.service", crate::postgres::CHECKPOINT);
-        service.wants.push(checkpoint.clone());
-        service.after.push(checkpoint);
-    }
     systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,

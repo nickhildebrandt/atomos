@@ -14,9 +14,9 @@ use crate::answer::{Answer, output_within};
 
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
 /// 443 where none is written -- and how it is met, by the server of the
-/// machine's that port is: as a page on 443, with its headers asked; as
-/// PostgreSQL on 5432, its protocol named; as the clock's key exchange on
-/// 4460, its key held to X25519 (decision 0066); bare on any other.
+/// machine's that port is: as a page on 443, with its headers asked; as the
+/// clock's key exchange on 4460, its key held to X25519 (decision 0066);
+/// bare on any other.
 fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     let (name, port) = match target.rsplit_once(':') {
         Some((name, port)) => (name, port.parse::<u16>().ok().filter(|port| *port > 0)?),
@@ -24,7 +24,6 @@ fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     };
     let how = match port {
         443 => "page",
-        5432 => "postgresql",
         4460 => "nts",
         _ => "bare",
     };
@@ -79,9 +78,8 @@ impl Prober {
     }
 
     /// The TLS server for `name` on `port` at the machine's address on `on`,
-    /// audited from `network` by the instance's root, met as `how` says: its
-    /// protocol named where it is `postgresql`. Without the root it is
-    /// audited all the same, but for its chain.
+    /// audited from `network` by the instance's root, met as `how` says.
+    /// Without the root it is audited all the same, but for its chain.
     pub(super) fn as_an_auditor(
         &self,
         (network, on): (&str, &str),
@@ -188,7 +186,7 @@ const AUDITING: Duration = Duration::from_mins(3);
 /// What the TLS checker finds of the server for `name` at `at`, asked from
 /// inside `namespace` as a client meets it -- trusting `root`, the
 /// instance's, where the prober holds it; met as `how` says, `page`,
-/// `bare` or `postgresql` (Q-249, Q-264): held where it found nothing.
+/// `bare` or `nts` (Q-249): held where it found nothing.
 fn tls_audited(
     namespace: &str,
     at: (Ipv4Addr, u16),
@@ -316,7 +314,7 @@ mod tests {
         );
         assert_eq!(
             tls_target("db.example.org:5432"),
-            Some(("db.example.org", 5432, "postgresql"))
+            Some(("db.example.org", 5432, "bare"))
         );
         assert_eq!(
             tls_target("gw.example.org:8443"),
