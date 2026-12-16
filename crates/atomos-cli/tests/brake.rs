@@ -1,0 +1,975 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos approve` and `atomos brake show` from the outside (decision
+//! 0097): an approval names every act it covers, as the machine counts it
+//! against the version before, and is shown before it is signed; a project
+//! of one administrator admits a second only with the recovery key; one of
+//! several approves by four eyes, the same key never twice; a release held
+//! back is published once its approval is complete; and what the project
+//! recorded is shown, its alerts first in every run.
+
+#[expect(
+    dead_code,
+    reason = "a build's keys, a program's stand-in and the manual's reader: this target signs \
+              approvals and builds nothing"
+)]
+mod common;
+
+use std::path::Path;
+
+use atomos_brake::class::Class;
+use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
+use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey};
+use secrecy::ExposeSecret as _;
+
+use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
+
+/// A project made by `atomos init` in a directory of this test's own,
+/// administered by `ada`, whose key is the test's, with its recovery key in
+/// `recovery.txt` beside it: the directory, and the project's name -- its
+/// machine's too.
+fn project_of_ada(name: &str) -> (Workspace, String) {
+    let at = Workspace::new(&format!("brake-{name}"));
+    let recovery = at.join("recovery.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--administrator",
+            "ada",
+            "--mail",
+            "ada@example.org",
+            "--recovery-key-file",
+            &recovery,
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let name = project
+        .lines()
+        .find_map(|line| line.strip_prefix("name: "))
+        .expect("a name")
+        .to_owned();
+    (at, name)
+}
+
+/// The project in `at` given a second machine, `second`, beside the one
+/// `atomos init` made.
+fn with_second(at: &Path) {
+    let file = at.join("atomos.project.yaml");
+    let project = std::fs::read_to_string(&file).expect("the project");
+    assert_eq!(
+        project.matches("    instances: one\n").count(),
+        1,
+        "{project}"
+    );
+    std::fs::write(
+        &file,
+        project.replace(
+            "    instances: one\n",
+            "    instances: one\n  - name: second\n    instances: one\n",
+        ),
+    )
+    .expect("written");
+}
+
+/// `name`, an administrator of `key`.
+fn administrator(name: &str, key: PublicKey) -> Administrator {
+    Administrator {
+        name: name.to_owned(),
+        key,
+        created: "2026-12-01".parse().expect("a day"),
+        expires: "2099-12-01".parse().expect("a day"),
+    }
+}
+
+/// The recovery key of the project in `at`, from the file `atomos init`
+/// wrote it to: its public half, as the image declares it.
+fn recovery_of(at: &Path) -> PublicKey {
+    atomos_vault::administrator::RecoveryKey::read(
+        &std::fs::read_to_string(at.join("recovery.txt")).expect("the recovery key"),
+    )
+    .expect("it reads")
+    .public()
+    .expect("public")
+}
+
+/// `anna` admitted to the project in `at` by `ada`, her key in `at`: the
+/// key's file.
+fn anna_admitted(at: &Path) -> std::path::PathBuf {
+    let anna = at.join("anna/id_atomos");
+    let (ok, said) = run_as(
+        at,
+        &anna,
+        &["admin", "init", "anna", "--mail", "anna@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let fingerprint = opened(&anna).public().expect("public").fingerprint();
+    let (ok, said) = run(
+        at,
+        // An owner: a machine takes approvals from owners alone (decision
+        // 0096).
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint,
+            "--right",
+            "full",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    anna
+}
+
+/// A manifest of `version` of the machine of the project `name`, declaring
+/// `administrators`, signed with `key` and written as `file` into the
+/// versions kept of the machine in the keys directories under `to`, as
+/// `atomos publish` keeps what it pushes. Its SHA-256, the statement a
+/// machine names it by.
+fn published(
+    (to, name): (&Path, &str),
+    (file, version): (&str, &str),
+    declared: Declared,
+    key: &PrivateKey,
+) -> [u8; 32] {
+    published_for((to, name, name), (file, version), declared, key)
+}
+
+/// [`published`], of the machine `machine` of the project `name`.
+fn published_for(
+    (to, name, machine): (&Path, &str, &str),
+    (file, version): (&str, &str),
+    declared: Declared,
+    key: &PrivateKey,
+) -> [u8; 32] {
+    let held = Held {
+        bytes: 1,
+        sha256: [1; 32],
+    };
+    let manifest = Manifest {
+        project: name.to_owned(),
+        machine: machine.to_owned(),
+        version: version.to_owned(),
+        requires: None,
+        root_hash: [2; 32],
+        system: held,
+        verity: held,
+        uki: held,
+        requirements: atomos_hardware::requirements::Requirements::default(),
+        expires: "2099-01-15".parse().expect("a day"),
+        declared,
+        purpose: Purpose::Update,
+    };
+    let directory = to.join(machine).join("published");
+    std::fs::create_dir_all(&directory).expect("made");
+    let signed = manifest.signed(key).expect("signed");
+    std::fs::write(directory.join(file), &signed).expect("written");
+    atomos_cryptography::digest::sha256(signed.as_bytes())
+}
+
+/// The approval written beside the manifest whose SHA-256 is `statement`
+/// in `directory`, as the machine asks for it.
+fn approval_beside(directory: &Path, statement: [u8; 32]) -> atomos_brake::approval::Signed {
+    let named = directory.join(format!("approval.{}", hex::encode(statement)));
+    atomos_brake::approval::read(&std::fs::read(&named).expect("an approval")).expect("read")
+}
+
+/// A project of ada, with its recovery key, and under its `published` a
+/// release by ada that adds bert, the version before kept beside it: the
+/// directory, the project's name and the release's statement.
+fn bert_released() -> (Workspace, String, [u8; 32]) {
+    let (at, name) = project_of_ada("recovery");
+    let ada = opened(&common::administrator_key(&at));
+    let to = at.join("atomos.project.keys");
+    let ada_alone = vec![administrator("ada", ada.public().expect("public"))];
+    let declared = |administrators: Vec<Administrator>| Declared {
+        recovery: Some(recovery_of(&at)),
+        ..Declared::administrators(administrators)
+    };
+    published(
+        (&to, &name),
+        ("manifest.before", "20261216T0000Z"),
+        declared(ada_alone.clone()),
+        &ada,
+    );
+    let mut with_bert = ada_alone.clone();
+    with_bert.push(administrator(
+        "bert",
+        PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public"),
+    ));
+    let statement = published(
+        (&to, &name),
+        ("manifest", "20261216T0100Z"),
+        declared(with_bert),
+        &ada,
+    );
+    (at, name, statement)
+}
+
+#[test]
+fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key() {
+    let (at, name, statement) = bert_released();
+    let to = at.join("atomos.project.keys");
+    let statement_hex = hex::encode(statement);
+    // Ada alone: every act shown, the approval signed -- and short of the
+    // recovery key, which going from one administrator to two needs.
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "approve",
+            &statement_hex,
+            "--because",
+            "bert joins the team",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(says_whole(&said, "1 administrator grants: bert"), "{said}");
+    assert!(
+        says_whole(&said, "1 publications: 20261216T0100Z"),
+        "{said}"
+    );
+    assert!(
+        says_whole(&said, "Approval awaiting another signature")
+            && says_whole(&said, "the recovery key's signature"),
+        "{said}"
+    );
+    let directory = to.join(&name).join("published");
+    let first = approval_beside(&directory, statement);
+    assert_eq!(first.signatures.len(), 1);
+    assert_eq!(first.approval.because, "bert joins the team");
+    let acts: Vec<(Class, u64, Vec<String>)> = first.approval.statements[0]
+        .acts
+        .iter()
+        .map(|act| (act.class, act.weight, act.objects.clone()))
+        .collect();
+    assert_eq!(
+        acts,
+        [
+            (Class::Publications, 1, vec!["20261216T0100Z".to_owned()]),
+            (Class::AdministratorGrants, 1, vec!["bert".to_owned()]),
+        ]
+    );
+    // The same key again: refused, nothing signed twice.
+    let (ok, said) = run(&at, &["--yes", "approve", &statement_hex], &[PHRASE]);
+    assert!(
+        !ok && said.contains("signed with this key already"),
+        "{said}"
+    );
+    // Another reason than the one signed: refused.
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "approve",
+            &statement_hex,
+            "--because",
+            "another reason",
+        ],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("leave out --because"), "{said}");
+    // The recovery key, read from its file: complete, and recorded.
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "approve",
+            &statement_hex,
+            "--recovery",
+            "--recovery-key-file",
+            "recovery.txt",
+        ],
+        &[],
+    );
+    assert!(ok, "{said}");
+    assert!(says_whole(&said, "Approved"), "{said}");
+    assert_eq!(approval_beside(&directory, statement).signatures.len(), 2);
+    let (ok, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(ok, "{shown}");
+    assert!(
+        shown.contains(&format!("Released: {statement_hex} administrator grants by ada, 1 (bert), by ada and the recovery key")),
+        "{shown}"
+    );
+    assert!(shown.contains(", an approval beside it"), "{shown}");
+}
+
+#[test]
+fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_complete() {
+    let (at, name) = project_of_ada("four-eyes");
+    let anna_key = anna_admitted(&at);
+    let ada = opened(&common::administrator_key(&at));
+    let anna = opened(&anna_key);
+    let to = at.join("atomos.project.keys");
+    let both = vec![
+        administrator("ada", ada.public().expect("public")),
+        administrator("anna", anna.public().expect("public")),
+    ];
+    published(
+        (&to, &name),
+        ("manifest", "20261216T0000Z"),
+        Declared::administrators(both.clone()),
+        &ada,
+    );
+    // A release held back that removes anna: four eyes, as several are
+    // there; recorded nowhere until approved.
+    let statement = published(
+        (&to, &name),
+        ("manifest.planned", "20261216T0100Z"),
+        Declared::administrators(both[..1].to_vec()),
+        &ada,
+    );
+    let approve = |key: &Path, extra: &[&str]| {
+        let mut arguments = vec!["--yes", "approve", "--machine", &name];
+        arguments.extend_from_slice(extra);
+        run_as(&at, key, &arguments, &[PHRASE])
+    };
+    let (ok, said) = approve(
+        &common::administrator_key(&at),
+        &["--because", "anna leaves the team"],
+    );
+    assert!(ok, "{said}");
+    assert!(
+        says_whole(&said, "1 administrator removals: anna"),
+        "{said}"
+    );
+    assert!(
+        says_whole(&said, "held back until complete") && says_whole(&said, "2 signatures"),
+        "{said}"
+    );
+    let directory = to.join(&name).join("published");
+    assert!(
+        directory.join("manifest.planned").is_file(),
+        "held back still"
+    );
+    // The second administrator: shown what the first signed, co-signing
+    // completes it, and the release is put in place.
+    let (ok, said) = approve(&anna_key, &[]);
+    assert!(ok, "{said}");
+    assert!(says_whole(&said, "held back and now published"), "{said}");
+    assert!(!directory.join("manifest.planned").exists());
+    assert_eq!(
+        atomos_cryptography::digest::sha256(
+            &std::fs::read(directory.join("manifest")).expect("published")
+        ),
+        statement
+    );
+    assert_eq!(approval_beside(&directory, statement).signatures.len(), 2);
+    let (ok, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(ok && shown.contains("Planned: "), "{shown}");
+}
+
+/// A project of ada, and under its `published` a release by ada that adds
+/// three administrators, the version before kept beside it: the directory,
+/// the project's name and the release's statement.
+fn three_granted(label: &str) -> (Workspace, String, [u8; 32]) {
+    let (at, name) = project_of_ada(label);
+    let ada = opened(&common::administrator_key(&at));
+    let to = at.join("atomos.project.keys");
+    let ada_alone = vec![administrator("ada", ada.public().expect("public"))];
+    let mut more = ada_alone.clone();
+    for number in 0..3 {
+        more.push(administrator(
+            &format!("granted-{number}"),
+            PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+        ));
+    }
+    published(
+        (&to, &name),
+        ("manifest.before", "20261216T0000Z"),
+        Declared::administrators(ada_alone),
+        &ada,
+    );
+    let statement = published(
+        (&to, &name),
+        ("manifest", "20261216T0100Z"),
+        Declared::administrators(more),
+        &ada,
+    );
+    (at, name, statement)
+}
+
+/// The release of `name` under `at`'s `published`, of `statement`,
+/// recorded in the project's record as a machine blocks it: three grants
+/// to a project of one want the recovery key.
+fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
+    let to = at.join("atomos.project.keys");
+    let manifest = atomos_update::manifest::read(
+        &std::fs::read(to.join(name).join("published").join("manifest")).expect("the manifest"),
+    )
+    .expect("it reads")
+    .manifest;
+    let before = atomos_update::manifest::read(
+        &std::fs::read(to.join(name).join("published").join("manifest.before"))
+            .expect("the manifest"),
+    )
+    .expect("it reads")
+    .manifest;
+    let mut ledger = atomos_brake::ledger::Ledger::default();
+    let acts = atomos_update::braked::acts(
+        &before.declared,
+        &atomos_update::braked::Publish {
+            statement,
+            signer: "ada",
+            version: &manifest.version,
+            declared: &manifest.declared,
+        },
+        &[],
+    );
+    let now = atomos_brake::clock::Reading {
+        wall: i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_millis(),
+        )
+        .expect("in range"),
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    };
+    for act in &acts {
+        ledger
+            .append(
+                now,
+                atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                    class: act.class,
+                    actor: act.actor.clone(),
+                    weight: act.weight,
+                    objects: act.objects.clone(),
+                    statement,
+                    outcome: atomos_brake::ledger::Outcome::Blocked(
+                        atomos_brake::ledger::Block::Consent,
+                    ),
+                }),
+            )
+            .expect("appended");
+    }
+    let records = at.join("atomos.project.brake");
+    std::fs::create_dir_all(&records).expect("made");
+    std::fs::write(records.join(format!("{name}.ledger")), ledger.text()).expect("recorded");
+}
+
+#[test]
+fn what_is_blocked_is_said_first_by_every_run() {
+    let (at, name, statement) = three_granted("alerts");
+    recorded_blocked(&at, &name, statement);
+    // Every run says it first -- before what the command says.
+    let (ok, said) = run(&at, &["validate"], &[]);
+    let alert = format!("{name}: 3 administrator grants by ada blocked until approved");
+    assert!(said.contains(&alert), "{ok} {said}");
+    let (_, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(
+        shown.contains(&format!("ALERT: {}", &alert[name.len() + 2..])),
+        "{shown}"
+    );
+}
+
+#[test]
+fn an_approval_names_what_it_covers_and_nothing_unnamed_is_approved() {
+    let (at, name, statement) = three_granted("unnamed");
+    let ada = opened(&common::administrator_key(&at));
+    let to = at.join("atomos.project.keys");
+    // An approval there that names fewer acts than counted now: refused,
+    // nothing signed.
+    let narrow = atomos_brake::approval::Approval {
+        project: name.clone(),
+        because: "fewer".to_owned(),
+        statements: vec![atomos_brake::approval::Statement {
+            digest: statement,
+            actor: "ada".to_owned(),
+            acts: vec![atomos_brake::approval::Named {
+                class: Class::AdministratorGrants,
+                weight: 1,
+                objects: vec!["granted-0".to_owned()],
+            }],
+        }],
+    }
+    .signed(&ada)
+    .expect("signed");
+    let beside = to
+        .join(&name)
+        .join("published")
+        .join(format!("approval.{}", hex::encode(statement)));
+    std::fs::write(&beside, narrow.text()).expect("written");
+    let (ok, said) = run(
+        &at,
+        &["--yes", "approve", &hex::encode(statement)],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("names other acts"), "{said}");
+    std::fs::remove_file(&beside).expect("taken away");
+    // What is not a statement, or none published, or nothing named.
+    for (arguments, refusal) in [
+        (vec!["approve", "abc"], "is no statement"),
+        (vec!["approve", &"00".repeat(32)], "no publication kept is"),
+        (vec!["approve"], "name what to approve"),
+        (vec!["approve", "--machine", "nowhere"], "is no machine of"),
+    ] {
+        let (ok, said) = run(&at, &arguments, &[PHRASE]);
+        assert!(!ok && said.contains(refusal), "{arguments:?}: {said}");
+    }
+    // No reason given for a first signature: refused.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "approve", &hex::encode(statement)],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("says why"), "{said}");
+}
+
+/// `atomos --yes approve <arguments>` in `at` as the
+/// administrator of `key`: whether it succeeded, and what it said.
+fn approving(at: &Path, key: &Path, arguments: &[&str]) -> (bool, String) {
+    let mut all = vec!["--yes", "approve"];
+    all.extend_from_slice(arguments);
+    run_as(at, key, &all, &[PHRASE])
+}
+
+#[test]
+fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
+    let (at, _, statement) = three_granted("unsigned");
+    let ada = common::administrator_key(&at);
+    let hex = hex::encode(statement);
+    let because = ["--because", "three join the team"];
+    let refused = |arguments: &[&str], why: &str| {
+        let (ok, said) = approving(&at, &ada, arguments);
+        assert!(!ok && said.contains(why), "{arguments:?}: {said}");
+    };
+    // Nobody at a terminal to read the acts, and no --yes: nothing signed.
+    let (ok, said) = run(&at, &["approve", &hex, "--because", "r"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("an approval is signed only once a person read its acts"),
+        "{said}"
+    );
+    // A key the project does not admit, and a recovery key not its own.
+    let stranger = at.join("stranger/id_atomos");
+    let (ok, said) = run_as(
+        &at,
+        &stranger,
+        &["admin", "init", "eve", "--mail", "eve@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = approving(&at, &stranger, &[&hex, because[0], because[1]]);
+    assert!(!ok && said.contains("none the project admits"), "{said}");
+    let other = atomos_vault::administrator::RecoveryKey::generate().expect("a key");
+    std::fs::write(
+        at.join("other.txt"),
+        other.printed().expect("printed").expose_secret(),
+    )
+    .expect("written");
+    refused(
+        &[
+            &hex,
+            because[0],
+            because[1],
+            "--recovery",
+            "--recovery-key-file",
+            "other.txt",
+        ],
+        "is not the project's",
+    );
+}
+
+#[test]
+fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
+    let (at, name, statement) = three_granted("uncounted");
+    with_second(&at);
+    let ada = common::administrator_key(&at);
+    let hex = hex::encode(statement);
+    let refused = |arguments: &[&str], why: &str| {
+        let (ok, said) = approving(&at, &ada, arguments);
+        assert!(!ok && said.contains(why), "{arguments:?}: {said}");
+    };
+    // A machine of the project nothing was published to.
+    refused(
+        &["--machine", "second", "--because", "x"],
+        "second has no publication kept in",
+    );
+    // --against for more than one machine; a release of another machine;
+    // --against that cannot be read, or is no manifest.
+    refused(
+        &["--machine", &name, "--machine", "second", "--against", "x"],
+        "--against names what one machine runs",
+    );
+    let to = at.join("atomos.project.keys");
+    // A machine that is none of the project's; and one whose versions are
+    // kept elsewhere, where another machine's publication lies.
+    refused(&["--machine", "other"], "is no machine of");
+    let other = at.join("other-keys");
+    std::fs::create_dir_all(other.join("published")).expect("made");
+    std::fs::copy(
+        to.join(&name).join("published").join("manifest"),
+        other.join("published/manifest"),
+    )
+    .expect("copied");
+    refused(
+        &["--machine", "other", "--keys", &other.display().to_string()],
+        "is approved only as other of",
+    );
+    refused(
+        &[
+            "--machine",
+            &name,
+            "--machine",
+            "other",
+            "--keys",
+            &other.display().to_string(),
+        ],
+        "--keys names where one machine's versions are kept",
+    );
+    refused(
+        &["--machine", &name, "--against", "nowhere"],
+        "reading nowhere",
+    );
+    std::fs::write(at.join("garbage"), "no manifest").expect("written");
+    refused(
+        &["--machine", &name, "--against", "garbage"],
+        "garbage does not read",
+    );
+    // Nothing published before, to count against.
+    let before = to.join(&name).join("published").join("manifest.before");
+    std::fs::rename(&before, at.join("kept")).expect("moved");
+    refused(&["--machine", &name], "nothing was published to");
+    std::fs::rename(at.join("kept"), &before).expect("moved back");
+    // A project file that does not read: no machine to look in for a
+    // statement.
+    let project = at.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&project).expect("read");
+    std::fs::write(&project, "machines: [").expect("written");
+    let (ok, said) = run(&at, &["approve", &hex], &[PHRASE]);
+    assert!(!ok, "{said}");
+    std::fs::write(&project, text).expect("written back");
+    // An approval beside that cannot be read.
+    let beside = to
+        .join(&name)
+        .join("published")
+        .join(format!("approval.{hex}"));
+    std::fs::create_dir(&beside).expect("a directory in its place");
+    refused(&[&hex], "reading");
+    std::fs::remove_dir(&beside).expect("removed");
+    // A release signed by no administrator the project admits.
+    let foreign = PrivateKey::generate().expect("a key");
+    let elsewhere = at.join("elsewhere");
+    published(
+        (&elsewhere, &name),
+        ("manifest", "20261216T0200Z"),
+        Declared::administrators(vec![administrator(
+            "eve",
+            foreign.public().expect("public"),
+        )]),
+        &foreign,
+    );
+    let (ok, said) = run_as(
+        &at,
+        &ada,
+        &[
+            "--yes",
+            "approve",
+            "--machine",
+            &name,
+            "--keys",
+            &elsewhere.join(&name).display().to_string(),
+            "--against",
+            &before.display().to_string(),
+        ],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("is signed by no administrator"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
+    let (at, name, statement) = bert_released();
+    let ada = common::administrator_key(&at);
+    let hex = hex::encode(statement);
+    let directory = at.join("atomos.project.keys").join(&name).join("published");
+    let recovered = [
+        "--because",
+        "bert joins the team",
+        "--recovery",
+        "--recovery-key-file",
+        "recovery.txt",
+    ];
+    // Where the approval is staged, a directory: nothing written.
+    let staged = directory.join(format!("approval.{hex}.new"));
+    std::fs::create_dir(&staged).expect("a directory in its place");
+    let mut arguments = vec![hex.as_str()];
+    arguments.extend(recovered);
+    let (ok, said) = approving(&at, &ada, &arguments);
+    assert!(!ok && said.contains("writing "), "{said}");
+    std::fs::remove_dir(&staged).expect("removed");
+    // A release held back, complete with the recovery key, over a
+    // published manifest that is no file: it is not put in place.
+    std::fs::rename(
+        directory.join("manifest"),
+        directory.join("manifest.planned"),
+    )
+    .expect("held back");
+    std::fs::create_dir_all(directory.join("manifest/inside")).expect("in its place");
+    let before = directory.join("manifest.before").display().to_string();
+    let mut arguments = vec!["--machine", name.as_str(), "--against", before.as_str()];
+    arguments.extend(recovered);
+    let (ok, said) = approving(&at, &ada, &arguments);
+    assert!(!ok && said.contains("in place"), "{said}");
+    assert!(
+        directory.join("manifest.planned").is_file(),
+        "held back still"
+    );
+}
+
+#[test]
+fn an_approval_that_does_not_hold_is_refused_and_writes_nothing() {
+    let (at, name, statement) = three_granted("unheld");
+    let ada = common::administrator_key(&at);
+    let hex = hex::encode(statement);
+    let because = ["--because", "three join the team"];
+    let refused = |arguments: &[&str], why: &str| {
+        let (ok, said) = approving(&at, &ada, arguments);
+        assert!(!ok && said.contains(why), "{arguments:?}: {said}");
+    };
+    let to = at.join("atomos.project.keys");
+    let before = to.join(&name).join("published").join("manifest.before");
+    let beside = to
+        .join(&name)
+        .join("published")
+        .join(format!("approval.{hex}"));
+    // An approval beside of another project, naming these acts: co-signed
+    // by the recovery key, it holds for no machine, and nothing is written.
+    let (ok, said) = approving(&at, &ada, &[&hex, because[0], because[1]]);
+    assert!(ok, "{said}");
+    let mut foreign_approval = approval_beside(&to.join(&name).join("published"), statement);
+    foreign_approval.approval.project = "elsewhere".to_owned();
+    let resigned = foreign_approval
+        .approval
+        .clone()
+        .signed(&opened(&ada))
+        .expect("signed");
+    std::fs::write(&beside, resigned.text()).expect("written");
+    refused(
+        &[&hex, "--recovery", "--recovery-key-file", "recovery.txt"],
+        "does not hold for",
+    );
+    assert_eq!(
+        approval_beside(&to.join(&name).join("published"), statement).text(),
+        resigned.text()
+    );
+    // The same reason again, by the key that signed: the reason holds,
+    // the key does not.
+    std::fs::remove_file(&beside).expect("removed");
+    let (ok, said) = approving(&at, &ada, &[&hex, because[0], because[1]]);
+    assert!(ok, "{said}");
+    refused(
+        &[&hex, because[0], because[1]],
+        "signed with this key already",
+    );
+    // Counted against what --against names: the same acts.
+    std::fs::remove_file(&beside).expect("removed");
+    let (ok, said) = approving(
+        &at,
+        &ada,
+        &[
+            "--machine",
+            &name,
+            "--against",
+            &before.display().to_string(),
+            because[0],
+            because[1],
+        ],
+    );
+    assert!(
+        ok && says_whole(
+            &said,
+            "3 administrator grants: granted-0, granted-1, granted-2"
+        ),
+        "{said}"
+    );
+    // A recovery key in the project's file that does not read: refused as
+    // the project is read.
+    let file = at.join("atomos.project.yaml");
+    let project = std::fs::read_to_string(&file).expect("the project");
+    let key = recovery_of(&at).to_string();
+    std::fs::write(&file, project.replacen(&key, "ssh-ed25519 nothing", 1)).expect("spoilt");
+    let (ok, said) = approving(&at, &ada, &[&hex]);
+    assert!(!ok && said.contains("recovery"), "{said}");
+}
+
+#[test]
+fn one_approval_names_several_machines_and_a_co_signer_the_actor_added_is_no_second_pair() {
+    let (at, name) = project_of_ada("several");
+    with_second(&at);
+    let anna_key = anna_admitted(&at);
+    let ada_key = common::administrator_key(&at);
+    let ada = opened(&ada_key);
+    let anna = opened(&anna_key);
+    let to = at.join("atomos.project.keys");
+    let both = vec![
+        administrator("ada", ada.public().expect("public")),
+        administrator("anna", anna.public().expect("public")),
+    ];
+    let mut three = both.clone();
+    three.push(administrator(
+        "cleo",
+        PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public"),
+    ));
+    let mut statements = Vec::new();
+    for machine in [name.as_str(), "second"] {
+        published_for(
+            (&to, &name, machine),
+            ("manifest.before", "20261216T0000Z"),
+            Declared::administrators(both.clone()),
+            &ada,
+        );
+        statements.push(published_for(
+            (&to, &name, machine),
+            ("manifest", "20261216T0100Z"),
+            Declared::administrators(three.clone()),
+            &ada,
+        ));
+    }
+    // The project's record says ada added anna today, on the first
+    // machine.
+    let now = atomos_brake::clock::Reading {
+        wall: i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_millis(),
+        )
+        .expect("in range"),
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    };
+    let mut ledger = atomos_brake::ledger::Ledger::default();
+    ledger
+        .append(
+            now,
+            atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                class: Class::AdministratorGrants,
+                actor: "ada".to_owned(),
+                weight: 1,
+                objects: vec!["anna".to_owned()],
+                statement: [5; 32],
+                outcome: atomos_brake::ledger::Outcome::Executed,
+            }),
+        )
+        .expect("appended");
+    let records = at.join("atomos.project.brake");
+    std::fs::create_dir_all(&records).expect("made");
+    std::fs::write(records.join(format!("{name}.ledger")), ledger.text()).expect("recorded");
+    let machines = ["--machine", name.as_str(), "--machine", "second"];
+    // ada signs one approval of both, written beside each.
+    let mut arguments = machines.to_vec();
+    arguments.extend(["--because", "cleo joins the team"]);
+    let (ok, said) = approving(&at, &ada_key, &arguments);
+    assert!(ok && says_whole(&said, "2 signatures"), "{said}");
+    for (machine, statement) in [name.as_str(), "second"].iter().zip(&statements) {
+        assert_eq!(
+            approval_beside(&to.join(machine).join("published"), *statement)
+                .signatures
+                .len(),
+            1
+        );
+    }
+    // The same beside each: read as one, and ada's key signed it.
+    let (ok, said) = approving(&at, &ada_key, &machines);
+    assert!(
+        !ok && said.contains("signed with this key already"),
+        "{said}"
+    );
+    // anna co-signs: four eyes on the second machine; on the first, ada
+    // added her today, and she is no second pair of eyes there.
+    let (ok, said) = approving(&at, &anna_key, &machines);
+    assert!(ok, "{said}");
+    assert!(
+        says_whole(
+            &said,
+            "a signature of an administrator neither ada nor one ada added in the last day"
+        ),
+        "{said}"
+    );
+    // One taken away: the approvals beside differ, and one names them all.
+    std::fs::remove_file(
+        to.join("second")
+            .join("published")
+            .join(format!("approval.{}", hex::encode(statements[1]))),
+    )
+    .expect("removed");
+    let (ok, said) = approving(&at, &ada_key, &machines);
+    assert!(!ok && said.contains("differ"), "{said}");
+}
+
+#[test]
+fn an_approval_by_a_key_the_machine_does_not_trust_names_the_signature_it_still_needs() {
+    // The security review, finding 2: an approval no administrator the
+    // machine runs with and not the recovery key signed releases nothing.
+    // ada is the project's administrator, but the version the machine
+    // runs trusts cleo alone: her signature is passed over, and the
+    // approval says what it still needs -- nothing recorded as approved.
+    let (at, name) = project_of_ada("untrusted");
+    let ada_key = common::administrator_key(&at);
+    let ada = opened(&ada_key);
+    let to = at.join("atomos.project.keys");
+    let cleo = administrator(
+        "cleo",
+        PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public"),
+    );
+    published_for(
+        (&to, &name, &name),
+        ("manifest.before", "20261216T0000Z"),
+        Declared::administrators(vec![cleo.clone()]),
+        &ada,
+    );
+    published_for(
+        (&to, &name, &name),
+        ("manifest", "20261216T0100Z"),
+        Declared::administrators(vec![
+            cleo,
+            administrator("ada", ada.public().expect("public")),
+        ]),
+        &ada,
+    );
+    let (ok, said) = approving(
+        &at,
+        &ada_key,
+        &["--machine", name.as_str(), "--because", "ada joins cleo"],
+    );
+    assert!(ok, "{said}");
+    assert!(
+        says_whole(
+            &said,
+            "a signature of an administrator it runs with, or the recovery key's"
+        ),
+        "{said}"
+    );
+    assert!(
+        !at.join("atomos.project.brake")
+            .join(format!("{name}.ledger"))
+            .is_file(),
+        "recorded as approved"
+    );
+}

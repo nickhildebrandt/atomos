@@ -424,7 +424,11 @@ its own, on the target, with no socket at all, and [decision
 what an image needs of a machine's hardware, what a machine has as its
 kernel says it and the one comparison of the two a leaf both the build and
 the updater on the target reach, so that what the installer refuses, the
-updater and `atomos doctor` refuse).
+updater and `atomos doctor` refuse, and [decision
+0097](docs/decisions/0097-the-velocity-brake.md), which made the velocity
+brake -- one count, one ledger and one approval, executed alike by every
+party where an act takes effect and signed in the command line -- a crate
+of its own that none of them owns).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -477,6 +481,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
+| `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -512,6 +517,14 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-init`, whose reader of systemd-boot's variables PID 1 reads the
   entry it started with, and on `atomos-journal`. It runs on the target,
   as the units of the `updates` module ask it (decision 0067).
+- `atomos-brake` depends on `atomos-vault`, whose reader of keys and
+  signatures checks an approval, on `atomos-cryptography`, whose SHA-256
+  chains the ledger and names a statement, and on `atomos-journal`. It is
+  pure -- no process, no file, no clock read -- so that every executor, on
+  the target or beside it, counts and decides by one function, and the
+  command line signs what they check: `atomos-update` executes it on the
+  machine, `atomos-config` reads a project's limits into it, `atomos-cli`
+  signs its approvals (decision 0097).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`

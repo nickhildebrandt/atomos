@@ -216,6 +216,8 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 3, column: 1 },
             administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
         });
         // Its network bound to no socket is said too, of every machine
         // whose installer would say it: not what is asked here.
@@ -305,6 +307,8 @@ fn a_class_names_no_network_for_a_receiver_it_does_not_run() {
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 3, column: 1 },
         administrators: Vec::new(),
+        recovery: None,
+        brake: atomos_brake::limits::Limits::default(),
     });
     assert!(
         !atomos_config::decisions::derive(&config)

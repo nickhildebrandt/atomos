@@ -87,6 +87,11 @@ pub struct Project {
     /// for it, and every use of it.
     #[serde(default)]
     pub recovery: Option<crate::schema::recovery::Recovery>,
+    /// The velocity brake's limits (decision 0097): for each class of
+    /// security-critical acts, how many one administrator may make in an
+    /// hour and a day before the next waits for an approval.
+    #[serde(default)]
+    pub brake: Option<crate::schema::brake::Brake>,
     /// What the project's machines are used for: `commercial`, the default
     /// and the safe answer under a feed's terms; `not_for_profit`, a home, a
     /// club or a charity; or `licensed`, a company that holds a commercial
@@ -511,6 +516,9 @@ impl Project {
         crate::coherence::acknowledge::validate(path, &self.acknowledge)?;
         if let Some(cache) = &self.cache {
             crate::schema::cache::validate(path, cache)?;
+        }
+        if let Some(brake) = &self.brake {
+            crate::schema::brake::validate(path, brake)?;
         }
         if let Some(dns) = &self.dns {
             let networks: Vec<&str> = self
@@ -1199,6 +1207,8 @@ fn assemble_one(
             },
         ),
         project_firewall: project.firewall.clone(),
+        brake: project.brake.clone(),
+        administration: administration(project, project_path),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1237,6 +1247,56 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
         project: project.name.value.clone(),
         at: at(&first.name),
         administrators,
+        recovery: project.recovery.as_ref().and_then(|recovery| {
+            let read = crate::schema::recovery::read(project_path, recovery).ok()?;
+            Some(crate::schema::update::RecoveryKey {
+                key: read.key,
+                at: at(&recovery.key),
+            })
+        }),
+        // Checked as the project was read (`Project::check`): what does not
+        // read was refused there.
+        brake: crate::schema::brake::limits(project_path, project.brake.as_ref())
+            .unwrap_or_default(),
+    })
+}
+
+/// Who administers a project and how many machines it has, as the warning
+/// of a lone administrator weighs it (decision 0097).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Administration {
+    /// The project's owners, by name: the administrators it admits who hold
+    /// `full` -- every approver a machine verifies, and so the four eyes a
+    /// machine's brake can have (decision 0096).
+    pub administrators: Vec<String>,
+    /// How many machines it has: a class, any number of devices, counts as
+    /// more than any number.
+    pub machines: usize,
+    /// Where its first administrator is written.
+    pub at: Location,
+}
+
+/// [`Administration`] of `project`, read from `project_path`: none where it
+/// lists no administrator.
+fn administration(project: &Project, project_path: &str) -> Option<Administration> {
+    let first = project.administrators.first()?;
+    Some(Administration {
+        administrators: crate::schema::administrators::owners(
+            project_path,
+            &project.administrators,
+        )
+        .into_iter()
+        .map(|administrator| administrator.name)
+        .collect(),
+        machines: project
+            .machines
+            .iter()
+            .map(|entry| match entry.instances.value {
+                Instances::One => 1,
+                Instances::Many => usize::MAX,
+            })
+            .fold(0, usize::saturating_add),
+        at: at(&first.name),
     })
 }
 
@@ -1480,6 +1540,16 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     }
     if let Some(published) = &config.published {
         take(published.at, "administrators", "administrators");
+    }
+    if let Some(administration) = &config.administration {
+        take(administration.at, "administrators", "administrators");
+    }
+    for (_, _, _, rate) in config
+        .brake
+        .iter()
+        .flat_map(crate::schema::brake::Brake::rates)
+    {
+        take(at(rate), "brake", "brake");
     }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");

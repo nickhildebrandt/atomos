@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The velocity brake (decision 0097): one mechanism for every
+//! security-critical act atomos executes, wherever it takes effect.
+//!
+//! A single act never brakes. What is counted is many acts of one
+//! [`class`](class::Class) by one actor -- an administrator, by name, never a
+//! key -- in two sliding windows, an hour and a day, each weighted by its
+//! effect: a publish that adds 300 administrators counts 300, not one. At
+//! half a class's [`limit`](limits::Limit) an alert goes out; an act that
+//! would take the count past the limit is **blocked**, whole, and stays
+//! blocked until administrators **approve** it. There is no waiting time
+//! anywhere: a blocked act does not pass by being left alone, and an
+//! approved one passes at once (the owner, 2026-12-16).
+//!
+//! - [`class`]: the closed catalogue of classes, each with what one act is,
+//!   its absolute default limits and the executors that count it.
+//! - [`limits`]: the limits an executor holds acts to, as the image carries
+//!   them.
+//! - [`clock`]: how long ago an entry was made -- the least the wall clock,
+//!   the boot's monotonic clock and the TPM's clock say, so that no clock
+//!   set forward shortens a window.
+//! - [`ledger`]: the executor's own record of every act it decided, chained
+//!   entry to entry by SHA-256; the counts are a function of it, never a
+//!   number of their own that a restart could lose.
+//! - [`approval`]: what administrators sign to let named statements pass --
+//!   a plan before an executor sees them, a release after one blocked them;
+//!   four eyes where the project has several administrators, the one alone
+//!   where it has one.
+//! - [`decision`]: an act judged against the ledger, the limits and the
+//!   clock: passed, alerted or blocked.
+//! - [`metrics`]: the whole evaluation in the exposition format monitoring
+//!   reads, every class and window present at every reading.
+//!
+//! It does no I/O: each executor adapts its ledger, its clock and its
+//! statements to it, and the command line computes the same functions only
+//! to show and to warn, never to decide -- the limiter stands apart from
+//! what it limits.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod approval;
+pub mod class;
+pub mod clock;
+pub mod decision;
+pub mod ledger;
+pub mod limits;
+pub mod metrics;
+mod names;

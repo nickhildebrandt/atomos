@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The velocity brake's limits (decision 0097): for a class of
+//! security-critical acts, how many one administrator may make in an hour
+//! and in a day, and how many every administrator together may, before the
+//! executor blocks the next until an approval names it.
+//!
+//! ```yaml
+//! brake:
+//!   device_admissions: [200/h, 400/d]
+//!   deletions: [2/h]
+//!   project:
+//!     deletions: [3/h]
+//! ```
+//!
+//! Optional, and so is every field: each class has atomos's defaults
+//! ([`atomos_brake::class::Class::default_limit`]), realistic for the work
+//! a project does by hand and well short of what a stolen key does in a
+//! minute -- the project's twice one administrator's. A class written takes
+//! a list of rates, a count of acts `/h`, `/d` or both -- the window not
+//! written keeps its default, an hour's held to a day written below it.
+//! Under `project`, the same for every administrator's acts together: what
+//! many keys, or a name renamed, do.
+//!
+//! A limit lowered takes effect at once: each machine judges an update by
+//! the lower of the limits it runs under and those the update declares. A
+//! limit raised above its default weakens every machine: a warning until
+//! the project acknowledges it with a reason ([`raised`]), and on each
+//! machine a weakening that needs four eyes before the version carrying it
+//! is written. Nothing is ever unlimited: bulk work beyond a limit is an
+//! approval, `atomos approve`.
+
+use atomos_brake::class::Class;
+use atomos_brake::limits::{Limit, Limits, Scope, Window};
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use super::units::{Counted, Per, Rate};
+use crate::error::Error;
+use crate::warnings::{self, Warning};
+
+/// A class's rates, as written.
+pub type Rates = Spanned<Vec<Spanned<Rate>>>;
+
+/// The block: one administrator's limits, a field for each class of the
+/// catalogue ([`atomos_brake::class::Class::ALL`]) by its word, and the
+/// project's under `project` ([`Together`]).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brake {
+    /// Administrators added, given another key or more days, or the
+    /// recovery key replaced.
+    #[serde(default)]
+    pub administrator_grants: Option<Rates>,
+    /// Administrators taken away, or their days cut.
+    #[serde(default)]
+    pub administrator_removals: Option<Rates>,
+    /// Versions published for machines.
+    #[serde(default)]
+    pub publications: Option<Rates>,
+    /// Devices admitted to the project.
+    #[serde(default)]
+    pub device_admissions: Option<Rates>,
+    /// Devices locked out of the project.
+    #[serde(default)]
+    pub device_locks: Option<Rates>,
+    /// Certificates revoked.
+    #[serde(default)]
+    pub certificate_revocations: Option<Rates>,
+    /// Shells opened on machines.
+    #[serde(default)]
+    pub shell_access: Option<Rates>,
+    /// Secrets read.
+    #[serde(default)]
+    pub secret_reads: Option<Rates>,
+    /// Secrets changed.
+    #[serde(default)]
+    pub secret_changes: Option<Rates>,
+    /// Data deleted.
+    #[serde(default)]
+    pub deletions: Option<Rates>,
+    /// Backups deleted, retention cut, a backup target taken away, or
+    /// a deletion lock lifted.
+    #[serde(default)]
+    pub backup_reductions: Option<Rates>,
+    /// Settings weakened.
+    #[serde(default)]
+    pub weakenings: Option<Rates>,
+    /// Persons' identities changed.
+    #[serde(default)]
+    pub identity_changes: Option<Rates>,
+    /// Machines contained.
+    #[serde(default)]
+    pub containment: Option<Rates>,
+    /// Every administrator's acts together, a field for each class as
+    /// above.
+    #[serde(default)]
+    pub project: Option<Spanned<Together>>,
+}
+
+/// The project's limits, `brake.project`: every administrator's acts
+/// together, a field for each class as in [`Brake`].
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Together {
+    /// Administrators added, given another key or more days, or the
+    /// recovery key replaced.
+    #[serde(default)]
+    pub administrator_grants: Option<Rates>,
+    /// Administrators taken away, or their days cut.
+    #[serde(default)]
+    pub administrator_removals: Option<Rates>,
+    /// Versions published for machines.
+    #[serde(default)]
+    pub publications: Option<Rates>,
+    /// Devices admitted to the project.
+    #[serde(default)]
+    pub device_admissions: Option<Rates>,
+    /// Devices locked out of the project.
+    #[serde(default)]
+    pub device_locks: Option<Rates>,
+    /// Certificates revoked.
+    #[serde(default)]
+    pub certificate_revocations: Option<Rates>,
+    /// Shells opened on machines.
+    #[serde(default)]
+    pub shell_access: Option<Rates>,
+    /// Secrets read.
+    #[serde(default)]
+    pub secret_reads: Option<Rates>,
+    /// Secrets changed.
+    #[serde(default)]
+    pub secret_changes: Option<Rates>,
+    /// Data deleted.
+    #[serde(default)]
+    pub deletions: Option<Rates>,
+    /// Backups deleted, retention cut, a backup target taken away, or
+    /// a deletion lock lifted.
+    #[serde(default)]
+    pub backup_reductions: Option<Rates>,
+    /// Settings weakened.
+    #[serde(default)]
+    pub weakenings: Option<Rates>,
+    /// Persons' identities changed.
+    #[serde(default)]
+    pub identity_changes: Option<Rates>,
+    /// Machines contained.
+    #[serde(default)]
+    pub containment: Option<Rates>,
+}
+
+/// [`written`](Brake::written) for a block with a field for each class.
+macro_rules! written {
+    ($name:ident) => {
+        impl $name {
+            /// Each class with what is written of it, in the catalogue's
+            /// order.
+            #[must_use]
+            pub fn written(&self) -> [(Class, Option<&Rates>); Class::ALL.len()] {
+                Class::ALL.map(|class| {
+                    let rates = match class {
+                        Class::AdministratorGrants => &self.administrator_grants,
+                        Class::AdministratorRemovals => &self.administrator_removals,
+                        Class::Publications => &self.publications,
+                        Class::DeviceAdmissions => &self.device_admissions,
+                        Class::DeviceLocks => &self.device_locks,
+                        Class::CertificateRevocations => &self.certificate_revocations,
+                        Class::ShellAccess => &self.shell_access,
+                        Class::SecretReads => &self.secret_reads,
+                        Class::SecretChanges => &self.secret_changes,
+                        Class::Deletions => &self.deletions,
+                        Class::BackupReductions => &self.backup_reductions,
+                        Class::Weakenings => &self.weakenings,
+                        Class::IdentityChanges => &self.identity_changes,
+                        Class::Containment => &self.containment,
+                    };
+                    (class, rates.as_ref())
+                })
+            }
+        }
+    };
+}
+
+written!(Brake);
+written!(Together);
+
+/// What one scope's block writes: each class with its rates.
+pub type Written<'a> = [(Class, Option<&'a Rates>); Class::ALL.len()];
+
+impl Brake {
+    /// Each scope's block -- this one an administrator's, its `project` the
+    /// project's -- with the field it is written under.
+    #[must_use]
+    pub fn scopes(&self) -> Vec<(Scope, Written<'_>, &'static str)> {
+        let mut scopes = vec![(Scope::Actor, self.written(), "brake")];
+        if let Some(project) = &self.project {
+            scopes.push((Scope::Project, project.value.written(), "brake.project"));
+        }
+        scopes
+    }
+
+    /// Every rate written, with its class, scope and field, in the
+    /// catalogue's order, an administrator's first.
+    #[must_use]
+    pub fn rates(&self) -> Vec<(Class, Scope, String, &Spanned<Rate>)> {
+        let mut rates = Vec::new();
+        for (scope, block, under) in self.scopes() {
+            for (class, written) in block {
+                for rate in written.map_or_default(|written| written.value.as_slice()) {
+                    rates.push((class, scope, format!("{under}.{}", class.word()), rate));
+                }
+            }
+        }
+        rates
+    }
+}
+
+/// The limits `brake` sets, each class and scope not written at its
+/// default -- atomos's defaults alike where there is no block.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first rate that is no count of acts an hour
+/// or a day, a window written twice, a list with nothing in it, or a class
+/// that allows more in an hour than in its day.
+pub fn limits(path: &str, brake: Option<&Brake>) -> Result<Limits, Error> {
+    let mut limits = Limits::default();
+    let Some(brake) = brake else {
+        return Ok(limits);
+    };
+    for (scope, block, under) in brake.scopes() {
+        for (class, rates) in block {
+            let Some(rates) = rates else { continue };
+            let limit = limit(
+                path,
+                (class, scope),
+                &format!("{under}.{}", class.word()),
+                rates,
+            )?;
+            limits = limits.with(class, scope, limit);
+        }
+    }
+    Ok(limits)
+}
+
+/// The limit `rates` write for `class` in `scope`, at `field`.
+fn limit(
+    path: &str,
+    (class, scope): (Class, Scope),
+    field: &str,
+    rates: &Rates,
+) -> Result<Limit, Error> {
+    let default = class.default_limit(scope);
+    let whose = match scope {
+        Scope::Actor => "one administrator",
+        Scope::Project => "every administrator together",
+    };
+    let refused = |location, problem: &str, found: String| {
+        crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: field.to_owned(),
+            problem: problem.to_owned(),
+            expected: "a count of acts an hour, a day, or both: [5/h, 10/d]".to_owned(),
+            found,
+            remedy: format!(
+                "write how many {class} {whose} may make in an hour, `/h`, and in a day, `/d`; \
+                 leave out a window to keep atomos's default, {} an hour and {} a day",
+                default.hour, default.day
+            ),
+        }
+        .at()
+    };
+    if rates.value.is_empty() {
+        return Err(refused(at(rates), "an empty list", "[]".to_owned()));
+    }
+    let mut limit = default;
+    let mut seen: Vec<Window> = Vec::new();
+    for rate in &rates.value {
+        let Some((window, count)) = counted(&rate.value) else {
+            return Err(refused(
+                at(rate),
+                "no count of acts an hour or a day",
+                format!("{:?}", rate.value.to_string()),
+            ));
+        };
+        if seen.contains(&window) {
+            return Err(refused(
+                at(rate),
+                "a window written twice",
+                format!("{:?}", rate.value.to_string()),
+            ));
+        }
+        seen.push(window);
+        match window {
+            Window::Hour => limit.hour = count,
+            Window::Day => limit.day = count,
+        }
+    }
+    // A day written below the hour's default holds the hour to it: at
+    // most three a day is at most three in any hour of it.
+    if !seen.contains(&Window::Hour) {
+        limit.hour = limit.hour.min(limit.day);
+    }
+    if limit.hour > limit.day {
+        return Err(refused(
+            at(rates),
+            "more acts allowed in an hour than in the day around it",
+            format!("{} an hour and {} a day", limit.hour, limit.day),
+        ));
+    }
+    Ok(limit)
+}
+
+/// The window and count `rate` says, where it is a count of acts an hour or
+/// a day.
+fn counted(rate: &Rate) -> Option<(Window, u64)> {
+    match (rate.counted(), rate.per()) {
+        (Counted::Packets(count), Per::Hour) => Some((Window::Hour, count)),
+        (Counted::Packets(count), Per::Day) => Some((Window::Day, count)),
+        _ => None,
+    }
+}
+
+/// The block on its own terms ([`limits`]).
+///
+/// # Errors
+///
+/// As [`limits`].
+pub fn validate(path: &str, brake: &Brake) -> Result<(), Error> {
+    limits(path, Some(brake)).map(|_| ())
+}
+
+/// A warning for each rate written above its class's default in its scope
+/// ([`warnings::BRAKE_RAISED`]): a limit raised lets a stolen key do more
+/// before anything stops it, which weakens every machine until the project
+/// acknowledges it with a reason -- and each machine holds the version that
+/// carries it for four eyes.
+#[must_use]
+pub fn raised(brake: &Brake) -> Vec<Warning> {
+    let mut said = Vec::new();
+    for (class, scope, field, rate) in brake.rates() {
+        let Some((window, count)) = counted(&rate.value) else {
+            continue;
+        };
+        let default = class.default_limit(scope).over(window);
+        if count <= default {
+            continue;
+        }
+        let whose = match scope {
+            Scope::Actor => "one administrator",
+            Scope::Project => "every administrator together",
+        };
+        let during = match window {
+            Window::Hour => "an hour",
+            Window::Day => "a day",
+        };
+        said.push(
+            Warning::new(
+                &warnings::BRAKE_RAISED,
+                format!(
+                    "the velocity brake lets {whose} make {count} {class} {during} ({field}, line \
+                     {}), above atomos's {default}: a stolen key does that much before any \
+                     machine stops it, and every machine holds the version that raises it for \
+                     four eyes -- bulk work is an approval, `atomos approve`, and needs no higher \
+                     limit",
+                    rate.defined.line()
+                ),
+            )
+            .at(field, at(rate)),
+        );
+    }
+    said
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_brake::class::Class;
+    use atomos_brake::limits::{Limit, Limits, Scope};
+
+    use super::{Brake, limits, raised};
+
+    /// The block `text` writes, as the project file's reader reads it.
+    fn brake(text: &str) -> Brake {
+        serde_saphyr::from_str(text).expect("it reads")
+    }
+
+    /// Why `text` is refused, said whole.
+    fn refused(text: &str) -> String {
+        let error = limits("atomos.project.yaml", Some(&brake(text))).expect_err("refused");
+        atomos_journal::said(&error)
+    }
+
+    #[test]
+    fn no_block_and_an_empty_one_keep_every_default() {
+        assert_eq!(limits("p", None).expect("read"), Limits::default());
+        assert_eq!(
+            limits("p", Some(&brake("{}"))).expect("read"),
+            Limits::default()
+        );
+    }
+
+    #[test]
+    fn a_class_written_takes_its_windows_and_keeps_the_default_of_the_other() {
+        let read = limits(
+            "p",
+            Some(&brake(
+                "device_admissions: [200/h, 400/d]\ndeletions: [2/h]\nweakenings: [3/d]\n\
+                 project:\n  deletions: [4/h]\n  publications: [12/h, 30/d]\n",
+            )),
+        )
+        .expect("read");
+        let actor = |class| read.of(class, Scope::Actor);
+        assert_eq!(
+            actor(Class::DeviceAdmissions),
+            Limit {
+                hour: 200,
+                day: 400
+            }
+        );
+        assert_eq!(
+            actor(Class::Deletions),
+            Limit {
+                hour: 2,
+                day: Class::Deletions.default_limit(Scope::Actor).day
+            }
+        );
+        assert_eq!(actor(Class::Weakenings), Limit { hour: 3, day: 3 });
+        assert_eq!(
+            actor(Class::AdministratorGrants),
+            Class::AdministratorGrants.default_limit(Scope::Actor)
+        );
+        assert_eq!(
+            read.of(Class::Deletions, Scope::Project),
+            Limit { hour: 4, day: 40 }
+        );
+        assert_eq!(
+            read.of(Class::Publications, Scope::Project),
+            Limit { hour: 12, day: 30 }
+        );
+        // Every class of the catalogue is a field of its own, by its word,
+        // in both scopes.
+        let every: String = Class::ALL
+            .iter()
+            .map(|class| [class.word(), ": [1/h]\n"].concat())
+            .collect();
+        let nested: String = Class::ALL
+            .iter()
+            .map(|class| ["  ", class.word(), ": [1/h]\n"].concat())
+            .collect();
+        let read = limits("p", Some(&brake(&format!("{every}project:\n{nested}")))).expect("read");
+        assert!(Class::ALL.iter().all(|class| {
+            Scope::ALL
+                .iter()
+                .all(|scope| read.of(*class, *scope).hour == 1)
+        }));
+    }
+
+    #[test]
+    fn what_is_no_count_of_acts_an_hour_or_a_day_is_refused_at_its_line() {
+        for (text, problem, field) in [
+            ("deletions: []\n", "an empty list", "brake.deletions"),
+            (
+                "deletions: [2/s]\n",
+                "no count of acts an hour or a day",
+                "brake.deletions",
+            ),
+            (
+                "deletions: [2MiB/h]\n",
+                "no count of acts an hour or a day",
+                "brake.deletions",
+            ),
+            (
+                "deletions: [2/h, 3/h]\n",
+                "a window written twice",
+                "brake.deletions",
+            ),
+            (
+                "deletions: [30/h]\n",
+                "more acts allowed in an hour than in the day around it",
+                "brake.deletions",
+            ),
+            (
+                "project:\n  deletions: [2/s]\n",
+                "no count of acts an hour or a day",
+                "brake.project.deletions",
+            ),
+        ] {
+            let said = refused(text);
+            assert!(said.contains(problem), "{text}: {said}");
+            assert!(said.contains(field), "{text}: {said}");
+        }
+        assert!(
+            refused("deletions: [2/s]\n").contains("atomos's default, 10 an hour and 20 a day")
+        );
+        assert!(
+            refused("project:\n  deletions: [2/s]\n")
+                .contains("every administrator together may make")
+        );
+        let unknown = serde_saphyr::from_str::<Brake>("everything: [1/h]\n");
+        assert!(unknown.is_err());
+        // The project's block holds no block of its own.
+        let nested =
+            serde_saphyr::from_str::<Brake>("project:\n  project:\n    deletions: [2/h]\n");
+        assert!(nested.is_err());
+    }
+
+    #[test]
+    fn a_limit_above_its_default_is_a_warning_at_its_rate_and_a_lower_one_none() {
+        let written = brake(
+            "administrator_grants: [50/h, 60/d]\ndeletions: [1/h, 2/d]\nweakenings: [5/h]\n\
+             project:\n  deletions: [21/h]\n",
+        );
+        let warnings = raised(&written);
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert!(
+            warnings[0]
+                .text
+                .starts_with("the velocity brake lets one administrator make 50 administrator grants an hour (brake.administrator_grants, line 1), above atomos's 3"),
+            "{}",
+            warnings[0].text
+        );
+        assert!(warnings[1].text.contains("60 administrator grants a day"));
+        assert!(
+            warnings[2].text.starts_with(
+                "the velocity brake lets every administrator together make 21 deletions an hour \
+                 (brake.project.deletions, line 5), above atomos's 20"
+            ),
+            "{}",
+            warnings[2].text
+        );
+        assert_eq!(warnings[0].id(), "brake-raised");
+        assert_eq!(raised(&Brake::default()), []);
+        // A rate the check refuses raises nothing of its own.
+        assert_eq!(raised(&brake("deletions: [20MiB/d]\n")), []);
+    }
+}

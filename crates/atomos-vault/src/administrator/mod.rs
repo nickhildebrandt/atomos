@@ -34,6 +34,7 @@ mod key;
 pub(crate) mod recipient;
 mod recovery;
 pub mod rights;
+mod schemed;
 mod signature;
 mod wire;
 
@@ -44,6 +45,7 @@ pub use recovery::{
     Acknowledgement, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_KEY, RECOVERY_ROTATION, RECOVERY_USE,
     Recovery, RecoveryKey, RecoveryUse, Rotation, covered,
 };
+pub use schemed::{Malformed, Schemed};
 pub use signature::Signature;
 
 /// The namespace an administrator's admission is signed for: no signature

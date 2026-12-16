@@ -67,6 +67,33 @@ pub(crate) fn owners(project: &Path) -> Result<Vec<Administrator>> {
     ))
 }
 
+/// The administrator key `asking` opens, held to `administrators`: the key,
+/// and the administrator holding it, whose key signs on `today`.
+///
+/// # Errors
+///
+/// A key that does not open; one none of `administrators` holds, said as
+/// `unadmitted` says it; and one that does not sign on `today`.
+pub(crate) fn signing<'a>(
+    asking: &Asking,
+    administrators: &'a [Administrator],
+    today: Day,
+    unadmitted: impl FnOnce() -> String,
+) -> Result<(PrivateKey, &'a Administrator)> {
+    let key = vault::administrator_key(asking)?;
+    let public = key
+        .public()
+        .context("the public half of the administrator's key")?;
+    let administrator = administrators
+        .iter()
+        .find(|administrator| administrator.key == public)
+        .with_context(unadmitted)?;
+    administrator
+        .signs_on(today)
+        .with_context(|| format!("{}'s key", administrator.name))?;
+    Ok((key, administrator))
+}
+
 /// One the project's vault is encrypted to: an administrator, or the
 /// recovery key (Q-384) -- by the name a person is told it with, and its key.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -723,10 +750,13 @@ pub(crate) fn vouched(
     Ok(())
 }
 
-/// What a person `asked` answered, as a vouching: `yes` typed goes on;
-/// anything else, or nobody there to ask -- said as `unattended` says it --
-/// changes nothing.
-fn confirmation(asked: Result<bool, atomos_tui::Error>, unattended: String) -> Result<()> {
+/// What a person `asked` answered, as a vouching or a signature: `yes`
+/// typed goes on; anything else, or nobody there to ask -- said as
+/// `unattended` says it -- changes nothing.
+pub(crate) fn confirmation(
+    asked: Result<bool, atomos_tui::Error>,
+    unattended: String,
+) -> Result<()> {
     let confirmed = asked.context(unattended)?;
     anyhow::ensure!(confirmed, "not confirmed, and nothing was changed");
     Ok(())

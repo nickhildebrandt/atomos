@@ -1338,6 +1338,7 @@ pub(crate) mod tests {
                 [held(&image), held(&written.partition), held(&uki)],
                 atomos_hardware::requirements::Requirements::default(),
             ),
+            &atomos_update::manifest::Declared::administrators(vec![nick.clone()]),
             "2026-12-14".parse().expect("a day"),
         )
         .signed(&key)

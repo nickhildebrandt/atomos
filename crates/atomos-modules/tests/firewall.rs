@@ -1508,6 +1508,8 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_proje
         project: "home".to_owned(),
         at: atomos_config::error::Location { line: 1, column: 1 },
         administrators: Vec::new(),
+        recovery: None,
+        brake: atomos_brake::limits::Limits::default(),
     });
     assert_eq!(config.pushed_from(), ["private"]);
     let baseline = rules(&common::build_config(&config, &Recording::default()));

@@ -10,6 +10,22 @@ uki 4096 3333333333333333333333333333333333333333333333333333333333333333
 hardware-minimum boot 146468808 memory 1342177280 cores 1 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-recommended boot 146468808 memory 1342177280 cores 1 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 expires 2027-01-12
+administrator nick 2026-12-01 2027-12-01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBwvAJEY9TcLIajTgYv1Ce27Z/sZorKquysIWQpO4nCu
+recovery ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBIHryu0bs/+pS2g2jph2vHDUVZl2uX2rPMh/5W91jTj
+brake administrator_grants 3 5 6 10
+brake administrator_removals 5 10 10 20
+brake publications 5 20 10 40
+brake device_admissions 50 100 100 200
+brake device_locks 50 100 100 200
+brake certificate_revocations 20 50 40 100
+brake shell_access 20 50 40 100
+brake secret_reads 50 200 100 400
+brake secret_changes 20 50 40 100
+brake deletions 10 20 20 40
+brake backup_reductions 2 3 4 6
+brake weakenings 5 10 10 20
+brake identity_changes 50 100 100 200
+brake containment 5 10 10 20
 signature ed25519
 -----BEGIN SSH SIGNATURE-----
 U1NIU0lH

@@ -18,6 +18,7 @@ crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no 
 crates/atomos-cli/src/write_image.rs	Duration::from_secs(1)	the time a progress line is said for
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
+crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	the claim: the wall clock set two days forward at a restart, past each window the brake counts in
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	the claim: silence runs out within it
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	the bound under test, which a scripted answer outlasts

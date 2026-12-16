@@ -935,6 +935,8 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 9, column: 9 },
         administrators: Vec::new(),
+        recovery: None,
+        brake: atomos_brake::limits::Limits::default(),
     });
     let steps = atomos_modules::updates::Updates
         .steps(&config, &atomos_modulekit::material::Generated::default())

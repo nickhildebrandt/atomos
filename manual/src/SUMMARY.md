@@ -74,6 +74,7 @@
   - [Backups](concepts/backups.md)
   - [Sealed journals](concepts/sealed-journals.md)
   - [XDP before the network stack](concepts/xdp-before-the-stack.md)
+  - [The velocity brake](concepts/the-velocity-brake.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [The build cache](concepts/the-build-cache.md)
   - [Security model and hardening](concepts/security-model.md)

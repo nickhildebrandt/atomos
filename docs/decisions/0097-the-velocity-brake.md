@@ -1,0 +1,308 @@
+# 0097 — The velocity brake: security-critical acts counted per administrator and project, blocked at a limit, released by four eyes
+
+**Date:** 2026-12-16
+**Status:** accepted
+**Paragraphs:** §3, §4, §6a, §12
+
+## Context
+
+A stolen administrator key, a script gone wrong or an administrator acting
+against the project all look alike to a machine: every act is signed by a
+key the project admits. Signatures say *who*; they cannot say *how much is
+too much*. What turns a stolen key into a disaster is volume and speed —
+fifty administrators added in a minute, every backup deleted, every device
+locked out — and what makes it recoverable is that something stops the
+burst before it completes.
+
+The owner's design (`research/velocity-brake.md`, 2026-12-16) and its
+amendments of the same day set the frame: a single act never brakes;
+counting is per actor and per class of act, over a sliding hour and a
+sliding day, weighted by effect; half a limit alerts, the limit blocks; a
+block is released only through the command line, by four eyes where the
+project has several administrators; known bulk work is approved before as
+a signed plan; **no waiting time anywhere in atomos** — a block is released
+by people, never by time; defaults are absolute and realistic, a project may
+lower them at once and raise them only as an acknowledged weakening; the
+counting happens where an act takes effect, never in the actor's own
+command line.
+
+## Decision
+
+**One mechanism, `atomos-brake`, executed by every party where an act takes
+effect.** The crate holds no I/O: the catalogue of classes, the limits, the
+clocks, the ledger, the approvals and the decision. Each executor — the
+machine's updater today; the CA, the Management Server, the backup hubs,
+Identity and the containment engine as they are built — keeps its own
+ledger and asks the same function.
+
+- **Fourteen classes** (`Class::ALL`): administrator grants and removals,
+  publications, device admissions and locks, certificate revocations,
+  shell access, secret reads and changes, deletions, backup reductions
+  (backups deleted, retention cut, a target taken away, a deletion lock
+  lifted), weakenings, identity changes and containment. Each names the
+  executors that count it (`Class::counted_by`) and has a default limit an
+  hour and a day for one actor: 3/5 for administrator grants -- the lowest,
+  as each is a door a key opens for itself; 5/10 for removals, weakenings
+  and containment; 5/20 for publications; 50/100 for devices and
+  identities; 20/50 for revocations, shells and secret changes; 50/200 for
+  secret reads; 10/20 for deletions; 2/3 for backup reductions.
+- **Two scopes.** Each act is counted twice: against its actor's limit, and
+  against the project's -- every actor's acts of the class together, twice
+  one actor's by default. Acts spread over many names, or over a name
+  renamed, are counted all the same (the coordinator, 2026-12-16).
+- **Weighted by effect.** A publish that adds fifty administrators is fifty
+  grants. The weight is what the act does at the executor, computed there.
+- **Two stages, and consents.** At half a limit or more, in either window
+  or scope, an act passes and is said as a warning. Past a limit it is
+  blocked: not executed, recorded as blocked, and so at every later pass
+  whatever the count has become — waiting is no release. The design's
+  "slow down" stage is dropped: a slow-down is a waiting time. Some acts
+  want more than their count (`Consent`), whatever it is:
+
+  | Act | Consent |
+  | --- | --- |
+  | a version published, where several administrators are trusted | four eyes (the coordinator, 2026-12-16) |
+  | a version published, where one is | counted |
+  | an administrator added, where one is trusted | the recovery key: four eyes begin there |
+  | an administrator added, where several are | four eyes |
+  | another's key replaced or its days extended (a grant), another removed or their days cut (a removal), with several | four eyes |
+  | one's own key replaced or its days extended (Q-389) | counted |
+  | one's own key revoked; an actor this executor blocked by their own count in the last day removed; any containment | a **response**: counted and alerted, never blocked |
+  | a limit of the brake raised — `backup_reductions` as any other (the coordinator, 2026-12-16) | four eyes, counted as a weakening |
+  | the recovery key replaced, added or removed | as an administrator added |
+
+  **Four eyes** are two administrators of the executor's trust, of whom one
+  at least is a **co-signer**: not the actor, and no administrator the actor
+  added in the last day — the door a key made for itself never opens a
+  second pair of eyes. **The recovery key** (Q-384) gives every consent
+  alone, and releases any block; every use is said. A project of one
+  administrator approves alone what wants four eyes, and the risk analysis
+  says so (`single-administrator`). **Every publication wants four eyes
+  where several administrators are trusted**: an administrator's key signs
+  a whole image, and an image is its own executor, so a version is never
+  written on one administrator's signature where a second is there to read
+  what it is. A response a version carries — one's own key revoked —
+  stays a response, and the version carrying it still wants its four eyes,
+  as the image could carry anything; the recovery key gives them alone.
+  So the removal of an actor this machine stopped is signed by someone
+  other than whoever removes them, or by the recovery key. **Only a block
+  by the actor's own count stops the actor**: a block for a consent — the
+  four eyes every publication wants where several are trusted, an approval
+  wanted past the project's count, which every administrator's acts fill,
+  or past an epoch — says nothing of what the actor did, and their removal
+  stays four eyes (the security review of 2026-12-16, finding 1). **Once
+  blocked, a statement wants four eyes at least**, whatever its counts have
+  become — the one administrator where there is one — and an approval that
+  carries no signature of an administrator the machine trusts or of the
+  recovery key releases nothing (finding 2).
+- **A chained ledger per executor.** Every decision is a line: its place,
+  the SHA-256 of the line before, the clocks, the class, the actor, the
+  weight, the objects — the administrators added or removed, the version
+  published, the limits raised — the statement acted on and the outcome:
+  executed, responded, planned or released by whom, or blocked by count or
+  for a consent. Every act done counts, an approved one too; a blocked one
+  does not. An entry is appended only where its line reads back as the
+  entry it is — an approval recorded with nobody who signed it, a weight of
+  nought or a name that is none is refused before it is kept, never written
+  as a line the next pass cannot read (finding 4). **The ledger is
+  never taken for one with nothing in it**: one that does not read, one
+  that lost the publish of the version that runs, one behind its anchor in
+  the TPM, and one under a TPM clock that went back each begin an epoch —
+  an entry naming why — and for a day every act but a response is blocked,
+  every entry before it counting as made then. It keeps 1024 entries,
+  letting go only those a day old, and carries forward the last decision
+  of a statement still blocked, the publish of the version that runs and
+  the last anchor.
+- **Elapsed time is the least of three clocks.** The wall clock, the boot's
+  monotonic clock (`CLOCK_BOOTTIME`, where both readings are of one boot)
+  and the TPM's clock. A clock set forward ends no window early; a restart
+  resets nothing, as the TPM's clock carries over and the ledger is on
+  disk; a machine powered off counts that time as not passed. Where
+  neither the boot's clock nor the TPM's is shared by two readings, the wall
+  clock counts only where NTS set it both times; otherwise, how long the
+  boot that reads has run, as an entry of another boot was made before it
+  began. A TPM clock gone back — reset by a firmware update or
+  `TPM2_Clear`, or back further than a shutdown it was not told of loses —
+  begins an epoch.
+- **One approval form for a release and a plan, naming acts.** An approval
+  names the project, a reason in one sentence, and for each statement — the
+  SHA-256 of a manifest — its signer and **every act it makes**: the class,
+  the weight and the objects. The co-signer is shown exactly that before
+  signing, and signs exactly that. An executor takes the approval only where
+  every act it counts itself is among those named — a machine that missed
+  an earlier version and finds more is not covered. Signatures carry the
+  namespace `atomos-brake-approval`; one that does not hold is passed over
+  and said, never a veto. A release is an approval made after a block; a
+  plan is the same approval made before the work is published. Nothing
+  approves everything: the command names each statement or machine.
+- **Limits in one `brake` block of the project file**, each class a list of
+  rates, `[5/h, 10/d]` — the rate type gains the unit `d` — and the
+  project's under `project:`. A machine judges each publish by the lower
+  of the limits the running image carries and those the publish declares:
+  **lowering takes effect at once**, with the publish that lowers; a limit
+  raised takes effect only once the publish raising it was itself admitted
+  under the old limits, as a weakening wanting four eyes. Raising above the
+  default is also the build warning `brake-raised`. Nothing is ever
+  `unlimited`: bulk work is a plan.
+- **One administrator is warned of.** A project of one administrator and
+  more than ten machines, or a machine the risk analysis weighs — the
+  internet reaching a service, other machines' traffic, data kept, services
+  hosted — raises `single-administrator`, a build error until acknowledged.
+  Since [decision 0096](0096-the-administrators-rights.md) the
+  administrators a machine trusts are the project's owners, who hold
+  `full`: they alone sign what it takes and approve what its brake blocks,
+  so the warning counts them, and a second administrator of narrower rights
+  brings no second pair of eyes a machine verifies.
+
+**On a machine (built now).** The device's updater is the executor of what
+a publish does to the machine's trust. A manifest declares what its version
+carries that decides whom the machine trusts and how it brakes: the
+administrators (`administrator <name> <made> <expires> <key>`), the recovery
+key's public half (`recovery <key>`) and the brake's limits
+(`brake <class> <hour> <day> <project hour> <project day>`). The writer
+compares them with what the running image carries, before a byte is
+written: the version is a publication; each administrator added, re-keyed,
+extended, removed or cut is a grant or a removal by the signer; a limit
+raised is a weakening; each wanting its consent. Where something blocks,
+it asks whoever hands it the version for `approval.<SHA-256 of the
+manifest>` -- `atomos publish` on the push of decision 0098, an empty answer
+being none. The ledger
+is on the ESP (`EFI/atomos/brake-ledger`, written whole and renamed into
+place); the limits are `/etc/atomos/brake`, the recovery key
+`/etc/atomos/recovery`, written by the build. The declaration cannot
+understate: a version whose image carries other administrators, another
+recovery key or other limits than its manifest declared proves nothing once
+it runs (check 6 of decision 0078), and the machine falls back.
+
+`atomos-update-brake-clock.service`, before each writer's pass, reads the
+boot's identifier and the TPM's clock into `/run/atomos-brake/sensed`, as
+the writer reaches no TPM, and keeps the ledger's **anchor in the TPM**: the
+NV counter `0x01A70003`, beside the minimum's `0x01A70001` and `0x01A70002`
+reserved for the state model's record of the last version proven, defined
+and counted by `tpm2-tools` as the minimum's is (decision 0078) — a counter
+defined again starts above every count the TPM ever had. It is read where
+it exists, never defined by a read; begun — defined and counted once —
+only when a ledger asks for it (`anchored 0`); and raised one count after
+each pass that added to the ledger, which records the count it asked for.
+The run that begins it marks so (`counted-first`), and only the pass right
+after takes a ledger anchored at the begin with a counter that holds a
+count; that pass anchors the ledger to it whatever else it decides. A ledger
+with no anchor under a counter that exists, one anchored at the begin under
+a counter this run did not begin — a copy made before the begin, put back
+(finding 3) — one anchored over a counter that is gone or begun anew, and
+one whose last anchor is neither the count nor the one above it begin an
+epoch. Without a TPM, a ledger that lacks the
+publish of the version that runs — which an update wrote — begins one.
+
+`atomos publish` (decision 0098) declares what the build's own signed
+manifest declares, counts each hop as the machine will against the version
+published before, says each act and its counts, and records it in the
+project's record (`atomos.project.brake/<machine>.ledger`); `--planned`
+holds the hop's manifest back in the versions kept of the machine, nothing
+pushed, and a publication whose acts want more than their count — four
+eyes, as every publication does where several administrators are trusted,
+or the recovery key — is held back without it: a publication the machine
+would block is approved before it counts it, and a routine second pair of
+eyes never alerts. A publication blocked by its count alone is pushed, so
+that the machine blocks it and says so. `atomos approve <statement>` or
+`--machine` shows each act, signs — or co-signs, or `--recovery` signs with
+the recovery key — and, complete, puts a held-back manifest in place, the
+approval beside it; `atomos publish` run again pushes that manifest
+unchanged, so the approval's statement still names it, and hands the
+approval to the writer as it asks. `atomos brake show` shows
+the record; **every `atomos` run says its alerts first**. On the machine,
+`atomos-update brake` shows the ledger and `brake metrics` exposes it as
+OpenMetrics, reading and never writing.
+
+**Existing brakes are instances.** The containment engine's (F25), the
+hubs' deletion brake (decision 0058, M10.12) and SCIM's mass-change brake
+(M6.18) are classes of this one — containment, deletions and backup
+reductions, identity changes — counted by their executors with this crate,
+released by this approval. Containment is a response: counted, never
+blocked (the owner, 2026-12-16). Q-036's rate limits stay its sister on the
+data plane: they count packets, this counts administrators' acts.
+
+**No waiting time.** Decision 0058's grace period on a copy's deletions is
+withdrawn: what is deleted beyond the policy is counted, and blocked at the
+limit until released by people.
+
+## Alternatives
+
+- **Counting in the command line.** The actor's own program is the one a
+  thief runs or rewrites; the count would be advice. Rejected by the
+  owner's amendment. The project's record is that advice, said as such.
+- **A cooling-off period instead of a block.** A thief waits; a person in a
+  hurry cannot. Rejected: no waiting time anywhere.
+- **Backup reductions that cannot be raised at all.** The design held the
+  class that takes away the way back to lowering alone. Rejected (the
+  coordinator, 2026-12-16): a hub that thins more than three copies a day
+  by design is a real environment, and a raise is already a weakening —
+  four eyes, counted, and the build warning `brake-raised`. One rule for
+  every limit.
+- **`atomos brake plan` and `atomos brake release`.** Two commands for one
+  approval form, and "plan" is taken by the publish plan of Q-358, another
+  thing with another digest. One command, `atomos approve` (L-12, confirmed
+  by the coordinator, 2026-12-16).
+- **A publication counted alone where several administrators are.** It
+  leaves a changed image to one key. Rejected: four eyes on every
+  publication there (the coordinator, 2026-12-16).
+- **A plan as a separate format.** Two forms to sign, verify and test, for
+  one meaning. One form.
+- **Approvals naming manifests alone.** A co-signer would sign a digest
+  and a sentence, and a machine that missed versions would pass more than
+  anyone read. Rejected: an approval names every act.
+- **Four eyes from any two administrators.** A key that adds a second key
+  of its own co-signs with it. Rejected: the co-signer is neither the actor
+  nor added by them in the last day, and going from one administrator to
+  two needs the recovery key.
+- **A ledger on a pool, or in the state model's directory.** A machine
+  without a pool has none; the state model is not built yet. The ESP is on
+  every machine that takes updates and only the writer writes it.
+- **Defining the anchor at the first read**, as the minimum's counter is.
+  A ledger taken away and a new machine would then read alike. The anchor
+  is begun only when a ledger asks for it.
+
+## Consequences
+
+- A burst is stopped at the first executor it reaches, and stays stopped
+  until two people — or the one, or the recovery key — say why it may go.
+- **What the machine's brake cannot hold: a changed image.** An
+  administrator's key signs whole images; the image is the executor. A
+  rogue administrator who builds from changed sources publishes an updater
+  without a brake, or a unit that rewrites the ledger, as one publication;
+  from the version after it, the brake on that machine is what that image
+  makes it. Neither check 6 nor any reading of the new image by the old one
+  closes this: any root process in the new image can write the slots. Four
+  eyes on every publication (the coordinator, 2026-12-16) close it where
+  several administrators are trusted, as far as the co-signer reads what
+  they sign: the co-signer approves the version's acts, not its sources.
+  A lone administrator's publication is counted and passes; against them,
+  and against a co-signer who signs unread, only what the actor does not
+  control holds: attested reproducible builds the machine checks, or
+  executors off the machine — the Management Server's push hook.
+- Whoever is root on a machine can rewrite its ledger, its anchor's index
+  (the owner's authorization is empty) and the TPM's clock (`TPM2_ClockSet`
+  forward, open to every member of `tss`), and can write a slot past the
+  writer: the brake counts administrators' signatures, not root's acts on
+  the machine it runs on. A ledger deleted, emptied or put back is caught —
+  an epoch, a day of every act held — where the anchor or the history
+  shows it.
+- **The anchor binds the ledger's count, not its content.** The TPM's
+  counter holds how many passes added to the ledger; the chain of SHA-256
+  between its entries is unkeyed. Whoever writes the ESP — root here, or a
+  writer with the machine offline, another system started or the disk
+  taken out, whom the index's empty owner authorization does not stop
+  either — can rewrite the entries, the chain recomputed and the count
+  kept, and so take back acts counted in the last day; the machine reads
+  that ledger as its own. What closes it is the chain's head kept beside
+  the count, in an index written only under a policy bound to the signed
+  image's measurements, as the vault's seal is, compared at every pass —
+  not built yet (the follow-up "Brake ledger: bind content, not only its
+  count").
+- The co-signer's right — "holds the right used, or is an owner" — waits
+  for role-based rights.
+- Without a Management Server, alerts go to each executor's journal and
+  metrics, and to the project's record, which every `atomos` run says
+  first; a push to every administrator waits for the Management Server.
+- What the trial boot of a version that understated what it declares
+  grants, it grants until the proof fails and the machine falls back.

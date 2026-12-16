@@ -55,6 +55,42 @@ pub mod proven;
 /// hands out.
 pub const INDEX: u32 = 0x01A7_0001;
 
+/// A counter of atomos's in the TPM, defined, counted, read and checked by
+/// the same commands as the minimum's: its handle, and what the commands
+/// that raise it say it is and count in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counter {
+    /// Its handle, in the owner's range of NV indices.
+    pub index: u32,
+    /// What it is, said: `the minimum version`.
+    pub what: &'static str,
+    /// What one count of it is, said in the plural: `day(s)`.
+    pub unit: &'static str,
+}
+
+/// The minimum version's counter (decision 0078).
+pub const MINIMUM: Counter = Counter {
+    index: INDEX,
+    what: "the minimum version",
+    unit: "day(s)",
+};
+
+/// The velocity brake's ledger's anchor (decision 0097): how far the
+/// ledger on the ESP has come, which nothing lowers -- a ledger taken
+/// away, cut or put back to an earlier copy is behind it. Beside the
+/// minimum's counter, `0x01A70002` left to the record of the last version
+/// proven (the state model).
+pub const LEDGER_ANCHOR: Counter = Counter {
+    index: 0x01A7_0003,
+    what: "the velocity brake's ledger anchor",
+    unit: "count(s)",
+};
+
+/// How long the velocity brake's unit tries each step on its ledger's
+/// anchor, in seconds slept between tries: ten -- the unit runs before every
+/// writer's pass, and a pass with the anchor unknown is judged by the
+/// ledger's history alone, and says so.
+pub const ANCHOR_PATIENCE: u32 = 10;
 /// `TPMA_NV_AUTHWRITE`: counted by its own authorization value, which is
 /// empty.
 const AUTHWRITE: u32 = 0x0000_0004;
@@ -157,7 +193,14 @@ pub const RAISE_PATIENCE: u32 = 300;
 /// [`ATTRIBUTES`], with no policy.
 #[must_use]
 pub fn name() -> [u8; 34] {
-    named_as(INDEX, ATTRIBUTES, &[], true)
+    name_of(INDEX)
+}
+
+/// The Name the TPM gives a counter of atomos's at `index` once it was
+/// counted, as [`name`] says the minimum's.
+#[must_use]
+pub fn name_of(index: u32) -> [u8; 34] {
+    named_as(index, ATTRIBUTES, &[], true)
 }
 
 /// The Name the TPM gives the index `index` of the attributes `attributes`
@@ -504,8 +547,18 @@ impl Floor {
 /// [`Error::Unnamed`] where `public` names no Name of the index, and
 /// [`Error::Foreign`] where the Name is not the counter's ([`name`]).
 pub fn named(public: &str) -> Result<(), Error> {
-    let found = named_of(public, INDEX).ok_or(Error::Unnamed)?;
-    let expected = hex::encode(name());
+    named_at(INDEX, public)
+}
+
+/// That `public` names the counter atomos defines at `index`, counted, as
+/// [`named`] says of the minimum's.
+///
+/// # Errors
+///
+/// As [`named`].
+pub fn named_at(index: u32, public: &str) -> Result<(), Error> {
+    let found = named_of(public, index).ok_or(Error::Unnamed)?;
+    let expected = hex::encode(name_of(index));
     if found != expected {
         return Err(Error::Foreign { found, expected });
     }
@@ -559,22 +612,31 @@ fn field_of(public: &str, index: u32, key: &str, inner: &str) -> Option<String> 
 /// What [`named`] refuses, and [`Error::Count`] where `count` is not
 /// [`SIZE`] bytes.
 pub fn read(public: &str, count: &[u8]) -> Result<Floor, Error> {
-    named(public)?;
+    counted(INDEX, public, count).map(|count| Floor { count })
+}
+
+/// The count of the counter atomos defines at `index`, from `public` and
+/// `count`, as [`read`] reads the minimum's.
+///
+/// # Errors
+///
+/// As [`read`].
+pub fn counted(index: u32, public: &str, count: &[u8]) -> Result<u64, Error> {
+    named_at(index, public)?;
     let bytes: [u8; SIZE] = count
         .try_into()
         .map_err(|_| Error::Count { bytes: count.len() })?;
-    Ok(Floor {
-        count: u64::from_be_bytes(bytes),
-    })
+    Ok(u64::from_be_bytes(bytes))
 }
 
-/// What both units' commands begin with: the directory `directory` they
-/// leave what they read in, the counter's handle, and `rest`, which sleeps
+/// What the units' commands begin with: the directory `directory` they
+/// leave what they read in, the counter's handle `index` and the record's
+/// ([`proven::INDEX`]), and `rest`, which sleeps
 /// between tries -- a second, then twice as long each time up to eight --
 /// and fails once `patience` seconds were slept.
-fn tries(directory: &str, patience: u32) -> String {
+fn tries(index: u32, directory: &str, patience: u32) -> String {
     format!(
-        "set -u; d={directory}; i={INDEX:#x}; p={:#x}; waited=0; pause=1; \
+        "set -u; d={directory}; i={index:#x}; p={:#x}; waited=0; pause=1; \
          rest() {{ [ \"$waited\" -lt {patience} ] || return 1; sleep \"$pause\"; \
          waited=$((waited + pause)); [ \"$pause\" -ge 8 ] || pause=$((pause * 2)); }}; ",
         proven::INDEX
@@ -606,10 +668,54 @@ fn tries(directory: &str, patience: u32) -> String {
 /// `TPM2TOOLS_TCTI`.
 #[must_use]
 pub fn read_commands(directory: &str, patience: u32) -> String {
+    reading(MINIMUM, directory, patience, true)
+}
+
+/// The commands that read `counter` into `directory`, as
+/// [`read_commands`] reads the minimum's -- defined where the TPM has none,
+/// counted once where never written, read where it was -- with no record
+/// beside it: the velocity brake's ledger anchor, begun when its ledger
+/// asks.
+#[must_use]
+pub fn counter_read_commands(counter: Counter, directory: &str, patience: u32) -> String {
+    reading(counter, directory, patience, false)
+}
+
+/// The commands of [`read_commands`] for `counter`, and where `proving`
+/// says so, the record of the last version proven read beside it once it
+/// was read ([`proven::functions`]); one loop for every counter of
+/// atomos's, so that what the oracle holds of one it holds of each.
+fn reading(counter: Counter, directory: &str, patience: u32, proving: bool) -> String {
+    let (functions, removed, read, incremented, failed) = if proving {
+        (
+            proven::functions(),
+            format!(
+                "\"$d/{}\" \"$d/{}\" \"$d/{}\" \"$d/{}\"",
+                proven::PUBLIC,
+                proven::VALUE,
+                proven::ABSENT,
+                proven::FAILED
+            ),
+            "step=proven; prove && break; ",
+            "continue; ".to_owned(),
+            format!(
+                "if [ \"$step\" = proven ]; then f=\"$d/{}\"; else f=\"$d/{FAILED}\"; fi; ",
+                proven::FAILED
+            ),
+        )
+    } else {
+        (
+            String::new(),
+            format!("\"$d/{UNDEFINED}\" \"$d/{COUNTED_FIRST}\""),
+            "break; ",
+            format!("{{ : >\"$d/{COUNTED_FIRST}\"; continue; }}; "),
+            format!("f=\"$d/{FAILED}\"; "),
+        )
+    };
     format!(
-        "{}{}\
+        "{}{functions}\
          rm -f \"$d/{PUBLIC}\" \"$d/{COUNT}\" \"$d/{FAILED}\" \"$d/said\" \"$d/listed\" \
-         \"$d/{public}\" \"$d/{value}\" \"$d/{absent}\" \"$d/{failed}\"; \
+         {removed}; \
          while :; do \
          step=reached; \
          if /usr/bin/tpm2_nvreadpublic >\"$d/listed\" 2>\"$d/said\"; then \
@@ -621,26 +727,73 @@ pub fn read_commands(directory: &str, patience: u32) -> String {
          if grep -q \"[|]written\" \"$d/{PUBLIC}\"; then \
          step=read; \
          if /usr/bin/tpm2_nvread -C \"$i\" -s {SIZE} -o \"$d/{COUNT}\" \"$i\" 2>\"$d/said\"; then \
-         step=proven; prove && break; \
+         {read}\
          fi; \
          else \
          step=counted; \
-         /usr/bin/tpm2_nvincrement -C \"$i\" \"$i\" 2>\"$d/said\" && continue; \
+         /usr/bin/tpm2_nvincrement -C \"$i\" \"$i\" 2>\"$d/said\" && {incremented}\
          fi; \
          fi; \
          fi; \
          rest && continue; \
-         if [ \"$step\" = proven ]; then f=\"$d/{failed}\"; else f=\"$d/{FAILED}\"; fi; \
+         {failed}\
          {{ echo \"$step\"; cat \"$d/said\"; }} >\"$f\"; \
          break; \
          done; \
          rm -f \"$d/said\" \"$d/listed\"",
-        tries(directory, patience),
-        proven::functions(),
-        public = proven::PUBLIC,
-        value = proven::VALUE,
-        absent = proven::ABSENT,
-        failed = proven::FAILED,
+        tries(counter.index, directory, patience),
+    )
+}
+
+/// The mark the commands of [`counter_peek_commands`] leave where the TPM
+/// holds no count of the counter: none defined at its handle, or one never
+/// counted -- what a counter is before anything asked it to be begun.
+pub const UNDEFINED: &str = "undefined";
+
+/// The mark the commands of [`counter_read_commands`] leave where they
+/// counted the counter for the first time: begun by this run, its count
+/// the first the TPM gave it. Where a ledger asked for its counter to be
+/// begun, only this mark tells the first pass after the begin from a
+/// ledger put back to a copy made before it, whose counter has counted on
+/// since (the security review, finding 3). [`counter_peek_commands`] and
+/// [`counter_read_commands`] each take it away first, so that it is never
+/// an earlier run's.
+pub const COUNTED_FIRST: &str = "counted-first";
+
+/// The commands that read `counter` into `directory` where it was begun,
+/// and define and count nothing: its public area and count where the TPM
+/// holds one counted, the mark [`UNDEFINED`] where it holds none, and --
+/// where the TPM does not answer for `patience` seconds -- the step and
+/// what `tpm2-tools` said in [`FAILED`], as [`counter_read_commands`]
+/// leaves it. They end well either way. A counter whose absence says
+/// something -- the velocity brake's ledger anchor, which a machine begins
+/// only once its ledger holds something -- is read by these, and begun by
+/// [`counter_read_commands`] only when asked.
+#[must_use]
+pub fn counter_peek_commands(counter: Counter, directory: &str, patience: u32) -> String {
+    format!(
+        "{}\
+         rm -f \"$d/{PUBLIC}\" \"$d/{COUNT}\" \"$d/{FAILED}\" \"$d/{UNDEFINED}\" \
+         \"$d/{COUNTED_FIRST}\" \"$d/said\" \"$d/listed\"; \
+         while :; do \
+         step=reached; \
+         if /usr/bin/tpm2_nvreadpublic >\"$d/listed\" 2>\"$d/said\"; then \
+         if ! grep -qx \"$i:\" \"$d/listed\"; then \
+         : >\"$d/{UNDEFINED}\"; break; \
+         elif /usr/bin/tpm2_nvreadpublic \"$i\" >\"$d/{PUBLIC}\" 2>\"$d/said\"; then \
+         if ! grep -q \"[|]written\" \"$d/{PUBLIC}\"; then \
+         rm -f \"$d/{PUBLIC}\"; : >\"$d/{UNDEFINED}\"; break; \
+         fi; \
+         step=read; \
+         /usr/bin/tpm2_nvread -C \"$i\" -s {SIZE} -o \"$d/{COUNT}\" \"$i\" 2>\"$d/said\" && break; \
+         fi; \
+         fi; \
+         rest && continue; \
+         {{ echo \"$step\"; cat \"$d/said\"; }} >\"$d/{FAILED}\"; \
+         break; \
+         done; \
+         rm -f \"$d/said\" \"$d/listed\"",
+        tries(counter.index, directory, patience)
     )
 }
 
@@ -679,6 +832,19 @@ pub fn clock_commands(directory: &str, patience: u32, every: u32) -> String {
 /// read again into `directory` last.
 #[must_use]
 pub fn raise_commands(directory: &str, target: &str, patience: u32) -> String {
+    counter_raise_commands(MINIMUM, directory, target, patience)
+}
+
+/// The commands that raise `counter` in `directory` to what `target` says,
+/// as [`raise_commands`] raises the minimum.
+#[must_use]
+pub fn counter_raise_commands(
+    counter: Counter,
+    directory: &str,
+    target: &str,
+    patience: u32,
+) -> String {
+    let (what, unit) = (counter.what, counter.unit);
     format!(
         "{}\
          target=$({target}) || exit 1; \
@@ -694,18 +860,18 @@ pub fn raise_commands(directory: &str, target: &str, patience: u32) -> String {
          fi; \
          rest && continue; \
          if [ \"${{count:-0}}\" -gt \"${{first:-0}}\" ]; then \
-         echo \"<4>atomos-update: the minimum version was raised by $((count - first)) of \
-         $((target - first)) day(s) before the TPM stopped answering, and the next start \
+         echo \"<4>atomos-update: {what} was raised by $((count - first)) of \
+         $((target - first)) {unit} before the TPM stopped answering, and the next start \
          raises it on: $(cat \"$d/said\")\" >&2; \
          break; \
          fi; \
-         echo \"<3>atomos-update: the TPM refused to $step the minimum version for {patience} \
+         echo \"<3>atomos-update: the TPM refused to $step {what} for {patience} \
          seconds of tries, and it is not raised: $(cat \"$d/said\")\" >&2; \
          exit 1; \
          done; \
          rm -f \"$d/said\"; \
          /usr/bin/tpm2_nvreadpublic \"$i\" >\"$d/{PUBLIC}\"",
-        tries(directory, patience)
+        tries(counter.index, directory, patience)
     )
 }
 

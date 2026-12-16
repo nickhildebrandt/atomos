@@ -53,6 +53,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(services(config));
     out.extend(pushed_from(config));
     out.extend(backed_up(config));
+    out.extend(velocity_brake(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -85,6 +86,43 @@ fn ingress(config: &Config) -> Option<Decision> {
                   broadcast and multicast where this machine provides the network (decision \
                   0086)"
             .to_owned(),
+    })
+}
+
+/// The velocity brake a machine that takes updates counts each update by
+/// (decision 0097): what it does to the administrators the machine trusts,
+/// per administrator, against the project's limits.
+fn velocity_brake(config: &Config) -> Option<Decision> {
+    use atomos_brake::class::{Class, Executor};
+    let published = config.published.as_ref()?;
+    let counted: Vec<String> = Class::ALL
+        .into_iter()
+        .filter(|class| class.counted_by().contains(&Executor::Machine))
+        .map(|class| {
+            let [actor, project] =
+                atomos_brake::limits::Scope::ALL.map(|scope| published.brake.of(class, scope));
+            format!(
+                "{class} at most {}/h and {}/d by one administrator, {}/h and {}/d by all",
+                actor.hour, actor.day, project.hour, project.day
+            )
+        })
+        .collect();
+    Some(Decision {
+        about: "velocity brake",
+        decided: format!(
+            "each update counted per administrator and for the project by what it does to what \
+             this machine trusts -- {} -- and one past a limit, or wanting four eyes or the \
+             recovery key, not written until an approval names every act",
+            counted.join(", ")
+        ),
+        because: if published.brake == atomos_brake::limits::Limits::default() {
+            "the machine takes updates, and the project's file writes no brake limits: atomos's \
+             defaults (decision 0097)"
+        } else {
+            "the machine takes updates, under the project's brake block over atomos's defaults \
+             (decision 0097)"
+        }
+        .to_owned(),
     })
 }
 

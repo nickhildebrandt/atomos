@@ -62,6 +62,25 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
     said
 }
 
+/// The project whose file is `file` acknowledging that it has one
+/// administrator (`single-administrator`, decision 0097), which the risk
+/// analysis asks of every machine that weighs: a router, a machine that
+/// keeps data or hosts services. A test's bench has one administrator by
+/// design; acknowledged in the project's file, it is answered by whichever
+/// of its machines raises it, and a build of one machine that does not is
+/// told nothing. Beside what the project acknowledges already, or in a list
+/// of its own.
+pub(crate) fn alone_acknowledged(file: &Path) {
+    let text = std::fs::read_to_string(file).expect("the project's file");
+    let entry = "  - warning: single-administrator\n    because: a test's bench, whose one \
+                 administrator is the test itself\n";
+    let text = match text.split_once("\nacknowledge:\n") {
+        Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
+        None => format!("{text}\nacknowledge:\n{entry}"),
+    };
+    std::fs::write(file, text).expect("the project acknowledges");
+}
+
 /// The lock beside the key at `key`, held: its directory made as `atomos
 /// admin init` makes it, the person's alone, and the lock waited for no
 /// longer than [`Timeout::Start`] -- what one `atomos admin init` holding it

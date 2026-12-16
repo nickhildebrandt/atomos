@@ -30,6 +30,8 @@
 use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_brake::clock::Reading;
+use atomos_brake::ledger::Ledger;
 use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_vault::administrator::Day;
@@ -42,6 +44,18 @@ pub const REFUSED: &str = "EFI/atomos/update-refused";
 
 /// The directory [`REFUSED`] is in.
 const REFUSED_IN: &str = "EFI/atomos";
+
+/// Where the velocity brake's ledger is kept on the ESP (decision 0097):
+/// every decision this machine made of a publish's acts, chained -- on the
+/// ESP, which every machine that takes updates has and the writer alone
+/// writes, so that a restart reads it again, a pool or none.
+pub const LEDGER: &str = "EFI/atomos/brake-ledger";
+
+/// Where a ledger is written whole before it is renamed into place.
+pub const LEDGER_STAGED: &str = "EFI/atomos/brake-ledger.new";
+
+/// Where a ledger that did not read is put aside, as it was.
+pub const LEDGER_ASIDE: &str = "EFI/atomos/brake-ledger.unread";
 
 /// How many of them are kept: the newest. As many of [`TRIED`].
 const REFUSED_KEPT: usize = 16;
@@ -774,6 +788,91 @@ impl Esp {
         let mut text = refused[from..].join("\n");
         text.push('\n');
         self.noted(REFUSED, &text)
+    }
+
+    /// The brake's ledger as the ESP keeps it ([`LEDGER`]), for the writer:
+    /// none kept yet reads as a ledger with nothing in it, which the brake
+    /// holds to the machine's history and to its anchor in the TPM before
+    /// it counts anything ([`crate::braked`]) -- a ledger taken away is
+    /// never taken for one with nothing in it -- and one that does not read
+    /// is put aside whole ([`LEDGER_ASIDE`]) and begun anew `at`, saying so
+    /// ([`Ledger::anew`]), with why it did not read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`].
+    pub fn ledger(
+        &self,
+        at: Reading,
+    ) -> Result<(Ledger, Option<atomos_brake::ledger::Error>), Error> {
+        let path = self.at.join(LEDGER);
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Ledger::default(), None));
+            }
+            Err(source) => return Err(io("reading", &path)(source)),
+        };
+        match Ledger::read(&bytes) {
+            Ok(ledger) => Ok((ledger, None)),
+            Err(unread) => {
+                let aside = self.at.join(LEDGER_ASIDE);
+                std::fs::write(&aside, &bytes)
+                    .and_then(|()| std::fs::File::open(&aside)?.sync_all())
+                    .map_err(io("putting aside the ledger that did not read as", &aside))?;
+                let anew = Ledger::anew(&bytes, at);
+                self.keep_ledger(&anew)?;
+                Ok((anew, Some(unread)))
+            }
+        }
+    }
+
+    /// Whether the manifest beside `version`'s UKI is an update's -- the
+    /// version written by an update, whose publish the brake's ledger holds
+    /// -- rather than a build's proof an installation laid (decision 0097).
+    #[must_use]
+    pub fn by_update(&self, version: &str) -> bool {
+        let first = format!("{}\n", crate::manifest::Purpose::Update.first_line());
+        std::fs::read(self.at.join(disk::boot_manifest(version)))
+            .is_ok_and(|bytes| bytes.starts_with(first.as_bytes()))
+    }
+
+    /// The brake's ledger as the ESP keeps it, for a reader that changes
+    /// nothing -- a person, monitoring, the anchor's unit: none kept yet
+    /// reads as a ledger with nothing in it, and one that does not read is
+    /// said, never put aside.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`]; the inner error for a ledger that does not read.
+    pub fn read_ledger(&self) -> Result<Result<Ledger, atomos_brake::ledger::Error>, Error> {
+        let path = self.at.join(LEDGER);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Ledger::read(&bytes)),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
+                Ok(Ok(Ledger::default()))
+            }
+            Err(source) => Err(io("reading", &path)(source)),
+        }
+    }
+
+    /// `ledger` kept on the ESP: written whole beside the one kept
+    /// ([`LEDGER_STAGED`]), synced, renamed over it, and the directory
+    /// synced -- so that a power cut leaves the one before or this one, and
+    /// only a rename the file system itself cut short a ledger that does
+    /// not read, which holds every act until approved.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`].
+    pub fn keep_ledger(&self, ledger: &Ledger) -> Result<(), Error> {
+        self.noted(LEDGER_STAGED, &ledger.text())?;
+        let (staged, kept) = (self.at.join(LEDGER_STAGED), self.at.join(LEDGER));
+        std::fs::rename(&staged, &kept).map_err(io("renaming into place", &kept))?;
+        let directory = self.at.join(REFUSED_IN);
+        std::fs::File::open(&directory)
+            .and_then(|opened| opened.sync_all())
+            .map_err(io("syncing", &directory))
     }
 
     /// `text` written whole at `file` under the ESP, and synced.
@@ -1733,5 +1832,26 @@ mod tests {
                 .stage("20261213T1200Z", held(b""), &mut &b""[..])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_ledger_not_there_is_an_empty_one_and_one_that_is_no_file_is_unread() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        let now = atomos_brake::clock::Reading {
+            wall: 1_734_300_000_000,
+            synchronised: true,
+            boot: None,
+            tpm: None,
+        };
+        let read = esp.read_ledger().expect("read").expect("a ledger");
+        assert_eq!(read, atomos_brake::ledger::Ledger::default());
+        let (ledger, unread) = esp.ledger(now).expect("read");
+        assert_eq!(ledger, atomos_brake::ledger::Ledger::default());
+        assert!(unread.is_none());
+        std::fs::create_dir_all(directory.path().join(super::LEDGER))
+            .expect("a directory in its place");
+        assert!(matches!(esp.read_ledger(), Err(Error::Io { .. })));
+        assert!(matches!(esp.ledger(now), Err(Error::Io { .. })));
     }
 }

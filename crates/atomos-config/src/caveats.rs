@@ -43,6 +43,13 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     out.extend(external_administrators(config));
+    out.extend(
+        config
+            .brake
+            .as_ref()
+            .map_or_default(crate::schema::brake::raised),
+    );
+    out.extend(single_administrator(config));
     // The project's machines trust its own root, and it is not made.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
         out.push(Warning::new(
@@ -463,6 +470,63 @@ fn external_administrators(config: &Config) -> Vec<Warning> {
             )
         })
         .collect()
+}
+
+/// Above how many machines a project of one administrator is warned
+/// (decision 0097).
+pub const LONE_MACHINES: usize = 10;
+
+/// One owner -- one administrator who holds `full`, the only approver a
+/// machine verifies (decision 0096) -- for a project of more than
+/// [`LONE_MACHINES`] machines, or for a machine the risk analysis weighs (decision 0097): one
+/// the internet reaches a service of, one that carries other machines'
+/// traffic, one that keeps data -- a database or a pool -- or one that hosts
+/// services. What the velocity brake blocks is released by that one person
+/// alone, and a key lost or stolen is the whole administration.
+fn single_administrator(config: &Config) -> Option<Warning> {
+    let administration = config.administration.as_ref()?;
+    let [only] = administration.administrators.as_slice() else {
+        return None;
+    };
+    let mut weighs = Vec::new();
+    if administration.machines > LONE_MACHINES {
+        weighs.push(format!(
+            "the project has more than {LONE_MACHINES} machines"
+        ));
+    }
+    // The risk analysis's own factors, so the two never weigh a machine
+    // apart: the internet reaching WireGuard alone answers nobody without a
+    // key, and weighs nothing here.
+    let reach = crate::risk::reach(config);
+    if reach.weight > 1 {
+        weighs.push(reach.why);
+    }
+    for factor in [crate::risk::traffic(config), crate::risk::data(config)] {
+        if factor.weight > 0 {
+            weighs.push(factor.why);
+        }
+    }
+    if !config.services.is_empty() {
+        weighs.push("it hosts services".to_owned());
+    }
+    if weighs.is_empty() {
+        return None;
+    }
+    Some(
+        Warning::new(
+            &warnings::SINGLE_ADMINISTRATOR,
+            format!(
+                "{only} is the project's one administrator who holds `full`, and this machine \
+                 weighs: {}. What the velocity brake blocks, {only} or the recovery key \
+                 releases alone, and {only}'s key lost or stolen is the whole administration \
+                 -- a second owner, `atomos admin init` by them and `atomos admin add --right \
+                 full` by {only} with the recovery key's signature, brings four eyes to every \
+                 approval",
+                weighs.join("; ")
+            ),
+        )
+        .at("administrators", administration.at),
+    )
 }
 
 #[cfg(test)]

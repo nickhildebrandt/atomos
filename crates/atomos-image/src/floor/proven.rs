@@ -318,7 +318,7 @@ pub fn record_commands(directory: &str, patience: u32) -> String {
          done; \
          rm -f \"$d/said\" \"$d/listed\"; \
          exit 0",
-        tries(directory, patience),
+        tries(super::INDEX, directory, patience),
         functions(),
         proven = super::Step::Proven.word(),
     )

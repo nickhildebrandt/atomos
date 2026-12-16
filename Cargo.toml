@@ -42,6 +42,7 @@ members = [
     "crates/atomos-feeds",
     "crates/atomos-ingress",
     "crates/atomos-hardware",
+    "crates/atomos-brake",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -111,6 +112,7 @@ zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"]
 # no crate links (atomos-installer, -testd, -xtask) are not here: Cargo warns
 # of a workspace dependency nobody uses. atomos-cli is, for the grammar of its
 # command line, which atomos-xtask renders the manual's reference from.
+atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
 atomos-config = { path = "crates/atomos-config", version = "0.1.0" }

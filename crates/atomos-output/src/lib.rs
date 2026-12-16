@@ -262,6 +262,13 @@ impl Output {
         self.labelled(&self.shared.look.strong("note:"), text);
     }
 
+    /// What an administrator has to know before anything else the command
+    /// says: the velocity brake's alerts, first in every run (decision
+    /// 0097).
+    pub fn alert(&self, text: &str) {
+        self.labelled(&self.shared.look.bad("ALERT:"), text);
+    }
+
     /// Why the command failed: the last thing it says.
     pub fn error(&self, text: &str) {
         self.labelled(&self.shared.look.bad("error:"), text);
@@ -1027,10 +1034,12 @@ mod tests {
         output.note("a fact");
         output.notice("package-unit-disabled", "one\ntwo");
         output.error("why");
+        output.alert("blocked\nuntil approved");
         assert_eq!(
             said(&kept),
             "warning[not-kept]: first\n                   second\nnote: a fact\n\
-             note[package-unit-disabled]: one\n                             two\nerror: why\n"
+             note[package-unit-disabled]: one\n                             two\nerror: why\n\
+             ALERT: blocked\n       until approved\n"
         );
     }
 

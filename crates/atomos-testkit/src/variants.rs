@@ -691,6 +691,16 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          variant is a machine of a project that admits nobody, and the ssh module's tests \
          hold each holder of a right and none",
     ),
+    (
+        "brake",
+        "the project's `brake` block, taken from it as it is assembled, never written by a \
+         machine's file: its limits and their warnings are the brake's tests' (decision 0097)",
+    ),
+    (
+        "administration",
+        "taken from the administrators and machines a project lists as it is assembled, never \
+         written; the warning of a lone administrator is the brake's tests' (decision 0097)",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's

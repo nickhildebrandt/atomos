@@ -1,4 +1,4 @@
-# 0094 — Unbound and Kea: what a router's names and addresses cost
+# 0097 — Unbound and Kea: what a router's names and addresses cost
 
 **Date:** 2026-12-14
 **Question:** Unbound and Kea take dnsmasq's place on a router (M5.4,

@@ -84,31 +84,84 @@ fn updates_writes_its_goldens() {
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 
-#[test]
-fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to() {
-    // A machine of a project that admits an administrator (decision 0098),
-    // its vault opened at boot to give the receiver its key: the names the
-    // build's units and the program share, and what it is told -- each file
-    // read back by the program's own readers.
-    // On the network it provides, which the receiver answers on, its vault
-    // opened at boot: the receiver's key is what it opens for once the
-    // project admits an administrator.
+/// A machine of a project that admits an administrator (decision 0098), on
+/// the network it provides, which the receiver answers on, its vault opened
+/// at boot to give the receiver its key, and the project's recovery key.
+fn pushed_to() -> atomos_config::schema::Config {
     let mut config = common::on(
         "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
         "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
     );
-    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER";
     config.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 9, column: 9 },
         administrators: vec![atomos_vault::administrator::Administrator {
             name: "nick".to_owned(),
-            key: atomos_vault::administrator::PublicKey::read(key).expect("a key"),
+            key: atomos_vault::administrator::PublicKey::read(NICK).expect("a key"),
             created: "2026-12-12".parse().expect("a day"),
             expires: "2027-12-12".parse().expect("a day"),
         }],
+        recovery: Some(atomos_config::schema::update::RecoveryKey {
+            key: atomos_vault::administrator::PublicKey::read(RECOVERY).expect("a key"),
+            at: atomos_config::error::Location {
+                line: 12,
+                column: 8,
+            },
+        }),
+        brake: atomos_brake::limits::Limits::default(),
     });
+    config
+}
+
+/// The administrator [`pushed_to`]'s project admits.
+const NICK: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER";
+
+/// The public half of [`pushed_to`]'s project's recovery key.
+const RECOVERY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi";
+
+#[test]
+fn updates_writes_the_brake_s_limits_and_the_recovery_key_where_there_is_one() {
+    let config = pushed_to();
+    // Without a recovery key, nothing is written of one.
+    let mut unrecovered = common::alone("");
+    unrecovered.published =
+        config
+            .published
+            .clone()
+            .map(|published| atomos_config::schema::update::Published {
+                recovery: None,
+                ..published
+            });
+    let written = built_assembled(unrecovered).written_by("updates");
+    assert!(
+        written.contains("== /etc/atomos/brake ") && !written.contains("== /etc/atomos/recovery "),
+        "{written}"
+    );
     let built = built_assembled(config);
+    // The velocity brake's limits, as the writer reads them (decision 0097).
+    assert_eq!(
+        atomos_brake::limits::Limits::read(&built.text(atomos_brake::limits::IN_IMAGE))
+            .expect("read"),
+        atomos_brake::limits::Limits::default()
+    );
+    // The recovery key, as the writer reads it.
+    assert_eq!(
+        atomos_update::administrators::recovery(
+            &built.text(atomos_config::schema::update::RECOVERY)
+        )
+        .expect("read")
+        .to_string(),
+        RECOVERY
+    );
+}
+
+#[test]
+fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to() {
+    // The names the build's units and the program share, and what it is
+    // told -- each file read back by the program's own readers.
+    let built = built_assembled(pushed_to());
     built.golden("updates", "updates/takes-updates");
     assert!(built.installs("tpm2-tools"));
     let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
@@ -142,7 +195,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
     let listed = atomos_update::administrators::read(&built.text("/etc/atomos/administrators"))
         .expect("read");
     assert_eq!(listed[0].name, "nick");
-    assert_eq!(listed[0].key.to_string(), key);
+    assert_eq!(listed[0].key.to_string(), NICK);
     // Where the units the build writes beside the program say it listens,
     // and what they call it: the program's own names.
     for slot in atomos_config::schema::update::SLOTS {

@@ -58,6 +58,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+# What `atomos brake` signs, and holds to the project (decision 0097).
+atomos-brake = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).
 atomos-cache = { workspace = true }
 atomos-config = { workspace = true }

@@ -19,6 +19,17 @@
 //! The versions pushed are kept beside the machine's keys ([`store`]):
 //! each generation's barrier for as long as there are machines behind it,
 //! and the newest.
+//!
+//! Each hop is a publication the machine counts against its velocity brake
+//! (decision 0097): counted here first as the machine will count it, said,
+//! and recorded in the project's record ([`crate::brake`]). One that wants
+//! more than its count -- four eyes, as every publication does where
+//! several administrators are trusted, or the recovery key -- or that
+//! `--planned` asks to hold, is held back in the store until `atomos
+//! approve` names its acts, and nothing is pushed; run again once the
+//! approval is complete, the publication pushes the manifest approved, its
+//! statement unchanged, and hands the machine's writer the approval where
+//! it asks for it.
 
 pub(crate) mod link;
 mod receiver;
@@ -117,6 +128,7 @@ pub(crate) fn command(
         keys: &keys,
         key: &key,
         patience: Patience::MACHINE,
+        planned: arguments.planned,
     };
     published(&asked, &link, output).map(|_| ())
 }
@@ -147,6 +159,9 @@ pub(crate) struct Asked<'a> {
     pub(crate) key: &'a PrivateKey,
     /// How long each hop is waited for.
     pub(crate) patience: Patience,
+    /// Whether each hop's manifest is held back until `atomos approve`
+    /// approves it (decision 0097).
+    pub(crate) planned: bool,
 }
 
 /// That the machine `config` describes, `name`, is one a version is pushed
@@ -253,7 +268,7 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
     };
     let read = crate::admin::read(project)?;
     let project_name = read.name.value.clone();
-    signer(project, asked.key)?;
+    let administrator = signer(project, asked.key)?;
     let (config, _) = reading::assembled(project, name)?;
     pushable(&config, name)?;
     let waiting = Waiting {
@@ -287,7 +302,7 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
     };
     let keys = asked.keys.to_path_buf();
     let uki = install::finished::verified(asked.place, &uki, Some(&keys), output)?;
-    let store = Store::at(asked.keys.join("published"))?;
+    let store = Store::at(asked.keys.join(store::DIRECTORY))?;
     let target = store.keep(&uki)?;
     // A run cut off after its last hop, run again: done once that settled.
     if report.version == target.version {
@@ -300,8 +315,15 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
     let hops = store::chain(&store.kept()?, &report.version, &target.version)?;
     // Each hop newer than what runs, and each the next once the one
     // before settled (`store::chain`).
+    let publishing = Publishing {
+        project,
+        whose: (&project_name, name),
+        administrator: &administrator,
+        key: asked.key,
+        planned: asked.planned,
+    };
     for hop in &hops {
-        pushed(&store, (&project_name, name), hop, asked.key, link, output)?;
+        pushed(&store, &publishing, hop, link, output)?;
         report = waiting.settled(&hop.version)?;
         held_to(&report, (&project_name, name))?;
     }
@@ -326,41 +348,125 @@ fn held_to(report: &Report, (project, machine): (&str, &str)) -> Result<()> {
     Ok(())
 }
 
-/// `hop` of the machine signed and pushed over `link`: what its writer
-/// wrote, or why it did not.
+/// Who publishes what to whom, and how.
+struct Publishing<'a> {
+    /// The project's file.
+    project: &'a Path,
+    /// The project and the machine, by name.
+    whose: (&'a str, &'a str),
+    /// The administrator who signs, by name.
+    administrator: &'a str,
+    /// Their key.
+    key: &'a PrivateKey,
+    /// Whether each hop is held back until approved.
+    planned: bool,
+}
+
+/// `hop` of the machine signed -- or the manifest signed for it before,
+/// approved since -- and pushed over `link`, the approval held for it
+/// handed over where the writer asks: what its writer wrote, or why it did
+/// not.
+///
+/// # Errors
+///
+/// A hop held back until approved, a manifest that cannot be signed or
+/// kept, or a hop the machine refused or could not write.
 fn pushed(
     store: &Store,
-    whose: (&str, &str),
+    publishing: &Publishing<'_>,
     hop: &Hop,
-    key: &PrivateKey,
     link: &dyn Link,
     output: &Output,
 ) -> Result<()> {
-    let today = Day::of(std::time::SystemTime::now());
-    let manifest = store.described(whose, hop, today.days_later(VALID_DAYS))?;
-    let signed = manifest
-        .signed(key)
-        .context("signing the version's manifest")?;
+    let machine = publishing.whose.1;
+    let signed = signed_for(store, publishing, hop, output)?;
     let files = link::Kept {
         store,
         version: &hop.version,
-        signed: signed.into_bytes(),
+        signed,
     };
-    output.note(&format!("Push {} to {}", hop.version, whose.1));
+    output.note(&format!("Push {} to {machine}", hop.version));
     match link.push(&files)? {
         Verdict::Written { version } if version == hop.version => Ok(()),
         Verdict::Written { version } => anyhow::bail!(
-            "{} says it wrote {version}, and {} was pushed",
-            whose.1,
+            "{machine} says it wrote {version}, and {} was pushed",
             hop.version
         ),
         Verdict::Refused { said } => {
-            anyhow::bail!("{} refused {}: {said}", whose.1, hop.version)
+            anyhow::bail!("{machine} refused {}: {said}", hop.version)
         }
         Verdict::Failed { said } => {
-            anyhow::bail!("{} could not write {}: {said}", whose.1, hop.version)
+            anyhow::bail!("{machine} could not write {}: {said}", hop.version)
         }
     }
+}
+
+/// The manifest `hop` is pushed under: the one signed for it before and in
+/// place as the store's [`store::MANIFEST`] -- approved since, or pushed
+/// and cut off -- where it is still taken today, so that its statement,
+/// and any approval naming it, stays; otherwise one signed now, counted as
+/// the machine will count it against the one published before, said and
+/// recorded ([`crate::brake::counted`]), and put in place -- or held back
+/// as [`store::PLANNED`] until approved, and nothing pushed.
+///
+/// # Errors
+///
+/// A hop held back, now or before; a manifest that cannot be signed, read
+/// or kept; or a project's record of the brake that does not read.
+fn signed_for(
+    store: &Store,
+    publishing: &Publishing<'_>,
+    hop: &Hop,
+    output: &Output,
+) -> Result<Vec<u8>> {
+    let (project_name, machine) = publishing.whose;
+    let directory = store.root();
+    let today = Day::of(std::time::SystemTime::now());
+    let held = |file: &str| -> Result<Option<Vec<u8>>> {
+        Ok(crate::brake::manifest_in(directory, file)?
+            .filter(|(_, signed)| {
+                let manifest = &signed.manifest;
+                (manifest.project.as_str(), manifest.machine.as_str()) == (project_name, machine)
+                    && manifest.version == hop.version
+                    && manifest.requires == hop.requires
+                    && manifest.expires >= today
+            })
+            .map(|(bytes, _)| bytes))
+    };
+    if let Some(bytes) = held(store::MANIFEST)? {
+        return Ok(bytes);
+    }
+    let waiting = || {
+        format!(
+            "{} of {machine} is held back until an approval names its acts: `atomos approve \
+             --machine {machine}` shows them and signs, and `atomos publish` pushes it once the \
+             approval is complete -- nothing is pushed before",
+            hop.version
+        )
+    };
+    anyhow::ensure!(held(store::PLANNED)?.is_none(), "{}", waiting());
+    let manifest = store.described(publishing.whose, hop, today.days_later(VALID_DAYS))?;
+    let signed = manifest
+        .signed(publishing.key)
+        .context("signing the version's manifest")?;
+    let before = crate::brake::manifest_in(directory, store::MANIFEST)?;
+    // Recorded before it is pushed: a publication that fails after is
+    // counted once too often, never once too few.
+    let counted = crate::brake::counted(
+        (publishing.project, machine),
+        (
+            before.as_ref().map(|(_, before)| &before.manifest.declared),
+            &manifest,
+            signed.as_bytes(),
+        ),
+        (publishing.administrator, publishing.planned),
+    )?;
+    for said in &counted.said {
+        said.onto(output);
+    }
+    store::put(directory, &signed, counted.held_back)?;
+    anyhow::ensure!(!counted.held_back, "{}", waiting());
+    Ok(signed.into_bytes())
 }
 
 /// How a machine is waited for.
@@ -484,6 +590,9 @@ mod tests {
         unreachable: bool,
         /// Each version pushed and written, with what it required.
         written: Vec<(String, Option<String>)>,
+        /// For each push, the approval of the velocity brake handed over
+        /// for its manifest where its writer asked, as the writer asks.
+        approvals: Vec<Option<Vec<u8>>>,
     }
 
     /// A machine of the test's own.
@@ -509,6 +618,7 @@ mod tests {
                     lingers: 0,
                     unreachable: false,
                     written: Vec::new(),
+                    approvals: Vec::new(),
                 }),
             }
         }
@@ -564,6 +674,8 @@ mod tests {
 
         fn push(&self, files: &dyn Files) -> Result<Verdict> {
             let mut state = self.state.borrow_mut();
+            let statement = atomos_cryptography::digest::sha256(files.manifest());
+            state.approvals.push(files.approval(&statement));
             let signed = atomos_update::manifest::read(files.manifest())?;
             let settings = atomos_update::settings::Settings {
                 project: state.said.0.clone(),
@@ -656,9 +768,12 @@ mod tests {
     }
 
     /// The machine `gw`'s file: a vault that opens at boot, so that its
-    /// receiver answers with the key its project made.
+    /// receiver answers with the key its project made, and the lone
+    /// administrator of a test's project acknowledged.
     const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
-                           nick\nvault:\n  unlock: passphrase\n";
+                           nick\nvault:\n  unlock: passphrase\nacknowledge:\n  - warning: \
+                           single-administrator\n    because: a test's project has one \
+                           administrator\n";
 
     /// A test's directory, with the project of `gw`, its one administrator
     /// `nick` of `key`, and the db key under `keys`.
@@ -724,6 +839,17 @@ mod tests {
             self.at.join("keys")
         }
 
+        /// Where the versions published to `gw` are kept, and the brake's
+        /// manifests and approvals beside them.
+        fn store(&self) -> PathBuf {
+            self.keys().join("published")
+        }
+
+        /// The project's file, beside which the brake's record is kept.
+        fn file(&self) -> PathBuf {
+            self.at.join("atomos.project.yaml")
+        }
+
         /// A finished build of `gw` of `version`, its root laid from `release`:
         /// a system of its own, `seed` its bytes, its verity partition, and a
         /// UKI whose command line names the two, it and its boot loader signed
@@ -746,16 +872,42 @@ mod tests {
             let loader = db.sign(an_image()).expect("signed");
             let into = self.at.join("builds").join(version);
             std::fs::create_dir_all(&into).expect("made");
-            crate::install::finished::tests::a_build(
+            let built = crate::install::finished::tests::a_build(
                 &into,
                 ("gw", "gw"),
                 (&uki, [&system, &written.partition, &loader]),
                 (version, release),
+            );
+            // The manifest the build signs beside its UKI, which declares
+            // what the version carries.
+            let held = |bytes: &[u8]| atomos_update::manifest::Held {
+                bytes: u64::try_from(bytes.len()).unwrap_or_default(),
+                sha256: atomos_cryptography::digest::sha256(bytes),
+            };
+            let proof = atomos_update::proof::of_a_build(
+                ("office", "gw"),
+                version,
+                [0; 32],
+                (
+                    [held(&system), held(&written.partition), held(&uki)],
+                    atomos_hardware::requirements::Requirements::default(),
+                ),
+                &atomos_update::manifest::Declared::administrators(self.administrators.clone()),
+                Day::of(std::time::SystemTime::now()),
             )
+            .signed(&self.key)
+            .expect("signed");
+            std::fs::write(built.with_extension(crate::placing::PROOF), proof).expect("written");
+            built
         }
 
         /// `atomos publish` of the build at `image` to `machine`.
         fn published(&self, image: &Path, machine: &Machine) -> Result<String> {
+            self.publishing(image, machine, false)
+        }
+
+        /// [`Project::published`], held back as a plan where `planned`.
+        fn publishing(&self, image: &Path, machine: &Machine, planned: bool) -> Result<String> {
             let place = self.place();
             let keys = self.keys();
             published(
@@ -768,6 +920,7 @@ mod tests {
                         settling: Duration::from_millis(500),
                         every: Duration::from_millis(1),
                     },
+                    planned,
                 },
                 machine,
                 &Output::new(false),
@@ -814,7 +967,9 @@ mod tests {
             })
             .collect();
         names.sort();
-        assert_eq!(names, ["20240101T0000Z"]);
+        // Beside it, the manifest pushed: what the next publication's
+        // velocity brake counts against, and an approval names.
+        assert_eq!(names, ["20240101T0000Z", "manifest"]);
         // Published again -- a run cut off after its last hop, run again --:
         // done, and nothing pushed.
         assert_eq!(
@@ -1001,6 +1156,7 @@ mod tests {
                         settling: Duration::from_millis(50),
                         every: Duration::from_millis(1),
                     },
+                    planned: false,
                 },
                 &away,
                 &Output::new(false),
@@ -1107,6 +1263,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                planned: false,
             },
             &failing,
             &Output::new(false),
@@ -1128,6 +1285,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                planned: false,
             },
             &other,
             &Output::new(false),
@@ -1169,6 +1327,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                planned: false,
             },
             &machine,
             &Output::new(false),
@@ -1319,6 +1478,7 @@ mod tests {
                 keys: &keys,
                 key: &project.key,
                 patience: Patience::MACHINE,
+                planned: false,
             },
             &machine,
             &Output::new(false),
@@ -1372,5 +1532,196 @@ mod tests {
         fn push(&self, _: &dyn Files) -> Result<Verdict> {
             Ok(self.0.clone())
         }
+    }
+
+    /// An approval held back by `atomos approve` made complete, as it puts
+    /// it in place: the manifest published kept beside as the one before,
+    /// the one held back put in its place, and `approval` beside it, named
+    /// by its statement. Answers the statement.
+    fn approved_in(store: &Path, approval: &[u8]) -> [u8; 32] {
+        let planned = std::fs::read(store.join(super::store::PLANNED)).expect("held back");
+        let statement = atomos_cryptography::digest::sha256(&planned);
+        super::store::kept_before(store).expect("kept before");
+        std::fs::rename(
+            store.join(super::store::PLANNED),
+            store.join(super::store::MANIFEST),
+        )
+        .expect("put in place");
+        std::fs::write(
+            store.join(atomos_update::fetch::Request::Approval { statement }.file()),
+            approval,
+        )
+        .expect("written");
+        statement
+    }
+
+    #[test]
+    fn a_publication_wanting_more_than_its_count_is_held_back_and_pushed_unchanged_once_approved() {
+        let project = Project::new();
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        // What was published before declared anna alone: this version
+        // grants nick -- the recovery key's, going from one to two -- and
+        // removes anna, so it is held back and nothing pushed.
+        let anna = Administrator {
+            name: "anna".to_owned(),
+            ..project.administrators[0].clone()
+        };
+        let store = project.store();
+        std::fs::create_dir_all(&store).expect("made");
+        let held = atomos_update::manifest::Held {
+            bytes: 1,
+            sha256: [1; 32],
+        };
+        let before = atomos_update::manifest::Manifest {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+            version: "20230101T0000Z".to_owned(),
+            requires: None,
+            root_hash: [3; 32],
+            system: held,
+            verity: held,
+            uki: held,
+            requirements: atomos_hardware::requirements::Requirements::default(),
+            expires: Day::of(std::time::SystemTime::now()).days_later(30),
+            declared: atomos_update::manifest::Declared::administrators(vec![anna]),
+            purpose: atomos_update::manifest::Purpose::Update,
+        }
+        .signed(&project.key)
+        .expect("signed");
+        std::fs::write(store.join(super::store::MANIFEST), &before).expect("written");
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        let waiting = format!(
+            "{:#}",
+            project.published(&image, &machine).expect_err("held back")
+        );
+        assert!(
+            waiting.contains("20240101T0000Z of gw is held back until an approval names its acts"),
+            "{waiting}"
+        );
+        assert_eq!(machine.written(), []);
+        assert!(store.join(super::store::PLANNED).is_file());
+        assert_eq!(
+            std::fs::read_to_string(store.join(super::store::MANIFEST)).expect("published"),
+            before,
+            "the manifest published before stays until the approval is complete"
+        );
+        // Run again before it is approved: held back still, nothing signed
+        // anew and nothing pushed.
+        let planned = std::fs::read(store.join(super::store::PLANNED)).expect("held back");
+        let again = format!(
+            "{:#}",
+            project.published(&image, &machine).expect_err("held back")
+        );
+        assert!(again.contains("is held back until an approval"), "{again}");
+        assert_eq!(
+            std::fs::read(store.join(super::store::PLANNED)).expect("held back"),
+            planned
+        );
+        assert_eq!(machine.written(), []);
+        // Approved: pushed under the manifest approved, its statement
+        // unchanged, and the approval handed over as the writer asks.
+        let statement = approved_in(&store, b"atomos-brake-approval 1\n");
+        assert_eq!(
+            project.published(&image, &machine).expect("pushed"),
+            "20240101T0000Z"
+        );
+        assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
+        assert_eq!(
+            machine.state.borrow().approvals,
+            [Some(b"atomos-brake-approval 1\n".to_vec())]
+        );
+        assert_eq!(
+            atomos_cryptography::digest::sha256(
+                &std::fs::read(store.join(super::store::MANIFEST)).expect("published")
+            ),
+            statement
+        );
+        assert_eq!(
+            std::fs::read_to_string(store.join(super::store::BEFORE)).expect("kept before"),
+            before
+        );
+    }
+
+    #[test]
+    fn a_planned_publication_is_held_back_and_a_record_that_does_not_read_pushes_nothing() {
+        let project = Project::new();
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        // Planned: held back though a lone administrator's publication is
+        // counted alone, recorded as planned.
+        let waiting = format!(
+            "{:#}",
+            project
+                .publishing(&image, &machine, true)
+                .expect_err("planned")
+        );
+        assert!(
+            waiting.contains("is held back until an approval"),
+            "{waiting}"
+        );
+        assert!(project.store().join(super::store::PLANNED).is_file());
+        assert_eq!(machine.written(), []);
+        // A record of the brake that does not read: refused before anything
+        // is signed or pushed -- a publication is recorded before it is.
+        std::fs::remove_file(project.store().join(super::store::PLANNED)).expect("taken away");
+        let records = crate::brake::records(&project.file());
+        std::fs::create_dir_all(&records).expect("made");
+        std::fs::write(records.join("gw.ledger"), "not a ledger\n").expect("spoilt");
+        let refused = format!(
+            "{:#}",
+            project.published(&image, &machine).expect_err("unrecorded")
+        );
+        assert!(refused.contains("gw.ledger"), "{refused}");
+        assert!(!project.store().join(super::store::MANIFEST).exists());
+        assert_eq!(machine.written(), []);
+    }
+
+    #[test]
+    fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_approval_handed() {
+        use atomos_brake::class::Class;
+        use atomos_brake::ledger::{Acted, Block, Outcome, Record};
+        let project = Project::new();
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        // Five publications by nick in the last hour, the most a lone
+        // administrator's hour holds: the sixth passes its limit.
+        let file = project.file();
+        let mut ledger = crate::brake::record(&file, "gw").expect("none yet");
+        for n in 0..5u8 {
+            ledger
+                .append(
+                    crate::brake::now(),
+                    Record::Act(Acted {
+                        class: Class::Publications,
+                        actor: "nick".to_owned(),
+                        weight: 1,
+                        objects: vec![format!("2026120{n}T0000Z")],
+                        statement: [n; 32],
+                        outcome: Outcome::Executed,
+                    }),
+                )
+                .expect("appended");
+        }
+        crate::brake::keep(&file, "gw", &ledger).expect("kept");
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        // Pushed all the same, so that the machine blocks it and says so --
+        // this one of the test's own does not brake -- with no approval to
+        // hand over; recorded as blocked, which every run alerts of first.
+        project.published(&image, &machine).expect("pushed");
+        assert_eq!(machine.written().len(), 1);
+        assert_eq!(machine.state.borrow().approvals, [None]);
+        let recorded = crate::brake::record(&file, "gw").expect("recorded");
+        assert_eq!(
+            recorded
+                .entries()
+                .last()
+                .and_then(|entry| entry.acted())
+                .map(|acted| (acted.class, acted.outcome.clone())),
+            Some((Class::Publications, Outcome::Blocked(Block::Count)))
+        );
+        let alerts = crate::brake::alerts(&file, &crate::brake::now());
+        assert!(
+            alerts[0].starts_with("gw: 1 publications by nick blocked until approved"),
+            "{alerts:?}"
+        );
     }
 }

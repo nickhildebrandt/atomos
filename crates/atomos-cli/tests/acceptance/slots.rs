@@ -48,7 +48,7 @@ use super::building::{
     machine_keys, output, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed, atomos_typed_as};
 use super::vm::changed_in_its_project;
 use crate::common::copied;
 use crate::common::fixtures;
@@ -128,6 +128,11 @@ impl Updated {
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
     pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
+        Self::started_on(at, Disk::of(&self.disk).failing(failing))
+    }
+
+    /// The machine started from `disk`, as [`Updated::started`] starts it.
+    fn started_on(at: &Path, disk: Disk<'_>) -> Started {
         let own = its_vault_s_passphrase(at);
         let (machine, port) = with_the_receiver_forwarded(|netdev| {
             let card = Card {
@@ -137,7 +142,7 @@ impl Updated {
             };
             Machine::boot_disk_credited(
                 &enrolled_firmware(&at.join("first/keys"), at),
-                Disk::of(&self.disk).failing(failing),
+                disk,
                 at,
                 MEMORY,
                 &[card],
@@ -257,6 +262,11 @@ impl Publishing {
     /// loopback, with the keys beside the machine's file: the
     /// administrator's passphrase typed.
     fn of(machine: &Path, image: &Path, port: u16) -> Self {
+        Self::of_asking(machine, image, (port, &[]))
+    }
+
+    /// [`Publishing::of`], `atomos publish` asked `asked` beside.
+    fn of_asking(machine: &Path, image: &Path, (port, asked): (u16, &[&str])) -> Self {
         use std::io::Write as _;
         let beside = machine.parent().expect("the project's directory");
         let said = beside.join(format!(
@@ -277,6 +287,7 @@ impl Publishing {
             .args(["--at", "127.0.0.1", "--port", &port.to_string()])
             .arg("--keys")
             .arg(beside.join("keys"))
+            .args(asked)
             .stdin(std::process::Stdio::piped())
             .stdout(out.try_clone().expect("the file again"))
             .stderr(out)
@@ -356,12 +367,6 @@ pub(crate) enum Update {
     Spoiled,
 }
 
-/// The project in `at`, the acceptance tests' administrator admitted to it:
-/// a machine of it takes the versions they push.
-fn administered(at: &Path) {
-    admitted(at.as_os_str());
-}
-
 /// What the hypervisor hands the machine of the project in `at`'s `first`
 /// to open its vault: its own passphrase, which the project's vault keeps.
 fn its_vault_s_passphrase(at: &Path) -> String {
@@ -406,6 +411,20 @@ struct Fitted {
 /// [`one_project`] handed it to `at` -- signed with the build's db key, and
 /// the version its record names.
 fn version_built(at: &Path, added: &str, fitted: Fitted, version: &str) -> (Vec<u8>, String) {
+    version_built_braked(at, added, (fitted, version), &Braking::default())
+}
+
+/// [`version_built`], its project saying what `braking` says before it is
+/// built (decision 0097): its `brake` block and the co-signer, where it is
+/// not handed over -- the first build's -- and the administrators it grants
+/// more either way. The image carries them, and the manifest its build
+/// signs declares them.
+fn version_built_braked(
+    at: &Path,
+    added: &str,
+    (fitted, version): (Fitted, &str),
+    braking: &Braking<'_>,
+) -> (Vec<u8>, String) {
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
@@ -419,11 +438,26 @@ fn version_built(at: &Path, added: &str, fitted: Fitted, version: &str) -> (Vec<
     if fitted.pushed {
         if let Some(declared) = handed {
             std::fs::write(&file, declared).expect("the project handed over");
+            admitting(
+                at,
+                &Braking {
+                    co_signer: None,
+                    ..*braking
+                },
+            );
         } else {
             let declared = std::fs::read_to_string(&file).expect("the project");
-            std::fs::write(&file, fixtures::flipped_project_wired(&declared))
-                .expect("the project, wired");
-            administered(at);
+            std::fs::write(
+                &file,
+                format!(
+                    "{}{}",
+                    fixtures::flipped_project_wired(&declared),
+                    braking.brake
+                ),
+            )
+            .expect("the project, wired and braked");
+            admitted(at.as_os_str());
+            admitting(at, braking);
         }
     }
     built_as(at, &project.display().to_string(), version);
@@ -620,7 +654,13 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
 fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
     let copy = at.join("published");
     std::fs::create_dir_all(&copy).expect("a directory for the copy");
-    for ending in ["root.raw", "root-verity.raw", "loader.efi", "manifest.json"] {
+    for ending in [
+        "root.raw",
+        "root-verity.raw",
+        "loader.efi",
+        "manifest.json",
+        "update-manifest",
+    ] {
         std::fs::copy(output(at, ending), copy.join(format!("image.{ending}")))
             .unwrap_or_else(|why| panic!("the {ending}: {why}"));
     }
@@ -658,7 +698,8 @@ fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
 
 /// The finished build at `image`, of `version`, kept under the machine's
 /// keys `keys` as `atomos publish` keeps a version it published: its three
-/// files under the names a machine asks for, and its record.
+/// files under the names a machine asks for, its record, and the manifest
+/// its build signed beside its UKI.
 fn kept_as_published(keys: &Path, image: &Path, version: &str) {
     let kept = keys.join("published").join(version);
     std::fs::create_dir_all(&kept).expect("a directory for the version");
@@ -675,6 +716,10 @@ fn kept_as_published(keys: &Path, image: &Path, version: &str) {
         (
             image.with_extension("manifest.json"),
             "record.json".to_owned(),
+        ),
+        (
+            image.with_extension("update-manifest"),
+            "build.update-manifest".to_owned(),
         ),
     ] {
         std::fs::copy(&from, kept.join(to))
@@ -736,6 +781,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
             serde_json::from_value(record["requirements"].clone())
                 .expect("the record says what the image needs"),
         ),
+        &declared_by_the_build(at),
         atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
     );
     manifest.signed(&administrator_key()).expect("signed")
@@ -2033,4 +2079,260 @@ pub(crate) fn read_at(disk: &Path, at: u64, like: &[u8]) -> Vec<u8> {
         .and_then(|file| file.read_exact_at(&mut read, at))
         .expect("read");
     read
+}
+
+/// What a project of a test of the velocity brake (decision 0097) says
+/// beside the fixture's: the administrators it admits more than the
+/// acceptance tests' own, and its `brake` block.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Braking<'a> {
+    /// How many administrators more, each of a key nobody holds: what a
+    /// publish of the version built grants.
+    pub(crate) granted: usize,
+    /// A second administrator whose key the test holds ([`co_signer`]),
+    /// there from the version installed on: four eyes on the machine.
+    pub(crate) co_signer: Option<&'a Path>,
+    /// The project's `brake` block, where it sets one.
+    pub(crate) brake: &'a str,
+}
+
+/// The administrators the build in `at` declared in the manifest it signed
+/// beside its UKI: those its image carries (decision 0097).
+fn declared_by_the_build(at: &Path) -> atomos_update::manifest::Declared {
+    atomos_update::manifest::read(
+        &std::fs::read(output(at, "update-manifest")).expect("the build's manifest"),
+    )
+    .expect("it reads")
+    .manifest
+    .declared
+}
+
+/// The administrators `braking` names admitted to the project in `at` by
+/// the acceptance tests' administrator as owners: the
+/// co-signer, whose key the test holds, and `granted` more, each of a key
+/// of its own nobody keeps -- what a publish of the version built grants
+/// (decision 0097).
+fn admitting(at: &Path, braking: &Braking<'_>) {
+    let mut admitted: Vec<(String, atomos_vault::administrator::PublicKey)> = Vec::new();
+    if let Some(workspace) = braking.co_signer {
+        admitted.push((
+            CO_SIGNER.to_owned(),
+            co_signer(workspace).public().expect("public"),
+        ));
+    }
+    for number in 0..braking.granted {
+        admitted.push((
+            format!("granted-{number}"),
+            atomos_vault::administrator::PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+        ));
+    }
+    // Each an owner, holding `full` -- a machine verifies an approval of
+    // theirs, and counts them among the administrators its image lists --
+    // admitted by `atomos admin add`, which writes the vault's record of who
+    // the administrators are with the file (decision 0096).
+    for (name, public) in admitted {
+        atomos_typed(
+            &[
+                "--yes".as_ref(),
+                "admin".as_ref(),
+                "add".as_ref(),
+                at.as_os_str(),
+                name.as_ref(),
+                "--key".as_ref(),
+                public.to_string().as_ref(),
+                "--mail".as_ref(),
+                format!("{name}@example.org").as_ref(),
+                "--right".as_ref(),
+                "full".as_ref(),
+            ],
+            &[PASSPHRASE],
+        );
+    }
+}
+
+/// The name the second administrator of a test of four eyes goes by.
+pub(crate) const CO_SIGNER: &str = "co-signer";
+
+/// The key of the second administrator of a test of four eyes, in
+/// `workspace`: made the first time it is asked for, kept under
+/// [`PASSPHRASE`] where `atomos approve` reads it ([`co_signer_key`]).
+fn co_signer(workspace: &Path) -> atomos_vault::administrator::PrivateKey {
+    let file = co_signer_key(workspace);
+    let passphrase = secrecy::SecretBox::new(Box::from(PASSPHRASE));
+    if let Ok(written) = std::fs::read_to_string(&file) {
+        return atomos_vault::administrator::PrivateKey::read(&written, &passphrase)
+            .expect("opened");
+    }
+    let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+    std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+    std::fs::write(
+        &file,
+        secrecy::ExposeSecret::expose_secret(&key.written(&passphrase).expect("written")),
+    )
+    .expect("kept");
+    key
+}
+
+/// Where the co-signer's key of the test in `workspace` is kept.
+pub(crate) fn co_signer_key(workspace: &Path) -> PathBuf {
+    workspace.join("co-signer/id_atomos")
+}
+
+/// Two builds of one machine in `at`, as [`updated`] makes them, each of a
+/// project that says what `braking` says -- the co-signer admitted from the
+/// version installed on -- the second admitting its `granted`
+/// administrators more: grants the machine's velocity brake counts
+/// (decision 0097) as the second is pushed.
+pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
+    let (first, second) = (at.join("first"), at.join("second"));
+    let [_, earlier, later] = versions();
+    let quiet = Fitted {
+        pushed: true,
+        breaking: false,
+    };
+    let installed = Braking {
+        granted: 0,
+        ..*braking
+    };
+    let (fitted, before) = version_built_braked(&first, "", (quiet, &earlier), &installed);
+    one_project(&first, &second);
+    let (tested, after) = version_built_braked(&second, AFTER, (quiet, &later), braking);
+    let disk = laid(at, &first, (&fitted, &before));
+    let image = publishable(&second, &tested, None);
+    Updated {
+        disk,
+        second,
+        image,
+        before,
+        after,
+    }
+}
+
+impl Updated {
+    /// [`Updated::started`], its real-time clock starting at `base`, as
+    /// QEMU's `-rtc base=` takes it: a wall clock set forward, as root or a
+    /// firmware would set it.
+    pub(crate) fn started_clocked(&self, at: &Path, base: &str) -> Started {
+        Self::started_on(at, Disk::of(&self.disk).clocked(base))
+    }
+
+    /// `atomos publish --planned` of [`Updated::image`] to the machine
+    /// behind `port`: its manifest held back until approved (decision
+    /// 0097).
+    pub(crate) fn publishing_planned(&self, port: u16) -> Publishing {
+        Publishing::of_asking(
+            &self.second.join("flipped.atomos.yaml"),
+            &self.image,
+            (port, &["--planned"]),
+        )
+    }
+
+    /// Where `atomos publish` keeps the versions of the machine, and what
+    /// the velocity brake asks of a publication beside them.
+    pub(crate) fn kept(&self) -> PathBuf {
+        self.second.join("keys/published")
+    }
+
+    /// The publication `atomos publish` held back put in place past it, as
+    /// a program that holds nothing back would: the machine's brake is not
+    /// the command line's to keep (decision 0097).
+    pub(crate) fn put_in_place_past_the_command_line(&self) {
+        let kept = self.kept();
+        assert!(
+            !kept.join("manifest").exists(),
+            "held back by the command line"
+        );
+        std::fs::rename(kept.join("manifest.planned"), kept.join("manifest"))
+            .expect("put in place past the command line");
+    }
+
+    /// The publication of the machine held -- held back, or the one the
+    /// machine blocked -- approved with `atomos approve` by the
+    /// administrator whose key is `key`: each act shown, counted against
+    /// the version the first build laid on the disk, as the machine counts
+    /// it. What it said.
+    pub(crate) fn approved(&self, at: &Path, key: &Path) -> String {
+        let keys = self.second.join("keys");
+        let against = output(&at.join("first"), "update-manifest");
+        let said = atomos_typed_as(
+            key,
+            &[
+                "--yes".as_ref(),
+                "approve".as_ref(),
+                "--config".as_ref(),
+                self.second.as_os_str(),
+                "--machine".as_ref(),
+                "flipped".as_ref(),
+                "--keys".as_ref(),
+                keys.as_os_str(),
+                "--against".as_ref(),
+                against.as_os_str(),
+                "--because".as_ref(),
+                "the acceptance tests' bulk work".as_ref(),
+            ],
+            &[PASSPHRASE],
+        );
+        assert!(
+            said.contains("administrator_grants") || said.contains("publications"),
+            "{said}"
+        );
+        said
+    }
+
+    /// A version newer than [`Updated::after`], the current minute's, made
+    /// ready to push as a build no build stands behind: the second build's
+    /// files under the newer version's name and record, kept, and its
+    /// manifest signed by the acceptance tests' administrator in place --
+    /// its root hash no system's, so that the machine running the update
+    /// takes it for another version, declaring what the update declared. A
+    /// machine that blocks it asks none of its files. The version, and the
+    /// finished build to hand `atomos publish`.
+    pub(crate) fn published_again(&self) -> (String, PathBuf) {
+        let version = atomos_engine::moment::versioned(std::time::SystemTime::now());
+        let again = self.second.join("again");
+        std::fs::create_dir_all(&again).expect("a directory for the copy");
+        let image = again.join("image.efi");
+        for ending in [
+            "efi",
+            "root.raw",
+            "root-verity.raw",
+            "loader.efi",
+            "update-manifest",
+        ] {
+            std::fs::copy(
+                self.image.with_extension(ending),
+                image.with_extension(ending),
+            )
+            .unwrap_or_else(|why| panic!("the {ending}: {why}"));
+        }
+        let record_at = image.with_extension("manifest.json");
+        let record = std::fs::read_to_string(self.image.with_extension("manifest.json"))
+            .expect("the record");
+        std::fs::write(&record_at, record.replacen(&self.after, &version, 1))
+            .expect("the record of the newer version");
+        let kept = self.kept();
+        kept_as_published(&self.second.join("keys"), &image, &version);
+        let signed = atomos_update::manifest::read(
+            &std::fs::read(kept.join("manifest")).expect("the manifest pushed"),
+        )
+        .expect("it reads");
+        let mut manifest = signed.manifest;
+        manifest.version.clone_from(&version);
+        manifest.root_hash = atomos_cryptography::digest::sha256(version.as_bytes());
+        std::fs::write(
+            kept.join("manifest"),
+            manifest.signed(&administrator_key()).expect("signed"),
+        )
+        .expect("the newer manifest in place");
+        (version, image)
+    }
+
+    /// `atomos publish` of the finished build at `image` to the machine
+    /// behind `port`.
+    pub(crate) fn publishing_of(&self, image: &Path, port: u16) -> Publishing {
+        Publishing::of(&self.second.join("flipped.atomos.yaml"), image, port)
+    }
 }

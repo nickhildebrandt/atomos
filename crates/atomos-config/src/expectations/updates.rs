@@ -101,14 +101,23 @@
 //!   the receiver's alone to reach -- each push socket and the report's are
 //!   its account's, read and written by it and nobody else. Broken by a
 //!   drop-in that gives the report's socket to root.
+//! - `updates:brake_<class>`, a claim for each class of the velocity brake
+//!   (decision 0097): `/etc/atomos/brake`, which the writer counts every
+//!   publish by, holds the class's limits over an hour and a day as the
+//!   project's `brake` block sets them -- atomos's default where it says
+//!   nothing of the class. Broken by the file's content replaced.
+
+use atomos_brake::class::Class;
+use atomos_brake::limits::Scope;
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, HARDWARE, PROVEN_INDEX, RAISE,
-    RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT,
-    SLOT_LINKS, SLOTS, TAKE_REFUSED, push_socket, pushed_at, writer,
+    BRAKE, BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, HARDWARE,
+    PROVEN_INDEX, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET,
+    RECOVERY, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED, push_socket, pushed_at,
+    writer,
 };
 
 /// And the writer's, beside its slot's devices: the real-time clock's, to
@@ -169,6 +178,7 @@ fn resolved(chronyc: &str) -> String {
         FLOOR,
         RAISE,
         HARDWARE,
+        BRAKE_CLOCK,
     ]
     .into_iter()
     .map(str::to_owned)
@@ -269,6 +279,135 @@ fn writer_claims(origin: &Origin) -> Vec<Expectation> {
     out
 }
 
+/// The velocity brake's fields, a class each: as a configuration writes
+/// them for one administrator, and for every administrator together under
+/// `brake.project` -- what the claims `updates:brake_<class>` come from.
+const BRAKE_FIELDS: [(Class, &str, &str); Class::ALL.len()] = [
+    (
+        Class::AdministratorGrants,
+        "brake.administrator_grants",
+        "brake.project.administrator_grants",
+    ),
+    (
+        Class::AdministratorRemovals,
+        "brake.administrator_removals",
+        "brake.project.administrator_removals",
+    ),
+    (
+        Class::Publications,
+        "brake.publications",
+        "brake.project.publications",
+    ),
+    (
+        Class::DeviceAdmissions,
+        "brake.device_admissions",
+        "brake.project.device_admissions",
+    ),
+    (
+        Class::DeviceLocks,
+        "brake.device_locks",
+        "brake.project.device_locks",
+    ),
+    (
+        Class::CertificateRevocations,
+        "brake.certificate_revocations",
+        "brake.project.certificate_revocations",
+    ),
+    (
+        Class::ShellAccess,
+        "brake.shell_access",
+        "brake.project.shell_access",
+    ),
+    (
+        Class::SecretReads,
+        "brake.secret_reads",
+        "brake.project.secret_reads",
+    ),
+    (
+        Class::SecretChanges,
+        "brake.secret_changes",
+        "brake.project.secret_changes",
+    ),
+    (
+        Class::Deletions,
+        "brake.deletions",
+        "brake.project.deletions",
+    ),
+    (
+        Class::BackupReductions,
+        "brake.backup_reductions",
+        "brake.project.backup_reductions",
+    ),
+    (
+        Class::Weakenings,
+        "brake.weakenings",
+        "brake.project.weakenings",
+    ),
+    (
+        Class::IdentityChanges,
+        "brake.identity_changes",
+        "brake.project.identity_changes",
+    ),
+    (
+        Class::Containment,
+        "brake.containment",
+        "brake.project.containment",
+    ),
+];
+
+/// The claims `updates:brake_<class>`: the image's limits are `limits`,
+/// the class's line -- one administrator's and the project's -- from its
+/// fields of `config`'s `brake` block where they are written there, the
+/// administrator's first, atomos's defaults otherwise.
+fn braked(config: &Config, limits: &atomos_brake::limits::Limits) -> Vec<Expectation> {
+    BRAKE_FIELDS
+        .iter()
+        .map(|&(class, field, together)| {
+            let written = config.brake.as_ref().and_then(|brake| {
+                brake.scopes().into_iter().find_map(|(scope, block, _)| {
+                    block
+                        .into_iter()
+                        .find_map(|(of, rates)| if of == class { rates } else { None })
+                        .map(|rates| match scope {
+                            Scope::Actor => (field, rates),
+                            Scope::Project => (together, rates),
+                        })
+                })
+            });
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("updates:brake_{}", class.word()),
+                level: Level::One,
+                origin: written.map_or_else(
+                    || Origin::defaulted(field),
+                    |(field, rates)| Origin::declared(field, rates.defined.line()),
+                ),
+                check: Check::FileContains {
+                    path: BRAKE.to_owned(),
+                    needle: format!("{}\n", limits.line(class)),
+                },
+            }
+        })
+        .collect()
+}
+
+/// The claim `updates:recovery`: the image carries the public half of the
+/// project's recovery key, `recovery`, which may give any approval of the
+/// velocity brake alone and which going from one administrator to two needs
+/// (decision 0097).
+fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "updates:recovery".to_owned(),
+        level: Level::One,
+        origin: Origin::declared("recovery.key", recovery.at.line),
+        check: Check::FileContains {
+            path: RECOVERY.to_owned(),
+            needle: format!("{}\n", recovery.key),
+        },
+    }
+}
+
 /// The claims, for every machine: each is on a disk.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let origin = config.target.as_ref().map_or_else(
@@ -343,6 +482,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     claims.push(recorded(origin.clone()));
     claims.extend(hardware_claims(&origin));
+    claims.extend(braked(config, &published.brake));
+    claims.extend(published.recovery.as_ref().map(recovered));
     claims
 }
 
@@ -1144,6 +1285,8 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
+    use atomos_brake::class::Class;
+
     use super::super::{Breaker, Check};
     use super::{
         Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
@@ -1223,6 +1366,8 @@ mod tests {
             project: "office".to_owned(),
             at: crate::error::Location { line: 7, column: 3 },
             administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
         });
         config
     }
@@ -1293,6 +1438,10 @@ mod tests {
                 "updates:hardware_memory",
                 "updates:hardware_confined"
             ]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(Class::ALL.map(|class| format!("updates:brake_{}", class.word())))
+            .collect::<Vec<_>>()
         );
         let stick = &claims[3];
         assert_eq!(
@@ -1938,6 +2087,74 @@ mod tests {
     }
 
     #[test]
+    fn each_class_of_the_brake_is_claimed_of_the_image_from_its_own_field() {
+        // Every class of the catalogue, by its word, under the block.
+        for (&(class, field, together), listed) in super::BRAKE_FIELDS.iter().zip(Class::ALL) {
+            assert_eq!(class, listed);
+            assert_eq!(field, format!("brake.{}", class.word()));
+            assert_eq!(together, format!("brake.project.{}", class.word()));
+        }
+        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        config.brake = Some(
+            serde_saphyr::from_str("\n\ndeletions: [3/h, 7/d]\nproject:\n  publications: [9/h]\n")
+                .expect("it reads"),
+        );
+        let limits = crate::schema::brake::limits("p", config.brake.as_ref()).expect("limits");
+        let claims = super::braked(&config, &limits);
+        assert_eq!(claims.len(), Class::ALL.len());
+        let deletions = claims
+            .iter()
+            .find(|claim| claim.id == "updates:brake_deletions")
+            .expect("claimed");
+        assert_eq!(
+            (deletions.origin.field.as_str(), deletions.origin.line),
+            ("brake.deletions", Some(3))
+        );
+        assert_eq!(
+            deletions.check,
+            Check::FileContains {
+                path: "/etc/atomos/brake".to_owned(),
+                needle: "deletions 3 7 20 40\n".to_owned(),
+            }
+        );
+        assert_eq!(deletions.breaker, Breaker::OfItsKind);
+        // The project's limit alone written: from its own field.
+        let publications = claims
+            .iter()
+            .find(|claim| claim.id == "updates:brake_publications")
+            .expect("claimed");
+        assert_eq!(
+            (publications.origin.field.as_str(), publications.origin.line),
+            ("brake.project.publications", Some(5))
+        );
+        // A class the block says nothing of: atomos's default, defaulted.
+        let grants = &claims[0];
+        assert_eq!(grants.id, "updates:brake_administrator_grants");
+        assert_eq!(
+            (grants.origin.field.as_str(), grants.origin.line),
+            ("brake.administrator_grants", None)
+        );
+        assert_eq!(
+            grants.check,
+            Check::FileContains {
+                path: "/etc/atomos/brake".to_owned(),
+                needle: "administrator_grants 3 5 6 10\n".to_owned(),
+            }
+        );
+        // Each needle a whole line of what the build writes.
+        let written = limits.text();
+        for claim in &claims {
+            let Check::FileContains { needle, .. } = &claim.check else {
+                panic!("{:?}", claim.check);
+            };
+            assert!(
+                written.lines().any(|line| format!("{line}\n") == *needle),
+                "{needle}"
+            );
+        }
+    }
+
+    #[test]
     fn a_machine_that_takes_updates_claims_its_writer_confined() {
         let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let ids = |config: &crate::schema::Config| -> Vec<String> {
@@ -1957,6 +2174,8 @@ mod tests {
             project: "office".to_owned(),
             at: crate::error::Location { line: 7, column: 3 },
             administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
         });
         assert_eq!(
             ids(&config),
@@ -1975,6 +2194,10 @@ mod tests {
                 "updates:hardware_memory",
                 "updates:hardware_confined"
             ]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(Class::ALL.map(|class| format!("updates:brake_{}", class.word())))
+            .collect::<Vec<_>>()
         );
         let claims = super::derive(&receiving());
         let writer = &claims[3];
@@ -2016,7 +2239,7 @@ mod tests {
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 24);
+        assert_eq!(claims.len(), 24 + Class::ALL.len());
     }
 
     #[test]
@@ -2130,6 +2353,7 @@ mod tests {
             "atomos-update-floor.service",
             "atomos-update-raise.service",
             "atomos-update-hardware.service",
+            "atomos-update-brake-clock.service",
             "atomos-update-push-a.socket",
             "atomos-update-push-b.socket",
             "atomos-update-push-a@claim.service",
@@ -2263,7 +2487,8 @@ mod tests {
         // record written a day lower under this start's policy, and mended
         // by what it held written back (the review of 2026-12-16, finding
         // 5).
-        assert_eq!(claims.len(), 24);
+        // And a claim for each class of the velocity brake after it.
+        assert_eq!(claims.len(), 24 + Class::ALL.len());
         let recorded = &claims[18];
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {
@@ -2309,8 +2534,8 @@ mod tests {
                 "for unit in atomos-update-receive.socket atomos-update-report.socket \
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
-                 atomos-update-hardware.service atomos-update-receive@claim.service \
-                 atomos-update-push-a.socket \
+                 atomos-update-hardware.service atomos-update-brake-clock.service \
+                 atomos-update-receive@claim.service atomos-update-push-a.socket \
                  atomos-update-push-b.socket atomos-update-push-a@claim.service \
                  atomos-update-push-b@claim.service \
                  atomos-update-reboot@atomos-update-push-a-claim.service \

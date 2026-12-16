@@ -17,6 +17,7 @@
 pub(crate) mod published;
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
@@ -26,9 +27,9 @@ use atomos_image::disk;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_update::fetch::Request;
 use atomos_update::machine::SlotName;
-use atomos_update::manifest::{Held, Manifest, Purpose};
+use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
 use atomos_update::source::{Handed, Handing as Pieces, Source};
-use atomos_vault::administrator::{Day, PrivateKey};
+use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
 /// The version the machine runs.
 pub(crate) const RUNNING: &str = "20261201T0800Z";
@@ -94,6 +95,25 @@ impl std::io::Write for Closed {
 
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+/// The clocks the program reads itself on [`today`]: noon by the wall
+/// clock, an hour into the boot.
+pub(crate) fn now() -> atomos_update::braked::Clocks {
+    atomos_update::braked::Clocks {
+        wall: 1_797_163_200_000,
+        boottime: 3_600_000,
+    }
+}
+
+/// A pass of the writer's on [`today`], the clocks reading [`now`], the
+/// version come as `delivery` says.
+pub(crate) fn pass(delivery: atomos_update::written::Delivery) -> atomos_update::written::Pass {
+    atomos_update::written::Pass {
+        today: today(),
+        now: now(),
+        delivery,
     }
 }
 
@@ -202,9 +222,21 @@ pub(crate) fn requirements() -> atomos_hardware::requirements::Requirements {
     )
 }
 
-/// The manifest an administrator signed for the version that runs, as the
-/// writer took it: [`running_uki`]'s bytes, [`RUNNING_ROOT`].
-pub(crate) fn running_manifest() -> Manifest {
+/// The administrators a machine whose administrator holds `key` trusts, as
+/// the build told it and as every manifest of its project declares them:
+/// `nick`, alone.
+pub(crate) fn administrators(key: &PrivateKey) -> Vec<Administrator> {
+    vec![Administrator {
+        name: "nick".to_owned(),
+        key: key.public().expect("public"),
+        created: "2026-12-01".parse().expect("a day"),
+        expires: "2027-12-01".parse().expect("a day"),
+    }]
+}
+
+/// The manifest an administrator holding `key` signed for the version that
+/// runs, as the writer took it: [`running_uki`]'s bytes, [`RUNNING_ROOT`].
+pub(crate) fn running_manifest(key: &PrivateKey) -> Manifest {
     let held = |bytes: &[u8]| Held {
         bytes: bytes.len() as u64,
         sha256: atomos_cryptography::digest::sha256(bytes),
@@ -220,6 +252,7 @@ pub(crate) fn running_manifest() -> Manifest {
         uki: held(&running_uki()),
         requirements: requirements(),
         expires: "2026-12-31".parse().expect("a day"),
+        declared: Declared::administrators(administrators(key)),
         purpose: Purpose::Update,
     }
 }
@@ -235,8 +268,9 @@ pub(crate) struct Update {
 
 impl Update {
     /// The update to `version`: a system, its verity partition, and a UKI
-    /// whose command line names its root hash.
-    pub(crate) fn of(version: &str) -> Self {
+    /// whose command line names its root hash, its manifest declaring the
+    /// administrator holding `key` as the machine trusts them.
+    pub(crate) fn of(version: &str, key: &PrivateKey) -> Self {
         let system: Vec<u8> = (0..60_000u32).map(|n| (n % 251) as u8).collect();
         let verity: Vec<u8> = (0..20_000u32).map(|n| (n % 239) as u8).collect();
         let root_hash = [0x5a; 32];
@@ -259,6 +293,7 @@ impl Update {
             uki: held(&uki),
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
+            declared: Declared::administrators(administrators(key)),
             purpose: Purpose::Update,
         };
         Self {
@@ -267,6 +302,24 @@ impl Update {
             uki,
             manifest,
         }
+    }
+
+    /// The same, its manifest declaring `more` administrators besides
+    /// the machine's, each of a key of its own, named after `named`: as
+    /// many grants, as the velocity brake counts them (decision 0097).
+    pub(crate) fn granting(mut self, named: &str, more: usize) -> Self {
+        for number in 0..more {
+            self.manifest.declared.administrators.push(Administrator {
+                name: format!("admin-{}-{number}", named.to_ascii_lowercase()),
+                key: PrivateKey::generate()
+                    .expect("a key")
+                    .public()
+                    .expect("public"),
+                created: "2026-12-01".parse().expect("a day"),
+                expires: "2027-12-01".parse().expect("a day"),
+            });
+        }
+        self
     }
 
     /// The files the update address serves for it, by the names the writer
@@ -659,10 +712,19 @@ impl Machine {
         self.write(
             atomos_update::administrators::FILE,
             format!(
-                "# Written by atomos.\nnick 2026-12-01 2027-12-01 {}\n",
-                self.key.public().expect("public")
+                "# Written by atomos.\n{}\n",
+                atomos_update::administrators::line(&administrators(&self.key)[0])
             ),
         );
+        // The velocity brake's limits, as the build wrote them: the
+        // defaults.
+        self.write(
+            atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
+            atomos_brake::limits::Limits::default().text(),
+        );
+        // The brake's ledger, holding the publish of the version that runs,
+        // which an update wrote (decision 0097).
+        self.ledger_holding(RUNNING);
         self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
         // The system it was verified against, as atomos-init records it.
         self.booted(&RUNNING_ROOT);
@@ -671,13 +733,155 @@ impl Machine {
         self.hardware(&HARDWARE);
         // And the manifest that proves it, as the writer kept it once it
         // took it (decision 0078).
-        self.proven_by(&running_manifest());
+        self.proven_by(&running_manifest(&self.key));
         if let Some(version) = b {
             self.write(
                 &format!("efi/{}", disk::boot_image(version)),
                 b"MZ, the version before's UKI",
             );
         }
+    }
+
+    /// The brake's ledger on the ESP holding the publish of `version` as
+    /// the writer carried it forward: what a machine that took `version`
+    /// by an update holds, counted in no window.
+    pub(crate) fn ledger_holding(&self, version: &str) {
+        let mut ledger = atomos_brake::ledger::Ledger::default();
+        ledger
+            .append(
+                atomos_brake::clock::Reading {
+                    wall: 0,
+                    synchronised: false,
+                    boot: None,
+                    tpm: None,
+                },
+                atomos_brake::ledger::Record::Carried(atomos_brake::ledger::Acted {
+                    class: atomos_brake::class::Class::Publications,
+                    actor: "nick".to_owned(),
+                    weight: 1,
+                    objects: vec![version.to_owned()],
+                    statement: [0; 32],
+                    outcome: atomos_brake::ledger::Outcome::Executed,
+                }),
+            )
+            .expect("appended");
+        self.write(
+            &format!("efi/{}", atomos_update::esp::LEDGER),
+            ledger.text(),
+        );
+    }
+
+    /// What the running image carries that decides whom the machine trusts
+    /// and how it brakes, `declared`, as the build writes it -- and the
+    /// manifest of the version that runs declaring the same, as one that
+    /// proves it does.
+    pub(crate) fn trusts(&self, declared: &Declared) {
+        let listed =
+            declared
+                .administrators
+                .iter()
+                .fold(String::new(), |mut listed, administrator| {
+                    let _ = writeln!(
+                        listed,
+                        "{}",
+                        atomos_update::administrators::line(administrator)
+                    );
+                    listed
+                });
+        self.write(
+            atomos_update::administrators::FILE,
+            format!("# Written by atomos.\n{listed}"),
+        );
+        let recovery = self.path(atomos_update::administrators::RECOVERY);
+        match &declared.recovery {
+            Some(key) => self.write(
+                atomos_update::administrators::RECOVERY,
+                format!("# Written by atomos.\n{key}\n"),
+            ),
+            None => {
+                let _ = std::fs::remove_file(recovery);
+            }
+        }
+        self.write(
+            atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
+            declared.limits.text(),
+        );
+        let mut manifest = running_manifest(&self.key);
+        manifest.declared = declared.clone();
+        self.proven_by(&manifest);
+    }
+
+    /// What the brake's clock unit read of the ledger's anchor in the TPM:
+    /// a counter atomos defines at its handle, of `count`, as
+    /// `tpm2_nvreadpublic` and `tpm2_nvread` leave it.
+    pub(crate) fn anchor(&self, count: u64) {
+        use atomos_image::floor::{
+            COUNT, COUNTED_FIRST, LEDGER_ANCHOR, PUBLIC, UNDEFINED, name_of,
+        };
+        let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
+        for mark in [UNDEFINED, COUNTED_FIRST] {
+            let _ = std::fs::remove_file(self.path(&format!("{directory}/{mark}")));
+        }
+        let index = LEDGER_ANCHOR.index;
+        self.write(
+            &format!("{directory}/{PUBLIC}"),
+            format!(
+                "{index:#x}:\n  name: {}\n  attributes:\n    value: 0x22040014\n  size: 8\n",
+                hex::encode(name_of(index))
+            ),
+        );
+        self.write(&format!("{directory}/{COUNT}"), count.to_be_bytes());
+    }
+
+    /// The same, begun by the unit's run before the pass: counted for the
+    /// first time, to `count`, and marked so.
+    pub(crate) fn begun(&self, count: u64) {
+        self.anchor(count);
+        let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
+        self.write(
+            &format!("{directory}/{}", atomos_image::floor::COUNTED_FIRST),
+            "",
+        );
+    }
+
+    /// What the brake's clock unit read of the ledger's anchor where the
+    /// TPM holds none: the mark the commands leave.
+    pub(crate) fn unanchored(&self) {
+        let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
+        for file in [
+            atomos_image::floor::PUBLIC,
+            atomos_image::floor::COUNT,
+            atomos_image::floor::COUNTED_FIRST,
+        ] {
+            let _ = std::fs::remove_file(self.path(&format!("{directory}/{file}")));
+        }
+        self.write(
+            &format!("{directory}/{}", atomos_image::floor::UNDEFINED),
+            "",
+        );
+    }
+
+    /// What the brake's clock unit read for the writer
+    /// ([`atomos_brake::clock::SENSED`]): the boot's identifier, `boot`, and
+    /// the TPM's clock, `tpm`, as `tpm2_readclock` answers -- none where
+    /// the TPM did not answer.
+    pub(crate) fn sensed(&self, boot: &str, tpm: Option<u64>) {
+        self.sensed_safe(boot, tpm, true);
+    }
+
+    /// The same, the TPM saying its clock is `safe` or not.
+    pub(crate) fn sensed_safe(&self, boot: &str, tpm: Option<u64>, safe: bool) {
+        let safe = if safe { "yes" } else { "no" };
+        let answer = tpm.map_or_else(String::new, |clock| {
+            format!(
+                "time: {clock}\nclock_info:\n  clock: {clock}\n  reset_count: 0\n  \
+                 restart_count: 0\n  safe: {safe}\n"
+            )
+        });
+        self.write(
+            atomos_brake::clock::SENSED.trim_start_matches('/'),
+            format!("{boot}\n{answer}"),
+        );
     }
 
     /// What slot B holds.
@@ -694,12 +898,15 @@ impl Machine {
         let mut hasher = atomos_cryptography::digest::Sha256::new();
         let mut pending = vec![self.path("efi")];
         let mut files = Vec::new();
+        // The brake's ledger aside: it records the publish judged, whatever
+        // writing it then comes to (decision 0097).
+        let ledger = self.path(&format!("efi/{}", atomos_update::esp::LEDGER));
         while let Some(directory) = pending.pop() {
             for entry in std::fs::read_dir(&directory).expect("listed") {
                 let path = entry.expect("an entry").path();
                 if path.is_dir() {
                     pending.push(path);
-                } else {
+                } else if path != ledger {
                     files.push(path);
                 }
             }

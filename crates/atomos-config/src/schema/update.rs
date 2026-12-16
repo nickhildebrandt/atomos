@@ -50,6 +50,14 @@ pub const SETTINGS: &str = "/etc/atomos/update";
 /// Where the build lists the administrators whose signature it takes.
 pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
 
+/// Where the build writes the velocity brake's limits the writer counts an
+/// update by (decision 0097).
+pub const BRAKE: &str = atomos_brake::limits::IN_IMAGE;
+
+/// Where the build writes the public half of the project's recovery key,
+/// where it has one (decision 0097).
+pub const RECOVERY: &str = "/etc/atomos/recovery";
+
 /// The socket a push into slot `slot` comes in on, which [`RECEIVER`]
 /// alone reaches, as [`RECEIVE_ACCOUNT`]: systemd accepts each connection
 /// and starts an instance of [`writer`] for it.
@@ -197,6 +205,12 @@ pub const RAISE: &str = "atomos-update-raise.service";
 /// counter and the record wait for it at the most, its end not seen.
 pub const RAISE_TIMEOUT: u32 = 1200;
 
+/// The unit that reads the boot's identifier and the TPM's clock for the
+/// velocity brake (decision 0097) before each writer's pass, where the
+/// writer reads them: the writer reaches no TPM, and nothing its `+`
+/// commands leave in its `/run` outlasts them.
+pub const BRAKE_CLOCK: &str = "atomos-update-brake-clock.service";
+
 /// The NV index of the TPM's counter, `atomos_image::floor::INDEX`, which
 /// this crate cannot reach: the claim reads the counter by it, and the
 /// engine's test holds the two to each other.
@@ -295,6 +309,23 @@ pub struct Published {
     /// (decision 0096): whose signature a version is taken under, and whose
     /// certificate the receiver admits.
     pub administrators: Vec<atomos_vault::administrator::Administrator>,
+    /// The public half of the project's recovery key, where it has one: what
+    /// may give any approval of the velocity brake alone (decision 0097).
+    pub recovery: Option<RecoveryKey>,
+    /// The velocity brake's limits the machine counts an update by
+    /// (decision 0097): the project's `brake` block, over atomos's
+    /// defaults.
+    pub brake: atomos_brake::limits::Limits,
+}
+
+/// The public half of the project's recovery key, and where the project
+/// file writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecoveryKey {
+    /// The key.
+    pub key: atomos_vault::administrator::PublicKey,
+    /// Where its `key` is written.
+    pub at: crate::error::Location,
 }
 
 #[cfg(test)]

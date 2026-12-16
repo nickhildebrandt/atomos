@@ -13,6 +13,12 @@ use atomos_vault::administrator::{Administrator, PublicKey};
 /// Where the build writes them.
 pub const FILE: &str = "etc/atomos/administrators";
 
+/// Where the build writes the public half of the project's recovery key
+/// (Q-384), where it has one: what may give any approval of the velocity
+/// brake alone, and what going from one administrator to two needs
+/// (decision 0097). A line, the key as OpenSSH writes it, after the header.
+pub const RECOVERY: &str = "etc/atomos/recovery";
+
 /// Why the list does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -24,6 +30,12 @@ pub enum Error {
         /// What about it.
         why: String,
     },
+    /// The recovery key's file names no key, or more than one.
+    #[error(
+        "the recovery key the image carries is not one key as OpenSSH writes it, a line after \
+         the header"
+    )]
+    Recovery,
     /// No administrator at all: nobody could sign an update.
     #[error(
         "the image carries no administrator, so no update can be signed for it: the project's \
@@ -44,31 +56,7 @@ pub fn read(text: &str) -> Result<Vec<Administrator>, Error> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let refused = |why: String| Error::Line {
-            line: index + 1,
-            why,
-        };
-        let mut words = line.splitn(4, ' ');
-        let (Some(name), Some(created), Some(expires), Some(key)) =
-            (words.next(), words.next(), words.next(), words.next())
-        else {
-            return Err(refused(
-                "not a name, the day its key was made, the day it expires and the key".to_owned(),
-            ));
-        };
-        let day = |written: &str| {
-            written
-                .parse()
-                .map_err(|error: atomos_vault::administrator::Error| {
-                    refused(atomos_journal::said(&error))
-                })
-        };
-        listed.push(Administrator {
-            name: name.to_owned(),
-            created: day(created)?,
-            expires: day(expires)?,
-            key: PublicKey::read(key).map_err(|error| refused(atomos_journal::said(&error)))?,
-        });
+        listed.push(entry(index + 1, line)?);
     }
     if listed.is_empty() {
         return Err(Error::Nobody);
@@ -76,11 +64,73 @@ pub fn read(text: &str) -> Result<Vec<Administrator>, Error> {
     Ok(listed)
 }
 
+/// The recovery key `text` holds, as the build writes it: a line, the key
+/// as OpenSSH writes it, after lines beginning with `#`.
+///
+/// # Errors
+///
+/// [`Error::Recovery`] for none, more than one, or what is not a key.
+pub fn recovery(text: &str) -> Result<PublicKey, Error> {
+    let mut keys = text
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    let (Some(written), None) = (keys.next(), keys.next()) else {
+        return Err(Error::Recovery);
+    };
+    PublicKey::read(written)
+        .ok()
+        .filter(|key| key.to_string() == written)
+        .ok_or(Error::Recovery)
+}
+
+/// One administrator as a line of the list writes them: the name, the day
+/// the key was made, the day it expires and the key, each after a space --
+/// what the build writes into the image and an update's manifest declares
+/// of the version it is for (decision 0097), the one way of writing both.
+#[must_use]
+pub fn line(administrator: &Administrator) -> String {
+    format!(
+        "{} {} {} {}",
+        administrator.name, administrator.created, administrator.expires, administrator.key
+    )
+}
+
+/// The administrator line `number` of a list, `text`, says, as [`line`]
+/// writes them.
+///
+/// # Errors
+///
+/// [`Error::Line`] for what is not a name, two days and a key.
+pub(crate) fn entry(number: usize, text: &str) -> Result<Administrator, Error> {
+    let refused = |why: String| Error::Line { line: number, why };
+    let mut words = text.splitn(4, ' ');
+    let (Some(name), Some(created), Some(expires), Some(key)) =
+        (words.next(), words.next(), words.next(), words.next())
+    else {
+        return Err(refused(
+            "not a name, the day its key was made, the day it expires and the key".to_owned(),
+        ));
+    };
+    let day = |written: &str| {
+        written
+            .parse()
+            .map_err(|error: atomos_vault::administrator::Error| {
+                refused(atomos_journal::said(&error))
+            })
+    };
+    Ok(Administrator {
+        name: name.to_owned(),
+        created: day(created)?,
+        expires: day(expires)?,
+        key: PublicKey::read(key).map_err(|error| refused(atomos_journal::said(&error)))?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::PrivateKey;
 
-    use super::{Error, read};
+    use super::{Error, line, read, recovery};
 
     #[test]
     fn each_line_is_an_administrator_with_their_key_and_its_days() {
@@ -94,6 +144,32 @@ mod tests {
         assert_eq!(listed[0].created.to_string(), "2026-12-12");
         assert_eq!(listed[0].expires.to_string(), "2027-12-12");
         assert_eq!(listed[0].key, public);
+        // Written as it was read: the one way of writing an entry.
+        assert_eq!(
+            format!("{}\n", line(&listed[0])),
+            text.lines()
+                .last()
+                .map(|last| format!("{last}\n"))
+                .expect("a line")
+        );
+    }
+
+    #[test]
+    fn the_recovery_key_is_one_key_after_the_header() {
+        let public = PrivateKey::generate()
+            .and_then(|key| key.public())
+            .expect("a key");
+        let text = format!("# Written by atomos: updates.\n\n{public}\n");
+        assert_eq!(recovery(&text).expect("read"), public);
+        for wrong in [
+            "# header\n".to_owned(),
+            format!("{public}\n{public}\n"),
+            "ssh-ed25519 AAAA\n".to_owned(),
+            format!("{public} comment\n"),
+        ] {
+            assert!(matches!(recovery(&wrong), Err(Error::Recovery)), "{wrong}");
+        }
+        assert!(Error::Recovery.to_string().contains("one key"));
     }
 
     #[test]

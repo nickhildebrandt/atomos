@@ -9,17 +9,20 @@
 //! | Started as | By | It |
 //! | --- | --- | --- |
 //! | `atomos-update free <slot>` | nothing on a machine today: the fetcher's way of decision 0067, which a machine takes again once a Management Server hands it an address to fetch from (M9.2), the writer's instance for `<slot>` as its first `ExecCondition=` | exits 0 where `<slot>` is the free slot, 1 where it is the one the machine runs from, or none -- systemd then starts nothing -- and 255 where the machine runs from no slot |
-//! | `atomos-update newer` | nothing on a machine today: the same way's writer instance, as its second `ExecCondition=` | exits 0 where a newer version is signed for the machine, or one is written and in place, never started, the version that runs not yet ranked below it -- the write's last step cut short -- which `write` then finishes; 1 where there is none, where the version that runs is on trial, where the newest one's writing failed and it waits to be tried again, where it is written already and another version was started over it, where the update address could not be reached or handed a file over in part -- a warning, tried again at the next pass -- or where the manifest is past its day, a warning too; and 255 where the manifest is refused otherwise |
+//! | `atomos-update newer` | nothing on a machine today: the same way's writer instance, as its second `ExecCondition=` | exits 0 where a newer version is signed for the machine and the velocity brake passed it -- said as a warning where its acts reach half a limit -- or one is written and in place, never started, the version that runs not yet ranked below it -- the write's last step cut short -- which `write` then finishes; 1 where there is none, where the version that runs is on trial, where the newest one's writing failed and it waits to be tried again, where it is written already and another version was started over it, where the update address could not be reached or handed a file over in part -- a warning, tried again at the next pass -- where the manifest is past its day, a warning too, or where the velocity brake blocked the newest version -- said at the highest priority with how to release it, at every pass until an approval names it; and 255 where the manifest is refused otherwise, or the brake could not judge it |
 //! | `atomos-update write <slot>` | nothing on a machine today: the same way's writer instance | writes it into `<slot>`, which has to be the free one -- or ranks the version that runs below the one written there -- 0; 1 where nothing was written |
 //! | `atomos-update fetch` | nothing on a machine today: the same way's fetcher, once for each question | reads the question on its standard input, fetches the file onto its standard output; 1 where it could not |
 //! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and chrony was asked whether it set the clock -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock chrony set, said at the highest priority and not enforced; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the manifest beside the UKI of the version that runs refuses it -- or none is there and the minimum is anchored, a proven version having raised it -- or the version is of an earlier day: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and chrony did not set the clock: 1, said at the highest priority. No manifest there and the minimum not anchored -- a disk an older build laid --: its name held to the minimum instead, said at the highest priority (decision 0078) |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as the manifest beside its UKI proves it, 0 -- the count it has where no manifest is there and the minimum is not anchored, said at the highest priority; 1 where it is raised to none: for a version the manifest refuses, or none proves once the minimum is anchored, of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
 //! | `atomos-update trial` | the unit that starts the machine again, as its `ExecCondition=`, outside the sandbox | exits 0 where the boot that runs is counted, not marked since, and a version's UKI on the ESP keeps a try; 1 where it is not counted or marked, and 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left; 255 where the ESP or the firmware's variable does not read |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, then each file, as it asks the fetcher -- and says its verdict on the connection last: 0 where it wrote; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial; 1 where writing failed |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the fetcher -- and says its verdict on the connection last: 0 where it wrote, said as a warning where its acts reach half a limit; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial; 1 where writing failed |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first; then holds it to what the version that runs needs, as the manifest that proves it signs it: 0 where it holds; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to what the version that runs needs alone -- where Secure Boot is off or in setup mode, or where the machine was read to lack what the version that runs needs: a reader misread it, or the machine changed, and no update is refused for it |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
+//! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
+//! | `atomos-update brake metrics` | monitoring, on the machine | the same, in the OpenMetrics text exposition ([`atomos_brake::metrics`]), every class, scope, window and administrator at every reading; 0, 1 where the ledger or what the image carries do not read |
+//! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- define and count it once -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
 
 use std::ffi::OsString;
 use std::io::{BufRead, Read as _, Write};
@@ -31,7 +34,7 @@ use atomos_vault::administrator::Day;
 
 use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
-use crate::machine::{Machine, Runs, SlotName};
+use crate::machine::{Anchor, Machine, Runs, SlotName};
 use crate::proof::Unproven;
 use crate::push::{Pushed, Verdict};
 use crate::source::{self, Fetcher};
@@ -114,6 +117,9 @@ pub fn run_with(
         }
         [Some("report")] => report(&machine, output),
         [Some("receive")] => receive(&machine, context),
+        [Some("brake")] => brake(&machine, Shown::Plainly, output),
+        [Some("brake"), Some("metrics")] => brake(&machine, Shown::AsMetrics, output),
+        [Some("brake"), Some("anchor")] => brake(&machine, Shown::Anchor, output),
         [Some("fetch")] => fetched(&machine, &context.agent, input, output),
         [Some("slot-of"), Some(device)] => slot_of(&machine, device, output),
         [Some("floor"), Some("held")] => floor_held(&machine, context.today),
@@ -127,8 +133,9 @@ pub fn run_with(
                 format_args!(
                     "asked {rest:?}: atomos-update is started as `free <slot>`, `newer`, \
                      `write <slot>`, `take <slot>`, `report`, `receive`, `fetch`, `floor held`, \
-                     `floor record`, `floor raise`, `hardware` or `trial` by its units, and as \
-                     `slot-of <device>` by udev"
+                     `floor record`, `floor raise`, `hardware` or `trial` by its units, as \
+                     `slot-of <device>` by udev, as `brake anchor` by the brake's units, and as \
+                     `brake` or `brake metrics` by a person or monitoring"
                 ),
             );
             2
@@ -209,10 +216,9 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
     }
 }
 
-/// `newer`: whether a newer version is signed for the machine -- a minimum
-/// version ahead of the clock said first, at the highest priority, as the
-/// writer then holds a version to the one that runs alone.
-fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
+/// What is said of the minimum version before a pass: one ahead of
+/// tomorrow, and a version that runs that no manifest proves.
+fn minimum_said(machine: &Machine, today: Day) {
     if let Ok(Minimum::Ahead { day, tomorrow }) = machine.minimum(today) {
         say(Priority::Critical, Ahead { day, tomorrow });
     }
@@ -227,14 +233,23 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
             say(Priority::Critical, Refuted(&unproven));
         }
     }
-    match written::newest(machine, fetcher, (today, Delivery::Fetched)) {
+}
+
+/// `newer`: whether a newer version is signed for the machine -- a minimum
+/// version ahead of the clock said first, at the highest priority, as the
+/// writer then holds a version to the one that runs alone.
+fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
+    minimum_said(machine, today);
+    match written::newest(machine, fetcher, fetching(today)) {
         Ok(Newest::Newer {
             manifest,
             signer,
             hardware,
+            braked,
             ..
         }) => {
             said_hardware(&manifest.version, &hardware);
+            passed_the_brake(&manifest.version, &braked);
             say(
                 Priority::Notice,
                 format_args!(
@@ -244,6 +259,14 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
                 ),
             );
             0
+        }
+        Ok(Newest::Blocked {
+            version,
+            signer,
+            blocked,
+        }) => {
+            blocked_by_the_brake(&version, &signer, &blocked);
+            1
         }
         Ok(Newest::Unranked {
             version, running, ..
@@ -507,7 +530,7 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
         );
         return 1;
     };
-    match written::written(machine, fetcher, (today, Delivery::Fetched), slot) {
+    match written::written(machine, fetcher, fetching(today), slot) {
         Ok(written) => {
             said_written(&written, Delivery::Fetched);
             0
@@ -516,6 +539,275 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
             say(Priority::Error, atomos_journal::said(&error));
             1
         }
+    }
+}
+
+/// How a pass of the fetcher's way judges what it is offered, `today`.
+fn fetching(today: Day) -> written::Pass {
+    written::Pass {
+        today,
+        now: now(),
+        delivery: Delivery::Fetched,
+    }
+}
+
+/// The two clocks the program reads itself, now: the wall clock and
+/// `CLOCK_BOOTTIME`, in milliseconds.
+fn now() -> crate::braked::Clocks {
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        });
+    let boottime = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
+    let boottime = u64::try_from(boottime.tv_sec)
+        .unwrap_or(0)
+        .saturating_mul(1_000)
+        .saturating_add(u64::try_from(boottime.tv_nsec / 1_000_000).unwrap_or(0));
+    crate::braked::Clocks { wall, boottime }
+}
+
+/// What is said where the boot's identifier and the TPM's clock were not
+/// read, `why`.
+struct Unsensed<'a>(&'a str);
+
+impl std::fmt::Display for Unsensed<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{}: without the boot's identifier and the TPM's clock, the velocity brake holds \
+             every act of an earlier boot in its windows",
+            self.0
+        )
+    }
+}
+
+/// What `newer` says of the brake's passing `version`: an epoch begun, at
+/// the highest priority; an approval that let it pass; and every act at
+/// half a limit or more, a warning -- what every administrator reading the
+/// machine sees.
+fn passed_the_brake(version: &str, braked: &crate::braked::Passed) {
+    for (priority, line) in passed_said(version, braked) {
+        say(priority, line);
+    }
+}
+
+/// What a pass says of the ledger and the clocks, whatever was decided.
+fn kept_said(kept: &crate::braked::Kept) -> Vec<(Priority, String)> {
+    let mut said = Vec::new();
+    if let Some(why) = &kept.unread {
+        said.push((Priority::Critical, Unread(why).to_string()));
+    }
+    for cause in &kept.epochs {
+        said.push((
+            Priority::Critical,
+            format!(
+                "the velocity brake begins an epoch: {} -- every act is held for an approval \
+                 for a day, as no count is known, and the ledger is never taken for one with \
+                 nothing in it (decision 0097)",
+                cause.said()
+            ),
+        ));
+    }
+    if let Some(why) = &kept.unsensed {
+        said.push((Priority::Warning, Unsensed(why).to_string()));
+    }
+    if let Some(why) = &kept.unanchored {
+        said.push((
+            Priority::Warning,
+            format!(
+                "{why}: the velocity brake's ledger is not held to its anchor in the TPM at \
+                 this pass, only to the machine's history"
+            ),
+        ));
+    }
+    said
+}
+
+/// The lines [`passed_the_brake`] says, each with its priority.
+fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, String)> {
+    let mut said = kept_said(&braked.kept);
+    if let Some(by) = &braked.approvers {
+        said.push((
+            Priority::Warning,
+            format!(
+                "{version} passes the velocity brake approved by {}: its acts are recorded as \
+                 approved, and counted",
+                atomos_brake::ledger::signers_said(&by.recorded())
+            ),
+        ));
+        if by.recovery {
+            said.push((
+                Priority::Critical,
+                format!(
+                    "the recovery key approved {version}: every use of it is said, as it gives \
+                     every consent alone (Q-384)"
+                ),
+            ));
+        }
+    }
+    for judgement in &braked.judgements {
+        if judgement.stage == atomos_brake::decision::Stage::Alerted {
+            said.push((
+                Priority::Warning,
+                format!(
+                    "{version} reaches half a limit of the velocity brake -- {judgement}: it is \
+                     written, and every administrator is told; the next past the limit is \
+                     blocked"
+                ),
+            ));
+        }
+    }
+    said
+}
+
+/// What `newer` says of the brake's blocking `version`, signed by
+/// `signer`: which acts past which limit or wanting which consent, and how
+/// it is released -- at every pass, until an approval names it.
+fn blocked_by_the_brake(version: &str, signer: &str, blocked: &crate::braked::Blocked) {
+    for (priority, line) in blocked_said(version, signer, blocked) {
+        say(priority, line);
+    }
+}
+
+/// The lines [`blocked_by_the_brake`] says, each with its priority.
+fn blocked_said(
+    version: &str,
+    signer: &str,
+    blocked: &crate::braked::Blocked,
+) -> Vec<(Priority, String)> {
+    let mut said = kept_said(&blocked.kept);
+    let statement = hex::encode(blocked.statement);
+    let counts: Vec<String> = blocked.judgements.iter().map(ToString::to_string).collect();
+    let since = if blocked.before {
+        "it was blocked at an earlier pass and stays blocked until approved, as waiting is no \
+         release"
+    } else {
+        "it is blocked"
+    };
+    let by = match blocked.wants {
+        atomos_brake::decision::Consent::Recovery => "signed with the recovery key",
+        _ => {
+            "signed by two administrators where the project has several -- one of them neither \
+             the signer nor one the signer added in the last day -- or with the recovery key"
+        }
+    };
+    said.push((
+        Priority::Critical,
+        format!(
+            "{version}, signed by {signer}, is not written: the velocity brake holds its acts -- \
+             {} -- and {since}. The machine keeps the version it runs. Release it with `atomos \
+             approve {statement}`, {by}; or revoke {signer}'s key where it was not theirs",
+            counts.join("; ")
+        ),
+    ));
+    if let Some(why) = &blocked.unapproved {
+        said.push((
+            Priority::Warning,
+            format!("the approval offered for {version} does not release it: {why}"),
+        ));
+    }
+    said
+}
+
+/// A ledger that did not read, put aside and begun anew.
+struct Unread<'a>(&'a str);
+
+impl std::fmt::Display for Unread<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a new one \
+             begun, and every act held for an approval for a day, as no count is known",
+            self.0
+        )
+    }
+}
+
+/// How `brake` shows what the brake counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// For a person.
+    Plainly,
+    /// For monitoring.
+    AsMetrics,
+    /// The count the units raise the ledger's anchor in the TPM to.
+    Anchor,
+}
+
+/// `brake`, `brake metrics` and `brake anchor`: what the velocity brake
+/// counts on this machine, onto `output` -- read, never written: a ledger
+/// that does not read is said, and put aside only by the writer.
+fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
+    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    let clocks = now();
+    let sensing = machine.reading(clocks.wall, clocks.boottime);
+    if let (Some(why), false) = (&sensing.unsensed, shown == Shown::Anchor) {
+        say(Priority::Warning, Unsensed(why));
+    }
+    let read = esp
+        .read_ledger()
+        .map_err(|error| atomos_journal::said(&error))
+        .and_then(|read| read.map_err(|error| atomos_journal::said(&error)))
+        .and_then(|ledger| {
+            machine
+                .declared()
+                .map(|declared| (ledger, declared))
+                .map_err(|error| atomos_journal::said(&error))
+        });
+    let (ledger, declared) = match read {
+        Ok(read) => read,
+        Err(why) => {
+            say(Priority::Error, why);
+            return 1;
+        }
+    };
+    let names: Vec<String> = declared
+        .administrators
+        .iter()
+        .map(|administrator| administrator.name.clone())
+        .collect();
+    let text = match shown {
+        Shown::AsMetrics => {
+            atomos_brake::metrics::exposition(&ledger, &declared.limits, &sensing.now, &names)
+        }
+        Shown::Plainly => format!(
+            "The velocity brake on this machine (decision 0097): {} entries in its ledger, {}.\n{}",
+            ledger.length(),
+            match ledger.anchor() {
+                Some(count) => format!("anchored at {count} in the TPM"),
+                None => "never anchored in the TPM".to_owned(),
+            },
+            crate::braked::overview(&ledger, &declared.limits, &sensing.now)
+        ),
+        Shown::Anchor => format!("{}\n", anchored_to(ledger.anchor(), machine.anchor().ok())),
+    };
+    match output.write_all(text.as_bytes()) {
+        Ok(()) => 0,
+        Err(error) => {
+            say(Priority::Error, atomos_journal::said(&error));
+            1
+        }
+    }
+}
+
+/// What the units do to the ledger's anchor in the TPM before the next
+/// pass, said as they read it: `begin` where the ledger asks for its
+/// counter to be begun ([`crate::braked::BEGUN`]) and the TPM holds none --
+/// defined and counted once -- the count to raise it to where the ledger's
+/// last anchor, `anchored`, is the one count above the counter's, `count`,
+/// that a pass asks for, and `none` otherwise: a ledger never anchored, a
+/// counter that did not read, or an anchor further off, which begins an
+/// epoch at the writer's next pass rather than counting the TPM on.
+fn anchored_to(anchored: Option<u64>, anchor: Option<Anchor>) -> String {
+    match (anchored, anchor) {
+        (Some(crate::braked::BEGUN), Some(Anchor::Undefined)) => "begin".to_owned(),
+        (Some(anchored), Some(Anchor::Counted(count) | Anchor::Begun(count)))
+            if count.checked_add(1) == Some(anchored) =>
+        {
+            anchored.to_string()
+        }
+        _ => "none".to_owned(),
     }
 }
 
@@ -903,6 +1195,11 @@ fn said_written(written: &written::Written, delivery: Delivery) {
     for untidy in &written.untidy {
         say(Priority::Warning, untidy);
     }
+    // What the velocity brake decided of a pushed version, said as the
+    // fetcher's `newer` says it before the same pass writes.
+    if delivery == Delivery::Pushed {
+        passed_the_brake(&written.version, &written.braked);
+    }
     let how = match delivery {
         Delivery::Fetched => "signed",
         Delivery::Pushed => "pushed and signed",
@@ -961,7 +1258,12 @@ pub fn take(
             (Verdict::Refused { said }, REFUSED)
         }
         Some(slot) => {
-            match written::written(machine, &pushed, (context.today, Delivery::Pushed), slot) {
+            let pass = written::Pass {
+                today: context.today,
+                now: now(),
+                delivery: Delivery::Pushed,
+            };
+            match written::written(machine, &pushed, pass, slot) {
                 Ok(written) => {
                     said_written(&written, Delivery::Pushed);
                     (
@@ -969,6 +1271,24 @@ pub fn take(
                             version: written.version,
                         },
                         0,
+                    )
+                }
+                // Blocked by the velocity brake: said as `newer` says it, at
+                // the highest priority, and refused -- nothing is wrong
+                // with the machine.
+                Err(
+                    ref error @ written::Error::Blocked {
+                        ref version,
+                        ref signer,
+                        ref blocked,
+                    },
+                ) => {
+                    blocked_by_the_brake(version, signer, blocked);
+                    (
+                        Verdict::Refused {
+                            said: atomos_journal::said(error),
+                        },
+                        REFUSED,
                     )
                 }
                 Err(error) if refused(&error) => {
@@ -1078,7 +1398,176 @@ fn receive(machine: &Machine, context: &Context) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::unconnected;
+    use atomos_brake::approval::Approvers;
+    use atomos_brake::class::Class;
+    use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
+    use atomos_brake::ledger::Cause;
+    use atomos_brake::limits::{Scope, Window};
+    use atomos_journal::Priority;
+
+    use super::{anchored_to, blocked_said, passed_said, unconnected};
+    use crate::braked::{Blocked, Kept, Passed};
+
+    /// Two grants by nick, judged at `stage` with `with` of a limit of 5.
+    fn judgement(stage: Stage, with: u64) -> Judgement {
+        let count = |scope, window| Count {
+            scope,
+            window,
+            before: with - 2,
+            with,
+            limit: 5,
+        };
+        Judgement {
+            act: Act {
+                class: Class::AdministratorGrants,
+                actor: "nick".to_owned(),
+                weight: 2,
+                objects: vec!["anna".to_owned(), "ben".to_owned()],
+                consent: Consent::Counted,
+            },
+            counts: [
+                count(Scope::Actor, Window::Hour),
+                count(Scope::Actor, Window::Day),
+                count(Scope::Project, Window::Hour),
+                count(Scope::Project, Window::Day),
+            ],
+            unsound: None,
+            stage,
+        }
+    }
+
+    #[test]
+    fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
+        let quiet = Passed {
+            judgements: vec![judgement(Stage::Passed, 2)],
+            ..Passed::default()
+        };
+        assert_eq!(passed_said("20261216T0100Z", &quiet), []);
+        let alerted = Passed {
+            judgements: vec![judgement(Stage::Passed, 2), judgement(Stage::Alerted, 3)],
+            kept: Kept {
+                unsensed: Some("no clock".to_owned()),
+                unanchored: Some("no anchor".to_owned()),
+                ..Kept::default()
+            },
+            ..Passed::default()
+        };
+        let said = passed_said("20261216T0100Z", &alerted);
+        assert_eq!(
+            said.iter()
+                .map(|(priority, _)| *priority)
+                .collect::<Vec<_>>(),
+            [Priority::Warning, Priority::Warning, Priority::Warning]
+        );
+        assert!(said[1].1.starts_with("no anchor: "), "{said:?}");
+        assert!(
+            said[2].1.starts_with("20261216T0100Z reaches half a limit"),
+            "{said:?}"
+        );
+        // Approved by the recovery key: said at the highest priority.
+        let recovered = Passed {
+            approvers: Some(Approvers {
+                names: Vec::new(),
+                recovery: true,
+                passed_over: Vec::new(),
+            }),
+            ..Passed::default()
+        };
+        let said = passed_said("20261216T0100Z", &recovered);
+        assert_eq!(said[0].0, Priority::Warning);
+        assert!(
+            said[0].1.contains("approved by the recovery key:"),
+            "{said:?}"
+        );
+        assert_eq!(said[1].0, Priority::Critical);
+        // By four eyes: one line, no use of the recovery key to say.
+        let approved = Passed {
+            approvers: Some(Approvers {
+                names: vec!["nick".to_owned(), "anna".to_owned()],
+                recovery: false,
+                passed_over: Vec::new(),
+            }),
+            ..Passed::default()
+        };
+        let said = passed_said("20261216T0100Z", &approved);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
+    }
+
+    #[test]
+    fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
+        let blocked = Blocked {
+            statement: [0xab; 32],
+            judgements: vec![judgement(Stage::Blocked, 6)],
+            wants: Consent::FourEyes,
+            before: false,
+            unapproved: None,
+            kept: Kept::default(),
+        };
+        let said = blocked_said("20261216T0100Z", "nick", &blocked);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, Priority::Critical);
+        assert!(
+            said[0]
+                .1
+                .contains(&format!("`atomos approve {}`", "ab".repeat(32))),
+            "{said:?}"
+        );
+        assert!(said[0].1.contains("and it is blocked."), "{said:?}");
+        assert!(said[0].1.contains("neither the signer nor one"), "{said:?}");
+        let again = Blocked {
+            before: true,
+            wants: Consent::Recovery,
+            unapproved: Some("signed by a stranger".to_owned()),
+            kept: Kept {
+                unread: Some("not a ledger".to_owned()),
+                epochs: vec![Cause::Lost],
+                ..Kept::default()
+            },
+            ..blocked
+        };
+        let said = blocked_said("20261216T0100Z", "nick", &again);
+        assert!(said[0].1.contains("did not read"), "{said:?}");
+        assert!(
+            said[1].1.starts_with("the velocity brake begins an epoch"),
+            "{said:?}"
+        );
+        assert!(
+            said[2].1.contains("stays blocked until approved"),
+            "{said:?}"
+        );
+        assert!(
+            said[2].1.contains("signed with the recovery key;"),
+            "{said:?}"
+        );
+        assert_eq!(
+            said[3],
+            (
+                Priority::Warning,
+                "the approval offered for 20261216T0100Z does not release it: signed by a \
+                 stranger"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn the_anchor_is_begun_once_and_raised_one_count_at_a_pass_and_never_further() {
+        use crate::machine::Anchor::{Counted, Undefined};
+        // One count above the counter's: what the pass before asked for.
+        assert_eq!(anchored_to(Some(6), Some(Counted(5))), "6");
+        // Reached, further off, or never anchored: nothing counted.
+        assert_eq!(anchored_to(Some(5), Some(Counted(5))), "none");
+        assert_eq!(anchored_to(Some(9), Some(Counted(5))), "none");
+        assert_eq!(anchored_to(None, Some(Counted(5))), "none");
+        assert_eq!(anchored_to(None, Some(Undefined)), "none");
+        // Begun where the ledger asks and the TPM holds none -- and not
+        // where it holds one, or did not answer.
+        assert_eq!(anchored_to(Some(0), Some(Undefined)), "begin");
+        assert_eq!(anchored_to(Some(0), Some(Counted(5))), "none");
+        assert_eq!(anchored_to(Some(0), None), "none");
+        assert_eq!(anchored_to(Some(6), None), "none");
+    }
 
     #[test]
     fn a_push_whose_stream_cannot_be_held_ends_one() {

@@ -1,0 +1,14 @@
+administrator_grants 3 5 6 10
+administrator_removals 5 10 10 20
+publications 5 20 10 40
+device_admissions 50 100 100 200
+device_locks 50 100 100 200
+certificate_revocations 20 50 40 100
+shell_access 20 50 40 100
+secret_reads 50 200 100 400
+secret_changes 20 50 40 100
+deletions 10 20 20 40
+backup_reductions 2 3 4 6
+weakenings 5 10 10 20
+identity_changes 50 100 100 200
+containment 5 10 10 20

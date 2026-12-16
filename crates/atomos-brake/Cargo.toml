@@ -1,0 +1,29 @@
+[package]
+name = "atomos-brake"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign"
+
+[dependencies]
+# A statement's and a ledger entry's SHA-256: the policy's (§4, decision
+# 0074).
+atomos-cryptography = { workspace = true }
+atomos-journal = { workspace = true }
+# An approval's signatures, each an administrator's, read and checked as
+# every signature of an administrator is (decisions 0057 and 0060).
+atomos-vault = { workspace = true }
+# A digest written as hexadecimal (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Its readers held to any input, and its counting to its laws (§7); the afl
+# targets are fuzz/targets/read_brake_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

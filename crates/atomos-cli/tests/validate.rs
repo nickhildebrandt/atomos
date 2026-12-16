@@ -134,12 +134,14 @@ fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(stdout.matches("Configuration valid").count(), 2, "{stdout}");
+    // Read as words: a table's columns are as wide as its longest key.
+    let words = stdout.split_whitespace().collect::<Vec<_>>().join(" ");
     for said in [
-        "backup       the pool backups holds the",
-        "backup       pulled by keeper every 1 d, as",
+        "backup the pool backups holds the",
+        "backup pulled by keeper every 1 d, as",
         "it holds its site's backups, whose one copy is here",
     ] {
-        assert!(stdout.contains(said), "{said}: {stdout}");
+        assert!(words.contains(said), "{said}: {stdout}");
     }
 }
 
@@ -174,7 +176,7 @@ fn an_administrator(at: &std::path::Path) -> String {
 
 /// The fixture project in `fixture` copied into `at`, every file of it,
 /// with `administrator` -- [`an_administrator`] -- admitted where one is
-/// given: the project's directory.
+/// given, as the acceptance tests admit theirs: the project's directory.
 fn copied(
     fixture: &std::path::Path,
     at: &std::path::Path,
@@ -194,6 +196,7 @@ fn copied(
             fixture.display()
         );
         std::fs::write(&file, format!("{project}{administrator}")).expect("written");
+        common::administrator::alone_acknowledged(&file);
     }
     at.to_owned()
 }

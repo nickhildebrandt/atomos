@@ -21,6 +21,8 @@ use atomos_output::{Output, say};
 use clap::Parser as _;
 
 mod admin;
+mod approve;
+mod brake;
 mod build;
 mod cache;
 mod derived;
@@ -54,6 +56,14 @@ fn main() -> ExitCode {
     // notice, or why it failed -- and that build logs it.
     if !matches!(cli.command, Command::Sandbox { .. }) {
         output.listen();
+    }
+    // The velocity brake's alerts, before anything a command says (decision
+    // 0097) -- but for what only a build, the shell or a reader runs.
+    if !matches!(
+        cli.command,
+        Command::Sandbox { .. } | Command::Completions { .. } | Command::Manual { .. }
+    ) {
+        brake::alerts_first(&output);
     }
     match run(&cli, &output) {
         Ok(code) => code,
@@ -139,6 +149,8 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Doctor(arguments) => return doctor::command(arguments, output),
         Command::Publish(arguments) => publish::command(arguments, cli.yes, output),
+        Command::Approve(arguments) => approve::command(arguments, cli.yes, output),
+        Command::Brake { what } => brake::command(what),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)

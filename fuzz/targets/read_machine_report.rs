@@ -33,6 +33,11 @@ impl Files for Version {
     fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
         Ok(Box::new(std::io::Cursor::new(part.word().as_bytes())))
     }
+
+    /// An approval of one manifest alone, and nothing of any other.
+    fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
+        (statement == &[0xab; 32]).then(|| b"atomos-brake-approval 1\n".to_vec())
+    }
 }
 
 /// A conversation's two ends apart: what the machine says, read, and what

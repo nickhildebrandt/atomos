@@ -11,6 +11,10 @@ license = "Apache-2.0"
 [dependencies]
 afl = "0.18.2"
 # A root of the cache, and a step's references (`read_cache_root`).
+# The velocity brake's ledger, approvals, limits and clock readings
+# (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
+# `read_brake_clock`).
+atomos-brake = { path = "../crates/atomos-brake" }
 atomos-cache = { path = "../crates/atomos-cache" }
 atomos-config = { path = "../crates/atomos-config" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
@@ -240,6 +244,22 @@ path = "targets/read_update_manifest.rs"
 [[bin]]
 name = "read_machine_report"
 path = "targets/read_machine_report.rs"
+
+[[bin]]
+name = "read_brake_ledger"
+path = "targets/read_brake_ledger.rs"
+
+[[bin]]
+name = "read_brake_approval"
+path = "targets/read_brake_approval.rs"
+
+[[bin]]
+name = "read_brake_limits"
+path = "targets/read_brake_limits.rs"
+
+[[bin]]
+name = "read_brake_clock"
+path = "targets/read_brake_clock.rs"
 
 [[bin]]
 name = "read_tpm_floor"

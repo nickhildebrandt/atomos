@@ -4,8 +4,9 @@
 //! 0078): each way a proof holds, and each way it is refused -- none there,
 //! one that does not read, one nobody the image lists signed, one signed by
 //! a key whose days do not meet its own, one for another machine, one of
-//! another version renamed with its UKI, and one naming another system than
-//! the one that booted.
+//! another version renamed with its UKI, one naming another system than
+//! the one that booted, and one declaring other administrators than the
+//! image carries (decision 0097).
 
 mod common;
 
@@ -48,7 +49,7 @@ fn image_at(version: &str) -> String {
 /// [`running_manifest`], `changed`, signed by `machine`'s administrator and
 /// kept beside the UKI of the version that runs.
 fn kept(machine: &Machine, changed: impl FnOnce(&mut atomos_update::manifest::Manifest)) {
-    let mut manifest = running_manifest();
+    let mut manifest = running_manifest(&machine.key);
     changed(&mut manifest);
     machine.write(
         &manifest_at(),
@@ -258,7 +259,9 @@ fn a_manifest_signed_by_nobody_the_image_lists_proves_nothing() {
     let stranger = PrivateKey::generate().expect("a key");
     machine.write(
         &manifest_at(),
-        running_manifest().signed(&stranger).expect("signed"),
+        running_manifest(&machine.key)
+            .signed(&stranger)
+            .expect("signed"),
     );
     let unsigned = unproven(&machine);
     assert!(
@@ -279,7 +282,7 @@ fn a_manifest_signed_by_nobody_the_image_lists_proves_nothing() {
         )
     );
     // Its lines changed after it was signed: nobody's either.
-    let changed = running_manifest()
+    let changed = running_manifest(&machine.key)
         .signed(&machine.key)
         .expect("signed")
         .replacen("machine gw", "machine fw", 1);
@@ -325,7 +328,7 @@ fn a_key_whose_days_do_not_meet_the_manifest_s_own_proves_nothing_and_one_past_t
     let later = "20271202T0000Z";
     machine.write("etc/os-release", format!("IMAGE_VERSION={later}\n"));
     machine.write(&image_at(later), running_uki());
-    let mut manifest = running_manifest();
+    let mut manifest = running_manifest(&machine.key);
     manifest.version = later.to_owned();
     manifest.expires = "2028-01-01".parse().expect("a day");
     machine.proven_by(&manifest);
@@ -443,7 +446,7 @@ fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
     // proof, expiring the day it is signed, and proving the version long
     // after.
     let machine = Machine::new(None);
-    let running = running_manifest();
+    let running = running_manifest(&machine.key);
     let signed_on: atomos_vault::administrator::Day = "2026-12-01".parse().expect("a day");
     let built = atomos_update::proof::of_a_build(
         ("office", "gw"),
@@ -453,6 +456,7 @@ fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
             [running.system, running.verity, running.uki],
             running.requirements.clone(),
         ),
+        &running.declared,
         signed_on,
     );
     assert_eq!(
@@ -508,7 +512,9 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
     let verifier = atomos_update::verifier::Ed25519 {
         administrators: &administrators,
     };
-    let manifest = running_manifest().signed(&machine.key).expect("signed");
+    let manifest = running_manifest(&machine.key)
+        .signed(&machine.key)
+        .expect("signed");
     let uki = running_uki();
     let path = std::path::Path::new("gw.update-manifest");
     let proves = |bytes: &[u8], version: &str, uki: &[u8], whose: (&str, &str)| {
@@ -556,7 +562,7 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
     }
     // Its UKI's bytes, and another root hash than the UKI's command line
     // names: no disk whose first start would refuse it is written.
-    let mut elsewhere = running_manifest();
+    let mut elsewhere = running_manifest(&machine.key);
     elsewhere.root_hash = [0x33; 32];
     let elsewhere = elsewhere.signed(&machine.key).expect("signed");
     let system =
@@ -571,7 +577,7 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
         "{system:?}"
     );
     // A UKI that names no root hash, its bytes the manifest's.
-    let mut rootless = running_manifest();
+    let mut rootless = running_manifest(&machine.key);
     rootless.uki = atomos_update::manifest::Held {
         bytes: 11,
         sha256: atomos_cryptography::digest::sha256(b"MZ, no line"),
@@ -588,4 +594,62 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
         matches!(&*malformed, Unproven::Malformed { path: at, .. } if at == path),
         "{malformed:?}"
     );
+}
+
+#[test]
+fn a_manifest_declaring_other_than_its_image_carries_proves_nothing() {
+    let machine = Machine::new(None);
+    let refused = |change: &dyn Fn(&mut atomos_update::manifest::Manifest)| {
+        kept(&machine, change);
+        let refused = unproven(&machine);
+        assert!(
+            matches!(&refused, Unproven::OtherDeclared { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        atomos_journal::said(&refused)
+    };
+    // One fewer: the image carries nick, the manifest declares another.
+    let said = refused(&|manifest| {
+        manifest.declared.administrators[0].name = "anna".to_owned();
+    });
+    assert!(
+        said.contains(
+            "declares the administrators anna until 2027-12-01, and the image carries \
+                       the administrators nick until 2027-12-01"
+        ),
+        "{said}"
+    );
+    // Another key under the same name is another list as well.
+    refused(&|manifest| {
+        manifest.declared.administrators[0].key = PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public");
+    });
+    // A recovery key the image does not carry.
+    let said = refused(&|manifest| {
+        manifest.declared.recovery = Some(
+            PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+        );
+    });
+    assert!(
+        said.contains("and the image carries no recovery key"),
+        "{said}"
+    );
+    // Other limits.
+    let said = refused(&|manifest| {
+        manifest.declared.limits = atomos_brake::limits::Limits::default().with(
+            atomos_brake::class::Class::Deletions,
+            atomos_brake::limits::Scope::Actor,
+            atomos_brake::limits::Limit { hour: 1, day: 1 },
+        );
+    });
+    assert!(said.contains("deletions 1 1 20 40"), "{said}");
+    // As the image carries them: proven again.
+    kept(&machine, |_| {});
+    assert_eq!(proof(&machine), "nick");
 }

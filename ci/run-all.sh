@@ -586,7 +586,7 @@ check_dependency_direction() {
         # the delivery names (decision 0086).
         # And what an image needs of a machine's hardware and what this
         # machine has, which the installer and doctor hold it to (Q-318).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-brake"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -598,12 +598,16 @@ check_dependency_direction() {
         # derives a machine's from (decision 0086).
         # And what an image needs of a machine's hardware, which each part
         # of a configuration contributes to (Q-318): a leaf both sides reach.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware"
+        # And the velocity brake's catalogue and limits, which the project's
+        # `brake` block is read into (decision 0097).
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware atomos-brake"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
         # carries and the proof signs (Q-318).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware"
+        # And where the updater's writer finds the brake's clock reading, and
+        # the commands its unit reads it with (decision 0097).
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -648,8 +652,14 @@ check_dependency_direction() {
         # signatures, the policy's SHA-256, and PID 1's reader of
         # systemd-boot's variables; nothing from the build side.
         # And what a version needs of the machine's hardware, which it is
-        # held to before anything is written (Q-318): a leaf.
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware"
+        # held to before anything is written (Q-318): a leaf. And the velocity
+        # brake it executes for a publish (decision 0097).
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake"
+        # The velocity brake (decision 0097): pure, both sides -- the
+        # approvals' signatures by the vault's reader, the ledger's chain by
+        # the policy's SHA-256, an error said whole; nothing from the build
+        # side.
+        "atomos-brake: atomos-vault atomos-cryptography atomos-journal"
         # The TLS checker's handshake (Q-249): the basics in the policy's
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
@@ -6034,6 +6044,11 @@ oracle_groups() {
         # moved, one written under another state replaced, one taken away
         # or another program's never written.
         "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_createpolicy tpm2_flushcontext tpm2_pcrextend sh grep:the_record_of_the_last_version_proven_"
+        # The velocity brake's unit (decision 0097): the boot and the TPM's
+        # clock left as the writer reads them, and the ledger's anchor read
+        # where begun, begun when asked -- marked so -- and raised.
+        "atomos-update:/usr/bin/swtpm tpm2_readclock sh mv:the_brake_s_unit_leaves_"
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine sh grep od tr:the_ledger_s_anchor_"
         # Oracles no group named until the contract stage asked
         # (check_test_gates, the review of 2026-12-16, finding 4).
         "atomos-cli:/usr/sbin/fsck.fat mtype mdir:fsck_fat_finds_the_installed_esp_clean"

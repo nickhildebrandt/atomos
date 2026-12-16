@@ -92,6 +92,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# The velocity brake's limits the updates module writes, read back by the
+# reader the writer reads them with (decision 0097).
+atomos-brake = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }

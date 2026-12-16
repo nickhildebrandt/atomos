@@ -50,7 +50,12 @@ const DURATIONS: &[(&str, u64)] = &[
 const DAY: u64 = 86_400_000;
 
 /// The units of time a rate is counted over, in seconds.
-const PERIODS: &[(&str, Per)] = &[("s", Per::Second), ("min", Per::Minute), ("h", Per::Hour)];
+const PERIODS: &[(&str, Per)] = &[
+    ("s", Per::Second),
+    ("min", Per::Minute),
+    ("h", Per::Hour),
+    ("d", Per::Day),
+];
 
 /// The units a line's speed is written in, in bits a second: powers of ten,
 /// as lines are sold.
@@ -298,6 +303,8 @@ pub enum Per {
     Minute,
     /// An hour.
     Hour,
+    /// A day.
+    Day,
 }
 
 impl Per {
@@ -308,6 +315,7 @@ impl Per {
             Self::Second => "second",
             Self::Minute => "minute",
             Self::Hour => "hour",
+            Self::Day => "day",
         }
     }
 
@@ -318,6 +326,7 @@ impl Per {
             Self::Second => 1,
             Self::Minute => 60,
             Self::Hour => 3_600,
+            Self::Day => 86_400,
         }
     }
 }
@@ -332,7 +341,7 @@ pub enum Counted {
 }
 
 /// How much may pass in a unit of time: a count, `100/s`, or a size,
-/// `10MiB/s`, over `s`, `min` or `h`.
+/// `10MiB/s`, over `s`, `min`, `h` or `d`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rate {
     counted: Counted,
@@ -342,7 +351,7 @@ pub struct Rate {
 
 impl Rate {
     /// What a rate is.
-    pub const EXPECTED: &'static str = "a rate: a count or a size, / and s, min or h -- \
+    pub const EXPECTED: &'static str = "a rate: a count or a size, / and s, min, h or d -- \
                                         100/s, 1000/min, 10MiB/s";
 
     /// What it counts, and how many of them.
@@ -850,6 +859,10 @@ mod tests {
             rate("512KiB/h"),
             Some((Counted::Bytes(512 << 10), Per::Hour))
         );
+        assert_eq!(rate("100/d"), Some((Counted::Packets(100), Per::Day)));
+        let every = [Per::Second, Per::Minute, Per::Hour, Per::Day];
+        assert_eq!(every.map(Per::word), ["second", "minute", "hour", "day"]);
+        assert_eq!(every.map(Per::seconds), [1, 60, 3_600, 86_400]);
         for refused in [
             "100/minute",
             "100/second",
@@ -860,7 +873,7 @@ mod tests {
             "0/s",
             "10MB/s",
             "100 / s",
-            "100/d",
+            "100/day",
         ] {
             assert_eq!(
                 refused.parse::<Rate>(),

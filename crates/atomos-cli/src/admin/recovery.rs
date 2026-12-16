@@ -400,7 +400,7 @@ pub(crate) fn admitted(
 /// The recovery key, read from `file` where one is named, and typed on the
 /// terminal -- or, where nobody is there, read from standard input --
 /// otherwise.
-fn typed(file: Option<&Path>, asking: &Asking) -> Result<RecoveryKey> {
+pub(crate) fn typed(file: Option<&Path>, asking: &Asking) -> Result<RecoveryKey> {
     let written = if let Some(file) = file {
         secrecy::SecretString::from(
             std::fs::read_to_string(file)

@@ -95,7 +95,7 @@ fn fetcher_behind_the_socket(context: Context) -> std::thread::JoinHandle<()> {
 fn the_writer_writes_what_the_fetcher_fetched_over_https_and_says_so() {
     let identity = identity();
     let machine = Machine::new(None);
-    let update = Update::of(NEWER);
+    let update = Update::of(NEWER, &machine.key);
     for (name, bytes) in update.served(&machine.key) {
         machine.write(&format!("published/gw/{name}"), bytes);
     }
@@ -204,7 +204,7 @@ fn the_writer_writes_what_the_fetcher_fetched_over_https_and_says_so() {
 fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
     let identity = identity();
     let machine = Machine::new(None);
-    let mut update = Update::of(NEWER);
+    let mut update = Update::of(NEWER, &machine.key);
     update.manifest.requirements.minimum.memory = 64 << 30;
     update.manifest.requirements.recommended.memory = 64 << 30;
     for (name, bytes) in update.served(&machine.key) {
@@ -233,7 +233,7 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
         atomos_hardware::inventory::RECORD
     );
     std::fs::remove_file(machine.path(&relative)).expect("taken away");
-    let fits = Update::of(NEWER);
+    let fits = Update::of(NEWER, &machine.key);
     machine.write(
         "published/gw/manifest",
         fits.manifest.signed(&machine.key).expect("signed"),
@@ -386,7 +386,7 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
 fn an_address_out_of_reach_or_a_part_not_all_there_yet_is_tried_again() {
     let identity = identity();
     let machine = Machine::new(None);
-    let update = Update::of(NEWER);
+    let update = Update::of(NEWER, &machine.key);
     let served = update.served(&machine.key);
     for (name, bytes) in &served {
         machine.write(&format!("published/gw/{name}"), bytes);
@@ -630,7 +630,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     );
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
     assert_eq!(ran(&context, &["floor", "held"]), 1);
-    machine.proven_by(&common::running_manifest());
+    machine.proven_by(&running_manifest(&machine.key));
     machine.write("etc/os-release", format!("IMAGE_VERSION={RUNNING}\n"));
     // The TPM refused the unit that reads it: neither, the cause named.
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
@@ -863,7 +863,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
     // none -- what the first start of an older version, after the counter
     // and the record were taken away and another counter pumped ahead,
     // finds -- is no record that lets it pass.
-    let mut proof = running_manifest();
+    let mut proof = running_manifest(&machine.key);
     proof.purpose = atomos_update::manifest::Purpose::Proof;
     machine.proven_by(&proof);
     for lost in [Left::Absent, Left::Record(0)] {
@@ -871,7 +871,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
         assert_eq!(ran(&context, &["floor", "held"]), 1, "a build's proof");
     }
     the_proof_of_a_build_on_its_day_records_the_version_installed(&machine, &context);
-    machine.proven_by(&running_manifest());
+    machine.proven_by(&running_manifest(&machine.key));
     machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
     // Taken away: raised once marked good, defined anew by the commands.
     machine.proven(Left::Absent);
@@ -902,7 +902,7 @@ fn the_proof_of_a_build_on_its_day_records_the_version_installed(
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, written};
     let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
-    let mut proof = running_manifest();
+    let mut proof = running_manifest(&machine.key);
     proof.purpose = atomos_update::manifest::Purpose::Proof;
     proof.expires = day("2026-12-02");
     machine.proven_by(&proof);
@@ -1039,7 +1039,7 @@ fn runs_as(machine: &Machine, version: &str, signed: Option<&str>) {
         common::running_uki(),
     );
     if let Some(signed) = signed {
-        let mut manifest = common::running_manifest();
+        let mut manifest = running_manifest(&machine.key);
         signed.clone_into(&mut manifest.version);
         let at = machine.path(&format!("efi/{}", disk::boot_manifest(version)));
         machine.proven_by(&manifest);
@@ -1051,4 +1051,157 @@ fn runs_as(machine: &Machine, version: &str, signed: Option<&str>) {
             .expect("renamed with it");
         }
     }
+}
+
+/// The approval of the publish of `version`, `update`, whose manifest's
+/// SHA-256 is `statement`, by nick, on a machine running what `running`
+/// declares: every act it makes there named, signed with `key`.
+fn approval_of(
+    running: &atomos_update::manifest::Declared,
+    (statement, version, update): ([u8; 32], &str, &Update),
+    key: &atomos_vault::administrator::PrivateKey,
+) -> String {
+    let acts = atomos_update::braked::acts(
+        running,
+        &atomos_update::braked::Publish {
+            statement,
+            signer: "nick",
+            version,
+            declared: &update.manifest.declared,
+        },
+        &[],
+    );
+    atomos_brake::approval::Approval {
+        project: "office".to_owned(),
+        because: "a second administrator".to_owned(),
+        statements: vec![atomos_brake::approval::Statement {
+            digest: statement,
+            actor: "nick".to_owned(),
+            acts: acts.iter().map(atomos_brake::approval::Named::of).collect(),
+        }],
+    }
+    .signed(key)
+    .expect("signed")
+    .text()
+}
+
+#[test]
+fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects() {
+    // Decision 0097: the writer's `newer` passes a publish -- one
+    // publication, counted -- and skips the pass for one that wants a
+    // consent, every pass until an approval gives it; `brake` shows the
+    // ledger, alerts first, `brake metrics` exposes it, `brake anchor` says
+    // the count the anchor's units raise the TPM's counter to.
+    let identity = identity();
+    let machine = Machine::new(None);
+    let recovery = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+    let running = atomos_update::manifest::Declared {
+        recovery: Some(recovery.public().expect("public")),
+        ..atomos_update::manifest::Declared::administrators(common::administrators(&machine.key))
+    };
+    machine.trusts(&running);
+    let publish = |update: &Update| {
+        for (name, bytes) in update.served(&machine.key) {
+            machine.write(&format!("published/gw/{name}"), bytes);
+        }
+        atomos_cryptography::digest::sha256(
+            &std::fs::read(machine.path("published/gw/manifest")).expect("published"),
+        )
+    };
+    let declaring = |version: &str, more: bool| {
+        let mut update = Update::of(version, &machine.key);
+        update.manifest.declared = running.clone();
+        if more {
+            let mut added = common::administrators(&recovery);
+            added[0].name = "anna".to_owned();
+            update.manifest.declared.administrators.extend(added);
+        }
+        update
+    };
+    publish(&declaring(NEWER, false));
+    let published = Published::start(&machine.path("published"), &identity);
+    let context = context(&machine, &published, &identity);
+    let _fetcher = fetcher_behind_the_socket(context.clone());
+    // One publication: written. No boot nor TPM sensed: said, and counted
+    // all the same.
+    assert_eq!(ran(&context, &["newer"]), 0, "passed");
+    // A second administrator, by the one there is: blocked, every pass;
+    // an approval that does not hold said, and releasing nothing.
+    let later = "20261213T1300Z";
+    let adding = declaring(later, true);
+    let statement = publish(&adding);
+    assert_eq!(ran(&context, &["newer"]), 1, "blocked");
+    let approval = |key| approval_of(&running, (statement, later, &adding), key);
+    let named = format!("published/gw/approval.{}", hex::encode(statement));
+    machine.write(&named, approval(&machine.key));
+    assert_eq!(
+        ran(&context, &["newer"]),
+        1,
+        "blocked before, the recovery key wanted"
+    );
+    // Shown, alerts first, and exposed -- the boot and the TPM's clock read
+    // by the second.
+    let (status, shown) = answered(&context, &["brake"]);
+    assert_eq!(status, 0);
+    assert!(
+        shown.contains(&format!("`atomos approve {}`", hex::encode(statement))),
+        "{shown}"
+    );
+    assert!(
+        shown.find("ALERT") < shown.find("publications: at most"),
+        "{shown}"
+    );
+    machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
+    let (status, exposed) = answered(&context, &["brake", "metrics"]);
+    assert_eq!(status, 0);
+    assert!(exposed.ends_with("# EOF\n"), "{exposed}");
+    assert!(
+        exposed.contains("\natomos_brake_clock_anchored 1\n"),
+        "{exposed}"
+    );
+    // The anchor never read: nothing to raise; nor where the TPM holds one
+    // and the ledger, kept with none read, never asked for one.
+    for count in [None, Some(7)] {
+        if let Some(count) = count {
+            machine.anchor(count);
+        }
+        let said = answered(&context, &["brake", "anchor"]);
+        assert_eq!(said, (0, "none\n".to_owned()));
+    }
+    // Nowhere to say it: failed.
+    let arguments = ["atomos-update", "brake"].map(OsString::from);
+    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 1);
+    // A ledger that does not read: shown as such and left as it is by a
+    // reader; begun anew by the writer, said at the highest priority, and
+    // every act held -- released by the recovery key.
+    let ledger = machine.path(&format!("efi/{}", atomos_update::esp::LEDGER));
+    std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
+    assert_eq!(ran(&context, &["brake"]), 1, "unread, shown");
+    assert_eq!(std::fs::read(&ledger).expect("left"), b"not a ledger\n");
+    assert_eq!(ran(&context, &["newer"]), 1, "unsound");
+    machine.write(&named, approval(&recovery));
+    assert_eq!(ran(&context, &["newer"]), 0, "released");
+    // Kept anchored one count above the counter the TPM holds.
+    let (status, shown) = answered(&context, &["brake"]);
+    assert_eq!(status, 0);
+    assert!(shown.contains(", anchored at 8 in the TPM.\n"), "{shown}");
+    // Limits the image carries that do not read: nothing shown.
+    machine.write(
+        atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
+        "nothing\n",
+    );
+    assert_eq!(ran(&context, &["brake"]), 1, "unread limits");
+    std::fs::remove_file(&ledger).expect("taken away");
+    std::fs::create_dir(&ledger).expect("a directory in its place");
+    assert_eq!(ran(&context, &["brake"]), 1, "unread ledger");
+    // Nor judged by the writer: the brake could not judge.
+    machine.write(
+        atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
+        atomos_brake::limits::Limits::default().text(),
+    );
+    assert_eq!(
+        ran(&context, &["newer"]),
+        255,
+        "unread ledger, nothing judged"
+    );
 }

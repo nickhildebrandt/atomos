@@ -209,6 +209,83 @@ backup:
   # Default: 90d.
   keep: 180d
 
+# The velocity brake (decision 0097): for each class of security-critical
+# acts, how many one administrator may make in an hour and in a day, and
+# how many every administrator together may (under `project`), before the
+# machine that executes them blocks the next until an approval names it
+# (`atomos approve`): two administrators', the one's where the project has
+# one, or the recovery key's. Bulk work is such an approval, made before
+# publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
+# or both; a window left out keeps atomos's default, an hour's held to a
+# day written below it. A limit lowered takes effect at once; one raised
+# above its default is the warning brake-raised, and each machine holds the
+# version raising it for four eyes. Default: none -- atomos's defaults for
+# every class, the project's twice one administrator's.
+brake:
+  # Administrators added, given another key or more days, or the recovery
+  # key replaced. Default: [3/h, 5/d].
+  administrator_grants: [2/h, 4/d]
+  # Administrators taken away, or their days cut. Default: [5/h, 10/d].
+  administrator_removals: [3/h]
+  # Versions published. Default: [5/h, 20/d].
+  publications: [5/h, 20/d]
+  # Devices admitted. Default: [50/h, 100/d].
+  device_admissions: [40/h, 80/d]
+  # Devices locked out. Default: [50/h, 100/d].
+  device_locks: [50/h, 100/d]
+  # Certificates revoked. Default: [20/h, 50/d].
+  certificate_revocations: [20/h, 50/d]
+  # Shells opened on machines. Default: [20/h, 50/d].
+  shell_access: [10/h, 30/d]
+  # Secrets read. Default: [50/h, 200/d].
+  secret_reads: [50/h, 200/d]
+  # Secrets changed. Default: [20/h, 50/d].
+  secret_changes: [20/h, 50/d]
+  # Data deleted. Default: [10/h, 20/d].
+  deletions: [10/h, 20/d]
+  # Backups deleted, retention cut, a backup target taken away, or a
+  # deletion lock lifted. Default: [2/h, 3/d].
+  backup_reductions: [1/d]
+  # Settings weakened, a limit raised among them. Default: [5/h, 10/d].
+  weakenings: [5/h, 10/d]
+  # Persons' identities changed. Default: [50/h, 100/d].
+  identity_changes: [50/h, 100/d]
+  # Machines contained after an intrusion: counted, never blocked.
+  # Default: [5/h, 10/d].
+  containment: [5/h, 10/d]
+  # Every administrator's acts together: what several keys stolen at once,
+  # or administrators added to spread the work, do. Default: none -- twice
+  # one administrator's, for each class.
+  project:
+    # Administrators added or given more. Default: [6/h, 10/d].
+    administrator_grants: [4/h, 6/d]
+    # Administrators taken away. Default: [10/h, 20/d].
+    administrator_removals: [6/h]
+    # Versions published. Default: [10/h, 40/d].
+    publications: [10/h, 40/d]
+    # Devices admitted. Default: [100/h, 200/d].
+    device_admissions: [80/h, 160/d]
+    # Devices locked out. Default: [100/h, 200/d].
+    device_locks: [100/h, 200/d]
+    # Certificates revoked. Default: [40/h, 100/d].
+    certificate_revocations: [40/h, 100/d]
+    # Shells opened. Default: [40/h, 100/d].
+    shell_access: [20/h, 60/d]
+    # Secrets read. Default: [100/h, 400/d].
+    secret_reads: [100/h, 400/d]
+    # Secrets changed. Default: [40/h, 100/d].
+    secret_changes: [40/h, 100/d]
+    # Data deleted. Default: [20/h, 40/d].
+    deletions: [15/h, 30/d]
+    # Backups reduced. Default: [4/h, 6/d].
+    backup_reductions: [2/d]
+    # Settings weakened. Default: [10/h, 20/d].
+    weakenings: [10/h, 20/d]
+    # Identities changed. Default: [100/h, 200/d].
+    identity_changes: [100/h, 200/d]
+    # Machines contained: counted, never blocked. Default: [10/h, 20/d].
+    containment: [10/h, 20/d]
+
 # How much of the build machine's cache what this project's builds alone use
 # may take. What an image, a project or a record still uses stays, and what
 # none of them does goes at the end of every build; past this size, what only

@@ -405,6 +405,29 @@ pub enum Command {
     /// until it runs the version, proven and marked good, before the next.
     /// Run again after an interruption, it goes on where the machine is.
     Publish(PublishArguments),
+
+    /// Approve what the velocity brake holds (decision 0097): a publication
+    /// a machine blocked, or one `atomos publish` held back -- every one
+    /// that wants four eyes, or with `--planned`.
+    ///
+    /// The approval names each act it covers -- its class, how many, and
+    /// what -- as each machine counts the publication against the version
+    /// published before it, and every act is shown before it is signed. A
+    /// machine takes it only where it names every act the machine counts.
+    /// It is signed by two administrators where the project has several --
+    /// the second running the same command, and shown what the first
+    /// signed -- by the one where it has one, or with the recovery key.
+    /// Once complete, `atomos publish` pushes what was held back, and hands
+    /// the machine the approval with it.
+    Approve(ApproveArguments),
+
+    /// What the velocity brake counts of what this project published from
+    /// here (decision 0097).
+    Brake {
+        /// What to do.
+        #[command(subcommand)]
+        what: Brakes,
+    },
     /// Order a restore of a machine's pools from its hub's backups (Q-300).
     ///
     /// Written beside the machine's keys, and carried by its next image --
@@ -990,6 +1013,83 @@ pub struct PublishArguments {
     /// versions published.
     #[arg(long)]
     pub keys: Option<PathBuf>,
+
+    /// Hold the manifest back, as `manifest.planned` in the versions kept,
+    /// until `atomos approve` approves it: bulk work, approved before any
+    /// machine counts it (decision 0097). A publication that wants four eyes
+    /// or the recovery key -- every one where several administrators are
+    /// trusted -- is held back without it.
+    #[arg(long)]
+    pub planned: bool,
+}
+
+/// What `atomos brake` can be asked.
+#[derive(Debug, Subcommand)]
+pub enum Brakes {
+    /// Every machine's count, as the project's record of what was
+    /// published from here forecasts it: what is blocked and what alerts
+    /// first, then each class's counts against its limits.
+    ///
+    /// The record is kept beside the project's file, in
+    /// `atomos.project.brake/`, a ledger a machine, by `atomos publish` and
+    /// `atomos approve`. It is advice: each machine counts on its own, by
+    /// its own clocks, and its journal and metrics say what it decided.
+    /// What each machine's versions kept hold back, and the approvals
+    /// beside them, are shown too.
+    Show {
+        /// The project, its directory, or one of its machines; the project
+        /// in the working directory where none is named.
+        config: Option<PathBuf>,
+    },
+}
+
+/// What `atomos approve` is told.
+#[derive(Debug, clap::Args)]
+pub struct ApproveArguments {
+    /// A statement to approve: the SHA-256 of a manifest, as a machine that
+    /// blocked it says it. Given again for each.
+    #[arg(value_name = "STATEMENT")]
+    pub statements: Vec<String>,
+
+    /// The project, its directory, or one of its machines; the project in
+    /// the working directory where none is named.
+    #[arg(long)]
+    pub config: Option<PathBuf>,
+
+    /// The machine's keys directory, where it is not the project's
+    /// `atomos.project.keys/<machine>/`, as `atomos publish --keys` names
+    /// it: where its versions are kept. For one machine alone, named with
+    /// --machine.
+    #[arg(long, requires = "machines")]
+    pub keys: Option<PathBuf>,
+
+    /// A machine whose publication is approved, by its name: the one held
+    /// back where there is one, the one published otherwise. Given again
+    /// for each.
+    #[arg(long = "machine", value_name = "NAME")]
+    pub machines: Vec<String>,
+
+    /// The manifest a machine runs, where it is not the one published
+    /// before: the acts are counted against it, as that machine counts
+    /// them. For one machine alone.
+    #[arg(long, value_name = "MANIFEST")]
+    pub against: Option<PathBuf>,
+
+    /// Why, in a sentence: what every administrator reads with it. The
+    /// first administrator gives it; a second signs the one given.
+    #[arg(long)]
+    pub because: Option<String>,
+
+    /// Sign with the project's recovery key rather than an administrator's
+    /// key: typed as it was printed, or read from `--recovery-key-file`.
+    /// The one signature that releases on its own, and that admits a
+    /// second administrator.
+    #[arg(long)]
+    pub recovery: bool,
+
+    /// Read the recovery key from this file rather than ask for it.
+    #[arg(long, requires = "recovery")]
+    pub recovery_key_file: Option<PathBuf>,
 }
 
 /// What `atomos doctor` is told.

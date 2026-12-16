@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it"
 
 [dependencies]
+# The velocity brake (decision 0097): a publish's acts counted from the
+# ledger on the ESP, judged, and approved.
+atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
@@ -31,9 +34,9 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # The manifest's hashes, written as hexadecimal (decision 0053).
 hex = { workspace = true }
-# A partition's pages dropped before it is read back, and the ESP's room,
-# without unsafe code (§3).
-rustix = { workspace = true, features = ["fs"] }
+# A partition's pages dropped before it is read back, the ESP's room and
+# the boot's monotonic clock, without unsafe code (§3).
+rustix = { workspace = true, features = ["fs", "time"] }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

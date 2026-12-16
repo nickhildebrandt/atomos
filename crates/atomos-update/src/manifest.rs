@@ -20,6 +20,11 @@
 //! hardware-minimum boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! hardware-recommended boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! expires 2027-01-12
+//! administrator nick 2026-12-01 2027-12-01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
+//! recovery ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
+//! brake administrator_grants 3 5 6 10
+//! brake administrator_removals 5 10 10 20
+//! ...
 //! signature ed25519
 //! -----BEGIN SSH SIGNATURE-----
 //! ...
@@ -44,22 +49,39 @@
 //! `hardware-` so that none is taken for `requires`
 //! ([`atomos_hardware::requirements`], decision 0099), which a machine
 //! refuses it by before anything is written where it asks more than the
-//! machine has beyond what the version that runs asks; and the day it
+//! machine has beyond what the version that runs asks; the day it
 //! expires, after which no machine takes it -- what makes an update address
 //! that is frozen, or that offers an old version to some machines, show as
-//! such (see [`crate::judged`]). Each signature is over the twelve lines, as
+//! such (see [`crate::judged`]); and what the version carries that decides
+//! whom its machine trusts and how it brakes ([`Declared`]): the
+//! administrators, a line each as the image lists them
+//! ([`crate::administrators::line`]), whose signature the machine takes once
+//! it runs the version; the recovery key's public half, where the project
+//! has one, which may give any approval alone; and the velocity brake's
+//! limits, a line for each class ([`atomos_brake::limits::Limits::line`]).
+//! The brake counts a publish by what it declares against what the running
+//! image carries, before anything is written, and judges it by the lower of
+//! both limits (decision 0097) -- each held to the image once it runs
+//! ([`crate::proof`]), so that a manifest that declares one thing over an
+//! image of another proves no version. Each signature is over the lines, as
 //! they are read: the reader takes only the one way of writing each, so
 //! what is checked is what is believed.
 //!
 //! A list, each of its scheme, rather than one signature: which schemes a
 //! machine requires, and of whom, is [`crate::verifier`]'s to say, and a
 //! scheme added -- a second signature beside the first -- is a block more
-//! here, read as the others are.
+//! of [`Schemed`], read as the others are.
 
 use std::fmt::Write as _;
 
+use atomos_brake::class::Class;
+use atomos_brake::limits::Limits;
 use atomos_image::disk;
-use atomos_vault::administrator::{self, Day, PrivateKey};
+use atomos_vault::administrator::{
+    self, Administrator, Day, Malformed, PrivateKey, PublicKey, Schemed,
+};
+
+use crate::administrators;
 
 /// What the `requires` line says where any version may take it.
 pub const NO_REQUIREMENT: &str = "none";
@@ -111,9 +133,6 @@ impl Purpose {
 /// shows some machines an older version, goes unseen: past it, a machine
 /// refuses it and says so.
 pub const VALID_DAYS: i64 = 30;
-
-/// The line a signature's armour ends with.
-const ARMOUR_ENDS: &str = "-----END SSH SIGNATURE-----\n";
 
 /// One of the three parts of a version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +192,34 @@ pub struct Held {
     pub sha256: [u8; 32],
 }
 
+/// What a version carries that decides whom its machine trusts and how it
+/// brakes (decision 0097): what its manifest declares, and what the image
+/// carries in `/etc/atomos` once it runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    /// The administrators, in the order the image lists them: one at
+    /// least, no name twice.
+    pub administrators: Vec<Administrator>,
+    /// The public half of the project's recovery key (Q-384), where it has
+    /// one.
+    pub recovery: Option<PublicKey>,
+    /// The velocity brake's limits.
+    pub limits: Limits,
+}
+
+impl Declared {
+    /// The administrators alone, no recovery key, the brake's defaults:
+    /// what a test that needs no more declares.
+    #[must_use]
+    pub fn administrators(administrators: Vec<Administrator>) -> Self {
+        Self {
+            administrators,
+            recovery: None,
+            limits: Limits::default(),
+        }
+    }
+}
+
 /// What a manifest says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
@@ -198,6 +245,9 @@ pub struct Manifest {
     pub requirements: atomos_hardware::requirements::Requirements,
     /// The last day it is taken on.
     pub expires: Day,
+    /// What the version carries that decides whom its machine trusts and
+    /// how it brakes.
+    pub declared: Declared,
     /// What it is signed as: an update, or a build's proof.
     pub purpose: Purpose,
 }
@@ -237,6 +287,19 @@ impl Manifest {
         }
         text.push_str(&self.requirements.lines());
         let _ = writeln!(text, "expires {}", self.expires);
+        for administrator in &self.declared.administrators {
+            let _ = writeln!(
+                text,
+                "administrator {}",
+                administrators::line(administrator)
+            );
+        }
+        if let Some(recovery) = &self.declared.recovery {
+            let _ = writeln!(text, "recovery {recovery}");
+        }
+        for class in Class::ALL {
+            let _ = writeln!(text, "brake {}", self.declared.limits.line(class));
+        }
         text
     }
 
@@ -248,43 +311,7 @@ impl Manifest {
     pub fn signed(&self, key: &PrivateKey) -> Result<String, administrator::Error> {
         let statement = self.statement();
         let signature = administrator::Signature::made(key, NAMESPACE, statement.as_bytes())?;
-        Ok(format!("{statement}{}", Signature::Ed25519(signature)))
-    }
-}
-
-/// One signature of a manifest, of its scheme.
-#[derive(Debug, Clone)]
-pub enum Signature {
-    /// Ed25519, as OpenSSH signs (`SSHSIG`): `signature ed25519`.
-    Ed25519(administrator::Signature),
-}
-
-impl Signature {
-    /// The word its line names its scheme with.
-    #[must_use]
-    pub fn scheme(&self) -> &'static str {
-        match self {
-            Self::Ed25519(_) => "ed25519",
-        }
-    }
-
-    /// The signature of `scheme` `armour` holds, read at line `line`.
-    fn read(line: usize, scheme: &str, armour: &str) -> Result<Self, Error> {
-        match scheme {
-            "ed25519" => administrator::Signature::read(armour)
-                .map(Self::Ed25519)
-                .map_err(Error::Signature),
-            _ => Err(Error::Scheme { line }),
-        }
-    }
-}
-
-impl std::fmt::Display for Signature {
-    /// Its line, then its armour.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Ed25519(signature) => writeln!(formatter, "signature ed25519\n{signature}"),
-        }
+        Ok(format!("{statement}{}", Schemed::Ed25519(signature)))
     }
 }
 
@@ -295,7 +322,7 @@ pub struct Signed {
     /// What it says.
     pub manifest: Manifest,
     /// The signatures over [`Manifest::statement`], in the order written.
-    pub signatures: Vec<Signature>,
+    pub signatures: Vec<Schemed>,
 }
 
 impl Signed {
@@ -396,33 +423,122 @@ fn hardware(
     })
 }
 
+impl From<Malformed> for Error {
+    fn from(malformed: Malformed) -> Self {
+        match malformed {
+            Malformed::Line { line } => Self::Line {
+                line,
+                expected: "a signature, `signature <scheme>` and its armour".to_owned(),
+            },
+            Malformed::Signature(source) => Self::Signature(source),
+            Malformed::Scheme { line } => Self::Scheme { line },
+        }
+    }
+}
+
+/// Line `number` of `lines`, from one, where it is whole and what follows
+/// `key` and a space on it -- with the refusal of it as not `expected`, for
+/// a value that does not read -- or that refusal.
+fn keyed<'a>(
+    lines: &[&'a str],
+    number: usize,
+    key: &str,
+    expected: &str,
+) -> Result<(&'a str, Error), Error> {
+    let refused = || Error::Line {
+        line: number,
+        expected: expected.to_owned(),
+    };
+    let whole = lines
+        .get(number - 1)
+        .and_then(|line| line.strip_suffix('\n'))
+        .ok_or_else(refused)?;
+    whole
+        .strip_prefix(key)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .ok_or_else(refused)
+        .map(|value| (value, refused()))
+}
+
+/// What `lines` declare from line `first` on -- the administrators, one at
+/// least, none named twice; the recovery key, where there is one; the
+/// brake's limits, every class in the catalogue's order -- and the number
+/// of the first line after them.
+fn declared(lines: &[&str], first: usize) -> Result<(Declared, usize), Error> {
+    let (administrators, mut number) = listed(lines, first)?;
+    let mut recovery = None;
+    let expected = "the recovery key, `recovery <key>`";
+    if let Ok((written, refused)) = keyed(lines, number, "recovery", expected) {
+        let key = PublicKey::read(written)
+            .ok()
+            .filter(|key| key.to_string() == written)
+            .ok_or(refused)?;
+        recovery = Some(key);
+        number += 1;
+    }
+    let mut limits = Limits::default();
+    for class in Class::ALL {
+        let expected = format!(
+            "the velocity brake's limits of {class}, `brake {} <an actor's per hour> <per day> \
+             <the project's per hour> <per day>`",
+            class.word()
+        );
+        let (written, refused) = keyed(lines, number, "brake", &expected)?;
+        limits = limits.read_line(class, written).ok_or(refused)?;
+        number += 1;
+    }
+    Ok((
+        Declared {
+            administrators,
+            recovery,
+            limits,
+        },
+        number,
+    ))
+}
+
+/// The administrators `lines` declare from line `first` on, one at least, none
+/// named twice, and the number of the first line after them.
+fn listed(lines: &[&str], first: usize) -> Result<(Vec<Administrator>, usize), Error> {
+    let mut listed: Vec<Administrator> = Vec::new();
+    let mut number = first;
+    let expected = "an administrator, `administrator <name> <made> <expires> <key>`, none named \
+                    twice";
+    while let Ok((written, refused)) = keyed(lines, number, "administrator", expected) {
+        let Ok(administrator) = administrators::entry(number, written) else {
+            return Err(refused);
+        };
+        let named_twice = listed
+            .iter()
+            .any(|before| before.name == administrator.name);
+        if named_twice || well_named(&administrator.name).is_none() {
+            return Err(refused);
+        }
+        listed.push(administrator);
+        number += 1;
+    }
+    if listed.is_empty() {
+        return Err(Error::Line {
+            line: first,
+            expected: "the administrators the version carries, `administrator <name> <made> \
+                       <expires> <key>` a line each"
+                .to_owned(),
+        });
+    }
+    Ok((listed, number))
+}
+
 /// The manifest `bytes` hold, and its signatures.
 ///
 /// # Errors
 ///
 /// [`Error`] for anything that is not every line in its one way of being
-/// written, in order, followed by one signature or more, each of a scheme
-/// atomos knows.
+/// written, in order -- one administrator at least, none named twice --
+/// followed by one signature or more, each of a scheme atomos knows.
 pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    // Line `number`, from one, if it is whole and `value` takes what
-    // follows `key` and a space on it; refused as not `expected` otherwise.
-    let line = |number: usize, key: &str, expected: &str| {
-        let refused = || Error::Line {
-            line: number,
-            expected: expected.to_owned(),
-        };
-        let whole = lines
-            .get(number - 1)
-            .and_then(|line| line.strip_suffix('\n'))
-            .ok_or_else(refused)?;
-        whole
-            .strip_prefix(key)
-            .and_then(|rest| rest.strip_prefix(' '))
-            .ok_or_else(refused)
-            .map(|value| (value, refused()))
-    };
+    let line = |number: usize, key: &str, expected: &str| keyed(&lines, number, key, expected);
     let purpose = purpose(lines.first().and_then(|line| line.strip_suffix('\n')))?;
     // Each line after the first in its order, its number counted rather
     // than written down, so that a line added is a line read in its place.
@@ -486,8 +602,9 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         .ok()
         .filter(|day| day.to_string() == expires)
         .ok_or(refused)?;
-    let statement: usize = lines[..number].iter().map(|line| line.len()).sum();
-    let signatures = signatures(&text[statement..], number + 1)?;
+    let (declared, after) = declared(&lines, number + 1)?;
+    let statement: usize = lines[..after - 1].iter().map(|line| line.len()).sum();
+    let signatures = Schemed::read(&text[statement..], after)?;
     if signatures.is_empty() {
         return Err(Error::Unsigned);
     }
@@ -503,34 +620,11 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             uki: held[2],
             requirements,
             expires,
+            declared,
             purpose,
         },
         signatures,
     })
-}
-
-/// The signatures `text` holds, its first line the manifest's `number`:
-/// each a line `signature <scheme>`, and its armour to the line that ends
-/// it.
-fn signatures(mut text: &str, mut number: usize) -> Result<Vec<Signature>, Error> {
-    let mut signatures = Vec::new();
-    while !text.is_empty() {
-        let refused = || Error::Line {
-            line: number,
-            expected: "a signature, `signature <scheme>` and its armour".to_owned(),
-        };
-        let (first, rest) = text.split_once('\n').ok_or_else(refused)?;
-        let scheme = first.strip_prefix("signature ").ok_or_else(refused)?;
-        let ends = rest
-            .find(ARMOUR_ENDS)
-            .map(|at| at + ARMOUR_ENDS.len())
-            .ok_or_else(refused)?;
-        let armour = &rest[..ends];
-        signatures.push(Signature::read(number, scheme, armour)?);
-        number += 1 + armour.lines().count();
-        text = &rest[ends..];
-    }
-    Ok(signatures)
 }
 
 /// A part's size and SHA-256, `<bytes> <64 hexadecimal digits>`: a size
@@ -547,8 +641,7 @@ fn sized(value: &str, largest: u64) -> Option<Held> {
     })
 }
 
-/// A name of the project's -- lowercase letters, digits and hyphens, a
-/// letter first, no hyphen last, 63 at most.
+/// A name of the project's, `name`, or `refused`.
 fn named((name, refused): (&str, Error)) -> Result<String, Error> {
     well_named(name).ok_or(refused)
 }
@@ -591,9 +684,27 @@ pub fn sha256(text: &str) -> Option<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_vault::administrator::PrivateKey;
+    use atomos_brake::class::Class;
+    use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey, Schemed};
 
-    use super::{Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, Purpose, Signature, read};
+    use super::{Declared, Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, Purpose, read};
+
+    /// A public key of the test's, as OpenSSH writes one.
+    const KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJmPa8WJJ4fQ5STTIVImBqZ1dBE7k/Gdqh8Vfvwc4PW";
+
+    /// Another.
+    const OTHER_KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA+p4CUpUwmCJh1Q+xpcT1LpfXJjs7tw4zxfrzIxYMG+";
+
+    fn administrator(name: &str, key: &str) -> Administrator {
+        Administrator {
+            name: name.to_owned(),
+            key: PublicKey::read(key).expect("a key"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        }
+    }
 
     fn manifest() -> Manifest {
         Manifest {
@@ -616,6 +727,7 @@ mod tests {
             },
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
+            declared: Declared::administrators(vec![administrator("nick", KEY)]),
             purpose: Purpose::Update,
         }
     }
@@ -654,7 +766,7 @@ mod tests {
         assert_eq!(signed.text(), written);
         // Its statement is not an update's: the signature over the one is
         // none over the other.
-        let [Signature::Ed25519(signature)] = signed.signatures.as_slice() else {
+        let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
             panic!("one signature");
         };
         assert!(
@@ -684,7 +796,7 @@ mod tests {
         assert!(written.starts_with("atomos-update 1\nproject office\nmachine gw\n"));
         let signed = read(written.as_bytes()).expect("read");
         assert_eq!(signed.manifest, manifest());
-        let [Signature::Ed25519(signature)] = signed.signatures.as_slice() else {
+        let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
             panic!("one signature: {:?}", signed.signatures);
         };
         assert_eq!(signed.signatures[0].scheme(), "ed25519");
@@ -726,7 +838,7 @@ mod tests {
         let signed = read(written.as_bytes()).expect("read");
         assert_eq!(signed.manifest, barred);
         // The requirement lifted after signing is a statement nobody signed.
-        let [Signature::Ed25519(signature)] = signed.signatures.as_slice() else {
+        let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
             panic!("one signature");
         };
         assert!(
@@ -743,9 +855,9 @@ mod tests {
         let written = manifest().signed(&key).expect("signed");
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
         let said = read(unknown.as_bytes()).expect_err("unknown");
-        assert!(matches!(said, Error::Scheme { line: 13 }), "{said:?}");
+        assert!(matches!(said, Error::Scheme { line: 28 }), "{said:?}");
         assert!(
-            said.to_string().contains("line 13"),
+            said.to_string().contains("line 28"),
             "{}",
             atomos_journal::said(&said)
         );
@@ -760,7 +872,7 @@ mod tests {
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);
         assert!(matches!(
             read(open.as_bytes()),
-            Err(Error::Line { line: 13, .. })
+            Err(Error::Line { line: 28, .. })
         ));
         // A last line with no end.
         let cut = format!("{written}signature ed25519");
@@ -865,9 +977,19 @@ mod tests {
         assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 12);
         assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 12);
         assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 12);
+        // An administrator in another form than the image's, of no name
+        // of the project's, or named twice.
+        assert_eq!(refused("administrator nick", "administrator  nick"), 13);
+        assert_eq!(refused("administrator nick", "administrator Nick"), 13);
+        assert_eq!(refused("administrator nick", "administrator nick-"), 13);
+        assert_eq!(refused(" ssh-ed25519 AAAA", " ssh-rsa AAAA"), 13);
+        assert_eq!(
+            refused("administrator nick 2026-12-01", "administrator nick"),
+            13
+        );
         // A line more, or one cut short, before the signature.
-        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 13);
-        assert_eq!(refused("signature ed25519", "signatures ed25519"), 13);
+        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 28);
+        assert_eq!(refused("signature ed25519", "signatures ed25519"), 28);
         let cut = written.replacen("0303\n", "0303", 1);
         assert!(matches!(
             read(cut.as_bytes()),
@@ -927,6 +1049,92 @@ mod tests {
         assert_eq!(
             said,
             "line 10 of the manifest is not what the version needs of a machine's hardware"
+        );
+    }
+
+    #[test]
+    fn a_manifest_declares_every_administrator_the_recovery_key_and_the_limits() {
+        let key = PrivateKey::generate().expect("a key");
+        let two = Manifest {
+            declared: Declared {
+                administrators: vec![administrator("nick", KEY), administrator("anna", OTHER_KEY)],
+                recovery: Some(PublicKey::read(OTHER_KEY).expect("a key")),
+                limits: atomos_brake::limits::Limits::default().with(
+                    Class::Deletions,
+                    atomos_brake::limits::Scope::Actor,
+                    atomos_brake::limits::Limit { hour: 1, day: 2 },
+                ),
+            },
+            ..manifest()
+        };
+        let written = two.signed(&key).expect("signed");
+        assert!(
+            written.contains(&format!(
+                "expires 2027-01-12\nadministrator nick 2026-12-01 2027-12-01 {KEY}\n\
+                 administrator anna 2026-12-01 2027-12-01 {OTHER_KEY}\nrecovery {OTHER_KEY}\n\
+                 brake administrator_grants 3 5 6 10\n"
+            )),
+            "{written}"
+        );
+        assert!(
+            written.contains("\nbrake deletions 1 2 20 40\n"),
+            "{written}"
+        );
+        assert!(
+            written.contains("\nbrake containment 5 10 10 20\nsignature ed25519\n"),
+            "{written}"
+        );
+        let signed = read(written.as_bytes()).expect("read");
+        assert_eq!(signed.manifest, two);
+        assert_eq!(signed.text(), written);
+        // A name twice is refused at its second line.
+        let twice = written.replacen("administrator anna", "administrator nick", 1);
+        assert!(matches!(
+            read(twice.as_bytes()),
+            Err(Error::Line { line: 14, .. })
+        ));
+        // A recovery key or a limit in another form, or a class left out,
+        // is refused at its line.
+        for (from, to, line) in [
+            ("recovery ssh-ed25519", "recovery ssh-rsa", 15),
+            (
+                "brake administrator_grants 3 5",
+                "brake administrator_grants 3 x",
+                16,
+            ),
+            (
+                "brake administrator_removals",
+                "brake administrator_grants",
+                17,
+            ),
+            ("brake containment 5 10 10 20\n", "", 29),
+        ] {
+            let changed = written.replacen(from, to, 1);
+            assert_ne!(changed, written, "{from}");
+            let error = read(changed.as_bytes()).expect_err("refused");
+            assert!(
+                matches!(error, Error::Line { line: at, .. } if at == line),
+                "{to}: {}",
+                atomos_journal::said(&error)
+            );
+        }
+        // None at all: nobody the version would take a signature of.
+        let none = Manifest {
+            declared: Declared::administrators(Vec::new()),
+            ..manifest()
+        }
+        .signed(&key)
+        .expect("signed");
+        let error = read(none.as_bytes()).expect_err("no administrator");
+        assert!(
+            matches!(error, Error::Line { line: 13, .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        let said = atomos_journal::said(&error);
+        assert!(
+            said.contains("the administrators the version carries"),
+            "{said}"
         );
     }
 

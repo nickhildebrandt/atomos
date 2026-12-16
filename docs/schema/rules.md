@@ -156,7 +156,7 @@ added there.
 | **A duration** | a whole number and one unit, `ms`, `s`, `min`, `h`, `d`: `30s`, `5min`, `90d` | `5m`, `1h30min`, a number alone |
 | **No limit**, where one may be lifted | `unlimited` | `0`, `-1`, `none` |
 | **A share** of a whole the field names | a whole number from 1 to 100 and `%`: `file_cache: 50%` | `0.5`, `50`, `50 %`, a fraction |
-| **A rate of packets or requests** | a count, `/` and a unit of time, `s`, `min`, `h`: `100/s`, `1000/min` | `100/minute`, `100 per second` |
+| **A rate of packets, requests or acts** | a count, `/` and a unit of time, `s`, `min`, `h`, `d`: `100/s`, `1000/min`, `100/d` | `100/minute`, `100 per second` |
 | **A rate of bytes** | a size, `/` and a unit of time: `10MiB/s` | `10mbyte/second` |
 | **A line's speed** | `kbit/s`, `Mbit/s` or `Gbit/s`, powers of ten as lines are sold: `100Mbit/s` | `100M`, `100mbps` |
 | **An IPv4 address** | dotted: `192.168.10.5` | a leading zero, `localhost` |

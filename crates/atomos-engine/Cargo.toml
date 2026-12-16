@@ -24,6 +24,10 @@ harness = false
 name = "sandbox"
 
 [dependencies]
+# Where the updater's writer finds the boot and the TPM's clock its velocity
+# brake counts by, and the commands its unit reads them with outside the
+# sandbox (decision 0097).
+atomos-brake = { workspace = true }
 atomos-cache = { workspace = true }
 atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,

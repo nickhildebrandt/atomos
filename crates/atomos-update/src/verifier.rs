@@ -12,10 +12,10 @@
 //! does not -- so that a manifest signed for another scheme is refused
 //! rather than read in part.
 
-use atomos_vault::administrator::{Administrator, Day};
+use atomos_vault::administrator::{Administrator, Day, Schemed};
 
 use crate::judged::Refusal;
-use crate::manifest::{NAMESPACE, Signature};
+use crate::manifest::NAMESPACE;
 
 /// What holds a manifest's signatures to the administrators who may sign.
 pub trait Verifier {
@@ -33,7 +33,7 @@ pub trait Verifier {
     fn authenticated(
         &self,
         statement: &[u8],
-        signatures: &[Signature],
+        signatures: &[Schemed],
     ) -> Result<&Administrator, Refusal>;
 
     /// The administrator whose key made `signatures` over `statement`, for
@@ -46,7 +46,7 @@ pub trait Verifier {
     fn signer(
         &self,
         statement: &[u8],
-        signatures: &[Signature],
+        signatures: &[Schemed],
         today: Day,
     ) -> Result<&Administrator, Refusal> {
         let administrator = self.authenticated(statement, signatures)?;
@@ -67,9 +67,9 @@ impl Verifier for Ed25519<'_> {
     fn authenticated(
         &self,
         statement: &[u8],
-        signatures: &[Signature],
+        signatures: &[Schemed],
     ) -> Result<&Administrator, Refusal> {
-        let [Signature::Ed25519(signature)] = signatures else {
+        let [Schemed::Ed25519(signature)] = signatures else {
             return Err(Refusal::Schemes {
                 signed: schemes(signatures),
                 required: "ed25519".to_owned(),
@@ -90,18 +90,22 @@ impl Verifier for Ed25519<'_> {
 }
 
 /// The schemes of `signatures`, in their order, as a refusal says them.
-fn schemes(signatures: &[Signature]) -> String {
-    let named: Vec<&str> = signatures.iter().map(Signature::scheme).collect();
+fn schemes(signatures: &[Schemed]) -> String {
+    let named: Vec<&str> = signatures.iter().map(Schemed::scheme).collect();
     named.join(", ")
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_vault::administrator::{Administrator, PrivateKey};
+    use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey};
 
     use super::{Ed25519, Verifier};
     use crate::judged::Refusal;
     use crate::manifest::{Held, Manifest, read};
+
+    /// The key of the administrator every manifest here declares.
+    const DECLARED: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJmPa8WJJ4fQ5STTIVImBqZ1dBE7k/Gdqh8Vfvwc4PW";
 
     fn manifest() -> Manifest {
         let held = Held {
@@ -119,6 +123,12 @@ mod tests {
             uki: held,
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: "2027-01-12".parse().expect("a day"),
+            declared: crate::manifest::Declared::administrators(vec![Administrator {
+                name: "nick".to_owned(),
+                key: PublicKey::read(DECLARED).expect("a key"),
+                created: "2026-12-01".parse().expect("a day"),
+                expires: "2027-12-01".parse().expect("a day"),
+            }]),
             purpose: crate::manifest::Purpose::Update,
         }
     }

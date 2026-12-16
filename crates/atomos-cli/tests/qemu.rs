@@ -27,6 +27,9 @@ mod floor;
 // machine (decision 0098).
 #[path = "qemu/pushed.rs"]
 mod pushed;
+// The velocity brake on a machine pushed a burst (decision 0097).
+#[path = "qemu/braked.rs"]
+mod braked;
 
 use std::path::Path;
 use std::process::Command;

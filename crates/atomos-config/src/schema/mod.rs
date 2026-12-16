@@ -12,6 +12,7 @@ pub mod acknowledge;
 pub mod administrators;
 pub mod backup;
 pub mod bonds;
+pub mod brake;
 pub mod cache;
 mod delivery;
 pub mod dns;
@@ -280,10 +281,22 @@ pub struct Config {
     /// in a file, taken from the project's `administrators` as the machine
     /// is assembled.
     pub administrators: Vec<administrators::Appointed>,
+
     /// The project's `firewall` block -- whether it turned the firewall's
     /// threat protection off -- taken from the project as the machine is
     /// assembled (decision 0092).
     pub project_firewall: Option<firewall::ProjectFirewall>,
+
+    /// The project's `brake` block, where it writes one: the velocity
+    /// brake's limits each machine counts by (decision 0097), and what the
+    /// warnings of a limit raised are said at. Never in a machine's file,
+    /// taken from the project as the machine is assembled.
+    pub brake: Option<brake::Brake>,
+
+    /// Who administers the machine's project and how many machines it has,
+    /// for the warning of a lone administrator (decision 0097). Never in a
+    /// file, taken from the project as the machine is assembled.
+    pub administration: Option<crate::project::Administration>,
 }
 
 impl Config {

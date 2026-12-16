@@ -344,12 +344,16 @@ pub fn judged(
 mod tests {
     use atomos_hardware::inventory::Inventory;
     use atomos_hardware::requirements::{Level, Requirements};
-    use atomos_vault::administrator::{Administrator, Day, PrivateKey};
+    use atomos_vault::administrator::{Administrator, Day, PrivateKey, PublicKey};
 
     use super::{Refusal, Running, Verdict};
     use crate::manifest::{Held, Manifest, Purpose, read};
     use crate::settings::Settings;
     use crate::verifier::Ed25519;
+
+    /// The key of the administrator every manifest here declares.
+    const DECLARED: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJmPa8WJJ4fQ5STTIVImBqZ1dBE7k/Gdqh8Vfvwc4PW";
 
     /// The root hash of the system that runs.
     const RUNNING_ROOT: [u8; 32] = [0x11; 32];
@@ -414,6 +418,12 @@ mod tests {
                 &Level::default(),
             ),
             expires: "2027-01-12".parse().expect("a day"),
+            declared: crate::manifest::Declared::administrators(vec![Administrator {
+                name: "nick".to_owned(),
+                key: PublicKey::read(DECLARED).expect("a key"),
+                created: "2026-12-01".parse().expect("a day"),
+                expires: "2027-12-01".parse().expect("a day"),
+            }]),
             purpose: Purpose::Update,
         }
     }

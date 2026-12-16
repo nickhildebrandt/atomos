@@ -1,0 +1,1254 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The velocity brake as the writer executes it, on a machine in the test's
+//! directory (decision 0097): a publish counted by what it does to what the
+//! running image carries -- its publication, its administrators, its
+//! recovery key, its limits -- from the ledger on the ESP, as of the least
+//! of the wall clock, the boot's clock and the TPM's; passed below a limit,
+//! blocked past it or wanting a consent, and so until an approval naming
+//! every act gives it; the ledger never taken for one with nothing in it.
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use atomos_brake::approval::{Approval, Named, Statement};
+use atomos_brake::class::Class;
+use atomos_brake::decision::{Consent, Stage};
+use atomos_brake::ledger::{Block, Cause, Ledger, Outcome, Record};
+use atomos_brake::limits::{Limit, Limits, Scope};
+use atomos_update::braked::{self, Clocks, Publish};
+use atomos_update::esp;
+use atomos_update::manifest::{Declared, Manifest};
+use atomos_update::written::{self, Delivery, Error, Newest, Pass};
+use atomos_vault::administrator::{Administrator, PrivateKey};
+
+use common::{Handing, Machine, NEWER, Update, today};
+
+/// The boot the machine runs in, as the kernel names it.
+const BOOT: &str = "6f1c2e0a9b4d4c7e8a352d0b9e7f41c6";
+
+/// Another boot of it.
+const NEXT_BOOT: &str = "0b7e3d551a2c4f609e8d7c4b2a1f0e93";
+
+/// A minute, an hour and a day, in milliseconds.
+const MINUTE: u64 = 60_000;
+const HOUR: u64 = 60 * MINUTE;
+const DAY: u64 = 24 * HOUR;
+
+/// The `n`th version after [`NEWER`], a minute apart.
+fn version(n: u32) -> String {
+    format!("20261213T12{:02}Z", n + 1)
+}
+
+/// The files the push hands over for `update` signed with `key`, and
+/// the SHA-256 of its manifest as handed over -- what an approval names.
+fn handed_over(update: &Update, key: &PrivateKey) -> (BTreeMap<String, Vec<u8>>, [u8; 32]) {
+    let files = update.served(key);
+    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
+    (files, statement)
+}
+
+/// The update to `version` declaring what `machine` trusts, `declared`,
+/// changed by `change`.
+fn update(
+    machine: &Machine,
+    version: &str,
+    declared: &Declared,
+    change: impl FnOnce(&mut Declared),
+) -> Update {
+    let mut update = Update::of(version, &machine.key);
+    update.manifest.declared = declared.clone();
+    change(&mut update.manifest.declared);
+    update
+}
+
+/// The clocks `after` milliseconds past [`common::now`], by the wall
+/// clock and the boot's clock alike.
+fn later(after: u64) -> Clocks {
+    let now = common::now();
+    Clocks {
+        wall: now.wall + i64::try_from(after).expect("small"),
+        boottime: now.boottime + after,
+    }
+}
+
+/// A pass of the writer's on [`today`], the clocks reading `clocks`, of a
+/// version pushed.
+fn at(clocks: Clocks) -> Pass {
+    Pass {
+        today: today(),
+        now: clocks,
+        delivery: Delivery::Pushed,
+    }
+}
+
+/// What the writer makes of `served` on `machine` at `clocks`.
+fn newest(machine: &Machine, served: &BTreeMap<String, Vec<u8>>, clocks: Clocks) -> Newest {
+    written::newest(&machine.updater(), &Handing::of(served.clone()), at(clocks)).expect("judged")
+}
+
+/// The verdict the writer reaches: passed, or blocked.
+fn passed(newest: Newest) -> braked::Passed {
+    match newest {
+        Newest::Newer { braked, .. } => braked,
+        Newest::Blocked { blocked, .. } => panic!("blocked: {blocked:?}"),
+        _ => panic!("not judged"),
+    }
+}
+
+/// The same, blocked.
+fn blocked(newest: Newest) -> braked::Blocked {
+    match newest {
+        Newest::Blocked { blocked, .. } => blocked,
+        Newest::Newer { braked, .. } => panic!("passed: {braked:?}"),
+        _ => panic!("not judged"),
+    }
+}
+
+/// The ledger the machine keeps on its ESP.
+fn ledger(machine: &Machine) -> Ledger {
+    let bytes = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
+    Ledger::read(&bytes).expect("it reads")
+}
+
+/// The class, weight and outcome of every act the ledger records, in order.
+fn outcomes(machine: &Machine) -> Vec<(Class, u64, Outcome)> {
+    ledger(machine)
+        .entries()
+        .iter()
+        .filter_map(|entry| match &entry.record {
+            Record::Act(acted) => Some((acted.class, acted.weight, acted.outcome.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// An administrator named `name` holding `key`.
+fn administrator(name: &str, key: &PrivateKey) -> Administrator {
+    Administrator {
+        name: name.to_owned(),
+        key: key.public().expect("public"),
+        created: "2026-12-01".parse().expect("a day"),
+        expires: "2027-12-01".parse().expect("a day"),
+    }
+}
+
+/// Three administrators the machine trusts -- `nick`, holding the
+/// machine's key, `anna` and `ben` -- and the keys of the other two.
+fn three(machine: &Machine) -> (Declared, PrivateKey, PrivateKey) {
+    let (anna, ben) = (
+        PrivateKey::generate().expect("a key"),
+        PrivateKey::generate().expect("a key"),
+    );
+    let declared = Declared::administrators(vec![
+        administrator("nick", &machine.key),
+        administrator("anna", &anna),
+        administrator("ben", &ben),
+    ]);
+    machine.trusts(&declared);
+    (declared, anna, ben)
+}
+
+/// The acts the machine finds `manifest` signed by `signer` to make: what
+/// an approval names.
+fn named(machine: &Machine, manifest: &Manifest, signer: &str) -> Vec<Named> {
+    let running = machine.updater().declared().expect("carried");
+    let publish = Publish {
+        statement: [0; 32],
+        signer,
+        version: &manifest.version,
+        declared: &manifest.declared,
+    };
+    braked::acts(&running, &publish, &[])
+        .iter()
+        .map(Named::of)
+        .collect()
+}
+
+/// The approval the push hands over for `statement`, signed by
+/// `actor` and naming `acts`, signed by `signers` in order.
+fn approval(
+    (statement, actor, acts): ([u8; 32], &str, Vec<Named>),
+    signers: &[&PrivateKey],
+) -> (String, Vec<u8>) {
+    let mut signed = Approval {
+        project: "office".to_owned(),
+        because: "onboarding the new office".to_owned(),
+        statements: vec![Statement {
+            digest: statement,
+            actor: actor.to_owned(),
+            acts,
+        }],
+    }
+    .signed(signers[0])
+    .expect("signed");
+    for signer in &signers[1..] {
+        signed.cosign(signer).expect("signed");
+    }
+    (
+        format!("approval.{}", hex::encode(statement)),
+        signed.text().into_bytes(),
+    )
+}
+
+#[test]
+fn a_publish_is_one_publication_counted_once_and_decided_once() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let braked = passed(newest(&machine, &files, common::now()));
+    assert_eq!(braked.judgements.len(), 1);
+    assert_eq!(braked.judgements[0].act.class, Class::Publications);
+    assert_eq!(braked.judgements[0].act.objects, [NEWER]);
+    assert_eq!(braked.judgements[0].stage, Stage::Passed);
+    assert_eq!(braked.kept.unsensed, None);
+    assert_eq!(braked.kept.unread, None);
+    assert_eq!(braked.kept.epochs, []);
+    // The next pass asks again, and finds the first's decision.
+    let braked = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(braked.judgements, []);
+    assert_eq!(
+        outcomes(&machine),
+        [(Class::Publications, 1, Outcome::Executed)]
+    );
+}
+
+#[test]
+fn a_burst_of_publishes_alerts_at_half_is_blocked_past_and_stays_blocked_until_approved() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    // Five an hour pass, the third on alerted.
+    for n in 0..5 {
+        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let braked = passed(newest(&machine, &files, later(u64::from(n) * MINUTE)));
+        let expected = if n >= 2 {
+            Stage::Alerted
+        } else {
+            Stage::Passed
+        };
+        assert_eq!(braked.judgements[0].stage, expected, "{n}");
+    }
+    // The sixth is blocked, and nothing is written.
+    let (mut files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let first = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    assert_eq!(first.statement, statement);
+    assert!(!first.before);
+    assert_eq!(first.wants, Consent::FourEyes);
+    assert!(first.judgements[0].past());
+    let slot_b = machine.slot_b();
+    let error = written::written(
+        &machine.updater(),
+        &Handing::of(files.clone()),
+        at(later(6 * MINUTE)),
+        atomos_update::machine::SlotName::B,
+    )
+    .expect_err("blocked");
+    assert!(
+        matches!(&error, Error::Blocked { version: held, signer, blocked }
+            if *held == version(5) && signer == "nick" && blocked.statement == statement),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    // Two days on, below every limit: still blocked, as waiting is no
+    // release -- and still wanting four eyes, the one administrator's
+    // where there is one, though its count alone would ask nothing (the
+    // security review, finding 2).
+    machine.sensed(BOOT, Some(5 * HOUR + 2 * DAY));
+    let again = blocked(newest(&machine, &files, later(2 * DAY)));
+    assert!(again.before);
+    assert!(!again.judgements[0].past());
+    assert_eq!(again.wants, Consent::FourEyes);
+    // An approval nobody the machine trusts signed releases nothing.
+    let acts = named(
+        &machine,
+        &Update::of(&version(5), &machine.key).manifest,
+        "nick",
+    );
+    let stranger = PrivateKey::generate().expect("a key");
+    let (name, bytes) = approval((statement, "nick", acts), &[&stranger]);
+    files.insert(name, bytes);
+    let unsigned = blocked(newest(&machine, &files, later(2 * DAY + MINUTE / 2)));
+    assert!(
+        unsigned
+            .unapproved
+            .as_deref()
+            .is_some_and(|why| why.contains("no signature of an administrator's")),
+        "{unsigned:?}"
+    );
+    assert_eq!(
+        outcomes(&machine).last(),
+        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
+    );
+    // The one administrator releases it alone.
+    let acts = named(
+        &machine,
+        &Update::of(&version(5), &machine.key).manifest,
+        "nick",
+    );
+    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
+    files.insert(name, bytes);
+    let braked = passed(newest(&machine, &files, later(2 * DAY + MINUTE)));
+    assert_eq!(braked.approvers.expect("approved").names, ["nick"]);
+    assert_eq!(
+        outcomes(&machine).last(),
+        Some(&(
+            Class::Publications,
+            1,
+            Outcome::Released {
+                by: vec!["nick".to_owned()]
+            }
+        ))
+    );
+}
+
+#[test]
+fn a_lone_administrator_adds_a_second_only_with_the_recovery_key() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let recovery = PrivateKey::generate().expect("a key");
+    let running = Declared {
+        recovery: Some(recovery.public().expect("public")),
+        ..Declared::administrators(common::administrators(&machine.key))
+    };
+    machine.trusts(&running);
+    let anna = PrivateKey::generate().expect("a key");
+    let adding = update(&machine, NEWER, &running, |declared| {
+        declared.administrators.push(administrator("anna", &anna));
+    });
+    let (mut files, statement) = handed_over(&adding, &machine.key);
+    let first = blocked(newest(&machine, &files, common::now()));
+    assert_eq!(first.wants, Consent::Recovery);
+    // The one administrator's own approval is not four eyes beginning.
+    let acts = named(&machine, &adding.manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key]);
+    files.insert(name.clone(), bytes);
+    let refused = blocked(newest(&machine, &files, later(MINUTE)));
+    assert!(
+        refused
+            .unapproved
+            .as_deref()
+            .is_some_and(|why| why.contains("needs the recovery key")),
+        "{refused:?}"
+    );
+    // The recovery key's: released, recorded, said.
+    let (name, bytes) = approval((statement, "nick", acts), &[&recovery]);
+    files.insert(name, bytes);
+    let braked = passed(newest(&machine, &files, later(2 * MINUTE)));
+    let approvers = braked.approvers.expect("approved");
+    assert!(approvers.recovery);
+    assert!(outcomes(&machine).contains(&(
+        Class::AdministratorGrants,
+        1,
+        Outcome::Released {
+            by: vec!["+recovery".to_owned()]
+        }
+    )));
+}
+
+#[test]
+fn every_publication_wants_four_eyes_where_several_administrators_are_trusted() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, anna, _) = three(&machine);
+    // A version that changes nobody's trust: its publication alone, and
+    // blocked all the same, as an image is its own executor.
+    let plain = update(&machine, NEWER, &running, |_| {});
+    let (mut files, statement) = handed_over(&plain, &machine.key);
+    let held = blocked(newest(&machine, &files, common::now()));
+    assert_eq!(held.judgements.len(), 1);
+    assert_eq!(held.judgements[0].act.class, Class::Publications);
+    assert_eq!(held.judgements[0].act.consent, Consent::FourEyes);
+    assert_eq!(held.judgements[0].stage, Stage::Blocked);
+    assert_eq!(held.wants, Consent::FourEyes);
+    // Its signer's approval alone is short of four eyes.
+    let acts = named(&machine, &plain.manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key]);
+    files.insert(name, bytes);
+    let short = blocked(newest(&machine, &files, later(MINUTE)));
+    assert!(
+        short
+            .unapproved
+            .as_deref()
+            .is_some_and(|why| why.contains("needs 2 administrators")),
+        "{short:?}"
+    );
+    // A second administrator's releases it.
+    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key, &anna]);
+    files.insert(name, bytes);
+    passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(
+        outcomes(&machine).last(),
+        Some(&(
+            Class::Publications,
+            1,
+            Outcome::Released {
+                by: vec!["nick".to_owned(), "anna".to_owned()]
+            }
+        ))
+    );
+}
+
+#[test]
+fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, anna, ben) = three(&machine);
+    let cleo = PrivateKey::generate().expect("a key");
+    let adding = update(&machine, NEWER, &running, |declared| {
+        declared.administrators.push(administrator("cleo", &cleo));
+    });
+    let (mut files, statement) = handed_over(&adding, &machine.key);
+    // Planned: the approval at the address before the first pass.
+    let acts = named(&machine, &adding.manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key, &anna]);
+    files.insert(name, bytes);
+    let braked = passed(newest(&machine, &files, common::now()));
+    assert_eq!(braked.approvers.expect("approved").names, ["nick", "anna"]);
+    assert!(outcomes(&machine).contains(&(
+        Class::AdministratorGrants,
+        1,
+        Outcome::Planned {
+            by: vec!["nick".to_owned(), "anna".to_owned()]
+        }
+    )));
+    // cleo now runs: nick adds dora, and cleo -- whom nick added today --
+    // is no second pair of eyes.
+    let mut now_running = running.clone();
+    now_running
+        .administrators
+        .push(administrator("cleo", &cleo));
+    machine.trusts(&now_running);
+    let dora = PrivateKey::generate().expect("a key");
+    let next = update(&machine, &version(1), &now_running, |declared| {
+        declared.administrators.push(administrator("dora", &dora));
+    });
+    let (mut files, statement) = handed_over(&next, &machine.key);
+    let acts = named(&machine, &next.manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key, &cleo]);
+    files.insert(name.clone(), bytes);
+    let refused = blocked(newest(&machine, &files, later(MINUTE)));
+    assert!(
+        refused
+            .unapproved
+            .as_deref()
+            .is_some_and(|why| why.contains("no co-signer")),
+        "{refused:?}"
+    );
+    // ben is.
+    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key, &ben]);
+    files.insert(name, bytes);
+    passed(newest(&machine, &files, later(2 * MINUTE)));
+}
+
+#[test]
+fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, anna, _) = three(&machine);
+    // Removing ben and anna: four eyes, a stolen key never sole.
+    let removing = update(&machine, NEWER, &running, |declared| {
+        declared.administrators.truncate(1);
+    });
+    let (files, _) = handed_over(&removing, &machine.key);
+    let first = blocked(newest(&machine, &files, common::now()));
+    assert_eq!(first.wants, Consent::FourEyes);
+    let removals = first
+        .judgements
+        .iter()
+        .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
+        .expect("removals");
+    assert_eq!(removals.act.objects, ["anna", "ben"]);
+    // anna revokes her own key: a response, never what blocks -- but the
+    // version carrying it wants four eyes as every publication does where
+    // several are trusted, as its image could carry anything.
+    let leaving = update(&machine, &version(1), &running, |declared| {
+        declared.administrators.retain(|each| each.name != "anna");
+    });
+    let (mut files, statement) = handed_over(&leaving, &anna);
+    let held = blocked(newest(&machine, &files, later(MINUTE)));
+    let removal = held
+        .judgements
+        .iter()
+        .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
+        .expect("removal");
+    assert_eq!(removal.act.consent, Consent::Response);
+    assert_ne!(removal.stage, Stage::Blocked);
+    assert_eq!(
+        held.judgements
+            .iter()
+            .filter(|judgement| judgement.stage == Stage::Blocked)
+            .map(|judgement| judgement.act.class)
+            .collect::<Vec<_>>(),
+        [Class::Publications]
+    );
+    // nick's second pair of eyes lets it go, the removal a response still.
+    let acts = named(&machine, &leaving.manifest, "anna");
+    let (name, bytes) = approval((statement, "anna", acts), &[&anna, &machine.key]);
+    files.insert(name, bytes);
+    passed(newest(&machine, &files, later(2 * MINUTE)));
+    assert!(outcomes(&machine).contains(&(Class::AdministratorRemovals, 1, Outcome::Responded)));
+}
+
+#[test]
+fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
+    // The security review, finding 1: every publication of a machine that
+    // trusts several administrators wants four eyes, so each of them is
+    // blocked for a consent at once -- which stops nobody, and is no ground
+    // to remove them without four eyes.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (mut running, anna, ben) = three(&machine);
+    running.limits =
+        Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 9 });
+    machine.trusts(&running);
+    let (files, _) = handed_over(&update(&machine, &version(0), &running, |_| ()), &ben);
+    blocked(newest(&machine, &files, common::now()));
+    assert_eq!(
+        outcomes(&machine).last(),
+        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Consent)))
+    );
+    let without = |name: &'static str| {
+        move |declared: &mut Declared| declared.administrators.retain(|each| each.name != name)
+    };
+    let removal = |held: &braked::Blocked| {
+        held.judgements
+            .iter()
+            .find(|judgement| judgement.act.class == Class::AdministratorRemovals)
+            .map(|judgement| judgement.act.consent)
+    };
+    let (files, _) = handed_over(
+        &update(&machine, &version(1), &running, without("ben")),
+        &machine.key,
+    );
+    let held = blocked(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(removal(&held), Some(Consent::FourEyes));
+    // anna past her own hour -- two publications where one is her limit:
+    // blocked by her count, whose removal is then a response.
+    let (files, _) = handed_over(&update(&machine, &version(2), &running, |_| ()), &anna);
+    let acts = named(
+        &machine,
+        &update(&machine, &version(2), &running, |_| ()).manifest,
+        "anna",
+    );
+    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
+    let mut files = files;
+    let (name, bytes) = approval((statement, "anna", acts), &[&anna, &ben]);
+    files.insert(name, bytes);
+    passed(newest(&machine, &files, later(2 * MINUTE)));
+    let (files, _) = handed_over(&update(&machine, &version(3), &running, |_| ()), &anna);
+    blocked(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(
+        outcomes(&machine).last(),
+        Some(&(Class::Publications, 1, Outcome::Blocked(Block::Count)))
+    );
+    let removing = update(&machine, &version(4), &running, without("anna"));
+    let (mut files, statement) = handed_over(&removing, &machine.key);
+    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    assert_eq!(removal(&held), Some(Consent::Response));
+    // A response still signed by someone other than its actor, or by the
+    // recovery key: the version carrying it wants four eyes, so nick's
+    // own approval alone releases nothing, and ben's second pair of eyes
+    // does.
+    let acts = named(&machine, &removing.manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts.clone()), &[&machine.key]);
+    files.insert(name.clone(), bytes);
+    let alone = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    assert!(alone.unapproved.is_some(), "{alone:?}");
+    let (_, bytes) = approval((statement, "nick", acts), &[&machine.key, &ben]);
+    files.insert(name, bytes);
+    passed(newest(&machine, &files, later(6 * MINUTE)));
+    assert!(outcomes(&machine).contains(&(Class::AdministratorRemovals, 1, Outcome::Responded)));
+}
+
+#[test]
+fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counted() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, _, _) = three(&machine);
+    let extend = |name: &'static str| {
+        move |declared: &mut Declared| {
+            for each in &mut declared.administrators {
+                if each.name == name {
+                    each.expires = "2030-12-01".parse().expect("a day");
+                }
+            }
+        }
+    };
+    let other = update(&machine, NEWER, &running, extend("ben"));
+    let (files, _) = handed_over(&other, &machine.key);
+    let first = blocked(newest(&machine, &files, common::now()));
+    assert_eq!(first.wants, Consent::FourEyes);
+    assert_eq!(first.judgements[1].act.class, Class::AdministratorGrants);
+    assert_eq!(first.judgements[1].act.objects, ["ben"]);
+    // Cut another's days: a removal, wanting four eyes too.
+    let cut = update(&machine, &version(1), &running, |declared| {
+        declared.administrators[2].expires = "2026-12-20".parse().expect("a day");
+    });
+    let (files, _) = handed_over(&cut, &machine.key);
+    let cut = blocked(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(cut.judgements[1].act.class, Class::AdministratorRemovals);
+    // One's own: counted, and blocked by nothing but its version's four
+    // eyes.
+    let own = update(&machine, &version(2), &running, extend("nick"));
+    let (files, _) = handed_over(&own, &machine.key);
+    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(held.judgements[1].act.class, Class::AdministratorGrants);
+    assert_eq!(held.judgements[1].act.consent, Consent::Counted);
+    assert_eq!(held.judgements[1].stage, Stage::Passed);
+    assert_eq!(held.judgements[0].act.consent, Consent::FourEyes);
+}
+
+#[test]
+fn a_limit_raised_wants_four_eyes_and_one_lowered_holds_at_once() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let running = machine.updater().declared().expect("carried");
+    let raised = update(&machine, NEWER, &running, |declared| {
+        declared.limits = declared.limits.clone().with(
+            Class::AdministratorGrants,
+            Scope::Actor,
+            Limit {
+                hour: 300,
+                day: 300,
+            },
+        );
+    });
+    let (files, _) = handed_over(&raised, &machine.key);
+    let first = blocked(newest(&machine, &files, common::now()));
+    assert_eq!(first.judgements[1].act.class, Class::Weakenings);
+    assert_eq!(
+        first.judgements[1].act.objects,
+        ["administrator_grants:actor"]
+    );
+    // Lowered: the publish that lowers is held to the lower limit itself,
+    // and the next, before the machine runs it, too.
+    let lower = |declared: &mut Declared| {
+        declared.limits = declared.limits.clone().with(
+            Class::Publications,
+            Scope::Actor,
+            Limit { hour: 1, day: 1 },
+        );
+    };
+    let (files, _) = handed_over(
+        &update(&machine, &version(1), &running, lower),
+        &machine.key,
+    );
+    passed(newest(&machine, &files, later(MINUTE)));
+    let (files, _) = handed_over(
+        &update(&machine, &version(2), &running, lower),
+        &machine.key,
+    );
+    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    assert!(held.judgements[0].past());
+}
+
+#[test]
+fn many_actors_are_held_to_the_project_s_limit_together() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (mut running, anna, _) = three(&machine);
+    running.limits = Limits::default()
+        .with(Class::Publications, Scope::Actor, Limit { hour: 3, day: 9 })
+        .with(
+            Class::Publications,
+            Scope::Project,
+            Limit { hour: 4, day: 9 },
+        );
+    machine.trusts(&running);
+    // Each publication with the other's second pair of eyes, as several
+    // are trusted: approved, and counted all the same.
+    let approved = |n: u32, (signer, name): (&PrivateKey, &str), other: &PrivateKey| {
+        let publish = update(&machine, &version(n), &running, |_| ());
+        let (mut files, statement) = handed_over(&publish, signer);
+        let acts = named(&machine, &publish.manifest, name);
+        let (file, bytes) = approval((statement, name, acts), &[signer, other]);
+        files.insert(file, bytes);
+        passed(newest(&machine, &files, later(u64::from(n) * MINUTE)));
+    };
+    for n in 0..3 {
+        approved(n, (&machine.key, "nick"), &anna);
+    }
+    approved(3, (&anna, "anna"), &machine.key);
+    // anna's second: within her own limit, past the project's.
+    let (files, _) = handed_over(&update(&machine, &version(4), &running, |_| ()), &anna);
+    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    let counts = held.judgements[0].counts;
+    assert!(!counts[0].past() && counts[2].past(), "{counts:?}");
+}
+
+#[test]
+fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (running, anna, _) = three(&machine);
+    let (cleo, dora) = (
+        PrivateKey::generate().expect("a key"),
+        PrivateKey::generate().expect("a key"),
+    );
+    let adding = update(&machine, NEWER, &running, |declared| {
+        declared.administrators.push(administrator("cleo", &cleo));
+        declared.administrators.push(administrator("dora", &dora));
+    });
+    let (mut files, statement) = handed_over(&adding, &machine.key);
+    let mut acts = named(&machine, &adding.manifest, "nick");
+    acts[1].objects.pop();
+    acts[1].weight = 1;
+    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key, &anna]);
+    files.insert(name, bytes);
+    let held = blocked(newest(&machine, &files, common::now()));
+    assert!(
+        held.unapproved
+            .as_deref()
+            .is_some_and(|why| why.contains("which the approval does not name")),
+        "{held:?}"
+    );
+    // Nor one signed for another signer, or of other statements.
+    let acts = named(&machine, &adding.manifest, "nick");
+    for (offered, why) in [
+        (
+            approval((statement, "anna", acts.clone()), &[&machine.key, &anna]),
+            "as the statement's signer",
+        ),
+        (
+            {
+                let (_, bytes) =
+                    approval(([0x42; 32], "nick", acts.clone()), &[&machine.key, &anna]);
+                (format!("approval.{}", hex::encode(statement)), bytes)
+            },
+            "names other statements",
+        ),
+        (
+            (
+                format!("approval.{}", hex::encode(statement)),
+                b"no approval".to_vec(),
+            ),
+            "approval",
+        ),
+        // A second signature by no administrator's key: passed over, said.
+        (
+            approval((statement, "nick", acts.clone()), &[&machine.key, &cleo]),
+            "no administrator's and not the recovery key",
+        ),
+        // An approval of another project.
+        (
+            {
+                let mut signed = Approval {
+                    project: "elsewhere".to_owned(),
+                    because: "onboarding the new office".to_owned(),
+                    statements: vec![Statement {
+                        digest: statement,
+                        actor: "nick".to_owned(),
+                        acts: acts.clone(),
+                    }],
+                }
+                .signed(&machine.key)
+                .expect("signed");
+                signed.cosign(&anna).expect("signed");
+                (
+                    format!("approval.{}", hex::encode(statement)),
+                    signed.text().into_bytes(),
+                )
+            },
+            "elsewhere",
+        ),
+    ] {
+        let mut files = files.clone();
+        files.insert(offered.0, offered.1);
+        let held = blocked(newest(&machine, &files, later(MINUTE)));
+        let why_said = held.unapproved.expect("said why");
+        assert!(why_said.contains(why), "{why_said}");
+    }
+}
+
+#[test]
+fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_counted_too() {
+    let machine = Machine::new(None);
+    let (trusted, _, _) = three(&machine);
+    let (first, second) = (
+        PrivateKey::generate().expect("a key"),
+        PrivateKey::generate().expect("a key"),
+    );
+    let running = Declared {
+        recovery: Some(first.public().expect("public")),
+        ..trusted
+    };
+    let acts_of = |change: &dyn Fn(&mut Declared)| {
+        let mut declared = running.clone();
+        change(&mut declared);
+        braked::acts(
+            &running,
+            &Publish {
+                statement: [0; 32],
+                signer: "nick",
+                version: NEWER,
+                declared: &declared,
+            },
+            &[],
+        )
+        .into_iter()
+        .map(|act| (act.class, act.objects, act.consent))
+        .collect::<Vec<_>>()
+    };
+    let recovery = atomos_brake::ledger::RECOVERY.to_owned();
+    // Three administrators trusted: the version itself wants four eyes.
+    let published = (
+        Class::Publications,
+        vec![NEWER.to_owned()],
+        Consent::FourEyes,
+    );
+    // anna's key replaced by nick, and the recovery key with it: each a
+    // grant wanting four eyes, and anna's old key a removal.
+    let rekeyed = acts_of(&|declared| {
+        declared.administrators[1].key = second.public().expect("public");
+        declared.recovery = Some(second.public().expect("public"));
+    });
+    assert_eq!(
+        rekeyed,
+        [
+            published.clone(),
+            (
+                Class::AdministratorGrants,
+                vec!["anna".to_owned(), recovery.clone()],
+                Consent::FourEyes
+            ),
+            (
+                Class::AdministratorRemovals,
+                vec!["anna".to_owned()],
+                Consent::FourEyes
+            ),
+        ]
+    );
+    // The recovery key taken away: a removal wanting four eyes.
+    let unrecovered = acts_of(&|declared| declared.recovery = None);
+    assert_eq!(
+        unrecovered,
+        [
+            published,
+            (
+                Class::AdministratorRemovals,
+                vec![recovery],
+                Consent::FourEyes
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_wall_clock_set_forward_does_not_shorten_a_window() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    for n in 0..5 {
+        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        passed(newest(&machine, &files, later(u64::from(n))));
+    }
+    machine.sensed(BOOT, Some(5 * HOUR + MINUTE));
+    let jumped = Clocks {
+        wall: common::now().wall + i64::try_from(DAY).expect("small"),
+        boottime: common::now().boottime + MINUTE,
+    };
+    let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    blocked(newest(&machine, &files, jumped));
+}
+
+#[test]
+fn a_restart_does_not_reset_the_count() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    for n in 0..5 {
+        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        passed(newest(&machine, &files, later(u64::from(n))));
+    }
+    machine.sensed(NEXT_BOOT, Some(5 * HOUR + MINUTE));
+    let restarted = Clocks {
+        wall: common::now().wall + i64::try_from(MINUTE).expect("small"),
+        boottime: 10_000,
+    };
+    let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    blocked(newest(&machine, &files, restarted));
+}
+
+#[test]
+fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
+    for synchronised in [false, true] {
+        let machine = Machine::new(None);
+        machine.clock_set(synchronised);
+        machine.sensed(BOOT, None);
+        for n in 0..5 {
+            let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+            passed(newest(&machine, &files, later(u64::from(n))));
+        }
+        machine.sensed(NEXT_BOOT, None);
+        let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+        let after = Clocks {
+            wall: later(2 * DAY).wall,
+            boottime: 10_000,
+        };
+        match newest(&machine, &files, after) {
+            Newest::Newer { .. } => assert!(synchronised),
+            Newest::Blocked { .. } => assert!(!synchronised),
+            _ => panic!("not judged"),
+        }
+        // Unset, a boot that has run a day: what was counted before it
+        // began is a day old at least -- never counted for ever.
+        if !synchronised {
+            let (files, _) = handed_over(&Update::of(&version(6), &machine.key), &machine.key);
+            let a_day_on = Clocks {
+                wall: later(DAY).wall,
+                boottime: DAY + 10_000,
+            };
+            assert!(
+                matches!(newest(&machine, &files, a_day_on), Newest::Newer { .. }),
+                "a day of this boot ends the day's window"
+            );
+        }
+    }
+    // Neither the boot nor the TPM read: why is said.
+    let machine = Machine::new(None);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let braked = passed(newest(&machine, &files, common::now()));
+    assert!(
+        braked
+            .kept
+            .unsensed
+            .as_deref()
+            .is_some_and(|why| why.contains(atomos_brake::clock::SENSED)),
+        "{braked:?}"
+    );
+}
+
+#[test]
+fn a_ledger_taken_away_or_emptied_begins_an_epoch_and_is_never_taken_for_none() {
+    for left in [None, Some("atomos-brake-ledger 1\n")] {
+        let machine = Machine::new(None);
+        machine.sensed(BOOT, Some(5 * HOUR));
+        let path = machine.path(&format!("efi/{}", esp::LEDGER));
+        match left {
+            None => std::fs::remove_file(&path).expect("taken away"),
+            Some(text) => machine.write(&format!("efi/{}", esp::LEDGER), text),
+        }
+        let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+        let first = blocked(newest(&machine, &files, common::now()));
+        assert_eq!(first.kept.epochs, [Cause::Lost]);
+        assert!(matches!(first.judgements[0].unsound, Some(Cause::Lost)));
+        // The next pass begins none again, and holds it still.
+        let again = blocked(newest(&machine, &files, later(MINUTE)));
+        assert_eq!(again.kept.epochs, []);
+        assert!(again.before);
+        // Released by the one administrator.
+        let acts = named(&machine, &Update::of(NEWER, &machine.key).manifest, "nick");
+        let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
+        files.insert(name, bytes);
+        passed(newest(&machine, &files, later(2 * MINUTE)));
+    }
+    // A version an installation laid, with no ledger: nothing lost.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let mut proof = common::running_manifest(&machine.key);
+    proof.purpose = atomos_update::manifest::Purpose::Proof;
+    machine.proven_by(&proof);
+    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("taken away");
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, common::now())).kept.epochs,
+        []
+    );
+}
+
+#[test]
+fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_epoch() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(&version(9), &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    machine.begun(4);
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    assert_eq!(ledger(&machine).anchor(), Some(5));
+    // The counter not yet raised, or raised: either holds.
+    machine.anchor(4);
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(MINUTE))).kept.epochs,
+        []
+    );
+    machine.anchor(5);
+    assert_eq!(ledger(&machine).anchor(), Some(5));
+    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(2 * MINUTE)))
+            .kept
+            .epochs,
+        []
+    );
+    assert_eq!(ledger(&machine).anchor(), Some(6));
+    // The counter ahead: the ledger lost its tail, or was put back.
+    machine.anchor(9);
+    let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    assert_eq!(ledger(&machine).anchor(), Some(10));
+    // The anchor not read: said, and held to the history alone.
+    let (files, _) = handed_over(&Update::of(&version(4), &machine.key), &machine.key);
+    std::fs::remove_dir_all(machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/')))
+        .expect("taken away");
+    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    assert!(held.kept.unanchored.is_some());
+    // The TPM refused it: said with what the unit recorded.
+    machine.write(
+        &format!(
+            "{}/{}",
+            atomos_brake::clock::ANCHOR.trim_start_matches('/'),
+            atomos_image::floor::FAILED
+        ),
+        "read\nthe TPM is in lockout\n",
+    );
+    let held = blocked(newest(&machine, &files, later(5 * MINUTE)));
+    assert_eq!(
+        held.kept.unanchored.as_deref(),
+        Some(
+            "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read \
+             it into /run/atomos-brake/anchor: read: the TPM is in lockout"
+        )
+    );
+}
+
+#[test]
+fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_is_behind_it() {
+    // An installed machine -- no update in its history to miss -- whose
+    // TPM holds no anchor yet: the first pass asks for it to be begun.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let mut proof = common::running_manifest(&machine.key);
+    proof.purpose = atomos_update::manifest::Purpose::Proof;
+    machine.proven_by(&proof);
+    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("a new machine");
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, common::now())).kept.epochs,
+        []
+    );
+    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    // Begun by the units, above every count the TPM had: no epoch, and
+    // the next pass anchors to it.
+    machine.begun(731);
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(MINUTE))).kept.epochs,
+        []
+    );
+    assert_eq!(ledger(&machine).anchor(), Some(732));
+    machine.anchor(732);
+    // Taken away: no history says so on an installed machine, the TPM
+    // does -- every act held for a day, said.
+    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("taken away");
+    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    assert!(matches!(held.judgements[0].unsound, Some(Cause::Anchor)));
+    // Emptied, the same.
+    machine.write(&format!("efi/{}", esp::LEDGER), "atomos-brake-ledger 1\n");
+    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    // The TPM cleared, its counter gone, under a ledger anchored: behind
+    // too.
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(&version(3), &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+}
+
+#[test]
+fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() {
+    // The security review, finding 3: a ledger anchored at the begin was
+    // taken for the first pass after it whatever the counter had counted
+    // since -- so a copy made before the begin, put back, passed.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    assert_eq!(ledger(&machine).anchor(), Some(braked::BEGUN));
+    let copy = std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER))).expect("kept");
+    // Begun, at a pass that decides nothing new: anchored all the same,
+    // or the next pass would find the begin unanchored.
+    machine.begun(40);
+    let again = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(again.judgements, []);
+    assert_eq!(ledger(&machine).anchor(), Some(41));
+    machine.anchor(41);
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    assert_eq!(
+        passed(newest(&machine, &files, later(2 * MINUTE)))
+            .kept
+            .epochs,
+        []
+    );
+    machine.anchor(42);
+    // Put back: anchored at the begin, the counter counted on and not
+    // begun by this run -- behind it.
+    machine.write(&format!("efi/{}", esp::LEDGER), copy);
+    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Anchor]);
+}
+
+#[test]
+fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    // Back ten minutes after a shutdown the TPM was not told of: lost
+    // counting, no reset.
+    machine.sensed_safe(NEXT_BOOT, Some(5 * HOUR - 10 * MINUTE), false);
+    let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
+    let braked = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(braked.kept.epochs, []);
+    // Back four hours: reset.
+    machine.sensed(NEXT_BOOT, Some(HOUR));
+    let (files, _) = handed_over(&Update::of(&version(2), &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, later(2 * MINUTE)));
+    assert_eq!(held.kept.epochs, [Cause::Clock]);
+}
+
+#[test]
+fn a_ledger_that_does_not_read_is_put_aside_and_holds_every_act_a_day() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.write(&format!("efi/{}", esp::LEDGER), "not a ledger\n");
+    let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let held = blocked(newest(&machine, &files, common::now()));
+    assert!(held.kept.unread.is_some());
+    assert!(held.judgements[0].unsound.is_some());
+    assert_eq!(
+        std::fs::read(machine.path(&format!("efi/{}", esp::LEDGER_ASIDE))).expect("aside"),
+        b"not a ledger\n"
+    );
+    assert!(matches!(
+        ledger(&machine).entries()[0].record,
+        Record::Broken(Cause::Unread { .. })
+    ));
+    let acts = named(&machine, &Update::of(NEWER, &machine.key).manifest, "nick");
+    let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
+    files.insert(name, bytes);
+    let braked = passed(newest(&machine, &files, later(MINUTE)));
+    assert_eq!(braked.kept.unread, None);
+}
+
+#[test]
+fn what_the_image_carries_that_does_not_read_judges_nothing() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.write(
+        atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
+        "administrator_grants 5\n",
+    );
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let error = written::newest(
+        &machine.updater(),
+        &Handing::of(files),
+        common::pass(Delivery::Fetched),
+    )
+    .expect_err("unjudged");
+    assert!(
+        atomos_journal::said(&error).contains(atomos_brake::limits::IN_IMAGE),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // Nor a recovery key that is no file to read.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    let recovery = machine.path(atomos_update::administrators::RECOVERY);
+    std::fs::create_dir_all(&recovery).expect("a directory in its place");
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let error = written::newest(
+        &machine.updater(),
+        &Handing::of(files),
+        common::pass(Delivery::Fetched),
+    )
+    .expect_err("unjudged");
+    assert!(
+        atomos_journal::said(&error).contains(&recovery.display().to_string()),
+        "{}",
+        atomos_journal::said(&error)
+    );
+}
+
+#[test]
+fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    for n in 0..5 {
+        let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
+        let _ = newest(&machine, &files, later(u64::from(n)));
+    }
+    let (files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
+    let _ = newest(&machine, &files, later(MINUTE));
+    let at = later(2 * MINUTE);
+    let now = machine.updater().reading(at.wall, at.boottime).now;
+    let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
+    let alert = format!(
+        "ALERT: 1 publications by nick blocked until approved -- `atomos approve {}`",
+        hex::encode(statement)
+    );
+    let counts = "publications: at most 5 an hour and 20 a day by one administrator, 10 and 40 \
+                  by all\n  all: 5 in the last hour, 5 in the last day\n  nick: 5 in the last \
+                  hour";
+    for said in [
+        alert.as_str(),
+        counts,
+        "administrator grants: at most 3 an hour",
+    ] {
+        assert!(shown.contains(said), "{said:?} in {shown}");
+    }
+    assert!(shown.find("ALERT") < shown.find("publications: at most"));
+    let exposed = atomos_brake::metrics::exposition(
+        &ledger(&machine),
+        &Limits::default(),
+        &now,
+        &["nick".to_owned()],
+    );
+    assert!(
+        exposed.contains("atomos_brake_blocked{class=\"publications\"} 1"),
+        "{exposed}"
+    );
+    // An act that names no object, decided twice: said once, as decided
+    // last.
+    let mut planned = Ledger::default();
+    let acted = |outcome| {
+        Record::Act(atomos_brake::ledger::Acted {
+            class: Class::Publications,
+            actor: "nick".to_owned(),
+            weight: 1,
+            objects: Vec::new(),
+            statement: [9; 32],
+            outcome,
+        })
+    };
+    planned
+        .append(now, acted(Outcome::Blocked(Block::Consent)))
+        .expect("appended");
+    planned
+        .append(
+            now,
+            acted(Outcome::Planned {
+                by: vec!["nick".to_owned(), atomos_brake::ledger::RECOVERY.to_owned()],
+            }),
+        )
+        .expect("appended");
+    let shown = braked::overview(&planned, &Limits::default(), &now);
+    assert!(
+        shown.contains(&format!(
+            "Planned: {} publications by nick, 1, by nick and the recovery key",
+            "09".repeat(32)
+        )),
+        "{shown}"
+    );
+    assert!(!shown.contains("blocked until approved"), "{shown}");
+}

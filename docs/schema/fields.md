@@ -272,6 +272,36 @@ row of each.
 | `backup` | settings | a backup every day, kept 90 days, where a pool of the project holds the backups |
 | `backup.every` | tuning | 1d |
 | `backup.keep` | tuning | 90d |
+| `brake` | settings | its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097) |
+| `brake.administrator_grants` | tuning | `[3/h, 5/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.administrator_removals` | tuning | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.backup_reductions` | tuning | `[2/h, 3/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.certificate_revocations` | tuning | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.containment` | tuning | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.deletions` | tuning | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.device_admissions` | tuning | `[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.device_locks` | tuning | `[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.identity_changes` | tuning | `[50/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project` | settings | its defaults: every administrator together may make twice what one administrator may |
+| `brake.project.administrator_grants` | tuning | `[6/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.administrator_removals` | tuning | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.backup_reductions` | tuning | `[4/h, 6/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.certificate_revocations` | tuning | `[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.containment` | tuning | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.deletions` | tuning | `[20/h, 40/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.device_admissions` | tuning | `[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.device_locks` | tuning | `[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.identity_changes` | tuning | `[100/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.publications` | tuning | `[10/h, 40/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.secret_changes` | tuning | `[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.secret_reads` | tuning | `[100/h, 400/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.shell_access` | tuning | `[40/h, 100/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.project.weakenings` | tuning | `[10/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.publications` | tuning | `[5/h, 20/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.secret_changes` | tuning | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.secret_reads` | tuning | `[50/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.shell_access` | tuning | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `brake.weakenings` | tuning | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
 | `cache` | settings | its defaults: no cap |
 | `cache.size` | tuning | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `description` | fact | none |

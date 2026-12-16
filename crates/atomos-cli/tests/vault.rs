@@ -16,7 +16,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use common::{Workspace, a_static_program, run};
+use common::{PHRASE, Workspace, a_static_program, run};
 
 /// The project of one machine, `gw`, every test's: its provider's line and
 /// the internet behind it.
@@ -98,8 +98,6 @@ fn with_a_tunnel(at: &Path) {
     )
     .expect("a project with a tunnel");
 }
-
-const PHRASE: &str = "a passphrase for a test";
 
 /// `atomos admin init` of ada, the first administrator, in a machine's
 /// project.
@@ -233,6 +231,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     // With a vault that does not hold it: an error, with the line.
     run(&at, &ADA, &[PHRASE, PHRASE]);
     pushed_on(&at, "gw", "wan");
+    administered_alone(&at);
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
@@ -468,6 +467,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
+    administered_alone(&at);
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "tsig"],
@@ -527,6 +527,19 @@ fn built_until_it_stops(at: &Path, machine: &str) -> String {
     said
 }
 
+/// The project in `at` with its one administrator acknowledged (decision
+/// 0097): its machines serve networks or host services, and the tests'
+/// projects have one administrator.
+fn administered_alone(at: &Path) {
+    let file = at.join("atomos.project.yaml");
+    let mut text = std::fs::read_to_string(&file).expect("the project");
+    text.push_str(
+        "acknowledge:\n  - warning: single-administrator\n    because: the tests' project has \
+         one administrator\n",
+    );
+    std::fs::write(&file, text).expect("acknowledged");
+}
+
 /// The project's `gw` given a domain and the tunnel it serves, and its vault
 /// made: a machine whose clock is certified by the internal CA (Q-263) and
 /// whose access has a server key (Q-132 3a), neither of them made yet.
@@ -544,6 +557,7 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
     .expect("a configuration");
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    administered_alone(&at);
     at
 }
 
@@ -923,6 +937,7 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     );
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
+    administered_alone(&at);
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(
         !ok && said.contains("./atomos.project.yaml:")
@@ -1357,6 +1372,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     );
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
+    administered_alone(&at);
     for entry in ["isp", "stale"] {
         let (ok, said) = run(
             &at,
@@ -1519,6 +1535,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    administered_alone(&at);
     // Before the keys are made, each end names its own, which the build makes.
     let (ok, said) = run(&at, &["validate"], &[]);
     assert!(
@@ -1608,6 +1625,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    administered_alone(&at);
     // Before its key is made, the router names a secret the build makes --
     // and the root its clock's NTS is served with (Q-263).
     let (ok, said) = run(&at, &["validate"], &[]);

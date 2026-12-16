@@ -27,7 +27,14 @@
 //!    as `atomos-init` recorded it from what it gave dm-verity
 //!    ([`crate::machine::Machine::root_hash`]) -- an older UKI started under
 //!    a newer version's name beside that version's manifest starts another
-//!    system.
+//!    system;
+//! 6. what it declares is what the image carries ([`crate::manifest::Declared`]):
+//!    the administrators, in their order, the recovery key and the velocity
+//!    brake's limits. The brake counted a publish's acts from what its
+//!    manifest declared before a byte was written, and judged them by the
+//!    limits it declared (decision 0097); a manifest that declared one thing
+//!    over an image of another proves no version -- on trial, the machine
+//!    falls back from it.
 //!
 //! Check 5 binds the proof to what booted, not to a file chosen by name:
 //! the root hash comes from the command line of the UKI the firmware
@@ -82,6 +89,9 @@ pub struct Started<'a> {
     pub booted: &'a [u8; 32],
     /// Where the ESP is mounted.
     pub esp: &'a Path,
+    /// What the image carries that decides whom the machine trusts and how
+    /// it brakes.
+    pub declared: &'a crate::manifest::Declared,
 }
 
 impl Started<'_> {
@@ -270,6 +280,22 @@ pub enum Unproven {
         /// The root hash the manifest names.
         named: String,
     },
+    /// The manifest declares other administrators, another recovery key or
+    /// other limits than the image carries.
+    #[error(
+        "the manifest signed for {version} declares {declared}, and the image carries \
+         {carried}: the velocity brake counted the acts and held them to the limits the \
+         manifest declared, so one that declares other than its image proves no version \
+         (decision 0097)"
+    )]
+    OtherDeclared {
+        /// The version.
+        version: String,
+        /// What the manifest declares that the image does not carry, said.
+        declared: String,
+        /// What the image carries in its place, said.
+        carried: String,
+    },
     /// The UKI an installation would lay is not the one the build's
     /// manifest names.
     #[error(
@@ -347,6 +373,7 @@ pub fn proven(
     let whose = (settings.project.as_str(), settings.machine.as_str());
     let (administrator, manifest) = signed_for(&bytes, (&version, &path), verifier, whose)?;
     names_the_system(&manifest, &version, Some(*started.booted))?;
+    declares_what_it_carries(&manifest, &version, started.declared)?;
     Ok(Proof {
         administrator,
         purpose: manifest.purpose,
@@ -416,10 +443,57 @@ fn names_the_system(
     })
 }
 
+/// Check 6: `manifest`, signed for `version`, declares exactly what the
+/// image carries, `carried`: the administrators in their order, the
+/// recovery key and the brake's limits -- the first that differs said.
+fn declares_what_it_carries(
+    manifest: &crate::manifest::Manifest,
+    version: &str,
+    carried: &crate::manifest::Declared,
+) -> Result<(), Unproven> {
+    let declared = &manifest.declared;
+    let names = |listed: &[atomos_vault::administrator::Administrator]| {
+        let named: Vec<String> = listed
+            .iter()
+            .map(|each| format!("{} until {}", each.name, each.expires))
+            .collect();
+        format!("the administrators {}", named.join(", "))
+    };
+    let recovery = |key: &Option<atomos_vault::administrator::PublicKey>| {
+        key.as_ref().map_or_else(
+            || "no recovery key".to_owned(),
+            |key| format!("the recovery key {}", key.fingerprint()),
+        )
+    };
+    let (said, saying) = if declared.administrators != carried.administrators {
+        (
+            names(&declared.administrators),
+            names(&carried.administrators),
+        )
+    } else if declared.recovery != carried.recovery {
+        (recovery(&declared.recovery), recovery(&carried.recovery))
+    } else if declared.limits != carried.limits {
+        let limits = |limits: &atomos_brake::limits::Limits| {
+            format!("the brake's limits {:?}", limits.text().trim_end())
+        };
+        (limits(&declared.limits), limits(&carried.limits))
+    } else {
+        return Ok(());
+    };
+    Err(Unproven::OtherDeclared {
+        version: version.to_owned(),
+        declared: said,
+        carried: saying,
+    })
+}
+
 /// The manifest a build signs on `today` for the version it built,
 /// `version` of the machine `machine` of `project`, its root hash
 /// `root_hash`, its parts `held` -- the system, its verity partition and
-/// the UKI -- and what it needs of a machine's hardware: a proof and no update ([`crate::manifest::Purpose::Proof`]),
+/// the UKI -- and what it needs of a machine's hardware, and what its image
+/// declares -- the administrators it carries, the recovery key and the
+/// brake's limits: a proof and no update
+/// ([`crate::manifest::Purpose::Proof`]),
 /// which no machine takes as one ([`crate::judged`]) -- publishing a
 /// version is `atomos publish`'s -- expiring that day, the days its
 /// signer's key must meet, and proving the version for good, as a proof is
@@ -433,6 +507,7 @@ pub fn of_a_build(
         [crate::manifest::Held; 3],
         atomos_hardware::requirements::Requirements,
     ),
+    declared: &crate::manifest::Declared,
     today: Day,
 ) -> crate::manifest::Manifest {
     crate::manifest::Manifest {
@@ -446,6 +521,7 @@ pub fn of_a_build(
         uki,
         requirements,
         expires: today,
+        declared: declared.clone(),
         purpose: crate::manifest::Purpose::Proof,
     }
 }

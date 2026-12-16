@@ -139,6 +139,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b34d609dfbaf33d6889b2b7106d3ca345eacad44200913df5ba02bfd31d2ba9"
 
 [[package]]
+name = "atomos-brake"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
@@ -157,6 +169,7 @@ name = "atomos-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "atomos-brake",
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
@@ -203,6 +216,7 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
+ "atomos-brake",
  "atomos-cryptography",
  "atomos-feeds",
  "atomos-hardware",
@@ -254,6 +268,7 @@ dependencies = [
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
+ "atomos-brake",
  "atomos-cache",
  "atomos-config",
  "atomos-cryptography",
@@ -441,6 +456,7 @@ dependencies = [
 name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
+ "atomos-brake",
  "atomos-config",
  "atomos-cryptography",
  "atomos-dyndns",
@@ -669,6 +685,7 @@ dependencies = [
 name = "atomos-update"
 version = "0.1.0"
 dependencies = [
+ "atomos-brake",
  "atomos-cryptography",
  "atomos-hardware",
  "atomos-https",

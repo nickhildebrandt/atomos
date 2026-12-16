@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "Configuration schema, parsing and validation"
 
 [dependencies]
+# The velocity brake's catalogue of classes and its limits (decision
+# 0097): what a project's `brake` block writes, read into the limits every
+# machine carries.
+atomos-brake = { workspace = true }
 # The digest an account's id is derived from (Q-125), and the one list of
 # groups every TLS client of atomos's offers, which the scripts a machine
 # asks the others with are held to (decision 0066): the policy's (decision

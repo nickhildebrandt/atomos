@@ -19,6 +19,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
+| atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-cli | yes | yes | no -- its readers are the other crates', held there | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |

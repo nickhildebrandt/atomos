@@ -160,7 +160,8 @@ impl Source for Pushed {
 }
 
 /// What the administrator's command hands over: the signed manifest of one
-/// version, and its three files.
+/// version, its three files, and an approval of the manifest where one is
+/// held.
 pub trait Files {
     /// The version.
     fn version(&self) -> &str;
@@ -174,6 +175,12 @@ pub trait Files {
     ///
     /// What reading it said.
     fn part(&self, part: Part) -> std::io::Result<Box<dyn Read>>;
+
+    /// The approval of the velocity brake's naming the manifest whose
+    /// SHA-256 is `statement`, where one is held (decision 0097): what the
+    /// writer asks for where the brake blocks the version. None is handed
+    /// over as nothing, which the writer reads as no approval.
+    fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>>;
 }
 
 /// Why the administrator's side could not answer the writer to its verdict.
@@ -283,6 +290,11 @@ pub fn answered(
                 std::io::copy(&mut reader, &mut handing).map_err(handed)?;
             }
             Request::Part { .. } => return Err(unasked()),
+            Request::Approval { statement } => {
+                if let Some(approval) = files.approval(statement) {
+                    handing.write_all(&approval).map_err(handed)?;
+                }
+            }
         }
         handing.finished().map_err(handed)?;
     }
@@ -388,7 +400,8 @@ mod tests {
         }
     }
 
-    /// A version's files, each its part's word.
+    /// A version's files, each its part's word, and an approval of the
+    /// manifest whose SHA-256 is all `0xab`.
     struct Version;
 
     impl Files for Version {
@@ -405,6 +418,10 @@ mod tests {
                 Part::Uki => Err(std::io::ErrorKind::NotFound.into()),
                 part => Ok(Box::new(std::io::Cursor::new(part.word().as_bytes()))),
             }
+        }
+
+        fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
+            (statement == &[0xab; 32]).then(|| b"atomos-brake-approval 1\n".to_vec())
         }
     }
 
@@ -459,6 +476,30 @@ mod tests {
                 .expect("the part");
             assert_eq!(read, part.word().as_bytes());
         }
+        // An approval held is handed over; one that is not, as nothing --
+        // and the conversation goes on.
+        assert_eq!(
+            bounded(
+                &pushed,
+                &Request::Approval {
+                    statement: [0xab; 32]
+                },
+                64
+            )
+            .expect("the approval"),
+            b"atomos-brake-approval 1\n"
+        );
+        assert_eq!(
+            bounded(
+                &pushed,
+                &Request::Approval {
+                    statement: [0xcd; 32]
+                },
+                64
+            )
+            .expect("nothing"),
+            b""
+        );
         let written = Verdict::Written {
             version: "20261213T1200Z".to_owned(),
         };

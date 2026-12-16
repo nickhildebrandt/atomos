@@ -191,6 +191,16 @@ entries! {
     /// nothing of the organisation's own records.
     EXTERNAL_ADMINISTRATOR = "external-administrator", Security, true, true,
         "An administrator is none of the organisation's staff";
+    /// A limit of the velocity brake raised above atomos's default
+    /// (decision 0097): a stolen key does that much more before any
+    /// machine stops it.
+    BRAKE_RAISED = "brake-raised", Security, true, true,
+        "A limit of the velocity brake is raised above atomos's default";
+    /// One administrator for a project of more than ten machines, or for a
+    /// machine that hosts services or serves networks (decision 0097): no
+    /// second pair of eyes for an approval of the velocity brake.
+    SINGLE_ADMINISTRATOR = "single-administrator", Security, true, true,
+        "The project has one administrator, and no four eyes approve its brake's releases";
     /// An administrator's key expires within a month (Q-389).
     ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, false, false,
         "An administrator's key expires within a month";

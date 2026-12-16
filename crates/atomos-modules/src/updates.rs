@@ -11,8 +11,10 @@
 //!
 //! - **The updater**, for a machine of a project that admits an
 //!   administrator: `atomos-update`. This module writes what the program is
-//!   told -- the project, the machine, the administrators -- the account
-//!   its receiver runs as, `atomos-receive`, the keyring's table that gives
+//!   told -- the project, the machine, the administrators, the recovery key
+//!   where the project has one, and the velocity brake's limits it counts
+//!   what an update does to them by (decision 0097) -- the account its
+//!   receiver runs as, `atomos-receive`, the keyring's table that gives
 //!   the receiver the key its project made for the machine, and the
 //!   packages it needs; the build writes the program and its units beside
 //!   it, as it writes the keyring's, the writer being root, which the unit
@@ -51,7 +53,8 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, Published, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, SETTINGS,
+    ADMINISTRATORS, BRAKE, Published, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE,
+    RECOVERY, SETTINGS,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -138,8 +141,15 @@ impl Module for Updates {
                 .declared("administrators", published.at)
                 .with("settings", settings(config, published))
                 .with("administrators", administrators(published))
+                .with("brake", published.brake.text())
                 .writes(Place::path(SETTINGS))
-                .writes(Place::path(ADMINISTRATORS));
+                .writes(Place::path(ADMINISTRATORS))
+                .writes(Place::path(BRAKE));
+            if let Some(recovery) = &published.recovery {
+                step = step
+                    .with("recovery", format!("{}\n", recovery.key))
+                    .writes(Place::path(RECOVERY));
+            }
         }
         // The receiver's account and its key, where its vault gives it one
         // and versions are pushed, not taken by stick alone (decision 0098).
@@ -156,12 +166,21 @@ impl Module for Updates {
         // beside systemd-boot where the machine takes updates.
         apt::install(build, &Request::declared(step)?)?;
         systemd::boot_critical(build.image, CHECK)?;
-        let (Some(settings), Some(administrators)) = (
+        let (Some(settings), Some(administrators), Some(brake)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
+            step.inputs.get("brake"),
         ) else {
             return Ok(());
         };
+        let recovery = step.inputs.get("recovery").map(|recovery| {
+            (
+                RECOVERY,
+                recovery,
+                "the project's recovery key, the one signature that admits a second \
+                 administrator and releases what the velocity brake blocks on its own",
+            )
+        });
         let files = [
             (SETTINGS, settings, "the project and the machine it is"),
             (
@@ -169,12 +188,18 @@ impl Module for Updates {
                 administrators,
                 "whose signature the machine takes an update under",
             ),
+            (
+                BRAKE,
+                brake,
+                "how many acts of each class one administrator and the project may make \
+                 before the velocity brake blocks the next",
+            ),
         ];
         if let Some(entry) = step.inputs.get("receiver") {
             account::install(build.image, &Account::service(RECEIVE_ACCOUNT))?;
             give_the_key(build.image, entry)?;
         }
-        for (path, contents, because) in files {
+        for (path, contents, because) in files.into_iter().chain(recovery) {
             systemfile::install(
                 build.image,
                 &SystemFile {

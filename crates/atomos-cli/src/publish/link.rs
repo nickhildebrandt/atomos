@@ -33,7 +33,8 @@ pub(crate) trait Link {
     fn push(&self, files: &dyn Files) -> Result<Verdict>;
 }
 
-/// A version kept in a [`Store`], under the manifest signed for this push.
+/// A version kept in a [`Store`], under the manifest signed for this push,
+/// and the approvals of the velocity brake kept beside (decision 0097).
 pub(crate) struct Kept<'a> {
     /// The store.
     pub(crate) store: &'a Store,
@@ -55,6 +56,14 @@ impl Files for Kept<'_> {
     fn part(&self, part: Part) -> std::io::Result<Box<dyn Read>> {
         let file = std::fs::File::open(self.store.part(self.version, part))?;
         Ok(Box::new(file))
+    }
+
+    fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
+        let file = atomos_update::fetch::Request::Approval {
+            statement: *statement,
+        }
+        .file();
+        std::fs::read(self.store.root().join(file)).ok()
     }
 }
 

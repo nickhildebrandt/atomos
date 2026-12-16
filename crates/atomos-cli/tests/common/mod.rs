@@ -83,6 +83,18 @@ pub(crate) fn administrator_key(at: &Path) -> std::path::PathBuf {
     at.join(".administrator/id_atomos")
 }
 
+/// The passphrase a test keeps its administrator keys under.
+pub(crate) const PHRASE: &str = "a passphrase for a test";
+
+/// The administrator key at `file`, opened with [`PHRASE`].
+pub(crate) fn opened(file: &Path) -> atomos_vault::administrator::PrivateKey {
+    atomos_vault::administrator::PrivateKey::read(
+        &std::fs::read_to_string(file).expect("the key"),
+        &secrecy::SecretBox::new(Box::from(PHRASE)),
+    )
+    .expect("it opens")
+}
+
 /// Run `atomos <arguments>` in `at` with these lines on standard input:
 /// whether it succeeded, and what it said on standard output and error. Its
 /// administrator key is the one in `at`, [`administrator_key`].

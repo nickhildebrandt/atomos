@@ -541,9 +541,9 @@ fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Er
     for way in Way::BOTH {
         let Some(rate) = rated.way(way) else { continue };
         let refused = match rate.value.counted() {
-            Counted::Bytes(_) if rate.value.per() == Per::Hour => {
-                "a byte rate an hour, which the firewall cannot count: it counts bytes a second \
-                 or a minute"
+            Counted::Bytes(_) if rate.value.per() >= Per::Hour => {
+                "a byte rate an hour or a day, which the firewall cannot count: it counts bytes \
+                 a second or a minute"
             }
             Counted::Bytes(bytes) if bytes / (1 << 20) > u64::from(u32::MAX) => {
                 "more bytes than the firewall can count"

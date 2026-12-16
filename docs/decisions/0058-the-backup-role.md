@@ -72,8 +72,11 @@ may be named for it, never must be.
   signs into the ledger. **Without a Management Server the backup role
   maintains itself**, with a key that may forget and prune and cannot read;
   only administrators decrypt. Either way every copy verifies the deletions
-  itself, keeps what they delete in quarantine for a grace period of its
-  own, holds a floor, and brakes when too much would go at once.
+  itself, holds a floor, and brakes when too much would go at once.
+  *(The grace period superseded by [decision
+  0097](0097-the-velocity-brake.md): no waiting time anywhere -- the copy's
+  brake is the velocity brake, its deletions and backup reductions counted
+  per actor and blocked at a limit until administrators release them.)*
   CloudNativePG's archives are encrypted before they reach a hub.
 - **Keys by envelope, with no service to hand them out** (Q-397). The
   image carries the project's backup public key. Each device makes a data

@@ -157,7 +157,8 @@ mod tests {
     //! signs versions for (decisions 0067 and 0098).
 
     use atomos_config::schema::update::{
-        CHECK_FALLS_BACK, CLOCK_WAIT, FLOOR, ON_TRIAL, PROGRAM, Published, RAISE, RESCUED_ON_TRIAL,
+        BRAKE_CLOCK, CHECK_FALLS_BACK, CLOCK_WAIT, FLOOR, ON_TRIAL, PROGRAM, Published, RAISE,
+        RESCUED_ON_TRIAL,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -218,6 +219,8 @@ mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
         });
         // The vault as a machine's file says it, which reads alone.
         config.vault =
@@ -770,6 +773,101 @@ mod tests {
         config.published = None;
         updater_written(&config, &mut none, None).expect("nothing written");
         assert_eq!(drop_in(&none, "ssh.service"), None);
+    }
+
+    #[test]
+    fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass() {
+        // Decision 0097: the writer reaches no TPM, and what a + command of
+        // its leaves in its /run of its own is gone once it ends -- so the
+        // boot and the TPM's clock are read by a oneshot the writer wants,
+        // started again before each of its passes, into a directory shown
+        // the writer read-only.
+        let program = program();
+        let rootfs = written(true, Some(&program)).expect("written");
+        let unit = |name: &str| {
+            String::from_utf8(
+                rootfs
+                    .read(&format!("/etc/systemd/system/{name}"))
+                    .expect(name)
+                    .to_vec(),
+            )
+            .expect("text")
+        };
+        let (clock, writer) = (
+            unit(BRAKE_CLOCK),
+            unit(&atomos_config::schema::update::writer("a")),
+        );
+        let directory = atomos_brake::clock::DIRECTORY;
+        assert!(
+            writer.contains(&format!("\nWants={BRAKE_CLOCK}\nAfter={BRAKE_CLOCK}\n")),
+            "{writer}"
+        );
+        assert!(
+            writer.contains(&format!("\nBindReadOnlyPaths=-{directory}\n")),
+            "{writer}"
+        );
+        assert!(!writer.contains("tpm"), "{writer}");
+        // Its first command, the boot as systemd says it: /proc/sys, where
+        // the kernel says it, is hidden by ProcSubset=pid. Its second, which
+        // may fail alone, the ledger's anchor: read where the TPM holds it,
+        // then begun or raised as the program says the ledger asks -- the
+        // commands atomos_image::floor writes, held to swtpm by its oracle.
+        let commands: Vec<String> = clock
+            .lines()
+            .filter_map(|line| line.strip_prefix("ExecStart="))
+            .map(|line| line.replace("$$", "$"))
+            .collect();
+        assert_eq!(commands.len(), 2, "{clock}");
+        assert_eq!(
+            commands[0],
+            format!(
+                "/bin/sh -c '{}'",
+                atomos_brake::clock::sense_commands(directory, "%b")
+            )
+        );
+        let anchor = atomos_brake::clock::ANCHOR;
+        let (peek, read, raise) = {
+            use atomos_image::floor::{
+                ANCHOR_PATIENCE, LEDGER_ANCHOR, counter_peek_commands, counter_raise_commands,
+                counter_read_commands,
+            };
+            (
+                counter_peek_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE),
+                counter_read_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE),
+                counter_raise_commands(LEDGER_ANCHOR, anchor, "echo \"$what\"", ANCHOR_PATIENCE),
+            )
+        };
+        let anchored = &commands[1];
+        assert!(
+            anchored.starts_with(&format!(
+                "-/bin/sh -c 'mkdir -p {anchor}; if [ ! -e /dev/tpmrm0 ]; then "
+            )),
+            "{anchored}"
+        );
+        assert!(
+            anchored.contains(&format!(
+                "exit 0; fi; {peek}; what=$({PROGRAM} brake anchor) || what=none; case \"$what\" \
+                 in none) ;; begin) {read} ;; *) {read}; {raise} ;; esac'"
+            )),
+            "{anchored}"
+        );
+        // Started again by every writer: not active once it ran.
+        assert!(clock.contains("\nType=oneshot\n"), "{clock}");
+        assert!(!clock.contains("RemainAfterExit"), "{clock}");
+        for line in [
+            "RuntimeDirectory=atomos-brake",
+            "RuntimeDirectoryPreserve=yes",
+            "DeviceAllow=/dev/tpmrm0 rw",
+            "SupplementaryGroups=tss",
+            "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0",
+            "PrivateNetwork=yes",
+            "PrivatePIDs=yes",
+            "TimeoutStartSec=2min",
+        ] {
+            assert!(clock.contains(&format!("\n{line}\n")), "{line}: {clock}");
+        }
+        assert!(clock.ends_with(UPDATE_CONFINED), "{clock}");
+        assert!(!clock.contains("ExecStart=+"), "{clock}");
     }
 
     /// The minimum's two units as the updater writes them: the one that

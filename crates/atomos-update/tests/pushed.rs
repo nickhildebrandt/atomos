@@ -61,6 +61,12 @@ impl Files for Served {
         }
         Ok(Box::new(std::io::Cursor::new(bytes)))
     }
+
+    fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
+        self.files
+            .get(&format!("approval.{}", hex::encode(statement)))
+            .cloned()
+    }
 }
 
 /// A file read to `.0`'s end, and then a connection that broke.
@@ -120,7 +126,7 @@ fn served(machine: &Machine, update: &Update) -> Served {
 #[test]
 fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     let machine = Machine::new(None);
-    let update = Update::of(NEWER);
+    let update = Update::of(NEWER, &machine.key);
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, 0);
     assert_eq!(
@@ -143,6 +149,41 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
 }
 
 #[test]
+fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
+    // A version that admits a second administrator to a machine of one:
+    // it wants the recovery key's approval, and none is handed over.
+    let machine = Machine::new(None);
+    machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(5 * 60 * 60 * 1000));
+    let running =
+        atomos_update::manifest::Declared::administrators(common::administrators(&machine.key));
+    machine.trusts(&running);
+    let mut update = Update::of(NEWER, &machine.key);
+    update.manifest.declared = running;
+    update
+        .manifest
+        .declared
+        .administrators
+        .push(atomos_vault::administrator::Administrator {
+            name: "anna".to_owned(),
+            key: PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        });
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Refused { said })
+            if said.contains("the velocity brake holds it until an approval names its acts")),
+        "{verdict:?}"
+    );
+    let (system, _) = machine.slot_b();
+    assert_ne!(&system[..update.system.len()], update.system.as_slice());
+}
+
+#[test]
 fn nothing_is_judged_by_a_clock_chrony_did_not_set() {
     // Decision 0098: the clock's unit found chrony did not set the clock
     // within its five minutes -- the push is refused before anything of it
@@ -150,7 +191,11 @@ fn nothing_is_judged_by_a_clock_chrony_did_not_set() {
     let machine = Machine::new(None);
     std::fs::remove_file(machine.path("run/atomos-update-clock/synchronised")).expect("taken away");
     let before = machine.slot_b();
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &Update::of(NEWER)));
+    let (status, verdict) = pushed(
+        &machine,
+        "b",
+        served(&machine, &Update::of(NEWER, &machine.key)),
+    );
     assert_eq!(status, REFUSED);
     assert_eq!(
         verdict.expect("a verdict"),
@@ -165,7 +210,7 @@ fn nothing_is_judged_by_a_clock_chrony_did_not_set() {
 fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     let machine = Machine::new(None);
     let before = machine.slot_b();
-    let mut theirs = Update::of(NEWER);
+    let mut theirs = Update::of(NEWER, &machine.key);
     theirs.manifest.machine = "nas".to_owned();
     let (status, verdict) = pushed(&machine, "b", served(&machine, &theirs));
     assert_eq!(status, REFUSED);
@@ -179,7 +224,7 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     // Nothing of it written.
     assert_eq!(machine.slot_b(), before);
     // The slot the machine runs from, and no slot at all.
-    let update = Update::of(NEWER);
+    let update = Update::of(NEWER, &machine.key);
     let (status, verdict) = pushed(&machine, "a", served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert!(
@@ -197,7 +242,7 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
 #[test]
 fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
     let machine = Machine::new(None);
-    let update = Update::of(NEWER);
+    let update = Update::of(NEWER, &machine.key);
     let cut = Served {
         cut: Some(Part::System),
         ..served(&machine, &update)
@@ -411,7 +456,7 @@ fn writer_of_b(machine: &Machine) -> std::thread::JoinHandle<u8> {
 fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
     let machine = Machine::new(None);
     let receiving = Receiving::new();
-    let update = Update::of(NEWER);
+    let update = Update::of(NEWER, &machine.key);
     let writer = writer_of_b(&machine);
     let files = served(&machine, &update);
     let (status, verdict) = received_from(
@@ -683,7 +728,11 @@ fn a_push_the_machine_cannot_write_is_its_fault_and_said_failed() {
     // and the unit failed.
     let machine = Machine::new(None);
     std::fs::remove_file(machine.path("dev/vda4")).expect("slot B taken away");
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &Update::of(NEWER)));
+    let (status, verdict) = pushed(
+        &machine,
+        "b",
+        served(&machine, &Update::of(NEWER, &machine.key)),
+    );
     assert_eq!(status, 1, "{verdict:?}");
     assert!(
         matches!(&verdict, Ok(Verdict::Failed { .. })),

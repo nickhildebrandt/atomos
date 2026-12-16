@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
-use atomos_vault::administrator::{Administrator, Day};
+use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
 use crate::floor::{Lost, Proven};
 use crate::settings::Settings;
@@ -57,6 +57,35 @@ pub const SECTOR: u64 = 512;
 /// The table at the front of a disk: the protective MBR, the header and the
 /// entries.
 const FRONT: usize = 34 * 512;
+
+/// The velocity brake's ledger anchor in the TPM, as its unit read it
+/// ([`Machine::anchor`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anchor {
+    /// The counter, counted to this.
+    Counted(u64),
+    /// The counter, begun by the unit's run before this pass -- defined
+    /// where need be and counted for the first time, the TPM setting it
+    /// above every count it ever had -- to this
+    /// ([`atomos_image::floor::COUNTED_FIRST`]).
+    Begun(u64),
+    /// None the TPM holds counted: never begun, or taken away.
+    Undefined,
+}
+
+/// The clocks as the brake reads them, and what is known of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sensing {
+    /// The reading now.
+    pub now: atomos_brake::clock::Reading,
+    /// Whether the TPM said its clock was saved: a clock gone back a
+    /// little after a shutdown it was not told of is no reset where it is
+    /// not ([`atomos_brake::clock::went_back`]).
+    pub safe: bool,
+    /// Why the boot's identifier and the TPM's clock are not known, where
+    /// they are not.
+    pub unsensed: Option<String>,
+}
 
 /// What the updater could not find out about the machine.
 #[derive(Debug, thiserror::Error)]
@@ -123,6 +152,29 @@ pub enum Error {
         atomos_image::floor::DIRECTORY
     )]
     Unrecorded(#[source] atomos_image::floor::proven::Error),
+    /// The velocity brake's limits the image carries do not read.
+    #[error(
+        "the velocity brake's limits the image carries, {}",
+        atomos_brake::limits::IN_IMAGE
+    )]
+    Limits(#[from] atomos_brake::limits::Error),
+    /// The TPM refused to read the velocity brake's ledger anchor.
+    #[error(
+        "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read it \
+         into {}: {said}",
+        atomos_brake::clock::ANCHOR
+    )]
+    AnchorRefused {
+        /// What the unit recorded of the refusal, its lines joined.
+        said: String,
+    },
+    /// What was read of the velocity brake's ledger anchor is not the
+    /// counter atomos defines.
+    #[error(
+        "the velocity brake's ledger anchor, as read into {}",
+        atomos_brake::clock::ANCHOR
+    )]
+    Anchor(#[source] atomos_image::floor::Error),
     /// Not started from a slot of a disk the kernel knows.
     #[error("{why}: the machine runs from no slot an update could leave alone")]
     Slotless {
@@ -347,6 +399,120 @@ impl Machine {
         )?)
     }
 
+    /// The public half of the project's recovery key the image carries
+    /// ([`crate::administrators::RECOVERY`]): none where the project has
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] or [`Error::Administrators`].
+    pub fn recovery(&self) -> Result<Option<PublicKey>, Error> {
+        let path = self.path(crate::administrators::RECOVERY);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(crate::administrators::recovery(&text)?)),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(Error::Read { path, source }),
+        }
+    }
+
+    /// What the image carries that decides whom the machine trusts and how
+    /// it brakes ([`crate::manifest::Declared`]): its administrators, the
+    /// recovery key and the velocity brake's limits
+    /// ([`atomos_brake::limits::IN_IMAGE`]) -- what a publish's acts are
+    /// counted from and held to (decision 0097).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`], [`Error::Administrators`] or [`Error::Limits`].
+    pub fn declared(&self) -> Result<crate::manifest::Declared, Error> {
+        let limits = self.text(atomos_brake::limits::IN_IMAGE.trim_start_matches('/'))?;
+        Ok(crate::manifest::Declared {
+            administrators: self.administrators()?,
+            recovery: self.recovery()?,
+            limits: atomos_brake::limits::Limits::read(&limits)?,
+        })
+    }
+
+    /// The clocks now, as the brake reads them
+    /// ([`atomos_brake::clock::Reading`]): the wall clock and the boot's
+    /// monotonic clock, `wall` and `boottime` in milliseconds, whether
+    /// chrony set the clock ([`Machine::synchronised`]), and what the
+    /// brake's clock unit read of the boot and the TPM's clock
+    /// ([`atomos_brake::clock::SENSED`]) -- with whether the TPM said its
+    /// clock was safe -- none where it left nothing that reads, and why,
+    /// said.
+    #[must_use]
+    pub fn reading(&self, wall: i64, boottime: u64) -> Sensing {
+        let path = self.path(atomos_brake::clock::SENSED.trim_start_matches('/'));
+        let sensed = std::fs::read_to_string(&path)
+            .map_err(|source| {
+                atomos_journal::said(&Error::Read {
+                    path: path.clone(),
+                    source,
+                })
+            })
+            .and_then(|text| {
+                atomos_brake::clock::read(&text).map_err(|error| atomos_journal::said(&error))
+            });
+        let synchronised = self.synchronised();
+        match sensed {
+            Ok(sensed) => Sensing {
+                now: atomos_brake::clock::Reading::taken(
+                    wall,
+                    boottime,
+                    synchronised,
+                    Some(&sensed),
+                ),
+                safe: sensed.tpm.is_none_or(|tpm| tpm.safe),
+                unsensed: None,
+            },
+            Err(why) => Sensing {
+                now: atomos_brake::clock::Reading::taken(wall, boottime, synchronised, None),
+                safe: true,
+                unsensed: Some(why),
+            },
+        }
+    }
+
+    /// The count of the velocity brake's ledger anchor in the TPM
+    /// ([`atomos_image::floor::LEDGER_ANCHOR`]), as its unit read it into
+    /// [`atomos_brake::clock::ANCHOR`] before this pass, and whether that
+    /// run began it: none where the TPM holds no count of it
+    /// ([`atomos_image::floor::UNDEFINED`]) -- never begun, or taken away --
+    /// or why nothing is known: the TPM did not answer, or what it read is
+    /// not the counter atomos defines.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AnchorRefused`] where the TPM refused, [`Error::Read`] where
+    /// what the unit left does not read, and [`Error::Anchor`] where it is
+    /// not the counter atomos defines.
+    pub fn anchor(&self) -> Result<Anchor, Error> {
+        use atomos_image::floor::{
+            COUNT, COUNTED_FIRST, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counted,
+        };
+        let directory = self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
+        if directory.join(UNDEFINED).is_file() {
+            return Ok(Anchor::Undefined);
+        }
+        if let Ok(failed) = std::fs::read_to_string(directory.join(FAILED)) {
+            return Err(Error::AnchorRefused {
+                said: failed.trim_end().replace('\n', ": "),
+            });
+        }
+        let read = |name: &str| {
+            let path = directory.join(name);
+            std::fs::read(&path).map_err(|source| Error::Read { path, source })
+        };
+        let public = String::from_utf8_lossy(&read(PUBLIC)?).into_owned();
+        let count = counted(LEDGER_ANCHOR.index, &public, &read(COUNT)?).map_err(Error::Anchor)?;
+        if directory.join(COUNTED_FIRST).is_file() {
+            Ok(Anchor::Begun(count))
+        } else {
+            Ok(Anchor::Counted(count))
+        }
+    }
+
     /// The version the machine runs, as `atomos-init` wrote it into
     /// `/etc/os-release` from the name of the UKI it started from: a name
     /// nothing signs, which [`Machine::runs`] holds to the manifest signed
@@ -369,9 +535,10 @@ impl Machine {
     /// The version the machine runs ([`Machine::version`]), and whether the
     /// manifest an administrator signed for it, beside its UKI on the ESP,
     /// proves it ([`crate::proof`]): signed by one of the administrators
-    /// the image lists, for this project and machine, for that version, and
+    /// the image lists, for this project and machine, for that version,
     /// naming the root hash the running system was verified against
-    /// ([`Machine::root_hash`]) -- what booted, not a file on the ESP. None
+    /// ([`Machine::root_hash`]) -- what booted, not a file on the ESP -- and
+    /// declaring the administrators the image lists. None
     /// there is refused where the TPM's minimum is anchored
     /// ([`atomos_image::floor::Floor::anchored`]).
     ///
@@ -413,17 +580,17 @@ impl Machine {
     ) -> Result<Runs, Error> {
         let version = self.version()?;
         let settings = self.settings()?;
-        let administrators = self.administrators()?;
+        let declared = self.declared()?;
+        let administrators = &declared.administrators;
         let booted = self.root_hash()?;
         let proof = crate::proof::proven(
             &crate::proof::Started {
                 version: &version,
                 booted: &booted,
                 esp: &self.path(ESP),
+                declared: &declared,
             },
-            &crate::verifier::Ed25519 {
-                administrators: &administrators,
-            },
+            &crate::verifier::Ed25519 { administrators },
             &settings,
             anchored,
         );

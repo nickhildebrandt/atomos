@@ -69,9 +69,11 @@ pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
 /// The acceptance tests' administrator admitted to the project `project` --
 /// a project's directory or one of its files -- as `atomos admin init`
 /// admits a person: with [`ADMINISTRATOR_KEY`], made once, by whichever test
-/// comes first ([`admitted_at`]).
+/// comes first ([`admitted_at`]), the project acknowledging that it has one
+/// ([`alone_acknowledged`]).
 ///
 /// [`admitted_at`]: crate::common::administrator::admitted_at
+/// [`alone_acknowledged`]: crate::common::administrator::alone_acknowledged
 ///
 /// Never a project of a fixture its tests build without an administrator
 /// ([`built_without_an_administrator`]) but one of the forms stage 2
@@ -104,6 +106,7 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
         );
     }
     crate::common::administrator::admitted_at(Path::new(ADMINISTRATOR_KEY), project, PASSPHRASE);
+    crate::common::administrator::alone_acknowledged(&file);
 }
 
 /// `atomos <arguments>`, with these lines on standard input, done within
@@ -111,8 +114,17 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
 ///
 /// [`Timeout::Start`]: atomos_testkit::timeout::Timeout::Start
 pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
+    atomos_typed_as(ADMINISTRATOR_KEY.as_ref(), arguments, typed)
+}
+
+/// [`atomos_typed`], as the administrator whose key is at `key`.
+pub(crate) fn atomos_typed_as(
+    key: &Path,
+    arguments: &[&std::ffi::OsStr],
+    typed: &[&str],
+) -> String {
     let out = snapbox::cmd::Command::new(crate::common::released::alone())
-        .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", key)
         .args(arguments)
         .stdin(
             typed

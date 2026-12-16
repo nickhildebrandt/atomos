@@ -15,10 +15,19 @@
 //! needed here.
 //!
 //! Each version is kept in a directory of its name: its three files under
-//! the names a machine asks for, and its build's record. A version is put
-//! in place whole -- copied under a name nothing reads, each file synced,
-//! and renamed -- so a store that was interrupted holds every version it
-//! names whole, or not at all.
+//! the names a machine asks for, its build's record, and the manifest its
+//! build signed beside its UKI, which declares what the version carries of
+//! whom its machine trusts and how it brakes (decision 0097). A version is
+//! put in place whole -- copied under a name nothing reads, each file
+//! synced, and renamed -- so a store that was interrupted holds every
+//! version it names whole, or not at all.
+//!
+//! Beside the versions, what the velocity brake asks of a publication
+//! (decision 0097): the manifest last signed and pushed, [`MANIFEST`] --
+//! pushed again as it is, its statement unchanged, for as long as it is
+//! taken; the one before it, [`BEFORE`], what an approval counts against;
+//! one held back until approved, [`PLANNED`]; and each approval, under the
+//! name a machine's writer asks for it by.
 
 use std::path::{Path, PathBuf};
 
@@ -29,6 +38,24 @@ use atomos_vault::administrator::Day;
 
 /// The record of a kept version's build, in its directory.
 const RECORD: &str = "record.json";
+
+/// The manifest a kept version's build signed beside its UKI, in its
+/// directory: what the version declares (decision 0078).
+const PROOF: &str = "build.update-manifest";
+
+/// Where the versions of a machine are kept, in its keys directory.
+pub(crate) const DIRECTORY: &str = "published";
+
+/// The manifest last signed for the machine and pushed, or to be pushed:
+/// what an approval of the brake names, by its SHA-256.
+pub(crate) const MANIFEST: &str = "manifest";
+
+/// A manifest held back until an approval names its acts (decision 0097).
+pub(crate) const PLANNED: &str = "manifest.planned";
+
+/// The manifest published before [`MANIFEST`]: what an approval of it
+/// counts its acts against (decision 0097).
+pub(crate) const BEFORE: &str = "manifest.before";
 
 /// What a directory being filled is named after, beside its version: no
 /// version's name ends so.
@@ -81,6 +108,12 @@ impl Store {
         Ok(Self { at })
     }
 
+    /// The directory: where the brake's manifests and approvals are, beside
+    /// the versions.
+    pub(crate) fn root(&self) -> &Path {
+        &self.at
+    }
+
     /// Where the file of `part` of `version` is kept.
     pub(crate) fn part(&self, version: &str, part: Part) -> PathBuf {
         self.at.join(version).join(part.file(version))
@@ -117,8 +150,9 @@ impl Store {
         Ok(kept)
     }
 
-    /// The finished build at `uki` kept: its three files and its record,
-    /// copied, synced and put in place whole. Answers what is kept; a
+    /// The finished build at `uki` kept: its three files, its record and
+    /// the manifest it signed beside its UKI, copied, synced and put in
+    /// place whole. Answers what is kept; a
     /// version kept already is kept as it is.
     ///
     /// # Errors
@@ -154,11 +188,11 @@ impl Store {
             uki.to_path_buf(),
         ];
         let to = Part::ALL.map(|part| staged.join(part.file(&kept.version)));
-        for (from, to) in from
-            .iter()
-            .zip(&to)
-            .chain([(&record_at, &staged.join(RECORD))])
-        {
+        let proof = uki.with_extension(crate::placing::PROOF);
+        for (from, to) in from.iter().zip(&to).chain([
+            (&record_at, &staged.join(RECORD)),
+            (&proof, &staged.join(PROOF)),
+        ]) {
             std::fs::copy(from, to)
                 .and_then(|_| std::fs::File::open(to)?.sync_all())
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
@@ -196,13 +230,15 @@ impl Store {
     /// machine's hardware -- its own build's requirements raised to those of
     /// the version the chain ends at, so that a machine that cannot carry
     /// that version refuses the first hop, never strands on a barrier
-    /// (decision 0099) -- taken until `expires`.
+    /// (decision 0099) -- taken until `expires`, and what the version
+    /// declares, as its build's manifest does.
     ///
     /// # Errors
     ///
     /// A file that cannot be read, a UKI whose command line names no system
-    /// its verity partition holds, or a record of the hop's or the
-    /// target's that says nothing of the requirements.
+    /// its verity partition holds, a record of the hop's or the target's
+    /// that says nothing of the requirements, or a build's manifest that
+    /// does not read or is of another version.
     pub(crate) fn described(
         &self,
         (project, machine): (&str, &str),
@@ -245,6 +281,7 @@ impl Store {
             verity,
             uki,
             expires,
+            declared: self.declared(&hop.version)?,
             purpose: atomos_update::manifest::Purpose::Update,
         })
     }
@@ -266,6 +303,75 @@ impl Store {
             )
         })
     }
+
+    /// What the kept `version` declares of whom its machine trusts and how
+    /// it brakes: what the manifest its build signed beside its UKI says,
+    /// which is what its image was built with (decision 0078) -- and what
+    /// the machine holds the version to once it runs.
+    ///
+    /// # Errors
+    ///
+    /// The manifest is not there, does not read, or is of another version.
+    fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared> {
+        let path = self.at.join(version).join(PROOF);
+        let bytes = std::fs::read(&path).with_context(|| {
+            format!(
+                "reading {}, the manifest the build signed beside its UKI, which declares what \
+                 the version carries: build the machine again",
+                path.display()
+            )
+        })?;
+        let proof = atomos_update::manifest::read(&bytes)
+            .with_context(|| format!("{} does not read", path.display()))?;
+        anyhow::ensure!(
+            proof.manifest.version == version,
+            "{} is of {}, and the version kept is {version}: build the machine again",
+            path.display(),
+            proof.manifest.version
+        );
+        Ok(proof.manifest.declared)
+    }
+}
+
+/// The manifest published in `directory`, where there is one, kept beside
+/// as [`BEFORE`] -- a copy, synced: the manifest stays where it is until
+/// the next is renamed over it.
+///
+/// # Errors
+///
+/// What the file system said.
+pub(crate) fn kept_before(directory: &Path) -> Result<()> {
+    let published = directory.join(MANIFEST);
+    if !published.is_file() {
+        return Ok(());
+    }
+    let staged = directory.join(format!("{BEFORE}{STAGED}"));
+    let at = directory.join(BEFORE);
+    std::fs::copy(&published, &staged)
+        .and_then(|_| std::fs::File::open(&staged)?.sync_all())
+        .and_then(|()| std::fs::rename(&staged, &at))
+        .with_context(|| format!("keeping {} as {}", published.display(), at.display()))
+}
+
+/// `signed`, a manifest, put in place in `directory` as [`MANIFEST`] --
+/// the one there kept as [`BEFORE`] first -- or, `planned`, as [`PLANNED`],
+/// which nothing pushes until an approval names it: staged, synced and
+/// renamed, the directory synced after.
+///
+/// # Errors
+///
+/// What the file system said.
+pub(crate) fn put(directory: &Path, signed: &str, planned: bool) -> Result<()> {
+    if !planned {
+        kept_before(directory)?;
+    }
+    let at = directory.join(if planned { PLANNED } else { MANIFEST });
+    let staged = PathBuf::from(format!("{}{STAGED}", at.display()));
+    std::fs::write(&staged, signed)
+        .and_then(|()| std::fs::File::open(&staged)?.sync_all())
+        .and_then(|()| std::fs::rename(&staged, &at))
+        .with_context(|| format!("putting {} in place", at.display()))?;
+    crate::material::synced(directory)
 }
 
 /// The size and SHA-256 of the file at `path`.
@@ -374,6 +480,117 @@ mod tests {
         .expect("written");
     }
 
+    /// A key, and the administrator holding it, whose key signs from
+    /// `today`.
+    fn signer(
+        today: atomos_vault::administrator::Day,
+    ) -> (
+        atomos_vault::administrator::PrivateKey,
+        atomos_vault::administrator::Administrator,
+    ) {
+        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+        let administrator = atomos_vault::administrator::Administrator {
+            name: "nick".to_owned(),
+            key: key.public().expect("public"),
+            created: today,
+            expires: today.days_later(30),
+        };
+        (key, administrator)
+    }
+
+    /// The manifest a build of `of` signs beside its UKI with `key`,
+    /// declaring `administrator` alone.
+    fn proof_of(
+        of: &str,
+        (key, administrator): (
+            &atomos_vault::administrator::PrivateKey,
+            &atomos_vault::administrator::Administrator,
+        ),
+        today: atomos_vault::administrator::Day,
+    ) -> String {
+        let held = atomos_update::manifest::Held {
+            bytes: 1,
+            sha256: [1; 32],
+        };
+        atomos_update::proof::of_a_build(
+            ("office", "gw"),
+            of,
+            [0; 32],
+            (
+                [held; 3],
+                atomos_hardware::requirements::Requirements::default(),
+            ),
+            &atomos_update::manifest::Declared::administrators(vec![administrator.clone()]),
+            today,
+        )
+        .signed(key)
+        .expect("signed")
+    }
+
+    /// The version `version` kept whole in `store` at `at` -- its system,
+    /// its verity partition, a UKI whose command line names it, and its
+    /// record -- but for the manifest its build signed.
+    fn kept_but_its_proof(store: &super::Store, at: &std::path::Path, version: &str) {
+        use atomos_update::manifest::Part;
+        let system: Vec<u8> = (0..4 * 4096u32)
+            .map(|n| u8::try_from(n % 251).unwrap_or_default())
+            .collect();
+        let written = atomos_image::verity::write(&system, [7; 32], [9; 16]).expect("held");
+        std::fs::create_dir_all(at.join(version)).expect("made");
+        std::fs::write(store.part(version, Part::System), &system).expect("written");
+        std::fs::write(store.part(version, Part::Verity), &written.partition).expect("written");
+        std::fs::write(
+            store.part(version, Part::Uki),
+            crate::testing::enrolling::tests::an_image_saying(&written.verity.cmdline()),
+        )
+        .expect("written");
+        needing(&at.join(version), 1 << 30, 2);
+    }
+
+    #[test]
+    fn what_a_version_declares_is_its_build_s_own_manifest_s() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone()).expect("made");
+        let hop = super::Hop {
+            version: "20240101T0000Z".to_owned(),
+            requires: None,
+            target: "20240101T0000Z".to_owned(),
+        };
+        kept_but_its_proof(&store, &at, &hop.version);
+        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let described = || {
+            store
+                .described(("office", "gw"), &hop, today)
+                .map_err(|error| atomos_journal::said(error.as_ref()))
+        };
+        // Not there, not read, or of another version: nothing is described.
+        let why = described().expect_err("no manifest of the build's");
+        assert!(
+            why.contains("the manifest the build signed beside its UKI"),
+            "{why}"
+        );
+        let proof = at.join(&hop.version).join(super::PROOF);
+        std::fs::write(&proof, b"no manifest").expect("written");
+        let why = described().expect_err("unread");
+        assert!(why.contains(" does not read"), "{why}");
+        let (key, administrator) = signer(today);
+        std::fs::write(
+            &proof,
+            proof_of("20231201T0000Z", (&key, &administrator), today),
+        )
+        .expect("written");
+        let why = described().expect_err("another version's");
+        assert!(why.contains(" is of 20231201T0000Z"), "{why}");
+        std::fs::write(
+            &proof,
+            proof_of(&hop.version, (&key, &administrator), today),
+        )
+        .expect("written");
+        let manifest = described().expect("described");
+        assert_eq!(manifest.declared.administrators, [administrator]);
+    }
+
     #[test]
     fn a_manifest_is_described_of_files_that_hold_together_and_never_of_others() {
         use atomos_update::manifest::Part;
@@ -433,7 +650,15 @@ mod tests {
             "{why}"
         );
         needing(&version, 1 << 30, 2);
+        // And the manifest its build signed, which declares what it carries.
+        let (key, administrator) = signer(today);
+        std::fs::write(
+            version.join(super::PROOF),
+            proof_of(&hop.version, (&key, &administrator), today),
+        )
+        .expect("written");
         let manifest = described().expect("described");
+        assert_eq!(manifest.declared.administrators, [administrator]);
         assert_eq!(
             (manifest.version.as_str(), manifest.system.bytes),
             ("20240101T0000Z", system.len() as u64)
@@ -537,7 +762,7 @@ mod tests {
         .expect("written");
         refused("copying ");
         assert!(at.join("published/20240601T0000Z.new").is_dir());
-        for ending in ["root.raw", "root-verity.raw", "efi"] {
+        for ending in ["root.raw", "root-verity.raw", "efi", "update-manifest"] {
             std::fs::write(uki.with_extension(ending), ending).expect("written");
         }
         // Where the version's own name is taken by something else, it is
@@ -584,6 +809,36 @@ mod tests {
         std::fs::remove_dir_all(at.join("published")).expect("taken away");
         let unlisted = atomos_journal::said(store.kept().expect_err("gone").as_ref());
         assert!(unlisted.starts_with("listing "), "{unlisted}");
+    }
+
+    #[test]
+    fn a_manifest_that_cannot_be_kept_before_or_put_in_place_is_said() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let read = |file: &str| std::fs::read_to_string(at.join(file)).expect("there");
+        // Nothing published yet: nothing to keep before.
+        super::kept_before(at).expect("nothing to keep");
+        assert!(!at.join(super::BEFORE).exists());
+        std::fs::write(at.join(super::MANIFEST), "published").expect("written");
+        // A directory nothing is written into: said, nothing changed.
+        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o500)).expect("locked");
+        let unkept = super::kept_before(at).err();
+        let unput = super::put(at, "planned", true).err();
+        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
+        let said =
+            |error: Option<anyhow::Error>| atomos_journal::said(error.expect("refused").as_ref());
+        let unkept = said(unkept);
+        assert!(unkept.starts_with("keeping "), "{unkept}");
+        let unput = said(unput);
+        assert!(unput.starts_with("putting "), "{unput}");
+        assert_eq!(read(super::MANIFEST), "published");
+        // Written: the one before kept beside, the new one in its place.
+        super::put(at, "next", false).expect("put");
+        assert_eq!(
+            (read(super::BEFORE), read(super::MANIFEST)),
+            ("published".to_owned(), "next".to_owned())
+        );
     }
 
     use super::{Hop, Kept, chain};

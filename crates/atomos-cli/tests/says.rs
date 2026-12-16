@@ -456,7 +456,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                 .iter()
                 .take(
                     if [
-                        "vault", "admin", "settings", "lock", "dns", "cache", "journal",
+                        "vault", "admin", "settings", "lock", "dns", "cache", "journal", "brake",
                     ]
                     .contains(&words[0])
                     {
@@ -472,6 +472,110 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
         .collect()
 }
 
+/// Every command, with what it is given to end at before it would ask a
+/// person anything.
+const UNATTENDED: &[&[&str]] = &[
+    &["validate", "gw.atomos.yaml"],
+    &["render", "gw.atomos.yaml"],
+    &["write-image", "gw.img", "copy.img"],
+    // Ends at the first thing it cannot have, which is all that is asked
+    // here: a build without its init stops before it fetches anything.
+    &["build", "gw.atomos.yaml", "--init", "missing"],
+    // Ends at what this machine lacks to start one, or at the image, which
+    // has no ESP: it asks nobody either way.
+    &["test", "gw.img"],
+    // Ends at the configuration that is there already.
+    &["init"],
+    &["vault", "init", "gw.atomos.yaml"],
+    &["vault", "move", "gw.atomos.yaml"],
+    &["vault", "set", "gw.atomos.yaml", "entry"],
+    &["vault", "remove", "gw.atomos.yaml", "entry"],
+    &["vault", "list", "gw.atomos.yaml"],
+    &["vault", "generate", "gw.atomos.yaml", "entry"],
+    &["vault", "rename", "gw.atomos.yaml", "entry", "other"],
+    &["admin", "init", "gw.atomos.yaml", "ada"],
+    &["admin", "add", "gw.atomos.yaml", "anna"],
+    &["admin", "remove", "gw.atomos.yaml", "anna"],
+    &["admin", "renew", "gw.atomos.yaml"],
+    &["admin", "list", "gw.atomos.yaml"],
+    &["admin", "rights", "gw.atomos.yaml", "anna"],
+    &["admin", "recovery-key", "gw.atomos.yaml"],
+    &["admin", "add", "gw.atomos.yaml", "anna", "--recovery"],
+    &["vault", "check", "gw.atomos.yaml"],
+    &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
+    &["vault", "rotate", "gw.atomos.yaml", "vpn"],
+    &["completions", "bash"],
+    &["settings", "check", "machine.yaml"],
+    // Ends at the configuration, a machine of no project, before any
+    // feed is fetched.
+    &["dns", "why", "c2.example.net", "gw.atomos.yaml"],
+    // Ends at the settings, which put no pool on a disk, before any is
+    // asked for -- a machine whose disks are not there asks nobody.
+    &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
+    // Ends at the first machine's build, which stops without its init
+    // before it fetches anything.
+    &["lock", "update", "--init", "missing"],
+    // Ends at the report whose feeds it is to take, which is not there,
+    // before anything is fetched.
+    &[
+        "scan",
+        "--feeds",
+        "gw.scan.json",
+        "--cache",
+        "cache",
+        "--bill-of-materials",
+        "gw.cdx.json",
+    ],
+    // Ends at the configuration, a machine of no project: a restore is
+    // of a machine of a project, refused before any order is written.
+    &["restore", "gw.atomos.yaml"],
+    // Each ends at the cache it is given, which holds nothing.
+    &["cache", "show", "--cache", "cache"],
+    &["cache", "collect", "--cache", "cache"],
+    &["cache", "clean", "--cache", "cache"],
+    // Ends at the record to keep, which is not there.
+    &["cache", "keep", "gw.manifest.json", "--cache", "cache"],
+    // Ends at the configuration, a machine of no project: a journal is
+    // a machine's of a project, refused before the escrow is opened or
+    // a passphrase asked.
+    &[
+        "journal",
+        "verify",
+        "gw.atomos.yaml",
+        "--from",
+        "copy",
+        "--escrow-sha256",
+        "SHA256:x",
+    ],
+    // Ends at the record of the build it is to hold the machine to,
+    // which is not there, before any hardware is read.
+    &["doctor", "--image", "gw.efi"],
+    // Each ends at the configuration, a machine of no project: an
+    // approval is of a project's publications, refused before any key is
+    // asked for.
+    &[
+        "approve",
+        "--config",
+        "gw.atomos.yaml",
+        "--machine",
+        "gw",
+        "--because",
+        "a reason",
+    ],
+    &["brake", "show", "gw.atomos.yaml"],
+    // Ends at the configuration, a machine of no project: a version is
+    // published to a machine of a project, refused before any key is
+    // asked for or the machine reached.
+    &[
+        "publish",
+        "gw.atomos.yaml",
+        "--image",
+        "gw.efi",
+        "--at",
+        "gw",
+    ],
+];
+
 #[test]
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
@@ -483,94 +587,7 @@ fn every_command_runs_to_its_end_without_a_person() {
     std::fs::write(at.join("machine.yaml"), "hostname: gw01\n").expect("settings");
     std::fs::write(at.join("gw.cdx.json"), "{\"bomFormat\": \"CycloneDX\"}").expect("a bill");
 
-    let commands: &[&[&str]] = &[
-        &["validate", "gw.atomos.yaml"],
-        &["render", "gw.atomos.yaml"],
-        &["write-image", "gw.img", "copy.img"],
-        // Ends at the first thing it cannot have, which is all that is asked
-        // here: a build without its init stops before it fetches anything.
-        &["build", "gw.atomos.yaml", "--init", "missing"],
-        // Ends at what this machine lacks to start one, or at the image, which
-        // has no ESP: it asks nobody either way.
-        &["test", "gw.img"],
-        // Ends at the configuration that is there already.
-        &["init"],
-        &["vault", "init", "gw.atomos.yaml"],
-        &["vault", "move", "gw.atomos.yaml"],
-        &["vault", "set", "gw.atomos.yaml", "entry"],
-        &["vault", "remove", "gw.atomos.yaml", "entry"],
-        &["vault", "list", "gw.atomos.yaml"],
-        &["vault", "generate", "gw.atomos.yaml", "entry"],
-        &["vault", "rename", "gw.atomos.yaml", "entry", "other"],
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &["admin", "add", "gw.atomos.yaml", "anna"],
-        &["admin", "remove", "gw.atomos.yaml", "anna"],
-        &["admin", "renew", "gw.atomos.yaml"],
-        &["admin", "list", "gw.atomos.yaml"],
-        &["admin", "rights", "gw.atomos.yaml", "anna"],
-        &["admin", "recovery-key", "gw.atomos.yaml"],
-        &["admin", "add", "gw.atomos.yaml", "anna", "--recovery"],
-        &["vault", "check", "gw.atomos.yaml"],
-        &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
-        &["vault", "rotate", "gw.atomos.yaml", "vpn"],
-        &["completions", "bash"],
-        &["settings", "check", "machine.yaml"],
-        // Ends at the configuration, a machine of no project, before any
-        // feed is fetched.
-        &["dns", "why", "c2.example.net", "gw.atomos.yaml"],
-        // Ends at the settings, which put no pool on a disk, before any is
-        // asked for -- a machine whose disks are not there asks nobody.
-        &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
-        // Ends at the first machine's build, which stops without its init
-        // before it fetches anything.
-        &["lock", "update", "--init", "missing"],
-        // Ends at the report whose feeds it is to take, which is not there,
-        // before anything is fetched.
-        &[
-            "scan",
-            "--feeds",
-            "gw.scan.json",
-            "--cache",
-            "cache",
-            "--bill-of-materials",
-            "gw.cdx.json",
-        ],
-        // Ends at the configuration, a machine of no project: a restore is
-        // of a machine of a project, refused before any order is written.
-        &["restore", "gw.atomos.yaml"],
-        // Each ends at the cache it is given, which holds nothing.
-        &["cache", "show", "--cache", "cache"],
-        &["cache", "collect", "--cache", "cache"],
-        &["cache", "clean", "--cache", "cache"],
-        // Ends at the record to keep, which is not there.
-        &["cache", "keep", "gw.manifest.json", "--cache", "cache"],
-        // Ends at the configuration, a machine of no project: a journal is
-        // a machine's of a project, refused before the escrow is opened or
-        // a passphrase asked.
-        &[
-            "journal",
-            "verify",
-            "gw.atomos.yaml",
-            "--from",
-            "copy",
-            "--escrow-sha256",
-            "SHA256:x",
-        ],
-        // Ends at the record of the build it is to hold the machine to,
-        // which is not there, before any hardware is read.
-        &["doctor", "--image", "gw.efi"],
-        // Ends at the configuration, a machine of no project: a version is
-        // published to a machine of a project, refused before any key is
-        // asked for or the machine reached.
-        &[
-            "publish",
-            "gw.atomos.yaml",
-            "--image",
-            "gw.efi",
-            "--at",
-            "gw",
-        ],
-    ];
+    let commands = UNATTENDED;
     let covered = by_their_words(commands);
     for words in every_command() {
         assert!(

@@ -49,10 +49,19 @@ fn admitting() -> &'static str {
 }
 
 /// The project's file `project`, with the administrator [`admitting`]
-/// admits.
+/// admits, and the project acknowledging that it has one
+/// (`single-administrator`, decision 0097) beside what it acknowledges
+/// already: a test's bench has one administrator by design, as atomos-cli's
+/// tests acknowledge theirs.
 pub(crate) fn admitted(project: &str) -> String {
     let separated = if project.ends_with('\n') { "" } else { "\n" };
-    format!("{project}{separated}{}", admitting())
+    let admitted = format!("{project}{separated}{}", admitting());
+    let entry = "  - warning: single-administrator\n    because: a test's bench, whose one \
+                 administrator is the test itself\n";
+    match admitted.split_once("\nacknowledge:\n") {
+        Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
+        None => format!("{admitted}acknowledge:\n{entry}"),
+    }
 }
 
 /// Whether the acceptance tests build the fixture whose project's file is

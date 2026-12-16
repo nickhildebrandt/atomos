@@ -10,10 +10,10 @@
 //! with.
 
 use atomos_config::schema::update::{
-    CLOCK, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, MARKED_GOOD, PROGRAM, RAISE,
-    RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, RECEIVER_SOCKET,
-    REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS, STILL_ON_TRIAL, TAKE_REFUSED,
-    push_socket, pushed_at, writer,
+    BRAKE_CLOCK, CLOCK, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, MARKED_GOOD,
+    PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY,
+    RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS,
+    STILL_ON_TRIAL, TAKE_REFUSED, push_socket, pushed_at, writer,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -102,7 +102,8 @@ DevicePolicy=closed
 /// each says: the fallback's, the minimum's and the hardware's, and -- where the machine's
 /// receiver runs, versions `pushed` and not taken by stick alone -- the
 /// receiver's socket and the receiver, each slot's socket and writer, the
-/// clock's, the reboot, and the report's socket and reporter.
+/// clock's, the reboot, the velocity brake's clock, and the report's socket
+/// and reporter.
 pub(crate) fn updater_units(pushed: bool) -> Vec<(String, String)> {
     let mut units = Vec::new();
     if pushed {
@@ -554,6 +555,7 @@ fn writer_units() -> Vec<(String, String)> {
     let floor = atomos_image::floor::DIRECTORY;
     let clock = atomos_image::floor::PUSH_CLOCK;
     let reboot = REBOOT.replace("@.", "@%p-%i.");
+    let brake = atomos_brake::clock::DIRECTORY;
     let mut units = Vec::new();
     for slot in SLOTS {
         units.push((
@@ -581,6 +583,13 @@ fn writer_units() -> Vec<(String, String)> {
                  # recorded for the writer, which holds a version to it.\n\
                  Wants={HARDWARE}\n\
                  After={HARDWARE}\n\
+                 # The boot and the TPM's clock read again before each push, for\n\
+                 # the velocity brake (decision 0097): by a unit of its own, as the\n\
+                 # writer reaches no TPM and nothing its + commands leave in its\n\
+                 # /run outlasts them. Wanted, not required: a push without them\n\
+                 # counts no time as gone, and says so.\n\
+                 Wants={BRAKE_CLOCK}\n\
+                 After={BRAKE_CLOCK}\n\
                  # The machine started again into what it wrote, by a unit that can\n\
                  # ask systemd -- a refusal ends {TAKE_REFUSED}, a success too, and starts nothing.\n\
                  OnSuccess={reboot}\n\
@@ -615,13 +624,23 @@ fn writer_units() -> Vec<(String, String)> {
                  # The hardware the machine has, as its unit recorded it: no version\n\
                  # is written where it is not there.\n\
                  BindReadOnlyPaths=-{HARDWARE_RECORDED}\n\
+                 # What the brake's clock was read as, before this pass.\n\
+                 BindReadOnlyPaths=-{brake}\n\
                  ReadWritePaths=/efi\n\
                  {WRITER_ALONE}\n\
                  {UPDATE_CONFINED}"
             ),
         ));
     }
-    units.push((
+    units.push(reboot_unit());
+    units.push(brake_clock_unit(brake));
+    units
+}
+
+/// The reboot each writer starts once it ends (decision 0098): the machine
+/// started again into what it wrote, where it wrote.
+fn reboot_unit() -> (String, String) {
+    (
         REBOOT.to_owned(),
         format!(
             "[Unit]\n\
@@ -642,8 +661,77 @@ fn writer_units() -> Vec<(String, String)> {
              {ROOT_ALONE}\n\
              {UPDATE_CONFINED}"
         ),
+    )
+}
+
+/// The unit that reads the boot's identifier and the TPM's clock into
+/// `directory` before each writer's pass, for the velocity brake (decision
+/// 0097), and keeps the ledger's anchor in the TPM
+/// ([`atomos_image::floor::LEDGER_ANCHOR`]): a oneshot that does not stay
+/// active, so that each writer started starts it again. Root's, no
+/// capability, no network, the TPM's resource manager its one device,
+/// opened as a member of `tss` as the minimum's units open it.
+///
+/// Its first command reads the clocks and never fails: a TPM that does not
+/// answer leaves the boot's identifier alone, which the writer reads as a
+/// clock of one boot. Its second, which may fail without failing the unit,
+/// reads the anchor where the TPM holds one -- defining nothing -- asks the
+/// program what the ledger wants of it (`atomos-update brake anchor`) and
+/// does that: `begin`, define and count it once; a count, raise it to that
+/// count, one above the last, and read it again; `none`, nothing. No TPM
+/// device leaves the refusal recorded at once, rather than tried for.
+fn brake_clock_unit(directory: &str) -> (String, String) {
+    use atomos_image::floor::{
+        ANCHOR_PATIENCE, COUNT, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counter_peek_commands,
+        counter_raise_commands, counter_read_commands,
+    };
+    let sense = in_unit(&atomos_brake::clock::sense_commands(directory, "%b"));
+    let anchor = atomos_brake::clock::ANCHOR;
+    let read = counter_read_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE);
+    let raise = counter_raise_commands(LEDGER_ANCHOR, anchor, "echo \"$what\"", ANCHOR_PATIENCE);
+    let anchored = in_unit(&format!(
+        "mkdir -p {anchor}; \
+         if [ ! -e /dev/tpmrm0 ]; then \
+         rm -f {anchor}/{PUBLIC} {anchor}/{COUNT} {anchor}/{UNDEFINED}; printf \"reached\\n/dev/tpmrm0 is not there\\n\" >{anchor}/{FAILED}; \
+         exit 0; fi; \
+         {}; \
+         what=$({PROGRAM} brake anchor) || what=none; \
+         case \"$what\" in \
+         none) ;; \
+         begin) {read} ;; \
+         *) {read}; {raise} ;; \
+         esac",
+        counter_peek_commands(LEDGER_ANCHOR, anchor, ANCHOR_PATIENCE)
     ));
-    units
+    let runtime = directory.trim_start_matches("/run/");
+    (
+        BRAKE_CLOCK.to_owned(),
+        format!(
+            "[Unit]\n\
+             Description=Read the boot and the TPM's clock, and keep the ledger's anchor, for the velocity brake\n\
+             After=tpm2.target\n\
+             \n\
+             [Service]\n\
+             Type=oneshot\n\
+             ExecStart=/bin/sh -c '{sense}'\n\
+             # The anchor read, begun or raised as the ledger asks; a TPM that\n\
+             # refuses fails this command alone, and the writer says the anchor\n\
+             # is not known.\n\
+             ExecStart=-/bin/sh -c '{anchored}'\n\
+             # Three steps of ten seconds' tries, and what reads them.\n\
+             TimeoutStartSec=2min\n\
+             Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n\
+             RuntimeDirectory={runtime}\n\
+             RuntimeDirectoryPreserve=yes\n\
+             DeviceAllow=/dev/tpmrm0 rw\n\
+             SupplementaryGroups=tss\n\
+             PrivateNetwork=yes\n\
+             IPAddressDeny=any\n\
+             RestrictAddressFamilies=AF_UNIX\n\
+             {ROOT_ALONE}\n\
+             {UPDATE_CONFINED}"
+        ),
+    )
 }
 
 /// The socket the machine's report is asked on and the reporter's template

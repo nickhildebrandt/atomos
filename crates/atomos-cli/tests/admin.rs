@@ -25,9 +25,7 @@ use atomos_vault::administrator::{
 use atomos_vault::project::Vault;
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use common::{Workspace, run, run_as, says_whole};
-
-const PHRASE: &str = "a passphrase for a test";
+use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
 
 /// A project of one machine, `gw`, with nothing in it to build.
 const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
@@ -129,15 +127,6 @@ fn vault_for(at: &Path, keys: &[&PrivateKey]) {
         vault.written().expect("sealed"),
     )
     .expect("written");
-}
-
-/// The key at `file`, opened with [`PHRASE`].
-fn opened(file: &Path) -> PrivateKey {
-    PrivateKey::read(
-        &std::fs::read_to_string(file).expect("the key"),
-        &SecretBox::new(Box::from(PHRASE)),
-    )
-    .expect("it opens")
 }
 
 /// Whether `key` opens the project's vault in `at`.
@@ -1751,7 +1740,9 @@ fn vaulted_gw(name: &str) -> Workspace {
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
          pppoe:\n      username: ISP-user\n      \
-         password: vault:isp\nvault:\n  unlock: passphrase\nupdates:\n  reachable_from: [wan]\n",
+         password: vault:isp\nvault:\n  unlock: passphrase\nupdates:\n  reachable_from: [wan]\n\
+         acknowledge:\n  - warning: single-administrator\n    because: the tests' project has \
+         one administrator\n",
     )
     .expect("gw");
     at

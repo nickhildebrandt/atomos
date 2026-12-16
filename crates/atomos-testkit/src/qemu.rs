@@ -132,6 +132,10 @@ pub struct Disk<'a> {
     /// them, and does not
     /// wait for them while the machine settles (docs/boot/testd.md).
     pub failing: &'a [&'a str],
+    /// Where its real-time clock starts, as QEMU's `-rtc base=` takes it --
+    /// `2026-12-18T09:00:00` -- for a machine whose clock is set elsewhere
+    /// than the host's; none for the host's, in UTC.
+    pub clock: Option<&'a str>,
 }
 
 impl<'a> Disk<'a> {
@@ -142,6 +146,7 @@ impl<'a> Disk<'a> {
             image,
             asked: None,
             failing: &[],
+            clock: None,
         }
     }
 
@@ -167,6 +172,17 @@ impl<'a> Disk<'a> {
         }
     }
 
+    /// The same disk, its machine's real-time clock starting at `base`, as
+    /// QEMU's `-rtc base=` takes it: a clock set forward or back, which a
+    /// machine with no time source keeps.
+    #[must_use]
+    pub fn clocked(self, base: &'a str) -> Self {
+        Self {
+            clock: Some(base),
+            ..self
+        }
+    }
+
     /// The image's disk, as QEMU is told of it: before every other device,
     /// in the slot the hypervisor puts the first disk in.
     fn own(self) -> Vec<String> {
@@ -177,10 +193,13 @@ impl<'a> Disk<'a> {
     }
 
     /// What the machine is told beside its disk: the claims that fail
-    /// where it boots, and the line to the daemon, where it is asked again,
-    /// in [`ASKED_SLOT`].
+    /// where it boots, where its clock starts, and the line to the daemon,
+    /// where it is asked again, in [`ASKED_SLOT`].
     fn told(self) -> Vec<String> {
         let mut told = Vec::new();
+        if let Some(base) = self.clock {
+            told.extend(["-rtc".to_owned(), format!("base={base}")]);
+        }
         if !self.failing.is_empty() {
             told.extend(credential("atomos.failing", &self.failing.join(" ")));
         }
@@ -1707,6 +1726,17 @@ mod tests {
                 credential("atomos.failing", "dns:validates networks:aggregated/")
             );
             assert_eq!(crate::qemu::Disk::of(image).told(), Vec::<String>::new());
+        }
+
+        #[test]
+        fn a_disk_clocked_starts_its_machine_s_real_time_clock_there() {
+            let image = std::path::Path::new("/nowhere/image.qcow2");
+            assert_eq!(
+                crate::qemu::Disk::of(image)
+                    .clocked("2026-12-18T09:00:00")
+                    .told(),
+                ["-rtc", "base=2026-12-18T09:00:00"]
+            );
         }
     }
 

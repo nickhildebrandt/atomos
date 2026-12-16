@@ -8,7 +8,8 @@
 //! the network and nothing else: no device, no capability, nothing on the
 //! machine it may write. It believes nothing either -- it is the writer that
 //! checks what it hands on -- so all it decides is what it may be asked:
-//! the manifest, or one of a version's three files, by names of a fixed
+//! the manifest, one of a version's three files, or the approval of a
+//! manifest the velocity brake blocked (decision 0097), by names of a fixed
 //! shape, and nothing else at the machine's address.
 
 use std::io::Write;
@@ -36,6 +37,12 @@ pub enum Request {
         /// Which part.
         part: Part,
     },
+    /// The approval of the manifest whose SHA-256 this is
+    /// ([`atomos_brake::approval`]).
+    Approval {
+        /// The manifest's SHA-256.
+        statement: [u8; 32],
+    },
 }
 
 impl Request {
@@ -46,11 +53,12 @@ impl Request {
         match self {
             Self::Manifest => "manifest".to_owned(),
             Self::Part { version, part } => part.file(version),
+            Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
         }
     }
 
-    /// The request a line of the writer's says: the manifest, or a part of a
-    /// version by its file's name.
+    /// The request a line of the writer's says: the manifest, a part of a
+    /// version or an approval, by its file's name.
     ///
     /// # Errors
     ///
@@ -59,6 +67,12 @@ impl Request {
         let asked = line.strip_suffix('\n').unwrap_or(line);
         if asked == "manifest" {
             return Ok(Self::Manifest);
+        }
+        if let Some(statement) = asked
+            .strip_prefix("approval.")
+            .and_then(crate::manifest::sha256)
+        {
+            return Ok(Self::Approval { statement });
         }
         asked
             .split_once('.')
@@ -85,8 +99,8 @@ impl Request {
 pub enum Error {
     /// Asked for something it does not fetch.
     #[error(
-        "asked for {asked:?}, and the fetcher fetches the manifest and a version's three files \
-         alone"
+        "asked for {asked:?}, and the fetcher fetches the manifest, a version's three files and \
+         a manifest's approval alone"
     )]
     Request {
         /// What was asked.
@@ -207,7 +221,25 @@ mod tests {
             );
             assert_eq!(request.file(), file);
         }
+        let approval = format!("approval.{}", "ab".repeat(32));
+        assert_eq!(
+            Request::read(&format!("{approval}\n")).expect("read"),
+            Request::Approval {
+                statement: [0xab; 32]
+            }
+        );
+        assert_eq!(
+            Request::Approval {
+                statement: [0xab; 32]
+            }
+            .file(),
+            approval
+        );
         for asked in [
+            "approval.",
+            &format!("approval.{}", "AB".repeat(32)),
+            &format!("approval.{}", "ab".repeat(31)),
+            &format!("approval.{}/../x", "ab".repeat(32)),
             "../../etc/shadow",
             "20261213T1200Z.root.raw/../x",
             "2026121/T1200Z.efi",
@@ -218,7 +250,7 @@ mod tests {
         ] {
             let refused = Request::read(asked).expect_err("refused");
             assert!(
-                refused.to_string().contains("three files alone"),
+                refused.to_string().contains("a manifest's approval alone"),
                 "{}",
                 atomos_journal::said(&refused)
             );

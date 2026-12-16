@@ -54,6 +54,8 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
     let text = std::fs::read_to_string(&machine).expect("the machine");
     std::fs::write(&machine, bounded_updated_by_stick(&text)).expect("a writable machine");
     std::fs::copy(&machine, at.join("elsewhere.atomos.yaml")).expect("the machine beside");
+    // One owner, whatever rights the others are given: the lone
+    // administrator a machine that weighs warns of (decision 0097).
     super::vaulted::admitted(at.as_os_str());
     let diagnosing = Diagnosing {
         here: admitted_holding_diagnostics(at, "dora", "bounded"),

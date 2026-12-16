@@ -1225,6 +1225,8 @@ mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: vec![nick],
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
         });
         // None beside it: refused, naming where it was looked for.
         let missing = super::proof_beside(&config, &built, &uki, version).expect_err("none");
@@ -1249,6 +1251,7 @@ mod tests {
                 [held(b"system"), held(b"verity"), held(&uki)],
                 atomos_hardware::requirements::Requirements::default(),
             ),
+            &crate::proof::declared(config.published.as_ref().expect("published")),
             "2026-12-14".parse().expect("a day"),
         )
         .signed(&key)

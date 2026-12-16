@@ -414,6 +414,63 @@ machine of the project: `isolation: clients` on the project's network, once,
 rather than in each provider's file
 ([acknowledging a warning](../warnings/README.md#acknowledging-a-warning)).
 
+## The velocity brake limits what administrators do, not who they are
+
+A stolen administrator key, or an administrator's own mistake, does its harm
+by doing much at once: every administrator replaced in an hour, every backup
+deleted in a day. The project's `brake` block (decision 0097) says how many
+acts of each class one administrator may make within an hour and within a
+day before the machine that carries them out blocks the next, until an
+approval releases it (`atomos approve`), and how many all of them together
+may (under `project`). Known bulk work is planned instead: approved before,
+naming every act (`atomos publish --planned`, then `atomos approve
+--machine`).
+
+```yaml
+# atomos.project.yaml
+brake:
+  administrator_grants: [2/h, 3/d]
+  backup_reductions: [1/d]
+  project:
+    administrator_grants: [4/d]
+```
+
+Each class is a field of its own, a list of rates -- a count over `h` or
+`d`, or both; a window left out keeps atomos's default, and an hour's is
+held to a day written below it. Every class not written keeps its default,
+for one administrator here and for every administrator together under
+`project`, where each default is twice one administrator's: a limit for
+the project stops what many keys, or one person under several names, do
+together.
+
+| Field | What it counts | Default |
+| --- | --- | --- |
+| `administrator_grants` | administrators added, given another key or more days, the recovery key replaced | `[3/h, 5/d]` |
+| `administrator_removals` | administrators taken away, or their days cut | `[5/h, 10/d]` |
+| `publications` | versions published for machines | `[5/h, 20/d]` |
+| `device_admissions` | devices admitted to the project | `[50/h, 100/d]` |
+| `device_locks` | devices locked out | `[50/h, 100/d]` |
+| `certificate_revocations` | certificates revoked | `[20/h, 50/d]` |
+| `shell_access` | shells opened on machines | `[20/h, 50/d]` |
+| `secret_reads` | secrets read | `[50/h, 200/d]` |
+| `secret_changes` | secrets changed | `[20/h, 50/d]` |
+| `deletions` | data deleted | `[10/h, 20/d]` |
+| `backup_reductions` | backups deleted, retention cut, a target taken away | `[2/h, 3/d]` |
+| `weakenings` | settings weakened, a limit raised among them | `[5/h, 10/d]` |
+| `identity_changes` | persons' identities changed | `[50/h, 100/d]` |
+| `containment` | machines contained | `[5/h, 10/d]` |
+
+A limit lowered takes effect at once: each machine judges an update by the
+lower of the limits it runs under and those the update declares. One raised
+above its default weakens every machine: the warning `brake-raised` until
+the project acknowledges it with a reason, and on each machine a weakening
+that needs four eyes, judged under the old limits before the version
+carrying it is written. Half a limit reached is said as an alert; nothing
+is ever unlimited. Today the machines' updater carries out four classes --
+administrator grants and removals, publications and weakenings -- from
+what a release declares; the others are counted where their executors come
+(decision 0097).
+
 ## Why the output block sits last
 
 It is the last thing you want to know when reading a file: first what the system

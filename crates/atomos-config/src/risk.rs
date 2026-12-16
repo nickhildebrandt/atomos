@@ -120,7 +120,7 @@ pub fn assess(config: &Config) -> Assessment {
 /// How the machine is reached: from the internet, a service the internet
 /// reaches weighs most, `WireGuard` alone less -- an access is what a
 /// machine on the internet is for, and it answers nobody without a key.
-fn reach(config: &Config) -> Factor {
+pub(crate) fn reach(config: &Config) -> Factor {
     if config.exposed_network().is_none() {
         return Factor {
             about: "reach",
@@ -167,7 +167,7 @@ fn reach(config: &Config) -> Factor {
 /// Whether the machine carries other machines' traffic: a network it serves,
 /// or a route through it -- what fails or is taken over with it is theirs
 /// too.
-fn traffic(config: &Config) -> Factor {
+pub(crate) fn traffic(config: &Config) -> Factor {
     let served: Vec<&str> = config
         .networks
         .iter()
@@ -201,7 +201,7 @@ fn traffic(config: &Config) -> Factor {
 
 /// Whether the machine keeps data: a pool -- what is lost with it is not
 /// made again by building the image anew.
-fn data(config: &Config) -> Factor {
+pub(crate) fn data(config: &Config) -> Factor {
     if config.pools.is_empty() {
         return Factor {
             about: "data",

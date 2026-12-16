@@ -178,6 +178,10 @@ mod tests {
         fn part(&self, _: Part) -> std::io::Result<Box<dyn std::io::Read>> {
             Ok(Box::new(std::io::empty()))
         }
+
+        fn approval(&self, _: &[u8; 32]) -> Option<Vec<u8>> {
+            None
+        }
     }
 
     /// A machine's receiver on a port of the loopback, `gw`, admitting

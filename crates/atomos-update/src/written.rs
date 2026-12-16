@@ -18,7 +18,11 @@
 //!    as the slot written is the one the machine falls back to; a version
 //!    whose UKI is on the ESP with no tries left did not start here, one
 //!    whose bytes were not the manifest's is not fetched again, and one
-//!    whose writing failed otherwise waits the longer the more often it did.
+//!    whose writing failed otherwise waits the longer the more often it did;
+//!    and **the velocity brake** passed it ([`crate::braked`], decision
+//!    0097): what it does to the administrators the machine trusts, counted
+//!    against the limits the running image carries, or an approval that
+//!    names it.
 //! 2. **The room**: the free slot's partitions hold the parts the manifest
 //!    names, and the ESP the new UKI beside the running one's -- asked
 //!    before anything is taken away.
@@ -65,6 +69,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_vault::administrator::Day;
 
+use crate::braked::{self, Blocked, Passed, Publish, Trusting};
 use crate::esp::{Esp, Unheld, hash_held, streamed};
 use crate::fetch::Request;
 use crate::judged::{Refusal, Running, Verdict, judged};
@@ -86,10 +91,24 @@ pub enum Delivery {
     Pushed,
 }
 
+/// When and how a pass of the writer's judges what it is offered: the day
+/// a manifest's and its signer's days are held to, the clocks the velocity
+/// brake counts elapsed time by (decision 0097), and how the version came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pass {
+    /// Today, by the clock.
+    pub today: Day,
+    /// The clocks the program reads itself, now.
+    pub now: braked::Clocks,
+    /// How the version reaches the writer.
+    pub delivery: Delivery,
+}
+
 /// What the newest version offered is to this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Newest {
-    /// Newer than what runs, and signed by an administrator: to be written.
+    /// Newer than what runs, signed by an administrator, and passed by
+    /// the velocity brake: to be written.
     Newer {
         /// What to write.
         manifest: Box<Manifest>,
@@ -102,6 +121,19 @@ pub enum Newest {
         /// What the machine's hardware says of it, to be said as it is
         /// written.
         hardware: Hardware,
+        /// What the brake decided of it.
+        braked: Passed,
+    },
+    /// Newer than what runs and signed by an administrator, and blocked by
+    /// the velocity brake (decision 0097): not written until an approval
+    /// names it.
+    Blocked {
+        /// It.
+        version: String,
+        /// Who signed it.
+        signer: String,
+        /// What the brake decided of it.
+        blocked: Blocked,
     },
     /// The version that runs.
     Running {
@@ -180,6 +212,9 @@ pub struct Written {
     pub uki: PathBuf,
     /// What could not be tidied away on the ESP, said and left.
     pub untidy: Vec<String>,
+    /// What the velocity brake decided of it, as it passed (decision
+    /// 0097): nothing to say of a write finished that passed before.
+    pub braked: Passed,
 }
 
 /// Why nothing was written.
@@ -214,6 +249,9 @@ pub enum Error {
     /// The manifest does not hold.
     #[error(transparent)]
     Refused(#[from] Refusal),
+    /// The velocity brake could not judge it.
+    #[error("the velocity brake could not judge the newest version, and nothing is written")]
+    Braked(#[from] braked::Error),
     /// Asked to write into the slot the machine runs from.
     #[error(
         "slot {slot} is the one the machine runs from: an update is written only into the free \
@@ -240,6 +278,21 @@ pub enum Error {
         by: String,
         /// What it is told to start.
         entry: String,
+    },
+    /// Newer and signed, and blocked by the velocity brake (decision
+    /// 0097): not written until an approval names its acts.
+    #[error(
+        "{version}, signed by {signer}, is not written: the velocity brake holds it until an \
+         approval names its acts (`atomos approve {}`)",
+        hex::encode(blocked.statement)
+    )]
+    Blocked {
+        /// It.
+        version: String,
+        /// Who signed it.
+        signer: String,
+        /// What the brake decided of it.
+        blocked: Box<Blocked>,
     },
     /// Asked to write, and there is nothing newer to write.
     #[error("there is no newer version to write: {why}")]
@@ -306,20 +359,73 @@ pub enum Error {
     },
 }
 
+/// The newer version `manifest`, signed by `signer` as `read` -- the
+/// bytes `fetched` -- says, judged by the velocity brake (decision 0097)
+/// against what the version that runs trusts: to be written, with what the
+/// machine's `hardware` says of it, where it passes, held where it is
+/// blocked.
+///
+/// # Errors
+///
+/// [`Error`]: the brake unable to judge it.
+fn braked_newer(
+    (machine, source): (&Machine, &dyn Source),
+    (manifest, signer, read, fetched): (Box<Manifest>, String, &manifest::Signed, &[u8]),
+    hardware: Hardware,
+    trusting: Trusting<'_>,
+) -> Result<Newest, Error> {
+    let publish = Publish {
+        statement: atomos_cryptography::digest::sha256(fetched),
+        signer: &signer,
+        version: &manifest.version,
+        declared: &manifest.declared,
+    };
+    Ok(match braked::braked(machine, source, publish, trusting)? {
+        braked::Verdict::Passed(braked) => Newest::Newer {
+            manifest,
+            text: read.text(),
+            signer,
+            hardware,
+            braked,
+        },
+        braked::Verdict::Blocked(blocked) => Newest::Blocked {
+            version: manifest.version,
+            signer,
+            blocked,
+        },
+    })
+}
+
+/// The version that runs, `runs`, where an update wrote it and a manifest
+/// proves it: the publish the brake's ledger holds of it, by whoever signed
+/// that manifest (decision 0097). None for a version an installation laid,
+/// or one no manifest proves.
+fn ran_by_update<'a>(machine: &Machine, runs: &'a machine::Runs) -> Option<braked::Ran<'a>> {
+    let proof = runs.proof.as_ref().ok()?;
+    Esp::at(&machine.path(machine::ESP))
+        .by_update(&runs.version)
+        .then_some(braked::Ran {
+            version: &runs.version,
+            signer: &proof.administrator,
+        })
+}
+
 /// What the newest version offered is to the machine `machine`, asked of
-/// `source` as `delivery` says and judged on `today`.
+/// `source` and judged as `pass` says.
 ///
 /// # Errors
 ///
 /// [`Error`]: the machine's facts unread, the fetcher unasked, the manifest
-/// unread or refused.
-pub fn newest(
-    machine: &Machine,
-    source: &dyn Source,
-    (today, delivery): (Day, Delivery),
-) -> Result<Newest, Error> {
+/// unread or refused, the brake unable to judge it.
+pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newest, Error> {
+    let Pass {
+        today,
+        now,
+        delivery,
+    } = pass;
     let settings = machine.settings()?;
-    let administrators = machine.administrators()?;
+    let trusted = machine.declared()?;
+    let administrators = &trusted.administrators;
     let runs = machine.runs()?;
     // Proven by the manifest beside its UKI, or with none there and the
     // minimum not anchored -- a disk an older build laid -- held to its
@@ -335,6 +441,7 @@ pub fn newest(
         Err(unproven) if unproven.absent() => Some(runs.version.as_str()),
         Err(_) => None,
     };
+    let ran = ran_by_update(machine, &runs);
     let running = runs.version.clone();
     let root_hash = machine.root_hash()?;
     let esp = Esp::at(&machine.path(machine::ESP));
@@ -346,9 +453,7 @@ pub fn newest(
         source,
     })?;
     let signed = manifest::read(&fetched)?;
-    let verifier = Ed25519 {
-        administrators: &administrators,
-    };
+    let verifier = Ed25519 { administrators };
     // What the hardware's unit recorded last: none where it could not read
     // the machine, which then is held to what the version that runs needs
     // -- proven by the manifest beside its UKI -- and said why.
@@ -406,15 +511,23 @@ pub fn newest(
                     until,
                 });
             }
-            Ok(Newest::Newer {
-                manifest,
-                text: signed.text(),
-                signer,
-                hardware: Hardware {
-                    held,
-                    unread: hardware.err().map(|error| atomos_journal::said(&error)),
-                },
-            })
+            let trusting = Trusting {
+                running: &trusted,
+                project: &settings.project,
+                today,
+                now,
+                ran,
+            };
+            let hardware = Hardware {
+                held,
+                unread: hardware.err().map(|error| atomos_journal::said(&error)),
+            };
+            braked_newer(
+                (machine, source),
+                (manifest, signer, &signed, &fetched),
+                hardware,
+                trusting,
+            )
         }
     }
 }
@@ -491,8 +604,7 @@ fn clear_of_a_cut_rename(esp: &Esp, version: &str) -> Result<(), Error> {
 }
 
 /// The newest version offered, written into the slot `slot` of `machine`
-/// from `source` as `delivery` says, judged on `today` -- where `slot` is
-/// the free one.
+/// from `source`, judged as `pass` says -- where `slot` is the free one.
 ///
 /// # Errors
 ///
@@ -502,20 +614,32 @@ fn clear_of_a_cut_rename(esp: &Esp, version: &str) -> Result<(), Error> {
 pub fn written(
     machine: &Machine,
     source: &dyn Source,
-    (today, delivery): (Day, Delivery),
+    pass: Pass,
     slot: SlotName,
 ) -> Result<Written, Error> {
     let free = machine.free_slot()?;
     if slot != free {
         return Err(Error::Running { slot, free });
     }
-    let (manifest, text, signer, hardware) = match newest(machine, source, (today, delivery))? {
+    let (manifest, text, signer, hardware, braked) = match newest(machine, source, pass)? {
         Newest::Newer {
             manifest,
             text,
             signer,
             hardware,
-        } => (manifest, text, signer, hardware),
+            braked,
+        } => (manifest, text, signer, hardware, braked),
+        Newest::Blocked {
+            version,
+            signer,
+            blocked,
+        } => {
+            return Err(Error::Blocked {
+                version,
+                signer,
+                blocked: Box::new(blocked),
+            });
+        }
         Newest::Unranked {
             version,
             signer,
@@ -545,6 +669,37 @@ pub fn written(
             }));
         }
     };
+    write_newer(
+        machine,
+        source,
+        slot,
+        (*manifest, &text, signer),
+        pass.today,
+    )
+    .map(|written| Written {
+        hardware,
+        braked,
+        ..written
+    })
+}
+
+/// `manifest`, read from `text` and signed by `signer`, written into the
+/// free slot `slot` of `machine` from `source`, judged on `today`: the
+/// partitions, then the UKI staged and put in place, then the version that
+/// runs ranked below it. What the machine's hardware and the brake said of
+/// it is the caller's to add: both were judged before this was asked.
+///
+/// # Errors
+///
+/// [`Error`], at the first step that does not hold: nothing on the ESP
+/// starts the free slot, and a slot written into in part is left cleared.
+fn write_newer(
+    machine: &Machine,
+    source: &dyn Source,
+    slot: SlotName,
+    (manifest, text, signer): (Manifest, &str, String),
+    today: Day,
+) -> Result<Written, Error> {
     let running = machine.version()?;
     let paths = slot.links().map(|link| machine.link(&link));
     // Exclusively: a partition something holds -- the running slot's,
@@ -573,7 +728,7 @@ pub fn written(
         undone(error);
     })?;
     // What proves the version once it runs, before its UKI is in place.
-    esp.keep_manifest(&manifest.version, &text)
+    esp.keep_manifest(&manifest.version, text)
         .map_err(Error::from)
         .inspect_err(|error| {
             esp.unstaged(&manifest.version);
@@ -600,11 +755,12 @@ pub fn written(
         })?;
     Ok(Written {
         version: manifest.version,
-        hardware,
+        hardware: Hardware::default(),
         signer,
         system: paths[0].clone(),
         uki: placed,
         untidy,
+        braked: Passed::default(),
     })
 }
 
@@ -639,6 +795,7 @@ fn ranked(
         system,
         uki,
         untidy: Vec::new(),
+        braked: Passed::default(),
     })
 }
 

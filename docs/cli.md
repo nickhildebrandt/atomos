@@ -2250,6 +2250,7 @@ $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.examp
 Verify the build at build/gw.efi · 2 steps
  ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
  ✓ [2/2] Hold its UKI to office/atomos.project.keys/gw/secure-boot-db.crt                      0.0 s
+note: gw counts 1 publications by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
 note: Push 20261216T0900Z to gw
 note: Waiting for 20261216T0900Z: it was not reached: [..]
 note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, proven and on trial
@@ -2308,6 +2309,148 @@ before anything is asked: update them by their installer stick.
 | `--ingress <program>` | The program that loads, pins and attaches the XDP ingress program, for a build made here. Defaults to `atomos-ingress` beside this program |
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
+| `--planned` | Hold each hop's manifest back as `manifest.planned` in the versions kept of the machine, and push nothing, until [`atomos approve`](#atomos-approve-statement) approves it; a publication that wants four eyes or the recovery key is held back without it |
+
+**The velocity brake counts each hop first** ([decision
+0097](decisions/0097-the-velocity-brake.md)). The manifest declares what
+the version carries that decides whom its machine trusts and how it brakes
+-- the administrators, the recovery key's public half and the velocity
+brake's limits -- as the build declared them in the manifest it signed
+beside its UKI: what the machine counts the update by, and holds the version
+to once it runs. Before anything is pushed, each hop is counted as the
+machine will count it, against the version published before and the lower
+of both versions' limits, and each act is said with its counts. A hop with
+an act wanting four eyes or the recovery key -- every publication where the
+version published before admits several administrators, as each publication
+there wants four eyes -- is held back as with `--planned`, nothing pushed:
+a second administrator's [`atomos approve`](#atomos-approve-statement)
+`--machine` approves it, and `atomos publish` run again pushes the manifest
+approved, its statement unchanged, and hands the machine's writer the
+approval as it asks for it. Where the machine will block a hop by its count
+alone, that is said as an alert, with the command that approves it, and the
+hop is pushed, so that the machine blocks it and says so -- the publication
+then fails with the machine's refusal. Each hop is recorded as the machine
+will decide it in the project's record,
+`atomos.project.brake/<machine>.ledger` beside the project's file, which
+[`atomos brake show`](#atomos-brake-show-config) shows and whose alerts
+every `atomos` run in the project's directory says first. The manifest
+pushed before is kept beside the new one as `manifest.before`, what an
+approval counts against.
+
+## `atomos approve [statement]...`
+
+Approves what the velocity brake holds ([decision
+0097](decisions/0097-the-velocity-brake.md)): a publication a machine
+blocked, named by the statement the machine said -- the SHA-256 of its
+manifest -- or by `--machine`, which takes the publication `atomos publish`
+held back where there is one. It looks in the versions kept of each of the
+project's machines, beside its keys. Each publication is counted as the
+machine counts it, against the manifest published before it, and **every
+act is shown before anything is signed**: the version published, each
+administrator added or removed, each limit raised. Then it signs one
+approval with your administrator key: the project, the reason, and for each
+publication its signer and every act it makes, written beside it as
+`approval.<SHA-256>`, which `atomos publish` hands the machine's writer as
+it asks for it. A machine takes it only where it names every act the
+machine counts itself, so an approval never covers more than was shown.
+
+```
+$ atomos --yes approve 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff --because "bert joins the team"
+┌─ To be approved ─────────────────────────────────────────────────────────────────────────────────┐
+├─ gw, 20261216T0100Z published ───────────────────────────────────────────────────────────────────┤
+│ Statement  152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff                      │
+│ Signed by  ada                                                                                   │
+│ Act        1 publications: 20261216T0100Z                                                        │
+│ Act        1 administrator grants: bert                                                          │
+├─ Approval ───────────────────────────────────────────────────────────────────────────────────────┤
+│ Because  bert joins the team                                                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Approval awaiting another signature ────────────────────────────────────────────────────────────┐
+│ Machine    gw, 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff                  │
+│ Because    bert joins the team                                                                   │
+│ Signed by  ada                                                                                   │
+│ Needs      gw: the recovery key's signature, `atomos approve --recovery`                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+What the approval needs is what the machine asks, held to the
+administrators and the recovery key the version it runs declares:
+
+- **Four eyes**, where it runs with several administrators: a second
+  administrator runs the same command, without `--because` -- they are
+  shown the acts the first signed, counted again, and sign the reason the
+  first gave. One of the two must be neither the publication's signer nor
+  an administrator the signer added in the last day.
+- **The one administrator**, where it runs with one -- but an act that adds
+  a second needs **the recovery key**: `--recovery` signs with it, typed as
+  it was printed or read from `--recovery-key-file`. The recovery key gives
+  any approval alone, and every use is said.
+
+The same key twice is one pair of eyes, and refused; so is an approval
+there that names other acts than the publications make now, or another
+reason. A key the project does not admit, or that does not sign today,
+signs nothing. Without `--yes`, the person is asked to say `yes` once every
+act was shown. Once complete, a held-back publication is put in place, the
+approval beside it already, for `atomos publish` to push, and the project's
+record says the acts approved, by whom. Nothing waits: an approval is
+complete the moment its last signature is made.
+
+| Option | Meaning |
+| --- | --- |
+| `<statement>` | A statement a machine blocked, as it says it: the SHA-256 of a manifest; given again for each |
+| `--machine <name>` | A machine whose publication is approved: the one held back where there is one, the one published otherwise; given again for each |
+| `--keys <dir>` | The keys directory the versions of the one `--machine` are kept beside, where it is not the machine's, as `atomos publish --keys` names it |
+| `--against <manifest>` | The manifest the machine runs, where it is not the one published before -- a machine that missed versions, or the build's own manifest before a first publication; for one machine alone |
+| `--because <sentence>` | Why, in a sentence every administrator reads; the first signature gives it |
+| `--recovery` | Sign with the project's recovery key |
+| `--recovery-key-file <file>` | Read the recovery key from this file rather than ask for it |
+| `--config <path>` | The project; the one in the working directory where none is named |
+
+## `atomos brake show [config]`
+
+What the velocity brake counts of what was published from here, as the
+project's record (`atomos.project.brake/`) forecasts each machine's count:
+the alerts first -- a publication blocked until approved, a count at half
+its limit or more -- then each class the machines count, with its limits
+for one administrator and for all of them and the counts in the last hour
+and the last day, then every plan and publication; last, what the versions
+kept of each machine hold back and published, and which have an approval
+beside them. The record is advice: each machine counts on its own, by its
+own clocks, and decides.
+
+```
+$ atomos brake show
+The velocity brake, as atomos.project.brake records what was published from here (decision 0097): advice -- each machine's own count decides.
+
+== gw
+
+administrator grants: at most 3 an hour and 5 a day by one administrator, 6 and 10 by all
+  all: 1 in the last hour, 1 in the last day
+  ada: 1 in the last hour, 1 in the last day
+
+administrator removals: at most 5 an hour and 10 a day by one administrator, 10 and 20 by all
+  all: 0 in the last hour, 0 in the last day
+
+publications: at most 5 an hour and 20 a day by one administrator, 10 and 40 by all
+  all: 1 in the last hour, 1 in the last day
+  ada: 1 in the last hour, 1 in the last day
+
+weakenings: at most 5 an hour and 10 a day by one administrator, 10 and 20 by all
+  all: 0 in the last hour, 0 in the last day
+
+Released: 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff administrator grants by ada, 1 (bert), by ada and the recovery key
+
+Released: 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff publications by ada, 1 (20261216T0100Z), by ada and the recovery key
+
+== What the versions kept hold
+gw: 20261216T0100Z published, 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff, an approval beside it
+gw: 20261216T0000Z published before, d40c1d5382128849d1265030b85093fa8a8205c52a84e69787b4889611553c3e
+```
+
+On the machine, `atomos-update brake` shows what the brake counts there --
+the alerts first, each class's limits and counts, every plan and release --
+reading the ledger and never writing it, and `atomos-update brake metrics`
+exposes the same as OpenMetrics for monitoring.
 
 ## `atomos restore [config]`
 
