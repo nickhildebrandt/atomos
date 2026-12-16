@@ -278,8 +278,68 @@ pub(crate) fn seals_its_journal_against_a_changed_file(at: &Path) {
     assert!(!passed, "a file verified with another key:\n{answered}");
     assert!(answered.contains(TAG_FAILED), "{answered}");
 
+    // The file journald still writes, proved to its last seal off the
+    // machine once journald sealed an entry of it -- an epoch after the
+    // rotation, which the copy waits for by what journalctl says of it.
+    let active = as_root(port, &root, &format!("ls {own}/system.journal"));
+    active_file_sealed(port, &root, active.trim(), &written(&key));
     verified_by_the_command_line(at, (port, &root, own), (&every, changed), &recorded);
     drop(machine);
+}
+
+/// Once the file journald still writes, `active` on the machine reached at
+/// `port` as root by `root`'s key, holds an entry sealed, as journalctl on
+/// the machine -- the oracle -- says it, verifying it with `key`.
+///
+/// journalctl says a sealed file "Validated from" its first entry "to" the
+/// end of its last seal's epoch, and a file rotated a moment ago says that
+/// too: journald seals a new file's header at once, in a tag before any
+/// entry, whose epoch ends after the entries written within it (stage 3 at
+/// d03b39fa, and again here on 2026-12-16 with a span that held nothing
+/// sealed). Every later tag follows the entries written before it --
+/// journald appends one as the first entry of a new epoch is written
+/// (`journal_file_maybe_append_tag`) -- so the end it names moving past the
+/// one first said is a seal over entries that were there then. An entry is
+/// written before each question, so that the next epoch's first one comes;
+/// waited for within a boot's bound, a few epochs of a minute
+/// ([`sealing::INTERVAL`]), and failed naming what it said last.
+fn active_file_sealed(port: u16, root: &Path, active: &str, key: &str) {
+    use atomos_testkit::sealed::{Heard, Validated, heard, verification};
+    let words: Vec<String> = verification(key, &[active])
+        .iter()
+        .map(|word| format!("'{word}'"))
+        .collect();
+    let asked = format!(
+        "echo atomos-sealed-epoch | systemd-cat -t atomos-claim && journalctl --sync && {}",
+        words.join(" ")
+    );
+    let deadline = std::time::Instant::now() + Timeout::Boot.duration();
+    let mut first_said: Option<String> = None;
+    loop {
+        let (passed, said) = logged_in_as("root", port, root, &asked);
+        if let Heard::Passed(Validated {
+            span: Some((_, sealed_to)),
+            entries: true,
+            ..
+        }) = heard(active, &said, passed)
+        {
+            // Seconds as journalctl writes them, `YYYY-MM-DD HH:MM:SS`,
+            // which order as their text does.
+            match &first_said {
+                Some(first) if sealed_to > *first => return,
+                Some(_) => {}
+                None => first_said = Some(sealed_to),
+            }
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "journald sealed no entry of {active} within {:?}, its seal's epoch still ending \
+             at {first_said:?}:\n{said}",
+            Timeout::Boot.duration()
+        );
+        // A pause between questions, a tenth of an epoch: no bound.
+        std::thread::sleep(sealing::INTERVAL / 10);
+    }
 }
 
 /// The journal of the pooled machine built in `at`, reached at `own`
@@ -319,13 +379,19 @@ fn verified_by_the_command_line(
         "{said}"
     );
     // Listed in the summary with what of it is proved, and the verifier
-    // said as atomos's own.
+    // said as atomos's own: read as words, the table's borders left out,
+    // as a cell wraps its text where the terminal's width ends it.
+    let read: Vec<&str> = said
+        .split_whitespace()
+        .filter(|word| *word != "\u{2502}")
+        .collect();
+    let read = read.join(" ");
     for shown in [
         "Still written",
         "system.journal, sealed: ",
         "no journalctl run",
     ] {
-        assert!(said.contains(shown), "{shown} is not said:\n{said}");
+        assert!(read.contains(shown), "{shown} is not said:\n{said}");
     }
     // The changed file under the name of a file journald writes, its state
     // set to say it is still written -- name and state are the machine's

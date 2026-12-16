@@ -76,7 +76,7 @@ nick:!:::::::
 Description=Tell the resolver of each DNS threat feed the fetcher changed
 
 [Path]
-PathChanged=/var/lib/atomos-feeds/changed
+PathExists=/run/atomos-feeds/changed
 Unit=atomos-feeds-load.service
 
 [Install]
@@ -90,11 +90,14 @@ After=unbound.service
 
 [Service]
 Type=oneshot
+ExecStartPre=/usr/lib/atomos/atomos-feeds take changed
 ExecStartPre=/usr/sbin/unbound-control auth_zone_reload feodo.threats.atomos.ts13.de
 ExecStart=/usr/sbin/unbound-control auth_zone_reload versions.threats.atomos.ts13.de
 Restart=on-failure
 DynamicUser=yes
-SupplementaryGroups=unbound
+X-AtomosLeavesNothing=it writes nothing in /run/atomos-feeds but takes the request the fetcher left there
+SupplementaryGroups=unbound atomos-feeds
+ReadWritePaths=-/run/atomos-feeds
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -131,7 +134,7 @@ DevicePolicy=closed
 Description=Fill the firewall's sets again once the fetcher changed a list
 
 [Path]
-PathChanged=/var/lib/atomos-feeds/listed
+PathExists=/run/atomos-feeds/listed
 Unit=atomos-feeds-sets.service
 
 [Install]
@@ -145,14 +148,17 @@ After=nftables.service
 
 [Service]
 Type=oneshot
+ExecStartPre=/usr/lib/atomos/atomos-feeds take listed
 ExecStartPre=/usr/lib/atomos/atomos-feeds load
 ExecStart=/usr/sbin/nft -f /run/atomos-feeds-sets/sets.nft
 ExecStartPost=/usr/lib/atomos/atomos-feeds settle
 Restart=on-failure
 User=atomos-feeds-sets
 Group=atomos-feeds-sets
+SupplementaryGroups=atomos-feeds
 RuntimeDirectory=atomos-feeds-sets
 RuntimeDirectoryPreserve=yes
+ReadWritePaths=-/run/atomos-feeds
 MemoryMax=512M
 TasksMax=4
 TimeoutStartSec=5min
@@ -207,6 +213,9 @@ RestartMaxDelaySec=8min
 User=atomos-feeds
 Group=atomos-feeds
 StateDirectory=atomos-feeds
+RuntimeDirectory=atomos-feeds
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0770
 MemoryMax=512M
 TasksMax=16
 RuntimeMaxSec=10min

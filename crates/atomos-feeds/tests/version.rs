@@ -2,8 +2,8 @@
 
 //! What `atomos-feeds` says run as a program: to `--version`, the one line
 //! every atomos program says, through `atomos_version::Identity` (decision
-//! 0068); to anything but `fetch`, `load` or `settle`, that its units start it
-//! so.
+//! 0068); to anything but `fetch`, `load`, `settle` or `take` of a request,
+//! that its units start it so.
 
 use std::process::Command;
 
@@ -22,7 +22,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 }
 
 #[test]
-fn the_program_asked_anything_but_fetch_load_or_settle_says_so_and_does_nothing() {
+fn the_program_asked_anything_but_what_its_units_ask_says_so_and_does_nothing() {
     let out = Command::new(env!("CARGO_BIN_EXE_atomos-feeds"))
         .arg("prepare")
         .output()
@@ -31,7 +31,10 @@ fn the_program_asked_anything_but_fetch_load_or_settle_says_so_and_does_nothing(
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
-        said.contains("atomos-feeds is started as `fetch`, `load` or `settle` by its units"),
+        said.contains(
+            "atomos-feeds is started as `fetch`, `load`, `settle`, `take changed` or `take \
+             listed` by its units"
+        ),
         "{said}"
     );
 }

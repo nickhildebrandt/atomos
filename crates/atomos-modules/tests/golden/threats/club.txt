@@ -72,7 +72,7 @@ atomos-feeds:!:::::::
 Description=Tell the resolver of each DNS threat feed the fetcher changed
 
 [Path]
-PathChanged=/var/lib/atomos-feeds/changed
+PathExists=/run/atomos-feeds/changed
 Unit=atomos-feeds-load.service
 
 [Install]
@@ -86,13 +86,16 @@ After=unbound.service
 
 [Service]
 Type=oneshot
+ExecStartPre=/usr/lib/atomos/atomos-feeds take changed
 ExecStartPre=/usr/sbin/unbound-control auth_zone_reload feodo.threats.atomos.ts13.de
 ExecStartPre=/usr/sbin/unbound-control auth_zone_reload urlhaus.threats.atomos.ts13.de
 ExecStartPre=/usr/sbin/unbound-control auth_zone_reload threatfox.threats.atomos.ts13.de
 ExecStart=/usr/sbin/unbound-control auth_zone_reload versions.threats.atomos.ts13.de
 Restart=on-failure
 DynamicUser=yes
-SupplementaryGroups=unbound
+X-AtomosLeavesNothing=it writes nothing in /run/atomos-feeds but takes the request the fetcher left there
+SupplementaryGroups=unbound atomos-feeds
+ReadWritePaths=-/run/atomos-feeds
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -142,6 +145,9 @@ User=atomos-feeds
 Group=atomos-feeds
 LoadCredential=feeds_key:/run/atomos-keyring/give
 StateDirectory=atomos-feeds
+RuntimeDirectory=atomos-feeds
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0770
 MemoryMax=512M
 TasksMax=16
 RuntimeMaxSec=10min

@@ -780,6 +780,7 @@ mod tests {
             Context {
                 settings: self.directory.path().join("settings"),
                 directory: self.state(),
+                requests: self.directory.path().join("requests"),
                 credentials: None,
                 transaction: self.directory.path().join("run/sets.nft"),
                 metrics: self.directory.path().join("run/sets.prom"),

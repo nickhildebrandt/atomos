@@ -581,6 +581,58 @@ fn the_fetcher_s_retries_are_claimed_wherever_it_runs_from_what_runs_it() {
 }
 
 #[test]
+fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_filled() {
+    // Wherever a unit fills the firewall's sets -- for a feed a route drops
+    // by, or a service's countries -- no request of the fetcher's is left
+    // once the machine settled (decision 0092).
+    let taken = |config: &atomos_config::schema::Config| {
+        derive(config)
+            .into_iter()
+            .filter(|claim| claim.id == "firewall:sets/request_taken")
+            .collect::<Vec<_>>()
+    };
+    let narrowed = format!("{GATEWAY}    countries: [DE]\n");
+    let mut config = forwarding(&narrowed);
+    let claimed = taken(&config);
+    assert_eq!(claimed.len(), 1, "{claimed:?}");
+    assert_eq!(claimed[0].origin.field, "firewall.routes");
+    assert_eq!(claimed[0].level, Level::Three);
+    assert_eq!(
+        claimed[0].check,
+        Check::CommandSucceeds {
+            argv: ["test", "!", "-e", "/run/atomos-feeds/listed"]
+                .map(str::to_owned)
+                .to_vec(),
+        }
+    );
+    // Broken by a request made while the path unit sees nothing; mended by
+    // starting it, which starts the loader for a request already there.
+    assert_eq!(
+        claimed[0].breaker,
+        Breaker::Commands {
+            breaks: "systemctl stop atomos-feeds-sets.path && : > '/run/atomos-feeds/listed'"
+                .to_owned(),
+            mends: "systemctl start atomos-feeds-sets.path".to_owned(),
+        }
+    );
+    // Nothing forwarded: the service's countries alone.
+    config.firewall.routes.clear();
+    let claimed = taken(&config);
+    assert_eq!(claimed.len(), 1, "{claimed:?}");
+    assert_eq!(claimed[0].origin.field, "services.countries");
+    // The resolver's feeds alone fill no set, and nothing is claimed of one.
+    let mut config = forwarding(GATEWAY);
+    config.firewall.routes.clear();
+    assert!(fetched(&config).is_some());
+    assert_eq!(taken(&config), []);
+    assert!(
+        derive(&config)
+            .iter()
+            .any(|claim| claim.id == "dns:threats/request_taken")
+    );
+}
+
+#[test]
 fn countries_on_a_port_the_machine_sends_from_are_refused() {
     // A WireGuard access answers on 51820 and begins handshakes from it as
     // its keys age: a service narrowed there would drop a peer's answers.

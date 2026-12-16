@@ -11,12 +11,23 @@
 //! checks and keeps it, each apart from the others: a feed that fails keeps
 //! its last good version, and the rest go on. Where a zone changed, the
 //! versions' zone ([`crate::zone::VERSIONS`]) is written again, then the
-//! file [`kept::CHANGED`], and its path unit starts the resolver's loader,
-//! which tells the resolver to read the zones again; where a list changed,
-//! the file [`kept::LISTED`], whose path unit starts the firewall's. Until
-//! a feed's first version is kept, the resolver has no file for its zone,
-//! says so once, and refuses nothing by it -- Unbound 1.26 starts on a zone
-//! file that is not there -- and the firewall's set of it is empty.
+//! request [`CHANGED`] for the resolver's loader, which tells the resolver
+//! to read the zones again; where a list changed, the request [`LISTED`]
+//! for the firewall's. Until a feed's first version is kept, the resolver
+//! has no file for its zone, says so once, and refuses nothing by it --
+//! Unbound 1.26 starts on a zone file that is not there -- and the
+//! firewall's set of it is empty.
+//!
+//! A request is a file in [`REQUESTS`], and a loader's path unit starts it
+//! for as long as the file is there (`PathExists=`); the loader's first
+//! step, `atomos-feeds take <request>`, removes it before anything is read.
+//! So a request made while the loader runs is there once it ended, and
+//! systemd, which checks a path unit's paths again as the unit it starts
+//! ends, starts it again: none is lost. A path unit that started its unit
+//! when a file was written (`PathChanged=`) watches nothing while that unit
+//! runs, and a list the fetcher wrote while the firewall's loader read the
+//! one before -- at boot, where Debian's firewall starts it -- stayed
+//! unloaded until the next list (stage 3 at d03b39fa).
 //!
 //! Each version kept refuses the feed's canary beside what it lists
 //! ([`Feed::canary`]). A feed of addresses is written as atomos's own zone,
@@ -101,6 +112,19 @@ pub type Resolving = Box<dyn Fn(&str) -> Vec<IpAddr>>;
 /// feed's last good version.
 pub const DIRECTORY: &str = "/var/lib/atomos-feeds";
 
+/// The runtime directory systemd makes for the fetcher, kept until the
+/// machine stops, where it leaves a request for each loader: its own, and
+/// its group's, whom each loader is in, to take a request away.
+pub const REQUESTS: &str = "/run/atomos-feeds";
+
+/// The request the fetcher leaves once a run changed a zone, which starts
+/// the resolver's loader.
+pub const CHANGED: &str = "changed";
+
+/// The request the fetcher leaves once a run changed a list, which starts
+/// the firewall's loader.
+pub const LISTED: &str = "listed";
+
 /// Where the firewall's loader writes the transaction that fills its sets,
 /// in the runtime directory systemd makes for it, which `nft` then reads.
 pub const TRANSACTION: &str = "/run/atomos-feeds-sets/sets.nft";
@@ -124,6 +148,8 @@ pub struct Context {
     pub settings: PathBuf,
     /// Where every feed's last good version is kept.
     pub directory: PathBuf,
+    /// Where the fetcher leaves its requests to the loaders.
+    pub requests: PathBuf,
     /// Where systemd put the unit's credentials, if it did.
     pub credentials: Option<PathBuf>,
     /// Where the firewall's loader writes its transaction.
@@ -151,6 +177,7 @@ impl std::fmt::Debug for Context {
             .debug_struct("Context")
             .field("settings", &self.settings)
             .field("directory", &self.directory)
+            .field("requests", &self.requests)
             .field("credentials", &self.credentials)
             .field("transaction", &self.transaction)
             .field("metrics", &self.metrics)
@@ -169,6 +196,7 @@ impl Context {
         Self {
             settings: PathBuf::from(settings::FILE),
             directory: PathBuf::from(DIRECTORY),
+            requests: PathBuf::from(REQUESTS),
             credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
             transaction: PathBuf::from(TRANSACTION),
             metrics: PathBuf::from(METRICS),
@@ -256,22 +284,22 @@ pub fn run(
     journal: &mut dyn Write,
 ) -> u8 {
     let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
-    let run = match rest.as_slice() {
-        [asked] if asked == "fetch" => Command::Fetch,
-        [asked] if asked == "load" => Command::Load,
-        [asked] if asked == "settle" => Command::Settle,
-        _ => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!(
-                    "asked {rest:?}: atomos-feeds is started as `fetch`, `load` or `settle` by \
-                     its units"
-                ),
-            );
-            return 2;
-        }
+    let run = command(&rest);
+    let Some(run) = run else {
+        say(
+            journal,
+            Priority::Error,
+            format_args!(
+                "asked {rest:?}: atomos-feeds is started as `fetch`, `load`, `settle`, `take \
+                 {CHANGED}` or `take {LISTED}` by its units"
+            ),
+        );
+        return 2;
     };
+    // A request is taken before anything is read, and needs no settings.
+    if let Command::Take(request) = run {
+        return taken(&context.requests.join(request), journal);
+    }
     let settings = match std::fs::read_to_string(&context.settings)
         .map_err(|error| atomos_journal::said(&error))
         .and_then(|text| settings::read(&text).map_err(|error| atomos_journal::said(&error)))
@@ -287,9 +315,9 @@ pub fn run(
         }
     };
     match run {
-        Command::Fetch => {}
         Command::Load => return crate::loading::run(&settings, context, journal),
         Command::Settle => return crate::settling::run(&settings, context, journal),
+        Command::Fetch | Command::Take(_) => {}
     }
     let (needed, resolved) = needed(&settings, context, journal);
     let mut changes = Changes::default();
@@ -318,7 +346,7 @@ pub fn run(
     }
     if changes.list
         && let Err(error) = kept::replaced(
-            &context.directory.join(kept::LISTED),
+            &context.requests.join(LISTED),
             format!("{}\n", context.now).as_bytes(),
         )
     {
@@ -339,7 +367,7 @@ pub fn run(
         )
         .and_then(|()| {
             kept::replaced(
-                &context.directory.join(kept::CHANGED),
+                &context.requests.join(CHANGED),
                 format!("{}\n", context.now).as_bytes(),
             )
         })
@@ -356,6 +384,21 @@ pub fn run(
     if again { RETRY } else { 0 }
 }
 
+/// The command `rest`, the words after the program's name, asks for: none
+/// where it is not one the units start it with.
+fn command(rest: &[OsString]) -> Option<Command> {
+    match rest {
+        [asked] if asked == "fetch" => Some(Command::Fetch),
+        [asked] if asked == "load" => Some(Command::Load),
+        [asked] if asked == "settle" => Some(Command::Settle),
+        [asked, request] if asked == "take" => [CHANGED, LISTED]
+            .into_iter()
+            .find(|name| request == name)
+            .map(Command::Take),
+        _ => None,
+    }
+}
+
 /// What a run was asked to do: its command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
@@ -365,6 +408,31 @@ enum Command {
     Load,
     /// Follow the transaction `nft` committed.
     Settle,
+    /// Take a request away, by its name: [`CHANGED`] or [`LISTED`].
+    Take(&'static str),
+}
+
+/// The request at `place` taken away, as a loader's first step: its exit
+/// status, 0 where it is gone -- or was never made, or its directory not
+/// made yet, before the fetcher's first run -- and 2, said, where it
+/// stays: its path unit would start the loader again and again.
+fn taken(place: &Path, journal: &mut dyn Write) -> u8 {
+    match std::fs::remove_file(place) {
+        Ok(()) => 0,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "the request {} could not be taken: {}",
+                    place.display(),
+                    atomos_journal::said(&error)
+                ),
+            );
+            2
+        }
+    }
 }
 
 /// The addresses `resolved` -- what the names never refused resolve to now
@@ -967,7 +1035,9 @@ mod tests {
 
     use atomos_testkit::published::{Document, Published};
 
-    use super::{Context, DIRECTORY, RETRIES, RETRY, about, resolved, run};
+    use super::{
+        CHANGED, Context, DIRECTORY, LISTED, REQUESTS, RETRIES, RETRY, about, resolved, run,
+    };
     use crate::feed::Feed;
     use crate::{kept, settings};
 
@@ -996,6 +1066,7 @@ mod tests {
             let published = Published::start();
             let directory = tempfile::tempdir().expect("a directory");
             std::fs::create_dir(directory.path().join("state")).expect("the state");
+            std::fs::create_dir(directory.path().join("requests")).expect("the requests");
             std::fs::create_dir(directory.path().join("credentials")).expect("credentials");
             std::fs::write(directory.path().join("settings"), settings).expect("settings");
             std::fs::write(
@@ -1029,6 +1100,7 @@ mod tests {
             Context {
                 settings: self.directory.path().join("settings"),
                 directory: self.state(),
+                requests: self.requests(),
                 credentials: Some(self.directory.path().join("credentials")),
                 transaction: self.directory.path().join("sets.nft"),
                 metrics: self.directory.path().join("sets.prom"),
@@ -1109,6 +1181,10 @@ mod tests {
             self.directory.path().join("state")
         }
 
+        fn requests(&self) -> PathBuf {
+            self.directory.path().join("requests")
+        }
+
         fn read(path: &Path) -> String {
             std::fs::read_to_string(path).expect("a file")
         }
@@ -1124,7 +1200,7 @@ mod tests {
         }
 
         fn changed(&self) -> bool {
-            let place = self.state().join(kept::CHANGED);
+            let place = self.requests().join(CHANGED);
             let was = place.exists();
             if was {
                 std::fs::remove_file(place).expect("removed");
@@ -1367,9 +1443,9 @@ mod tests {
              refuses\n"
         );
         // Unchanged, it is no change; one that cannot be kept is said.
-        std::fs::remove_file(world.state().join(kept::LISTED)).expect("removed");
+        std::fs::remove_file(world.requests().join(LISTED)).expect("removed");
         let (_, said) = world.run(Feed::Drop.interval());
-        assert!(!world.state().join(kept::LISTED).exists(), "{said}");
+        assert!(!world.requests().join(LISTED).exists(), "{said}");
         std::fs::remove_file(world.state().join(kept::RESOLVED)).expect("removed");
         std::fs::create_dir(world.state().join(format!("{}.new", kept::RESOLVED)))
             .expect("in the way");
@@ -1687,7 +1763,7 @@ mod tests {
     fn a_changed_zone_the_loader_cannot_be_told_of_is_an_error() {
         let world = World::new("feed feodo\n");
         world.serve(Feed::Feodo, "45.33.32.156\n");
-        std::fs::create_dir(world.state().join(kept::CHANGED)).expect("a directory in its place");
+        std::fs::create_dir(world.requests().join(CHANGED)).expect("a directory in its place");
         let (status, said) = world.run(0);
         assert_eq!(status, 2);
         assert!(
@@ -1706,8 +1782,17 @@ mod tests {
         );
         assert_eq!(
             String::from_utf8_lossy(&journal),
-            "<3>atomos-feeds: asked []: atomos-feeds is started as `fetch`, `load` or `settle` \
-             by its units\n"
+            "<3>atomos-feeds: asked []: atomos-feeds is started as `fetch`, `load`, `settle`, \
+             `take changed` or `take listed` by its units\n"
+        );
+        // A request it does not know of is no request to take.
+        let mut journal = Vec::new();
+        let asked = ["p", "take", "resolved"].map(OsString::from);
+        assert_eq!(run(asked, &world.context(0), &mut journal), 2);
+        assert!(
+            String::from_utf8_lossy(&journal).contains("asked [\"take\", \"resolved\"]"),
+            "{}",
+            String::from_utf8_lossy(&journal)
         );
         let (status, said) = world.run(0);
         assert_eq!(status, 2);
@@ -1715,6 +1800,64 @@ mod tests {
         assert!(said.contains("adblock"), "{said}");
         std::fs::remove_file(world.directory.path().join("settings")).expect("removed");
         assert_eq!(world.run(0).0, 2);
+    }
+
+    /// `atomos-feeds take <request>` in `world`, at no moment in
+    /// particular: its exit status, and what it said.
+    fn taking(world: &World, request: &str) -> (u8, String) {
+        let mut journal = Vec::new();
+        let asked = ["atomos-feeds", "take", request].map(OsString::from);
+        let status = run(asked, &world.context(0), &mut journal);
+        (status, String::from_utf8(journal).expect("text"))
+    }
+
+    #[test]
+    fn a_loader_takes_the_fetcher_s_request_before_it_reads_and_the_next_one_stays() {
+        // A changed zone and a changed list leave a request each, which
+        // each loader takes, settings or none: a loader's first step.
+        let world = World::new("feed feodo\nblocked feodo\n");
+        world.serve(Feed::Feodo, "50.16.16.211\n");
+        assert_eq!(world.run(0).0, 0);
+        std::fs::remove_file(world.directory.path().join("settings")).expect("removed");
+        for request in [CHANGED, LISTED] {
+            assert!(world.requests().join(request).is_file(), "{request}");
+            assert_eq!(taking(&world, request), (0, String::new()));
+            assert!(!world.requests().join(request).exists(), "{request}");
+            // Taken where there is none -- a load the ruleset started -- it
+            // is no failure.
+            assert_eq!(taking(&world, request), (0, String::new()));
+        }
+        // Nor before the fetcher's first run made the directory.
+        std::fs::remove_dir(world.requests()).expect("removed");
+        assert_eq!(taking(&world, LISTED), (0, String::new()));
+        // A request made after it was taken -- a list fetched while the
+        // loader reads the one before -- stays for the next run.
+        std::fs::create_dir(world.requests()).expect("made again");
+        std::fs::write(
+            world.directory.path().join("settings"),
+            "feed feodo\nblocked feodo\n",
+        )
+        .expect("settings");
+        assert_eq!(taking(&world, LISTED).0, 0);
+        world.serve(Feed::Feodo, "50.16.16.211\n45.33.32.156\n");
+        assert_eq!(world.run(Feed::Feodo.interval()).0, 0);
+        assert!(world.requests().join(LISTED).is_file());
+    }
+
+    #[test]
+    fn a_request_that_cannot_be_taken_is_an_error_its_loader_fails_on() {
+        let world = World::new("feed feodo\nblocked feodo\n");
+        // A directory in its place, which no unlink takes.
+        std::fs::create_dir(world.requests().join(LISTED)).expect("in the way");
+        let (status, said) = taking(&world, LISTED);
+        assert_eq!(status, 2);
+        assert!(
+            said.starts_with(&format!(
+                "<3>atomos-feeds: the request {} could not be taken: ",
+                world.requests().join(LISTED).display()
+            )),
+            "{said}"
+        );
     }
 
     /// DB-IP's database, packed as DB-IP packs it.
@@ -1773,11 +1916,11 @@ mod tests {
             list(Feed::Countries).ends_with("2.16.0.0,2.16.1.255,DE\n2.16.2.0,2.16.2.255,AT\n")
         );
         assert!(!kept::zone_file(&world.state(), Feed::Drop).exists());
-        assert!(world.state().join(kept::LISTED).exists());
+        assert!(world.requests().join(LISTED).exists());
         // The versions' zone names the resolver's feeds alone.
         let versions = World::read(&world.state().join(kept::VERSIONS));
         assert!(!versions.contains("drop."), "{versions}");
-        std::fs::remove_file(world.state().join(kept::LISTED)).expect("removed");
+        std::fs::remove_file(world.requests().join(LISTED)).expect("removed");
         assert!(world.changed());
         // Within their intervals, DROP and DB-IP are not asked again.
         let (status, said) = world.run(100 + 3599);
@@ -1790,7 +1933,7 @@ mod tests {
              <6>atomos-feeds: countries: 2 entries, asked 59 minutes ago, and again 1440 \
              minutes after that\n"
         );
-        assert!(!world.state().join(kept::LISTED).exists());
+        assert!(!world.requests().join(LISTED).exists());
         assert!(!world.changed());
         // A day on, DROP is asked again, and lists the same.
         let (_, said) = world.run(100 + 86_400);
@@ -2079,10 +2222,10 @@ mod tests {
         );
         assert!(!kept::list_file(&world.state(), Feed::Drop).exists());
         assert!(!kept::list_file(&world.state(), Feed::Countries).exists());
-        assert!(world.state().join(kept::LISTED).exists());
+        assert!(world.requests().join(LISTED).exists());
         // A list changed that the firewall cannot be told of.
-        std::fs::remove_file(world.state().join(kept::LISTED)).expect("removed");
-        std::fs::create_dir(world.state().join(kept::LISTED)).expect("a directory in its place");
+        std::fs::remove_file(world.requests().join(LISTED)).expect("removed");
+        std::fs::create_dir(world.requests().join(LISTED)).expect("a directory in its place");
         world.serve(Feed::Drop, "1.10.16.0/20\n");
         let (status, said) = world.run(Feed::Countries.oldest() + 2);
         assert_eq!(status, 2);
@@ -2106,6 +2249,7 @@ mod tests {
         );
         let context = Context::of_the_machine();
         assert_eq!(context.directory, Path::new(DIRECTORY));
+        assert_eq!(context.requests, Path::new(REQUESTS));
         assert!(format!("{context:?}").contains("/etc/atomos/feeds"));
         assert!(format!("{context:?}").contains("/run/atomos-feeds-sets/sets.prom"));
         assert!(format!("{context:?}").contains("/usr/share/atomos-feeds"));

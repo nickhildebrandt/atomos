@@ -23,7 +23,9 @@
 
 use std::net::Ipv4Addr;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reassigned};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reassigned, request_taken,
+};
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
 use crate::schema::firewall::{
@@ -291,7 +293,28 @@ fn reputation(config: &Config) -> Vec<Expectation> {
         });
     }
     out.extend(narrowed_to_countries(config));
+    out.extend(sets_requested(config));
     out
+}
+
+/// That the fetcher's request to fill the firewall's sets again is taken,
+/// wherever a unit fills them: for a feed a route drops by, where it is
+/// said, or else for a service's countries.
+fn sets_requested(config: &Config) -> Option<Expectation> {
+    let fetched = crate::threats::fetched(config)?;
+    let origin = match config.firewall.routes.first() {
+        Some(route) if !fetched.blocked.is_empty() => {
+            Origin::placed("firewall.routes", &route.from)
+        }
+        _ if !fetched.countries.is_empty() => Origin::defaulted("services.countries"),
+        _ => return None,
+    };
+    Some(request_taken(
+        crate::threats::SETS,
+        atomos_feeds::program::LISTED,
+        "firewall:sets/request_taken",
+        origin,
+    ))
 }
 
 /// Each service narrowed to countries: its set claimed filled from a

@@ -480,9 +480,35 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
             "dns:threats/fetched/feodo",
             "dns:threats/allows/files.example.net",
             "dns:threats/allows/files.example.net/because",
+            "dns:threats/request_taken",
             "dns:threats/retried",
         ]
     );
+    // The fetcher's request taken: none left once the machine settled;
+    // broken by one made while the path unit sees nothing, and mended by
+    // starting it again, which starts the loader for a request already
+    // there.
+    let taken = claims
+        .iter()
+        .find(|claim| claim.id == "dns:threats/request_taken")
+        .expect("claimed");
+    assert_eq!(
+        taken.check,
+        Check::CommandSucceeds {
+            argv: ["test", "!", "-e", "/run/atomos-feeds/changed"]
+                .map(str::to_owned)
+                .to_vec(),
+        }
+    );
+    assert_eq!(
+        taken.breaker,
+        Breaker::Commands {
+            breaks: "systemctl stop atomos-feeds-load.path && : > '/run/atomos-feeds/changed'"
+                .to_owned(),
+            mends: "systemctl start atomos-feeds-load.path".to_owned(),
+        }
+    );
+    assert_eq!(taken.origin.field, "dns");
     // The fetcher's backoff, as systemd loaded its unit, and broken by a
     // drop-in that takes its status away.
     let retried = claims

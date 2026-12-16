@@ -1196,6 +1196,32 @@ fn drop_in(unit: &str, sections: &[(Section, &str)]) -> (String, String) {
     )
 }
 
+/// That the fetcher's `request` for the loader `service` (decisions 0089
+/// and 0092) is taken: no request is left in the fetcher's requests'
+/// directory once the machine settled -- the loader's path unit starts it
+/// while the request is there, and its first step takes it away. Claimed
+/// as `id`, from `origin`. Broken by a request made while the path unit
+/// is stopped, which sees nothing; mended by starting it again, which
+/// starts the loader at once for a request already there -- what a path
+/// unit that only watched a file being written would not do, and so not
+/// what a list fetched while the loader ran would get either.
+fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expectation {
+    let path = format!("{}/{request}", atomos_feeds::program::REQUESTS);
+    let place = quoted(&path);
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl stop {service}.path && : > {place}"),
+            mends: format!("systemctl start {service}.path"),
+        },
+        id: id.to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["test".to_owned(), "!".to_owned(), "-e".to_owned(), path],
+        },
+    }
+}
+
 /// A word as `sh` reads it back: in single quotes, each single quote in it
 /// closed, escaped and opened again -- an address, a path or a network's name
 /// may hold one.

@@ -150,7 +150,9 @@ pub struct Service {
     ///
     /// The escape from `ProtectSystem=strict`, and deliberately a list of
     /// exceptions rather than a switch: each one is visible in the unit and
-    /// in review.
+    /// in review. A path another service makes, which may not be there yet
+    /// as this one starts, is written with systemd's `-` before it: left
+    /// out where it is not there, where systemd would refuse to start.
     pub writable: Vec<String>,
     /// Paths it reads that it cannot start without: a path missing is a unit
     /// that does not start and says why, rather than a service that answers
@@ -746,6 +748,12 @@ pub struct Directories {
     /// firewall's sets' metrics. Never for a user of the moment, whose
     /// files would be left to whoever is given its uid next (§12b).
     pub runtime_preserved: bool,
+    /// Whether the members of its group may make and remove files under
+    /// `/run` too (`RuntimeDirectoryMode=0770`), and nobody else may look:
+    /// where it leaves requests that services of other accounts take away,
+    /// each of which is in its group ([`Watch`]). Never for a user of the
+    /// moment, whose group is its own.
+    pub runtime_shared: bool,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
 }
@@ -1066,6 +1074,9 @@ fn directories(out: &mut String, service: &Service) {
     }
     if service.directories.runtime_preserved {
         let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+    }
+    if service.directories.runtime_shared {
+        let _ = writeln!(out, "RuntimeDirectoryMode=0770");
     }
     if service.directories.operator_service {
         let _ = writeln!(
@@ -2394,20 +2405,31 @@ pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
         .map_err(doing(format!("enabling {name}")))
 }
 
-/// A path unit: a service started whenever a file is written.
+/// A path unit: a service started for as long as a request of another's
+/// is there, which the service takes away before it reads anything.
+///
+/// Level-triggered (`PathExists=`), never edge-triggered (`PathChanged=`):
+/// systemd watches no path of a path unit while the unit it starts runs,
+/// and checks its paths again as that unit ends. A request made while the
+/// service runs is still there then, and the service is started again; a
+/// file written while it ran would be missed until the next write
+/// (systemd.path(5), stage 3 at d03b39fa).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Watch<'a> {
     /// The service it starts, without `.service`; the path unit has its name.
     pub service: &'a str,
     /// What it is for, one line.
     pub description: &'a str,
-    /// The file whose writing starts the service (`PathChanged=`): each time
-    /// a writer closes it, or another file is renamed over it -- and, where
-    /// it is not there yet, once it is made.
+    /// The request, a file whose being there starts the service
+    /// (`PathExists=`): at once where it is there as the path unit starts,
+    /// once it is made, and again as the service ends where it was made
+    /// again. The service's first step removes it, or it is started again
+    /// and again until systemd's start limit fails it.
     pub file: &'a str,
 }
 
-/// Write a path unit for a service, and enable it for `paths.target`.
+/// Write a path unit for a service, started by a request
+/// ([`Watch::file`]), and enable it for `paths.target`.
 ///
 /// # Errors
 ///
@@ -2441,7 +2463,7 @@ pub fn watch(rootfs: &mut Rootfs, watch: &Watch<'_>) -> Result<(), Error> {
                  Description={}\n\
                  \n\
                  [Path]\n\
-                 PathChanged={}\n\
+                 PathExists={}\n\
                  Unit={}.service\n\
                  \n\
                  [Install]\n\

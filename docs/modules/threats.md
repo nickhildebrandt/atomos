@@ -42,16 +42,34 @@ What the build writes for it:
   reach a publisher (below).
   Each feed is asked over HTTPS by `atomos-https` whether it changed, read
   whole, checked and kept; the versions' zone is written again where a zone
-  changed, and `changed` last. Feeds are asked over IPv4 only: IPv6 is off
+  changed, and the request `changed` last -- `listed` where a list changed
+  -- in `/run/atomos-feeds`, its runtime directory, kept until the machine
+  stops and its group's to take a request away (below). Feeds are asked over IPv4 only: IPv6 is off
   as a stack in every atomos image, so a publisher's IPv6 address is never
   tried. `atomos dns why` likewise asks the machine's resolver and its
   upstream resolvers, which are IPv4 addresses (`dns.upstream`), from an
   IPv4 socket alone.
 - **The loader**, `atomos-feeds-load.service`, started by
-  `atomos-feeds-load.path` when `changed` is written: a user systemd makes
-  up for it, in Unbound's group, on local sockets alone, which runs
+  `atomos-feeds-load.path` while the request `/run/atomos-feeds/changed`
+  is there: a user systemd makes up for it, in Unbound's group and the
+  fetcher's, on local sockets alone, which takes the request away
+  (`atomos-feeds take changed`) and then runs
   `unbound-control auth_zone_reload <zone>` for each feed's zone and the
   versions'.
+- **Requests, never lost.** A path unit watches nothing while the unit it
+  starts runs, and checks its paths again as that unit ends
+  (systemd.path(5)). Each loader is therefore started while its request
+  is there (`PathExists=`) and takes it before it reads anything: a
+  request the fetcher makes while the loader runs is there as it ends, and
+  starts it again. A path unit started by a file being written
+  (`PathChanged=`), as the first build had it, missed a list fetched while
+  Debian's firewall had the loader read the one before at boot, and the
+  firewall dropped nothing by it until the next list changed (stage 3 at
+  d03b39fa). The loaders are in the fetcher's group, `atomos-feeds`, which
+  may make and remove files in `/run/atomos-feeds` alone
+  (`RuntimeDirectoryMode=0770`), and write nothing else there
+  (`ReadWritePaths=-/run/atomos-feeds`, left out until the fetcher's first
+  run makes it).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/threats`, where
   a feed needs abuse.ch's key: the unit's credential `feeds_key` is the
   vault entry `dns.feeds_key` names.
@@ -316,9 +334,10 @@ What the build writes for it, beside the fetcher's:
   set at most -- which the unit then loads with `nft -f`; then
   `atomos-feeds settle` forgets the connections the kernel tracks to or
   from a network of a feed's set, over `ctnetlink`, and puts what each set
-  holds where the monitoring reads it. Started by
-  `atomos-feeds-sets.path` once the fetcher wrote
-  `/var/lib/atomos-feeds/listed`, pulled in by Debian's `nftables.service`
+  holds where the monitoring reads it -- each run beginning with
+  `atomos-feeds take listed`. Started by
+  `atomos-feeds-sets.path` while the fetcher's request
+  `/run/atomos-feeds/listed` is there, pulled in by Debian's `nftables.service`
   each time it starts, and restarted by
   `nftables.service.d/20-atomos-feeds-sets.conf` each time it reloads --
   both load the ruleset, which empties the sets.
@@ -514,14 +533,18 @@ what it allows.
   (the prober refused where the internet reaches in; the SYN proxy, the
   window scale, the bogons, a forged source and the scan of open ports are
   asked of no port narrowed to countries,
-  whose rule drops the prober before them), and `firewall:blocked/off`
+  whose rule drops the prober before them), `firewall:sets/request_taken`
+  (no request of the fetcher's left once the machine settled; broken by
+  one made while the path unit is stopped, mended by starting it, which
+  starts the loader for a request already there), and `firewall:blocked/off`
   where the project turned it off. The world serves pages as text and no
   version of DB-IP's gzip -- its host answers 404, so that the fetcher
   reached it and does not retry it -- and the countries' claims hold by the
   floor.
 - **Claims**: `dns:threats/<feed>` (its canary refused and the refusal
   logged), `dns:threats/<feed>/version`, `dns:threats/fetched/<feed>`,
-  `dns:threats/allows/<name>`, and the two units' ceilings; where the
+  `dns:threats/allows/<name>`, `dns:threats/request_taken` (as the
+  firewall's), and the two units' ceilings; where the
   project turns the protection off, `dns:threats/off` alone (no file of the
   resolver's configuration opens a response policy zone). And wherever the
   fetcher runs -- for the resolver, the firewall's sets or a service's

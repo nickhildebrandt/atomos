@@ -261,6 +261,14 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
                 .to_owned(),
         );
     }
+    if service.directories.runtime_shared {
+        return Some(
+            "a user of the moment shares its runtime directory with its group, which is its own \
+             and no other service's: it runs as an account whose group the services it leaves \
+             requests for are in (§12b)"
+                .to_owned(),
+        );
+    }
     let reaches_zfs = service.devices.contains(&Device::Zfs);
     if service.leaves_nothing.is_none() && (reaches_zfs || !service.writable.is_empty()) {
         let what = service.writable.first().map_or_else(

@@ -203,6 +203,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             logs: vec!["thing".to_owned()],
             runtime: vec!["thing".to_owned()],
             runtime_preserved: false,
+            runtime_shared: false,
             configuration: vec!["thing".to_owned()],
         },
         ..plain()
@@ -1475,6 +1476,7 @@ fn every_shape() -> Vec<Service> {
                 logs: vec!["app".to_owned()],
                 runtime: vec!["app".to_owned()],
                 runtime_preserved: false,
+                runtime_shared: false,
                 configuration: vec!["app".to_owned()],
             },
             writable: vec!["/srv/app".to_owned()],
@@ -2799,17 +2801,17 @@ fn a_timer_that_cannot_be_written_says_which_one() {
     );
 }
 
-/// A path unit that starts a service when its settings are written.
+/// A path unit that starts a service while another's request is there.
 fn on_settings() -> Watch<'static> {
     Watch {
         service: "thing",
         description: "Do the thing again when its settings change",
-        file: "/etc/thing/settings",
+        file: "/run/asker/thing",
     }
 }
 
 #[test]
-fn a_path_unit_starts_its_service_when_its_file_is_written() {
+fn a_path_unit_starts_its_service_while_its_request_is_there() {
     let mut rootfs = Rootfs::new();
     systemd::watch(&mut rootfs, &on_settings()).expect("a writable tree");
     let unit = String::from_utf8(
@@ -2822,7 +2824,11 @@ fn a_path_unit_starts_its_service_when_its_file_is_written() {
     let said = directives(&unit);
     for (directive, value) in [
         ("Description", "Do the thing again when its settings change"),
-        ("PathChanged", "/etc/thing/settings"),
+        // Level-triggered: checked again as the service ends, so that a
+        // request made while it ran starts it again; a file written while
+        // it ran would be missed by `PathChanged=`, which watches nothing
+        // then.
+        ("PathExists", "/run/asker/thing"),
         ("Unit", "thing.service"),
         ("WantedBy", "paths.target"),
     ] {
@@ -2832,6 +2838,7 @@ fn a_path_unit_starts_its_service_when_its_file_is_written() {
             "{unit}"
         );
     }
+    assert!(!said.contains_key("PathChanged"), "{unit}");
     assert_eq!(
         rootfs
             .entry("/etc/systemd/system/paths.target.wants/thing.path")
@@ -2853,15 +2860,15 @@ fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
             ..on_settings()
         },
         Watch {
-            file: "/etc/thing/settings\nPathExists=/",
+            file: "/run/asker/thing\nPathExists=/",
             ..on_settings()
         },
         Watch {
-            file: "etc/thing/settings",
+            file: "run/asker/thing",
             ..on_settings()
         },
         Watch {
-            file: "/etc/thing/its settings",
+            file: "/run/asker/its thing",
             ..on_settings()
         },
     ] {

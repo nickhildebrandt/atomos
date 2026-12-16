@@ -259,7 +259,12 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     let unit = text(&image, "/etc/systemd/system/atomos-feeds-sets.service");
     for line in [
         "After=nftables.service\n",
-        "ExecStartPre=/usr/lib/atomos/atomos-feeds load\n",
+        // The fetcher's request taken before anything is read, so that one
+        // made while it reads is there as it ends, and starts it again.
+        "ExecStartPre=/usr/lib/atomos/atomos-feeds take listed\n\
+         ExecStartPre=/usr/lib/atomos/atomos-feeds load\n",
+        "SupplementaryGroups=atomos-feeds\n",
+        "ReadWritePaths=-/run/atomos-feeds\n",
         "ExecStart=/usr/sbin/nft -f /run/atomos-feeds-sets/sets.nft\n",
         "ExecStartPost=/usr/lib/atomos/atomos-feeds settle\n",
         "User=atomos-feeds-sets\n",
@@ -289,8 +294,22 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     );
     let path = text(&image, "/etc/systemd/system/atomos-feeds-sets.path");
     assert!(
-        path.contains("PathChanged=/var/lib/atomos-feeds/listed\n"),
+        path.contains("\nPathExists=/run/atomos-feeds/listed\n"),
         "{path}"
+    );
+    // The requests' directory is the fetcher's, its group's to take one
+    // from, kept until the machine stops.
+    let fetcher = text(&image, "/etc/systemd/system/atomos-feeds.service");
+    assert!(
+        fetcher.contains(
+            "\nRuntimeDirectory=atomos-feeds\nRuntimeDirectoryPreserve=yes\n\
+             RuntimeDirectoryMode=0770\n"
+        ),
+        "{fetcher}"
+    );
+    assert_eq!(
+        atomos_feeds::program::REQUESTS,
+        format!("/run/{}", atomos_config::threats::ACCOUNT)
     );
     let settings = text(&image, "/etc/atomos/feeds");
     assert!(

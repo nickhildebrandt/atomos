@@ -132,6 +132,20 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
         "and so does refusing what a threat feed lists, which is fetched from the internet \
          first: the resolver loads no list, and says no version of one",
     ),
+    // The space after each word names the canary's claim alone: the rule
+    // that drops by the set is in the ruleset whatever was fetched, and is
+    // claimed whole (`/dropped`).
+    (
+        "firewall:blocked/feodo ",
+        "and so does dropping what a feed lists: the loader adds a feed's canary to every \
+         version believed, and with none fetched the set is empty -- `nft get element` says \
+         \"No such file or directory\" of the element, not of the set, which the ruleset \
+         declares (stage 3 at d03b39fa)",
+    ),
+    (
+        "firewall:blocked/drop ",
+        "and so does Spamhaus DROP's, for the same reason",
+    ),
     (
         "time:synchronised",
         "and so does following a time server, which only a network reaches",

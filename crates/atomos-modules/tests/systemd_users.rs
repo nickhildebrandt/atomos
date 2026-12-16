@@ -208,6 +208,7 @@ fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
         owned.contains("\nRuntimeDirectory=kept\nRuntimeDirectoryPreserve=yes\n"),
         "{owned}"
     );
+    assert!(!owned.contains("RuntimeDirectoryMode="), "{owned}");
     // Said, it is let through, and the unit says it.
     for service in [writing, zfs] {
         let declared = Service {
@@ -481,4 +482,43 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
         assert!(said.contains("thing") && said.contains(named), "{said}");
         assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
     }
+}
+
+#[test]
+fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
+    // One its group's members may leave and take requests in: an
+    // account's, whose group other services are given, and never a user
+    // of the moment's, whose group is its own.
+    let shared = Service {
+        directories: systemd::Directories {
+            runtime: vec!["asked".to_owned()],
+            runtime_preserved: true,
+            runtime_shared: true,
+            ..systemd::Directories::default()
+        },
+        user: User::Fixed("asker".to_owned()),
+        ..plain()
+    };
+    let asked = unit_of(&shared);
+    assert!(
+        asked.contains(
+            "\nRuntimeDirectory=asked\nRuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0770\n"
+        ),
+        "{asked}"
+    );
+    let sharing = Service {
+        directories: systemd::Directories {
+            runtime_preserved: false,
+            ..shared.directories.clone()
+        },
+        user: User::Dynamic,
+        ..shared
+    };
+    let refused = systemd::install(&mut Rootfs::new(), &sharing)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        refused.contains("a user of the moment shares its runtime directory with its group"),
+        "{refused}"
+    );
 }

@@ -203,6 +203,8 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
         "\nExecStart=/usr/lib/atomos/atomos-feeds fetch\n",
         "\nUser=atomos-feeds\n",
         "\nStateDirectory=atomos-feeds\n",
+        // Its requests to the loaders, its group's to take one away.
+        "\nRuntimeDirectory=atomos-feeds\nRuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0770\n",
         // Up once executed: the boot never waits for the world, and a run
         // that could not reach a publisher is started again after one, two,
         // four and eight minutes (decision 0089).
@@ -218,6 +220,14 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     let timer = text(&image, "/etc/systemd/system/atomos-feeds.timer");
     assert!(timer.contains("\nOnCalendar=*:0/15\n"), "{timer}");
     let loader = text(&image, "/etc/systemd/system/atomos-feeds-load.service");
+    // The fetcher's request taken first, before any zone is read again.
+    assert!(
+        loader.contains(
+            "\nExecStartPre=/usr/lib/atomos/atomos-feeds take changed\n\
+             ExecStartPre=/usr/sbin/unbound-control auth_zone_reload feodo.threats.atomos.ts13.de\n"
+        ),
+        "{loader}"
+    );
     for (line, zone) in [
         ("ExecStartPre", "feodo.threats.atomos.ts13.de"),
         ("ExecStart", "versions.threats.atomos.ts13.de"),
@@ -230,9 +240,18 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
         );
     }
     assert!(
-        loader.contains("\nSupplementaryGroups=unbound\n"),
+        loader.contains("\nSupplementaryGroups=unbound atomos-feeds\n"),
         "{loader}"
     );
+    // The requests' directory alone, where it is there; and why a user of
+    // the moment that may write it leaves nothing there.
+    for line in [
+        "\nReadWritePaths=-/run/atomos-feeds\n",
+        "\nX-AtomosLeavesNothing=it writes nothing in /run/atomos-feeds but takes the request \
+         the fetcher left there\n",
+    ] {
+        assert!(loader.contains(line), "{line:?} in:\n{loader}");
+    }
     assert!(loader.contains("\nDynamicUser=yes\n"), "{loader}");
     // No network of its own; netlink, over which unbound-control lists the
     // machine's addresses to resolve Unbound's control-interface:, and
@@ -245,7 +264,7 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     }
     let watching = text(&image, "/etc/systemd/system/atomos-feeds-load.path");
     assert!(
-        watching.contains("\nPathChanged=/var/lib/atomos-feeds/changed\n"),
+        watching.contains("\nPathExists=/run/atomos-feeds/changed\n"),
         "{watching}"
     );
     assert!(image.exists("/etc/systemd/system/paths.target.wants/atomos-feeds-load.path"));

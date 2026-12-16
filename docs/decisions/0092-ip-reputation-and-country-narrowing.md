@@ -191,8 +191,15 @@ firewall's sets in one transaction, and every list fails open.**
   fifteen countries of the largest networks make 187,000 together, and
   `nft` built a batch of 168,000 in 121 MB of the unit's 512; a feed's set
   that the needed addresses split past it drops nothing, said. A path
-  unit starts it when the
-  fetcher changed a list (`/var/lib/atomos-feeds/listed`); Debian's
+  unit starts it while the fetcher's request is there
+  (`PathExists=/run/atomos-feeds/listed`), and its first step takes the
+  request away (`atomos-feeds take listed`): systemd watches no path of a
+  path unit while the unit it starts runs and checks them again as it
+  ends, so a list fetched during a load starts the next one. Started by a
+  file being written (`PathChanged=`), as first built, such a list stayed
+  unloaded until the next one (stage 3 at d03b39fa, 2026-12-16). The
+  loader is in the fetcher's group, whose runtime directory alone it may
+  write (`RuntimeDirectoryMode=0770`). Debian's
   `nftables.service` pulls it in at every start of the ruleset, and a
   drop-in of that unit restarts it after every reload
   (`ExecReload=/usr/bin/systemctl --no-block restart

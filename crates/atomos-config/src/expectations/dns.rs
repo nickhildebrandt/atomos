@@ -13,7 +13,7 @@
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, RESOLVER, Section, answers, dropped_in,
-    dropped_on_the_way_out, dropped_on_the_way_out_and, told_the_resolver, world,
+    dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
 };
 use crate::schema::Config;
 use crate::schema::networks::Role;
@@ -198,6 +198,15 @@ fn threats(config: &Config) -> Vec<Expectation> {
     for (index, allowed) in protection.allowed.iter().enumerate() {
         out.extend(let_through(index, allowed));
     }
+    // A changed zone read again, however late in the loader's run.
+    out.extend((!protection.feeds.is_empty()).then(|| {
+        request_taken(
+            crate::threats::LOADER,
+            atomos_feeds::program::CHANGED,
+            "dns:threats/request_taken",
+            Origin::defaulted("dns"),
+        )
+    }));
     out
 }
 

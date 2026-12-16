@@ -14,15 +14,16 @@
 //! - **An account of its own**, `atomos-feeds`, which owns the zones it
 //!   keeps in `/var/lib/atomos-feeds`: they outlive each run (§12b).
 //! - **Its units**, through the unit module and so under the baseline: the
-//!   fetcher, with the internet and nothing it may write but its zones,
-//!   started at boot and every quarter of an hour by its timer, and again
-//!   after one, two, four and eight minutes where it could not reach a
-//!   publisher ([`atomos_feeds::program::RETRY`]); and the
-//!   loader, a user of the moment in
-//!   Unbound's group with nothing but local sockets, which tells the
-//!   resolver to read the zones again, started by a path unit once the
-//!   fetcher wrote [`atomos_feeds::kept::CHANGED`]. The fetcher never
-//!   holds the control socket, and the loader never the network.
+//!   fetcher, with the internet and nothing it may write but its zones and
+//!   its requests, started at boot and every quarter of an hour by its
+//!   timer, and again after one, two, four and eight minutes where it could
+//!   not reach a publisher ([`atomos_feeds::program::RETRY`]); and the
+//!   loader, a user of the moment in Unbound's group and the fetcher's
+//!   with nothing but local sockets, which tells the resolver to read the
+//!   zones again, started by a path unit while the fetcher's request
+//!   [`atomos_feeds::program::CHANGED`] is there, which it takes first
+//!   ([`systemd::Watch`]). The fetcher never holds the control socket, and
+//!   the loader never the network.
 //! - **The keyring's table** for it, where it fetches with abuse.ch's key:
 //!   the unit's credential is the vault's entry `dns.feeds_key` names.
 //! - **The resolver's zones and clauses** ([`unbound::protect`]): the
@@ -46,7 +47,9 @@ use atomos_config::schema::{Config, at};
 use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM, SETS};
 use atomos_feeds::feed::Feed;
 use atomos_feeds::floor;
-use atomos_feeds::program::{DIRECTORY, FIRST_RETRY, LAST_RETRY, RETRIES, RETRY, TRANSACTION};
+use atomos_feeds::program::{
+    CHANGED, DIRECTORY, FIRST_RETRY, LAST_RETRY, LISTED, REQUESTS, RETRIES, RETRY, TRANSACTION,
+};
 use atomos_feeds::settings::{CREDENTIAL, FILE, Needed, Settings};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
@@ -437,8 +440,14 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Re
         // wait for the world, and a run that asks to be started again is
         // no failed start (decision 0089).
         kind: Kind::Exec,
+        // Its zones and lists, kept; and its requests to the loaders, each
+        // in its group to take one away, until the machine stops: a boot
+        // loads what is kept by itself.
         directories: systemd::Directories {
             state: vec![ACCOUNT.to_owned()],
+            runtime: vec![ACCOUNT.to_owned()],
+            runtime_preserved: true,
+            runtime_shared: true,
             ..systemd::Directories::default()
         },
         limits: systemd::Limits {
@@ -500,8 +509,21 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Re
     Ok(())
 }
 
-/// The loader, started by the file the fetcher writes where a zone changed:
-/// each feed's zone read again, and the versions' last.
+/// What a loader is given to take the fetcher's request away: the
+/// fetcher's group, and its requests' directory -- where it is there, as
+/// the fetcher makes it on its first run.
+fn taking() -> (Vec<String>, Vec<String>) {
+    (vec![ACCOUNT.to_owned()], vec![format!("-{REQUESTS}")])
+}
+
+/// The command that takes `request` away, each loader's first.
+fn take(request: &str) -> Vec<String> {
+    vec![PROGRAM.to_owned(), "take".to_owned(), request.to_owned()]
+}
+
+/// The loader, started while the request the fetcher leaves where a zone
+/// changed is there: the request taken, then each feed's zone read again,
+/// and the versions' last.
 fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
     let zones: Vec<String> = feeds
         .iter()
@@ -519,13 +541,20 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
         })
         .collect();
     let last = loads.pop().unwrap_or_default();
+    loads.insert(0, take(CHANGED));
+    let (mut groups, writable) = taking();
+    groups.insert(0, "unbound".to_owned());
     systemd::install(
         build.image,
         &Service {
             kind: Kind::Oneshot,
             start_before: loads,
             start: last,
-            groups: vec!["unbound".to_owned()],
+            groups,
+            writable,
+            leaves_nothing: Some(format!(
+                "it writes nothing in {REQUESTS} but takes the request the fetcher left there"
+            )),
             // unbound-control lists the machine's addresses (getifaddrs) to
             // resolve Unbound's control-interface:, and stops where it cannot.
             netlink: true,
@@ -542,7 +571,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
         &systemd::Watch {
             service: LOADER,
             description: "Tell the resolver of each DNS threat feed the fetcher changed",
-            file: &format!("{DIRECTORY}/{}", atomos_feeds::kept::CHANGED),
+            file: &format!("{REQUESTS}/{CHANGED}"),
         },
     )?;
     Ok(())
@@ -556,18 +585,21 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
 /// connections tracked to what the sets hold and puts what each set holds
 /// where the monitoring reads it ([`atomos_feeds::settling`]): in its
 /// runtime directory, kept past the run, which is why the account is a
-/// named one and no user of the moment (§12b). Started by a path unit once
-/// the fetcher wrote [`atomos_feeds::kept::LISTED`], each time Debian's unit
-/// loads the ruleset, which empties the sets, and each time it reloads it,
-/// by [`RELOADED`].
+/// named one and no user of the moment (§12b). Started by a path unit while
+/// the fetcher's request [`LISTED`] is there, which it takes first
+/// ([`systemd::Watch`]), each time Debian's unit loads the ruleset, which
+/// empties the sets, and each time it reloads it, by [`RELOADED`].
 fn sets(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(SETS))?;
+    let (groups, writable) = taking();
     systemd::install(
         build.image,
         &Service {
             kind: Kind::Oneshot,
             user: User::Fixed(SETS.to_owned()),
-            start_before: vec![vec![PROGRAM.to_owned(), "load".to_owned()]],
+            start_before: vec![take(LISTED), vec![PROGRAM.to_owned(), "load".to_owned()]],
+            groups,
+            writable,
             start: vec![NFT.to_owned(), "-f".to_owned(), TRANSACTION.to_owned()],
             start_after: vec![vec![PROGRAM.to_owned(), "settle".to_owned()]],
             capabilities: vec![Capability::ManageNetwork],
@@ -596,7 +628,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
         &systemd::Watch {
             service: SETS,
             description: "Fill the firewall's sets again once the fetcher changed a list",
-            file: &format!("{DIRECTORY}/{}", atomos_feeds::kept::LISTED),
+            file: &format!("{REQUESTS}/{LISTED}"),
         },
     )?;
     let restart = format!("{SETS}.service");
