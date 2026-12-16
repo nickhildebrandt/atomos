@@ -676,8 +676,14 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     (
         "published",
-        "taken from the project's update block as it is assembled, never written; a variant \
-         is a machine of no project's update address",
+        "taken from the project's administrators as it is assembled, never written; a variant \
+         is a machine of a project that admits nobody, whom nobody pushes a version to",
+    ),
+    (
+        "updates",
+        "how versions reach a machine an administrator pushes to, pushed or by stick alone: a \
+         variant is a machine of a project that admits nobody, and the updater's own tests and \
+         stage 3 vary it (decision 0098)",
     ),
 ];
 

@@ -6,26 +6,35 @@ A machine on a disk holds two slots ([decision
 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)): the system
 it runs in one, the other empty or holding the version before. This module
 writes what puts a newer version into the free slot -- `atomos-update`, for a
-machine whose project says where its updates come from ([decision
-0067](../decisions/0067-atomos-writes-its-own-updates.md)) -- and what
-decides whether a new version stays.
+machine whose project admits an administrator, who pushes its versions
+([decisions 0067](../decisions/0067-atomos-writes-its-own-updates.md) and
+[0098](../decisions/0098-versions-pushed-without-a-management-server.md)) --
+and what decides whether a new version stays.
 
 A version is the moment its system was packed, `20261209T0130Z`
-([Q-325](../QUESTIONS.md)). What a project publishes for it is what
-[`atomos release`](../cli.md) writes, in a directory of the machine's name
-under the project's update address:
+([Q-325](../QUESTIONS.md)). Without a Management Server, an administrator's
+[`atomos publish`](../cli.md) pushes it to the machine over mutual TLS, hop by hop
+along its chain of generations, each hop waited for until the machine runs
+it, proven and marked good. What it hands the machine's writer, file by
+file as the writer asks:
 
 | File | What it is |
 | --- | --- |
-| `manifest` | The project, the machine, the version, the root hash, each part's size and SHA-256, and the day it expires -- thirty days after the release -- signed by one of the project's administrators: a list of signatures, each after a line naming its scheme, today `signature ed25519` (OpenSSH's, namespace `atomos-update`) |
+| `manifest` | The project, the machine, the version, the barrier it requires where it is of a later Debian release than the first version published (`requires`), the root hash, each part's size and SHA-256, and the day it expires -- thirty days after it is signed -- signed by one of the project's administrators: a list of signatures, each after a line naming its scheme, today `signature ed25519` (OpenSSH's, namespace `atomos-update`) |
 | `<version>.root.raw` | the system, the build's `<name>.root.raw` |
 | `<version>.root-verity.raw` | its verity partition, the build's `<name>.root-verity.raw` |
 | `<version>.efi` | the UKI that starts it, the build's `<name>.efi` |
 
-Once the machine's boot is complete, its **writer** asks its **fetcher** for
-the manifest, holds it to an administrator's signature, the project, the
-machine, its day, a system other than the one that runs and a version newer
-than it, and only then writes: the UKI that would start the free slot taken
+The administrator's command reaches the machine's **receiver** with a
+certificate its administrator key issued for the one connection, which names
+the machine and the one use it is for -- `update:<machine>` or
+`report:<machine>`. The receiver completes mutual TLS before it reads a
+byte, judges the certificate against the administrators the image lists,
+and relays the connection to the free slot's socket, where systemd starts
+that slot's **writer** on it. The writer asks
+for the manifest, holds it to an administrator's signature, the project,
+the machine, its day, its barrier, a system other than the one that runs
+and a version newer than it, and only then asks for each part and writes: the UKI that would start the free slot taken
 away, each part streamed into its partition and held to its SHA-256 as it is
 written -- the verity partition last, whose top block `atomos-init` knows
 the slot by -- the UKI staged on the ESP, and put in place last as
@@ -34,7 +43,9 @@ partition table is never written: each slot keeps the name and identifiers
 it was laid out with. A failure once writing began clears both partitions'
 first and last mebibyte, so that nothing takes the slot for a system, and a
 version whose bytes were not the manifest's is noted on the ESP and not
-fetched again.
+taken again. The writer says how its pass ended on the connection --
+`written`, `refused` or `failed` -- and the administrator's command waits
+for the machine's report.
 
 systemd-boot starts the newest version, a try counted off its name at each
 start. Once the new UKI is in place, the writer renames the running
@@ -47,7 +58,7 @@ atomos's says Debian's version, because atomos's own version is not in its
 started again in place of the new one. The rename is the write's last
 step: a power cut before it leaves the new UKI whole beside the running
 one, and the next pass ranks it and starts the machine again, nothing
-fetched again. Once the boot is complete with no unit failed,
+written again. Once the boot is complete with no unit failed,
 `systemd-bless-boot` takes the count off and the version stays. A version
 whose three tries all end before that is started last, the machine starts
 the one before again, and that version is not written again. Where the
@@ -58,7 +69,7 @@ ever ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)).
 
 Every machine counts a new version's boots, `installation` and `vm` alike:
 every one reads its system from a slot (decision 0063). Only a machine whose
-project has an `update` block takes updates.
+project admits an administrator takes updates.
 
 **Once a version is marked good, there is no going back** (Q-383, [decision
 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). The machine's
@@ -118,7 +129,7 @@ made one by the module that runs it where it enables it
 | A machine that resolves names itself | `unbound.service` |
 | A provider handing out addresses | `kea-dhcp4-server.service` -- skipped, not failed, where its interface is not there |
 | `ssh:` configured | `ssh.service`, the administrators' way in |
-| `update.from` written | `atomos-update-floor.service`: the TPM's minimum read, and the version that runs not older |
+| An administrator admitted | `atomos-update-floor.service`: the TPM's minimum read, and the version that runs not older |
 
 Each is of the device alone -- a daemon started, a counter read -- never the
 network, a peer, or a long analysis. Each is ordered before the target by a
@@ -136,21 +147,47 @@ never a fallback.
 
 ## Parameters
 
-In the project's file, not the machine's -- beside the `administrators` it
-lists, whose signatures no page can show, so the block alone:
+One block, `updates`, the machine's, and its one field,
+`updates.reachable_from`: the networks the machine's receiver answers on,
+named as SSH's are (Q-336). A single machine takes the versions an
+administrator pushes where its project admits one (`administrators`, the
+project's file): the administrators the machine trusts are those the
+project admits, each for the days its key is good. A project that admits
+none takes no update, as nobody could sign one, and refuses `updates`,
+which would say nothing.
 
-```text
-update:
-  from: https://images.example.net/office/
-```
+Left out, `updates.reachable_from` is derived ([decision
+0098](../decisions/0098-versions-pushed-without-a-management-server.md#how-versions-reach-a-machine-updates)):
+each network the project runs that the machine is on -- one it provides,
+or one another machine of the project provides -- but one the internet
+reaches into, and one whose clients its provider keeps apart
+(`isolation: clients`). Never, so, a network somebody else runs, behind
+which the internet is: a provider's uplink, a cafe's Wi-Fi. A network
+named there that the internet reaches into makes the receiver public, and
+is warned of
+([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)).
 
-| Field | Meaning |
-| --- | --- |
-| `update.from` | The project's update address: `https://`, a host and a path, nothing a client adds -- no user, query or fragment. Each machine's files are under `<from><machine>/`. Refused for a project with no admitted administrator to sign what is there |
+Written empty, `updates.reachable_from: []`, is a machine that must not
+be reachable: nothing of the push is built -- no receiver, no socket, no
+writer started for one, no clock unit, no report, no account, no opening
+-- and a version reaches it by its installer stick alone. That weakens it,
+every fix waiting for somebody at it: the warning
+[`updates-by-stick-alone`](../warnings/updates-by-stick-alone.md), until
+the configuration acknowledges it with why -- raised too where nothing is
+written and nothing derived, a machine on networks of somebody else's
+alone.
 
-Absent, no machine of the project looks for an update. A project with a
-Management Server takes its address as the default once there is one
-(M9.2).
+A class (`instances: many`) runs no receiver: its devices would answer with
+one key between them, which a stolen one would give away for every other
+([`unbuilt-receiver`](../warnings/unbuilt-receiver.md)), and
+`updates.reachable_from` is refused there. Its devices take their versions
+by their installer stick, or from a Management Server once there is one,
+until each has a key of its own (M18.32).
+
+With a Management Server (M9.2), a machine runs no receiver at all --
+nothing listens, no account, no opening -- and fetches from it instead, by
+the fetcher of decision 0067; its switch comes with the Management Server
+(M9.22).
 
 ## Prerequisites
 
@@ -165,18 +202,29 @@ Management Server takes its address as the default once there is one
   image as `<name>.loader.efi`, signed as the UKI is.
 - For a machine that takes updates: `atomos-update`, which the build puts at
   `/usr/lib/atomos/atomos-update` (`atomos build --update`), linked against
-  the image's own libraries; the project's administrators; and a TPM 2.0
-  (Q-343), at `/dev/tpmrm0`, where the minimum version is kept.
+  the image's own libraries; the project's administrators; a vault that
+  opens at boot, which gives the receiver, through the keyring, the key the
+  project made for it (`receiver_<machine>`) -- a machine with none runs no
+  receiver ([`unbuilt-receiver`](../warnings/unbuilt-receiver.md)) -- and
+  `atomos publish` accepts the machine by
+  ([the machine's identity](../decisions/0098-versions-pushed-without-a-management-server.md#the-machines-identity));
+  and a TPM 2.0 (Q-343), at `/dev/tpmrm0`, where the minimum version is
+  kept.
 
 It installs `systemd-boot` -- `systemd-bless-boot` and the check that holds it
-back -- and, for a machine that takes updates, `libssl3t64`,
-`ca-certificates` and `tpm2-tools`, through [apt](apt.md), and writes through
-[system-file](system-file.md).
+back -- and, for a machine that takes updates, `libssl3t64` and
+`tpm2-tools`, through [apt](apt.md), the account `atomos-receive` through
+[account](account.md), and writes through [system-file](system-file.md).
 
 ## Declared ports
 
-None. The fetcher connects out, to the update address, over HTTPS; nothing
-listens on the network.
+TCP 7443, the receiver's, where the machine receives pushes: opened on
+the networks `updates.reachable_from` names or derives, alone, for the
+reason "the versions an administrator pushes, over mutual TLS", the new
+connections of one sender limited as SSH's are -- an IPv6 sender counted by
+its /64 on every network, as one host may take any number of addresses of
+it, each another share of the receiver's connections. On a network the
+internet is behind, the opening is narrowed to its own subnet (Q-330).
 
 ## Hardening
 
@@ -192,49 +240,51 @@ every system file carries:
 
 | File | What it says |
 | --- | --- |
-| `/etc/atomos/update` | The project, the machine and the update address, a line each |
+| `/etc/atomos/update` | The project and the machine, a line each |
 | `/etc/atomos/administrators` | The administrators the project admits: name, the days their key is good, the key |
-| `/etc/systemd/system/atomos-update.timer` | `atomos-update.service` 15 minutes after the start, then 6 hours after it last ran, spread by up to 30 minutes |
-| `/etc/systemd/system/atomos-update.service` | Asks for the clock first -- `chronyc waitsync`, outside the sandbox, five minutes at most, the pass skipped and said where chrony did not set it -- then systemd for both slots' writers, `+/usr/bin/systemctl start --no-block atomos-update-write@a.service atomos-update-write@b.service`, outside its sandbox too: each instance's first condition lets the free slot's alone run. After the boot completed; no network, no device, no capability, and a PID namespace of its own (`PrivatePIDs=yes`), as every unit of root's written for the machine. No `/run` of its own: systemd mounts one for the commands outside the sandbox as well, and `systemctl` and `chronyc` there reached neither systemd nor chrony |
-| `/etc/systemd/system/atomos-update-write@.service` | The writer, a template: `atomos-update free %i` as its first condition, which refuses the slot the machine runs from, then `atomos-update newer`, `atomos-update write %i`; the machine started again by the unit its success starts (`OnSuccess=atomos-update-reboot@%i.service`). After the boot completed and the version that runs is marked good (`After=boot-complete.target systemd-bless-boot.service`, the program holding it to that by the UKI's name). No network (`PrivateNetwork=yes`, `IPAddressDeny=any`, Unix sockets alone); no manager -- `/run` empty but the fetcher's directory (`TemporaryFileSystem=/run`, `BindPaths=/run/atomos-update`), so no socket of systemd's, chrony's or the bus's is there to reach -- for its `+` commands either, as systemd applies `TemporaryFileSystem=` to them too, which is why it asks neither; no process of the machine's to signal (`PrivatePIDs=yes`); `DevicePolicy=closed` and no device of its own; nothing writable but `/efi` -- `/dev` read-only (`BindReadOnlyPaths=/dev` -- `ReadOnlyPaths=/dev` is undone by the API filesystems `ProtectKernelTunables=` mounts), where udev's links are; no capability; stopped by `SIGKILL` at once (`KillSignal=SIGKILL`), as PID 1 of its namespace it takes no `SIGTERM`; a day at most (`TimeoutStartSec=1d`) |
-| `/etc/systemd/system/atomos-update-write@a.service.d/50-slot.conf`, `@b` | Each slot's instance's devices: its own slot's two partitions (`/dev/disk/atomos/a`, `a-verity`), read and written -- not the other slot's, and not the disk, whose table no update writes |
+| `/etc/atomos/credentials.d/updates` | The keyring's table (`0600`): `give`, to `atomos-update-receive@.service`, the credential `receiver.key`, the vault's entry `receiver_<machine>` -- the key the project made for the machine's receiver, given to each connection's instance of the template |
+| `/etc/passwd`, `/etc/group` | `atomos-receive`, a service account with no home, no shell and no way in, which the receiver runs as and the push and report sockets belong to |
+| `/etc/systemd/system/atomos-update-receive.socket` | Where `atomos publish` reaches the machine: TCP 7443, an instance of the receiver for each connection (`Accept=yes`), 16 at once and 4 from one address at most |
+| `/etc/systemd/system/atomos-update-receive@.service` | The receiver: `atomos-update receive`, the connection its standard input, as `atomos-receive`, its key from the keyring (`LoadCredential=receiver.key`, after `atomos-keyring.service`). Completes mutual TLS -- TLS 1.3, the hybrid ML-KEM groups and suites of the policy's server profile, no resumption -- within 5 seconds of its start, before it reads a byte, and makes nothing -- reads no setting, no administrator, no key -- before its client's first byte; admits one certificate, no chain, an hour long at most, issued by an administrator the image lists whose key has not expired -- the signature judged first -- for `update:<machine>` or `report:<machine>`; then relays to the free slot's push socket or the report's, each read bounded. No capability, a network namespace of its own (`PrivateNetwork=yes`, `IPAddressDeny=any` -- the connection systemd handed it is its only one), a PID namespace of its own, Unix sockets alone, an empty `/run` with the push and report sockets' directory bound in read-only, `DevicePolicy=closed`, nothing writable, 64 MiB and 4 tasks, a day at most. A connection refused, cut or answered with a refusal ends it in success, said in the journal; only a fault of the machine's fails it |
+| `/etc/systemd/system/atomos-update-push-a.socket`, `-b` | Where a version pushed into each slot arrives: `/run/atomos-update/push-<slot>`, `atomos-receive`'s alone (`0600`), an instance of the slot's writer for each connection, one at a time |
+| `/etc/systemd/system/atomos-update-push-a@.service`, `-b@` | The slot's writer: `atomos-update take <slot>`, the connection its input and output, which refuses the slot the machine runs from and asks the connection for each file; the machine started again by the unit its success starts (`OnSuccess=atomos-update-reboot@%p-%i.service`), a refusal ending 3, a success too. After the boot completed, the version that runs is marked good and the minimum's units ran (`After=boot-complete.target systemd-bless-boot.service`, the program holding it to that by the UKI's name). Its own slot's two partitions (`/dev/disk/atomos/<slot>`, `<slot>-verity`), read and written -- not the other slot's, and not the disk, whose table no update writes. No network (`PrivateNetwork=yes`, `IPAddressDeny=any`, Unix sockets alone); no manager -- `/run` empty (`TemporaryFileSystem=/run`), so no socket of systemd's, chrony's or the bus's is there to reach; no process of the machine's to signal (`PrivatePIDs=yes`); `DevicePolicy=closed`; nothing writable but `/efi` -- `/dev` read-only (`BindReadOnlyPaths=/dev` -- `ReadOnlyPaths=/dev` is undone by the API filesystems `ProtectKernelTunables=` mounts), where udev's links are; no capability; stopped by `SIGKILL` at once (`KillSignal=SIGKILL`), as PID 1 of its namespace it takes no `SIGTERM`; a day at most (`TimeoutStartSec=1d`) |
+| `/etc/systemd/system/atomos-update-clock.service` | Whether chrony set the clock, asked again for every push: the writer wants it and starts after it. A oneshot after `chrony.service`, `chronyc waitsync` every five seconds for five minutes at most, outside the sandbox, the answer left as the mark `synchronised` in `/run/atomos-update-clock` or not -- never failing the unit; the writer is given the directory read-only (`BindReadOnlyPaths=-/run/atomos-update-clock`) and refuses a push where the mark is not there. Root's, no network, nothing written but its directory, six minutes at most |
+| `/etc/systemd/system/atomos-update-report.socket`, `atomos-update-report@.service` | The machine's report, asked by the receiver, the socket `atomos-receive`'s alone: `atomos-update report` says the project, the machine, the version that runs, whether a manifest proves it, the root hash `atomos-init` verified, whether it is on trial or marked good, and the TPM's minimum where it was read. Four connections at a time, a minute each; shown what the writer is shown, read-only, and writing nothing |
 | `/etc/udev/rules.d/70-atomos-slots.rules` | Links each slot's partitions of the disk the verified root reads by where they lie, as `atomos-update slot-of` names them: `/dev/disk/atomos/a`, `a-verity`, `b`, `b-verity` |
-| `/etc/systemd/system/atomos-update-fetch.socket` | Where the writer asks: `/run/atomos-update/fetch`, root's alone, a connection each |
-| `/etc/systemd/system/atomos-update-fetch@.service` | The fetcher: `atomos-update fetch`, the connection its input and output, the file handed over in pieces, each its length first, and a piece of none once it came whole. A user of its own (`DynamicUser=yes`), no device (`PrivateDevices=yes`), no capability, the file system read-only; a day at most (`RuntimeMaxSec=1d`) |
 | `/etc/systemd/system/atomos-update-fallback.timer` | `atomos-update-fallback.service` fifteen minutes after the vault is open (`OnActiveSec=15min`, `After=atomos-keyring.service`), at once on a machine without one; no default dependencies, so that the boot is not held back for it, and wanted by `multi-user.target` |
-| `/etc/systemd/system/atomos-update-reboot@.service` | Starts the machine again, `+/usr/bin/systemctl reboot --no-block`, where `systemctl show -P Result` says the writer of its slot ended in `success` -- the writer's `OnSuccess=`, which systemd starts after a pass a condition skipped as well. No network, no device, no capability, a PID namespace of its own; no `/run` of its own, as every command of its runs outside the sandbox |
+| `/etc/systemd/system/atomos-update-reboot@.service` | Starts the machine again, `+/usr/bin/systemctl reboot --no-block`, where the writer that started it ended 0 (`MONITOR_EXIT_STATUS`) -- the writer's `OnSuccess=`, which systemd starts after a refusal, ended 3, as well. No network, no device, no capability, a PID namespace of its own; no `/run` of its own, as every command of its runs outside the sandbox |
 | `/etc/systemd/system/atomos-update-fallback.service` | Starts the machine again, `+/usr/bin/systemctl reboot --no-block`, where `atomos-update trial` -- outside the sandbox, its condition -- says the boot is counted, not marked since, and a version's UKI on the ESP keeps a try: a version on trial whose boot did not complete, a try of it counted off. Where no version keeps one, it says so at the highest priority and the machine stays. No network, no device, no capability, a PID namespace of its own; no `/run` of its own, as every command of its runs outside the sandbox |
 | `/etc/systemd/system/<check>.d/20-atomos-check-falls-back.conf` | `OnFailure=atomos-update-fallback.service`, under every unit `boot-complete.target` requires: a check failed for good on a version on trial starts it again at once (decision 0078) |
 | `/usr/lib/atomos/on-trial.conf` | `FailureAction=reboot`: what `atomos-init` lays over each unit that would halt the machine where it fails, on a boot that is counted |
 | `/usr/lib/atomos/rescued-on-trial.conf` | `SuccessAction=reboot`, `FailureAction=reboot` and `RuntimeMaxSec=15min`: what `atomos-init` lays over `emergency.service` and `rescue.service` on a boot that is counted |
 | `/etc/systemd/system/atomos-update-floor.service` | The minimum version (decision 0078), before `boot-complete.target`, after the TPM's device (`Wants=`, `After=tpm2.target dev-tpmrm0.device`): each pass asks the TPM which NV indices it holds, and `tpm2-tools` define the counter `0x01a70001` where it has none, count it once where its public area does not say `written`, and read it and its public area into `/run/atomos-update-floor` where it does, and beside it the record of the last version proven `0x01a70002` by its Name, which binds its write policy -- PCR 7 alone, which `tpm2_createpolicy` works out of this start's PCR 7 -- a failed read tried again, never counted, and the record's refusal kept apart from the counter's. The unit never makes the record: only the raise writes it, with a version's day, so a record of no version is no record, whatever made it so (decision 0094). A TPM that does not answer or refuses is tried for a minute, then the step and what `tpm2-tools` said are recorded there. Then, outside the sandbox (`+`), whose `ProtectClock=` and read-only `/run` keep `chronyc` from asking: whether chrony set the clock, a second at most left to correct -- `chronyc waitsync`, every five seconds for two minutes at most -- left as the mark `synchronised` there or not, never failing the unit. `atomos-update floor held` names the cause -- not reached, an owner authorization set by another system, NV memory full, busy -- or checks the counter's Name and that the version that runs -- the one the manifest beside its UKI proves, naming the root hash `atomos-init` recorded, or, where none is there and the minimum is not anchored, its name, said -- is of its day or later; a minimum after tomorrow by a clock chrony set is said and passed, the version held to the last proven and marked good in its place, as the TPM records it -- with no record, none at its handle, none written or written as none, closed but for a manifest still taken: an update to its last day, or the proof of a build on the day it was signed, as a machine installed that day starts -- and a version below the minimum with no clock chrony set fails, said at the highest priority. Root's in a PID namespace of its own, no capability, no network, the TPM's resource manager its one device (`DeviceAllow=/dev/tpmrm0 rw`, opened as a member of `tss`, the group `tpm-udev` gives it), `TPM2TOOLS_TCTI=device:/dev/tpmrm0`, five minutes at most; stays active once it ran |
 | `/etc/systemd/system/atomos-update-raise.service` | Raises the minimum to the day of the version that runs where `systemd-bless-boot status` -- outside the sandbox, the ESP's block device unprobed (`SYSTEMD_RELAX_ESP_CHECKS=1`, as the unit's `DevicePolicy=closed` holds a `+` command as well) -- says `good` or `clean` -- the unit failed, said at an alert's priority, where it cannot say -- and chrony set the clock. First `atomos-update floor record` leaves a proven version's day, where it is later than the TPM's record, and `tpm2-tools` write it into the record `0x01a70002` under PCR 7's policy -- defined again where it was taken away, and taken away and defined anew where it was written under another Secure Boot state -- and read it back, a refusal tried under five minutes of pauses and then said as a warning (decision 0094). Then `atomos-update floor raise` says the count it is raised to -- the count the counter has where no manifest proves the version that runs, said, and none where one refuses it -- and each pass reads the counter and counts it once where it is short of that -- refusals tried again under five minutes of pauses, a raise that counted at all kept as progress -- and the counter is read again. A minimum after tomorrow fails it, said at the highest priority; the version is recorded all the same. Requires and follows the unit above; confined as it is, twenty minutes at most |
-| `/etc/systemd/system/timers.target.wants/atomos-update.timer`, `multi-user.target.wants/atomos-update-fallback.timer` | The timers enabled |
+| `/etc/systemd/system/sockets.target.wants/atomos-update-receive.socket`, `atomos-update-push-a.socket`, `-b`, `atomos-update-report.socket`, `multi-user.target.wants/atomos-update-fallback.timer` | The sockets and the fallback's timer enabled |
 | `/etc/systemd/system/multi-user.target.wants/atomos-update-floor.service`, `atomos-update-raise.service`, `boot-complete.target.requires/atomos-update-floor.service` | The minimum's units on every start, the first a check of the boot's assessment |
 
-The writer and the starter wait for the minimum's units; the writer is
+The writer and the reporter wait for the minimum's units; both are
 shown `/run/atomos-update-floor` and `/run/atomos-init`, where the root
 hash is recorded, read-only (`BindReadOnlyPaths=`) and reaches no TPM
 itself; the minimum's units keep the last version proven and marked good
 in the TPM beside the counter (decision 0094) -- not in `/var`, which is
-memory -- and it holds a version at every start, and in the minimum's place while the minimum is ahead of the clock; with no record there -- none at its handle, none written, or written as none -- a version passes only where a manifest an administrator signed for the machine, still taken, proves it: an update to its last day, or the proof of a build on the day it was signed, so that a machine installed that day records the version it was installed with. The six services carry the unit module's baseline besides, word for word: the
+memory -- and it holds a version at every start, and in the minimum's place while the minimum is ahead of the clock; with no record there -- none at its handle, none written, or written as none -- a version passes only where a manifest an administrator signed for the machine, still taken, proves it: an update to its last day, or the proof of a build on the day it was signed, so that a machine installed that day records the version it was installed with. The services carry the unit module's baseline besides, word for word: the
 kernel's settings, modules, logs, control groups, clock and host name
 protected, a `/tmp` and a `/dev/shm` of their own, a process table with
 nothing else in it, no namespaces, no real-time scheduling, no set-user-ID
 files, no writable and executable memory, native system calls of
 `@system-service` alone, a mask of `0077`, `DevicePolicy=closed`.
 
-The writer trusts nothing the fetcher hands it. The manifest is read, at
+The writer trusts nothing the connection hands it. The manifest is read, at
 most 64 KiB, and its signatures checked before anything is written; a
 manifest past its day, a version built after tomorrow, a part larger than
 what holds it, a part that is not the manifest's as it is written, a UKI
 whose command line names another root hash -- each is refused. The running
 slot's partitions are neither allowed nor opened, and dm-verity holds them,
 so that an exclusive open of them is refused besides. What is written is
-synced and read back past the cache. A file the fetcher handed over in
-part -- an address cut off, a server that answers 404, one whose copy is
-not all there yet -- is the way failing, not the version: tried again, the
-longer after the more often it failed, a week at most.
+synced and read back past the cache. A connection that ends before a part
+is whole, or says nothing for two minutes, is the way failing, not the version: the
+slot is cleared, the pass fails, and the administrator's command, run
+again, pushes the version whole.
 
 What the packages' scripts enable and this module does not want stays off
 (Q-398): `systemd-boot-update.service`, which would put the package's
@@ -247,16 +297,23 @@ unsigned systemd-boot over the build's signed one.
 | `updates:slot` | L2 | `IMAGE_VERSION` in `/etc/os-release` is the version of the UKI systemd-boot says it started (`LoaderEntrySelected`, read whole and cut in a pipe, as efivarfs refuses a seek, and compared in any case, as systemd-boot names an entry in small letters), and `/run/systemd/volatile-root` points at the numbers of the system partition the verified root reads | The machine says which version it runs, and where. Broken by moving the link aside |
 | `updates:blessed` | L3 | `systemd-bless-boot status` says `good` -- or `clean`, for a version nothing counted -- waiting up to two minutes for the boot to complete (under `timeout`, which the daemon waits out), and the version's UKI lies under its own name, uncounted, on the ESP at `/efi`. Where it does not hold it says what it found: no `IMAGE_VERSION`, a boot still counted with the units that failed, a boot marked bad, the program failing, or what `EFI/Linux/` holds instead | The version booted stays. Broken by renaming its UKI as one with no tries left |
 | `updates:unpinned` | L2 | No `LoaderEntryOneShot` nor `LoaderEntryDefault` among the firmware's variables but one empty or naming every version (`atomos_*`, `*`), and no `default` in `loader/loader.conf` on the ESP at `/efi` but such a one; what it found said | Nothing tells systemd-boot to start an entry by its name: a pin left from long ago would keep every version written from being started, or kept, and the writer refuses to write while there is one. Broken by a `loader.conf` saying `default @saved` |
-| `updates:fetcher` | L2 | `systemctl show` of a fetcher's unit: a user of its own, no device, no capability, no new privileges | The process with the network reaches no disk. Broken by a drop-in giving it its devices back |
 | `updates:writer` | L2 | `systemctl show` of slot A's writer: a network namespace of its own, Unix sockets alone, `DevicePolicy=closed`, its slot's two partitions allowed, and the real-time clock read-only, as `ProtectClock=yes` allows it by itself -- where it differs, the lines that do said | The process with the disk reaches no network and no other device. Broken by a drop-in giving it the machine's network back |
-| `updates:writer_unreached` | L2 | An instance of the writer started with its commands replaced by a shell in its sandbox, which passes where `/run` holds no socket but the fetcher's and `systemctl` reaches no manager | Root in the writer cannot start, stop or change a unit, nor reboot the machine but by the unit's own command: asked of what reaches, not of what is configured. Broken by a drop-in giving the template `/run` back |
+| `updates:writer_unreached` | L2 | An instance of the writer started with its commands replaced by a shell in its sandbox, which passes where `/run` holds no socket and `systemctl` reaches no manager | Root in the writer cannot start, stop or change a unit, nor reboot the machine but by the unit's own command: asked of what reaches, not of what is configured. Broken by a drop-in giving the template `/run` back |
 | `updates:writer_alone` | L2 | The same, the shell asking whether it is PID 1 and a signal to every process it may signal (`kill -s 0 -- -1`) reaches none | Root in the writer signals neither PID 1 -- which isolates `rescue.target` and reboots on signals -- nor another root process. Broken by a drop-in taking `PrivatePIDs=` back |
 | `updates:writer_dev_read_only` | L2 | The same, the shell asking whether `/dev` and `/dev/disk` are writable, the first that is said on the console | Root in the writer replaces no link of udev's -- the slots' among them -- where other services find their devices. Broken by a drop-in taking `BindReadOnlyPaths=` back |
+| `updates:writer_clock` | L2 | The same, the shell asking whether the mark `synchronised` of the clock's unit is there, read-only | The writer sees, in its sandbox, that chrony set the clock, and judges nothing before. Broken by a drop-in that binds nothing into the writer's `/run` |
+| `updates:by_stick_alone` | L2 | Wherever no receiver runs -- `updates.reachable_from: []`, no network derived, a class, a vault that does not open at boot: neither the receiver's socket, nor a push socket, nor the report's, is loaded, and there is no account `atomos-receive` | Nothing listens for a push on a machine that must not be reachable. Broken by a push socket written under `/run/systemd/system` and the manager reloaded |
 | `updates:floor` | L3 | The TPM's counter `0x01a70001`, read with `tpm2_nvread`, is the count of the day of `IMAGE_VERSION` -- days since 2026-01-01, a count of 1 that day -- read again until it is or the unit that raises it ended (or the unit that reads it failed), and once more after; never longer than the raising unit's own timeout, twenty minutes; where it does not hold, what it read of both indices, how the floor's unit ended and the cause it named, and what the raising unit did | The version marked good is the minimum: no version of an earlier day is written again. Broken by an `os-release` of a version of 2026-01-01 bound over the machine's |
 | `updates:recorded` | L3 | The record beside the counter of the last version proven and marked good, `0x01a70002` (decision 0094), read and waited for as `updates:floor` reads the counter, is the same count | A version is held to the last one proven, the counter ahead of the clock or not. Broken by the record written one day lower with `tpm2_nvwrite` under its own policy, PCR 7 of this start, and mended by what it held written back |
 | `updates:checks_ordered` | L2 | `systemctl show` of `boot-complete.target`: every unit it requires is in its `After=` | A version is marked good only once each check of its boot's assessment is done. Broken by a drop-in making the target require systemd-journald, a unit of `DefaultDependencies=no` |
 | `updates:checks_fall_back` | L2 | `systemctl show` of every service `boot-complete.target` requires: `atomos-update-fallback.service` in its `OnFailure=`, and `Restart=no` or `RestartMode=direct` | A version on trial whose check failed for good starts again at once, and one whose check mended itself is marked good. Broken by a drop-in making the target require systemd-journald, which starts no fallback |
-| `updates:units` | L2 | `systemctl show` of each of the updater's units, and of each unit one requires or wants: every one loaded; each name read as the shell reads it, as `systemctl show` quotes one with a backslash -- the writers' slice, `system-atomos\x2dupdate\x2dwrite.slice`; then `chronyc waitsync`, as the starter asks it, two minutes at most (under `timeout`, which the daemon waits out) | No unit of the updater's fails to start for a unit the image does not carry -- as one requiring `systemd-time-wait-sync`, which no image with chrony has, did -- and the starter's question of the clock is answered. Broken by a drop-in on the starter requiring a unit there is none of |
+| `updates:receiver` | L2 | `systemctl show` of an instance of the receiver: `User=atomos-receive`, no capability in its bounding or ambient set, `NoNewPrivileges=yes`, a network namespace of its own, Unix sockets alone, `DevicePolicy=closed` -- where it differs, the lines that do said | The process that reads what the network hands it holds no right but its key, and reaches nothing but the connection and the sockets it hands that on to. Broken by a drop-in giving it the machine's network back |
+| `updates:receiver_powerless` | L2 | An instance of the receiver started as a oneshot with its commands replaced by a shell in its sandbox, which passes where `CapEff` in `/proc/self/status` is all noughts | The process that parses a stranger's handshake has no capability in effect, whatever its unit says. Broken by a drop-in that gives the template `CAP_NET_RAW`, bounding and ambient |
+| `updates:receiver_unnetworked` | L2 | The same, the shell asking which interfaces `/proc/self/net/dev` lists: `lo` alone | The receiver reaches no network but the connection systemd handed it. Broken by a drop-in taking `PrivateNetwork=` back |
+| `updates:receiver_unix_alone` | L2 | The same, the shell opening an IPv4 and an IPv6 datagram socket (bash's `/dev/udp`, whose connecting sends nothing to wait for), each refused as of a family not supported | The receiver opens no socket but a Unix one. Broken by a drop-in emptying `RestrictAddressFamilies=` |
+| `updates:receiver_sees_its_sockets` | L2 | The same, the shell listing the sockets under `/run`: the push sockets and the report's, no other | Of `/run` the receiver reaches the sockets it hands a connection to alone -- no manager's, no journal's, no bus. Broken by a drop-in taking `TemporaryFileSystem=` back |
+| `updates:receive_reached` | L2 | `stat` of each push socket and of the report's: `atomos-receive:atomos-receive 600`; where one differs, which and what it is | What the receiver hands a connection to is its account's alone: no other process of the machine reaches the writer or the report. Broken by a drop-in binding the report's socket to root, the socket started again |
+| `updates:units` | L2 | `systemctl show` of each of the updater's units, and of each unit one requires or wants: every one loaded; each name read as the shell reads it, as `systemctl show` quotes one with a backslash | No unit of the updater's fails to start for a unit the image does not carry -- as one requiring `systemd-time-wait-sync`, which no image with chrony has, did. Broken by a drop-in on the report's socket requiring a unit there is none of |
 
 The golden cases `updates/on-a-disk` and `updates/takes-updates` hold every
 file and link the module writes, the settings and the administrators read
@@ -271,28 +328,56 @@ same bytes; every one after -- a part or a UKI that is not the manifest's,
 one cut short or not all there yet -- leaves slot B cleared and nothing on
 the ESP that starts it, the disk's table the same bytes throughout, the free
 slot's top block cleared before a byte of the system is written; and the
-fetcher behind its socket, fetching over HTTPS, an address out of reach
-and a part not all there yet tried again, a day later after a second
-failure. The stage-3 acceptance tests, on the laptop
-(`acceptance::slots`), serve an update `atomos release` wrote at an address
-of QEMU's network the test images alone trust
-(`deliver::tested_taking_updates`):
+push's two sides against each other (`atomos-update/tests/pushed.rs`): a
+version written over one connection, a refusal and a failure said back, a
+connection cut off; and the receiver over TLS on the loopback -- a version
+pushed through it into the writer, the report carried back whole, a
+stranger's certificate, one for another machine or another right, and a
+receiver with another key each refused with no byte read and no writer
+reached, a fault of the machine's failing the run. `atomos_cryptography`'s
+tests hold the TLS: the exchange key by key, an impostor refused, a key not
+admitted, a wrong principal, a certificate ran out, a chain, no certificate
+and TLS 1.2 each refused, and the hybrid group agreed. `atomos publish`'s own tests push to a machine in
+memory that judges as the writer does: a chain of barriers, each waited
+for; a machine that says it is another, and one that refuses a version
+signed for another name; a run cut off and run again; a version that falls
+back. The stage-3 acceptance tests, on the laptop (`acceptance::slots`,
+`qemu/pushed.rs`), run `atomos publish` against a machine whose receiver
+QEMU forwards a port of the loopback to (`deliver::tested_pushed_to`):
 
-- **An update into the other slot starts and is marked good**: the machine
-  fetches it, writes it into slot B and restarts; the newer version starts,
-  every claim holds, and the update, still served, is not written again.
-- **An update that never starts falls back**: its system spoiled past its
-  parity and signed all the same; each of its three starts fails in the
-  init -- at the rescue shell a test image asks for, so the test restarts
-  the machine, as `atomos-init` does itself where none was asked for -- the
-  version before starts, still marked good, and does not write the failed
-  version again.
-- **An update changed after it was signed is refused**: the writer says so,
-  nothing restarts, and the machine runs on as it was.
-- **An update of a day before the minimum is refused, though newer than
+- **A version pushed into the other slot starts and is marked good**: the
+  machine writes it into slot B and restarts; the newer version starts,
+  every claim holds, and the publication ends once it is marked good.
+- **A version pushed that never starts falls back**: its system spoiled
+  past its parity, its record holding it; each of its three starts fails in
+  the init -- at the rescue shell a test image asks for, so the test
+  restarts the machine, as `atomos-init` does itself where none was asked
+  for -- the version before starts, still marked good, the failed version
+  is not written again, and the publication says it fell back.
+- **A machine a generation behind is pushed each barrier first**: the
+  version of the next generation published, the barrier kept as a
+  publication to another machine left it -- written, started and marked
+  good, and only then the version asked for.
+- **A publication cut off while it pushes and run again goes on where the
+  machine is**, and ends on the version asked for, each version written
+  once.
+- **A publication for another machine is refused by its key, and by the
+  machine's own receiver**: the administrator's client, expecting the other
+  machine's key, refuses this one's in the handshake; made to accept it,
+  the receiver refuses the certificate for another machine's name. Nothing
+  is written, and the machine runs on.
+- **A client without an administrator's certificate is refused before any
+  byte is read**: one that speaks no TLS, and one whose certificate a key
+  the machine does not admit issued under the administrator's own name --
+  each refused at the handshake, the refusal in the machine's journal, no
+  writer started.
+- **The machine's identity holds across its reboots**: every hop of the
+  chain is a start the client meets with the same pinned key, the one the
+  project made.
+- **A version of a day before the minimum is refused, though newer than
   the version that runs**: the TPM's minimum raised to today before the
-  machine starts, which runs a version built two days before, a release of
-  yesterday served -- refused for the minimum, nothing fetched, nothing
+  machine starts, which runs a version built two days before, a version of
+  yesterday pushed -- refused for the minimum, nothing written, nothing
   restarted, and the version below the minimum said by
   `atomos-update-floor.service`.
 - **A version on trial below the minimum is never marked good**: built two
@@ -309,11 +394,11 @@ of QEMU's network the test images alone trust
   starts again at once.
 - **A TPM whose owner authorization another system set is named**: the
   floor's unit cannot define the counter, and it and the writer say the
-  cause; nothing is fetched or written.
+  cause; the publication is refused, and nothing is written.
 - **A counter that starts ahead of the clock locks no update out**: another
   counter, counted thirty days past tomorrow and taken away before the
-  first start -- the minimum is said ahead, and the update is written,
-  started and marked good all the same.
+  first start -- the minimum is said ahead, and the version pushed is
+  written, started and marked good all the same.
 
 The minimum's commands are held to a software TPM by the oracles of
 `atomos-update/tests/floor.rs`: defined, counted once, raised to a target
@@ -366,12 +451,27 @@ before `sysinit.target`, or a vault's passphrase nobody types -- waits for
 a watchdog, a person or a power cut. A version not on trial that cannot
 start stops at its message: there is nothing to fall back to.
 
-**No update before the clock is set, and no wait without end.** The writer
-asks chrony whether it set the clock from a source that proved who it is,
-for five minutes at most; where it did not -- no network, or none of the
-`time` module's servers reached -- that is said, nothing is fetched, and
-the next pass, six hours on, asks again. Nothing waits on
+**A machine's clock judges the push.** The receiver holds the certificate
+to its window, from five minutes before it was made to ten after, by the
+machine's clock: a machine whose clock is more than five minutes behind
+the administrator's, or ten ahead, refuses it in the handshake, and says so
+in its journal; `atomos publish` reads the refusal on its first read, as
+TLS 1.3 ends the client's side of the handshake first, and names the clock
+among its likely causes. The writer judges the manifest's thirty days and the
+administrator's key's days by it, and judges nothing before chrony set it:
+the clock's unit asks, five minutes at most, and where chrony did not, the
+push is refused -- "the clock is not set by a source that proved who it
+is" -- and `atomos publish` says so. The minimum's units ask chrony as
+well, two minutes at most; a version below the minimum with no clock
+chrony set fails its trial (decision 0078). Nothing waits on
 `time-sync.target`, which would hold back every unit ordered after it.
+
+**A machine whose vault does not open at boot is pushed nothing.** Nothing
+gives its receiver the key the project made, so no receiver runs, and
+`atomos publish` refuses it, naming why: one with no vault
+([`unbuilt-receiver`](../warnings/unbuilt-receiver.md)), and one whose vault
+the TPM opens until the installer seals it (M8.4). Update it by its
+installer stick.
 
 **Nothing is written while the boot loader is pinned.** Where
 `LoaderEntryOneShot` or `LoaderEntryDefault` names an entry -- `bootctl
@@ -404,7 +504,7 @@ count costs seconds a year where a minute's would cost hours (decision
 0078): a release of the same UTC day as the version marked good, older by
 the minute, is refused by the version that runs alone -- and started from
 the ESP, by nothing: its day is the minimum's. A same-day release that must
-never run again is withdrawn from the address.
+never run again is not pushed.
 
 **A version that starts below the minimum is said, not stopped.** Put on
 the ESP, under its own name or a newer one, or chosen from the boot menu:
@@ -444,21 +544,22 @@ missing -- fails no unit, and waits it out ([decision
 
 ## Example
 
-```text
-update:
-  from: https://images.example.net/office/
-```
-
-in the project's file, beside its administrators; then, for each new build
-of a machine, publish it where that address is served:
+A project that admits an administrator (`atomos admin init`); then, for
+each new build of a machine, from the project's directory:
 
 ```
-atomos release gw.atomos.yaml --image gw.efi --to /srv/www/office
+atomos publish gw.atomos.yaml --at gw.office.example.com
 ```
+
+builds the machine's image, signs its manifest with your administrator key,
+pushes it -- and each barrier it requires before it -- to the machine, and
+waits until the machine runs it, proven and marked good. `--image` names a
+finished build instead.
 
 ## See also
 
 - [Decision 0067](../decisions/0067-atomos-writes-its-own-updates.md) -- the updater, its two processes and its order of writing
 - [Decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md) -- the slots, dm-verity and the boot counting
 - [atomos-init](../boot/atomos-init.md) -- the version and the slot the running machine is told
-- [`atomos release`](../cli.md) -- what a project publishes
+- [Decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md) -- the push, its receiver, its certificates and its chain of generations
+- [`atomos publish`](../cli.md) -- what an administrator runs

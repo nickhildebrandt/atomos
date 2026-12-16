@@ -447,9 +447,11 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
         found[0].lines().next(),
         Some("test/page.md:6: `atomos validate` exits with Some(0), and the page says 3")
     );
-    // What it said comes with it, below the line.
+    // What it said comes with it, below the line -- its last lines alone
+    // where it said more than a screen.
     assert!(
-        found[0].contains("\n  on its output:\n    "),
+        found[0].contains("\n  on its output:\n    ")
+            || found[0].contains("\n  on its output, its last 40 lines of "),
         "{}",
         found[0]
     );

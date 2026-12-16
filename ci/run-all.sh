@@ -574,8 +574,9 @@ check_dependency_direction() {
         # And what carries a disk `atomos install` writes, read by the check
         # of a pool's members' own reading of sysfs (Q-370).
         # And `atomos scan`'s feeds, matching and report (round 16, M4.3).
-        # And the manifest `atomos release` signs, as the machine reads it
-        # (decision 0067). And another system's ESP, written in place by the
+        # And the manifest `atomos publish` signs, and the push and the
+        # report, as the machine reads them (decisions 0067 and 0098). And
+        # another system's ESP, written in place by the
         # FAT32 code PID 1 repairs it with (§5).
         # And its last word, an error said with every cause under it as
         # every program says one (§5d rule 39).
@@ -5904,6 +5905,12 @@ oracle_groups() {
         "atomos-config:bash cat tail tr:the_entry_started_is_the_version_named"
         "atomos-config:bash cat tail tr:a_firmware_variable_is_read_whole"
         "atomos-config:bash sh grep:the_units_claim_reads_a_quoted_name"
+        "atomos-config:bash:the_stick_claim_holds_where_nothing_listens_for_a_push"
+        "atomos-config:bash cat tr sed:the_sockets_the_receiver_hands_on_to_are_its_account_s_alone"
+        # And what the receiver's sandbox is asked in it -- no capability, no
+        # network, no socket but a Unix one, of /run its sockets alone --
+        # held in a namespace of the test's own and failed outside it.
+        "atomos-config:bash grep find sort tr unshare:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"

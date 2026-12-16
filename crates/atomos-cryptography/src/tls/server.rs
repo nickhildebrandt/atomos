@@ -6,10 +6,11 @@
 //! own, which the client is handed to trust ([`Client::trusting_only`]) and
 //! nothing else trusts.
 //!
-//! No server of the product's is made here yet (phase 2, item 10). A test
-//! that wants one takes it from here rather than from OpenSSL, so that its
-//! server speaks what atomos's servers will speak, and no crate but this one
-//! chooses its versions, groups and suites (decision 0074).
+//! The product's own server, a machine's receiver of pushed versions, is
+//! [`super::Receiver`], made the same way ([`acceptor`]). A test that wants
+//! a server takes it from here rather than from OpenSSL, so that its server
+//! speaks what atomos's servers speak, and no crate but this one chooses its
+//! versions, groups and suites (decision 0074).
 //!
 //! [`Client::trusting_only`]: super::Client::trusting_only
 
@@ -21,10 +22,10 @@ use openssl::bn::BigNum;
 use openssl::ec::{EcGroup, EcKey};
 use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
-use openssl::pkey::{PKey, Private};
-use openssl::ssl::{SslAcceptor, SslMethod, SslOptions, SslVersion};
+use openssl::pkey::{PKey, PKeyRef, Private};
+use openssl::ssl::{SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslVersion};
 use openssl::x509::extension::SubjectAlternativeName;
-use openssl::x509::{X509, X509NameBuilder};
+use openssl::x509::{X509, X509NameBuilder, X509Ref};
 
 use super::{Error, Stream, unmade};
 use crate::policy;
@@ -64,19 +65,8 @@ impl Server {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
             let certificate = certified(name, &key)?;
-            // Mozilla's modern profile only for what the policy does not say
-            // -- session tickets, renegotiation -- and every choice the
-            // policy makes said over it.
-            let mut acceptor = SslAcceptor::mozilla_modern_v5(SslMethod::tls_server())?;
-            acceptor.set_min_proto_version(Some(SslVersion::TLS1_3))?;
-            acceptor.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
-            acceptor.set_groups_list(policy::TLS_SERVER.groups)?;
-            acceptor.set_options(SslOptions::CIPHER_SERVER_PREFERENCE);
-            acceptor.set_certificate(&certificate)?;
-            acceptor.set_private_key(&key)?;
-            acceptor.check_private_key()?;
             Ok(Self {
-                acceptor: acceptor.build(),
+                acceptor: acceptor(&certificate, &key)?.build(),
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
             })
         })();
@@ -106,10 +96,33 @@ impl Server {
     }
 }
 
+/// OpenSSL's server as the policy's server profile says one speaks --
+/// TLS 1.3 alone, its groups and its suites, each in the server's order --
+/// showing `certificate` under `key`: Mozilla's modern profile only for
+/// what the policy does not say, and every choice the policy makes said
+/// over it. A [`Server`]'s, and a [`super::Receiver`]'s.
+pub(super) fn acceptor(
+    certificate: &X509Ref,
+    key: &PKeyRef<Private>,
+) -> Result<SslAcceptorBuilder, openssl::error::ErrorStack> {
+    let mut acceptor = SslAcceptor::mozilla_modern_v5(SslMethod::tls_server())?;
+    acceptor.set_min_proto_version(Some(SslVersion::TLS1_3))?;
+    acceptor.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
+    acceptor.set_groups_list(policy::TLS_SERVER.groups)?;
+    acceptor.set_options(SslOptions::CIPHER_SERVER_PREFERENCE);
+    acceptor.set_certificate(certificate)?;
+    acceptor.set_private_key(key)?;
+    acceptor.check_private_key()?;
+    Ok(acceptor)
+}
+
 /// A certificate for `name` that `key` signs, with SHA-384: version 3, its
 /// subject and issuer `name`, and `name` its one DNS name, valid for
 /// [`VALID_DAYS`] from now.
-fn certified(name: &str, key: &PKey<Private>) -> Result<X509, openssl::error::ErrorStack> {
+pub(super) fn certified(
+    name: &str,
+    key: &PKeyRef<Private>,
+) -> Result<X509, openssl::error::ErrorStack> {
     let mut subject = X509NameBuilder::new()?;
     subject.append_entry_by_nid(Nid::COMMONNAME, name)?;
     let subject = subject.build();

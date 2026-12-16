@@ -596,7 +596,11 @@ fn written_beside(directory: &Path, file: &str, contents: &[u8], mode: u32) -> R
 }
 
 /// `directory` synced: the names in it on the disk, as the files are.
-fn synced(directory: &Path) -> Result<()> {
+///
+/// # Errors
+///
+/// It cannot be opened or synced.
+pub(crate) fn synced(directory: &Path) -> Result<()> {
     std::fs::File::open(directory)
         .and_then(|opened| opened.sync_all())
         .with_context(|| format!("syncing {}", directory.display()))

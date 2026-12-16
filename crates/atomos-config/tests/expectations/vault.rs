@@ -176,3 +176,71 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
         .collect();
     assert_eq!(given, ["networks:secret_from_vault/wan"]);
 }
+
+#[test]
+fn a_vault_not_opened_halts_the_machine_and_starts_it_again_on_trial_alone() {
+    let derived = derive(&vaulted("vm", "hypervisor"));
+    let claim = derived
+        .iter()
+        .find(|expectation| expectation.id == "vault:not_opened_halts/hypervisor")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    // Decided with systemd's answer stood in for, and the runtime units
+    // under a directory of the test's own.
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let bin = at.join("bin");
+    std::fs::create_dir_all(&bin).expect("made");
+    let units = at.join("units");
+    let script = argv[2].replace("/run/systemd/system", &units.display().to_string());
+    let decided = |action: &str, on_trial: bool| {
+        atomos_testkit::executable::write(
+            bin.join("systemctl"),
+            format!("#!/bin/sh\necho 'FailureAction={action}'\n"),
+            0o755,
+        );
+        let _ = std::fs::remove_dir_all(&units);
+        if on_trial {
+            let dropped = units.join("atomos-keyring.service.d");
+            std::fs::create_dir_all(&dropped).expect("made");
+            std::fs::write(
+                dropped.join(atomos_config::schema::update::ON_TRIAL_NAMED),
+                "",
+            )
+            .expect("written");
+        }
+        let ran = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(&script)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .output()
+            .expect("sh runs");
+        (
+            ran.status.success(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+        )
+    };
+    assert_eq!(decided("halt", false), (true, String::new()));
+    assert_eq!(decided("reboot", true), (true, String::new()));
+    assert_eq!(
+        decided("reboot", false),
+        (
+            false,
+            "atomos-keyring.service starts the machine again where the vault does not open, \
+             and the version is not on trial\n"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        decided("none", true),
+        (
+            false,
+            "atomos-keyring.service says FailureAction=none: a vault that does not open does \
+             not stop the machine\n"
+                .to_owned()
+        )
+    );
+}

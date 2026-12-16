@@ -107,6 +107,9 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
     let mut told: Vec<(usize, usize, Vec<Neighbour>)> = Vec::new();
     // Each machine told who names it, at the attachment it is named on.
     let mut named: Vec<(usize, usize, NamedBy)> = Vec::new();
+    // Each told that the project runs the networks it is on that another
+    // machine provides, and what that machine keeps apart there.
+    let mut run: Vec<(usize, usize, crate::schema::networks::Isolation)> = Vec::new();
     for (index, (runs, _, provider)) in machines.iter().enumerate() {
         for (attached, network) in provider.networks.iter().enumerate() {
             if network.role.value != Role::Provider {
@@ -135,6 +138,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                 .and(crate::expectations::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
             for (other, there, ..) in &neighbours {
+                run.push((*other, *there, network.isolation_or_default()));
                 match named
                     .iter_mut()
                     .find(|(told, _, by)| *told == *other && by.entered == at(&runs.name))
@@ -167,6 +171,9 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
     }
     for (index, attached, runs) in named {
         machines[index].2.networks[attached].named_by = Some(runs);
+    }
+    for (index, attached, kept_apart) in run {
+        machines[index].2.networks[attached].run_by_the_project = Some(kept_apart);
     }
     ways_out(machines)?;
     trusted(machines);

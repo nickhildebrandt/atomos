@@ -116,6 +116,26 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
         "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
     );
+    assert!(matches!(
+        Purpose::TlsServerKeyAgreement.row().status,
+        Status::Planned {
+            today: Some(Profile::TlsServer(_)),
+            ..
+        }
+    ));
+    assert_eq!(
+        Profile::TlsServer(&policy::TLS_SERVER).primary(),
+        "TLS 1.3 alone, the groups SecP384r1MLKEM1024/X25519MLKEM768"
+    );
+    assert_eq!(
+        Profile::TlsServer(&policy::TLS_SERVER)
+            .parameters()
+            .as_deref(),
+        Some(
+            "TLS 1.3's suites TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; no classical \
+             group"
+        )
+    );
     assert_eq!(
         Profile::Mac(&policy::MAC).parameters().as_deref(),
         Some("a key of any length the protocol gives; compared in constant time; 256-bit tags")
@@ -149,8 +169,9 @@ fn the_code_does_what_its_profile_says() {
     assert!(password::Salt::new(&[0; policy::PASSWORD.salt]).is_ok());
     // The client's groups are the profile's, which every client is told.
     assert_eq!(tls::GROUPS, policy::TLS_CLIENT.groups);
-    // The server's profile says the standard's rows, which stay planned:
-    // its groups, in its order, and its suites.
+    // The server's profile says the standard's rows, which stay planned --
+    // the receiver of pushed versions reads it, the product's other servers
+    // not yet: its groups, in its order, and its suites.
     let server = policy::TLS_SERVER;
     assert!(
         Purpose::TlsServerKeyAgreement

@@ -11,14 +11,21 @@
 //! test stands up for those clients to ask. And the socket a connection is
 //! made over, read within a bound that no signal ends sooner,
 //! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
-//! failed one, needs under it (CONTRIBUTING.md §5d rule 38).
+//! failed one, needs under it (CONTRIBUTING.md §5d rule 38). And the mutual
+//! TLS a version is pushed to a machine over, without a Management Server
+//! (decision 0098): the machine's [`Receiver`], the administrator's
+//! [`Pinned`] client, the [`admission`] certificate an administrator's key
+//! issues for one connection, and the key a machine is taken by
+//! ([`Identity`], [`Pin`]).
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
 //! checker's own handshake, which offers what the policy refuses, is the
 //! test daemon's alone and is not here.
 
+pub mod admission;
 pub mod hello;
+mod mutual;
 mod server;
 pub mod trust;
 mod uninterrupted;
@@ -32,6 +39,7 @@ use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslV
 
 use crate::policy::{self, TlsVersion};
 
+pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
 
@@ -86,6 +94,28 @@ pub enum Error {
         /// Why, as OpenSSL said it.
         why: String,
     },
+    /// A [`Receiver`] took no certificate of the client's.
+    #[error("TLS with a client: {0}")]
+    Unadmitted(admission::Refusal),
+    /// A machine answered a [`Pinned`] client with a key that is not the
+    /// one its project made for it.
+    #[error(
+        "TLS with {host}: it answered with the key {answered}, where the project made {expected} \
+         for the machine -- another machine, or one standing in its place: nothing is shown or \
+         said to it"
+    )]
+    Impostor {
+        /// The machine asked for.
+        host: String,
+        /// The fingerprint of the key it answered with.
+        answered: String,
+        /// The fingerprint of the key its project made for it.
+        expected: String,
+    },
+    /// A key that is not one of P-384, which every key a TLS server of
+    /// atomos's answers with is.
+    #[error("the key is not one of P-384")]
+    Unkeyed,
 }
 
 /// A TLS client as atomos's clients are: TLS 1.2 at the least with

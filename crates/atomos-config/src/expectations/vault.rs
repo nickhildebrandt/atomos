@@ -16,6 +16,41 @@ use crate::schema::vault::{CARRIED, PROGRAM, RUNTIME_DATASET, RUNTIME_MOUNT};
 /// The unit that opens the vault and holds it.
 const KEYRING: &str = "atomos-keyring.service";
 
+/// What `vault:not_opened_halts` asks: the keyring's unit stops the machine
+/// where it fails -- or, on a boot `atomos-init` was told is counted and
+/// laid the trial's drop-in over it for, starts it again; anything else
+/// said.
+fn halts_or_tries_again() -> String {
+    use crate::schema::update::ON_TRIAL_NAMED;
+    format!(
+        "action=$(systemctl show --property=FailureAction {KEYRING}); \
+         case \"$action\" in \
+         FailureAction=halt) ;; \
+         FailureAction=reboot) [ -e /run/systemd/system/{KEYRING}.d/{ON_TRIAL_NAMED} ] || \
+         {{ echo \"{KEYRING} starts the machine again where the vault does not open, and the \
+         version is not on trial\"; exit 1; }};; \
+         *) echo \"{KEYRING} says $action: a vault that does not open does not stop the \
+         machine\"; exit 1;; \
+         esac"
+    )
+}
+
+/// `vault:not_opened_halts`: no other way to fall back to -- a vault that
+/// does not open stops the machine, with the reason on its console (§6a),
+/// or, on a version on trial, starts it again until the version before
+/// starts ([`halts_or_tries_again`], decision 0067).
+fn not_opened_halts(way: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: dropped_in(KEYRING, Section::Unit, "FailureAction=none\n"),
+        id: format!("vault:not_opened_halts/{way}"),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), halts_or_tries_again()],
+        },
+    }
+}
+
 /// Why what the keyring says of itself is not broken.
 const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped to break the \
                          claim, it would want the vault's passphrase again to say it, and \
@@ -76,15 +111,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 ),
             ),
         },
-        Expectation {
-            breaker: dropped_in(KEYRING, Section::Unit, "FailureAction=none\n"),
-            // No other way to fall back to: a vault that does not open stops
-            // the machine, with the reason on its console (§6a).
-            id: format!("vault:not_opened_halts/{}", way.word()),
-            level: Level::Two,
-            origin: origin(),
-            check: shows("FailureAction", "FailureAction=halt\n".to_owned()),
-        },
+        not_opened_halts(way.word(), origin()),
     ];
     // Where a network's secret is the vault's, NetworkManager took the keyring
     // that gives it (decision 0032): the keyring says so once NetworkManager

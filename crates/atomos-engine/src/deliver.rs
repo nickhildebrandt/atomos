@@ -747,31 +747,20 @@ pub struct TestParts<'a> {
     pub aired: &'a [Aired<'a>],
 }
 
-/// Where the fetcher of a machine that takes updates -- which a test
-/// serves from an address of the world's, certified by its authority -- is
-/// told that authority.
-const UPDATE_TRUSTS: &str =
-    "/etc/systemd/system/atomos-update-fetch@.service.d/95-atomos-test-world.conf";
-
-/// Where the timer that starts the updater's writer is told to start it
-/// soon after the machine does, rather than a quarter of an hour on.
-const UPDATE_SOON: &str = "/etc/systemd/system/atomos-update.timer.d/95-atomos-test.conf";
-
-/// Where the unit that starts the writer, and each of the writer's
-/// instances, are told to say what they do on the console as well, which
-/// the harness reads: a serial line it cannot log in on.
-const UPDATE_SAID: [&str; 2] = [
-    "/etc/systemd/system/atomos-update.service.d/95-atomos-test.conf",
-    "/etc/systemd/system/atomos-update-write@.service.d/95-atomos-test.conf",
-];
-
-/// What the timer is told in a test: once, twenty seconds after the start,
-/// and no later -- the writer itself waits for the boot to complete.
-const UPDATE_SOON_TEXT: &str = "# Written by atomos for a test: the update asked for at once.\n\
-                                [Timer]\n\
-                                OnBootSec=\n\
-                                OnBootSec=20s\n\
-                                RandomizedDelaySec=0\n";
+/// Where each slot's writer of a machine an administrator pushes versions
+/// to is told to say what it does on the console as well, which the
+/// harness reads: a serial line it cannot log in on.
+fn update_said() -> Vec<String> {
+    atomos_config::schema::update::SLOTS
+        .into_iter()
+        .map(|slot| {
+            format!(
+                "/etc/systemd/system/{}.d/95-atomos-test.conf",
+                atomos_config::schema::update::writer(slot)
+            )
+        })
+        .collect()
+}
 
 /// A WLAN the image joins, as the test stands for its access point: a
 /// simulated radio of the test's own, in a network namespace of its own,
@@ -1104,7 +1093,7 @@ const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
 /// # Errors
 ///
 /// [`Error::World`] where OpenSSL could not make the world's authority.
-fn trusting_the_world(world: &str, update: bool) -> Result<Vec<(String, String)>, Error> {
+fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
     let authority = crate::world::authority()?;
     let mut out = vec![
         (
@@ -1146,22 +1135,7 @@ fn trusting_the_world(world: &str, update: bool) -> Result<Vec<(String, String)>
             trusting("the world that serves the DNS threat feeds"),
         ));
     }
-    if update {
-        out.push((
-            UPDATE_TRUSTS.to_owned(),
-            trusting("the address the machine takes its updates from"),
-        ));
-        out.push((UPDATE_SOON.to_owned(), UPDATE_SOON_TEXT.to_owned()));
-        for said in UPDATE_SAID {
-            out.push((
-                said.to_owned(),
-                "# Written by atomos for a test: what the updater says, on the console too.\n\
-                 [Service]\nStandardError=journal+console\n"
-                    .to_owned(),
-            ));
-        }
-    }
-    if keeps || !read.pages.is_empty() || !read.feeds.is_empty() || update {
+    if keeps || !read.pages.is_empty() || !read.feeds.is_empty() {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),
@@ -1298,7 +1272,16 @@ fn test_layer(
             Content::File(devices.into_bytes()),
         )?;
     }
-    for (path, content) in trusting_the_world(testable.world, update)? {
+    let said = update_said().into_iter().map(|path| {
+        (
+            path,
+            "# Written by atomos for a test: what the updater says, on the console too.\n\
+             [Service]\nStandardError=journal+console\n"
+                .to_owned(),
+        )
+    });
+    let said: Vec<(String, String)> = if update { said.collect() } else { Vec::new() };
+    for (path, content) in trusting_the_world(testable.world)?.into_iter().chain(said) {
         layer.add(
             &format!("{TEST_LAYER}{path}"),
             0o644,
@@ -1343,15 +1326,14 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
     fitted(shipped, testd, parts, false)
 }
 
-/// The image a test boots, as [`tested`] makes it, of a machine that takes
-/// its updates from an address (decision 0067): its fetcher told the
-/// world's authority, which certifies the address the test serves its
-/// updates at, and its writer started twenty seconds after the machine is.
+/// The image a test boots, as [`tested`] makes it, of a machine an
+/// administrator pushes versions to (decision 0098): each slot's writer
+/// saying what it does on the console too, where the harness reads it.
 ///
 /// # Errors
 ///
 /// As [`tested`].
-pub fn tested_taking_updates(
+pub fn tested_pushed_to(
     shipped: &[u8],
     testd: &[u8],
     parts: TestParts<'_>,

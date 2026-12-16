@@ -915,3 +915,93 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
         .expect("every image has a firewall");
     assert_eq!(firewall.step.declared, None);
 }
+
+#[test]
+fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which() {
+    // A machine pushed to (decision 0098), its vault opened at boot: where
+    // the keyring's table that gives the receiver its key would go is
+    // taken by a directory, and the step stops there rather than leave a
+    // receiver with no key.
+    use atomos_modulekit::module::Module as _;
+
+    // On the network it provides, which the receiver answers on, its vault
+    // opened at boot: the receiver's key is what it opens for once the
+    // project admits an administrator.
+    let mut config = common::on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+    );
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        at: atomos_config::error::Location { line: 9, column: 9 },
+        administrators: Vec::new(),
+    });
+    let steps = atomos_modules::updates::Updates
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its step");
+    // The table's place taken: the step stops there, naming it.
+    let mut workspace = Tree::new();
+    workspace
+        .rootfs()
+        .directory(
+            atomos_config::schema::update::RECEIVER_TABLE,
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory in the way");
+    let Err(error) = run_alone(
+        &atomos_modules::updates::Updates,
+        &steps[0],
+        workspace.rootfs(),
+    ) else {
+        panic!("a table written over a directory");
+    };
+    assert!(
+        atomos_journal::said(&error).contains("the table of the receiver's key"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // And an account of the receiver's name the image has already: never
+    // taken for the receiver's own.
+    let mut workspace = Tree::new();
+    let mut passwd = workspace
+        .rootfs()
+        .read("/etc/passwd")
+        .expect("the image's accounts")
+        .to_vec();
+    passwd.extend_from_slice(b"atomos-receive:x:999:999::/nonexistent:/usr/sbin/nologin\n");
+    workspace
+        .rootfs()
+        .write("/etc/passwd", &passwd, 0o644)
+        .expect("an account of that name");
+    let Err(error) = run_alone(
+        &atomos_modules::updates::Updates,
+        &steps[0],
+        workspace.rootfs(),
+    ) else {
+        panic!("a second account of the receiver's name");
+    };
+    assert!(
+        atomos_journal::said(&error).contains("already has an account called \"atomos-receive\""),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // A machine pushed to whose vault does not open at boot: no receiver,
+    // so neither its account nor its table (decision 0098, M8.4).
+    config.vault = None;
+    let steps = atomos_modules::updates::Updates
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its step");
+    let mut workspace = Tree::new();
+    run_alone(
+        &atomos_modules::updates::Updates,
+        &steps[0],
+        workspace.rootfs(),
+    )
+    .expect("the updater without its receiver");
+    assert!(
+        !workspace
+            .rootfs()
+            .exists(atomos_config::schema::update::RECEIVER_TABLE)
+    );
+}

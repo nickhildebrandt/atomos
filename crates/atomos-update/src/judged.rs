@@ -41,6 +41,12 @@
 //!   version that runs is not proven ([`crate::proof`]), no version is
 //!   believed to run, and the minimum alone holds: what is written proves
 //!   itself by its own manifest on its trial.
+//! - **the version that runs** is no older than the one the manifest
+//!   requires (decision 0098): a version past a barrier -- a component
+//!   that steps one generation at a time -- is taken only from the barrier
+//!   or later, so that a machine further behind takes the barrier first,
+//!   each its own hop and its own trial. A machine whose version nobody
+//!   proves takes no version that requires one.
 //!
 //! What it does not check yet, and where each goes (decision 0067): the
 //! machine key's scope (M18.30) and the revocation list a Management Server
@@ -123,9 +129,9 @@ pub enum Refusal {
     },
     /// Past the day it expires on.
     #[error(
-        "the manifest expired on {expires}, and today is {today}: the update address has \
-         offered no manifest signed since, so it is not kept, frozen, or showing this machine an \
-         older one than others -- nothing is written"
+        "the manifest expired on {expires}, and today is {today}: whoever offered it offered \
+         none signed since, so its source is not kept, frozen, or showing this machine an older \
+         one than others -- nothing is written"
     )]
     Expired {
         /// The day it expired on.
@@ -161,12 +167,27 @@ pub enum Refusal {
     /// is no update.
     #[error(
         "the manifest of {version} is a build's proof of its version, signed as one, and no \
-         update: a version is published as an update by `atomos release`, and nothing is \
+         update: a version is published as an update by `atomos publish`, and nothing is \
          written (decision 0078)"
     )]
     Proof {
         /// The version it proves.
         version: String,
+    },
+    /// Past a barrier the version that runs has not crossed.
+    #[error(
+        "the manifest brings {version}, which is taken only from {requires} or later, and \
+         {running} runs: a component steps one generation at a time, so {requires} is written \
+         first, and marked good, before {version} -- nothing is written (decision 0098)"
+    )]
+    Requires {
+        /// The version it brings.
+        version: String,
+        /// The oldest version it is taken from.
+        requires: String,
+        /// The version that runs, or what is said of it where none is
+        /// proven.
+        running: String,
     },
     /// Older than what runs.
     #[error(
@@ -243,6 +264,20 @@ pub fn judged(
             signer: administrator.name.clone(),
         })
     };
+    if let Some(requires) = &manifest.requires
+        && running
+            .version
+            .is_none_or(|running| running < requires.as_str())
+    {
+        return Err(Refusal::Requires {
+            version: manifest.version.clone(),
+            requires: requires.clone(),
+            running: running
+                .version
+                .unwrap_or("a version nothing proves")
+                .to_owned(),
+        });
+    }
     let Some(running) = running.version else {
         return newer();
     };
@@ -303,6 +338,7 @@ mod tests {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             version: version.to_owned(),
+            requires: None,
             root_hash: [9; 32],
             system: held,
             verity: held,
@@ -316,7 +352,7 @@ mod tests {
         Settings {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
+            from: None,
         }
     }
 
@@ -428,6 +464,81 @@ mod tests {
             atomos_journal::said(&late).contains("expired key signs nothing new"),
             "{}",
             atomos_journal::said(&late)
+        );
+    }
+
+    #[test]
+    fn a_version_past_a_barrier_is_taken_only_from_the_barrier_on() {
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let barred = Manifest {
+            requires: Some("20261205T0900Z".to_owned()),
+            ..manifest("20261213T1200Z")
+        };
+        let refused = judged(
+            &signed(&barred, &key),
+            &list,
+            (&settings(), "20261201T0800Z"),
+            today(),
+        )
+        .expect_err("behind the barrier");
+        assert!(
+            matches!(refused, Refusal::Requires { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        assert_eq!(
+            refused.to_string(),
+            "the manifest brings 20261213T1200Z, which is taken only from 20261205T0900Z or \
+             later, and 20261201T0800Z runs: a component steps one generation at a time, so \
+             20261205T0900Z is written first, and marked good, before 20261213T1200Z -- \
+             nothing is written (decision 0098)"
+        );
+        // From the barrier itself, and from after it, taken.
+        for running in ["20261205T0900Z", "20261206T0000Z"] {
+            assert!(matches!(
+                judged(
+                    &signed(&barred, &key),
+                    &list,
+                    (&settings(), running),
+                    today()
+                ),
+                Ok(Verdict::Newer { .. })
+            ));
+        }
+        // A version nobody proves is behind every barrier.
+        let unproven = super::judged(
+            &signed(&barred, &key),
+            &Ed25519 {
+                administrators: &list,
+            },
+            (
+                &settings(),
+                Running {
+                    version: None,
+                    root_hash: &RUNNING_ROOT,
+                    floor: Some(FLOOR.parse().expect("a day")),
+                },
+            ),
+            today(),
+        )
+        .expect_err("unproven");
+        let said = atomos_journal::said(&unproven);
+        assert!(said.contains("and a version nothing proves runs"), "{said}");
+        // The system that runs is nothing to do, barrier or not.
+        let same = Manifest {
+            root_hash: RUNNING_ROOT,
+            ..barred
+        };
+        assert_eq!(
+            judged(
+                &signed(&same, &key),
+                &list,
+                (&settings(), "20261201T0800Z"),
+                today()
+            )
+            .expect("judged"),
+            Verdict::Running
         );
     }
 

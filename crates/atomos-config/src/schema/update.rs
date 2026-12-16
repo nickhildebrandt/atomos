@@ -1,58 +1,152 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `update` (decision 0067, Q-406): where the project's machines take a
-//! newer version of themselves from -- the project's update address, HTTPS,
-//! under which each machine's versions lie in a directory of its own name,
-//! as `atomos release` writes them.
+//! What a machine is told of its updates, and the names its updater's
+//! units, files and sockets go by (decisions 0067, 0078 and 0098).
 //!
-//! ```yaml
-//! update:
-//!   from: https://images.example.net/office/
-//! ```
+//! A project's file says nothing of where its updates come from: there are
+//! two ways (decision 0098, the owner's of 2026-12-16), and neither is a
+//! field. Without a Management Server, an administrator's `atomos publish`
+//! builds each machine and pushes its image to it, over mutual TLS, to the
+//! machine's receiver, which hands it to its writer; with one, the
+//! Management Server builds and rolls out, and machines fetch from it (not
+//! built: M9.2). So every machine of a project that admits an
+//! administrator -- someone who can sign a version -- takes updates; one of
+//! a project with none takes none, as nobody could sign one.
 //!
-//! A machine takes a version from there only as one of the project's
-//! administrators signed it (decision 0057), so a project that says where
-//! its updates come from lists an administrator who can sign one. Absent,
-//! no machine of the project looks for an update: a project with a
-//! Management Server takes its address as the default once there is one
-//! (roadmap M9.2).
+//! One block says how versions reach a machine, `updates`, and its one
+//! field the networks an administrator's `atomos publish` reaches the
+//! machine's receiver from, `reachable_from` -- the one opening atomos
+//! derives where it is left out (decision 0098): the networks the project
+//! runs that the machine is on, but one the internet reaches into or whose
+//! clients are kept apart. Written empty, no network reaches it, and
+//! versions reach the machine by an installer stick alone, which weakens it
+//! (`updates-by-stick-alone`) and so is acknowledged with why.
 
-use serde::Deserialize;
-use serde_saphyr::Spanned;
+use crate::Spanned;
 
-use super::at;
-use crate::error::Error;
+/// Where versions reach a machine of a project that admits an
+/// administrator from (decision 0098): a block of one field, written to say
+/// it. Left out, the networks are derived
+/// ([`crate::schema::Config::pushed_from`]).
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Updates {
+    /// The networks the machine's receiver answers on ([`RECEIVER`], on
+    /// [`RECEIVE_PORT`]), where an administrator's `atomos publish`
+    /// reaches it from. Written empty, none: by an installer stick alone --
+    /// no receiver, no account, no opening, and every version, a fix of a
+    /// flaw among them, waits for somebody at the machine. Where the list
+    /// itself was written, too, so that an empty one can be pointed at.
+    pub reachable_from: Spanned<Vec<Spanned<String>>>,
+}
 
 /// Where an image carries `atomos-update`, which writes a newer version into
 /// the machine's free slot.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-update";
 
-/// Where the build tells it the project, the machine and the address.
+/// Where the build tells it the project and the machine.
 pub const SETTINGS: &str = "/etc/atomos/update";
 
 /// Where the build lists the administrators whose signature it takes.
 pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
 
-/// The template of the writer, which writes a newer version into the free
-/// slot: an instance for each slot, `a` and `b`, each allowed its own
-/// slot's partitions alone ([`SLOT_LINKS`]), and started by systemd only
-/// for the free one; [`REBOOT`] starts the machine again into it.
-pub const WRITER: &str = "atomos-update-write@.service";
+/// The socket a push into slot `slot` comes in on, which [`RECEIVER`]
+/// alone reaches, as [`RECEIVE_ACCOUNT`]: systemd accepts each connection
+/// and starts an instance of [`writer`] for it.
+#[must_use]
+pub fn push_socket(slot: &str) -> String {
+    format!("atomos-update-push-{slot}.socket")
+}
 
-/// The template that starts the machine again once the writer of its
-/// instance's slot wrote a version: the writer's `OnSuccess=`, which systemd
-/// starts after a pass a condition skipped as well, so it asks the writer's
-/// result first. The writer itself cannot ask systemd, nor can a `+`
-/// command of its unit.
+/// The writer of a push into slot `slot`: a template whose instance systemd
+/// starts for each connection [`push_socket`] accepts, the connection its
+/// standard input and output, allowed its own slot's two partitions alone
+/// ([`SLOT_LINKS`]). [`REBOOT`] starts the machine again where it wrote.
+#[must_use]
+pub fn writer(slot: &str) -> String {
+    format!("atomos-update-push-{slot}@.service")
+}
+
+/// The directory the push sockets and the report's are bound in: of `/run`,
+/// what the receiver sees, read-only, in the empty one it is given.
+pub const SOCKETS: &str = "/run/atomos-update";
+
+/// Where [`push_socket`] listens for slot `slot`.
+#[must_use]
+pub fn pushed_at(slot: &str) -> String {
+    format!("{SOCKETS}/push-{slot}")
+}
+
+/// The socket the machine's report is asked on, which [`RECEIVER`] alone
+/// reaches, as [`RECEIVE_ACCOUNT`]: systemd starts an instance of
+/// [`REPORTER`] for each connection.
+pub const REPORT_SOCKET: &str = "atomos-update-report.socket";
+
+/// The template that says the machine's report on each connection.
+pub const REPORTER: &str = "atomos-update-report@.service";
+
+/// Where [`REPORT_SOCKET`] listens, in [`SOCKETS`].
+pub const REPORTED_AT: &str = "/run/atomos-update/report";
+
+/// What a push's writer exits with where it took nothing and nothing is
+/// wrong with the machine -- what was pushed refused, a connection cut --
+/// which its unit counts as a success, so that a refused push fails no unit
+/// and no trial: `atomos_update::program::REFUSED`.
+pub const TAKE_REFUSED: u8 = 3;
+
+/// The template that starts the machine again once a writer wrote a
+/// version: each writer's `OnSuccess=`, an instance a writer's
+/// (`@%p-%i`), so that systemd tells it how that writer ended
+/// (`$MONITOR_EXIT_STATUS`), and it starts the machine again where the
+/// writer exited 0 alone -- not where it took nothing. The writer itself
+/// cannot ask systemd, nor can a `+` command of its unit.
 pub const REBOOT: &str = "atomos-update-reboot@.service";
+
+/// The unit each push's writer wants and starts after (decision 0098):
+/// chrony asked, five minutes at most, whether it set the clock from a
+/// source that proved who it is, and the answer left where the writer reads
+/// it (`atomos_image::floor::PUSH_CLOCK`). Its own, as the writer's empty
+/// `/run` holds no socket of chrony's; asked again for every push, as it
+/// keeps nothing after it ends.
+pub const CLOCK: &str = "atomos-update-clock.service";
+
+/// The socket an administrator's `atomos publish` reaches the machine on
+/// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],
+/// so many at a time and from one address at a time, and starts an
+/// instance of [`RECEIVER`] for it.
+pub const RECEIVER_SOCKET: &str = "atomos-update-receive.socket";
+
+/// The receiver: a template whose instance systemd starts for each
+/// connection [`RECEIVER_SOCKET`] accepts, the connection its standard
+/// input -- `atomos-update receive`, as [`RECEIVE_ACCOUNT`], with no
+/// capability. It completes mutual TLS before it reads anything of the
+/// connection's, admits an administrator's certificate for one of the
+/// machine's two principals alone, and hands the connection to the free
+/// slot's [`push_socket`] or to [`REPORT_SOCKET`], each its alone to reach.
+pub const RECEIVER: &str = "atomos-update-receive@.service";
+
+/// The TCP port the receiver answers on. Not 22, which is SSH's, nor 443,
+/// which is the Web's: a port of its own, so that the firewall opens it
+/// for this alone.
+pub const RECEIVE_PORT: u16 = 7443;
+
+/// The name the receiver's key is given to it under, as its credential:
+/// the key its project made for the machine, which the keyring gives from
+/// the vault ([`crate::schema::vault::receiver_entry`]).
+pub const RECEIVER_KEY: &str = "receiver.key";
+
+/// The keyring's table of the receiver's key: the `updates` module's part
+/// of the keyring's.
+pub const RECEIVER_TABLE: &str = "/etc/atomos/credentials.d/updates";
+
+/// The account the receiver runs as (decision 0098): a service account,
+/// no password, no home, no shell, and no capability -- the one that may
+/// reach the push sockets and the report's, each its own.
+pub const RECEIVE_ACCOUNT: &str = "atomos-receive";
 
 /// The slots, by where they lie on the disk: the writer's instances, and
 /// the names their partitions are linked by under [`SLOT_LINKS`].
 pub const SLOTS: [&str; 2] = ["a", "b"];
-
-/// The unit the timer starts, which asks systemd for both slots' writers:
-/// the free slot's alone runs.
-pub const STARTER: &str = "atomos-update.service";
 
 /// Where udev links the disk the machine started from, `disk`, and each
 /// slot's partitions, `a`, `a-verity`, `b` and `b-verity`, as
@@ -62,19 +156,6 @@ pub const SLOT_LINKS: &str = "/dev/disk/atomos";
 
 /// The udev rules that make those links.
 pub const SLOT_RULES: &str = "/etc/udev/rules.d/70-atomos-slots.rules";
-
-/// The template of the fetcher, one for each file the writer asks for: the
-/// connection to [`SOCKET`] its standard input and output.
-pub const FETCHER: &str = "atomos-update-fetch@.service";
-
-/// The socket the writer asks the fetcher at.
-pub const SOCKET: &str = "atomos-update-fetch.socket";
-
-/// Where that socket listens.
-pub const FETCHING_AT: &str = "/run/atomos-update/fetch";
-
-/// The timer that starts [`STARTER`].
-pub const TIMER: &str = "atomos-update.timer";
 
 /// The unit that starts the machine again where the version that runs is on
 /// trial and its boot did not complete: a try of it counted off each time,
@@ -123,8 +204,7 @@ pub const PROVEN_INDEX: u32 = 0x01A7_0002;
 /// `atomos_image::floor::EPOCH_DAY`, held to it the same way.
 pub const FLOOR_EPOCH_DAY: i64 = 20_454;
 
-/// How the starter waits for the clock before it starts either writer, and
-/// [`RAISE`] before it raises the minimum: chrony asked whether
+/// How [`RAISE`] waits for the clock before it raises the minimum: chrony asked whether
 /// it set the clock from a source it selected -- which `authselectmode
 /// require` makes one that proved who it is (the `time` module) -- with a
 /// second at most left to correct, as the minimum's unit asks it
@@ -174,6 +254,11 @@ pub const STILL_ON_TRIAL: &str = "+/usr/lib/atomos/atomos-update trial";
 /// `atomos-init` lays it over each such unit where the boot is counted.
 pub const ON_TRIAL: &str = "/usr/lib/atomos/on-trial.conf";
 
+/// The name [`ON_TRIAL`] is laid over a unit under, in
+/// `/run/systemd/system/<unit>.d/`: after every drop-in atomos writes, so
+/// that what it says holds (`atomos_init::slot::ON_TRIAL_NAMED`).
+pub const ON_TRIAL_NAMED: &str = "99-atomos-on-trial.conf";
+
 /// What `atomos-init` lays over emergency and rescue mode on a boot
 /// systemd-boot counts, beside [`ON_TRIAL`]: their shell, left or refused,
 /// starts the machine again, and so does [`TRIAL_WINDOW`] in it (decision
@@ -190,102 +275,25 @@ pub const RESCUED_ON_TRIAL: &str = "/usr/lib/atomos/rescued-on-trial.conf";
 /// the longest boot measured, which a hang far outlasts.
 pub const TRIAL_WINDOW: &str = "15min";
 
-/// The project's `update` block.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Update {
-    /// The project's update address: `https://`, a host, and a path.
-    pub from: Spanned<String>,
-}
-
 /// What a machine of the project is told of its updates, from the project
-/// file it is assembled with.
+/// file it is assembled with: present where the project admits an
+/// administrator, who can sign a version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
     /// The project's name, which a manifest is signed for.
     pub project: String,
-    /// The update address, ending in `/`.
-    pub from: String,
-    /// Where the project file writes it.
+    /// Where the project file lists its administrators.
     pub at: crate::error::Location,
     /// The administrators the project admits, whose signature a version is
-    /// taken under.
+    /// taken under, and whose certificate the receiver admits.
     pub administrators: Vec<atomos_vault::administrator::Administrator>,
-}
-
-/// The block on its own terms, beside the project's `administrators`: an
-/// HTTPS address with a host, and an administrator to sign what is found
-/// there.
-///
-/// # Errors
-///
-/// [`Error`] at `update.from` for anything else.
-pub fn validate(
-    path: &str,
-    update: &Update,
-    administrators: &[super::administrators::Administrator],
-) -> Result<(), Error> {
-    let from = &update.from;
-    let invalid = |problem: &str, expected: &str, remedy: &str| {
-        crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(from),
-            field: "update.from".to_owned(),
-            problem: problem.to_owned(),
-            expected: expected.to_owned(),
-            found: format!("{:?}", from.value),
-            remedy: remedy.to_owned(),
-        }
-        .at()
-    };
-    if !is_https(&from.value) {
-        return Err(invalid(
-            "not an HTTPS address a machine can fetch its versions from",
-            "https://, a host, and a path: https://images.example.net/office/",
-            "the address the project publishes its versions at, which `atomos release` writes \
-             a directory of each machine's under; never plain HTTP, and no user, password, \
-             query or fragment in it",
-        ));
-    }
-    if !administrators.iter().any(|entry| entry.admitted.is_some()) {
-        return Err(invalid(
-            "an update address for a project with no administrator to sign what is found there",
-            "an admitted administrator in `administrators`",
-            "a machine writes a version only as an administrator signed it (decision 0057): \
-             admit one with `atomos admin init` and `atomos admin add`, or leave `update` out",
-        ));
-    }
-    Ok(())
-}
-
-/// Whether `url` is an HTTPS address with a host and nothing a client sends
-/// on its own: no user, no password, no query, no fragment, no white space.
-fn is_https(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let host = rest.split('/').next().unwrap_or_default();
-    !host.is_empty()
-        && !host.starts_with(':')
-        && !url.contains(['@', '?', '#'])
-        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-}
-
-/// `from`, ending in `/`: the directory the machines' directories are in.
-#[must_use]
-pub fn directory(from: &str) -> String {
-    if from.ends_with('/') {
-        from.to_owned()
-    } else {
-        format!("{from}/")
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
-    use super::{MARKED_GOOD, PROGRAM, STILL_ON_TRIAL, directory, is_https};
+    use super::{MARKED_GOOD, PROGRAM, STILL_ON_TRIAL, push_socket, pushed_at, writer};
     use crate::project::read;
 
     #[test]
@@ -345,9 +353,9 @@ mod tests {
         }
     }
 
-    /// A project of one machine, its `update` block `update`, its one
-    /// administrator `nick` -- admitted by himself where `admitted` says.
-    fn project(update: &str, admitted: bool) -> Result<crate::project::Project, String> {
+    /// A project of one machine, its one administrator `nick` -- admitted
+    /// by himself where `admitted` says -- and `more` after it.
+    fn project(more: &str, admitted: bool) -> Result<crate::project::Project, String> {
         let key = PrivateKey::generate().expect("a key");
         let record = Administrator {
             name: "nick".to_owned(),
@@ -372,38 +380,27 @@ mod tests {
             "atomos.project.yaml",
             &format!(
                 "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  \
-                 - name: gw\n    instances: one\nadministrators:\n{entry}{update}"
+                 - name: gw\n    instances: one\nadministrators:\n{entry}{more}"
             ),
         )
         .map_err(|error| atomos_journal::said(&error))
     }
 
     #[test]
-    fn an_update_address_needs_https_and_an_administrator_to_sign_what_is_there() {
-        let read = project("update:\n  from: https://images.example.net/office\n", true)
-            .expect("it reads");
-        let update = read.update.expect("the block");
-        assert_eq!(update.from.value, "https://images.example.net/office");
-        let why = project("update:\n  from: http://images.example.net/office/\n", true)
-            .expect_err("refused");
-        assert!(why.contains("update.from"), "{why}");
-        assert!(why.contains("not an HTTPS address"), "{why}");
+    fn a_project_says_nothing_of_where_its_updates_come_from() {
+        // Removed with the push (decision 0098): no address, no block.
         let why = project(
             "update:\n  from: https://images.example.net/office/\n",
-            false,
+            true,
         )
         .expect_err("refused");
-        assert!(why.contains("no administrator to sign"), "{why}");
-        let why = project("update:\n  from: https://a.example/\n  every: 1d\n", true)
-            .expect_err("refused");
-        assert!(why.contains("every"), "{why}");
-        assert!(project("", false).expect("no update").update.is_none());
+        assert!(why.contains("update"), "{why}");
     }
 
     #[test]
-    fn a_machine_of_the_project_is_told_its_project_the_address_and_who_signs() {
-        let assembled = |update: &str| {
-            let read = project(update, true).expect("it reads");
+    fn a_machine_of_a_project_with_an_administrator_is_told_its_project_and_who_signs() {
+        let assembled = |admitted: bool| {
+            let read = project("", admitted).expect("it reads");
             let entry = &read.machines[0];
             let machine = crate::project::machine("gw.atomos.yaml", "").expect("read");
             crate::project::assemble_every(
@@ -415,11 +412,8 @@ mod tests {
             .remove(0)
             .2
         };
-        let told = assembled("update:\n  from: https://images.example.net/office\n")
-            .published
-            .expect("told");
+        let told = assembled(true).published.expect("told");
         assert_eq!(told.project, "office");
-        assert_eq!(told.from, "https://images.example.net/office/");
         assert!(told.at.line > 1);
         assert_eq!(
             told.administrators
@@ -428,39 +422,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["nick"]
         );
-        assert_eq!(assembled("").published, None);
+        // Nobody admitted, nobody to sign a version: no update taken.
+        assert_eq!(assembled(false).published, None);
     }
 
     #[test]
-    fn an_update_address_is_https_with_a_host_and_nothing_a_client_adds() {
-        for good in [
-            "https://images.example.net/office/",
-            "https://images.example.net",
-            "https://10.0.2.100/",
-            "https://images.example.net:8443/office",
-        ] {
-            assert!(is_https(good), "{good}");
-        }
-        for bad in [
-            "http://images.example.net/",
-            "https://",
-            "https:///office",
-            "https://:443/",
-            "https://user:pass@images.example.net/",
-            "https://images.example.net/?version=1",
-            "https://images.example.net/#top",
-            "https://images.example.net/of fice",
-            "images.example.net",
-        ] {
-            assert!(!is_https(bad), "{bad}");
-        }
-        assert_eq!(
-            directory("https://a.example/office"),
-            "https://a.example/office/"
-        );
-        assert_eq!(
-            directory("https://a.example/office/"),
-            "https://a.example/office/"
-        );
+    fn each_slot_has_its_push_socket_and_its_writer() {
+        assert_eq!(push_socket("a"), "atomos-update-push-a.socket");
+        assert_eq!(writer("b"), "atomos-update-push-b@.service");
+        assert_eq!(pushed_at("a"), "/run/atomos-update/push-a");
     }
 }

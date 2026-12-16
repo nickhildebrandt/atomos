@@ -138,9 +138,18 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
     }
 }
 
-/// The image built for an installation: the file of the first format the
-/// configuration names.
-fn image(place: &reading::Place, asked: &Where<'_>, yes: bool, output: &Output) -> Result<PathBuf> {
+/// The image built for an installation, or for a publication (`atomos
+/// publish`): the file of the first format the configuration names.
+///
+/// # Errors
+///
+/// A build that fails, or one that placed no file.
+pub(crate) fn image(
+    place: &reading::Place,
+    asked: &Where<'_>,
+    yes: bool,
+    output: &Output,
+) -> Result<PathBuf> {
     let made = build::build(
         place,
         asked,
@@ -150,7 +159,7 @@ fn image(place: &reading::Place, asked: &Where<'_>, yes: bool, output: &Output) 
         build::Afterwards::Told,
     )?;
     made.first
-        .context("the build placed no file to install from")
+        .context("the build placed no file of the machine's image")
 }
 
 /// Install the machine `place` describes, bound by the settings at
@@ -449,7 +458,7 @@ fn installed(hostname: &str, id: &str, targets: &[Target]) -> Summary {
 /// # Errors
 ///
 /// No cache to put it under, or the directory cannot be made its own.
-fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf> {
+pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt as _;
     let under = match cache {
         Some(cache) => cache.clone(),
@@ -946,7 +955,6 @@ mod tests {
         );
         config.published = Some(atomos_config::schema::update::Published {
             project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: vec![nick],
         });

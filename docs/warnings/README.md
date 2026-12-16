@@ -136,6 +136,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`pool-without-integrity`](pool-without-integrity.md) | security | A pool finds its checksum errors and does not repair them | yes, required |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | yes, required |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
+| [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | yes, required |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | yes |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
 | [`threat-protection-off`](threat-protection-off.md) | security | The resolver refuses nothing the DNS threat feeds list | yes, required |
@@ -156,6 +157,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |
 | [`unbuilt-backup`](unbuilt-backup.md) | not built yet | The machine is not backed up yet | yes |
 | [`unbuilt-ssh-host-key`](unbuilt-ssh-host-key.md) | not built yet | The SSH host key is not kept from one boot to the next | yes |
+| [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | yes |
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is kept unsealed | yes |
 | [`debian-support-ending`](debian-support-ending.md) | the build | The Debian this atomos builds on nears the end of its security support | no |
 | [`no-rescue-shell`](no-rescue-shell.md) | the build | The initramfs carries no rescue shell | no |

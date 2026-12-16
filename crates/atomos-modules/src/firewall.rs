@@ -196,6 +196,14 @@ struct Flood {
     counting: Counting,
     /// Why this number and not another, for whoever reads the ruleset.
     because: &'static str,
+    /// Whether an IPv6 sender is counted by the /64 it is in on every
+    /// network, not on the one the internet reaches into alone: for an
+    /// opening whose connections each address holds a few of -- the
+    /// receiver's, whose socket takes so many from one address -- where one
+    /// host's many addresses of its /64 (RFC 8981's temporary ones, or any
+    /// it chooses) would be as many clients, each with its share of the
+    /// connections.
+    by_prefix: bool,
 }
 
 /// What identifies one client.
@@ -1434,6 +1442,14 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             SSH_RATE,
             "attempts from one client",
         ),
+        // An administrator's `atomos publish`: a report every quarter of a
+        // minute while it waits, and a push, never a flood.
+        Of::Receiver => (
+            format!("receive.{from}"),
+            Who::Address,
+            SSH_RATE,
+            "connections from one client",
+        ),
         // The hub, or a machine fetching back: a pull is a connection a
         // dataset and a few listings, never a flood.
         Of::Backup(_) => (
@@ -1474,6 +1490,7 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
     Flood {
         set,
         by,
+        by_prefix: opening.of == Of::Receiver,
         rate,
         counting: match opening.of {
             Of::WireGuard(_) | Of::Link(_) => Counting::NewConnection,
@@ -1641,7 +1658,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
                 format!("update @{set}{SEEN} {{ ip saddr }}"),
                 Some(format!(
                     "update @{set}{SIXTY_FOUR}{SEEN} {{ {} }}",
-                    ipv6_sender(config, &opening.from).0
+                    ipv6_sender(config, opening).0
                 )),
             ),
             Who::Hardware => (format!("update @{set}{SEEN} {{ ether saddr }}"), None),
@@ -1830,18 +1847,26 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     out
 }
 
-/// How an IPv6 sender on `network` is counted, and what that is called.
+/// How an IPv6 sender to `opening` is counted, and what that is called.
 ///
 /// From the internet, by the /64 it is in: the least network an IPv6 sender
 /// has (RFC 6177), and counted by its address alone one sender would be as
 /// many clients as the addresses it takes. On any other network, by its
 /// address: there every client of the network shares one /64, and a count
-/// by it would let one client use up every other's allowance.
-fn ipv6_sender(config: &Config, network: &str) -> (String, &'static str) {
-    if is_exposed(config, network) {
+/// by it would let one client use up every other's allowance -- but for an
+/// opening counted by the prefix everywhere ([`Flood::by_prefix`]), where
+/// a client of the network holding many addresses is the greater harm: the
+/// receiver's, whose administrator has IPv4 beside it.
+fn ipv6_sender(config: &Config, opening: &Opening) -> (String, &'static str) {
+    if is_exposed(config, &opening.from) {
         (
             format!("ip6 saddr and {PREFIX_64}"),
             "/64, the least a sender has",
+        )
+    } else if opening.flood.by_prefix {
+        (
+            format!("ip6 saddr and {PREFIX_64}"),
+            "/64, as one host may take any number of addresses of it",
         )
     } else {
         (
@@ -1904,7 +1929,7 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
             "\t# The same over IPv6, counted per {}.\n\
              \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n\
              \t\tflags dynamic,timeout\n\t\ttimeout {IDLE}\n\t}}\n",
-            ipv6_sender(config, &opening.from).1,
+            ipv6_sender(config, opening).1,
             opening.flood.set
         );
     }
@@ -2001,7 +2026,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 opening.flood.because
             );
             if opening.flood.by == Who::Address {
-                let (key, per) = ipv6_sender(config, &opening.from);
+                let (key, per) = ipv6_sender(config, opening);
                 let _ = writeln!(
                     out,
                     "\t\tiifname \"{device}\" {} dport {}{new} update @{}{SIXTY_FOUR} {{ {key} limit \

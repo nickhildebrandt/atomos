@@ -1552,6 +1552,8 @@ fn a_renewal_vouches_for_the_recovery_key_again_and_the_vault_keeps_it() {
 /// A directory of this test's own whose `gw` refers to the vault's `isp`,
 /// which it opens at boot by passphrase, and is bound to its socket: a
 /// build of it opens the project's vault before anything takes minutes.
+/// Its one network the internet reaches into, it names it for the receiver
+/// of pushed versions (decision 0098), which nothing derives there.
 fn vaulted_gw(name: &str) -> Workspace {
     let at = project_with(name, "");
     std::fs::write(
@@ -1564,7 +1566,7 @@ fn vaulted_gw(name: &str) -> Workspace {
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
          pppoe:\n      username: ISP-user\n      \
-         password: vault:isp\nvault:\n  unlock: passphrase\n",
+         password: vault:isp\nvault:\n  unlock: passphrase\nupdates:\n  reachable_from: [wan]\n",
     )
     .expect("gw");
     at

@@ -203,6 +203,11 @@ entries! {
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
         "Root may log in over SSH, by key";
+    /// No network reaches the receiver -- `updates.reachable_from: []`, or
+    /// none named and none derived: no version reaches the machine but by
+    /// somebody at it, a fix of a flaw among them (decision 0098).
+    UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, true, true,
+        "Versions reach the machine by an installer stick alone";
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
     REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, true, false,
@@ -284,6 +289,11 @@ entries! {
     /// The SSH host key kept in the vault, which is not opened at boot.
     UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true, false,
         "The SSH host key is not kept from one boot to the next";
+    /// A machine an administrator pushes versions to with no vault to give
+    /// its receiver the key its project made for it, or a class, whose
+    /// devices would share that key (decision 0098).
+    UNBUILT_RECEIVER = "unbuilt-receiver", Unbuilt, true, false,
+        "Versions an administrator pushes do not reach the machine yet";
     /// A journal kept on a pool that is not sealed: no keyring in the image
     /// to escrow its verification key, or nobody to escrow it to (Q-439).
     UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, true, false,

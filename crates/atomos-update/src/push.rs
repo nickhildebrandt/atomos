@@ -1,0 +1,676 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A version pushed by an administrator (decision 0098): what the writer
+//! reads from the connection an administrator's `atomos publish` reaches it
+//! over, what that command answers, and what the receiver between them
+//! carries ([`relayed`]) -- the sides of one protocol, kept together so
+//! that each is tested against the others.
+//!
+//! Without a Management Server a machine fetches nothing: its writer is
+//! started for the connection the push comes in on, as systemd accepts it
+//! on the free slot's socket, and asks the administrator's command for each
+//! file it needs exactly as it asks the fetcher ([`crate::source`]) -- a
+//! line naming the file, answered with the file in pieces, each its length
+//! first, and a piece of none once it is whole ([`Handing`], [`Handed`]).
+//! One connection carries every question, one after the other, so that the
+//! writer asks for the manifest first, judges it, and asks for a part only
+//! once everything held: what it trusts is the same whoever hands the bytes
+//! over, as only the source differs.
+//!
+//! Once it is done, the writer says how its pass ended, a line the
+//! administrator's command reads in place of a further question
+//! ([`Verdict`]): `written <version>`, after which the machine starts again
+//! into it; `refused <why>`, nothing written and nothing wrong with the
+//! machine; or `failed <why>`, nothing written for a fault of the machine's
+//! or of the connection.
+
+use std::io::{BufRead, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
+
+use atomos_cryptography::tls::Uninterrupted;
+
+use crate::fetch::Request;
+use crate::manifest::Part;
+use crate::source::{Handed, Handing, Source};
+
+/// The longest line either side reads before it gives up on it: a file's
+/// name, or a verdict.
+pub const LONGEST_LINE: u64 = 4096;
+
+/// How long the writer may say nothing before the receiver, and the
+/// administrator's command, give up on it: its unit starts once the clock's
+/// unit asked chrony, five minutes at most, and then asks at once; between
+/// its questions it reads and writes a file, and a minute of that without a
+/// question is a writer that stopped.
+pub const WRITER_SILENT: Duration = Duration::from_mins(7);
+
+/// The principal an administrator's certificate names to push a version
+/// into `machine`.
+#[must_use]
+pub fn update_principal(machine: &str) -> String {
+    format!("update:{machine}")
+}
+
+/// The principal an administrator's certificate names to read `machine`'s
+/// report.
+#[must_use]
+pub fn report_principal(machine: &str) -> String {
+    format!("report:{machine}")
+}
+
+/// How a writer's pass ended, as it tells the administrator's command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// The version written into the free slot: the machine starts it next.
+    Written {
+        /// The version.
+        version: String,
+    },
+    /// Nothing written, and nothing wrong with the machine: a manifest it
+    /// does not take, a version on trial, nothing newer.
+    Refused {
+        /// Why, as the writer says it.
+        said: String,
+    },
+    /// Nothing written, for a fault of the machine's or of the way to it.
+    Failed {
+        /// Why, as the writer says it.
+        said: String,
+    },
+}
+
+impl Verdict {
+    /// Its line: its word, a space, and what it says on one line.
+    #[must_use]
+    pub fn line(&self) -> String {
+        let (word, said) = match self {
+            Self::Written { version } => ("written", version.as_str()),
+            Self::Refused { said } => ("refused", said.as_str()),
+            Self::Failed { said } => ("failed", said.as_str()),
+        };
+        format!("{word} {}\n", one_line(said))
+    }
+
+    /// The verdict `line` says, where it says one.
+    #[must_use]
+    pub fn read(line: &str) -> Option<Self> {
+        let (word, said) = line.strip_suffix('\n')?.split_once(' ')?;
+        let said = said.to_owned();
+        match word {
+            "written" if crate::manifest::is_version(&said) => {
+                Some(Self::Written { version: said })
+            }
+            "refused" => Some(Self::Refused { said }),
+            "failed" => Some(Self::Failed { said }),
+            _ => None,
+        }
+    }
+}
+
+/// `text` on one line: each line break a space, and no control character
+/// left -- what a verdict carries of the writer's words.
+fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
+/// The writer's side: the connection the push came in on, which it asks
+/// each file of and tells its verdict.
+#[derive(Debug)]
+pub struct Pushed {
+    stream: UnixStream,
+    idle: Duration,
+}
+
+impl Pushed {
+    /// The connection `stream`, given up on after `idle` with nothing said:
+    /// an administrator's command that went silent, or a connection lost.
+    #[must_use]
+    pub fn over(stream: UnixStream, idle: Duration) -> Self {
+        Self { stream, idle }
+    }
+
+    /// `verdict` told, the last thing said on the connection.
+    ///
+    /// # Errors
+    ///
+    /// What the connection said.
+    pub fn told(&self, verdict: &Verdict) -> std::io::Result<()> {
+        let mut stream = Uninterrupted::new(self.stream.try_clone()?, self.idle);
+        stream.write_all(verdict.line().as_bytes())?;
+        stream.flush()
+    }
+}
+
+impl Source for Pushed {
+    fn open(&self, request: &Request) -> std::io::Result<Box<dyn Read>> {
+        let mut stream = Uninterrupted::new(self.stream.try_clone()?, self.idle);
+        writeln!(stream, "{}", request.file())?;
+        stream.flush()?;
+        Ok(Box::new(Handed::from(stream)))
+    }
+}
+
+/// What the administrator's command hands over: the signed manifest of one
+/// version, and its three files.
+pub trait Files {
+    /// The version.
+    fn version(&self) -> &str;
+
+    /// Its manifest, as signed.
+    fn manifest(&self) -> &[u8];
+
+    /// The file of `part`, to be read to its end.
+    ///
+    /// # Errors
+    ///
+    /// What reading it said.
+    fn part(&self, part: Part) -> std::io::Result<Box<dyn Read>>;
+}
+
+/// Why the administrator's side could not answer the writer to its verdict.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// What the writer said could not be read.
+    #[error("reading what the machine's writer asks")]
+    Asked(#[source] std::io::Error),
+    /// The connection ended before the writer told its verdict.
+    #[error(
+        "the connection to the machine's writer ended before it said whether it wrote the \
+         version: the machine, or the way to it, stopped -- what it wrote in part it clears"
+    )]
+    Ended,
+    /// The writer asked for something that is not this version's.
+    #[error(
+        "the machine's writer asked for {asked:?}, which is not a file of {version}: nothing \
+         more is handed over"
+    )]
+    Unasked {
+        /// What it asked for.
+        asked: String,
+        /// The version pushed.
+        version: String,
+    },
+    /// A file could not be read, or handed over.
+    #[error("handing {file} over to the machine's writer")]
+    Handing {
+        /// The file.
+        file: String,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// A connection read through a buffer and written straight to: one
+/// conversation, its questions and its answers in turn, over a stream that
+/// cannot be split in two -- TLS's.
+#[derive(Debug)]
+pub struct Conversation<S> {
+    stream: std::io::BufReader<S>,
+}
+
+impl<S: Read + Write> Conversation<S> {
+    /// The conversation over `stream`.
+    pub fn new(stream: S) -> Self {
+        Self {
+            stream: std::io::BufReader::new(stream),
+        }
+    }
+
+    /// The stream, once the conversation is done.
+    pub fn into_inner(self) -> S {
+        self.stream.into_inner()
+    }
+}
+
+impl<S: Read + Write> Write for Conversation<S> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.stream.get_mut().write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.get_mut().flush()
+    }
+}
+
+/// The writer's questions read from `conversation` and answered on it with
+/// `files`, until it tells its verdict: what it is.
+///
+/// # Errors
+///
+/// [`Error`]: a question that is no file of the version, a file that could
+/// not be handed over, or a connection that ended first.
+pub fn answered(
+    conversation: &mut Conversation<impl Read + Write>,
+    files: &dyn Files,
+) -> Result<Verdict, Error> {
+    loop {
+        let mut line = String::new();
+        (&mut conversation.stream)
+            .take(LONGEST_LINE)
+            .read_line(&mut line)
+            .map_err(Error::Asked)?;
+        if line.is_empty() {
+            return Err(Error::Ended);
+        }
+        if let Some(verdict) = Verdict::read(&line) {
+            return Ok(verdict);
+        }
+        let unasked = || Error::Unasked {
+            asked: line.trim_end().to_owned(),
+            version: files.version().to_owned(),
+        };
+        let request = Request::read(&line).map_err(|_| unasked())?;
+        let file = request.file();
+        let handed = |source| Error::Handing {
+            file: file.clone(),
+            source,
+        };
+        let mut handing = Handing::onto(&mut *conversation);
+        match &request {
+            Request::Manifest => handing.write_all(files.manifest()).map_err(handed)?,
+            Request::Part { version, part } if version == files.version() => {
+                let mut reader = files.part(*part).map_err(handed)?;
+                std::io::copy(&mut reader, &mut handing).map_err(handed)?;
+            }
+            Request::Part { .. } => return Err(unasked()),
+        }
+        handing.finished().map_err(handed)?;
+    }
+}
+
+/// Why the receiver stopped carrying a push before the writer's verdict.
+#[derive(Debug, thiserror::Error)]
+pub enum Unrelayed {
+    /// The writer said nothing more, or what it said could not be read.
+    #[error("the writer said nothing more")]
+    Writer(#[source] std::io::Error),
+    /// The writer said a line that is neither a question nor a verdict.
+    #[error("the writer said {said:?}, which is neither a file asked for nor a verdict")]
+    Unsaid {
+        /// What it said, its first bytes.
+        said: String,
+    },
+    /// The administrator's command went before it handed a file over
+    /// whole, or could not be told what the writer said.
+    #[error("the administrator's command went")]
+    Administrator(#[source] std::io::Error),
+}
+
+/// What the receiver carries between `writer` -- the free slot's writer,
+/// reached on its socket -- and `administrator`, the connection it
+/// admitted, until the writer's verdict, which it carries too: each line the
+/// writer says, a question or its verdict, read to [`LONGEST_LINE`] at most
+/// and handed on; after each question, the file the administrator hands
+/// over, piece by piece as [`Handing`] writes it, handed on as it comes and
+/// never held whole -- its last piece of none handed on only once it came,
+/// so that a file cut short reads as one to the writer. The verdict.
+///
+/// # Errors
+///
+/// [`Unrelayed`]: a writer that ended or said what is no question, or an
+/// administrator who went.
+pub fn relayed(
+    writer: impl Read + Write,
+    administrator: &mut (impl Read + Write),
+) -> Result<Verdict, Unrelayed> {
+    let mut writer = std::io::BufReader::new(writer);
+    loop {
+        let mut line = String::new();
+        (&mut writer)
+            .take(LONGEST_LINE)
+            .read_line(&mut line)
+            .map_err(Unrelayed::Writer)?;
+        let verdict = Verdict::read(&line);
+        if verdict.is_none() && Request::read(&line).is_err() {
+            if line.is_empty() {
+                return Err(Unrelayed::Writer(std::io::ErrorKind::UnexpectedEof.into()));
+            }
+            return Err(Unrelayed::Unsaid {
+                said: line.chars().take(80).collect(),
+            });
+        }
+        administrator
+            .write_all(line.as_bytes())
+            .and_then(|()| administrator.flush())
+            .map_err(Unrelayed::Administrator)?;
+        if let Some(verdict) = verdict {
+            return Ok(verdict);
+        }
+        let mut handing = Handing::onto(writer.get_mut());
+        std::io::copy(&mut Handed::from(&mut *administrator), &mut handing)
+            .map_err(Unrelayed::Administrator)?;
+        handing.finished().map_err(Unrelayed::Writer)?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read as _;
+    use std::os::unix::net::UnixStream;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Conversation, Error, Files, Pushed, Unrelayed, Verdict, answered, relayed};
+    use crate::fetch::Request;
+    use crate::manifest::Part;
+    use crate::source::{Source, bounded};
+
+    /// A conversation's two ends apart: what it says, read, and what it
+    /// is told, written.
+    struct Talk<R, W> {
+        said: R,
+        heard: W,
+    }
+
+    impl<R: std::io::Read, W> std::io::Read for Talk<R, W> {
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            self.said.read(bytes)
+        }
+    }
+
+    impl<R, W: std::io::Write> std::io::Write for Talk<R, W> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.heard.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.heard.flush()
+        }
+    }
+
+    /// A version's files, each its part's word.
+    struct Version;
+
+    impl Files for Version {
+        fn version(&self) -> &'static str {
+            "20261213T1200Z"
+        }
+
+        fn manifest(&self) -> &[u8] {
+            b"atomos-update 1\n"
+        }
+
+        fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
+            match part {
+                Part::Uki => Err(std::io::ErrorKind::NotFound.into()),
+                part => Ok(Box::new(std::io::Cursor::new(part.word().as_bytes()))),
+            }
+        }
+    }
+
+    #[test]
+    fn a_verdict_is_one_line_and_reads_back() {
+        for verdict in [
+            Verdict::Written {
+                version: "20261213T1200Z".to_owned(),
+            },
+            Verdict::Refused {
+                said: "on trial".to_owned(),
+            },
+            Verdict::Failed {
+                said: "the disk".to_owned(),
+            },
+        ] {
+            assert_eq!(Verdict::read(&verdict.line()), Some(verdict));
+        }
+        let broken = Verdict::Refused {
+            said: "one\ntwo\u{7}".to_owned(),
+        };
+        assert_eq!(broken.line(), "refused one two \n");
+        // A question, a written verdict without a version, and no line.
+        assert_eq!(Verdict::read("manifest\n"), None);
+        assert_eq!(Verdict::read("written yesterday\n"), None);
+        assert_eq!(Verdict::read("refused cut"), None);
+        assert_eq!(Verdict::read("noted it\n"), None);
+    }
+
+    #[test]
+    fn the_writer_asks_on_one_connection_and_is_answered_to_its_verdict() {
+        let (writer, administrator) = UnixStream::pair().expect("a pair");
+        let pushing = std::thread::spawn(move || {
+            let mut conversation = Conversation::new(administrator);
+            let verdict = answered(&mut conversation, &Version);
+            drop(conversation.into_inner());
+            verdict
+        });
+        let pushed = Pushed::over(writer, Timeout::Answer.duration());
+        assert_eq!(
+            bounded(&pushed, &Request::Manifest, 64).expect("the manifest"),
+            b"atomos-update 1\n"
+        );
+        for part in [Part::System, Part::Verity] {
+            let mut read = Vec::new();
+            pushed
+                .open(&Request::Part {
+                    version: "20261213T1200Z".to_owned(),
+                    part,
+                })
+                .and_then(|mut reader| reader.read_to_end(&mut read))
+                .expect("the part");
+            assert_eq!(read, part.word().as_bytes());
+        }
+        let written = Verdict::Written {
+            version: "20261213T1200Z".to_owned(),
+        };
+        pushed.told(&written).expect("told");
+        assert_eq!(
+            pushing.join().expect("answered").expect("a verdict"),
+            written
+        );
+    }
+
+    /// What [`answered`] says once the writer asked `asked`.
+    fn answering(asked: &[u8]) -> Error {
+        let mut talk = Conversation::new(Talk {
+            said: asked,
+            heard: Vec::new(),
+        });
+        answered(&mut talk, &Version).expect_err("refused")
+    }
+
+    #[test]
+    fn what_is_no_question_of_this_version_s_files_ends_the_answers() {
+        let other = answering(b"20261214T1200Z.efi\n");
+        assert!(matches!(other, Error::Unasked { .. }), "{other:?}");
+        assert_eq!(
+            other.to_string(),
+            "the machine's writer asked for \"20261214T1200Z.efi\", which is not a file of \
+             20261213T1200Z: nothing more is handed over"
+        );
+        assert!(matches!(answering(b"../keys\n"), Error::Unasked { .. }));
+        // A file that cannot be read, a connection that ended, one that
+        // fails.
+        let unread = answering(b"20261213T1200Z.efi\n");
+        assert_eq!(
+            unread.to_string(),
+            "handing 20261213T1200Z.efi over to the machine's writer"
+        );
+        assert!(matches!(answering(b"manifest\n"), Error::Ended));
+        assert!(answering(b"").to_string().contains("ended before"));
+        let failing = answered(
+            &mut Conversation::new(Talk {
+                said: Failing,
+                heard: Vec::new(),
+            }),
+            &Version,
+        )
+        .expect_err("failed");
+        assert!(matches!(failing, Error::Asked(_)), "{failing:?}");
+        // A writer that takes nothing more.
+        for asked in [&b"manifest\n"[..], b"20261213T1200Z.root.raw\n"] {
+            let gone = answered(
+                &mut Conversation::new(Talk {
+                    said: asked,
+                    heard: Gone,
+                }),
+                &Version,
+            )
+            .expect_err("gone");
+            assert!(matches!(gone, Error::Handing { .. }), "{gone:?}");
+        }
+    }
+
+    #[test]
+    fn a_writer_given_up_on_by_its_connection_says_so() {
+        let (writer, administrator) = UnixStream::pair().expect("a pair");
+        drop(administrator);
+        let pushed = Pushed::over(writer, Timeout::Answer.duration());
+        assert!(pushed.open(&Request::Manifest).is_err());
+        assert!(
+            pushed
+                .told(&Verdict::Refused {
+                    said: "nothing".to_owned()
+                })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn the_receiver_carries_each_question_and_file_between_the_writer_and_the_administrator() {
+        // The writer of decision 0067 on one side, asking as it asks the
+        // fetcher; the administrator's command on the other, answering;
+        // the receiver between, carrying both ways to the verdict.
+        let (writer, writer_s_end) = UnixStream::pair().expect("a pair");
+        let (administrator, administrator_s_end) = UnixStream::pair().expect("a pair");
+        let pushing =
+            std::thread::spawn(move || answered(&mut Conversation::new(administrator), &Version));
+        let writing = std::thread::spawn(move || {
+            let pushed = Pushed::over(writer, Timeout::Answer.duration());
+            let manifest = bounded(&pushed, &Request::Manifest, 64).expect("the manifest");
+            let mut system = Vec::new();
+            pushed
+                .open(&Request::Part {
+                    version: "20261213T1200Z".to_owned(),
+                    part: Part::System,
+                })
+                .and_then(|mut reader| reader.read_to_end(&mut system))
+                .expect("the part");
+            pushed
+                .told(&Verdict::Refused {
+                    said: "on trial".to_owned(),
+                })
+                .expect("told");
+            (manifest, system)
+        });
+        let mut administrator = administrator_s_end;
+        let verdict = relayed(writer_s_end, &mut administrator).expect("relayed");
+        let refused = Verdict::Refused {
+            said: "on trial".to_owned(),
+        };
+        assert_eq!(verdict, refused);
+        drop(administrator);
+        assert_eq!(
+            pushing.join().expect("answered").expect("a verdict"),
+            refused
+        );
+        let (manifest, system) = writing.join().expect("written");
+        assert_eq!(manifest, b"atomos-update 1\n");
+        assert_eq!(system, Part::System.word().as_bytes());
+    }
+
+    #[test]
+    fn the_receiver_hands_a_file_cut_short_on_as_cut_short_and_stops_at_what_is_no_question() {
+        // The administrator goes in the middle of a file: the writer is
+        // handed what came, and no last piece -- a file cut short to it.
+        let (writer, writer_s_end) = UnixStream::pair().expect("a pair");
+        let writing = std::thread::spawn(move || {
+            let pushed = Pushed::over(writer, Timeout::Answer.duration());
+            let mut read = Vec::new();
+            pushed
+                .open(&Request::Manifest)
+                .and_then(|mut reader| reader.read_to_end(&mut read))
+        });
+        let mut cut = Talk {
+            said: &b"\0\0\0\x05atomos"[..],
+            heard: Vec::new(),
+        };
+        let why = relayed(writer_s_end, &mut cut).expect_err("cut short");
+        assert!(matches!(why, Unrelayed::Administrator(_)), "{why:?}");
+        assert_eq!(cut.heard, b"manifest\n");
+        let read = writing.join().expect("the writer").expect_err("cut short");
+        assert_eq!(read.kind(), std::io::ErrorKind::UnexpectedEof);
+        // A writer that says what is neither a question nor a verdict, or
+        // ends, or a line no longer than a line is read to.
+        for (said, why) in [
+            (
+                &b"../etc/shadow\n"[..],
+                "neither a file asked for nor a verdict",
+            ),
+            (b"", "the writer said nothing more"),
+        ] {
+            let mut administrator = Talk {
+                said: &b""[..],
+                heard: Vec::new(),
+            };
+            let refused = relayed(
+                Talk {
+                    said,
+                    heard: Vec::new(),
+                },
+                &mut administrator,
+            )
+            .expect_err("refused");
+            let said = atomos_journal::said(&refused);
+            assert!(said.contains(why), "{said}");
+            assert_eq!(administrator.heard, b"");
+        }
+        // An administrator who cannot be told the question.
+        let gone = relayed(
+            Talk {
+                said: &b"manifest\n"[..],
+                heard: Vec::new(),
+            },
+            &mut Talk {
+                said: &b""[..],
+                heard: Gone,
+            },
+        )
+        .expect_err("gone");
+        assert!(matches!(gone, Unrelayed::Administrator(_)), "{gone:?}");
+        // A writer that takes no file.
+        let full = relayed(
+            Talk {
+                said: &b"manifest\n"[..],
+                heard: Gone,
+            },
+            &mut Talk {
+                said: &b"\0\0\0\0"[..],
+                heard: Vec::new(),
+            },
+        )
+        .expect_err("gone");
+        assert!(matches!(full, Unrelayed::Writer(_)), "{full:?}");
+    }
+
+    /// A connection that fails.
+    struct Failing;
+
+    impl std::io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::ConnectionReset.into())
+        }
+    }
+
+    /// A writer that went away.
+    struct Gone;
+
+    impl std::io::Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+}

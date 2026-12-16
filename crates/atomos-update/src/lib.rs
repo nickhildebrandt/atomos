@@ -20,7 +20,16 @@
 //! leaves the slot cleared and nothing on the ESP that starts it.
 //!
 //! Between the two, a socket of systemd's: the writer asks, one connection a
-//! file ([`source`]). The writer's unit is a template with an instance for
+//! file ([`source`]). That is the way a Management Server will feed a
+//! machine (M9.2). Without one -- every project today -- the machine fetches
+//! nothing: an administrator's `atomos publish` reaches its receiver over
+//! mutual TLS, which admits the administrator's certificate for the
+//! machine's own principal and hands the connection to the free slot's
+//! socket ([`receive`]), where systemd starts the writer for it, and the
+//! writer asks the administrator's command for each file exactly as it asks
+//! the fetcher ([`push`], decision 0098). Before it pushes, and after each version until
+//! it runs proven and marked good, the command reads what the machine says
+//! of itself ([`report`]). The writer's unit is a template with an instance for
 //! each slot, A and B, each allowed to open its own slot's two partitions
 //! alone -- by the names udev links them by, which this program tells it
 //! ([`machine::Machine::linked`]). A timer's unit asks systemd for
@@ -43,6 +52,9 @@ pub mod machine;
 pub mod manifest;
 pub mod program;
 pub mod proof;
+pub mod push;
+pub mod receive;
+pub mod report;
 pub mod settings;
 pub mod source;
 pub mod verifier;

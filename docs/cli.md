@@ -1064,7 +1064,7 @@ lies beside the UKI on every disk the build writes,
 `<name>.update-manifest`, which `atomos install` copies onto every disk.
 No machine believes the name of a UKI without it once a version it proves
 was marked good; publishing a version stays
-[`atomos release`](#atomos-release-config---image-uki---to-directory)'s.
+[`atomos publish`](#atomos-publish-config---at-address)'s.
 
 **A machine of a project whose vault opens at boot carries a vault of its
 own**, not the project's: the build asks the passphrase of your administrator
@@ -1301,7 +1301,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 | `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
-| `--update` | The program that writes a newer version into the machine's free slot, for a machine whose project says where it takes one from ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
+| `--update` | The program that writes a newer version into the machine's free slot and receives what an administrator pushes, for a machine of a project that admits an administrator ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
 
 A build's version is the minute it is made (Q-325), unless
 `ATOMOS_BUILD_VERSION` names another: a moment to the minute, written as a
@@ -2178,45 +2178,81 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
 What it builds is kept beside the cache (`atomos-install/`), not in the
 working directory: what is installed is the disks.
 
-## `atomos release [config] --image <uki> --to <directory>`
+## `atomos publish [config] --at <address>`
 
-Publishes a finished build of a machine as its update
-([decision 0067](decisions/0067-atomos-writes-its-own-updates.md)): its
-system, its verity partition and its UKI, under a manifest signed with your
-administrator key, in a directory of the machine's name under `--to` -- what
-the project's update address, `update.from`, serves as it is. A machine whose
-project says where its updates come from fetches the manifest from there,
-checks the signature against the administrators its build listed, writes
-each part into its free slot as the manifest holds it, and restarts into the
-new version ([updates](modules/updates.md)).
+Pushes a machine its new version, where its project has no Management
+Server ([decision
+0098](decisions/0098-versions-pushed-without-a-management-server.md)):
+builds the machine's image -- or takes a finished build, `--image` --
+signs its manifest with your administrator key for this machine, and hands
+it to the machine's writer over mutual TLS, through the machine's receiver,
+which writes it into the free slot and starts the machine again into it
+([updates](modules/updates.md)).
+Then it waits until the machine runs it, proven and marked good.
 
 ```
-$ atomos release office/gw.atomos.yaml --image build/gw.efi --to published
+$ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com
 Verify the build at build/gw.efi · 2 steps
  ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
-note: office/atomos.project.keys/gw/secure-boot-db.crt is not there: the signatures of the UKI and the boot loader are not checked, as the build signed nothing without the db key
  ✓ [2/2] Hold its UKI to office/atomos.project.keys/gw/secure-boot-db.crt                      0.0 s
-note: Released gw 20261213T1200Z into published/gw, signed by nick
+note: Push 20261216T0900Z to gw
+note: Waiting for 20261216T0900Z: it was not reached: [..]
+note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, proven and on trial
+note: gw runs 20261216T0900Z, proven and marked good
 ```
 
-The build is held to its record first, as for
-[`atomos install`](#atomos-install-config---settings-file): what is published
-is what was built. The key has to be one the project's file admits, on a day
-it signs on -- a machine takes no other's signature, and is better refused
-here than there. The three parts are copied first, under names no machine
-asks for, and synced; the manifest holds each to what its copy holds, and
-expires thirty days on -- a machine refuses it after, and says so, so a
-project that releases less often releases its newest build again. Then the
-parts are put in place, named for the version (`<version>.root.raw`,
-`<version>.root-verity.raw`, `<version>.efi`), and the manifest, `manifest`,
-after them, each synced before the next: a machine that asks meanwhile finds
-the version before, or this one whole.
+**The machine first.** Its report is read before anything is pushed: the
+project and the machine it says it is -- nothing is pushed to one that says
+otherwise -- the version it runs, whether a manifest proves it, and whether
+it is on trial. A machine on trial is waited for. The manifest is signed
+for the machine's name besides, and its writer refuses one for another.
+
+**Hop by hop.** A version's generation is its Debian release, as its
+build's record names it. The first version published of each release is
+that release's barrier, and every version of the next release requires it:
+a machine two releases behind is pushed the first barrier, then the next,
+then the version asked for, each waited for -- asked every quarter of a
+minute, for an hour at most -- until it runs it, proven and marked good. A
+machine that falls back to the version before is said, and nothing after
+it is pushed. Every version published is kept beside the machine's keys,
+`published/<version>/`, for as long as it is its release's barrier or the
+newest. A run cut off is run again: it goes on where the machine is, and
+where the machine runs the version asked for already, it pushes nothing.
+
+**The connection.** atomos's own TLS, both ends showing a certificate:
+TLS 1.3, the hybrid ML-KEM key agreement and the suites of the policy's
+server profile. For each connection, `atomos publish` makes a key and has
+your administrator key issue its certificate, valid from five minutes
+before now to ten after, for this machine and one use --
+`update:<machine>` to hand a version over, `report:<machine>` to read the
+report. The machine's receiver admits it before it reads a byte, or ends
+the handshake; with TLS 1.3 that refusal is read on the first read after
+it, and said with what it most likely is -- a key the machine does not
+admit, or a clock more than five minutes behind this computer's or ten
+ahead of it -- the machine's journal saying which. **The machine is taken by its key**: the
+receiver has to answer with the key the project made for it, whose public
+half is `receiver-<machine>.pem` beside the project's keys; any other is
+refused, both fingerprints said, before anything is shown to it -- and no
+name of the machine's is sent in the clear. A machine whose vault does not
+open at boot, a machine no network reaches the receiver of
+(`updates.reachable_from`), and a class run no receiver, and are refused
+before anything is asked: update them by their installer stick.
 
 | Option | Meaning |
 | --- | --- |
-| `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record, its system and its verity partition beside it, as `atomos build` wrote them |
-| `--to <directory>` | The directory the project's update address serves |
-| `--keys <dir>` | The keys directory the db certificate is in, where it is not the machine's |
+| `--at <address>` | The machine's address or name, on a network its receiver answers on (`updates.reachable_from`) |
+| `--port <port>` | The port its receiver is reached on, 7443 by default -- its own, or one a forwarding between answers on |
+| `--image <uki>` | A finished build's UKI, `<machine>.efi`, its record, its system and its verity partition beside it, as `atomos build` wrote them, rather than a build made here |
+| `--settings <file>` | The settings file of the computer that builds, as for [`atomos install`](#atomos-install-config---settings-file); required without `--image` |
+| `--init <program>` | The init that becomes PID 1 inside the image, for a build made here. Defaults to `atomos-init` beside this program |
+| `--keyring <program>` | The keyring that opens the vault at boot, for a build made here. Defaults to `atomos-keyring` beside this program |
+| `--dyndns <program>` | The program that keeps the instance's domain, for a build made here. Defaults to `atomos-dyndns` beside this program |
+| `--pools <program>` | The program that looks at a pool's disks, for a build made here. Defaults to `atomos-pools` beside this program |
+| `--update <program>` | The program that takes the version pushed into the machine's free slot, for a build made here. Defaults to `atomos-update` beside this program |
+| `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |
+| `--node <program>` | The program that loads the XDP program, for a build made here. Defaults to `atomos-node` beside this program |
+| `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
+| `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
 
 ## `atomos restore [config]`
 
@@ -2224,7 +2260,7 @@ Orders a restore of a machine's pools from its site's backup hub (Q-300,
 Q-454, [`backup`](modules/backup.md#a-restore)): it writes the order beside
 the machine's keys, `restore.order` in the machine's keys directory, and the
 machine's next image carries it -- built by `atomos build`, put on the
-machine by `atomos release` or `atomos install`. The order is exactly as
+machine by `atomos publish` or `atomos install`. The order is exactly as
 authentic as the image; atomos opens no other way into a machine for it.
 
 As the machine starts with the order, it fetches the pool's backups of one
@@ -2237,11 +2273,11 @@ restore kept aside destroyed, in a later image; nothing else destroys it.
 ```console
 $ atomos restore examples/studio/files.atomos.yaml --at 20261214T020000Z
 note: The order [..] restores the pool projects of files as it was at 20261214T020000Z, from intranet's backups
-note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos build`, then `atomos release` or `atomos install`
+note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos publish`, or `atomos build`, then `atomos install`
 note: As it starts, files fetches the backups, holds each to being a snapshot it took and reads it whole, starts again and puts them in place; what they replace stays in projects/atomos-replaced, never mounted, until `atomos restore --confirm`
 $ atomos restore examples/studio/files.atomos.yaml --confirm
 note: It confirms the restore [..] of the pool projects: what that kept aside in projects/atomos-replaced is destroyed
-note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos build`, then `atomos release` or `atomos install`
+note: It is in examples/studio/atomos.project.keys/files/restore.order, and the next image of files carries it: `atomos publish`, or `atomos build`, then `atomos install`
 $ atomos restore examples/studio/files.atomos.yaml --at yesterday
 ? failed
 error: "yesterday" is not a moment as a backup's snapshot names one: YYYYMMDDTHHMMSSZ, in UTC, as `atomos restore` and the hub's list say them -- 20261214T020000Z
@@ -2598,7 +2634,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, services, vault, pools, mounts, journal, time, target, acknowledge, outputs
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, services, vault, pools, mounts, journal, time, target, updates, acknowledge, outputs
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

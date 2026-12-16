@@ -2,8 +2,8 @@
 
 //! `atomos restore` (Q-300, M10.7): the operator's one way to a restore. It
 //! writes a restore order of a machine's pools beside the machine's keys,
-//! which the machine's next image carries -- built by `atomos build`, put
-//! on the machine by `atomos release` or `atomos install` -- so that the
+//! which the machine's next image carries -- built and pushed by `atomos
+//! publish`, or put on the machine by `atomos install` -- so that the
 //! order is exactly as authentic as the image: signed and verified the way
 //! an update or an installation is, with no way into a machine of its own.
 //!
@@ -214,8 +214,8 @@ fn carried(file: &Path) -> Result<Vec<Order>> {
 /// -- what `name` does with them as it starts.
 fn told(asked: &Asked<'_>, name: &str, pools: &[String], file: &Path, output: &Output) {
     output.note(&format!(
-        "It is in {}, and the next image of {name} carries it: `atomos build`, then `atomos \
-         release` or `atomos install`",
+        "It is in {}, and the next image of {name} carries it: `atomos publish`, or `atomos \
+         build`, then `atomos install`",
         file.display()
     ));
     if !asked.confirm {

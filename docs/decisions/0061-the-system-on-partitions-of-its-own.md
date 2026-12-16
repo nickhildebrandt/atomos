@@ -368,9 +368,10 @@ Part 3, updates and boot counting, 2026-12-13:
   a fetcher with the network and no device, a writer with the free slot and
   the ESP and no network, which holds the manifest to an administrator's
   signature before a byte is written and each part to its hash as it writes
-  it, names the slot and puts the UKI in place last. The stage-3 tests serve
-  an update `atomos release` wrote over HTTPS, at an address their test
-  images alone trust (`deliver::tested_taking_updates`).
+  it, names the slot and puts the UKI in place last. Since [decision
+  0098](0098-versions-pushed-without-a-management-server.md) the version is
+  pushed into the writer by `atomos publish`, and the stage-3 tests push it
+  (`deliver::tested_pushed_to`).
 - **Boot counting**: `systemd-bless-boot` and `systemd-boot-check-no-failures`,
   required by `boot-complete.target`; a version whose three tries end
   before it is started last, and the one before starts again. The claims

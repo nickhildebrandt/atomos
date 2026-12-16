@@ -5,32 +5,33 @@
 //!
 //! A machine on a disk holds two slots, the system it runs in one and the
 //! other empty or the version before. An update is three files and the
-//! manifest an administrator signed over them, under the project's update
-//! address, in a directory of the machine's name: what `atomos release`
-//! writes. This module writes what takes them and what decides whether the
-//! new version stays:
+//! manifest an administrator signed over them, which `atomos publish`
+//! pushes to the machine (decision 0098). This module writes what takes
+//! them and what decides whether the new version stays:
 //!
-//! - **The updater**, for a machine whose project says where its updates
-//!   come from (`update.from`): `atomos-update`, in two processes. This
-//!   module writes what the program is told -- the project, the machine,
-//!   the address, the administrators -- and the packages it needs; the build
-//!   writes the program and its units beside it, as it writes the keyring's,
-//!   the writer being root, which the unit module offers no service of. Its timer
-//!   asks, once the boot completed, for the *writer*'s instance of each
-//!   slot, `atomos-update-write@a.service` and `@b`, and systemd runs the free
-//!   slot's alone, its first condition refusing the slot the machine runs
-//!   from: it reaches no network and no manager, and of the devices only
-//!   its own slot's two partitions, by the names udev links them by; it
-//!   asks
-//!   the *fetcher* for each file over a socket, a process of a user of its
-//!   own started for each connection, which reaches the network and no
-//!   device. The writer trusts nothing the fetcher hands it: the manifest's
-//!   signature is checked against the administrators the build wrote, each
-//!   part's hash as it is written, and the UKI put on the ESP only once
-//!   everything held. The running slot is neither allowed nor written, a
-//!   version not newer than the running one never taken, a manifest past
-//!   its thirty days refused, and a version whose tries ran out not tried
-//!   again. Once one is written, the machine restarts into it.
+//! - **The updater**, for a machine of a project that admits an
+//!   administrator: `atomos-update`. This module writes what the program is
+//!   told -- the project, the machine, the administrators -- the account
+//!   its receiver runs as, `atomos-receive`, the keyring's table that gives
+//!   the receiver the key its project made for the machine, and the
+//!   packages it needs; the build writes the program and its units beside
+//!   it, as it writes the keyring's, the writer being root, which the unit
+//!   module offers no service of. An administrator's `atomos publish`
+//!   reaches the receiver over mutual TLS, with a certificate their key
+//!   issued for this machine's principal and no other; the receiver hands
+//!   the connection to the free slot's socket, and systemd starts that
+//!   slot's *writer* for it: it reaches no network and no manager, and of
+//!   the devices only its own slot's two partitions, by the names udev
+//!   links them by. The writer trusts nothing the connection hands it: the
+//!   manifest's signature is checked against the administrators the build
+//!   wrote, each part's hash as it is written, and the UKI put on the ESP
+//!   only once everything held. The running slot is neither allowed nor
+//!   written, a version not newer than the running one never taken, a
+//!   manifest past its thirty days refused, one built for another machine
+//!   or past a barrier the running version has not reached refused, and a
+//!   version whose tries ran out not tried again. Once one is written, the
+//!   machine restarts into it, and the report -- the same receiver, the
+//!   report's principal -- says whether it proved itself.
 //! - **The boots counted**: systemd-boot starts the newest version's UKI,
 //!   counting a try off its name on each start -- the running version's
 //!   given boots to count when a new one is written, as systemd-boot ranks
@@ -49,13 +50,17 @@
 //! [decision 0067]: ../../../docs/decisions/0067-atomos-writes-its-own-updates.md
 
 use atomos_config::schema::Config;
-use atomos_config::schema::update::{ADMINISTRATORS, Published, SETTINGS};
+use atomos_config::schema::update::{
+    ADMINISTRATORS, Published, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, SETTINGS,
+};
+use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{self, DIRECTORY};
 use crate::systemfile::{self, SystemFile};
@@ -66,11 +71,10 @@ pub const ID: &str = "updates";
 /// `systemd-bless-boot` and the check that holds it back.
 const PACKAGES: &[&str] = &["systemd-boot"];
 
-/// The library `atomos-update` is linked against, the certificates its
-/// fetcher checks the update address's against, and the tools its units
+/// The library `atomos-update` is linked against and the tools its units
 /// keep the minimum version in the TPM with (decision 0078), for a machine
-/// that takes its updates from one.
-const FETCHING: &[&str] = &["libssl3t64", "ca-certificates", "tpm2-tools"];
+/// an administrator pushes versions to.
+const UPDATING: &[&str] = &["libssl3t64", "tpm2-tools"];
 
 /// What holds `boot-complete.target` back while any unit failed.
 const CHECK: &str = "systemd-boot-check-no-failures.service";
@@ -109,13 +113,14 @@ impl Module for Updates {
         let published = config.published.as_ref();
         let packages = PACKAGES
             .iter()
-            .chain(published.map_or(&[][..], |_| FETCHING))
+            .chain(published.map_or(&[][..], |_| UPDATING))
             .copied();
         let mut step = apt::installing(
             Step::new(
                 ID,
                 if published.is_some() {
-                    "Write a newer version into the free slot, and count a new version's boots"
+                    "Take a version an administrator pushes into the free slot, and count a new \
+                     version's boots"
                 } else {
                     "Count a new version's boots"
                 },
@@ -130,17 +135,24 @@ impl Module for Updates {
         )));
         if let Some(published) = published {
             step = step
-                .declared("update.from", published.at)
+                .declared("administrators", published.at)
                 .with("settings", settings(config, published))
                 .with("administrators", administrators(published))
                 .writes(Place::path(SETTINGS))
                 .writes(Place::path(ADMINISTRATORS));
         }
+        // The receiver's account and its key, where its vault gives it one
+        // and versions are pushed, not taken by stick alone (decision 0098).
+        if config.receives_pushes() {
+            step = step
+                .with("receiver", receiver_entry(&config.name.value))
+                .writes(Place::path(RECEIVER_TABLE));
+        }
         Ok(vec![step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        // What the step declared it installs: the fetcher's libraries
+        // What the step declared it installs: the updater's libraries
         // beside systemd-boot where the machine takes updates.
         apt::install(build, &Request::declared(step)?)?;
         systemd::boot_critical(build.image, CHECK)?;
@@ -150,18 +162,19 @@ impl Module for Updates {
         ) else {
             return Ok(());
         };
-        for (path, contents, because) in [
-            (
-                SETTINGS,
-                settings,
-                "where the machine takes its updates from",
-            ),
+        let files = [
+            (SETTINGS, settings, "the project and the machine it is"),
             (
                 ADMINISTRATORS,
                 administrators,
                 "whose signature the machine takes an update under",
             ),
-        ] {
+        ];
+        if let Some(entry) = step.inputs.get("receiver") {
+            account::install(build.image, &Account::service(RECEIVE_ACCOUNT))?;
+            give_the_key(build.image, entry)?;
+        }
+        for (path, contents, because) in files {
             systemfile::install(
                 build.image,
                 &SystemFile {
@@ -175,13 +188,28 @@ impl Module for Updates {
     }
 }
 
-/// What the build tells `atomos-update` of the machine: its project, its
-/// name as the project names it, and the update address.
+/// What the build tells `atomos-update` of the machine: its project and its
+/// name as the project names it.
 fn settings(config: &Config, published: &Published) -> String {
     format!(
-        "project {}\nmachine {}\nfrom {}\n",
-        published.project, config.name.value, published.from
+        "project {}\nmachine {}\n",
+        published.project, config.name.value
     )
+}
+
+/// The keyring's table of the receiver's key: this module's part of the
+/// keyring's. The receiver -- each instance of its template, one for each
+/// connection -- is given the key the project made for the machine, the
+/// vault's entry `entry` (decision 0098), under the name its credential has.
+fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Result<(), Error> {
+    let table = format!(
+        "# Written by atomos: the receiver is given the key the project made for\n\
+         # this machine, which its vault holds (decision 0098).\n\
+         give\t{RECEIVER}\t{RECEIVER_KEY}\t{entry}\n"
+    );
+    image
+        .write(RECEIVER_TABLE, table.as_bytes(), 0o600)
+        .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
 }
 
 /// The administrators the project admits, a line each: the name, the day

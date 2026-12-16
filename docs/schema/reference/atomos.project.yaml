@@ -209,14 +209,6 @@ backup:
   # Default: 90d.
   keep: 180d
 
-# Where the machines take a newer version of themselves from: each
-# machine's versions in a directory of its name, as `atomos release` writes
-# them, each taken only as an administrator signed it. Default: none, and
-# no machine looks for one.
-update:
-  # The address, HTTPS. Required.
-  from: https://images.reference.example.com/
-
 # How much of the build machine's cache what this project's builds alone use
 # may take. What an image, a project or a record still uses stays, and what
 # none of them does goes at the end of every build; past this size, what only

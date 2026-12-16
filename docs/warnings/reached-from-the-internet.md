@@ -6,7 +6,7 @@ security · Acknowledgeable: Yes, with a reason.
 ## How much it weighs here
 
 Weighed by the factors on its own path (Q-338, M3.30), never by the
-machine's level: the internet reaching it, one, and data behind it -- a database always, SSH and a service where the machine keeps any -- one. Where they add up to two or more, it is a
+machine's level: the internet reaching it, one, and data behind it -- a database always, SSH, the receiver and a service where the machine keeps any -- one. Where they add up to two or more, it is a
 build error until it is acknowledged; below, a warning. It says which, by
 which factors -- and an acknowledgement the weighing no longer asks for is
 said to be no longer needed.
@@ -19,6 +19,9 @@ network has no business reaching. It is said once for each of them, naming
 the line:
 
 - SSH, by `ssh.reachable_from`;
+- the receiver of the versions an administrator pushes, by
+  `updates.reachable_from` -- never derived onto such a network
+  ([decision 0098](../decisions/0098-versions-pushed-without-a-management-server.md));
 - a service, by one of its `ports` that is a resolver's (53), DHCP's (67,
   68, 547), a clock's (123, and its key exchange's 4460), SNMP's (161), a
   database's or a cache's (1433, 1521, 3306, 5432, 5984, 6379, 9042, 11211,

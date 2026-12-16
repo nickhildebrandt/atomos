@@ -61,8 +61,22 @@ pools:
 vault:
   unlock: hypervisor
 
+# How versions reach the machine, where the project admits an
+# administrator: `reachable_from`, the networks the machine's receiver
+# answers on, where an administrator's `atomos publish` pushes each version
+# over mutual TLS -- the receiver admits a certificate issued for this
+# machine alone. Default: derived, the networks the project runs that the
+# machine is on, but one the internet reaches into or one whose clients are
+# kept apart; here vaduz-lan. Written empty, no network: versions by an
+# installer stick alone, nothing listening for a push, which weakens the
+# machine and is acknowledged. Refused on a class, which runs no receiver.
+updates:
+  reachable_from: []
+
 acknowledge:
   - warning: pool-without-integrity
     because: the hypervisor keeps the virtual disk on redundant storage
+  - warning: updates-by-stick-alone
+    because: the branch's owner forbids any server on it, and its hypervisor is handed each version
 
 outputs: [qcow2, vmdk, vhd]

@@ -90,8 +90,9 @@ fn what_needs_a_vault_says_how_it_opens(path: &str, config: &Config) -> Result<(
     .at())
 }
 
-/// A `vault` block nothing reads -- no secret referenced, no host key kept --
-/// opens a vault for nothing: a field that does nothing, refused like every
+/// A `vault` block nothing reads -- no secret referenced (the receiver's key
+/// of a machine pushed to among them), no host key kept -- opens a vault for
+/// nothing: a field that does nothing, refused like every
 /// other.
 fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error> {
     let Some(vault) = &config.vault else {
@@ -110,8 +111,9 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
         },
         related: Vec::new(),
         remedy: "take the block out until a field references a secret with `vault:`, SSH on \
-                 a machine with a pool keeps its host key in it, a pool holds the backups, or a \
-                 pool is encrypted; a vault opened for nothing is one more way in to keep"
+                 a machine with a pool keeps its host key in it, a pool holds the backups, a \
+                 pool is encrypted, or administrators push versions to the machine; a vault \
+                 opened for nothing is one more way in to keep"
             .to_owned(),
     }
     .at())

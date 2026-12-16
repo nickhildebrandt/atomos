@@ -1,0 +1,648 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A version pushed by an administrator (decision 0098), on a machine in
+//! the test's directory: the writer of a push, as systemd starts it for a
+//! connection, answered by the administrator's side of the protocol
+//! ([`atomos_update::push::answered`]) -- the version written, one for
+//! another machine refused, a connection cut, each with the verdict the
+//! administrator's command reads and the status its unit counts; the
+//! report a machine says of itself; and the receiver, which admits an
+//! administrator's certificate over mutual TLS and carries the connection
+//! to the free slot's writer or to the report, and does nothing else.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::io::{BufReader, Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use atomos_cryptography::ExposeSecret as _;
+use atomos_cryptography::tls::admission::Asked;
+use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
+use atomos_testkit::timeout::Timeout;
+use atomos_update::manifest::Part;
+use atomos_update::program::{
+    Context, PUSHED_AT, RECEIVER_KEY, REFUSED, REPORTED_AT, run_with, take,
+};
+use atomos_update::push::{Conversation, Files, Verdict, answered};
+use atomos_update::receive::served as received;
+use atomos_update::report::Boot;
+use atomos_vault::administrator::PrivateKey;
+
+use common::{Closed, Machine, NEWER, RUNNING, Update, today};
+
+/// The files an administrator's command hands over: what the update
+/// address would serve, by name.
+struct Served {
+    version: String,
+    files: BTreeMap<String, Vec<u8>>,
+    /// A part handed over in part, its first bytes alone, as a connection
+    /// cut.
+    cut: Option<Part>,
+}
+
+impl Files for Served {
+    fn version(&self) -> &str {
+        &self.version
+    }
+
+    fn manifest(&self) -> &[u8] {
+        &self.files["manifest"]
+    }
+
+    fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
+        let bytes = self.files[&part.file(&self.version)].clone();
+        if self.cut == Some(part) {
+            return Ok(Box::new(Cut(bytes[..100].to_vec(), 0)));
+        }
+        Ok(Box::new(std::io::Cursor::new(bytes)))
+    }
+}
+
+/// A file read to `.0`'s end, and then a connection that broke.
+struct Cut(Vec<u8>, usize);
+
+impl std::io::Read for Cut {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        if self.1 == self.0.len() {
+            return Err(std::io::ErrorKind::ConnectionReset.into());
+        }
+        let read = bytes.len().min(self.0.len() - self.1);
+        bytes[..read].copy_from_slice(&self.0[self.1..self.1 + read]);
+        self.1 += read;
+        Ok(read)
+    }
+}
+
+/// The run's context on `machine`, which takes no update address.
+fn pushed_context(machine: &Machine) -> Context {
+    machine.write(
+        atomos_update::settings::FILE,
+        "project office\nmachine gw\n",
+    );
+    Context {
+        root: machine.root().to_path_buf(),
+        agent: atomos_update::fetch::agent(),
+        today: today(),
+        idle: Timeout::Answer.duration(),
+        credentials: None,
+    }
+}
+
+/// `take <slot>` on `machine`, its connection answered with `served`: its
+/// status, and the verdict the administrator's side read, or why it read
+/// none.
+fn pushed(machine: &Machine, slot: &str, served: Served) -> (u8, Result<Verdict, String>) {
+    let context = pushed_context(machine);
+    let (writer, administrator) = UnixStream::pair().expect("a pair");
+    let answering = std::thread::spawn(move || {
+        answered(&mut Conversation::new(administrator), &served)
+            .map_err(|error| atomos_journal::said(&error))
+    });
+    let status = take(&machine.updater(), &context, slot, writer);
+    (status, answering.join().expect("answered"))
+}
+
+/// What the update to `version` serves, its manifest signed by `machine`'s
+/// administrator.
+fn served(machine: &Machine, update: &Update) -> Served {
+    Served {
+        version: update.manifest.version.clone(),
+        files: update.served(&machine.key),
+        cut: None,
+    }
+}
+
+#[test]
+fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
+    let machine = Machine::new(None);
+    let update = Update::of(NEWER);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, 0);
+    assert_eq!(
+        verdict,
+        Ok(Verdict::Written {
+            version: NEWER.to_owned()
+        })
+    );
+    let (system, verity) = machine.slot_b();
+    assert_eq!(&system[..update.system.len()], update.system.as_slice());
+    assert_eq!(&verity[..update.verity.len()], update.verity.as_slice());
+    // Pushed again, once written: nothing more to do, and the unit no
+    // failure.
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, REFUSED);
+    assert!(
+        matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("written already")),
+        "{verdict:?}"
+    );
+}
+
+#[test]
+fn nothing_is_judged_by_a_clock_chrony_did_not_set() {
+    // Decision 0098: the clock's unit found chrony did not set the clock
+    // within its five minutes -- the push is refused before anything of it
+    // is asked or judged, and nothing is written.
+    let machine = Machine::new(None);
+    std::fs::remove_file(machine.path("run/atomos-update-clock/synchronised")).expect("taken away");
+    let before = machine.slot_b();
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &Update::of(NEWER)));
+    assert_eq!(status, REFUSED);
+    assert_eq!(
+        verdict.expect("a verdict"),
+        Verdict::Refused {
+            said: atomos_update::program::UNSET_CLOCK.to_owned()
+        }
+    );
+    assert_eq!(machine.slot_b(), before);
+}
+
+#[test]
+fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
+    let machine = Machine::new(None);
+    let before = machine.slot_b();
+    let mut theirs = Update::of(NEWER);
+    theirs.manifest.machine = "nas".to_owned();
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &theirs));
+    assert_eq!(status, REFUSED);
+    let Ok(Verdict::Refused { said }) = verdict else {
+        panic!("refused: {verdict:?}");
+    };
+    assert!(
+        said.contains("the manifest is for the machine nas of the project office, and this is gw"),
+        "{said}"
+    );
+    // Nothing of it written.
+    assert_eq!(machine.slot_b(), before);
+    // The slot the machine runs from, and no slot at all.
+    let update = Update::of(NEWER);
+    let (status, verdict) = pushed(&machine, "a", served(&machine, &update));
+    assert_eq!(status, REFUSED);
+    assert!(
+        matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("runs from")),
+        "{verdict:?}"
+    );
+    let (status, verdict) = pushed(&machine, "c", served(&machine, &update));
+    assert_eq!(status, 1);
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("which is no slot")),
+        "{verdict:?}"
+    );
+}
+
+#[test]
+fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
+    let machine = Machine::new(None);
+    let update = Update::of(NEWER);
+    let cut = Served {
+        cut: Some(Part::System),
+        ..served(&machine, &update)
+    };
+    let (status, verdict) = pushed(&machine, "b", cut);
+    // The machine is not at fault: no failed unit, and nothing in the free
+    // slot that starts.
+    assert_eq!(status, REFUSED);
+    assert!(verdict.is_err(), "{verdict:?}");
+    assert!(
+        !machine
+            .path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
+            .exists()
+    );
+    // Pushed again by the administrator, who is there: written at once,
+    // rather than after the wait a fetched version's failure brings.
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    assert_eq!(status, 0, "{verdict:?}");
+}
+
+#[test]
+fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
+    let machine = Machine::new(None);
+    let context = pushed_context(&machine);
+    let mut output = Vec::new();
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut &b""[..],
+        &mut output,
+    );
+    assert_eq!(status, 0);
+    let report = atomos_update::report::read(&output).expect("a report");
+    assert_eq!(
+        (
+            report.project.as_str(),
+            report.machine.as_str(),
+            report.version.as_str()
+        ),
+        ("office", "gw", RUNNING)
+    );
+    assert!(report.proven);
+    assert_eq!(report.boot, Boot::Good);
+    assert!(report.settled_on(RUNNING));
+    // On trial: its UKI still counting its boots.
+    let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
+    let counted = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+2-1.efi"));
+    std::fs::rename(&running, &counted).expect("counted");
+    let mut output = Vec::new();
+    run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut &b""[..],
+        &mut output,
+    );
+    let report = atomos_update::report::read(&output).expect("a report");
+    assert_eq!(report.boot, Boot::OnTrial);
+    assert!(!report.settled_on(RUNNING));
+    // A connection that ended before the report was said: it fails.
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut &b""[..],
+        &mut Closed,
+    );
+    assert_eq!(status, 1);
+    // A machine whose settings are not there says nothing, and fails.
+    std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("removed");
+    let mut output = Vec::new();
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut &b""[..],
+        &mut output,
+    );
+    assert_eq!((status, output.len()), (1, 0));
+}
+
+/// The receiver of a machine, as the project made it: where the keyring
+/// gave it its key, and the pin an administrator's command holds it to.
+struct Receiving {
+    credentials: tempfile::TempDir,
+    pin: Pin,
+}
+
+impl Receiving {
+    fn new() -> Self {
+        let (key, public) = Identity::generated().expect("a key");
+        let credentials = tempfile::tempdir().expect("a directory");
+        std::fs::write(credentials.path().join(RECEIVER_KEY), key.expose_secret()).expect("given");
+        Self {
+            credentials,
+            pin: Pin::read(&public).expect("a pin"),
+        }
+    }
+
+    fn key(&self) -> PathBuf {
+        self.credentials.path().join(RECEIVER_KEY)
+    }
+}
+
+/// Seconds since 1970, now.
+fn now() -> i64 {
+    i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("in range")
+}
+
+/// A connection from an administrator's command to the receiver of
+/// `machine`, made with a certificate `issuer` issued as `administrator`
+/// for `principal` and held to `pin`, and `then` done over it: the
+/// receiver's status, and what `then` made of the connection or why it
+/// was not made.
+fn received_from<T: Send + 'static>(
+    machine: &Machine,
+    receiving: &Receiving,
+    (issuer, administrator, principal): (&PrivateKey, &str, &str),
+    pin: &Pin,
+    then: impl FnOnce(tls::Stream<Uninterrupted<UnixStream>>) -> T,
+) -> (u8, Result<T, tls::Error>) {
+    // The connection systemd hands the receiver, and the administrator's
+    // end of it.
+    let (accepted, administrators) = UnixStream::pair().expect("a pair");
+    let updater = machine.updater();
+    let key = receiving.key();
+    let receiver = std::thread::spawn(move || {
+        let stream = Uninterrupted::new(accepted, Timeout::Answer.duration());
+        received(&updater, &key, (stream, "an administrator's address"))
+    });
+    let credential = atomos_vault::administrator::admission::issued(
+        issuer,
+        &Asked {
+            administrator,
+            principal,
+            from: now() - 300,
+            until: now() + 600,
+        },
+    )
+    .expect("issued");
+    let stream = Uninterrupted::new(administrators, Timeout::Answer.duration());
+    let made = Pinned::new(pin, &credential)
+        .expect("a client")
+        .connect("gw", stream)
+        .map(then);
+    (receiver.join().expect("the receiver"), made)
+}
+
+/// The free slot's writer, as systemd starts it for a connection on its
+/// socket: `take b` on `machine`, its status.
+fn writer_of_b(machine: &Machine) -> std::thread::JoinHandle<u8> {
+    let socket = machine.path(&format!("{PUSHED_AT}b"));
+    std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let context = pushed_context(machine);
+    let updater = machine.updater();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("relayed");
+        take(&updater, &context, "b", stream)
+    })
+}
+
+#[test]
+fn a_version_pushed_through_the_receiver_is_written_and_its_verdict_said() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let update = Update::of(NEWER);
+    let writer = writer_of_b(&machine);
+    let files = served(&machine, &update);
+    let (status, verdict) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "update:gw"),
+        &receiving.pin,
+        move |stream| {
+            answered(&mut Conversation::new(stream), &files)
+                .map_err(|error| atomos_journal::said(&error))
+        },
+    );
+    assert_eq!(writer.join().expect("the writer"), 0);
+    assert_eq!(status, 0);
+    assert_eq!(
+        verdict.expect("connected"),
+        Ok(Verdict::Written {
+            version: NEWER.to_owned()
+        })
+    );
+    let (system, verity) = machine.slot_b();
+    assert_eq!(&system[..update.system.len()], update.system.as_slice());
+    assert_eq!(&verity[..update.verity.len()], update.verity.as_slice());
+}
+
+#[test]
+fn the_receiver_carries_the_report_back_whole() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let socket = machine.path(REPORTED_AT);
+    std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let context = pushed_context(&machine);
+    let reporting = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("reached");
+        run_with(
+            ["atomos-update", "report"].map(OsString::from),
+            &context,
+            &mut &b""[..],
+            &mut stream,
+        )
+    });
+    let (status, said) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "report:gw"),
+        &receiving.pin,
+        |mut stream| {
+            let mut said = Vec::new();
+            stream.read_to_end(&mut said).map(|_| said)
+        },
+    );
+    assert_eq!(reporting.join().expect("the report"), 0);
+    assert_eq!(status, 0);
+    let said = said.expect("connected").expect("read");
+    let report = atomos_update::report::read(&said).expect("a report");
+    assert_eq!(
+        (report.machine.as_str(), report.version.as_str()),
+        ("gw", RUNNING)
+    );
+}
+
+#[test]
+fn a_stranger_another_machine_s_certificate_and_an_impostor_are_refused_before_any_byte_is_read() {
+    // No writer listens and no report: a receiver that read a byte of the
+    // connection's, or reached for either, would fail, 1.
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let stranger = PrivateKey::generate().expect("a key");
+    for (issuer, administrator, principal) in [
+        // A key the image does not list, under an administrator's name.
+        (&stranger, "nick", "update:gw"),
+        // The administrator's own key, for another machine.
+        (&machine.key, "nick", "update:nas"),
+        // And for a right a machine grants no one.
+        (&machine.key, "nick", "shell:gw"),
+    ] {
+        let (status, made) = received_from(
+            &machine,
+            &receiving,
+            (issuer, administrator, principal),
+            &receiving.pin,
+            |mut stream| stream.read_to_end(&mut Vec::new()),
+        );
+        assert_eq!(status, 0, "{principal}");
+        // In TLS 1.3 the client's side of the handshake ends before the
+        // receiver judged its certificate: the refusal is the alert its
+        // first read meets.
+        assert!(matches!(made, Err(_) | Ok(Err(_))), "{principal}: {made:?}");
+    }
+    // A receiver whose key is not the one the project made for the
+    // machine: the administrator's command goes no further.
+    let impostor = Receiving::new();
+    let (status, made) = received_from(
+        &machine,
+        &impostor,
+        (&machine.key, "nick", "update:gw"),
+        &receiving.pin,
+        tls::Stream::close,
+    );
+    assert_eq!(status, 0);
+    assert!(matches!(made, Err(tls::Error::Impostor { .. })), "{made:?}");
+}
+
+#[test]
+fn a_connection_that_says_nothing_is_refused_before_anything_of_the_machine_s_is_read() {
+    // A machine at fault in every way -- no settings, no key: a receiver
+    // that read either for a connection that said nothing would fail, 1.
+    let machine = Machine::new(None);
+    std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("removed");
+    let updater = machine.updater();
+    let key = PathBuf::from("/nonexistent/receiver.key");
+    // Gone without a word.
+    let (accepted, client) = UnixStream::pair().expect("a pair");
+    drop(client);
+    let stream = Uninterrupted::new(accepted, Timeout::Answer.duration());
+    assert_eq!(received(&updater, &key, (stream, "a scanner")), 0);
+    // Held, and silent past the handshake's deadline, which has come.
+    let (accepted, client) = UnixStream::pair().expect("a pair");
+    let mut stream = Uninterrupted::new(accepted, Timeout::Answer.duration());
+    stream.set_deadline(Some(std::time::Instant::now()));
+    assert_eq!(received(&updater, &key, (stream, "a stranger")), 0);
+    drop(client);
+}
+
+#[test]
+fn a_receiver_whose_machine_is_at_fault_fails() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let push = |receiving: &Receiving| {
+        received_from(
+            &machine,
+            receiving,
+            (&machine.key, "nick", "update:gw"),
+            &receiving.pin,
+            tls::Stream::close,
+        )
+        .0
+    };
+    // Admitted, and no writer listens on the free slot's socket.
+    assert_eq!(push(&receiving), 1);
+    // Its key not given.
+    std::fs::remove_file(receiving.key()).expect("taken away");
+    assert_eq!(push(&receiving), 1);
+    // A machine that runs from no slot: none is free.
+    let receiving = Receiving::new();
+    machine.runs_from(&[]);
+    assert_eq!(push(&receiving), 1);
+    // Its settings not there.
+    std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("removed");
+    assert_eq!(push(&receiving), 1);
+}
+
+#[test]
+fn the_receiver_is_started_by_its_unit_alone() {
+    let machine = Machine::new(None);
+    let status = run_with(
+        ["atomos-update", "receive"].map(OsString::from),
+        &pushed_context(&machine),
+        &mut &b""[..],
+        &mut Vec::new(),
+    );
+    assert_eq!(status, 1);
+}
+
+#[test]
+fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input() {
+    let program = env!("CARGO_BIN_EXE_atomos-update");
+    // As the receiver, its connection its standard input and its key among
+    // its credentials: on this machine, which is no atomos machine, the
+    // settings it reads first are not there, and it fails.
+    let receiving = Receiving::new();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
+    let mut client =
+        TcpStream::connect(listener.local_addr().expect("an address")).expect("connected");
+    // The first byte of a hello: what it reads before anything of the
+    // machine's.
+    client.write_all(&[22]).expect("said");
+    let (accepted, _) = listener.accept().expect("accepted");
+    let status = Command::new(program)
+        .arg("receive")
+        .env("CREDENTIALS_DIRECTORY", receiving.credentials.path())
+        .stdin(Stdio::from(std::os::fd::OwnedFd::from(accepted)))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("run");
+    drop(client);
+    assert_eq!(status.code(), Some(1));
+    // As a push's writer, its connection its standard input: on this
+    // machine, whose clock no unit of the updater's asked chrony about,
+    // the verdict is a refusal, said on the connection.
+    let (writer, administrator) = UnixStream::pair().expect("a pair");
+    let child = Command::new(program)
+        .args(["take", "b"])
+        .stdin(Stdio::from(std::os::fd::OwnedFd::from(writer)))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("started");
+    let mut said = String::new();
+    BufReader::new(administrator)
+        .read_to_string(&mut said)
+        .expect("read");
+    let status = child.wait_with_output().expect("ended").status.code();
+    assert_eq!(status, Some(i32::from(REFUSED)));
+    assert!(said.starts_with("refused "), "{said}");
+}
+
+#[test]
+fn a_connection_that_ends_before_the_report_or_the_verdict_is_no_fault_of_the_machine_s() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    // The administrator gone before the report reached them: said, and the
+    // unit not failed.
+    let socket = machine.path(REPORTED_AT);
+    std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let (gone, went) = std::sync::mpsc::channel::<()>();
+    let reporting = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("reached");
+        went.recv().expect("the administrator went");
+        std::io::Write::write_all(&mut stream, b"atomos-report 1\n").expect("said");
+    });
+    let (status, made) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "report:gw"),
+        &receiving.pin,
+        move |tls| {
+            drop(tls);
+            gone.send(()).expect("told");
+        },
+    );
+    reporting.join().expect("the report");
+    assert!(made.is_ok(), "{made:?}");
+    assert_eq!(status, 0);
+    std::fs::remove_file(&socket).expect("the report's socket taken away");
+    // And no report's service at all: the machine's fault.
+    let (status, _) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "report:gw"),
+        &receiving.pin,
+        |mut tls| tls.read_to_end(&mut Vec::new()),
+    );
+    assert_eq!(status, 1);
+    // A writer that ends before its verdict: the push said ended, and the
+    // unit not failed.
+    let socket = machine.path(&format!("{PUSHED_AT}b"));
+    std::fs::create_dir_all(socket.parent().expect("its directory")).expect("made");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let writer = std::thread::spawn(move || drop(listener.accept().expect("relayed")));
+    let (status, made) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "update:gw"),
+        &receiving.pin,
+        |mut tls| tls.read_to_end(&mut Vec::new()),
+    );
+    writer.join().expect("the writer");
+    assert!(made.is_ok(), "{made:?}");
+    assert_eq!(status, 0);
+}
+
+#[test]
+fn a_push_the_machine_cannot_write_is_its_fault_and_said_failed() {
+    // The free slot's partition gone: nothing the administrator can mend,
+    // and the unit failed.
+    let machine = Machine::new(None);
+    std::fs::remove_file(machine.path("dev/vda4")).expect("slot B taken away");
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &Update::of(NEWER)));
+    assert_eq!(status, 1, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { .. })),
+        "{verdict:?}"
+    );
+}

@@ -23,6 +23,10 @@ mod common;
 // The minimum version's boots, a seam of their own (decision 0078).
 #[path = "qemu/floor.rs"]
 mod floor;
+// The pushes of `atomos publish` along a chain, cut off and to the wrong
+// machine (decision 0098).
+#[path = "qemu/pushed.rs"]
+mod pushed;
 
 use std::path::Path;
 use std::process::Command;
@@ -81,8 +85,9 @@ use acceptance::router::{
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
 use acceptance::slots::{
-    Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
-    installed_beside_another_system, read_at, updated, with_its_system_spoiled,
+    Started, Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
+    installed_beside_another_system, read_at, until_said, updated, with_its_system_spoiled,
+    writes_said,
 };
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
@@ -1994,14 +1999,17 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
 }
 
 #[test]
-fn an_update_into_the_other_slot_starts_and_is_marked_good() {
-    // Decisions 0061 and 0067, stage 3: a newer version fetched, written,
-    // started by systemd-boot after the restart, marked good, kept.
+fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
+    // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
+    // `atomos publish`, written, started by systemd-boot after the restart,
+    // marked good, kept -- and the publication waits for it.
     let at = workspace("slot-update");
-    let update = updated(&at, Update::AsReleased);
-    let machine = update.started(&at);
+    let update = updated(&at, Update::AsBuilt);
+    let Started { machine, port } = update.started(&at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
         let said = plain(said);
         said.contains(&started) || said.matches(&before).count() > 1
@@ -2013,7 +2021,10 @@ fn an_update_into_the_other_slot_starts_and_is_marked_good() {
     );
     assert!(after.is_some(), "{again}:\n{}", tail(&said));
     assert!(first.is_some() && first < after, "{}", tail(&said));
-    let wrote = format!("{}, signed by tester, is written into", update.after);
+    let wrote = format!(
+        "{}, pushed and signed by tester, is written into",
+        update.after
+    );
     assert!(said.contains(&wrote), "{}", tail(&said));
     let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
         after_the_last(&plain(said), &started).contains("TESTD summary")
@@ -2035,31 +2046,38 @@ fn an_update_into_the_other_slot_starts_and_is_marked_good() {
         "{}",
         tail(&booted)
     );
-    assert_eq!(update.systems_fetched(), 1);
+    assert_eq!(writes_said(&plain(&said)), 1);
+    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    assert!(published, "{publication}");
+    assert!(
+        publication.contains(&format!(
+            "flipped runs {}, proven and marked good",
+            update.after
+        )),
+        "{publication}"
+    );
 }
 
 #[test]
-fn an_update_that_never_starts_falls_back_to_the_version_before() {
-    // Decisions 0061 and 0067, stage 3: a signed update spoiled past its
-    // parity; each start fails, and PID 1 starts the machine again itself
-    // after a minute -- as a machine does, the rescue shell a test image
-    // asks for not started on trial: after three, the version before, kept.
+fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
+    // Decisions 0061, 0067 and 0098, stage 3: a version spoiled past its
+    // parity, its record holding it, pushed; each start fails, and PID 1
+    // starts the machine again itself after a minute -- as a machine does,
+    // the rescue shell a test image asks for not started on trial: after
+    // three, the version before, kept, and the publication says it fell
+    // back.
     let at = workspace("slot-fallback");
-    let update = updated(&at, Update::SignedSpoiled);
-    fell_back_after_three_tries(&update, &update.started(&at));
-}
-
-#[test]
-fn an_update_changed_after_it_was_signed_is_refused_and_nothing_changes() {
-    // Decision 0067, stage 3: the update's system changed after it was
-    // released, its manifest as an administrator signed it. The writer
-    // finds a part that is not the manifest's as it writes it, clears the
-    // slot and notes the version: the machine says so, does not restart --
-    // the version before started once -- and every claim holds on it.
-    let at = workspace("slot-tampered");
-    let update = updated(&at, Update::Tampered);
-    let said = update.refused(&update.started(&at), "changed after it was signed");
-    held_with_the_updater(&said, &["updates:slot"]);
+    let update = updated(&at, Update::Spoiled);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
+    fell_back_after_three_tries(&update, &machine);
+    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    assert!(!published, "{publication}");
+    assert!(
+        publication.contains(&format!("flipped fell back to {}", update.before)),
+        "{publication}"
+    );
 }
 
 #[test]

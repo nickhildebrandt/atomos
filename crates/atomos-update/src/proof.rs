@@ -46,7 +46,7 @@
 //! ([`crate::esp::Esp::keep_manifest`]). A build's is a proof and no
 //! update ([`crate::manifest::Purpose::Proof`]): its first line, which its
 //! signature covers, says so, and no machine takes it as one
-//! ([`crate::judged`]) -- publishing a version is `atomos release`'s. It
+//! ([`crate::judged`]) -- publishing a version is `atomos publish`'s. It
 //! expires the day it is signed, which bounds the days its signer's key
 //! must meet (check 2), and proves the version for good.
 //!
@@ -112,7 +112,7 @@ impl Proof {
     /// the TPM holds no record of the last version proven and the minimum
     /// is ahead of the clock -- what the check of the boot's assessment
     /// admits a version by there (decision 0094): an update's, one an
-    /// administrator signed for this machine with `atomos release`, to the
+    /// administrator signed for this machine with `atomos publish`, to the
     /// day it expires; and a build's proof, which expires the day it is
     /// signed, on that day where the version was built on it or on the day
     /// before -- a build spanning midnight -- as the proof an installation
@@ -416,7 +416,7 @@ fn names_the_system(
 /// `root_hash` and its parts `held` -- the system, its verity partition and
 /// the UKI: a proof and no update ([`crate::manifest::Purpose::Proof`]),
 /// which no machine takes as one ([`crate::judged`]) -- publishing a
-/// version is `atomos release`'s -- expiring that day, the days its
+/// version is `atomos publish`'s -- expiring that day, the days its
 /// signer's key must meet, and proving the version for good, as a proof is
 /// held to no day but its signer's ([`proven`]).
 #[must_use]
@@ -431,6 +431,7 @@ pub fn of_a_build(
         project: project.to_owned(),
         machine: machine.to_owned(),
         version: version.to_owned(),
+        requires: None,
         root_hash,
         system,
         verity,

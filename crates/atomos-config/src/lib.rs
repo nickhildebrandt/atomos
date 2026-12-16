@@ -161,9 +161,11 @@ fn strip_restated_location(message: &str) -> String {
     }
 }
 
-/// The fields where an empty list says something of its own: `reachable: []`,
-/// no port answers.
-const EMPTY_MEANS_SOMETHING: &[&str] = &["reachable"];
+/// The fields, by their paths, where an empty list says something of its
+/// own: a test's `reachable: []`, no port answers; `updates.reachable_from:
+/// []`, no network reaches the receiver, whose absence is a derived list --
+/// versions by stick alone (decision 0098).
+const EMPTY_MEANS_SOMETHING: &[&str] = &["tests.reachable", "updates.reachable_from"];
 
 /// Refuse a field written with nothing in it -- `key:` alone, `~`, `null`,
 /// `[]` or `{}` -- where leaving it out says the same: it is the absent field
@@ -204,7 +206,7 @@ fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
         let value = value.trim();
         let empty = match value {
             "~" | "null" | "{}" => true,
-            "[]" => !EMPTY_MEANS_SOMETHING.contains(&key),
+            "[]" => !EMPTY_MEANS_SOMETHING.contains(&field.as_str()),
             "" => {
                 // Something below it, deeper -- or a list at its own depth,
                 // which YAML lets a key have -- is what it holds.

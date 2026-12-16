@@ -85,15 +85,21 @@ fn updates_writes_its_goldens() {
 }
 
 #[test]
-fn updates_writes_the_updater_for_a_machine_that_takes_its_updates_from_an_address() {
-    // A machine whose project says where its updates come from (decision
-    // 0067): the names the build's units and the program share, and what it is told --
-    // each file read back by the program's own readers.
-    let mut config = common::alone("");
+fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to() {
+    // A machine of a project that admits an administrator (decision 0098),
+    // its vault opened at boot to give the receiver its key: the names the
+    // build's units and the program share, and what it is told -- each file
+    // read back by the program's own readers.
+    // On the network it provides, which the receiver answers on, its vault
+    // opened at boot: the receiver's key is what it opens for once the
+    // project admits an administrator.
+    let mut config = common::on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+    );
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER";
     config.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
-        from: "https://images.example.net/office/".to_owned(),
         at: atomos_config::error::Location { line: 9, column: 9 },
         administrators: vec![atomos_vault::administrator::Administrator {
             name: "nick".to_owned(),
@@ -104,11 +110,34 @@ fn updates_writes_the_updater_for_a_machine_that_takes_its_updates_from_an_addre
     });
     let built = built_assembled(config);
     built.golden("updates", "updates/takes-updates");
-    assert!(built.installs("ca-certificates"));
+    assert!(built.installs("tpm2-tools"));
     let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
+    assert_eq!(settings.url("manifest"), None);
+    // The account the receiver runs as, which logs in nowhere, and the
+    // keyring's table that gives it the key the project made for the
+    // machine: the entry the vault holds it under, for each connection's
+    // unit.
+    let passwd = built.text("/etc/passwd");
+    assert!(
+        passwd
+            .lines()
+            .any(|line| line.starts_with("atomos-receive:")
+                && line.ends_with(":/nonexistent:/usr/sbin/nologin")),
+        "{passwd}"
+    );
+    let given: Vec<String> = built
+        .text(atomos_config::schema::update::RECEIVER_TABLE)
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .map(str::to_owned)
+        .collect();
     assert_eq!(
-        settings.url("manifest"),
-        "https://images.example.net/office/gw/manifest"
+        given,
+        [format!(
+            "give\t{}\t{}\treceiver_gw",
+            atomos_config::schema::update::RECEIVER,
+            atomos_update::program::RECEIVER_KEY
+        )]
     );
     let listed = atomos_update::administrators::read(&built.text("/etc/atomos/administrators"))
         .expect("read");
@@ -116,9 +145,23 @@ fn updates_writes_the_updater_for_a_machine_that_takes_its_updates_from_an_addre
     assert_eq!(listed[0].key.to_string(), key);
     // Where the units the build writes beside the program say it listens,
     // and what they call it: the program's own names.
+    for slot in atomos_config::schema::update::SLOTS {
+        assert_eq!(
+            atomos_config::schema::update::pushed_at(slot),
+            format!("/{}{slot}", atomos_update::program::PUSHED_AT)
+        );
+    }
     assert_eq!(
-        atomos_config::schema::update::FETCHING_AT,
-        format!("/{}", atomos_update::source::SOCKET)
+        atomos_config::schema::update::REPORTED_AT,
+        format!("/{}", atomos_update::program::REPORTED_AT)
+    );
+    assert_eq!(
+        atomos_config::schema::update::TAKE_REFUSED,
+        atomos_update::program::REFUSED
+    );
+    assert_eq!(
+        atomos_config::schema::update::RECEIVER_KEY,
+        atomos_update::program::RECEIVER_KEY
     );
     assert_eq!(
         atomos_config::schema::update::SLOTS.to_vec(),

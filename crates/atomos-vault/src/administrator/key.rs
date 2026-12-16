@@ -111,6 +111,13 @@ impl PublicKey {
         }
     }
 
+    /// Its 32 bytes: what a machine judges an administrator's admission
+    /// certificate by (decision 0098).
+    #[must_use]
+    pub fn raw(&self) -> &[u8; ED25519] {
+        &self.raw
+    }
+
     /// The key in the wire encoding: what a signature carries and what its
     /// fingerprint is the digest of.
     #[must_use]
@@ -241,7 +248,7 @@ impl PrivateKey {
     }
 
     /// Its 32-byte seed, in a box that wipes it: what a recovery key's
-    /// printed form writes.
+    /// printed form writes, and what issues an admission certificate.
     pub(super) fn seed(&self) -> Result<SecretBox<[u8; ED25519]>, Error> {
         let raw = SecretBox::new(Box::new(
             self.key

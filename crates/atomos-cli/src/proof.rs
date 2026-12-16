@@ -76,10 +76,10 @@ pub(crate) fn of(
         .find(|administrator| administrator.key == public)
         .with_context(|| {
             format!(
-                "{} takes its updates from {}, and its build signs the manifest that proves its \
-                 version with the key of an administrator {} admits (decision 0078) -- and \
-                 this administrator key is none it admits: `atomos admin add` admits it",
-                config.name.value, published.from, published.project
+                "{}'s build signs the manifest that proves its version with the key of an \
+                 administrator {} admits (decision 0078) -- and this administrator key is none it \
+                 admits: `atomos admin add` admits it",
+                config.name.value, published.project
             )
         })?;
     administrator
@@ -158,7 +158,6 @@ mod tests {
             atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         config.published = administrators.map(|administrators| Published {
             project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators,
         });
@@ -285,9 +284,8 @@ mod tests {
         let said = atomos_journal::said(refused.as_ref());
         assert!(
             said.starts_with(
-                "gw takes its updates from https://images.example.net/office/, and its build \
-                 signs the manifest that proves its version with the key of an administrator \
-                 office admits"
+                "gw's build signs the manifest that proves its version with the key of an \
+                 administrator office admits"
             ) && said.contains("`atomos admin add` admits it"),
             "{said}"
         );

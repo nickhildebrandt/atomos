@@ -185,10 +185,10 @@ pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8>
 }
 
 /// Whether the machine of the configuration at `source` is of a project
-/// that takes its updates from an address (decision 0067).
+/// that admits an administrator, who pushes its versions (decision 0098).
 fn takes_updates(source: &Path) -> bool {
     std::fs::read_to_string(source.with_file_name(atomos_config::project::FILE))
-        .is_ok_and(|text| text.contains("\nupdate:"))
+        .is_ok_and(|text| text.contains("\nadministrators:"))
 }
 
 /// What `build`, an `atomos build` into `at`, made: with `typed` on its
@@ -470,8 +470,8 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nstorage:")) {
         build.arg("--pools").arg(shipped("atomos-pools"));
     }
-    // A machine of a project that takes its updates from an address
-    // (decision 0067).
+    // A machine of a project an administrator pushes versions to
+    // (decision 0098).
     if takes_updates(&source) {
         build.arg("--update").arg(shipped("atomos-update"));
     }

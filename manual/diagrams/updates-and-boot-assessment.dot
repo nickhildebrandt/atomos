@@ -11,9 +11,9 @@ digraph "How a machine writes an update, tries it, and keeps or leaves it" {
 
     subgraph cluster_write {
         label="While the running version serves";
-        release [label="atomos release\nsystem, verity, boot image, signed manifest"];
-        fetch [label="Fetch the manifest\nover HTTPS"];
-        check [label="Check the manifest\nan administrator's signature, newer, not expired"];
+        publish [label="atomos publish\nsystem, verity, boot image, signed manifest"];
+        receive [label="Hand it to the writer\nover mutual TLS, by a certificate for this machine"];
+        check [label="Check the manifest\nan administrator's signature, this machine, newer, not expired"];
         write [label="Write the free system slot\nevery part held to its SHA-256"];
         entry [label="Add its boot entry\nwith three tries"];
     }
@@ -29,8 +29,8 @@ digraph "How a machine writes an update, tries it, and keeps or leaves it" {
 
     refused [label="Nothing written", class="refused"];
 
-    release -> fetch;
-    fetch -> check;
+    publish -> receive;
+    receive -> check;
     check -> write [label="holds"];
     check -> refused [label="does not hold"];
     write -> entry;

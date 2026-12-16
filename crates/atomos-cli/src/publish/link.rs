@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The way `atomos publish` reaches a machine (decision 0098): two
+//! conversations, one with its report and one with its free slot's writer,
+//! each admitted as an administrator's for this machine alone. What carries
+//! them is the machine's receiver, over mutual TLS ([`super::receiver`]);
+//! the tests stand a machine of their own behind this seam.
+
+use std::io::Read;
+
+use anyhow::{Context as _, Result};
+use atomos_update::manifest::Part;
+use atomos_update::push::{Files, Verdict};
+
+use super::store::Store;
+
+/// A machine, reached.
+pub(crate) trait Link {
+    /// What the machine says of itself: its report, as it wrote it.
+    ///
+    /// # Errors
+    ///
+    /// The machine could not be reached, or said nothing.
+    fn report(&self) -> Result<Vec<u8>>;
+
+    /// `files` handed to the machine's writer of its free slot, as it asks
+    /// for each, until it says what it did.
+    ///
+    /// # Errors
+    ///
+    /// The machine could not be reached, or the connection ended before the
+    /// writer said what it did.
+    fn push(&self, files: &dyn Files) -> Result<Verdict>;
+}
+
+/// A version kept in a [`Store`], under the manifest signed for this push.
+pub(crate) struct Kept<'a> {
+    /// The store.
+    pub(crate) store: &'a Store,
+    /// The version.
+    pub(crate) version: &'a str,
+    /// Its manifest, as signed.
+    pub(crate) signed: Vec<u8>,
+}
+
+impl Files for Kept<'_> {
+    fn version(&self) -> &str {
+        self.version
+    }
+
+    fn manifest(&self) -> &[u8] {
+        &self.signed
+    }
+
+    fn part(&self, part: Part) -> std::io::Result<Box<dyn Read>> {
+        let file = std::fs::File::open(self.store.part(self.version, part))?;
+        Ok(Box::new(file))
+    }
+}
+
+/// The report the machine at `link` says, read.
+///
+/// # Errors
+///
+/// The machine could not be reached, or what it said is no report.
+pub(crate) fn reported(link: &dyn Link) -> Result<atomos_update::report::Report> {
+    let said = link.report()?;
+    atomos_update::report::read(&said).context("reading the machine's report")
+}

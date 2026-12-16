@@ -233,8 +233,20 @@ name = "read_update_manifest"
 path = "targets/read_update_manifest.rs"
 
 [[bin]]
+name = "read_machine_report"
+path = "targets/read_machine_report.rs"
+
+[[bin]]
 name = "read_tpm_floor"
 path = "targets/read_tpm_floor.rs"
+
+[[bin]]
+name = "relay_push"
+path = "targets/relay_push.rs"
+
+[[bin]]
+name = "judge_admission"
+path = "targets/judge_admission.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

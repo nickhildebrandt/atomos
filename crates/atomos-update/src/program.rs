@@ -8,13 +8,16 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update free <slot>` | the writer's instance for `<slot>`, as its first `ExecCondition=` -- the timer's unit asks systemd for both | exits 0 where `<slot>` is the free slot, 1 where it is the one the machine runs from, or none -- systemd then starts nothing -- and 255 where the machine runs from no slot |
-//! | `atomos-update newer` | the writer's instance, as its second `ExecCondition=` | exits 0 where a newer version is signed for the machine, or one is written and in place, never started, the version that runs not yet ranked below it -- the write's last step cut short -- which `write` then finishes; 1 where there is none, where the version that runs is on trial, where the newest one's writing failed and it waits to be tried again, where it is written already and another version was started over it, where the update address could not be reached or handed a file over in part -- a warning, tried again at the timer's next pass -- or where the manifest is past its day, a warning too; and 255 where the manifest is refused otherwise |
-//! | `atomos-update write <slot>` | the writer's instance | writes it into `<slot>`, which has to be the free one -- or ranks the version that runs below the one written there -- 0; 1 where nothing was written |
-//! | `atomos-update fetch` | the fetcher's unit, once for each question | reads the question on its standard input, fetches the file onto its standard output; 1 where it could not |
+//! | `atomos-update free <slot>` | nothing on a machine today: the fetcher's way of decision 0067, which a machine takes again once a Management Server hands it an address to fetch from (M9.2), the writer's instance for `<slot>` as its first `ExecCondition=` | exits 0 where `<slot>` is the free slot, 1 where it is the one the machine runs from, or none -- systemd then starts nothing -- and 255 where the machine runs from no slot |
+//! | `atomos-update newer` | nothing on a machine today: the same way's writer instance, as its second `ExecCondition=` | exits 0 where a newer version is signed for the machine, or one is written and in place, never started, the version that runs not yet ranked below it -- the write's last step cut short -- which `write` then finishes; 1 where there is none, where the version that runs is on trial, where the newest one's writing failed and it waits to be tried again, where it is written already and another version was started over it, where the update address could not be reached or handed a file over in part -- a warning, tried again at the next pass -- or where the manifest is past its day, a warning too; and 255 where the manifest is refused otherwise |
+//! | `atomos-update write <slot>` | nothing on a machine today: the same way's writer instance | writes it into `<slot>`, which has to be the free one -- or ranks the version that runs below the one written there -- 0; 1 where nothing was written |
+//! | `atomos-update fetch` | nothing on a machine today: the same way's fetcher, once for each question | reads the question on its standard input, fetches the file onto its standard output; 1 where it could not |
 //! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and chrony was asked whether it set the clock -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock chrony set, said at the highest priority and not enforced; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the manifest beside the UKI of the version that runs refuses it -- or none is there and the minimum is anchored, a proven version having raised it -- or the version is of an earlier day: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and chrony did not set the clock: 1, said at the highest priority. No manifest there and the minimum not anchored -- a disk an older build laid --: its name held to the minimum instead, said at the highest priority (decision 0078) |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as the manifest beside its UKI proves it, 0 -- the count it has where no manifest is there and the minimum is not anchored, said at the highest priority; 1 where it is raised to none: for a version the manifest refuses, or none proves once the minimum is anchored, of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
 //! | `atomos-update trial` | the unit that starts the machine again, as its `ExecCondition=`, outside the sandbox | exits 0 where the boot that runs is counted, not marked since, and a version's UKI on the ESP keeps a try; 1 where it is not counted or marked, and 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left; 255 where the ESP or the firmware's variable does not read |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, then each file, as it asks the fetcher -- and says its verdict on the connection last: 0 where it wrote; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial; 1 where writing failed |
+//! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
+//! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 
 use std::ffi::OsString;
@@ -29,12 +32,27 @@ use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
 use crate::machine::{Machine, Runs, SlotName};
 use crate::proof::Unproven;
+use crate::push::{Pushed, Verdict};
 use crate::source::{self, Fetcher};
-use crate::written::{self, Newest};
+use crate::written::{self, Delivery, Newest};
+
+/// What `take` exits with where it took nothing and nothing is wrong with
+/// the machine: what its unit counts as a success (`SuccessExitStatus=`),
+/// `atomos_config::schema::update::TAKE_REFUSED`.
+pub const REFUSED: u8 = 3;
+
+/// Where systemd listens for a push into a slot, under the machine's root:
+/// this followed by the slot's name.
+pub const PUSHED_AT: &str = "run/atomos-update/push-";
+
+/// Where systemd listens for the report's connections, under the machine's
+/// root.
+pub const REPORTED_AT: &str = "run/atomos-update/report";
 
 /// What a run is given beside its arguments: on a machine, its root, the
-/// HTTPS client, today and how long the fetcher may be silent; in a test,
-/// what the test stands in for.
+/// HTTPS client, today, how long the fetcher may be silent and where
+/// systemd put the unit's credentials; in a test, what the test stands in
+/// for.
 #[derive(Debug, Clone)]
 pub struct Context {
     /// The machine's root: `/`.
@@ -45,7 +63,14 @@ pub struct Context {
     pub today: Day,
     /// How long the writer waits on a fetcher that says nothing.
     pub idle: Duration,
+    /// The unit's credentials, where systemd gave it any
+    /// (`$CREDENTIALS_DIRECTORY`): the receiver's key.
+    pub credentials: Option<PathBuf>,
 }
+
+/// The name the receiver's key is given under, among its credentials:
+/// `atomos_config::schema::update::RECEIVER_KEY`.
+pub const RECEIVER_KEY: &str = "receiver.key";
 
 /// The program's run with `arguments`, its first the name it was started
 /// under, on the machine whose root is `root`: its exit status.
@@ -55,6 +80,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         agent: fetch::agent(),
         today: Day::of(std::time::SystemTime::now()),
         idle: source::IDLE,
+        credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
     };
     run_with(
         arguments,
@@ -82,6 +108,11 @@ pub fn run_with(
         [Some("free"), Some(slot)] => free(&machine, slot),
         [Some("newer")] => newer(&machine, &fetcher, context.today),
         [Some("write"), Some(slot)] => write(&machine, &fetcher, context.today, slot),
+        [Some("take"), Some(slot)] => {
+            connection().map_or_else(unconnected, |stream| take(&machine, context, slot, stream))
+        }
+        [Some("report")] => report(&machine, output),
+        [Some("receive")] => receive(&machine, context),
         [Some("fetch")] => fetched(&machine, &context.agent, input, output),
         [Some("slot-of"), Some(device)] => slot_of(&machine, device, output),
         [Some("floor"), Some("held")] => floor_held(&machine, context.today),
@@ -93,8 +124,9 @@ pub fn run_with(
                 Priority::Error,
                 format_args!(
                     "asked {rest:?}: atomos-update is started as `free <slot>`, `newer`, \
-                     `write <slot>`, `fetch`, `floor held`, `floor record`, `floor raise` or \
-                     `trial` by its units, and as `slot-of <device>` by udev"
+                     `write <slot>`, `take <slot>`, `report`, `receive`, `fetch`, `floor held`, \
+                     `floor record`, `floor raise` or `trial` by its units, and as \
+                     `slot-of <device>` by udev"
                 ),
             );
             2
@@ -104,7 +136,7 @@ pub fn run_with(
 
 /// Says `text` to the journal at `priority`, on standard error, which
 /// journald reads: the one place the program writes a line (§5d rule 27).
-fn say(priority: Priority, text: impl std::fmt::Display) {
+pub(crate) fn say(priority: Priority, text: impl std::fmt::Display) {
     eprintln!("{priority}atomos-update: {text}");
 }
 
@@ -150,7 +182,7 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
             say(Priority::Critical, Refuted(&unproven));
         }
     }
-    match written::newest(machine, fetcher, today) {
+    match written::newest(machine, fetcher, (today, Delivery::Fetched)) {
         Ok(Newest::Newer {
             manifest, signer, ..
         }) => {
@@ -332,22 +364,9 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
         );
         return 1;
     };
-    match written::written(machine, fetcher, today, slot) {
+    match written::written(machine, fetcher, (today, Delivery::Fetched), slot) {
         Ok(written) => {
-            for untidy in &written.untidy {
-                say(Priority::Warning, untidy);
-            }
-            say(
-                Priority::Notice,
-                format_args!(
-                    "{}, signed by {}, is written into {} and {}: the machine starts it next, and \
-                     keeps it once it starts with no unit failed",
-                    written.version,
-                    written.signer,
-                    written.system.display(),
-                    written.uki.display()
-                ),
-            );
+            said_written(&written, Delivery::Fetched);
             0
         }
         Err(error) => {
@@ -374,7 +393,7 @@ fn fetched(
             .map_err(fetch::Error::Asked)?;
         let request = Request::read(&line)?;
         let copied = fetch::fetched(agent, &settings, &request, output)?;
-        Ok((settings.url(&request.file()), copied))
+        Ok((settings.url(&request.file()).unwrap_or_default(), copied))
     };
     match asked() {
         Ok((url, copied)) => {
@@ -725,4 +744,199 @@ fn said_count(count: u64, output: &mut dyn Write) -> u8 {
         return 1;
     }
     0
+}
+
+/// The process's standard input as the connection it is: a socket systemd
+/// accepted.
+fn connection() -> std::io::Result<std::os::unix::net::UnixStream> {
+    use std::os::fd::AsFd as _;
+    Ok(std::io::stdin().as_fd().try_clone_to_owned()?.into())
+}
+
+/// What a writer said once it wrote, `delivery` as the version came: what
+/// it left untidy, and the version it wrote and where.
+fn said_written(written: &written::Written, delivery: Delivery) {
+    for untidy in &written.untidy {
+        say(Priority::Warning, untidy);
+    }
+    let how = match delivery {
+        Delivery::Fetched => "signed",
+        Delivery::Pushed => "pushed and signed",
+    };
+    say(
+        Priority::Notice,
+        format_args!(
+            "{}, {how} by {}, is written into {} and {}: the machine starts it next, and keeps it \
+             once it starts with no unit failed",
+            written.version,
+            written.signer,
+            written.system.display(),
+            written.uki.display()
+        ),
+    );
+}
+
+/// What `take` and `receive` end with where their standard input is no
+/// connection they can hold: said, 1.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the error arm of a `map_or_else`, which hands the error over by value"
+)]
+fn unconnected(error: std::io::Error) -> u8 {
+    say(
+        Priority::Error,
+        format_args!("the connection, its standard input: {error}"),
+    );
+    1
+}
+
+/// `take <slot>`: what an administrator pushes over `stream`, written into
+/// `slot`, the free one, and the verdict said on it last (decision 0098):
+/// 0 where it wrote, [`REFUSED`] where it took nothing and nothing is
+/// wrong with the machine, 1 where writing failed.
+#[must_use]
+pub fn take(
+    machine: &Machine,
+    context: &Context,
+    slot: &str,
+    stream: std::os::unix::net::UnixStream,
+) -> u8 {
+    let pushed = Pushed::over(stream, context.idle);
+    let (verdict, status) = match SlotName::read(slot) {
+        None => (
+            Verdict::Failed {
+                said: format!("asked to write into {slot:?}, which is no slot"),
+            },
+            1,
+        ),
+        // Nothing judged by a clock nobody set: the manifest's thirty days
+        // and the administrator's key's are days of the clock.
+        Some(_) if !machine.clock_set() => {
+            let said = UNSET_CLOCK.to_owned();
+            say(Priority::Notice, &said);
+            (Verdict::Refused { said }, REFUSED)
+        }
+        Some(slot) => {
+            match written::written(machine, &pushed, (context.today, Delivery::Pushed), slot) {
+                Ok(written) => {
+                    said_written(&written, Delivery::Pushed);
+                    (
+                        Verdict::Written {
+                            version: written.version,
+                        },
+                        0,
+                    )
+                }
+                Err(error) if refused(&error) => {
+                    let said = atomos_journal::said(&error);
+                    say(Priority::Notice, &said);
+                    (Verdict::Refused { said }, REFUSED)
+                }
+                Err(error) => {
+                    let said = atomos_journal::said(&error);
+                    say(Priority::Error, &said);
+                    (Verdict::Failed { said }, 1)
+                }
+            }
+        }
+    };
+    if let Err(error) = pushed.told(&verdict) {
+        say(
+            Priority::Warning,
+            format_args!("telling the administrator's command what was done: {error}"),
+        );
+    }
+    status
+}
+
+/// What a push is refused with where chrony did not set the clock within
+/// the five minutes the clock's unit asked it (decision 0098).
+pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is, five \
+                               minutes after the push arrived, and a version's days and its \
+                               signer's are judged by it: nothing is judged before it is -- \
+                               chrony's sources, and the network to them, say why";
+
+/// Whether `error` is a refusal of what was pushed -- nothing written, and
+/// nothing wrong with the machine: what was pushed is not taken, or the
+/// connection it came over was cut, and what was written in part cleared --
+/// rather than a failure of the machine's.
+fn refused(error: &written::Error) -> bool {
+    matches!(
+        error,
+        written::Error::Refused(_)
+            | written::Error::Asked { .. }
+            | written::Error::OnTrial { .. }
+            | written::Error::Nothing { .. }
+            | written::Error::Pinned { .. }
+            | written::Error::Running { .. }
+            | written::Error::Manifest(_)
+    )
+}
+
+/// `report`: what the machine is, said on `output` ([`crate::report`]).
+fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
+    let read = || -> Result<crate::report::Report, written::Error> {
+        let settings = machine.settings()?;
+        let runs = machine.runs()?;
+        let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+        let boot = if esp.on_trial(&runs.version)? {
+            crate::report::Boot::OnTrial
+        } else {
+            crate::report::Boot::Good
+        };
+        Ok(crate::report::Report {
+            project: settings.project,
+            machine: settings.machine,
+            proven: runs.proof.is_ok(),
+            version: runs.version,
+            root_hash: machine.root_hash()?,
+            boot,
+            minimum: machine.floor().ok().map(crate::floor::day),
+        })
+    };
+    match read() {
+        Ok(report) => match output.write_all(report.text().as_bytes()) {
+            Ok(()) => 0,
+            Err(error) => {
+                say(
+                    Priority::Warning,
+                    format_args!("saying the report: {error}"),
+                );
+                1
+            }
+        },
+        Err(error) => {
+            say(Priority::Error, atomos_journal::said(&error));
+            1
+        }
+    }
+}
+
+/// `receive`: the connection systemd accepted, its standard input, served
+/// by the receiver under the key among the unit's credentials
+/// ([`crate::receive`]).
+fn receive(machine: &Machine, context: &Context) -> u8 {
+    let Some(credentials) = &context.credentials else {
+        say(
+            Priority::Error,
+            "the receiver was given no credentials, and its key is one: it is started by its \
+             unit alone",
+        );
+        return 1;
+    };
+    crate::receive::connection().map_or_else(unconnected, |(stream, peer)| {
+        crate::receive::served(machine, &credentials.join(RECEIVER_KEY), (stream, &peer))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unconnected;
+
+    #[test]
+    fn a_push_whose_stream_cannot_be_held_ends_one() {
+        // A process with too many files open: what dup(2) says of the
+        // descriptor it cannot copy.
+        assert_eq!(unconnected(std::io::Error::from_raw_os_error(24)), 1);
+    }
 }

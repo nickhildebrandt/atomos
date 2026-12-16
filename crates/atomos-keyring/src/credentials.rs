@@ -28,6 +28,12 @@
 //! pool\tatomos-pool-key-data.service\tkey\tdata
 //! ```
 //!
+//! A unit a template's -- `atomos-update-receive@.service`, whose instances
+//! systemd starts one for each connection a socket accepts, each named for
+//! its connection -- is given to every instance of it (decision 0098): an
+//! instance is the template's unit file and nothing else. Only `give`
+//! reaches an instance so; what an instance keeps, it keeps by its own name.
+//!
 //! Names only, never a secret. Nothing not in the table is given or kept,
 //! whoever asks.
 
@@ -86,12 +92,16 @@ pub struct Malformed {
 
 impl Table {
     /// The entry `unit` is given as its credential `credential`, if the table
-    /// gives it one.
+    /// gives it one -- or gives its template one, where `unit` is an
+    /// instance of a template's.
     #[must_use]
     pub fn given(&self, unit: &str, credential: &str) -> Option<&str> {
-        self.gives
-            .get(&(unit.to_owned(), credential.to_owned()))
-            .map(String::as_str)
+        let given = |unit: &str| {
+            self.gives
+                .get(&(unit.to_owned(), credential.to_owned()))
+                .map(String::as_str)
+        };
+        given(unit).or_else(|| template_of(unit).and_then(|template| given(&template)))
     }
 
     /// The units given an entry `which` says yes to, each once.
@@ -317,6 +327,14 @@ fn credential_name(name: &str) -> Result<(), Unnamed> {
     }
 }
 
+/// The template `unit` is an instance of, where it is one: `name@.service`
+/// of `name@instance.service`, an instance named by something.
+fn template_of(unit: &str) -> Option<String> {
+    let (name, rest) = unit.split_once('@')?;
+    let (instance, kind) = rest.rsplit_once('.')?;
+    (!name.is_empty() && !instance.is_empty()).then(|| format!("{name}@.{kind}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::Table;
@@ -342,11 +360,41 @@ mod tests {
             None
         );
         assert!(table.keeps("sshd-keygen.service", "ssh_host_ed25519_key"));
+        // A template's entry is every instance's, and no other unit's.
+        table
+            .read(
+                "updates",
+                "give\tatomos-update-receive@.service\treceiver.key\treceiver_gw\n",
+            )
+            .expect("a table");
+        assert_eq!(
+            table.given(
+                "atomos-update-receive@3-10.0.0.1:7443-10.0.0.9:50122.service",
+                "receiver.key"
+            ),
+            Some("receiver_gw")
+        );
+        assert_eq!(
+            table.given("atomos-update-receive@.service", "receiver.key"),
+            Some("receiver_gw")
+        );
+        for stranger in [
+            "atomos-update-receive.service",
+            "atomos-update-receiver@3.service",
+            "@3.service",
+            "atomos-update-receive@3",
+        ] {
+            assert_eq!(table.given(stranger, "receiver.key"), None, "{stranger}");
+        }
+        assert_eq!(
+            table.given("atomos-update-receive@3.service", "another"),
+            None
+        );
         assert!(!table.keeps("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"));
         assert!(!table.is_empty());
         assert_eq!(
             table.entries_given().collect::<Vec<_>>(),
-            ["ssh_host_ed25519_key"]
+            ["ssh_host_ed25519_key", "receiver_gw"]
         );
     }
 

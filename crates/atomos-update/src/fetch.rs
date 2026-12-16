@@ -95,6 +95,13 @@ pub enum Error {
     /// The machine's settings do not read.
     #[error("the fetcher's settings")]
     Machine(#[from] crate::machine::Error),
+    /// No address to fetch from: the machine is fed by no Management Server,
+    /// and takes what an administrator pushes (decision 0098).
+    #[error(
+        "the machine has no update address to fetch from -- it is fed by no Management \
+         Server, and takes the versions an administrator pushes (`atomos publish`)"
+    )]
+    Unaddressed,
     /// The question could not be read.
     #[error("reading what the writer asks")]
     Asked(#[source] std::io::Error),
@@ -142,6 +149,7 @@ pub fn agent() -> ureq::Agent {
 ///
 /// # Errors
 ///
+/// [`Error::Unaddressed`] where the machine has no address to fetch from,
 /// [`Error::Fetch`] where the server could not be asked or answered with
 /// anything but the file, [`Error::Handed`] where the body broke off or
 /// `out` took no more.
@@ -151,7 +159,7 @@ pub fn fetched(
     request: &Request,
     out: &mut dyn Write,
 ) -> Result<u64, Error> {
-    let url = settings.url(&request.file());
+    let url = settings.url(&request.file()).ok_or(Error::Unaddressed)?;
     let response = agent.get(&url).call().map_err(|source| Error::Fetch {
         url: url.clone(),
         source,
@@ -262,7 +270,7 @@ mod tests {
         let settings = Settings {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            from: format!("http://{}:{port}/office/", Ipv4Addr::LOCALHOST),
+            from: Some(format!("http://{}:{port}/office/", Ipv4Addr::LOCALHOST)),
         };
         (settings, handle)
     }
@@ -361,8 +369,17 @@ mod tests {
             atomos_journal::said(&refused)
         );
         // The machine's client asks over HTTPS alone.
+        let unaddressed = Settings {
+            from: None,
+            ..settings.clone()
+        };
+        let nowhere = fetched(&agent(), &unaddressed, &Request::Manifest, &mut Vec::new())
+            .expect_err("no address");
+        assert!(matches!(nowhere, Error::Unaddressed), "{nowhere:?}");
+        let said = atomos_journal::said(&nowhere);
+        assert!(said.contains("`atomos publish`"), "{said}");
         let settings = Settings {
-            from: "http://127.0.0.1:9/office/".to_owned(),
+            from: Some("http://127.0.0.1:9/office/".to_owned()),
             ..settings
         };
         let insecure = fetched(&agent(), &settings, &Request::Manifest, &mut Vec::new())

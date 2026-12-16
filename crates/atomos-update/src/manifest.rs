@@ -12,6 +12,7 @@
 //! project office
 //! machine gw
 //! version 20261213T1200Z
+//! requires none
 //! root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 //! system 734003200 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
 //! verity 6332416 fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9
@@ -30,12 +31,16 @@
 //! The project and the machine it is for, so that a manifest signed for one
 //! is no manifest for another -- an administrator's key may serve several
 //! projects (Q-349); the version, the moment its build packed the system
-//! (Q-325); the root hash its UKI's command line names, which `atomos-init`
+//! (Q-325); the oldest version a machine may run and still take it straight
+//! away, `requires <version>`, or `requires none` -- a barrier the
+//! publisher computed, which a machine on an older version crosses by the
+//! versions in between first (decision 0098); the root hash its UKI's
+//! command line names, which `atomos-init`
 //! finds the slot holding it by; each part's size and SHA-256, held to the
 //! bytes as they are written; and the day it expires, after which no
 //! machine takes it -- what makes an update address that is frozen, or that
 //! offers an old version to some machines, show as such (see
-//! [`crate::judged`]). Each signature is over the nine lines, as they are
+//! [`crate::judged`]). Each signature is over the ten lines, as they are
 //! read: the reader takes only the one way of writing each, so what is
 //! checked is what is believed.
 //!
@@ -48,6 +53,9 @@ use std::fmt::Write as _;
 
 use atomos_image::disk;
 use atomos_vault::administrator::{self, Day, PrivateKey};
+
+/// What the `requires` line says where any version may take it.
+pub const NO_REQUIREMENT: &str = "none";
 
 /// The namespace an update's manifest is signed for: no signature made for
 /// Git, an admission or anything else is one.
@@ -67,7 +75,7 @@ pub const LARGEST_UKI: u64 = 256 << 20;
 /// one is never taken as the other (decision 0078).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
-    /// An update, as `atomos release` signs one for its month: what a
+    /// An update, as `atomos publish` signs one for its month: what a
     /// machine writes ([`crate::judged`]), and what proves the version once
     /// written ([`crate::proof`]).
     Update,
@@ -90,11 +98,11 @@ impl Purpose {
     }
 }
 
-/// How long a manifest `atomos release` signs is taken for: thirty days
+/// How long a manifest `atomos publish` signs is taken for: thirty days
 /// (decision 0067). A month is a release cadence even a small project
-/// keeps, and it bounds how long an address that is frozen, or one that
-/// shows some machines an older version, goes unseen: past it, every
-/// machine says so as a warning, each time it asks.
+/// keeps, and it bounds how long a source that is frozen, or one that
+/// shows some machines an older version, goes unseen: past it, a machine
+/// refuses it and says so.
 pub const VALID_DAYS: i64 = 30;
 
 /// The line a signature's armour ends with.
@@ -167,6 +175,10 @@ pub struct Manifest {
     pub machine: String,
     /// The version: `20261213T1200Z`.
     pub version: String,
+    /// The oldest version a machine may run and take this one straight
+    /// away: none where any may. A machine running an older one takes the
+    /// versions between first, each its own hop (decision 0098).
+    pub requires: Option<String>,
     /// The root hash the UKI's command line names.
     pub root_hash: [u8; 32],
     /// The system.
@@ -196,11 +208,12 @@ impl Manifest {
     #[must_use]
     pub fn statement(&self) -> String {
         let mut text = format!(
-            "{}\nproject {}\nmachine {}\nversion {}\nroot-hash {}\n",
+            "{}\nproject {}\nmachine {}\nversion {}\nrequires {}\nroot-hash {}\n",
             self.purpose.first_line(),
             self.project,
             self.machine,
             self.version,
+            self.requires.as_deref().unwrap_or(NO_REQUIREMENT),
             hex::encode(self.root_hash)
         );
         for part in Part::ALL {
@@ -217,7 +230,7 @@ impl Manifest {
         text
     }
 
-    /// The manifest, signed with `key`: what `atomos release` publishes.
+    /// The manifest, signed with `key`: what `atomos publish` pushes.
     ///
     /// # Errors
     ///
@@ -365,14 +378,24 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     if !is_version(version) {
         return Err(refused);
     }
-    let (root_hash, refused) = line(
+    let (requires, refused) = line(
         5,
+        "requires",
+        "the oldest version it is taken from, `requires <moment>` or `requires none`",
+    )?;
+    let requires = match requires {
+        NO_REQUIREMENT => None,
+        version if is_version(version) => Some(version.to_owned()),
+        _ => return Err(refused),
+    };
+    let (root_hash, refused) = line(
+        6,
         "root-hash",
         "the root hash, `root-hash <64 hexadecimal digits>`",
     )?;
-    let root_hash = digest(root_hash).ok_or(refused)?;
+    let root_hash = sha256(root_hash).ok_or(refused)?;
     let mut held = Vec::with_capacity(Part::ALL.len());
-    for (number, part) in (6..).zip(Part::ALL) {
+    for (number, part) in (7..).zip(Part::ALL) {
         let expected = format!(
             "the {}'s size and SHA-256, `{} <bytes, at most {}> <64 hexadecimal digits>`",
             part.word(),
@@ -382,14 +405,14 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         let (value, refused) = line(number, part.word(), &expected)?;
         held.push(sized(value, part.largest()).ok_or(refused)?);
     }
-    let (expires, refused) = line(9, "expires", "the day it expires, `expires <yyyy-mm-dd>`")?;
+    let (expires, refused) = line(10, "expires", "the day it expires, `expires <yyyy-mm-dd>`")?;
     let expires = expires
         .parse::<Day>()
         .ok()
         .filter(|day| day.to_string() == expires)
         .ok_or(refused)?;
-    let statement: usize = lines[..9].iter().map(|line| line.len()).sum();
-    let signatures = signatures(&text[statement..], 10)?;
+    let statement: usize = lines[..10].iter().map(|line| line.len()).sum();
+    let signatures = signatures(&text[statement..], 11)?;
     if signatures.is_empty() {
         return Err(Error::Unsigned);
     }
@@ -398,6 +421,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             project,
             machine,
             version: version.to_owned(),
+            requires,
             root_hash,
             system: held[0],
             verity: held[1],
@@ -437,19 +461,26 @@ fn signatures(mut text: &str, mut number: usize) -> Result<Vec<Signature>, Error
 /// written without a leading nought, of at least one byte and at most
 /// `largest`.
 fn sized(value: &str, largest: u64) -> Option<Held> {
-    let (bytes, sha256) = value.split_once(' ')?;
+    let (bytes, digest) = value.split_once(' ')?;
     let counted: u64 = bytes.parse().ok()?;
     let canonical = counted.to_string() == bytes && counted > 0 && counted <= largest;
     canonical.then_some(())?;
     Some(Held {
         bytes: counted,
-        sha256: digest(sha256)?,
+        sha256: sha256(digest)?,
     })
 }
 
 /// A name of the project's -- lowercase letters, digits and hyphens, a
 /// letter first, no hyphen last, 63 at most.
 fn named((name, refused): (&str, Error)) -> Result<String, Error> {
+    well_named(name).ok_or(refused)
+}
+
+/// `name`, where it is a name of the project's -- lowercase letters, digits
+/// and hyphens, a letter first, no hyphen last, 63 at most.
+#[must_use]
+pub fn well_named(name: &str) -> Option<String> {
     let well_formed = name
         .bytes()
         .next()
@@ -459,14 +490,12 @@ fn named((name, refused): (&str, Error)) -> Result<String, Error> {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    if !well_formed {
-        return Err(refused);
-    }
-    Ok(name.to_owned())
+    well_formed.then(|| name.to_owned())
 }
 
 /// Whether `text` is a version as a build writes one: `20261213T1200Z`.
-fn is_version(text: &str) -> bool {
+#[must_use]
+pub fn is_version(text: &str) -> bool {
     let bytes = text.as_bytes();
     bytes.len() == 14
         && bytes[..8].iter().all(u8::is_ascii_digit)
@@ -476,7 +505,8 @@ fn is_version(text: &str) -> bool {
 }
 
 /// A SHA-256 as 64 lowercase hexadecimal digits.
-fn digest(text: &str) -> Option<[u8; 32]> {
+#[must_use]
+pub fn sha256(text: &str) -> Option<[u8; 32]> {
     let lowercase = text
         .bytes()
         .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
@@ -494,6 +524,7 @@ mod tests {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             version: "20261213T1200Z".to_owned(),
+            requires: None,
             root_hash: [0xab; 32],
             system: Held {
                 bytes: 4096,
@@ -584,14 +615,40 @@ mod tests {
     }
 
     #[test]
+    fn a_barrier_s_requirement_is_signed_and_read_back() {
+        let key = PrivateKey::generate().expect("a key");
+        let barred = Manifest {
+            requires: Some("20261201T0800Z".to_owned()),
+            ..manifest()
+        };
+        let written = barred.signed(&key).expect("signed");
+        assert!(
+            written.contains("\nversion 20261213T1200Z\nrequires 20261201T0800Z\nroot-hash "),
+            "{written}"
+        );
+        let signed = read(written.as_bytes()).expect("read");
+        assert_eq!(signed.manifest, barred);
+        // The requirement lifted after signing is a statement nobody signed.
+        let [Signature::Ed25519(signature)] = signed.signatures.as_slice() else {
+            panic!("one signature");
+        };
+        assert!(
+            signature
+                .verify(NAMESPACE, manifest().statement().as_bytes())
+                .is_err()
+        );
+        assert!(manifest().statement().contains("\nrequires none\n"));
+    }
+
+    #[test]
     fn a_signature_of_a_scheme_atomos_does_not_know_is_refused_where_it_is() {
         let key = PrivateKey::generate().expect("a key");
         let written = manifest().signed(&key).expect("signed");
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
         let said = read(unknown.as_bytes()).expect_err("unknown");
-        assert!(matches!(said, Error::Scheme { line: 10 }), "{said:?}");
+        assert!(matches!(said, Error::Scheme { line: 11 }), "{said:?}");
         assert!(
-            said.to_string().contains("line 10"),
+            said.to_string().contains("line 11"),
             "{}",
             atomos_journal::said(&said)
         );
@@ -606,7 +663,7 @@ mod tests {
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);
         assert!(matches!(
             read(open.as_bytes()),
-            Err(Error::Line { line: 10, .. })
+            Err(Error::Line { line: 11, .. })
         ));
         // A last line with no end.
         let cut = format!("{written}signature ed25519");
@@ -694,27 +751,30 @@ mod tests {
             refused("version 20261213T1200Z", "version 20261213T1200Y"),
             4
         );
-        assert_eq!(refused("root-hash abab", "root-hash ABAB"), 5);
-        assert_eq!(refused("root-hash abab", "root-hash ab"), 5);
-        assert_eq!(refused("system 4096", "system 04096"), 6);
-        assert_eq!(refused("system 4096", "system 0"), 6);
-        assert_eq!(refused("system 4096 ", "system 4096"), 6);
-        assert_eq!(refused("system 4096", "system -1"), 6);
-        assert_eq!(refused("verity 8192", "verity 268435457"), 7);
-        assert_eq!(refused("uki 512", "uki 268435457"), 8);
-        assert_eq!(refused("uki 512", "kernel 512"), 8);
-        assert_eq!(refused("0303\n", "03\n"), 8);
-        assert_eq!(refused("expires 2027-01-12", "expires 2027-1-12"), 9);
-        assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 9);
-        assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 9);
-        assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 9);
+        assert_eq!(refused("requires none", "requires None"), 5);
+        assert_eq!(refused("requires none", "requires 20261213T120Z"), 5);
+        assert_eq!(refused("requires none", "required none"), 5);
+        assert_eq!(refused("root-hash abab", "root-hash ABAB"), 6);
+        assert_eq!(refused("root-hash abab", "root-hash ab"), 6);
+        assert_eq!(refused("system 4096", "system 04096"), 7);
+        assert_eq!(refused("system 4096", "system 0"), 7);
+        assert_eq!(refused("system 4096 ", "system 4096"), 7);
+        assert_eq!(refused("system 4096", "system -1"), 7);
+        assert_eq!(refused("verity 8192", "verity 268435457"), 8);
+        assert_eq!(refused("uki 512", "uki 268435457"), 9);
+        assert_eq!(refused("uki 512", "kernel 512"), 9);
+        assert_eq!(refused("0303\n", "03\n"), 9);
+        assert_eq!(refused("expires 2027-01-12", "expires 2027-1-12"), 10);
+        assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 10);
+        assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 10);
+        assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 10);
         // A line more, or one cut short, before the signature.
-        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 10);
-        assert_eq!(refused("signature ed25519", "signatures ed25519"), 10);
+        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 11);
+        assert_eq!(refused("signature ed25519", "signatures ed25519"), 11);
         let cut = written.replacen("0303\n", "0303", 1);
         assert!(matches!(
             read(cut.as_bytes()),
-            Err(Error::Line { line: 8, .. })
+            Err(Error::Line { line: 9, .. })
         ));
         // A manifest that ends before its lines do.
         let short = "atomos-update 1\nproject office\n";

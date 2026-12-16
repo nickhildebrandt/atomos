@@ -141,27 +141,15 @@ fn a_machine_that_asks_nobody_upstream_has_nothing_to_protect() {
     assert!(of(&machine_read(&alone)).is_some());
 }
 
-/// `gw` of [`club_project`], not commercial, taking its updates from `from`, as
-/// a project with an administrator to sign them says -- set as the project
-/// assembles it.
-fn updated_from(from: &str, dns: &str) -> atomos_config::schema::Config {
-    let mut config = of_the_club("use: not_for_profit\n", "passphrase", dns)
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    config.published = Some(atomos_config::schema::update::Published {
-        project: "club".to_owned(),
-        from: from.to_owned(),
-        at: atomos_config::error::Location { line: 9, column: 9 },
-        administrators: Vec::new(),
-    });
-    config
+/// `gw` of [`club_project`], not commercial, its own file `dns` as written.
+fn not_for_profit(dns: &str) -> atomos_config::schema::Config {
+    of_the_club("use: not_for_profit\n", "passphrase", dns)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 #[test]
 fn the_names_never_refused_are_what_the_machine_needs_each_once() {
-    let config = updated_from(
-        "https://images.example.net/club/",
-        "  tls_name: dns.quad9.net\n",
-    );
+    let config = not_for_profit("  tls_name: dns.quad9.net\n");
     let passed = of(&config).expect("protected").passed;
     let names: Vec<&str> = passed.iter().map(|passed| passed.name.as_str()).collect();
     assert_eq!(
@@ -175,7 +163,6 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "feodotracker.abuse.ch",
             "github.com",
             "globalsign.com",
-            "images.example.net",
             "lencr.org",
             "letsencrypt.org",
             "nvd.nist.gov",
@@ -208,10 +195,6 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
     assert_eq!(
         why("dns.quad9.net"),
         Some("the name the resolvers prove over TLS")
-    );
-    assert_eq!(
-        why("images.example.net"),
-        Some("the address the machine takes its updates from")
     );
     // A clock of the machine's own: the default servers are not reached.
     let timed = of(&machine_read(&format!(
@@ -280,19 +263,22 @@ fn abuse_ch_s_key_is_a_reference_to_the_vault_and_never_the_key() {
 
 #[test]
 fn a_name_below_another_never_refused_is_passed_by_it() {
-    // The update address under the instance's domain is the domain's.
-    let passed = of(&updated_from("https://images.club.example.org/", ""))
-        .expect("protected")
-        .passed;
+    // The kiosk's page under the instance's domain is the domain's.
+    let passed = of(&machine_read(&format!(
+        "{ROUTER}users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://board.office.example.com/\n"
+    )))
+    .expect("protected")
+    .passed;
     assert!(
         passed
             .iter()
-            .any(|passed| passed.name == "club.example.org")
+            .any(|passed| passed.name == "office.example.com")
     );
     assert!(
         !passed
             .iter()
-            .any(|passed| passed.name == "images.club.example.org")
+            .any(|passed| passed.name == "board.office.example.com")
     );
 }
 
@@ -300,17 +286,20 @@ fn a_name_below_another_never_refused_is_passed_by_it() {
 fn a_name_of_one_label_is_never_a_feed_s_and_is_not_passed() {
     // A test's own address: a name of one label, which no feed lists, and
     // which no zone of a policy's could name below the root.
-    let passed = of(&updated_from("https://mirror:8443/club/", ""))
-        .expect("protected")
-        .passed;
+    let passed = of(&machine_read(&format!(
+        "{ROUTER}users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://board:8443/\n"
+    )))
+    .expect("protected")
+    .passed;
     assert!(
-        !passed.iter().any(|passed| passed.name == "mirror"),
+        !passed.iter().any(|passed| passed.name == "board"),
         "{passed:?}"
     );
     assert!(
         passed
             .iter()
-            .any(|passed| passed.name == "club.example.org"),
+            .any(|passed| passed.name == "office.example.com"),
         "{passed:?}"
     );
 }
@@ -882,10 +871,7 @@ fn hosts_in_the_code_base() -> Vec<(String, String)> {
 #[test]
 fn every_host_atomos_reaches_is_never_refused() {
     // A machine of a not-for-profit project with abuse.ch's key: every feed.
-    let config = updated_from(
-        "https://images.example.net/club/",
-        "  feeds_key: vault:feeds-key\n",
-    );
+    let config = not_for_profit("  feeds_key: vault:feeds-key\n");
     let passed: Vec<atomos_feeds::name::Name> = of(&config)
         .expect("protected")
         .passed
@@ -896,8 +882,7 @@ fn every_host_atomos_reaches_is_never_refused() {
         atomos_feeds::name::read(host)
             .is_ok_and(|host| passed.iter().any(|name| host.is_within(name)))
     };
-    // Each feed's host it fetches, the clock's defaults and the update
-    // address.
+    // Each feed's host it fetches and the clock's defaults.
     let fetched = atomos_config::threats::fetched(&config).expect("fetched");
     for feed in fetched.feeds {
         assert!(never_refused(feed.host()), "{feed}");
@@ -905,7 +890,6 @@ fn every_host_atomos_reaches_is_never_refused() {
     for server in atomos_config::schema::time::SERVERS {
         assert!(never_refused(server), "{server}");
     }
-    assert!(never_refused("images.example.net"));
     // And every host a tool of atomos's names: an address added to the code
     // base is added to `REACHED`, or the test says where it is.
     let found = hosts_in_the_code_base();

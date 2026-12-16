@@ -73,7 +73,20 @@ use crate::manifest::{self, LARGEST, Manifest, Part};
 use crate::source::{Source, bounded};
 use crate::verifier::Ed25519;
 
-/// What the newest version the update address offers is to this machine.
+/// How a version reaches the writer: what decides whether a version whose
+/// writing failed before waits before it is tried again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    /// Fetched by the machine on its own: a version whose writing failed
+    /// for what was no fault of its waits the longer the more often it did,
+    /// rather than the whole slot being written at every pass.
+    Fetched,
+    /// Pushed by an administrator, who is there and asked for it now: tried
+    /// at once (decision 0098).
+    Pushed,
+}
+
+/// What the newest version offered is to this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Newest {
     /// Newer than what runs, and signed by an administrator: to be written.
@@ -167,8 +180,9 @@ pub enum Error {
         /// It.
         version: String,
     },
-    /// The fetcher could not be asked, or did not answer.
-    #[error("asking the fetcher for the {asked}, and nothing is written")]
+    /// The source could not be asked, or did not answer: the fetcher, or
+    /// the administrator's command that pushes.
+    #[error("asking for the {asked}, and nothing is written")]
     Asked {
         /// What was asked for.
         asked: String,
@@ -275,13 +289,17 @@ pub enum Error {
 }
 
 /// What the newest version offered is to the machine `machine`, asked of
-/// `source` and judged on `today`.
+/// `source` as `delivery` says and judged on `today`.
 ///
 /// # Errors
 ///
 /// [`Error`]: the machine's facts unread, the fetcher unasked, the manifest
 /// unread or refused.
-pub fn newest(machine: &Machine, source: &dyn Source, today: Day) -> Result<Newest, Error> {
+pub fn newest(
+    machine: &Machine,
+    source: &dyn Source,
+    (today, delivery): (Day, Delivery),
+) -> Result<Newest, Error> {
     let settings = machine.settings()?;
     let administrators = machine.administrators()?;
     let runs = machine.runs()?;
@@ -351,7 +369,10 @@ pub fn newest(machine: &Machine, source: &dyn Source, today: Day) -> Result<Newe
                     running,
                 });
             }
-            if let Some(until) = esp.waiting(&manifest.version, today)? {
+            if let Some(until) = esp
+                .waiting(&manifest.version, today)?
+                .filter(|_| delivery == Delivery::Fetched)
+            {
                 return Ok(Newest::Waiting {
                     version: manifest.version,
                     until,
@@ -438,7 +459,8 @@ fn clear_of_a_cut_rename(esp: &Esp, version: &str) -> Result<(), Error> {
 }
 
 /// The newest version offered, written into the slot `slot` of `machine`
-/// from `source`, judged on `today` -- where `slot` is the free one.
+/// from `source` as `delivery` says, judged on `today` -- where `slot` is
+/// the free one.
 ///
 /// # Errors
 ///
@@ -448,14 +470,14 @@ fn clear_of_a_cut_rename(esp: &Esp, version: &str) -> Result<(), Error> {
 pub fn written(
     machine: &Machine,
     source: &dyn Source,
-    today: Day,
+    (today, delivery): (Day, Delivery),
     slot: SlotName,
 ) -> Result<Written, Error> {
     let free = machine.free_slot()?;
     if slot != free {
         return Err(Error::Running { slot, free });
     }
-    let (manifest, text, signer) = match newest(machine, source, today)? {
+    let (manifest, text, signer) = match newest(machine, source, (today, delivery))? {
         Newest::Newer {
             manifest,
             text,

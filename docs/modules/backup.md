@@ -137,7 +137,7 @@ key of the data it keeps.
 restore order beside the machine's keys (`restore.order`, the keys
 directory of [`atomos build`](../cli.md#atomos-restore-config)); the next
 image of the machine carries it (`/etc/atomos/backup/restore/<pool>`), built
-by `atomos build` and put on the machine by `atomos release` or
+by `atomos build` and put on the machine by `atomos publish` or
 `atomos install`. The order is exactly as authentic as the image: no other
 way into a machine is opened for it. As the machine starts with it:
 

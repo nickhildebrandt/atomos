@@ -2,9 +2,11 @@
 
 //! What the build tells the updater, in the file it writes beside it: a line
 //! for each setting, its name, a space, its value -- the project and the
-//! machine an update must be signed for, and the address the project
-//! publishes its versions at. Lines beginning with `#` are the header every
-//! file atomos writes carries.
+//! machine an update must be signed for, and, for a machine a Management
+//! Server feeds, the address its fetcher asks (decision 0098: not built
+//! before the Management Server, M9.2; without one, an administrator pushes
+//! each version, and the machine fetches nothing). Lines beginning with `#`
+//! are the header every file atomos writes carries.
 
 /// Where the build writes it.
 pub const FILE: &str = "etc/atomos/update";
@@ -17,16 +19,20 @@ pub struct Settings {
     /// The machine, as the project names it: the class's name for each of a
     /// class's devices, which run one image.
     pub machine: String,
-    /// The project's update address, `https://`, ending in `/`: the
-    /// machine's files are under `<from><machine>/`.
-    pub from: String,
+    /// The Management Server's update address, `https://`, ending in `/`:
+    /// the machine's files are under `<from><machine>/`. None without one,
+    /// and the fetcher has nothing to ask.
+    pub from: Option<String>,
 }
 
 impl Settings {
-    /// The address of the machine's file `name`.
+    /// The address of the machine's file `name`: none where there is no
+    /// address to ask.
     #[must_use]
-    pub fn url(&self, name: &str) -> String {
-        format!("{}{}/{name}", self.from, self.machine)
+    pub fn url(&self, name: &str) -> Option<String> {
+        self.from
+            .as_ref()
+            .map(|from| format!("{from}{}/{name}", self.machine))
     }
 }
 
@@ -56,7 +62,8 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`] for a line that is none of the three, one said twice, an
-/// address that is not `https://` and does not end in `/`, or one left out.
+/// address that is not `https://` and does not end in `/`, or a project or
+/// machine left out.
 pub fn read(text: &str) -> Result<Settings, Error> {
     let (mut project, mut machine, mut from) = (None, None, None);
     for (index, line) in text.lines().enumerate() {
@@ -90,7 +97,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
     Ok(Settings {
         project: project.ok_or(Error::Missing { setting: "project" })?,
         machine: machine.ok_or(Error::Missing { setting: "machine" })?,
-        from: from.ok_or(Error::Missing { setting: "address" })?,
+        from,
     })
 }
 
@@ -100,8 +107,7 @@ mod tests {
 
     const WRITTEN: &str = "# Written by atomos: updates.\n\
 project office\n\
-machine gw\n\
-from https://images.example.net/office/\n";
+machine gw\n";
 
     #[test]
     fn the_settings_the_build_writes_read_back() {
@@ -111,12 +117,15 @@ from https://images.example.net/office/\n";
             Settings {
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
-                from: "https://images.example.net/office/".to_owned(),
+                from: None,
             }
         );
+        // Without a Management Server, nothing to fetch from.
+        assert_eq!(settings.url("manifest"), None);
+        let fed = read(&format!("{WRITTEN}from https://ms.example.net/office/\n")).expect("read");
         assert_eq!(
-            settings.url("manifest"),
-            "https://images.example.net/office/gw/manifest"
+            fed.url("manifest").as_deref(),
+            Some("https://ms.example.net/office/gw/manifest")
         );
         // A blank line is nothing.
         assert_eq!(read(&format!("\n{WRITTEN}")).expect("read"), settings);
@@ -143,10 +152,8 @@ from https://images.example.net/office/\n";
             Err(Error::Missing { setting: "machine" })
         );
         assert_eq!(
-            read("project p\nmachine m\n")
-                .expect_err("no address")
-                .to_string(),
-            "the update's settings do not say its address"
+            read("project p\n").expect_err("no machine").to_string(),
+            "the update's settings do not say its machine"
         );
     }
 }

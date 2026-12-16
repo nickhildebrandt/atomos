@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's update address, served over HTTPS to the fetcher under
-//! test (decision 0067): the tree of a directory -- each machine's files
-//! under its own name, as `atomos release` writes them -- on the loopback.
+//! An address versions are fetched from, served over HTTPS to the fetcher
+//! under test (decision 0067) -- a Management Server's, once there is one
+//! (decision 0098): the tree of a directory, each machine's files under its
+//! own name, on the loopback.
 //!
 //! `openssl s_server -WWW`, as the kiosk's secure origin is served: no TLS
 //! of a test's own, for atomos's own code chooses cryptography in one crate

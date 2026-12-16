@@ -28,27 +28,121 @@ signed, byte for byte, or it does not start.
 
 {{#diagram updates-and-boot-assessment}}
 
-`atomos release` publishes a version: its system, its verity tree, its unified
-kernel image and a manifest that lists each part with its size and SHA-256,
-signed by an administrator. The machine looks for a new version 15 minutes
-after it starts and every six hours after that, once its clock is set by NTS,
-since a manifest's age is only as good as the clock that reads it.
+A version reaches a machine one of two ways. With a Management Server, the
+server builds it and the machine fetches it. Without one, `atomos publish`
+builds it on your computer and pushes it to the machine. Either way the
+same program on the machine writes it, and refuses the same things.
 
-Two services share the work, each confined to its half. One fetches the
-manifest and the parts over HTTPS and has no access to a disk; the other has
-no network and writes only the free slot. Before a byte is written, the
-manifest has to hold:
+`atomos publish` sends the machine its system, its verity tree, its unified
+kernel image and a manifest that lists each part with its size and
+SHA-256, signed with your administrator key for this machine. It connects
+to the machine's receiver over mutual TLS: both ends show a certificate,
+and the connection is encrypted with a key agreement that also resists a
+future quantum computer (hybrid ML-KEM). Your certificate is made for this
+one connection and issued by your administrator key: valid for fifteen
+minutes -- from five before your clock to ten after it -- for this
+machine's name and one use -- to push a version, or to
+read the machine's report. The machine admits a certificate issued by the
+key of an administrator its image lists, so it needs no key of yours on it
+and no account to log into.
 
-- It is signed by one of the project's administrators.
+Two parts of the machine share the work, each confined to its half. The
+receiver checks your certificate before it reads a single byte from you,
+reaches no disk and no network but the one connection, and only passes the
+connection on. The writer has no network and writes only the free slot.
+Before a byte is written, the manifest has to hold:
+
+- It is signed by one of the project's administrators, for this project
+  and this machine.
 - Its version is newer than the running one, so an attacker cannot send an
   older version with a known flaw.
-- It has not expired: a manifest is valid for 30 days, so a mirror that keeps
-  serving an old one is noticed, as The Update Framework recommends against
-  a freeze attack.
+- It has not expired: a manifest is valid for 30 days, as The Update
+  Framework recommends against a freeze attack.
+- The machine runs the version it requires, if it requires one (see
+  below).
 
 The writer then streams each part into the free slot, holding it to its
-SHA-256 as it goes, and adds a boot entry for the new version only when every
-part is in place. A write that stops halfway leaves a slot nothing starts.
+SHA-256 as it goes, and adds a boot entry for the new version only when
+every part is in place. A write that stops halfway leaves a slot nothing
+starts, and `atomos publish` run again sends the version whole.
+
+## Pushed hop by hop
+
+{{#diagram pushed-hop-by-hop}}
+
+Software that keeps state, such as a database, moves from one Debian release
+to the next one release at a time. So a machine never skips a release: the
+first version you publish of each Debian release is that release's
+**barrier**, and every version of the next release requires it. A machine
+two releases behind is pushed the first barrier, then the next, then the
+version you asked for.
+
+`atomos publish` waits between the hops. After each one it asks the
+machine for its report -- the version it runs, whether a signed manifest
+proves it, and whether it is still on trial -- every 15 seconds, for an
+hour at most, and pushes the next hop only once the machine runs the last
+one, proven and marked good. A machine that falls back to the version it
+ran before is said, and nothing after it is pushed. A run you interrupt is
+run again: it starts where the machine is.
+
+The machine is checked twice. `atomos publish` reads its report before it
+pushes anything, and stops if the machine says it is another machine or of
+another project. And the manifest names the machine, so the machine's
+writer refuses a version built for another one, whatever address it came
+to.
+
+## The machine's identity
+
+A client trusts a server by its key. Two ways are common: a certificate
+authority vouches for the server's name, as on the web, or the client
+trusts on first use: it meets the key, keeps it, and refuses a different
+key later. Trust on first use fails twice for a push. The first meeting
+has nothing to check against, so whoever answers first is believed. And a machine that keeps
+nothing between boots makes a new key at every start, so every hop would
+be a first meeting again.
+
+atomos does not let the machine choose its key, and asks no authority to
+vouch for it. The project makes it, as it makes the keys of a tunnel or a
+backup:
+
+1. The build makes a P-384 key for the machine's receiver in the project's
+   vault, `receiver_<machine>`, once. Its public half is written beside the
+   project's keys, `atomos.project.keys/receiver-<machine>.pem`.
+2. The machine's own vault, which its image carries encrypted, holds the
+   key. At every boot the keyring gives it to the receiver, so the machine
+   answers with the same key whether it has a pool or not.
+3. `atomos publish` holds the receiver to that public half and nothing
+   else -- the key itself is pinned, as a DANE record of usage 3 pins a
+   server, not a name. A machine that answers with another key is refused
+   in the handshake, before it is shown what your certificate is for or
+   sent a byte, and `atomos publish` says the fingerprints of both keys.
+
+Your side says no machine name in the clear: `atomos publish` sends no
+server name in its hello, as it takes the machine by its key.
+
+This is an interim identity. The project's key model makes every machine's
+identity a key its own TPM makes, certified by the project's one
+certificate authority. Once that is built, the receiver asks a signer on
+the machine to sign for it and holds no key itself, and `atomos publish`
+checks the certificate and the machine's exact name in place of the pin.
+Until then the key is the vault's, readable by everyone the project's
+vault is open to -- and a class of devices, which share one image and one
+name, gets no receiver at all, since its devices would share the key.
+
+The receiver answers only on the networks the machine's
+`updates.reachable_from` names. Left out, those are the networks the
+project runs that the machine is on, but a network the internet reaches
+into and a network for guests, whose clients are kept apart: never a
+network somebody else runs, such as a provider's or a cafe's.
+
+So a reboot never changes the identity, and no key is ever trusted because
+it came first. The key needs a vault that opens at boot. A virtual
+machine's vault opens by its hypervisor's credential today, and an
+installation's by a passphrase typed at every boot. A vault the TPM opens
+waits for the installer that seals it; a machine with no vault has nothing
+to give, and neither has one whose vault fails to open. Until then such a
+machine runs no receiver, the build warns (`unbuilt-receiver`), and `atomos
+publish` refuses to push to it: update it with its installer stick.
 
 ## Trying the new version
 
@@ -85,6 +179,18 @@ again.
   build's time, to the minute, in UTC.
 - **A version pinned at the boot loader is not updated**, and the claim that
   updates are not pinned fails, so a forgotten pin is seen.
+- **A machine whose vault does not open at boot is not pushed to.** Nothing
+  gives its receiver the key the project made, so no receiver runs.
+- **The machine's clock judges the certificate.** Each certificate is valid
+  from five minutes before the administrator's clock to ten minutes after
+  it. A machine whose clock is more than five minutes behind, or more than
+  ten minutes ahead, refuses it. With TLS 1.3 your side of the handshake
+  ends first, so `atomos publish` learns of the refusal on its first read,
+  and the machine's journal says why.
+- **Nothing is judged by a clock nobody set.** Before each push, the machine
+  asks chrony whether it set the clock from a server that proved who it is,
+  for five minutes at most. If it did not, the push is refused: a version's
+  thirty days and the administrator's key are judged by that clock.
 
 ## Related
 

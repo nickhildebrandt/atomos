@@ -1496,6 +1496,47 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
 }
 
 #[test]
+fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_project_s_own() {
+    // Decision 0098, the review of 2026-12-16 (M2): the receiver's socket
+    // takes four connections from one address, and one host may take any
+    // number of addresses of its /64 -- each of them would be another
+    // share. Its IPv6 senders are counted by the /64 on every network, on
+    // the router's own one too, where every other opening counts an
+    // address; over IPv4 by the address, as everywhere.
+    let mut config = router().config();
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "home".to_owned(),
+        at: atomos_config::error::Location { line: 1, column: 1 },
+        administrators: Vec::new(),
+    });
+    assert_eq!(config.pushed_from(), ["private"]);
+    let baseline = rules(&common::build_config(&config, &Recording::default()));
+    for guard in [
+        "iifname \"private\" tcp dport 7443 ct state new update @receive.private { ip saddr \
+         limit rate over 30/minute burst 5 packets } drop",
+        "iifname \"private\" tcp dport 7443 ct state new update @receive.private.6 { ip6 saddr \
+         and ffff:ffff:ffff:ffff:: limit rate over 30/minute burst 5 packets } drop\t# the same \
+         over IPv6, per /64, as one host may take any number of addresses of it",
+    ] {
+        assert!(baseline.contains(guard), "{guard}:\n{baseline}");
+    }
+    assert!(
+        baseline.contains("update @receive.private.6.seen { ip6 saddr and ffff:ffff:ffff:ffff:: }"),
+        "{baseline}"
+    );
+    // And the resolver's, on the same network, by the address.
+    assert!(
+        baseline.contains("update @served.dns.private.6 { ip6 saddr limit rate over"),
+        "{baseline}"
+    );
+    // Never on the uplink the internet reaches into.
+    assert!(
+        !baseline.contains("iifname \"external\" tcp dport 7443"),
+        "{baseline}"
+    );
+}
+
+#[test]
 fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
     // Below it, conntrack calls the second query of a client that reused its
     // source port "established", and the limit would count the first packet of

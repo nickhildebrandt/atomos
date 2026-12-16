@@ -39,6 +39,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pools_without_integrity(config));
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
+    out.extend(updates_by_stick_alone(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     // The project's machines trust its own root, and it is not made.
@@ -225,6 +226,59 @@ fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
+/// Versions by an installer stick alone (decision 0098): the machine is
+/// reached by nobody for its updates, so each, a fix of a flaw among them,
+/// waits for somebody at the machine -- a weakening the configuration
+/// acknowledges with why. Raised where the project admits an administrator,
+/// who could push one, and no network reaches the receiver: the file says
+/// none (`updates.reachable_from: []`), or names none and the project runs
+/// none of the networks the machine is on -- a machine on none at all is
+/// reached by nothing anyway, and is not told so. A project with no
+/// administrator pushes nothing anyway, and the field says nothing there
+/// (refused by [`crate::coherence`]).
+fn updates_by_stick_alone(config: &Config) -> Option<Warning> {
+    if !config.by_stick_alone() {
+        return None;
+    }
+    let published = config.published.as_ref()?;
+    let written = config.reachable_from();
+    // A machine on no network is reached by nothing, whatever its file says
+    // of its updates: nothing atomos derived weakened it.
+    if written.is_none() && config.networks.is_empty() {
+        return None;
+    }
+    let (why, field, at) = match written {
+        Some(written) => (
+            format!(
+                "versions reach this machine by an installer stick alone \
+                 (updates.reachable_from: [], line {})",
+                written.defined.line()
+            ),
+            "updates.reachable_from",
+            crate::schema::at(written),
+        ),
+        None => (
+            "no network reaches this machine's receiver: it is on none the project runs, but \
+             one the internet reaches into or one whose clients are kept apart, and its file \
+             names none under updates.reachable_from -- versions reach it by an installer stick \
+             alone"
+                .to_owned(),
+            "administrators",
+            published.at,
+        ),
+    };
+    Some(
+        Warning::new(
+            &warnings::UPDATES_BY_STICK_ALONE,
+            format!(
+                "{why}: no administrator pushes one to it, so every version -- a fix of a flaw \
+                 among them -- waits until somebody is at the machine"
+            ),
+        )
+        .at(field, at),
+    )
+}
+
 /// Root logging in over SSH (Q-178): allowed, by key alone, and said, as
 /// CIS 5.1.20 has it off -- whoever holds the key holds the whole machine,
 /// and the journal names no account of a person's for what was done.
@@ -297,9 +351,9 @@ const NOT_FOR_THE_INTERNET: &[(u16, &str)] = &[
     (27017, "a database"),
 ];
 
-/// What the internet reaches that has no business there (Q-336): SSH, a
-/// database's client, and a service on one of `NOT_FOR_THE_INTERNET`'s
-/// ports. A public service that belongs there -- HTTPS, mail -- is said
+/// What the internet reaches that has no business there (Q-336): SSH, the
+/// receiver of pushed versions, a database's client, and a service on one
+/// of `NOT_FOR_THE_INTERNET`'s ports. A public service that belongs there -- HTTPS, mail -- is said
 /// nowhere. Each with the reason, and acknowledgeable with one's own.
 fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
     if config.exposed_network().is_none() {
@@ -323,6 +377,28 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                 ),
             )
             .at("ssh.reachable_from", crate::schema::at(named))
+            .weighed(&crate::risk::reached_from_the_internet(config, false)),
+        );
+    }
+    // The receiver of pushed versions, where the file names the network
+    // the internet reaches into for it (decision 0098): never derived there.
+    if config.pushed().is_some()
+        && let Some(named) = config
+            .reachable_from()
+            .and_then(|written| written.value.iter().find(|n| reached(n)))
+    {
+        out.push(
+            Warning::new(
+                &warnings::REACHED_FROM_THE_INTERNET,
+                format!(
+                    "the receiver of pushed versions is reached from the internet \
+                     (updates.reachable_from, line {}): an administration port, whose TLS \
+                     handshake every scanner may begin -- a WireGuard access keeps it off the \
+                     internet altogether",
+                    named.defined.line()
+                ),
+            )
+            .at("updates.reachable_from", crate::schema::at(named))
             .weighed(&crate::risk::reached_from_the_internet(config, false)),
         );
     }

@@ -107,7 +107,6 @@ tests:
 | `machines` | Each machine: `name`, `file`, `site`, `instances` |
 | `links` | WireGuard between two sites' machines, declared once ([below](#links-between-sites)) |
 | `backups` | Where the machines back up, each target once: `name`, `url` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one, and is that name and nothing else: an address or a host key in a machine's `backup` is refused ([the backup](backup.md), Q-297, Q-271) |
-| `update` | Where the machines take a newer version of themselves from: `from`, the project's update address (`https://`), under which `atomos release` writes a directory of each machine's; refused without an admitted administrator to sign what is there ([updates](../modules/updates.md), [decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)) |
 | `tests` | Tests between machines ([below](#testing-a-project)) |
 | `variables` | As a machine's: looked up before the file is read, for this file alone |
 | `acknowledge` | What the project knows it is warned of: a warning raised at a line of the project's file, for any machine of it -- held to a machine's rules, and one no machine raises said by `atomos validate` of the whole project ([acknowledging a warning](../warnings/README.md#acknowledging-a-warning)) |

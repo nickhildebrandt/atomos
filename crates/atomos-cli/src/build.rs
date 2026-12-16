@@ -37,8 +37,9 @@ fn pools_program(
         .transpose()
 }
 
-/// `atomos-update`, for a machine whose project says where it takes a newer
-/// version of itself from (decision 0067): nothing for one that takes none.
+/// `atomos-update`, for a machine of a project that admits an administrator,
+/// who signs and pushes its versions (decisions 0067 and 0098): nothing for
+/// one that takes none.
 fn update_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
@@ -126,8 +127,8 @@ struct Signing {
 }
 
 /// The programs a build puts into the image beside the system: the init
-/// that becomes PID 1, `atomos-update`, for a machine that takes its
-/// updates from an address (decision 0067), `atomos-feeds`, for one
+/// that becomes PID 1, `atomos-update`, for a machine that takes the
+/// versions its administrators push (decision 0098), `atomos-feeds`, for one
 /// that fetches feeds (decisions 0089 and 0092), and `atomos-node`, for one
 /// with an interface to attach the XDP program to (decision 0086).
 struct Booted {
@@ -1529,7 +1530,6 @@ mod tests {
             atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         published.published = Some(atomos_config::schema::update::Published {
             project: "office".to_owned(),
-            from: "https://a.example/".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
         });

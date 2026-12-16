@@ -132,9 +132,9 @@ files alone, leaves be -- and **no UKI is laid without it**:
   `atomos-proof 1` rather than `atomos-update 1`
   (`atomos_update::manifest::Purpose`), and no machine takes it as an
   update (`judged::Refusal::Proof`) -- so no build an administrator signs,
-  a test build among them, is an update for every machine of its name
-  whose update address serves it; publishing a version stays
-  `atomos release`'s. It expires the day it is signed, which bounds the
+  a test build among them, is an update for every machine of its name;
+  publishing a version stays `atomos publish`'s (decision 0098). It
+  expires the day it is signed, which bounds the
   days its signer's key must meet (check 2), and proves the version for
   good. What it signs is held at once to what the machine will ask of it
   (`atomos_update::proof::proves`), the root hash its UKI's command line
@@ -461,7 +461,7 @@ of the target's requirements where it enables it
 | A machine that resolves names (`unbound`) | `unbound.service` | Every name it and its networks resolve |
 | A provider of a network with addresses to hand out | `kea-dhcp4-server.service` | Its clients' addresses; skipped, not failed, where its interface is not there |
 | SSH configured (`ssh:`) | `ssh.service` | The administrators' way in: a version without it is mended by nobody from afar |
-| Takes updates (`update.from`) | `atomos-update-floor.service` | The minimum read: a version that cannot read it can take no update, and every fix is one |
+| Takes updates (an administrator admitted) | `atomos-update-floor.service` | The minimum read: a version that cannot read it can take no update, and every fix is one |
 
 Each is of the device alone -- a daemon started, a counter read -- and none
 asks the network, a peer or a long analysis. **Each check is ordered before

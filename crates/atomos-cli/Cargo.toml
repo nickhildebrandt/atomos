@@ -98,7 +98,8 @@ atomos-qemu = { workspace = true }
 atomos-scan = { workspace = true }
 atomos-settings = { workspace = true }
 atomos-tui = { workspace = true }
-# The manifest `atomos release` signs, as the machine reads it (decision 0067).
+# The manifest `atomos publish` signs, and the push and the report, as the
+# machine reads them (decisions 0067 and 0098).
 atomos-update = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it

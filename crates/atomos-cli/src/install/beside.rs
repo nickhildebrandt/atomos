@@ -1277,8 +1277,7 @@ pub(crate) mod tests {
                 "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
                  - name: laptop\n    instances: one\nadministrators:\n  - name: nick\n    key: \
                  {}\n    created: 2026-12-01\n    expires: 2027-12-01\n    admitted:\n      by: \
-                 nick\n      signature: |\n{signature}update:\n  from: \
-                 https://images.example.net/office/\n",
+                 nick\n      signature: |\n{signature}",
                 nick.key
             ),
         )

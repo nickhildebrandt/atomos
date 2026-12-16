@@ -87,10 +87,6 @@ pub struct Project {
     /// for it, and every use of it.
     #[serde(default)]
     pub recovery: Option<crate::schema::recovery::Recovery>,
-    /// Where its machines take a newer version of themselves from (decision
-    /// 0067).
-    #[serde(default)]
-    pub update: Option<crate::schema::update::Update>,
     /// What the project's machines are used for: `commercial`, the default
     /// and the safe answer under a feed's terms; `not_for_profit`, a home, a
     /// club or a charity; or `licensed`, a company that holds a commercial
@@ -341,6 +337,10 @@ pub struct MachineFile {
     /// default, or a virtual machine.
     #[serde(default)]
     pub target: Option<Spanned<crate::schema::Target>>,
+    /// How versions reach the machine (decision 0098): the networks its
+    /// receiver answers on, derived where it is left out.
+    #[serde(default)]
+    pub updates: Option<Spanned<crate::schema::update::Updates>>,
     /// The warnings the file's lines raise that it knows of, each with why
     /// the machine is right anyway (Q-225).
     #[serde(default)]
@@ -506,9 +506,6 @@ impl Project {
             crate::schema::recovery::validate(path, recovery, &self.administrators)?;
         }
         crate::coherence::acknowledge::validate(path, &self.acknowledge)?;
-        if let Some(update) = &self.update {
-            crate::schema::update::validate(path, update, &self.administrators)?;
-        }
         if let Some(cache) = &self.cache {
             crate::schema::cache::validate(path, cache)?;
         }
@@ -1102,10 +1099,8 @@ fn assemble_one(
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
-        published: project
-            .update
-            .as_ref()
-            .map(|update| published(project, project_path, update)),
+        published: published(project, project_path),
+        updates: machine.updates,
         usage: project.usage.clone(),
         project_dns: project.dns.clone(),
         recipients: recipients(project, project_path),
@@ -1135,22 +1130,21 @@ fn assemble_one(
 }
 
 /// What a machine of `project`, read from `project_path`, is told of its
-/// updates: the project, its update address, and the administrators it
-/// admits.
-fn published(
-    project: &Project,
-    project_path: &str,
-    update: &crate::schema::update::Update,
-) -> crate::schema::update::Published {
-    crate::schema::update::Published {
+/// updates (decision 0098): the project and the administrators it admits,
+/// who sign a version and push it -- nothing where it admits none, as
+/// nobody could sign one.
+fn published(project: &Project, project_path: &str) -> Option<crate::schema::update::Published> {
+    let administrators =
+        crate::schema::administrators::admitted(project_path, &project.administrators);
+    let first = project
+        .administrators
+        .iter()
+        .find(|entry| entry.admitted.is_some())?;
+    (!administrators.is_empty()).then(|| crate::schema::update::Published {
         project: project.name.value.clone(),
-        from: crate::schema::update::directory(&update.from.value),
-        at: at(&update.from),
-        administrators: crate::schema::administrators::admitted(
-            project_path,
-            &project.administrators,
-        ),
-    }
+        at: at(&first.name),
+        administrators,
+    })
 }
 
 /// Whom what a machine of `project` makes for its administrators alone is
@@ -1373,7 +1367,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         );
     }
     if let Some(published) = &config.published {
-        take(published.at, "update.from", "update.from");
+        take(published.at, "administrators", "administrators");
     }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
@@ -1595,6 +1589,7 @@ fn network(
         connections: declared.connections.clone().filter(|_| runs),
         neighbours: Vec::new(),
         named_by: None,
+        run_by_the_project: None,
         from_the_name,
         // Refused above where it is `false`: written, it is `true`.
         way_out: attachment.way_out.as_ref().map(at),

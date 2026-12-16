@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The receiver (decision 0098): what an administrator's `atomos publish`
+//! reaches a machine through, without a Management Server.
+//!
+//! systemd accepts each connection on the receiver's port and starts the
+//! receiver for it, as an account of its own with no capability, in a
+//! network namespace of its own: the connection it was handed is the one it
+//! serves. It completes mutual TLS before it reads anything of the
+//! connection's ([`atomos_cryptography::tls::Receiver`]): under the key the
+//! project made for the machine, which the keyring gives it, and admitting
+//! a certificate an administrator the image lists issued for one of the
+//! machine's two principals alone -- `update:<machine>` to push a version,
+//! `report:<machine>` to read the report. Then it hands the connection on,
+//! and judges nothing of what it carries:
+//!
+//! - **a push**, to the free slot's socket, where systemd starts the slot's
+//!   writer -- the writer of decision 0067, which asks for each file as it
+//!   asks the fetcher and holds each to the manifest and the manifest to
+//!   its signature ([`crate::push`]). The receiver carries each question of
+//!   the writer's on to the administrator and each file the administrator
+//!   hands on to the writer, piece by piece, its reads bounded
+//!   ([`crate::push::relayed`]);
+//! - **a report**, to the report's socket, whose service says what the
+//!   machine is ([`crate::report`]), carried back whole.
+//!
+//! Every connection ends in success, said, however it ends for its client:
+//! a stranger refused, a connection cut, a version the writer refused --
+//! none of them is a fault of the machine's, and a failed unit is one the
+//! boot's assessment counts. Only what is wrong with the machine itself --
+//! its settings, its administrators or its key unread, its writer
+//! unreached -- fails the run.
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_cryptography::SecretBox;
+use atomos_cryptography::tls::admission::{Admission, Admitted};
+use atomos_cryptography::tls::{Receiver, Uninterrupted};
+use atomos_journal::Priority;
+
+use crate::machine::Machine;
+use crate::program::say;
+use crate::push;
+
+/// How long a client has for the whole handshake, from the moment the
+/// receiver starts: a client of atomos's makes TLS 1.3's in one round trip,
+/// milliseconds on a network of the project's own, and one that takes
+/// longer -- a byte at a time, or nothing -- holds a connection of the few
+/// the socket takes, from its address and from everybody's. Five seconds
+/// leave a slow link a hundredfold margin, and free a held connection six
+/// times as often as the half minute a stranger could hold one before.
+pub const HANDSHAKE: Duration = Duration::from_secs(5);
+
+/// Why the receiver could not serve a connection for a fault of the
+/// machine's.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// What the machine is, or whom it admits, could not be read.
+    #[error(transparent)]
+    Machine(#[from] crate::machine::Error),
+    /// The receiver's key could not be read.
+    #[error("the receiver's key, {path}")]
+    Key {
+        /// Where it was looked for.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The receiver could not be made of it.
+    #[error("the receiver")]
+    Unmade(#[source] atomos_cryptography::tls::Error),
+    /// The free slot's writer, or the report, could not be reached.
+    #[error("reaching {socket}")]
+    Unreached {
+        /// The socket.
+        socket: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// The administrators `machine` admits, as the receiver judges a
+/// certificate by them: each one's key, and the last second of the day it
+/// expires.
+///
+/// # Errors
+///
+/// [`Error::Machine`] where the image's list does not read.
+pub fn admitted(machine: &Machine) -> Result<Vec<Admitted>, Error> {
+    Ok(machine
+        .administrators()?
+        .into_iter()
+        .map(|administrator| Admitted {
+            key: *administrator.key.raw(),
+            until: (administrator.expires.number() + 1) * 86_400 - 1,
+            name: administrator.name,
+        })
+        .collect())
+}
+
+/// The connection `stream`, from `peer`, served by the receiver of
+/// `machine`, its key read from `key`: what was asked, said in the journal.
+/// 0 however the connection ended for its client; 1 for a fault of the
+/// machine's.
+#[must_use]
+pub fn served<S: Read + Write + Bounded>(
+    machine: &Machine,
+    key: &Path,
+    (stream, peer): (S, &str),
+) -> u8 {
+    match serving(machine, key, (stream, peer)) {
+        Ok(()) => 0,
+        Err(error) => {
+            say(Priority::Error, atomos_journal::said(&error));
+            1
+        }
+    }
+}
+
+/// A connection whose deadline is lifted once its handshake is made: what
+/// [`connection`] hands over.
+pub trait Bounded {
+    /// No deadline from now on: each read and write waits its bound alone.
+    fn unbounded(&mut self);
+}
+
+impl<S: atomos_cryptography::tls::Socket> Bounded for Uninterrupted<S> {
+    fn unbounded(&mut self) {
+        self.set_deadline(None);
+    }
+}
+
+/// A connection whose first byte was read before anything was made for
+/// it, and is read again first: what the handshake is made over.
+struct Begun<S> {
+    /// The byte, until it is read again.
+    first: Option<u8>,
+    /// The connection after it.
+    stream: S,
+}
+
+impl<S: Read> Read for Begun<S> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match (self.first, buffer.first_mut()) {
+            (Some(first), Some(into)) => {
+                *into = first;
+                self.first = None;
+                Ok(1)
+            }
+            _ => self.stream.read(buffer),
+        }
+    }
+}
+
+impl<S: Write> Write for Begun<S> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.stream.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+impl<S: Bounded> Bounded for Begun<S> {
+    fn unbounded(&mut self) {
+        self.stream.unbounded();
+    }
+}
+
+/// `stream` once its client said its first byte -- the first of its
+/// hello -- within the handshake's deadline; `None`, said, where it said
+/// none. Nothing is read of the machine's, no key loaded and no receiver
+/// made, for a connection that says nothing: what a stranger holding the
+/// receiver's connections costs the machine is a process waiting.
+fn begun<S: Read>(mut stream: S, peer: &str) -> Option<Begun<S>> {
+    let mut first = [0_u8; 1];
+    let silent = match stream.read(&mut first) {
+        Ok(1) => {
+            return Some(Begun {
+                first: Some(first[0]),
+                stream,
+            });
+        }
+        Ok(_) => "it went without a word".to_owned(),
+        Err(error) => format!("it said nothing: {}", atomos_journal::said(&error)),
+    };
+    say(Priority::Warning, format_args!("refused {peer}: {silent}"));
+    None
+}
+
+/// [`served`]'s work: a fault of the machine's, or none.
+fn serving<S: Read + Write + Bounded>(
+    machine: &Machine,
+    key: &Path,
+    (stream, peer): (S, &str),
+) -> Result<(), Error> {
+    let Some(stream) = begun(stream, peer) else {
+        return Ok(());
+    };
+    let name = machine.settings()?.machine;
+    let pem = std::fs::read_to_string(key).map_err(|source| Error::Key {
+        path: key.to_path_buf(),
+        source,
+    })?;
+    let receiver = Receiver::new(
+        &name,
+        &SecretBox::<str>::from(pem),
+        admitted(machine)?,
+        vec![push::update_principal(&name), push::report_principal(&name)],
+    )
+    .map_err(Error::Unmade)?;
+    let (mut tls, admission) = match receiver.accept(stream) {
+        Ok(accepted) => accepted,
+        Err(refused) => {
+            say(
+                Priority::Warning,
+                format_args!("refused {peer}: {}", atomos_journal::said(&refused)),
+            );
+            return Ok(());
+        }
+    };
+    tls.get_mut().unbounded();
+    let Admission {
+        administrator,
+        principal,
+    } = admission;
+    if principal == push::report_principal(&name) {
+        let socket = machine.path(crate::program::REPORTED_AT);
+        let report = reported(&socket)?;
+        let sent = tls.write_all(&report).and_then(|()| tls.flush());
+        tls.close();
+        if let Err(error) = sent {
+            say(
+                Priority::Notice,
+                format_args!(
+                    "{administrator} at {peer} asked for the report, and went: {}",
+                    atomos_journal::said(&error)
+                ),
+            );
+        }
+        return Ok(());
+    }
+    let free = machine.free_slot()?;
+    let socket = machine.path(&format!("{}{free}", crate::program::PUSHED_AT));
+    say(
+        Priority::Notice,
+        format_args!(
+            "{administrator} at {peer} pushes a version, handed to the writer of slot {free}"
+        ),
+    );
+    let writer = UnixStream::connect(&socket).map_err(|source| Error::Unreached {
+        socket: socket.clone(),
+        source,
+    })?;
+    let writer = Uninterrupted::new(writer, push::WRITER_SILENT);
+    match push::relayed(writer, &mut tls) {
+        Ok(verdict) => say(
+            Priority::Notice,
+            format_args!(
+                "the push of {administrator} at {peer} ended: {}",
+                verdict.line().trim_end()
+            ),
+        ),
+        Err(error) => say(
+            Priority::Notice,
+            format_args!(
+                "the push of {administrator} at {peer} ended before the writer said what it did: \
+                 {}",
+                atomos_journal::said(&error)
+            ),
+        ),
+    }
+    tls.close();
+    Ok(())
+}
+
+/// What the report's service says on `socket`, at most
+/// [`crate::report::LARGEST`] bytes of it.
+fn reported(socket: &Path) -> Result<Vec<u8>, Error> {
+    let unreached = |source| Error::Unreached {
+        socket: socket.to_path_buf(),
+        source,
+    };
+    let stream = UnixStream::connect(socket).map_err(unreached)?;
+    let mut said = Vec::new();
+    Uninterrupted::new(stream, push::WRITER_SILENT)
+        .take(crate::report::LARGEST)
+        .read_to_end(&mut said)
+        .map_err(unreached)?;
+    Ok(said)
+}
+
+/// The process's standard input as the connection it is -- a socket
+/// systemd accepted -- each read and write waiting [`crate::source::IDLE`]
+/// at most, and the whole handshake [`HANDSHAKE`]; and the address it came
+/// from.
+///
+/// # Errors
+///
+/// What the system said where it is no socket it can hold.
+pub fn connection() -> std::io::Result<(Uninterrupted<TcpStream>, String)> {
+    use std::os::fd::AsFd as _;
+    let stream: TcpStream = std::io::stdin().as_fd().try_clone_to_owned()?.into();
+    let peer = stream
+        .peer_addr()
+        .map_or_else(|_| "an address unknown".to_owned(), |peer| peer.to_string());
+    let mut stream = Uninterrupted::new(stream, crate::source::IDLE);
+    stream.set_deadline(Some(std::time::Instant::now() + HANDSHAKE));
+    Ok((stream, peer))
+}

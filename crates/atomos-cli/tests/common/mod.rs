@@ -156,3 +156,23 @@ pub(crate) fn a_static_program() -> Vec<u8> {
     header[0x36] = 56; // program headers of the usual size, and none of them
     header
 }
+
+/// The directory `from` copied into `to`, every file of it, each keeping
+/// its mode, and every directory made the builder's alone.
+pub(crate) fn copied(from: &Path, to: &Path) {
+    use std::os::unix::fs::DirBuilderExt as _;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(to)
+        .expect("a directory for the copy");
+    for entry in std::fs::read_dir(from).expect("the directory") {
+        let entry = entry.expect("an entry");
+        let (path, into) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().expect("its type").is_dir() {
+            copied(&path, &into);
+        } else {
+            std::fs::copy(&path, &into).expect("the file");
+        }
+    }
+}

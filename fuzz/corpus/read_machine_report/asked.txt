@@ -1,0 +1,3 @@
+manifest
+20261213T1200Z.efi
+refused on trial

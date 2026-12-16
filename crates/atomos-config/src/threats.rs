@@ -13,11 +13,11 @@
 //!   the machine and atomos need to stay themselves whatever a feed says --
 //!   the instance's domain, every name the configuration serves or reaches
 //!   (its tests' sites, its clock's servers, its backup target, the server
-//!   that keeps its domain), the address it takes its updates from, the
-//!   name its resolvers prove over TLS, each feed's own host, and every host
-//!   atomos's own tools reach from a network the machine serves
-//!   ([`REACHED`]): Debian's archive, the scanner's sources, the certificate
-//!   authorities' issuance and revocation. The resolver asks them first, and
+//!   that keeps its domain), the name its resolvers prove over TLS, each
+//!   feed's own host, and every host atomos's own tools reach from a
+//!   network the machine serves ([`REACHED`]): Debian's archive, the
+//!   scanner's sources, the certificate authorities' issuance and
+//!   revocation. The resolver asks them first, and
 //!   a pass there ends the search: a feed that lists one, poisoned or by
 //!   mistake, cannot cut the machine off from its own next version.
 //! - **The names let through** are the machine's `dns.allowances` and the
@@ -484,14 +484,6 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             ));
         }
     }
-    if let Some(published) = &config.published
-        && let Some(host) = crate::schema::url_host(&published.from)
-    {
-        wanted.push((
-            host.to_owned(),
-            "the address the machine takes its updates from".to_owned(),
-        ));
-    }
     if let Some(name) = config
         .dns
         .as_ref()
@@ -552,11 +544,11 @@ fn endpoint_host(endpoint: &str) -> Option<&str> {
 /// Every address `config` reaches by its address rather than by a name,
 /// each once, with what it is: the resolvers it asks upstream, the servers
 /// its clock is kept from, the other end of each site link, its backup hub
-/// and the machines it pulls as one, the address it takes its updates from,
-/// the server that keeps its domain and the page its kiosk shows -- what the
-/// firewall never drops, whatever a feed lists (decision 0092). A name the
-/// machine reaches is no address here: it is never refused, and the fetcher
-/// resolves it ([`Fetched::passed`]).
+/// and the machines it pulls as one, the server that keeps its domain and
+/// the page its kiosk shows -- what the firewall never drops, whatever a
+/// feed lists (decision 0092). A name the machine reaches is no address
+/// here: it is never refused, and the fetcher resolves it
+/// ([`Fetched::passed`]).
 #[must_use]
 pub fn needed(config: &Config) -> Vec<Needed> {
     let mut out: Vec<Needed> = Vec::new();
@@ -618,14 +610,6 @@ pub fn needed(config: &Config) -> Vec<Needed> {
                 format!("{}, a machine this backup hub pulls", source.name),
             );
         }
-    }
-    if let Some(published) = &config.published
-        && let Some(host) = crate::schema::url_host(&published.from)
-    {
-        add(
-            host.trim_start_matches('[').trim_end_matches(']'),
-            "the address the machine takes its updates from".to_owned(),
-        );
     }
     out
 }

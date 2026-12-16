@@ -82,6 +82,21 @@ pub(crate) fn today() -> Day {
     "2026-12-13".parse().expect("a day")
 }
 
+/// An output that takes nothing: udev's standard output gone, or a
+/// connection whose other end ended -- every write refused, as a pipe whose
+/// reader ended refuses it.
+pub(crate) struct Closed;
+
+impl std::io::Write for Closed {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// A machine in a test's directory.
 pub(crate) struct Machine {
     pub(crate) directory: tempfile::TempDir,
@@ -145,6 +160,7 @@ pub(crate) fn running_manifest() -> Manifest {
         project: "office".to_owned(),
         machine: "gw".to_owned(),
         version: RUNNING.to_owned(),
+        requires: None,
         root_hash: RUNNING_ROOT,
         system: held(b"the system that runs"),
         verity: held(b"its verity"),
@@ -182,6 +198,7 @@ impl Update {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
             version: version.to_owned(),
+            requires: None,
             root_hash,
             system: held(&system),
             verity: held(&verity),
@@ -314,6 +331,9 @@ impl Machine {
         let key = PrivateKey::generate().expect("a key");
         let machine = Self { directory, key };
         machine.lay_out(b);
+        // chrony set the clock, as the unit a push's writer starts after
+        // says (decision 0098).
+        machine.write("run/atomos-update-clock/synchronised", "");
         machine
     }
 

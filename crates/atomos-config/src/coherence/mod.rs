@@ -83,6 +83,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     kiosk::validate(path, config)?;
 
     artefacts_are_asked_for_once(path, config)?;
+    updates_say_something(path, config)?;
     a_vm_is_sized_by_its_image(path, config)?;
     vault::validate(path, config)?;
     // After the vault, so that what the block refers to is held to the
@@ -1153,6 +1154,94 @@ fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Error
             .at());
         }
         seen.insert(name, location(artefact));
+    }
+    Ok(())
+}
+
+/// `updates` says how versions reach the machine, which takes none where its
+/// project admits no administrator who could sign one (decision 0098): the
+/// field would do nothing, and is refused as every such field is (§11b).
+/// Where it names networks, each is one the machine is on -- and the
+/// machine a single one: a class runs no receiver while its devices would
+/// answer with one key between them (`unbuilt-receiver`), and the networks
+/// would open nothing.
+fn updates_say_something(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(updates) = &config.updates else {
+        return Ok(());
+    };
+    if config.published.is_none() {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: "the machine is told how versions reach it, and none does: its project \
+                      admits no administrator who could sign one"
+                .to_owned(),
+            primary: Anchor {
+                location: location(updates),
+                field: "updates".to_owned(),
+                note: "says how versions reach the machine".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "take `updates` out, or admit an administrator in the project with `atomos \
+                     admin`"
+                .to_owned(),
+        }
+        .at());
+    }
+    let written = &updates.value.reachable_from;
+    if let Some(first) = written.value.first()
+        && config.device_of().is_some()
+    {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the class's receiver is to answer on {:?}, and a class runs none: its devices \
+                 would answer with one key between them, which a stolen one would give away for \
+                 all",
+                first.value
+            ),
+            primary: Anchor {
+                location: location(first),
+                field: "updates.reachable_from".to_owned(),
+                note: "names a network for the receiver".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "take `updates` out: a class's devices take their versions by their \
+                     installer stick, or from a Management Server once there is one"
+                .to_owned(),
+        }
+        .at());
+    }
+    for wanted in &written.value {
+        if config.networks.iter().any(|n| n.name.value == wanted.value) {
+            continue;
+        }
+        let known: Vec<&str> = config
+            .networks
+            .iter()
+            .map(|n| n.name.value.as_str())
+            .collect();
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the receiver of pushed versions answers on a network called {:?}, which the \
+                 machine is not on",
+                wanted.value
+            ),
+            primary: Anchor {
+                location: location(wanted),
+                field: "updates.reachable_from".to_owned(),
+                note: format!("names {:?}", wanted.value),
+            },
+            related: Vec::new(),
+            remedy: if known.is_empty() {
+                "the machine is on no network: leave `updates` out, or say `reachable_from: \
+                 []` for versions by its installer stick alone"
+                    .to_owned()
+            } else {
+                format!("the machine is on: {}", known.join(", "))
+            },
+        }
+        .at());
     }
     Ok(())
 }

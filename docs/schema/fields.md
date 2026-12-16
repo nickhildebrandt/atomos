@@ -217,6 +217,8 @@ row of each.
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
 | `time` | settings | PTB's and Netnod's, over NTS |
 | `time.servers` | choice | PTB's and Netnod's, over NTS |
+| `updates` | feature | derived: the receiver answers on the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart -- the one opening atomos derives (decision 0098); refused where the project admits no administrator, who could sign a version, and naming a network on a class |
+| `updates.reachable_from` | opening | Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`) |
 | `users` | list | none |
 | `users.groups` | opening | none: the account is let into no group's files or programs |
 | `users.name` | identity | Refused: the account's name |
@@ -374,8 +376,6 @@ row of each.
 | `tests.value` | fact | none; beside `sysctl`, which needs it, refused without |
 | `tests.version` | fact | none: any version installed |
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
-| `update` | feature | none, and no machine looks for one |
-| `update.from` | fact | Refused: the block's one field: `update` written says where from |
 | `use` | fact | commercial, the conservative assumption (D5): only the feeds whose terms allow a company's use are fetched |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |

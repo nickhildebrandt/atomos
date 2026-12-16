@@ -1,0 +1,781 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Mutual TLS between `atomos publish` and a machine's receiver (decision
+//! 0098): the one connection versions are pushed over and a machine's
+//! report read over, without a Management Server.
+//!
+//! Each side is held to a key the other knew before it connected:
+//!
+//! - **The machine, to the key its project made for it.** The project makes
+//!   a P-384 key for each machine it pushes to, keeps it in its vault, and
+//!   writes its public half beside its keys ([`Identity::generated`]); the
+//!   machine's vault gives it the receiver at every boot. The receiver shows
+//!   a certificate over it that it makes as it starts -- its dates and its
+//!   name say nothing -- and the client takes the machine by that key alone
+//!   ([`Pin`]): its `SubjectPublicKeyInfo`, byte for byte, as DANE-EE's
+//!   `3 1 0` takes a server (RFC 7671 5.1), never a name or a chain.
+//!   Whoever answers at the machine's address with another key -- another
+//!   machine of the project, an impostor -- is refused before the client
+//!   shows anything, and a reboot changes nothing it accepts.
+//! - **The client, to an administrator the machine admits.** A
+//!   [`Receiver`] asks every client for a certificate, and completes no
+//!   handshake with one that shows none or one [`admission::judged`]
+//!   refuses: the judgement is made in the handshake itself, by the
+//!   certificate's verification, so that nothing a client sends after it
+//!   is read before it held. Which principal the certificate is for -- to
+//!   push, or to read the report -- is what [`Receiver::accept`] answers.
+//!
+//! Both speak TLS 1.3 alone, the key agreed in the policy's hybrid groups
+//! alone, under its 256-bit suites ([`crate::policy::TLS_SERVER`]): the
+//! client is one of atomos's talking to one of atomos's servers. No session
+//! is resumed -- no ticket is issued and none is cached -- since a resumed
+//! session shows no certificate again, and every connection is admitted
+//! anew.
+
+use std::fmt;
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use openssl::ec::{EcGroup, EcKey};
+use openssl::nid::Nid;
+use openssl::pkey::{PKey, Private};
+use openssl::ssl::{
+    Ssl, SslAcceptor, SslConnector, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
+    SslVersion,
+};
+use openssl::x509::X509StoreContextRef;
+use openssl::x509::store::X509StoreBuilder;
+use secrecy::{ExposeSecret as _, SecretString};
+
+use super::admission::{self, Admission, Admitted, Credential, Refusal};
+use super::{Error, Stream, unmade, unmet};
+use crate::policy;
+
+/// The key a machine's receiver answers with: what its project makes for it
+/// and keeps in its vault.
+#[derive(Debug)]
+pub struct Identity;
+
+impl Identity {
+    /// A new key, P-384: its private half as PKCS#8 in PEM, which the vault
+    /// keeps and the receiver reads, and its public half as a
+    /// `SubjectPublicKeyInfo` in PEM, which `atomos publish` takes the
+    /// machine by ([`Pin::read`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL cannot make or write it.
+    pub fn generated() -> Result<(SecretString, String), Error> {
+        let made = (|| {
+            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
+            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let private = key.private_key_to_pem_pkcs8()?;
+            let public = key.public_key_to_pem()?;
+            // PEM is ASCII alone: read as text, nothing is lost.
+            Ok((
+                SecretString::from(String::from_utf8_lossy(&private).into_owned()),
+                String::from_utf8_lossy(&public).into_owned(),
+            ))
+        })();
+        made.map_err(unmade)
+    }
+}
+
+/// The one key a client takes a machine by: the `SubjectPublicKeyInfo` of
+/// the key its project made for it, DER-encoded.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Pin {
+    spki: Vec<u8>,
+}
+
+impl fmt::Debug for Pin {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Pin({})", self.fingerprint())
+    }
+}
+
+impl Pin {
+    /// The key `pem` holds, a public key in PEM as [`Identity::generated`]
+    /// writes it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where it is no public key OpenSSL reads, or not
+    /// one of P-384.
+    pub fn read(pem: &str) -> Result<Self, Error> {
+        let key = PKey::public_key_from_pem(pem.as_bytes()).map_err(unmade)?;
+        Self::of(&key)
+    }
+
+    /// The pin of `key`, which has to be a P-384 key.
+    fn of<T: openssl::pkey::HasPublic>(key: &PKey<T>) -> Result<Self, Error> {
+        let curve = key.ec_key().ok().and_then(|key| key.group().curve_name());
+        if curve != Some(Nid::SECP384R1) {
+            return Err(Error::Unkeyed);
+        }
+        Ok(Self {
+            spki: key.public_key_to_der().map_err(unmade)?,
+        })
+    }
+
+    /// Its fingerprint, as OpenSSH writes a key's: `SHA256:` and the
+    /// SHA-256 of the `SubjectPublicKeyInfo` in base64 without padding --
+    /// what a person compares, and what the journal says.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        let digest = crate::digest::sha256(&self.spki);
+        format!(
+            "SHA256:{}",
+            crate::base64::encode(&digest).trim_end_matches('=')
+        )
+    }
+}
+
+/// What a connection's verification found, for the handshake to answer
+/// with once it ended: kept per connection, as OpenSSL's callback is the
+/// connection's.
+type Found<T> = Arc<Mutex<Option<T>>>;
+
+/// The seconds since 1970 now, by the machine's clock.
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
+/// A machine's receiver of pushed versions: the server side of the mutual
+/// TLS a push and a report are made over, under the key its project made
+/// for it, admitting the administrators its image lists for its own
+/// principals alone.
+pub struct Receiver {
+    acceptor: SslAcceptor,
+    admitted: Arc<[Admitted]>,
+    principals: Arc<[String]>,
+    pin: Pin,
+}
+
+impl fmt::Debug for Receiver {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Receiver")
+            .field("pin", &self.pin)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Receiver {
+    /// A receiver for the machine `name`, under `key` -- a P-384 key in
+    /// PEM, as [`Identity::generated`] writes it -- admitting `admitted`
+    /// for `principals`. Its certificate is made here, over the key, valid
+    /// for a day, and signed by it: a client takes the key, not the
+    /// certificate.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unkeyed`] where `key` is no P-384 key, [`Error::Unmade`]
+    /// where OpenSSL cannot read it or make the server.
+    pub fn new(
+        name: &str,
+        key: &SecretString,
+        admitted: Vec<Admitted>,
+        principals: Vec<String>,
+    ) -> Result<Self, Error> {
+        let key: PKey<Private> =
+            PKey::private_key_from_pem(key.expose_secret().as_bytes()).map_err(unmade)?;
+        let pin = Pin::of(&key)?;
+        let made = (|| {
+            let certificate = super::server::certified(name, &key)?;
+            let mut acceptor = super::server::acceptor(&certificate, &key)?;
+            // No session resumed: one shows no certificate again.
+            acceptor.set_session_cache_mode(SslSessionCacheMode::OFF);
+            acceptor.set_num_tickets(0)?;
+            acceptor.set_options(SslOptions::NO_TICKET);
+            // No authority is trusted: what a client shows is judged by
+            // the administrators' keys alone.
+            acceptor.set_cert_store(X509StoreBuilder::new()?.build());
+            Ok(acceptor.build())
+        })();
+        Ok(Self {
+            acceptor: made.map_err(unmade)?,
+            admitted: admitted.into(),
+            principals: principals.into(),
+            pin,
+        })
+    }
+
+    /// The key it answers with.
+    #[must_use]
+    pub fn pin(&self) -> &Pin {
+        &self.pin
+    }
+
+    /// The handshake of a client over `stream`: the connection and the
+    /// admission it was made under, or why there is none. Nothing the
+    /// client sends after its certificate is read before the certificate
+    /// held. How long each step may take is the stream's to say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unadmitted`] where the client showed no certificate or one
+    /// the machine does not take, [`Error::Unaccepted`] where the
+    /// handshake failed otherwise, [`Error::Unmade`] where OpenSSL would
+    /// not configure the connection.
+    pub fn accept<S: Read + Write>(&self, stream: S) -> Result<(Stream<S>, Admission), Error> {
+        let found: Found<Result<Admission, Refusal>> = Arc::default();
+        let mut ssl = Ssl::new(self.acceptor.context()).map_err(unmade)?;
+        let (admitted, principals, judgement) = (
+            Arc::clone(&self.admitted),
+            Arc::clone(&self.principals),
+            Arc::clone(&found),
+        );
+        ssl.set_verify_callback(
+            SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT,
+            move |_, context: &mut X509StoreContextRef| {
+                let judged = judged(context, &admitted, &principals);
+                let held = judged.is_ok();
+                *judgement.lock().unwrap_or_else(PoisonError::into_inner) = Some(judged);
+                held
+            },
+        );
+        let handshake = ssl.accept(stream);
+        let judged = found.lock().unwrap_or_else(PoisonError::into_inner).take();
+        match handshake {
+            // A handshake made is one whose certificate was judged and
+            // held: none at all is taken as none shown.
+            Ok(stream) => judged
+                .unwrap_or(Err(Refusal::Shown))
+                .map(|admission| (Stream(stream), admission))
+                .map_err(Error::Unadmitted),
+            Err(error) => Err(match judged {
+                Some(Err(refusal)) => Error::Unadmitted(refusal),
+                _ => Error::Unaccepted { why: unmet(error) },
+            }),
+        }
+    }
+}
+
+/// What a receiver's verification of the certificate in `context` finds:
+/// the client's own certificate alone, nothing above it, judged as
+/// [`admission::judged`] judges one, now.
+fn judged(
+    context: &X509StoreContextRef,
+    admitted: &[Admitted],
+    principals: &[String],
+) -> Result<Admission, Refusal> {
+    if context.error_depth() != 0 {
+        return Err(Refusal::Chained);
+    }
+    let certificate = context.current_cert().ok_or(Refusal::Shown)?;
+    admission::judged_certificate(certificate, admitted, principals, now())
+}
+
+/// A client of a machine's receiver: TLS 1.3 alone in the policy's hybrid
+/// groups and suites, showing a [`Credential`] an administrator's key
+/// issued, and taking the machine by its [`Pin`] alone.
+pub struct Pinned {
+    connector: SslConnector,
+    pin: Pin,
+}
+
+impl fmt::Debug for Pinned {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Pinned")
+            .field("pin", &self.pin)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Pinned {
+    /// A client taking the machine by `pin`, showing `credential`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL would not make the client.
+    pub fn new(pin: &Pin, credential: &Credential) -> Result<Self, Error> {
+        let made = (|| {
+            let mut builder = SslConnector::builder(SslMethod::tls_client())?;
+            builder.set_min_proto_version(Some(SslVersion::TLS1_3))?;
+            builder.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
+            builder.set_groups_list(policy::TLS_SERVER.groups)?;
+            builder.set_certificate(&credential.certificate)?;
+            builder.set_private_key(&credential.key)?;
+            builder.check_private_key()?;
+            builder.set_session_cache_mode(SslSessionCacheMode::OFF);
+            builder.set_cert_store(X509StoreBuilder::new()?.build());
+            Ok(builder.build())
+        })();
+        Ok(Self {
+            connector: made.map_err(unmade)?,
+            pin: pin.clone(),
+        })
+    }
+
+    /// A handshake with the machine `name` over `stream`: the connection,
+    /// or why there is none. `name` is what an error calls the machine, and
+    /// nothing else: the machine is taken by its key, so neither is it held
+    /// to the name nor is the name sent -- no server name indication, which
+    /// would say in the clear which machine is asked to whoever answers or
+    /// listens.
+    ///
+    /// The client's certificate is judged after the client's last word of
+    /// the handshake (TLS 1.3): a machine that refuses it says so on the
+    /// connection's first read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Impostor`] where the server answered with another key,
+    /// [`Error::Unmet`] where the handshake failed otherwise,
+    /// [`Error::Unmade`] where OpenSSL would not configure it.
+    pub fn connect<S: Read + Write>(&self, name: &str, stream: S) -> Result<Stream<S>, Error> {
+        let found: Found<Pin> = Arc::default();
+        let mut configured = self.connector.configure().map_err(unmade)?;
+        configured.set_verify_hostname(false);
+        configured.set_use_server_name_indication(false);
+        let (pin, shown) = (self.pin.clone(), Arc::clone(&found));
+        configured.set_verify_callback(
+            SslVerifyMode::PEER,
+            move |_, context: &mut X509StoreContextRef| {
+                // Whatever key it is: one that is not the pin is said by
+                // its fingerprint.
+                let answered = context
+                    .current_cert()
+                    .and_then(|certificate| certificate.public_key().ok())
+                    .and_then(|key| key.public_key_to_der().ok())
+                    .map(|spki| Pin { spki });
+                let held = context.error_depth() == 0 && answered.as_ref() == Some(&pin);
+                if let Some(answered) = answered.filter(|_| !held) {
+                    *shown.lock().unwrap_or_else(PoisonError::into_inner) = Some(answered);
+                }
+                held
+            },
+        );
+        let handshake = configured.connect(name, stream);
+        let shown = found.lock().unwrap_or_else(PoisonError::into_inner).take();
+        handshake.map(Stream).map_err(|error| match shown {
+            Some(answered) => Error::Impostor {
+                host: name.to_owned(),
+                answered: answered.fingerprint(),
+                expected: self.pin.fingerprint(),
+            },
+            None => Error::Unmet {
+                host: name.to_owned(),
+                why: unmet(error),
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::net::{TcpListener, TcpStream};
+    use std::thread::JoinHandle;
+
+    use atomos_testkit::timeout::Timeout;
+    use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode, SslVersion};
+    use secrecy::{SecretBox, SecretString};
+
+    use super::super::admission::{self, Admission, Admitted, Asked, Credential, Refusal};
+    use super::super::{Error, Uninterrupted, hello};
+    use super::{Identity, Pin, Pinned, Receiver, now};
+
+    /// The administrator `seed`'s key, as a seed, and its public half.
+    fn administrator(seed: u8) -> (SecretBox<[u8; 32]>, [u8; 32]) {
+        let key = openssl::pkey::PKey::private_key_from_raw_bytes(
+            &[seed; 32],
+            openssl::pkey::Id::ED25519,
+        )
+        .expect("a key");
+        let public = key
+            .raw_public_key()
+            .expect("its public half")
+            .try_into()
+            .expect("32 bytes");
+        (SecretBox::new(Box::new([seed; 32])), public)
+    }
+
+    /// A credential `seed`'s administrator issues for `principal`, valid
+    /// five minutes back and ten ahead.
+    fn credential(seed: u8, principal: &str) -> Credential {
+        let now = now();
+        admission::issued(
+            &administrator(seed).0,
+            &Asked {
+                administrator: "ada",
+                principal,
+                from: now - 300,
+                until: now + 600,
+            },
+        )
+        .expect("issued")
+    }
+
+    /// The receiver of the machine `gw`, under a key of its own, admitting
+    /// administrator 1 as `ada`: and the key's private half.
+    fn receiver() -> (Receiver, SecretString, String) {
+        let (key, public) = Identity::generated().expect("a key");
+        let receiver = Receiver::new(
+            "gw",
+            &key,
+            vec![Admitted {
+                name: "ada".to_owned(),
+                key: administrator(1).1,
+                until: now() + 86_400,
+            }],
+            vec!["update:gw".to_owned(), "report:gw".to_owned()],
+        )
+        .expect("a receiver");
+        (receiver, key, public)
+    }
+
+    /// `receiver` on a port of the loopback's, taking one connection: the
+    /// line it reads answered with `heard` and the line, and closed as TLS
+    /// closes one -- the admission, or why there was none.
+    fn serving(receiver: Receiver) -> (u16, JoinHandle<Result<Admission, String>>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let port = listener.local_addr().expect("its address").port();
+        let serving = std::thread::spawn(move || {
+            let (accepted, _) = listener.accept().expect("a connection");
+            let (tls, admission) = receiver
+                .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+                .map_err(|error| atomos_journal::said(&error))?;
+            let mut reader = BufReader::new(tls);
+            let mut line = String::new();
+            reader
+                .read_line(&mut line)
+                .map_err(|error| atomos_journal::said(&error))?;
+            let mut tls = reader.into_inner();
+            tls.write_all(format!("heard {line}").as_bytes())
+                .map_err(|error| atomos_journal::said(&error))?;
+            tls.close();
+            Ok(admission)
+        });
+        (port, serving)
+    }
+
+    /// A connection to the loopback's `port`.
+    fn connected(port: u16) -> Uninterrupted<TcpStream> {
+        let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+        Uninterrupted::new(stream, Timeout::Answer.duration())
+    }
+
+    /// What a client of `pin` showing `credential` hears at `port` once it
+    /// said a line: the answer, or why there is none.
+    fn asked(pin: &Pin, credential: &Credential, port: u16) -> Result<String, String> {
+        let client = Pinned::new(pin, credential).map_err(|error| atomos_journal::said(&error))?;
+        let mut tls = client
+            .connect("gw", connected(port))
+            .map_err(|error| atomos_journal::said(&error))?;
+        tls.write_all(b"manifest\n")
+            .map_err(|error| atomos_journal::said(&error))?;
+        let mut answer = String::new();
+        tls.read_to_string(&mut answer)
+            .map_err(|error| atomos_journal::said(&error))?;
+        Ok(answer)
+    }
+
+    #[test]
+    fn an_administrator_s_client_and_the_machine_s_receiver_take_each_other_by_their_keys() {
+        let (receiver, _, public) = receiver();
+        let pin = Pin::read(&public).expect("the pin");
+        assert_eq!(receiver.pin(), &pin);
+        let (port, serving) = serving(receiver);
+        assert_eq!(
+            asked(&pin, &credential(1, "update:gw"), port),
+            Ok("heard manifest\n".to_owned())
+        );
+        assert_eq!(
+            serving.join().expect("the receiver's thread"),
+            Ok(Admission {
+                administrator: "ada".to_owned(),
+                principal: "update:gw".to_owned(),
+            })
+        );
+        // The report's principal, as well.
+        let (receiver, _, public) = self::receiver();
+        let (port, serving) = serving_of(receiver);
+        let pin = Pin::read(&public).expect("the pin");
+        assert!(asked(&pin, &credential(1, "report:gw"), port).is_ok());
+        assert_eq!(
+            serving.join().expect("thread").expect("admitted").principal,
+            "report:gw"
+        );
+    }
+
+    /// [`serving`], by another name for a second receiver in one test.
+    fn serving_of(receiver: Receiver) -> (u16, JoinHandle<Result<Admission, String>>) {
+        serving(receiver)
+    }
+
+    #[test]
+    fn a_machine_answering_with_another_key_is_refused_before_anything_is_said_to_it() {
+        // The client of another machine's pin: the receiver is an impostor
+        // to it, and it shows nothing -- the receiver never judges a
+        // certificate.
+        let (receiver, _, _) = receiver();
+        let (_, _, elsewhere) = self::receiver();
+        let (port, serving) = serving(receiver);
+        let why = asked(
+            &Pin::read(&elsewhere).expect("a pin"),
+            &credential(1, "update:gw"),
+            port,
+        )
+        .expect_err("refused");
+        assert!(
+            why.starts_with("TLS with gw: it answered with the key SHA256:"),
+            "{why}"
+        );
+        assert!(
+            why.contains("another machine, or one standing in its place"),
+            "{why}"
+        );
+        let why = serving.join().expect("thread").expect_err("refused");
+        assert!(why.starts_with("TLS with a client: "), "{why}");
+        assert!(!why.contains("certificate is"), "{why}");
+    }
+
+    #[test]
+    fn a_client_without_an_admitted_administrator_s_certificate_is_refused_in_the_handshake() {
+        // A key the machine does not admit, another machine's principal,
+        // a certificate that has run out: each refused by the receiver in
+        // the handshake, and the client told so on its first read --
+        // nothing it said after its certificate read.
+        let now = now();
+        let ran_out = admission::issued(
+            &administrator(1).0,
+            &Asked {
+                administrator: "ada",
+                principal: "update:gw",
+                from: now - 900,
+                until: now - 300,
+            },
+        )
+        .expect("issued");
+        for (shown, refusal) in [
+            (credential(2, "update:gw"), "issued by no administrator"),
+            (credential(1, "update:other"), "for \"update:other\""),
+            (ran_out, "was valid until"),
+        ] {
+            let (receiver, _, public) = receiver();
+            let (port, serving) = serving(receiver);
+            let why =
+                asked(&Pin::read(&public).expect("a pin"), &shown, port).expect_err("refused");
+            assert!(!why.contains("heard"), "{why}");
+            let why = serving.join().expect("thread").expect_err("refused");
+            assert!(
+                why.starts_with("TLS with a client: the client's certificate")
+                    && why.contains(refusal),
+                "{refusal}: {why}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_client_that_shows_no_certificate_or_speaks_less_than_the_policy_is_refused() {
+        // OpenSSL's own client, trusting anything: with no certificate, or
+        // with TLS 1.2 alone, or a classical group alone.
+        for (configure, what) in [
+            (None, "no certificate"),
+            (Some(SslVersion::TLS1_2), "TLS 1.2"),
+        ] {
+            let (receiver, _, _) = receiver();
+            let (port, serving) = serving(receiver);
+            let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
+            builder.set_verify(SslVerifyMode::NONE);
+            if let Some(version) = configure {
+                builder
+                    .set_max_proto_version(Some(version))
+                    .expect("its version");
+            }
+            let client = builder.build().connect("gw", connected(port));
+            // TLS 1.3 ends the client's handshake before the server judged
+            // it: the refusal is read.
+            if let Ok(mut tls) = client {
+                let _ = tls.write_all(b"manifest\n");
+                let mut answer = String::new();
+                assert!(tls.read_to_string(&mut answer).is_err(), "{what}: {answer}");
+            }
+            let why = serving.join().expect("thread").expect_err("refused");
+            assert!(why.starts_with("TLS with a client: "), "{what}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_chain_shown_above_an_admission_is_refused() {
+        // The administrator's key issues an authority of the client's own,
+        // which issues the certificate it shows, the authority beside it:
+        // an admission is one certificate, and nothing above it is taken.
+        use openssl::asn1::Asn1Time;
+        use openssl::hash::MessageDigest;
+        use openssl::pkey::PKey;
+        use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
+        use openssl::x509::{X509, X509NameBuilder};
+        let administrator =
+            openssl::pkey::PKey::private_key_from_raw_bytes(&[1; 32], openssl::pkey::Id::ED25519)
+                .expect("a key");
+        let name = |common: &str| {
+            let mut name = X509NameBuilder::new().expect("a name");
+            name.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, common)
+                .expect("named");
+            name.build()
+        };
+        let certified = |subject: &str,
+                         issuer: &str,
+                         key: &PKey<openssl::pkey::Private>,
+                         signer: &PKey<openssl::pkey::Private>,
+                         authority: bool| {
+            let mut builder = X509::builder().expect("a builder");
+            builder.set_version(2).expect("v3");
+            builder.set_subject_name(&name(subject)).expect("subject");
+            builder.set_issuer_name(&name(issuer)).expect("issuer");
+            builder.set_pubkey(key).expect("key");
+            let now = now();
+            builder
+                .set_not_before(Asn1Time::from_unix(now - 60).expect("t").as_ref())
+                .expect("from");
+            builder
+                .set_not_after(Asn1Time::from_unix(now + 600).expect("t").as_ref())
+                .expect("until");
+            if authority {
+                builder
+                    .append_extension(BasicConstraints::new().critical().ca().build().expect("bc"))
+                    .expect("bc");
+            } else {
+                let principal = SubjectAlternativeName::new()
+                    .uri("update:gw")
+                    .build(&builder.x509v3_context(None, None))
+                    .expect("san");
+                builder.append_extension(principal).expect("san");
+            }
+            let digest = if signer.id() == openssl::pkey::Id::ED25519 {
+                MessageDigest::null()
+            } else {
+                MessageDigest::sha384()
+            };
+            builder.sign(signer, digest).expect("signed");
+            builder.build()
+        };
+        let curve =
+            openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::SECP384R1).expect("P-384");
+        let middle =
+            PKey::from_ec_key(openssl::ec::EcKey::generate(&curve).expect("k")).expect("a key");
+        let leaf =
+            PKey::from_ec_key(openssl::ec::EcKey::generate(&curve).expect("k")).expect("a key");
+        let authority = certified("middle", "ada", &middle, &administrator, true);
+        let shown = certified("leaf", "middle", &leaf, &middle, false);
+        let (receiver, _, _) = receiver();
+        let (port, serving) = serving(receiver);
+        let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
+        builder.set_verify(SslVerifyMode::NONE);
+        builder.set_certificate(&shown).expect("its certificate");
+        builder.add_extra_chain_cert(authority).expect("the chain");
+        builder.set_private_key(&leaf).expect("its key");
+        if let Ok(mut tls) = builder.build().connect("gw", connected(port)) {
+            let _ = tls.write_all(b"manifest\n");
+            let mut answer = String::new();
+            assert!(tls.read_to_string(&mut answer).is_err(), "{answer}");
+        }
+        let why = serving.join().expect("thread").expect_err("refused");
+        assert_eq!(
+            why,
+            format!("TLS with a client: {}", Refusal::Chained),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn the_receiver_agrees_the_server_profile_s_hybrid_and_suite_with_its_client() {
+        // The bytes the client heard of the server's hello say the group;
+        // the ones it said carry no name of the machine's.
+        struct Recorded {
+            stream: Uninterrupted<TcpStream>,
+            heard: Vec<u8>,
+            said: Vec<u8>,
+        }
+        impl std::io::Read for Recorded {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                let read = self.stream.read(buffer)?;
+                self.heard.extend_from_slice(&buffer[..read]);
+                Ok(read)
+            }
+        }
+        impl std::io::Write for Recorded {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                let written = self.stream.write(bytes)?;
+                self.said.extend_from_slice(&bytes[..written]);
+                Ok(written)
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                self.stream.flush()
+            }
+        }
+        let (receiver, _, public) = receiver();
+        let (port, serving) = serving(receiver);
+        let client = Pinned::new(
+            &Pin::read(&public).expect("the pin"),
+            &credential(1, "update:gw"),
+        )
+        .expect("a client");
+        assert!(format!("{client:?}").starts_with("Pinned { pin: Pin(SHA256:"));
+        // A name long enough that no random byte of a hello spells it.
+        let name = "a-machine-whose-name-no-hello-carries";
+        let mut tls = client
+            .connect(
+                name,
+                Recorded {
+                    stream: connected(port),
+                    heard: Vec::new(),
+                    said: Vec::new(),
+                },
+            )
+            .expect("a connection");
+        tls.write_all(b"asked\n").expect("asked");
+        let mut answer = String::new();
+        tls.read_to_string(&mut answer).expect("answered");
+        let group = hello::read(&tls.get_mut().heard).expect("a hello");
+        assert_eq!(
+            group.map(|group| group.to_string()).as_deref(),
+            Some("SecP384r1MLKEM1024")
+        );
+        let said = &tls.get_mut().said;
+        assert!(
+            !said
+                .windows(name.len())
+                .any(|window| window == name.as_bytes()),
+            "the client said the machine's name in the clear"
+        );
+        assert!(serving.join().expect("thread").is_ok());
+    }
+
+    #[test]
+    fn only_a_p_384_key_makes_a_receiver_or_a_pin_and_nothing_says_a_secret() {
+        let ed25519 = openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let private = SecretString::from(
+            String::from_utf8(ed25519.private_key_to_pem_pkcs8().expect("pem")).expect("text"),
+        );
+        let refused = Receiver::new("gw", &private, Vec::new(), Vec::new())
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(matches!(refused, Error::Unkeyed), "{refused:?}");
+        assert_eq!(refused.to_string(), "the key is not one of P-384");
+        let public = String::from_utf8(ed25519.public_key_to_pem().expect("pem")).expect("text");
+        assert!(matches!(Pin::read(&public), Err(Error::Unkeyed)));
+        assert!(matches!(Pin::read("no key"), Err(Error::Unmade { .. })));
+        let unread = Receiver::new("gw", &SecretString::from("no key"), Vec::new(), Vec::new())
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(matches!(unread, Error::Unmade { .. }), "{unread:?}");
+        let (receiver, key, _) = receiver();
+        let said = format!("{receiver:?}");
+        assert!(said.starts_with("Receiver { pin: Pin(SHA256:"), "{said}");
+        assert!(!said.contains(&secrecy::ExposeSecret::expose_secret(&key)[30..60]));
+        // A machine's name no certificate can hold makes no receiver.
+        let long = Receiver::new(&"a".repeat(65), &key, Vec::new(), Vec::new())
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(matches!(long, Error::Unmade { .. }), "{long:?}");
+    }
+}

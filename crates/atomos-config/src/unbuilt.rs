@@ -124,6 +124,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       the machine makes a new host key at every boot",
         });
     }
+    out.extend(receiver(config));
     // A journal kept on a pool is sealed where the keyring escrows its
     // verification key to somebody (Q-439).
     if config.journal_pool().is_some() && !config.seals_its_journal() {
@@ -145,4 +146,38 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         });
     }
     out
+}
+
+/// The receiver of pushed versions, where it does not run for want of a key
+/// of the machine's own (decision 0098): it answers with the key its project
+/// made for the machine, the vault's, which the keyring gives it at boot.
+/// With no vault, nothing does -- a vault a TPM opens is said with every
+/// reference into it -- and a class's devices would answer with one key
+/// between them: a pin taken from one would be every device's, and one
+/// device stolen would give every other away. What ends both is the device
+/// key, which each machine's TPM makes for itself and no vault holds
+/// (M18.32).
+fn receiver(config: &Config) -> Option<Unbuilt> {
+    if config.pushed().is_some() && config.vault.is_none() {
+        return Some(Unbuilt {
+            entry: &warnings::UNBUILT_RECEIVER,
+            about: "administrators: pushed versions",
+            instead: "the receiver an administrator's `atomos publish` reaches answers with the \
+                      key the project made for the machine, which a vault gives it at boot, and \
+                      the machine has none -- nor has one whose vault does not open: a key its \
+                      TPM makes for it, which needs no vault, is not built (M18.32) -- until \
+                      then no receiver runs, and versions reach the machine by stick",
+        });
+    }
+    (config.device_of().is_some() && config.published.is_some() && !config.by_stick_alone())
+        .then_some(Unbuilt {
+            entry: &warnings::UNBUILT_RECEIVER,
+            about: "administrators: pushed versions, on a class",
+            instead: "a class's devices would answer an administrator's `atomos publish` with \
+                      the one key the project made for the class, which a stolen device would \
+                      give away for every other: a key each device's TPM makes for itself is \
+                      not built (M18.32) -- until then no receiver runs on a class, and its \
+                      devices take their versions by their installer stick, or from a \
+                      Management Server once there is one (M9.2)",
+        })
 }

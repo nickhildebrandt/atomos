@@ -1,36 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The two slots of a machine on a disk, stage 3 (decisions 0061 and 0067):
-//! a system in its slot with bits of it flipped; an update the machine
-//! fetches from its project's update address and writes into the other
-//! slot, the version it brings started and marked good -- or, where it never
-//! starts, the version before started again, and where it was changed after
-//! it was signed, nothing written at all -- and a machine installed beside
-//! another system, whose partitions stay as they were; a release of a day
-//! before the minimum version the machine's TPM holds, refused though it is
-//! newer than the version that runs; and an older UKI renamed on the ESP to
-//! a newer version's name with its own manifest, refused for the version
-//! its manifest is signed for, and with its manifest deleted, refused once
-//! a proven version anchored the minimum, and started uncounted under a
-//! name systemd-boot does not count beside the newer version's own UKI and
+//! The two slots of a machine on a disk, stage 3 (decisions 0061, 0067 and
+//! 0098): a system in its slot with bits of it flipped; a version an
+//! administrator pushes with `atomos publish` written into the other slot,
+//! started and marked good -- or, where it never starts, the version before
+//! started again, and the publication says so; a machine a generation
+//! behind pushed each barrier in turn, once in one run and once in a run
+//! cut off and run again; a publication for another machine refused by the
+//! administrator's client on the key the machine's receiver answers with,
+//! and -- the client's pin taken away -- by the machine's own receiver; a
+//! machine installed beside another system, whose partitions stay as they
+//! were; a version of a day before the minimum
+//! version the machine's TPM holds, refused though it is newer than the
+//! version that runs; and an older UKI renamed on the ESP to a newer
+//! version's name with its own manifest, refused for the version its
+//! manifest is signed for, and with its manifest deleted, refused once a
+//! proven version anchored the minimum, and started uncounted under a name
+//! systemd-boot does not count beside the newer version's own UKI and
 //! manifest, named no version (decision 0078).
 //!
-//! What a test boots is built here: two builds of one machine of a project
-//! that takes its updates from an address, its administrator the acceptance
-//! tests' own, each build writing the manifest that proves its version
-//! beside its UKI. The first is on a disk with its system in slot A and that
-//! manifest beside its UKI -- signed again for the UKI the test's daemon was
-//! fitted into; the second
-//! is released (`atomos release`) into a directory the test serves over
-//! HTTPS, under a certificate of the test world's, at an address QEMU's
-//! network forwards to it. The test images alone trust the world's
-//! authority, and ask at once (`atomos_engine::deliver::tested_taking_updates`).
+//! What a test boots is built here: builds of one machine of one project
+//! that admits an administrator, the acceptance tests' own, each build
+//! writing the manifest that proves its version beside its UKI, each
+//! carrying the vault its hypervisor opens and the receiver's key the
+//! project made, which `atomos publish` accepts the machine by. The first
+//! is on a disk with its system in slot A and that manifest beside its UKI
+//! -- signed again for the UKI the test's daemon was fitted into; each
+//! later one is published from a copy of the build whose UKI is the test's
+//! (`atomos_engine::deliver::tested_pushed_to`), its record holding it,
+//! by `atomos publish` run here, reaching the machine's receiver over
+//! mutual TLS through a port of the loopback QEMU forwards.
 
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Card, Disk, MEMORY, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -40,9 +47,10 @@ use super::building::{
     Starting, around, built_as, enrolled_firmware, every_machine_keyed, machine_keys, output,
     shipped, signed_as_built, the_keys_of,
 };
-use super::kiosk::Secure;
+use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
 use super::vm::changed_in_its_project;
+use crate::common::copied;
 
 /// A virtual machine of nothing else, written as a disk and as its UKI,
 /// whose system a test puts into a slot as it chooses.
@@ -55,25 +63,24 @@ const BESIDE: &str = "data/machines/beside/beside.atomos.yaml";
 /// root hash and other partitions.
 const AFTER: &str = "description: the version after\n";
 
-/// Where a machine that takes updates in a test finds its project's update
-/// address: an address of QEMU's own network, which it forwards to the
-/// test's server.
-const UPDATE_ADDRESS: &str = "10.0.2.100";
+/// What the third build adds instead: another system again.
+const AFTER_THAT: &str = "description: the version after that\n";
 
-/// What carries one connection the machine opens to [`UPDATE_ADDRESS`] to
-/// the test's server: socat, which QEMU starts for each connection with the
-/// connection on its standard input and output -- a program the effect
-/// stage holds the host to.
-const RELAY: &str = "/usr/bin/socat";
-
-/// What a machine that takes updates is wired with: a card on QEMU's
-/// network, in the slot its network names -- the network its project
-/// declares, somebody else's, which the internet is not on, and the
-/// machine's attachment to it.
+/// What a machine that takes pushed versions is wired with: a card on
+/// QEMU's network, in the slot its network names -- the network its
+/// project declares, which the internet is not on -- and the machine's
+/// attachment to it.
 const WIRED: (&str, &str) = (
     "networks:\n  - name: lan\n    internet: none\n",
     "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n",
 );
+
+/// What a machine that takes pushed versions carries besides: a vault its
+/// hypervisor opens, which gives its receiver the key the project made --
+/// the one `atomos publish` accepts it by (decision 0098) -- and QEMU's
+/// network named for the receiver to answer on: nobody of the project runs
+/// it, so nothing is derived there (the review of 2026-12-16, H1).
+const VAULTED: &str = "vault:\n  unlock: hypervisor\nupdates:\n  reachable_from: [lan]\n";
 
 /// A sector, as the medium's table counts them.
 const SECTOR: u64 = 512;
@@ -81,79 +88,138 @@ const SECTOR: u64 = 512;
 /// Where a medium's partition and the other system's start: a mebibyte in.
 const FIRST: u64 = 2048;
 
-/// A machine on a disk, and an update for it served at its project's
-/// update address.
+/// A machine `boot` starts on the user network it is handed -- one whose
+/// port of the loopback the hypervisor forwards to the machine's receiver
+/// -- and that port, once QEMU's own socket listens on it: a port found
+/// free can be another's by the time QEMU binds it, and QEMU then ends and
+/// is started again on another.
+fn with_the_receiver_forwarded(boot: impl Fn(&str) -> Machine) -> (Machine, u16) {
+    listening::started(
+        Transport::Tcp,
+        |port| {
+            boot(&format!(
+                "user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:{RECEIVE_PORT}"
+            ))
+        },
+        Machine::pid,
+    )
+    .expect("QEMU forwards a port of its own to the machine's receiver")
+}
+
+/// A machine on a disk, and a version of it to push.
 pub(crate) struct Updated {
     /// The disk, its system in slot A.
     pub(crate) disk: PathBuf,
-    /// The update address, served for as long as this is kept.
-    pub(crate) served: Secure,
+    /// The build the version is published from: its project, its machine's
+    /// file and its keys.
+    pub(crate) second: PathBuf,
+    /// The finished build `atomos publish` is handed: the second build,
+    /// its UKI the test's.
+    pub(crate) image: PathBuf,
     /// The version on the disk.
     pub(crate) before: String,
-    /// The version the update brings.
+    /// The version pushed.
     pub(crate) after: String,
 }
 
-impl Updated {
-    /// The machine's one card's network: QEMU's, each connection to the
-    /// update address carried to the test's server by a relay of its own.
-    /// Not a character device (`-tcp:`), which QEMU connects once and which
-    /// carries one connection: the writer asks its fetcher for the manifest
-    /// and then for each file, a connection each, and from the second on
-    /// the machine reached nothing (stage 3 at 0ee0371e, run here).
-    fn netdev(&self) -> String {
-        format!(
-            "user,ipv6=off,guestfwd=tcp:{UPDATE_ADDRESS}:443-cmd:{RELAY} STDIO TCP:127.0.0.1:{}",
-            self.served.port()
-        )
-    }
+/// A machine started, and the port of the loopback QEMU forwards to its
+/// receiver.
+pub(crate) struct Started {
+    /// The machine.
+    pub(crate) machine: Machine,
+    /// The port.
+    pub(crate) port: u16,
+}
 
-    /// The machine started from its disk in `at`, its one card on
-    /// [`Updated::netdev`], in the slot [`WIRED`] names, by firmware that
-    /// enrols the project's db key.
-    pub(crate) fn started(&self, at: &Path) -> Machine {
+impl Updated {
+    /// The machine started from its disk in `at`, its one card on QEMU's
+    /// network with a port of the loopback forwarded to its receiver, in
+    /// the slot [`WIRED`] names, by firmware that enrols the project's db
+    /// key.
+    pub(crate) fn started(&self, at: &Path) -> Started {
         self.started_failing(at, &[])
     }
 
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
-    pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Machine {
-        let netdev = self.netdev();
-        let card = Card {
-            mac: "52:54:00:00:06:01",
-            netdev: &netdev,
-            slot: Some(0x10),
-        };
-        Machine::boot_disk_wired(
-            &enrolled_firmware(&at.join("first/keys"), at),
-            Disk::of(&self.disk).failing(failing),
-            at,
-            MEMORY,
-            &[card],
+    pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
+        let own = its_vault_s_passphrase(at);
+        let (machine, port) = with_the_receiver_forwarded(|netdev| {
+            let card = Card {
+                mac: "52:54:00:00:06:01",
+                netdev,
+                slot: Some(0x10),
+            };
+            Machine::boot_disk_credited(
+                &enrolled_firmware(&at.join("first/keys"), at),
+                Disk::of(&self.disk).failing(failing),
+                at,
+                MEMORY,
+                &[card],
+                &[("atomos.vault", own.as_str())],
+            )
+        });
+        Started { machine, port }
+    }
+
+    /// `atomos publish` of [`Updated::image`] to the machine behind `port`,
+    /// run beside it: what it ended with, once it ends.
+    pub(crate) fn publishing(&self, port: u16) -> Publishing {
+        Publishing::of(&self.second.join("flipped.atomos.yaml"), &self.image, port)
+    }
+
+    /// `atomos publish` of [`Updated::image`] as a version of another
+    /// machine of the project -- `elsewhere`, declared beside it as its
+    /// copy, its receiver's key made by the project as a build of it makes
+    /// it --
+    /// to the machine behind `port`, which is not that machine.
+    pub(crate) fn publishing_elsewhere(&self, port: u16) -> Publishing {
+        let file = self.second.join(atomos_config::project::FILE);
+        let declared = std::fs::read_to_string(&file).expect("the project");
+        let one = "machines:\n  - name: flipped\n    instances: one\n";
+        let both = format!("{one}  - name: elsewhere\n    instances: one\n");
+        std::fs::write(&file, super::vm::edited(&declared, one, &both)).expect("the project");
+        let elsewhere = self.second.join("elsewhere.atomos.yaml");
+        std::fs::copy(self.second.join("flipped.atomos.yaml"), &elsewhere)
+            .expect("the other machine's file");
+        atomos_typed(
+            &[
+                "--yes".as_ref(),
+                "vault".as_ref(),
+                "rotate".as_ref(),
+                self.second.as_os_str(),
+                "receiver_elsewhere".as_ref(),
+            ],
+            &[PASSPHRASE],
+        );
+        Publishing::of(&elsewhere, &self.image, port)
+    }
+
+    /// [`Updated::publishing_elsewhere`] again, the administrator's client
+    /// made to accept this machine's receiver's key for `elsewhere` -- its pin
+    /// taken away, as a project whose files were mixed up would -- so that
+    /// what is asked is the machine's own receiver.
+    pub(crate) fn publishing_elsewhere_unpinned(&self, port: u16) -> Publishing {
+        let keys = self.second.join("atomos.project.keys");
+        std::fs::copy(
+            keys.join("receiver-flipped.pem"),
+            keys.join("receiver-elsewhere.pem"),
+        )
+        .expect("this machine's receiver's key, as the other's");
+        Publishing::of(
+            &self.second.join("elsewhere.atomos.yaml"),
+            &self.image,
+            port,
         )
     }
 
-    /// How many times the machine fetched its update's system whole: once
-    /// for each time it wrote it.
-    pub(crate) fn systems_fetched(&self) -> usize {
-        self.served
-            .fetched(&format!("flipped/{}.root.raw", self.after))
-    }
-
-    /// What `machine` -- of [`below_the_minimum`] -- said once its boot was
-    /// reported: the release of yesterday refused for the TPM's minimum,
-    /// nothing fetched, nothing restarted, and the version that runs, built
-    /// two days before the minimum, said to be below it, a unit failed.
-    pub(crate) fn refused_below_the_minimum(&self, machine: &Machine) -> String {
-        let refused = plain(&machine.until(
-            &["the day of the minimum version"],
-            Timeout::Scenario.duration(),
-        ));
-        assert!(
-            refused.contains(&format!("the manifest brings {}, built before", self.after)),
-            "{}",
-            tail(&refused)
-        );
+    /// What `started` -- of [`below_the_minimum`] -- said once its boot was
+    /// reported and the version pushed: yesterday's version refused for the
+    /// TPM's minimum, nothing written, nothing restarted, the publication
+    /// said refused; and the version that runs, built two days before the
+    /// minimum, said to be below it, a unit failed.
+    pub(crate) fn refused_below_the_minimum(&self, started: &Started) -> String {
+        let machine = &started.machine;
         // A scenario's time: the claim of the minimum waits five and a half
         // minutes for a count this machine's version never reaches.
         let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
@@ -167,42 +233,146 @@ impl Updated {
             "{}",
             tail(&said)
         );
-        assert_eq!(said.matches("atomos-init: the version is").count(), 1);
-        assert_eq!(self.systems_fetched(), 0, "fetched below the minimum");
-        said
-    }
-
-    /// What `machine` said once its boot was reported, where it said
-    /// `refusal` of the update and never restarted for it: the version
-    /// before started once, and no other.
-    pub(crate) fn refused(&self, machine: &Machine, refusal: &str) -> String {
-        let refused = plain(&machine.until(&["was signed"], Timeout::Scenario.duration()));
-        assert!(refused.contains(refusal), "{}", tail(&refused));
-        let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }));
-        let started = format!("atomos-init: the version is {}", self.before);
-        assert_eq!(said.matches(&started).count(), 1, "{}", tail(&said));
-        assert_eq!(said.matches("atomos-init: the version is").count(), 1);
-        said
+        let (published, publication) = self
+            .publishing(started.port)
+            .ended(Timeout::Scenario.duration());
+        assert!(!published, "{publication}");
+        assert!(
+            publication.contains(&format!("flipped refused {}: ", self.after))
+                && publication.contains("built before"),
+            "{publication}"
+        );
+        let refused = plain(&machine.until(
+            &["the day of the minimum version"],
+            Timeout::Answer.duration(),
+        ));
+        assert!(
+            refused.contains(&format!("the manifest brings {}, built before", self.after)),
+            "{}",
+            tail(&refused)
+        );
+        assert_eq!(refused.matches("atomos-init: the version is").count(), 1);
+        assert_eq!(writes_said(&refused), 0, "written below the minimum");
+        refused
     }
 }
 
-/// The update a test serves.
+/// A run of `atomos publish`, beside the machine it publishes to: ended at
+/// the latest when this is dropped, so that no run outlives its test.
+pub(crate) struct Publishing {
+    /// The run.
+    child: std::process::Child,
+    /// Where it says what it does.
+    said: PathBuf,
+}
+
+impl Publishing {
+    /// `atomos publish` of the machine whose file is `machine`, of the
+    /// finished build at `image`, to the machine behind `port` of the
+    /// loopback, with the keys beside the machine's file: the
+    /// administrator's passphrase typed.
+    fn of(machine: &Path, image: &Path, port: u16) -> Self {
+        use std::io::Write as _;
+        let beside = machine.parent().expect("the project's directory");
+        let said = beside.join(format!(
+            "publish-{}.said",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_nanos()
+        ));
+        let out = std::fs::File::create(&said).expect("where it says what it does");
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_atomos"))
+            .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+            .arg("publish")
+            .arg(machine)
+            .arg("--image")
+            .arg(image)
+            .args(["--at", "127.0.0.1", "--port", &port.to_string()])
+            .arg("--keys")
+            .arg(beside.join("keys"))
+            .stdin(std::process::Stdio::piped())
+            .stdout(out.try_clone().expect("the file again"))
+            .stderr(out)
+            .spawn()
+            .expect("atomos runs");
+        let mut input = child.stdin.take().expect("a pipe");
+        writeln!(input, "{PASSPHRASE}").expect("it is still listening");
+        drop(input);
+        Self { child, said }
+    }
+
+    /// What it said so far.
+    pub(crate) fn said(&self) -> String {
+        std::fs::read_to_string(&self.said).unwrap_or_default()
+    }
+
+    /// Whether it ended well, and what it said, once it ends within
+    /// `patience` -- ended then otherwise, and said so.
+    pub(crate) fn ended(mut self, patience: Duration) -> (bool, String) {
+        let until = std::time::Instant::now() + patience;
+        loop {
+            if let Some(status) = self.child.try_wait().expect("it is asked") {
+                return (status.success(), self.said());
+            }
+            if std::time::Instant::now() > until {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return (
+                    false,
+                    format!("{}\n(cut off after {patience:?})", self.said()),
+                );
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Ended now, as an administrator's interrupt ends it.
+    pub(crate) fn cut_off(mut self) -> String {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        self.said()
+    }
+}
+
+impl Drop for Publishing {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// What `machine` said once it said `marker`, within `patience`: that it
+/// did is asserted.
+pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) -> String {
+    let said = plain(&machine.waiting_for(patience, |said| plain(said).contains(marker)));
+    assert!(
+        said.contains(marker),
+        "never said {marker:?}:\n{}",
+        tail(&said)
+    );
+    said
+}
+
+/// How many times the console says a pushed version was written.
+pub(crate) fn writes_said(said: &str) -> usize {
+    said.matches(", pushed and signed by tester, is written into")
+        .count()
+}
+
+/// What an update is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Update {
-    /// As `atomos release` released it.
-    AsReleased,
-    /// Its system spoiled past its parity, and the manifest signed over it
-    /// again: what an administrator released and never starts.
-    SignedSpoiled,
-    /// Its system changed after it was released, the manifest as it was.
-    Tampered,
+    /// As it was built.
+    AsBuilt,
+    /// Its system spoiled past its parity, its record holding the spoiled
+    /// one: what an administrator publishes and never starts.
+    Spoiled,
 }
 
-/// The project in `at` taking its updates from [`UPDATE_ADDRESS`], the
-/// acceptance tests' administrator admitted to it.
-fn taking_updates(at: &Path) {
+/// The project in `at`, the acceptance tests' administrator admitted to it:
+/// a machine of it takes the versions they push.
+fn administered(at: &Path) {
     atomos_typed(
         &[
             "admin".as_ref(),
@@ -212,51 +382,96 @@ fn taking_updates(at: &Path) {
         ],
         &[PASSPHRASE, PASSPHRASE],
     );
-    let file = at.join(atomos_config::project::FILE);
-    let project = format!(
-        "{}update:\n  from: https://{UPDATE_ADDRESS}/\n",
-        std::fs::read_to_string(&file).expect("the project")
+}
+
+/// What the hypervisor hands the machine of the project in `at`'s `first`
+/// to open its vault: its own passphrase, which the project's vault keeps.
+fn its_vault_s_passphrase(at: &Path) -> String {
+    vault_secret(&at.join("first"), "passphrase_flipped")
+}
+
+/// The project of the build in `first` handed to the build in `later`, as
+/// one project is built again: its file -- wired, its administrator
+/// admitted -- its vault, the public halves beside its keys, and the keys
+/// the first build signed with and the machine's vault it kept. Two builds
+/// of one machine carry one receiver's key and open by one passphrase.
+fn one_project(first: &Path, later: &Path) {
+    the_keys_of(first, later);
+    for file in [
+        atomos_config::project::FILE,
+        "atomos.project.vault",
+        "keys/vault",
+    ] {
+        std::fs::copy(first.join(file), later.join(file))
+            .unwrap_or_else(|why| panic!("the project's {file}: {why}"));
+    }
+    copied(
+        &first.join("atomos.project.keys"),
+        &later.join("atomos.project.keys"),
     );
-    std::fs::write(&file, project).expect("the project, taking updates");
+}
+
+/// How a test build is made: whether its machine takes pushed versions,
+/// and whether its daemon breaks each claim once it asked them all.
+#[derive(Clone, Copy)]
+struct Fitted {
+    /// Whether the project admits an administrator, who pushes versions.
+    pushed: bool,
+    /// Whether the claims are broken after they are asked (Q-230).
+    breaking: bool,
 }
 
 /// The test image of [`SLOTTED`] with `added` after it, built into `at`
-/// -- [`WIRED`], of a project that takes its updates from an address, where
-/// `update` says so -- signed with the build's db key, and the version its
-/// record names.
-fn version_built(at: &Path, added: &str, (update, version): (bool, &str)) -> (Vec<u8>, String) {
+/// -- [`WIRED`] and [`VAULTED`], of a project that admits an
+/// administrator, where `fitted` says so: the first build's project, where
+/// [`one_project`] handed it to `at` -- signed with the build's db key, and
+/// the version its record names.
+fn version_built(at: &Path, added: &str, fitted: Fitted, version: &str) -> (Vec<u8>, String) {
+    let file = at.join(atomos_config::project::FILE);
+    let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
-        let wired = if update { WIRED.1 } else { "" };
-        format!("{fixture}{wired}{added}")
+        let carried = if fitted.pushed {
+            format!("{}{VAULTED}", WIRED.1)
+        } else {
+            String::new()
+        };
+        format!("{fixture}{carried}{added}")
     });
-    if update {
-        let file = at.join(atomos_config::project::FILE);
-        let declared = std::fs::read_to_string(&file).expect("the project");
-        std::fs::write(&file, format!("{declared}{}", WIRED.0)).expect("the project, wired");
-        taking_updates(at);
+    if fitted.pushed {
+        if let Some(declared) = handed {
+            std::fs::write(&file, declared).expect("the project handed over");
+        } else {
+            let declared = std::fs::read_to_string(&file).expect("the project");
+            std::fs::write(&file, format!("{declared}{}", WIRED.0)).expect("the project, wired");
+            administered(at);
+        }
     }
     built_as(at, &project.display().to_string(), version);
-    let fitting = if update {
-        atomos_engine::deliver::tested_taking_updates
+    let fitting = if fitted.pushed {
+        atomos_engine::deliver::tested_pushed_to
     } else {
         atomos_engine::deliver::tested
     };
-    let fitted = signed_as_built(
+    let parts = atomos_engine::deliver::TestParts {
+        breaking: fitted.breaking,
+        ..atomos_engine::deliver::TestParts::default()
+    };
+    let image = signed_as_built(
         at,
         fitting(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            atomos_engine::deliver::TestParts::default(),
+            parts,
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
-    if update {
+    if fitted.pushed {
         built_proven(at, &version);
     }
-    (fitted, version)
+    (image, version)
 }
 
 /// That the build in `at`, of `version`, wrote beside its UKI the manifest
@@ -284,25 +499,29 @@ fn built_proven(at: &Path, version: &str) {
     assert_eq!(signer, "tester");
 }
 
-/// Two versions, the earlier first, each asked of its build rather than
+/// Three versions, the earliest first, each asked of its build rather than
 /// taken from the build's minute: two builds that land in one minute are
 /// one version otherwise, and an update of it is no update. The minutes
-/// before this one, so that neither is later than the clock the machine
+/// before this one, so that none is later than the clock the machine
 /// keeps.
-fn versions() -> [String; 2] {
+fn versions() -> [String; 3] {
     let minutes_ago = |back: u64| {
         atomos_engine::moment::versioned(
             std::time::SystemTime::now() - std::time::Duration::from_secs(60 * back),
         )
     };
-    [minutes_ago(2), minutes_ago(1)]
+    [minutes_ago(3), minutes_ago(2), minutes_ago(1)]
 }
 
 /// The test image of [`SLOTTED`], built into `at`, and a disk around it
 /// whose slot A holds the system with `spoiled` done to it: the UKI's
 /// command line, signed as it shipped, names the system as built.
 pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> PathBuf {
-    let (fitted, _) = version_built(at, "", (false, &versions()[0]));
+    let unpushed = Fitted {
+        pushed: false,
+        breaking: false,
+    };
+    let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let beside = at.join("spoiled");
     std::fs::create_dir_all(&beside).expect("a directory for the spoiled system");
     let uki = beside.join("image.efi");
@@ -321,106 +540,166 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
 
 /// Two builds of one machine in `at`, by one project's keys -- the first's,
 /// in `first/keys`, whose db key the firmware enrols: the first on a disk,
-/// its system in slot A; the second released into the directory the test
-/// serves at the project's update address, and served as `served` says.
-pub(crate) fn updated(at: &Path, served: Update) -> Updated {
-    updated_from(at, served, &versions()[0])
+/// its system in slot A; the second ready to publish, as `update` says.
+pub(crate) fn updated(at: &Path, update: Update) -> Updated {
+    updated_breaking(at, update, [false, false])
 }
 
-/// [`updated`], the version on the disk `earlier`: a build of that moment,
-/// its proof signed today.
-fn updated_from(at: &Path, served: Update, earlier: &str) -> Updated {
+/// [`updated`], the first version's daemon and the second's breaking each
+/// claim once it asked them all, as `breaking` says of each.
+pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -> Updated {
+    updated_from(at, (update, breaking), &versions()[1])
+}
+
+/// [`updated_breaking`], the version on the disk `earlier`: a build of that
+/// moment, its proof signed today.
+fn updated_from(at: &Path, (update, breaking): (Update, [bool; 2]), earlier: &str) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
-    let [_, later] = versions();
-    let (fitted, before) = version_built(&first, "", (true, earlier));
-    the_keys_of(&first, &second);
-    let (tested, after) = version_built(&second, AFTER, (true, &later));
+    let [_, _, later] = versions();
+    let fitted_as = |breaking| Fitted {
+        pushed: true,
+        breaking,
+    };
+    let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
+    one_project(&first, &second);
+    let (tested, after) = version_built(&second, AFTER, fitted_as(breaking[1]), &later);
     assert_eq!(
         (before.as_str(), after.as_str()),
         (earlier, later.as_str()),
         "the versions asked for"
     );
     let disk = laid(at, &first, (&fitted, &before));
-    let published = released(at, &second, &after);
-    served_tested(&published, &after, &tested);
-    let system_at = published.join(format!("flipped/{after}.root.raw"));
-    if served != Update::AsReleased {
-        let mut system = std::fs::read(&system_at).expect("the released system");
+    let image = publishable(&second, &tested, None);
+    if update == Update::Spoiled {
+        let system_at = image.with_extension("root.raw");
+        let mut system = std::fs::read(&system_at).expect("the system");
         for byte in &mut system {
             *byte ^= 0xff;
         }
         std::fs::write(&system_at, &system).expect("the system spoiled");
-    }
-    if served == Update::SignedSpoiled {
-        let system = std::fs::read(&system_at).expect("the spoiled system");
-        signed_again(&published, |manifest| {
-            manifest.system.sha256 = atomos_cryptography::digest::sha256(&system);
-        });
+        held_by_its_record(&image, "root", &system);
     }
     Updated {
         disk,
-        served: served_from(&published, at),
+        second,
+        image,
         before,
         after,
     }
 }
 
-/// The build of `second`, its version `after`, released into `at`'s
-/// `published` by the administrator: the directory the test serves.
-fn released(at: &Path, second: &Path, after: &str) -> PathBuf {
-    let published = at.join("published");
-    let machine = second.join("flipped.atomos.yaml");
-    let (image, keys) = (output(second, "efi"), second.join("keys"));
-    let said = atomos_typed(
-        &[
-            "release".as_ref(),
-            machine.as_os_str(),
-            "--image".as_ref(),
-            image.as_os_str(),
-            "--to".as_ref(),
-            published.as_os_str(),
-            "--keys".as_ref(),
-            keys.as_os_str(),
-        ],
-        &[PASSPHRASE],
+/// A machine of `at` a generation behind: on a disk, the first version;
+/// the second built and kept where `atomos publish` keeps the versions it
+/// published -- as a publication to another machine of the project left
+/// it, the first of its generation -- and the third, of the generation
+/// after it, ready to publish, its daemon breaking each claim once it asked
+/// them all. Its record says the generation: atomos builds one Debian
+/// release, and the next is the record's word alone here.
+pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
+    let (first, second, third) = (at.join("first"), at.join("second"), at.join("third"));
+    let [earliest, earlier, later] = versions();
+    let quiet = Fitted {
+        pushed: true,
+        breaking: false,
+    };
+    let (fitted, before) = version_built(&first, "", quiet, &earliest);
+    one_project(&first, &second);
+    one_project(&first, &third);
+    let (barrier_image, barrier) = version_built(&second, AFTER, quiet, &earlier);
+    let breaking = Fitted {
+        breaking: true,
+        ..quiet
+    };
+    let (tested, after) = version_built(&third, AFTER_THAT, breaking, &later);
+    assert_eq!(
+        [&before, &barrier, &after],
+        [&earliest, &earlier, &later],
+        "the versions asked for"
     );
-    assert!(said.contains("Released flipped"), "{said}");
-    assert!(
-        published.join(format!("flipped/{after}.root.raw")).exists(),
-        "{said}"
-    );
-    published
-}
-
-/// The release in `published` of `version` made to serve the UKI a test
-/// boots, `tested` -- the build's own with the claims' daemon in it
-/// (`atomos_engine::deliver::tested_taking_updates`), as the first version's
-/// on the disk is -- and its manifest signed again over it by the
-/// administrator: the version the update brings answers its claims once it
-/// starts, as the one before did. `atomos release` releases the build's
-/// own, which carries no daemon.
-fn served_tested(published: &Path, version: &str, tested: &[u8]) {
-    std::fs::write(published.join(format!("flipped/{version}.efi")), tested)
-        .expect("the tested UKI released");
-    signed_again(published, |manifest| {
-        manifest.uki.bytes = tested.len() as u64;
-        manifest.uki.sha256 = atomos_cryptography::digest::sha256(tested);
-    });
-}
-
-/// The manifest released in `published`, `changed`, and signed again with
-/// the acceptance tests' administrator's key.
-fn signed_again(published: &Path, changed: impl FnOnce(&mut atomos_update::manifest::Manifest)) {
-    let manifest_at = published.join("flipped/manifest");
-    let signed = atomos_update::manifest::read(&std::fs::read(&manifest_at).expect("it"))
-        .expect("the released manifest");
-    let mut manifest = signed.manifest;
-    changed(&mut manifest);
-    std::fs::write(
-        &manifest_at,
-        manifest.signed(&administrator_key()).expect("signed again"),
+    let disk = laid(at, &first, (&fitted, &before));
+    let barrier_at = publishable(&second, &barrier_image, None);
+    kept_as_published(&third.join("keys"), &barrier_at, &barrier);
+    let image = publishable(&third, &tested, Some("the next"));
+    (
+        Updated {
+            disk,
+            second: third,
+            image,
+            before,
+            after,
+        },
+        barrier,
     )
-    .expect("the manifest signed again");
+}
+
+/// The build of `at` copied into its `published` directory, its UKI
+/// `tested` -- the build's own with the claims' daemon in it, signed with
+/// the build's db key -- and its record holding it, and naming its Debian
+/// release `release` where one is given: the finished build `atomos
+/// publish` is handed.
+fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
+    let copy = at.join("published");
+    std::fs::create_dir_all(&copy).expect("a directory for the copy");
+    for ending in ["root.raw", "root-verity.raw", "loader.efi", "manifest.json"] {
+        std::fs::copy(output(at, ending), copy.join(format!("image.{ending}")))
+            .unwrap_or_else(|why| panic!("the {ending}: {why}"));
+    }
+    let image = copy.join("image.efi");
+    std::fs::write(&image, tested).expect("the tested UKI");
+    held_by_its_record(&image, "uki", tested);
+    if let Some(release) = release {
+        let record_at = image.with_extension("manifest.json");
+        let mut record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
+                .expect("a record");
+        record["release"] = serde_json::Value::String(release.to_owned());
+        std::fs::write(&record_at, record.to_string()).expect("the record");
+    }
+    image
+}
+
+/// The record beside the finished build at `image` made to hold `bytes` as
+/// its output of `format`.
+fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
+    let record_at = image.with_extension("manifest.json");
+    let mut record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
+            .expect("a record");
+    let outputs = record["outputs"].as_array_mut().expect("its outputs");
+    let output = outputs
+        .iter_mut()
+        .find(|output| output["format"] == format)
+        .unwrap_or_else(|| panic!("the record names its {format}"));
+    output["sha256"] =
+        serde_json::Value::String(hex::encode(atomos_cryptography::digest::sha256(bytes)));
+    output["bytes"] = serde_json::Value::from(bytes.len());
+    std::fs::write(&record_at, record.to_string()).expect("the record");
+}
+
+/// The finished build at `image`, of `version`, kept under the machine's
+/// keys `keys` as `atomos publish` keeps a version it published: its three
+/// files under the names a machine asks for, and its record.
+fn kept_as_published(keys: &Path, image: &Path, version: &str) {
+    let kept = keys.join("published").join(version);
+    std::fs::create_dir_all(&kept).expect("a directory for the version");
+    for (from, to) in [
+        (
+            image.with_extension("root.raw"),
+            format!("{version}.root.raw"),
+        ),
+        (
+            image.with_extension("root-verity.raw"),
+            format!("{version}.root-verity.raw"),
+        ),
+        (image.to_path_buf(), format!("{version}.efi")),
+        (
+            image.with_extension("manifest.json"),
+            "record.json".to_owned(),
+        ),
+    ] {
+        std::fs::copy(&from, kept.join(to))
+            .unwrap_or_else(|why| panic!("{}: {why}", from.display()));
+    }
 }
 
 /// The acceptance tests' administrator's key, opened.
@@ -477,15 +756,6 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
     manifest.signed(&administrator_key()).expect("signed")
 }
 
-/// `published` served at the update address, under the world's certificate
-/// for it, from `at`.
-fn served_from(published: &Path, at: &Path) -> Secure {
-    let world =
-        atomos_engine::world::signed(std::time::SystemTime::now(), &[UPDATE_ADDRESS.to_owned()])
-            .expect("the world's certificate for the update address");
-    Secure::with_identity(published, at, &world.clock)
-}
-
 /// The version of noon on the day `days` before the one `version` was
 /// built on.
 fn days_before(version: &str, days: i64) -> String {
@@ -495,7 +765,7 @@ fn days_before(version: &str, days: i64) -> String {
     format!("{}T1200Z", day.to_string().replace('-', ""))
 }
 
-/// What `machine` -- of [`updated`], its update [`Update::SignedSpoiled`] --
+/// What `machine` -- of [`updated`], its update [`Update::Spoiled`] --
 /// said once it fell back: each of three starts of the update failed, and
 /// PID 1 started the machine again itself after a minute, the rescue shell
 /// a test image asks for not started on trial; then the version before,
@@ -521,28 +791,36 @@ pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
         tail(&booted)
     );
     held(&booted, &["updates:blessed"]);
-    assert_eq!(update.systems_fetched(), 1, "written again after its tries");
+    assert_eq!(
+        writes_said(&plain(&said)),
+        1,
+        "written again after its tries"
+    );
 }
 
 /// QA's gap, as decision 0078 closes it (M9.19): a machine of `at` whose
 /// TPM's minimum, in `at`'s `tpm`, was raised to today before it starts --
 /// as a version marked good today raised it -- and which runs a version two
 /// days older, its manifest beside it, as an older UKI put back on the ESP
-/// is; and
-/// served, a release of yesterday, an administrator's own: newer than the
-/// version that runs, and older than the minimum.
+/// is; and ready to publish, a version of yesterday, an administrator's
+/// own: newer than the version that runs, and older than the minimum.
 pub(crate) fn below_the_minimum(at: &Path) -> Updated {
     let second = at.join("second");
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let (yesterday, lowered) = (days_before(&today, 1), days_before(&today, 2));
     let disk = on_a_disk_as(at, &lowered);
-    let (_, after) = version_built(&second, AFTER, (true, &yesterday));
+    let pushed = Fitted {
+        pushed: true,
+        breaking: false,
+    };
+    let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
     minimum_kept(at, &today);
-    let published = released(at, &second, &after);
+    let image = publishable(&second, &tested, None);
     Updated {
         disk,
-        served: served_from(&published, at),
+        second,
+        image,
         before: lowered,
         after,
     }
@@ -552,9 +830,13 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
 /// on a disk ([`laid`]); the second build's keys the first's. The disk.
 fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
     let (first, second) = (at.join("first"), at.join("second"));
-    let (fitted, built) = version_built(&first, "", (true, version));
+    let pushed = Fitted {
+        pushed: true,
+        breaking: false,
+    };
+    let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
-    the_keys_of(&first, &second);
+    one_project(&first, &second);
     laid(at, &first, (&fitted, version))
 }
 
@@ -588,7 +870,7 @@ fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str)) -> PathBuf {
 /// on trial is -- started, on QEMU's network alone, its daemon told the
 /// claims the trial breaks. The machine, and the version it is.
 pub(crate) fn on_trial_below_the_minimum(at: &Path) -> (Machine, String) {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let lowered = days_before(&today, 2);
     let machine = started_on_trial(at, &lowered, &[(&lowered, "+3")], Beside::RenamedWithIt);
     (machine, lowered)
@@ -601,7 +883,7 @@ pub(crate) fn on_trial_below_the_minimum(at: &Path) -> (Machine, String) {
 /// proven by nothing on trial, so that the check fails on each. The
 /// machine, the version on trial and the name of the version before.
 fn on_trial_below_the_minimum_and_the_version_before(at: &Path) -> (Machine, [String; 2]) {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let (lowered, before) = (days_before(&today, 2), days_before(&today, 3));
     let machine = started_on_trial(
         at,
@@ -658,7 +940,7 @@ pub(crate) fn below_the_last_proven(
     at: &Path,
     (recorded, chosen): (Recorded, Chosen),
 ) -> (Machine, String) {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let lowered = days_before(&today, 2);
     let ahead = days_before(&today, -31);
     let named: &[(&str, &str)] = match chosen {
@@ -746,7 +1028,7 @@ fn held_below(recorded: Recorded) -> &'static str {
 /// -- no minimum raised and nothing recorded, and the record still today's
 /// version's day.
 pub(crate) fn said_below_the_last_proven(mut machine: Machine, at: &Path, lowered: &str) -> String {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let started = format!("atomos-init: the version is {lowered}");
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
         after_the_last(&plain(said), &started).contains("TESTD summary")
@@ -795,7 +1077,7 @@ pub(crate) fn said_below_the_last_proven(mut machine: Machine, at: &Path, lowere
 /// is. The machine, the version its manifest is signed for and the name it
 /// was given.
 pub(crate) fn on_trial_renamed_newer(at: &Path) -> (Machine, [String; 2]) {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let lowered = days_before(&today, 2);
     let machine = started_on_trial(at, &lowered, &[(&today, "+3")], Beside::RenamedWithIt);
     (machine, [lowered, today])
@@ -810,7 +1092,7 @@ pub(crate) fn on_trial_renamed_newer(at: &Path) -> (Machine, [String; 2]) {
 /// minimum anchored by a proven version's day. The machine and the name the
 /// UKI was given.
 pub(crate) fn on_trial_renamed_newer_without_its_manifest(at: &Path) -> (Machine, String) {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let lowered = days_before(&today, 2);
     let machine = started_on_trial(at, &lowered, &[(&today, "+3")], Beside::TakenAway);
     (machine, today)
@@ -828,7 +1110,7 @@ pub(crate) fn on_trial_renamed_newer_without_its_manifest(at: &Path) -> (Machine
 /// own. Started on QEMU's network alone. The machine, and the name
 /// today's version is given.
 pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     let lowered = days_before(&today, 2);
     let first = at.join("first");
     let disk = on_a_disk_as(at, &lowered);
@@ -896,12 +1178,14 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
         "updates:blessed",
         "updates:slot",
     ];
-    let machine = Machine::boot_disk_wired(
+    let own = its_vault_s_passphrase(at);
+    let machine = Machine::boot_disk_credited(
         &enrolled_firmware(&first.join("keys"), at),
         Disk::of(&disk).failing(&failing),
         at,
         MEMORY,
         &[card],
+        &[("atomos.vault", own.as_str())],
     );
     (machine, today)
 }
@@ -968,7 +1252,7 @@ enum Beside {
 /// its TPM's minimum today's, started on QEMU's network alone, its daemon
 /// told the claims a trial below the minimum breaks.
 fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)], beside: Beside) -> Machine {
-    let [_, today] = versions();
+    let [_, _, today] = versions();
     started_on_trial_held(at, (built, named, beside), || minimum_kept(at, &today))
 }
 
@@ -993,12 +1277,14 @@ fn started_on_trial_held(
         "updates:blessed",
         "updates:slot",
     ];
-    Machine::boot_disk_wired(
+    let own = its_vault_s_passphrase(at);
+    Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("first/keys"), at),
         Disk::of(&disk).failing(&failing),
         at,
         MEMORY,
         &[card],
+        &[("atomos.vault", own.as_str())],
     )
 }
 
@@ -1268,21 +1554,34 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     );
 }
 
-/// A machine of `at` taking an update, as [`updated`] makes it, whose TPM
-/// holds no counter of atomos's and an owner authorization another system
-/// set: its first start cannot define the counter.
+/// A machine of `at` an administrator pushes a version to, as [`updated`]
+/// makes it, whose TPM holds no counter of atomos's and an owner
+/// authorization another system set: its first start cannot define the
+/// counter.
 pub(crate) fn with_the_tpm_s_owner_elsewhere(at: &Path) -> Updated {
-    let update = updated(at, Update::AsReleased);
+    let update = updated(at, Update::AsBuilt);
     seeded(at, &[("tpm2_changeauth", &["-c", "o", "another-system-s"])]);
     update
 }
 
-/// What `machine` -- [`with_the_tpm_s_owner_elsewhere`] -- said once its
-/// boot was reported: the cause named, by the unit that reads the minimum
-/// and by the writer, and nothing fetched or written.
-pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, machine: &Machine) -> String {
+/// What `started` -- [`with_the_tpm_s_owner_elsewhere`] -- said once its
+/// boot was reported and the version pushed: the cause named, by the unit
+/// that reads the minimum and by the writer, the publication refused, and
+/// nothing written.
+pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -> String {
+    let machine = &started.machine;
     let cause = "its owner hierarchy has an authorization value";
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+    until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    let (published, publication) = update
+        .publishing(started.port)
+        .ended(Timeout::Scenario.duration());
+    assert!(!published, "{publication}");
+    assert!(
+        publication.contains(&format!("flipped refused {}", update.after))
+            || publication.contains(&format!("flipped could not write {}", update.after)),
+        "{publication}"
+    );
+    let said = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
         plain(said).matches(cause).count() >= 2
     }));
     // The counter's definition refused: the record beside it is never
@@ -1295,17 +1594,17 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, machine: &Machine) -
         "{}",
         tail(&said)
     );
-    assert_eq!(update.systems_fetched(), 0, "written without the minimum");
+    assert_eq!(writes_said(&said), 0, "written without the minimum");
     assert_eq!(said.matches("atomos-init: the version is").count(), 1);
     said
 }
 
-/// A machine of `at` taking an update, as [`updated`] makes it, whose TPM
-/// had a counter of another program's counted thirty days past tomorrow and
+/// A machine of `at` an administrator pushes a version to, as [`updated`]
+/// makes it, whose TPM had a counter of another program's counted thirty days past tomorrow and
 /// taken away: its first start defines atomos's above it, ahead of the
 /// clock (decision 0078, "The residual risk").
 pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
-    let update = updated(at, Update::AsReleased);
+    let update = updated(at, Update::AsBuilt);
     counter_ran_ahead(at, &days_before(&update.before, -31));
     update
 }
@@ -1328,20 +1627,25 @@ fn counter_ran_ahead(at: &Path, version: &str) {
     seeded(at, &seed);
 }
 
-/// What `machine` -- [`with_a_counter_ahead`] -- said once the version its
-/// update brings started: the version on the disk, with no record beside
+/// What `started` -- [`with_a_counter_ahead`] -- said once the version
+/// pushed to it started: the version on the disk, with no record beside
 /// the counter, admitted by the proof of its build on the day it was built
 /// -- as a machine installed that day starts (decision 0094) -- and
 /// recorded as the last version proven once its first start was clean, the
-/// minimum said ahead of
-/// the clock, the update written all the same, started and marked good --
-/// of the same day as the version before it, so the record held, and
-/// nothing to record again.
-pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, machine: &Machine) -> String {
-    let started = format!("atomos-init: the version is {}", update.after);
+/// minimum said ahead of the clock, the version written all the same,
+/// started and marked good -- of the same day as the version before it, so
+/// the record held, and nothing to record again -- and the publication
+/// done.
+pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) -> String {
+    let machine = &started.machine;
+    until_said(machine, "TESTD summary", Timeout::Scenario.duration());
+    let publishing = update.publishing(started.port);
+    let running = format!("atomos-init: the version is {}", update.after);
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        after_the_last(&plain(said), &started).contains("TESTD summary")
+        after_the_last(&plain(said), &running).contains("TESTD summary")
     }));
+    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    assert!(published, "{publication}");
     assert!(said.contains("after tomorrow"), "{}", tail(&said));
     assert!(
         said.contains("The minimum is not enforced"),
@@ -1369,18 +1673,18 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, machine: &Machine) 
     );
     assert!(
         said.contains(&format!(
-            "{}, signed by tester, is written into",
+            "{}, pushed and signed by tester, is written into",
             update.after
         )),
         "{}",
         tail(&said)
     );
-    let booted = after_the_last(&said, &started).to_owned();
+    let booted = after_the_last(&said, &running).to_owned();
     held(
         &booted,
         &["updates:blessed", "updates:slot", "updates:recorded"],
     );
-    assert_eq!(update.systems_fetched(), 1);
+    assert_eq!(writes_said(&said), 1);
     booted
 }
 
@@ -1449,8 +1753,12 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     use atomos_image::floor::{count, proven};
     let recording = at.join("recording");
     let build = recording.join("first");
-    the_keys_of(&at.join("first"), &build);
-    let (fitted, made) = version_built(&build, "", (true, version));
+    one_project(&at.join("first"), &build);
+    let quiet = Fitted {
+        pushed: true,
+        breaking: false,
+    };
+    let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
     let disk = laid(&recording, &build, (&fitted, version));
     let card = Card {
@@ -1458,12 +1766,14 @@ fn recorded_by_a_start(at: &Path, version: &str) {
         netdev: "user,ipv6=off",
         slot: Some(0x10),
     };
-    let mut machine = Machine::boot_disk_wired(
+    let own = its_vault_s_passphrase(at);
+    let mut machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("first/keys"), at),
         Disk::of(&disk),
         at,
         MEMORY,
         &[card],
+        &[("atomos.vault", own.as_str())],
     );
     let recorded = format!(
         "{version} is recorded as the last version proven and marked good in this machine's TPM"
@@ -1538,26 +1848,29 @@ fn record_in(at: &Path) -> Option<Vec<u8>> {
 /// the update, which an administrator signed for this machine and which
 /// is still taken, is not locked out.
 pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
-    let update = updated_from(at, Update::AsReleased, &days_before(&versions()[0], 2));
+    let update = updated_from(
+        at,
+        (Update::AsBuilt, [false, false]),
+        &days_before(&versions()[0], 2),
+    );
     minimum_kept(at, &days_before(&update.before, -31));
     record_written_elsewhere(at, &update.before);
     record_taken_away(at);
     update
 }
 
-/// What `machine` -- [`with_the_record_taken_away`] -- said once the
-/// version its update brings started, and what its TPM holds once it is
-/// shut down: the version on the disk held closed for the record taken
-/// away, the update written all the same, started on trial, passed as an
+/// What `started` -- [`with_the_record_taken_away`] -- said once the
+/// version pushed to it started, and what its TPM holds once it is shut
+/// down: the version on the disk held closed for the record taken away,
+/// the version pushed written all the same, started on trial, passed as an
 /// update signed for this machine and still taken, marked good, and
 /// recorded again -- under this machine's Secure Boot state, the record
-/// read on the host the update's day.
-pub(crate) fn recorded_again_by_an_update(
-    update: &Updated,
-    mut machine: Machine,
-    at: &Path,
-) -> String {
+/// read on the host the update's day -- and the publication done.
+pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at: &Path) -> String {
     use atomos_image::floor::{count, proven};
+    let Started { mut machine, port } = started;
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
     let started = format!("atomos-init: the version is {}", update.after);
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
         after_the_last(&plain(said), &started).contains("TESTD summary")
@@ -1566,12 +1879,14 @@ pub(crate) fn recorded_again_by_an_update(
     assert!(
         first.contains(held_below(Recorded::TakenAway))
             && first.contains(&format!(
-                "{}, signed by tester, is written into",
+                "{}, pushed and signed by tester, is written into",
                 update.after
             )),
         "{}",
         tail(first)
     );
+    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    assert!(published, "{publication}");
     let booted = after_the_last(&said, &started).to_owned();
     assert!(
         booted.contains("It passes as an update an administrator signed for this machine"),
@@ -1602,17 +1917,25 @@ pub(crate) fn recorded_again_by_an_update(
 }
 
 /// The updater's claims held, as what the machine `said` reports -- its
-/// fetcher's and its writer's confinement, and that the writer reaches no
-/// manager -- and each of `claims` besides.
+/// writer's confinement, that the writer reaches no manager and sees the
+/// clock's mark, the receiver's confinement, as its unit says it and as its
+/// sandbox finds it, and that the sockets it hands a connection on to are
+/// its alone -- and each of `claims` besides.
 pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
     held(
         said,
         &[
-            "updates:fetcher",
             "updates:writer",
             "updates:writer_unreached",
             "updates:writer_alone",
             "updates:writer_dev_read_only",
+            "updates:writer_clock",
+            "updates:receiver",
+            "updates:receiver_powerless",
+            "updates:receiver_unnetworked",
+            "updates:receiver_unix_alone",
+            "updates:receiver_sees_its_sockets",
+            "updates:receive_reached",
             "updates:units",
         ],
     );

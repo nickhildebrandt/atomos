@@ -11,6 +11,7 @@
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
 use crate::schema::networks::{Internet, Network, Role};
+use crate::schema::update::RECEIVE_PORT;
 
 /// What an opening is for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -27,6 +28,9 @@ pub enum Of {
     ClockKeys,
     /// SSH.
     Ssh,
+    /// The receiver of the versions an administrator pushes (decision
+    /// 0098).
+    Receiver,
     /// A `WireGuard` access, by the network it makes.
     WireGuard(String),
     /// A link between sites, by its name (Q-274).
@@ -155,6 +159,18 @@ pub fn echoed(config: &Config) -> Vec<&str> {
         .collect()
 }
 
+/// The networks an administrator's `atomos publish` reaches this machine's
+/// receiver from (decision 0098), on [`RECEIVE_PORT`], where the receiver
+/// runs, and none otherwise: [`Config::pushed_from`]. One list for the
+/// openings and the claims.
+#[must_use]
+pub fn pushed_from(config: &Config) -> Vec<&str> {
+    if !config.receives_pushes() {
+        return Vec::new();
+    }
+    config.pushed_from()
+}
+
 /// Everything the configuration asks to be reachable on this machine, and
 /// nothing else -- sorted, so that two configurations asking for the same
 /// thing open it the same way and are cached alike (§13).
@@ -172,6 +188,17 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 of: Of::Ssh,
             });
         }
+    }
+
+    // The receiver of pushed versions, on each network that reaches it.
+    for network in pushed_from(config) {
+        out.push(Opening {
+            from: network.to_owned(),
+            protocol: Protocol::Tcp,
+            port: RECEIVE_PORT,
+            because: "the versions an administrator pushes, over mutual TLS".to_owned(),
+            of: Of::Receiver,
+        });
     }
 
     // Each service of the operator's own, once for every port on every

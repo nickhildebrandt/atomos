@@ -3,6 +3,8 @@
 //! What a project derives rather than a person types (round 16, M3.5): the
 //! internal CA's root (Q-134, as Q-201 changed it), the `WireGuard` keys --
 //! each access's server key (Q-132 3a) and each end's of a link (Q-274) --
+//! the key each machine's receiver of pushed versions answers with
+//! (decision 0098),
 //! and the backup's SSH keys (Q-454): each backup endpoint's host key, the
 //! key a hub pulls with, and the key a machine fetches its backups back
 //! with.
@@ -22,9 +24,9 @@ use anyhow::{Context as _, Result};
 use atomos_config::project::LinkEnd;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup;
-use atomos_config::schema::vault::CA_ROOT;
+use atomos_config::schema::vault::{self, CA_ROOT};
 use atomos_output::{Route, Summary};
-use secrecy::SecretBox;
+use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::reading::Place;
 
@@ -42,6 +44,9 @@ enum Form {
     /// An SSH pair of the backup's: an endpoint's host key, or a key that
     /// logs in at one.
     Ssh,
+    /// A TLS server's key, P-384: the one a machine's receiver answers
+    /// with.
+    Tls,
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -107,6 +112,19 @@ impl Key {
         }
     }
 
+    /// The key `machine`'s receiver answers with (decision 0098): the one
+    /// key `atomos publish` takes the machine by.
+    fn receiver(machine: &str) -> Self {
+        let entry = vault::receiver_entry(machine);
+        Self {
+            file: vault::receiver_public_file(machine),
+            by: entry.clone(),
+            entry,
+            what: format!("the key {machine}'s receiver of pushed versions answers with"),
+            form: Form::Tls,
+        }
+    }
+
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
         self.form == Form::Root
@@ -140,6 +158,14 @@ impl Key {
                     format!("{}\n", pair.public()),
                 ))
             }
+            Form::Tls => {
+                let (private, public) =
+                    atomos_cryptography::tls::Identity::generated().context("making the key")?;
+                Ok((
+                    SecretBox::new(Box::new(private.expose_secret().as_bytes().to_vec())),
+                    public,
+                ))
+            }
         }
     }
 }
@@ -168,6 +194,11 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     for link in &config.links {
         out.push(Key::end(&link.name, &config.name.value));
         out.push(Key::end(&link.name, &link.peer.name));
+    }
+    // The key its receiver answers with, where versions are pushed to it
+    // and its vault carries it (decision 0098).
+    if config.pushed().is_some() && config.vault.is_some() {
+        out.push(Key::receiver(&config.name.value));
     }
     // The backup's keys (Q-454): of both ends of each pull, as of both ends
     // of a link, the other end's public half being what this end is

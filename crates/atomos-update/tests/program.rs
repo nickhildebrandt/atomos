@@ -20,7 +20,7 @@ use atomos_update::program::{Context, run_with};
 use atomos_update::source::Handed;
 
 use common::published::{Published, identity};
-use common::{Left, Machine, NEWER, RUNNING, Update, running_manifest, today};
+use common::{Closed, Left, Machine, NEWER, RUNNING, Update, running_manifest, today};
 
 /// The machine with its update address at `published`, and the context a
 /// run on it has: an agent that trusts `identity`'s certificate alone.
@@ -41,6 +41,7 @@ fn context(machine: &Machine, published: &Published, identity: &str) -> Context 
         agent,
         today: today(),
         idle: Timeout::Answer.duration(),
+        credentials: None,
     }
 }
 
@@ -286,19 +287,6 @@ fn the_fetcher_fetches_what_it_is_asked_for_and_nothing_else() {
     assert_eq!(fetch(b"manifest\n").0, 1);
 }
 
-/// A standard output that takes nothing: udev's, gone.
-struct Closed;
-
-impl std::io::Write for Closed {
-    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-        Err(std::io::ErrorKind::BrokenPipe.into())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
@@ -307,6 +295,7 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
         agent: atomos_update::fetch::agent(),
         today: today(),
         idle: Timeout::Answer.duration(),
+        credentials: None,
     };
     assert_eq!(ran(&context, &["upgrade"]), 2);
     assert_eq!(ran(&context, &[]), 2);
@@ -363,6 +352,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
         agent: atomos_update::fetch::agent(),
         today: today(),
         idle: Timeout::Answer.duration(),
+        credentials: None,
     };
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
     let at = atomos_image::floor::count(running_day.number());
@@ -492,6 +482,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
         agent: atomos_update::fetch::agent(),
         today: today(),
         idle: Timeout::Answer.duration(),
+        credentials: None,
     };
     let at = atomos_image::floor::count(
         atomos_update::floor::day_of(RUNNING)
@@ -621,6 +612,7 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
         agent: atomos_update::fetch::agent(),
         today: today(),
         idle: Timeout::Answer.duration(),
+        credentials: None,
     };
     let directory = DIRECTORY.trim_start_matches('/');
     let next = machine.path(&format!("{directory}/{NEXT}"));

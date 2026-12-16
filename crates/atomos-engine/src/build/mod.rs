@@ -229,12 +229,13 @@ pub enum Error {
     #[error("putting atomos-update into the image, which writes its updates: {0}")]
     Updater(Box<rootfs::Error>),
 
-    /// The project says where the machine takes its updates from and the
-    /// build was handed no `atomos-update` to take them with, or the build
-    /// was handed one for a machine that takes none.
+    /// The project admits an administrator, who signs and pushes the
+    /// machine's versions (decision 0098), and the build was handed no
+    /// `atomos-update` to take them with, or the build was handed one for a
+    /// machine that takes none.
     #[error(
         "the configuration {}, and the build was handed {}",
-        if *.0 { "takes its updates from an address" } else { "takes no updates" },
+        if *.0 { "takes the versions an administrator pushes" } else { "takes no updates" },
         if *.0 { "no atomos-update for it" } else { "an atomos-update for it" }
     )]
     Update(bool),
@@ -254,13 +255,13 @@ pub enum Error {
     )]
     Threats(bool),
 
-    /// The project says where the machine takes its updates from and the
-    /// build was handed nothing to sign the manifest of its version with,
-    /// or the build was handed one for a machine that takes none (decision
-    /// 0078).
+    /// The project admits an administrator, who signs and pushes the
+    /// machine's versions, and the build was handed nothing to sign the
+    /// manifest of its version with, or the build was handed one for a
+    /// machine that takes none (decision 0078).
     #[error(
         "the configuration {}, and the build was handed {}",
-        if *.0 { "takes its updates from an address" } else { "takes no updates" },
+        if *.0 { "takes the versions an administrator pushes" } else { "takes no updates" },
         if *.0 {
             "no administrator's key to sign the manifest that proves its version with"
         } else {
@@ -343,7 +344,8 @@ pub struct Delivery<'a> {
     /// one (Q-370).
     pub pools: Option<&'a [u8]>,
     /// `atomos-update`, which writes a newer version into the free slot, for
-    /// a machine whose project says where it takes one from (decision 0067).
+    /// a machine of a project that admits an administrator, who signs and
+    /// pushes its versions (decisions 0067 and 0098).
     pub update: Option<&'a [u8]>,
     /// `atomos-feeds`, which fetches the DNS threat feeds, for a machine
     /// whose resolver asks upstream (decision 0089).
@@ -1114,8 +1116,8 @@ fn codename(rootfs: &Rootfs) -> String {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// `atomos-pools`, for a machine with a pool, `atomos-update`, for one that
-/// takes its updates from an address, `atomos-feeds`, for one that fetches
+/// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
+/// administrator pushes versions to, `atomos-feeds`, for one that fetches
 /// feeds, `atomos-node`, for one with an interface to attach the XDP program
 /// to, and the vault and the keyring, for a vault that opens at boot.
 fn fit_out(
@@ -1872,7 +1874,6 @@ mod tests {
 
         config.published = Some(atomos_config::schema::update::Published {
             project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
         });
@@ -1901,8 +1902,8 @@ mod tests {
         );
         assert_eq!(
             refused.to_string(),
-            "the configuration takes its updates from an address, and the build was handed no \
-             administrator's key to sign the manifest that proves its version with"
+            "the configuration takes the versions an administrator pushes, and the build was \
+             handed no administrator's key to sign the manifest that proves its version with"
         );
         let refused = proven(&config, Some(&Refusing)).expect_err("unsigned");
         assert_eq!(

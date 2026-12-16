@@ -110,7 +110,7 @@ Validate ./first-image.atomos.yaml · 6 steps
 │ Name          first-image [..]
 │ Packages      0 [..]
 │ Users         0 [..]
-│ Expectations  134 [..]
+│ Expectations  139 [..]
 │ Build steps   17 [..]
 ├─ Decisions ─[..]
 ...
@@ -133,6 +133,15 @@ read:
   declares no pool to keep it on.
 - **Risk** says how exposed the machine is. This one is not reachable from
   the internet at all.
+
+You are the project's administrator, so a machine of the project takes
+the versions you push to it with `atomos publish`, over mutual TLS, on the
+networks its receiver answers on: by default, the networks the project runs
+that the machine is on. This machine is on no network yet, so nothing
+reaches it, and a version reaches it by stick until it is on one -- and,
+once it is, has a vault that gives its receiver the key `atomos publish`
+accepts it by: see [the machine's
+identity](../concepts/updates-and-boot-assessment.md#the-machines-identity).
 
 ## 4. See a mistake caught
 

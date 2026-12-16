@@ -298,7 +298,7 @@ to each of these.
   server. So is `dot_files`, and a pool's `disks`. A field is never required
   merely to force a decision the analysis could weigh. Within a block the
   file writes, the block's one field is required to say what it was written
-  for (`vault.unlock`, `update.from`) -- but in a settings block, whose
+  for (`vault.unlock`) -- but in a settings block, whose
   absence is its defaults: `time` written without `servers` is `time` empty,
   refused as every empty block is.
 - **D5. A fact of the world that is not written is assumed conservatively:**
@@ -378,7 +378,12 @@ told apart by the installer.
   the one the internet reaches into among them, which makes the thing public
   (Q-336). On one the internet is behind and
   does not reach into, it is reached from the network's own subnet alone
-  (Q-330). Absent, nothing reaches it.
+  (Q-330). Absent, nothing reaches it -- but for one opening, whose safe
+  answer atomos knows (D2, rung 3): `updates.reachable_from`, the networks
+  the receiver of pushed versions answers on, absent the networks the
+  project runs that the machine is on, but one the internet reaches into
+  or whose clients are kept apart (decision 0098), and written empty, none
+  -- versions by stick alone, a weakening acknowledged.
 - **The internet reaches what is named for it** (Q-336), service by service,
   and the build lists it; where that has no business on the internet, the
   build warns with the reason.

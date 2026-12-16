@@ -146,6 +146,8 @@ pub enum Profile {
     Randomness,
     /// [`crate::tls::Client`]'s.
     TlsClient(&'static TlsClientProfile),
+    /// [`crate::tls::Receiver`]'s, and the test's [`crate::tls::Server`].
+    TlsServer(&'static TlsServerProfile),
 }
 
 impl Profile {
@@ -164,6 +166,9 @@ impl Profile {
                 client.oldest.word(),
                 client.groups
             ),
+            Self::TlsServer(server) => {
+                format!("TLS 1.3 alone, the groups {}", server.groups)
+            }
         }
     }
 
@@ -192,6 +197,10 @@ impl Profile {
             Self::TlsClient(client) => Some(format!(
                 "TLS 1.2's suites {}; TLS 1.3's OpenSSL's own",
                 client.tls12_suites
+            )),
+            Self::TlsServer(server) => Some(format!(
+                "TLS 1.3's suites {}; no classical group",
+                server.tls13_suites
             )),
             Self::Digest(_) | Self::Randomness => None,
         }
@@ -422,11 +431,13 @@ pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
 
 /// How a TLS server of atomos's speaks, as the standard says it: TLS 1.3
 /// alone, the key agreed in a hybrid group alone -- `SecP384r1MLKEM1024`
-/// first, the server's preference -- under a 256-bit suite. No server of
-/// the product's reads it yet (phase 2, item 10, so its rows stay
-/// [`Status::Planned`] with nothing today); [`crate::tls::Server`], the
-/// server a test stands up for atomos's clients to be asked by, does, so
-/// that they are tested against what atomos's servers will speak.
+/// first, the server's preference -- under a 256-bit suite. The receiver of
+/// the versions an administrator pushes reads it ([`crate::tls::Receiver`],
+/// decision 0098), and [`crate::tls::Server`], the server a test stands up
+/// for atomos's clients to be asked by, so that they are tested against
+/// what atomos's servers speak; the product's other servers do not yet
+/// (phase 2, item 10), so its rows stay [`Status::Planned`], the receiver's
+/// what is done today.
 ///
 /// The groups are two of OpenSSL's tuples (`/`), not one list (`:`):
 /// within a tuple OpenSSL 3.5 takes the group the client sent a key share
@@ -610,7 +621,7 @@ const PURPOSES: [Row; 30] = [
         exception: None,
         status: Status::Planned {
             item: "phase 2, item 10",
-            today: None,
+            today: Some(Profile::TlsServer(&TLS_SERVER)),
         },
     },
     Row {

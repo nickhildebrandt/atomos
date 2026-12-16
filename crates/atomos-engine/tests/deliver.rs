@@ -507,16 +507,16 @@ fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
 }
 
 #[test]
-fn a_machine_that_takes_updates_trusts_the_world_s_address_for_them_in_a_test_alone() {
-    // Decision 0067: in a test, the update address is the world's, certified
-    // by its authority, which the fetcher is told of -- and the writer is
-    // started soon after the machine is. Neither where the test says
-    // nothing of updates.
+fn a_machine_pushed_to_has_its_writers_say_what_they_do_on_the_console_in_a_test_alone() {
+    // Decision 0098: in a test, each slot's writer says what it does on the
+    // console too, which the harness reads -- and nothing else of the
+    // updater's is laid; nothing at all where the test says nothing of
+    // updates.
     let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
     let layer = |update| {
         let parts = deliver::TestParts::default();
         let tested = if update {
-            deliver::tested_taking_updates(&shipped, b"a daemon", parts)
+            deliver::tested_pushed_to(&shipped, b"a daemon", parts)
         } else {
             deliver::tested(&shipped, b"a daemon", parts)
         }
@@ -524,44 +524,31 @@ fn a_machine_that_takes_updates_trusts_the_world_s_address_for_them_in_a_test_al
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
     };
-    let taking = layer(true);
-    let trusts = laid_at(
-        &taking,
-        "/etc/systemd/system/atomos-update-fetch@.service.d/95-atomos-test-world.conf",
-    );
-    assert!(
-        trusts.ends_with(
-            "[Service]\nEnvironment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n"
-        ),
-        "{trusts}"
-    );
-    let soon = laid_at(
-        &taking,
-        "/etc/systemd/system/atomos-update.timer.d/95-atomos-test.conf",
-    );
-    assert!(soon.ends_with("[Timer]\nOnBootSec=\nOnBootSec=20s\nRandomizedDelaySec=0\n"));
-    for unit in ["atomos-update.service", "atomos-update-write@.service"] {
+    let pushed = layer(true);
+    for unit in [
+        "atomos-update-push-a@.service",
+        "atomos-update-push-b@.service",
+    ] {
         assert!(
             laid_at(
-                &taking,
+                &pushed,
                 &format!("/etc/systemd/system/{unit}.d/95-atomos-test.conf")
             )
             .ends_with("[Service]\nStandardError=journal+console\n"),
             "{unit}"
         );
     }
-    let authority = laid_at(&taking, "/usr/lib/atomos/test-world/authority.pem");
-    assert!(
-        authority.starts_with("-----BEGIN CERTIFICATE-----"),
-        "{authority}"
-    );
     let named = |entries: &[(String, Vec<u8>)]| {
         entries
             .iter()
-            .filter(|(name, _)| name.contains("atomos-update"))
+            .filter(|(name, _)| {
+                let name = std::path::Path::new(name);
+                name.to_string_lossy().contains("atomos-update")
+                    && name.extension().is_some_and(|ending| ending == "conf")
+            })
             .count()
     };
-    assert!(named(&taking) >= 2);
+    assert_eq!(named(&pushed), 2);
     assert_eq!(
         named(&layer(false)),
         0,

@@ -35,8 +35,8 @@ mod material;
 mod peers;
 mod placing;
 mod proof;
+mod publish;
 mod reading;
-mod release;
 mod restore;
 mod scan;
 mod slot;
@@ -136,7 +136,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Journal { what } => return journal::command(what, cli.yes, output),
         Command::Lock { what } => return lock::command(what, cli.yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
-        Command::Release(arguments) => release::command(arguments, cli.yes, output),
+        Command::Publish(arguments) => publish::command(arguments, cli.yes, output),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)

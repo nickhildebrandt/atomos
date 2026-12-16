@@ -3296,6 +3296,18 @@ and cert-manager are the ACME client once they are built
   before it ends -- chrony's for NTS -- and
   every machine of the project trusts the root
   ([trust](docs/modules/trust.md)).
+- One server is taken by its key, for now, not by a name a CA vouches
+  for: a machine's receiver of pushed versions, which `atomos publish`
+  takes by the public half of the key the project made for that machine in
+  its vault, and pins
+  ([decision 0098](docs/decisions/0098-versions-pushed-without-a-management-server.md)).
+  That is interim under the project's key model of 2026-12-16 -- every
+  machine identity a key its TPM makes, with a certificate from the
+  project's one CA: the receiver's identity moves to the device key, held
+  by `atomos-device-signer` and certified by the project CA for the exact
+  machine name, and the client checks the CA and the name (M18.32). The
+  certificate the receiver shows today is made over the key as it starts
+  and says nothing a client reads.
 - Tests never reach a real ACME server; the keyring's expiry watch speaks
   before the root runs out.
 

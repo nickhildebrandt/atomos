@@ -252,6 +252,10 @@ pub struct Config {
     /// assembled.
     pub published: Option<update::Published>,
 
+    /// How versions reach the machine (decision 0098): the networks its
+    /// receiver answers on, derived where it is left out.
+    pub updates: Option<Spanned<update::Updates>>,
+
     /// What the project's file says of its use (`use`), taken from the
     /// project as the machine is assembled. Absent, the use is taken to be
     /// commercial (decision 0089), and a feed whose terms forbid that is
@@ -446,6 +450,95 @@ impl Config {
         self.journal
             .as_ref()
             .map_or(journal::KEEP, |journal| journal.value.keep_days())
+    }
+
+    /// The administrators who push a version to this machine (decision
+    /// 0098): the project's, where a network reaches its receiver
+    /// ([`Config::pushed_from`]) and it is a single machine. A class's
+    /// devices would answer with one key between them, which a stolen one
+    /// would give away for all, and so run no receiver until each has a key
+    /// of its own (`unbuilt-receiver`).
+    #[must_use]
+    pub fn pushed(&self) -> Option<&update::Published> {
+        self.published
+            .as_ref()
+            .filter(|_| self.device_of().is_none() && !self.pushed_from().is_empty())
+    }
+
+    /// The networks `updates.reachable_from` names, where the machine's
+    /// file writes `updates`; else none, and [`Config::pushed_from`]
+    /// derives them.
+    #[must_use]
+    pub fn reachable_from(&self) -> Option<&Spanned<Vec<Spanned<String>>>> {
+        self.updates
+            .as_ref()
+            .map(|updates| &updates.value.reachable_from)
+    }
+
+    /// The networks an administrator's `atomos publish` reaches this
+    /// machine's receiver from (decision 0098): `updates.reachable_from`,
+    /// where it is written; else each network the project runs that the
+    /// machine is on ([`Config::runs_inside`]). One list for the openings,
+    /// the claims and whether a receiver runs at all.
+    #[must_use]
+    pub fn pushed_from(&self) -> Vec<&str> {
+        match self.reachable_from() {
+            Some(written) => written
+                .value
+                .iter()
+                .map(|network| network.value.as_str())
+                .collect(),
+            None => self
+                .networks
+                .iter()
+                .filter(|network| self.runs_inside(network))
+                .map(|network| network.name.value.as_str())
+                .collect(),
+        }
+    }
+
+    /// Whether `network` is one an administrator's push is taken from where
+    /// the machine's file names none (decision 0098, the review of
+    /// 2026-12-16): one the project runs -- this machine, or another
+    /// machine of the project, which then answers its name there -- and so
+    /// never somebody else's, a cafe's or a provider's, behind which the
+    /// internet is; never one the internet reaches into; and never one whose
+    /// clients its provider keeps apart, a network for guests. Of the
+    /// project's own networks, the one a machine goes out by is said to have
+    /// the internet behind it ([`crate::project`], Q-330) and is taken: the
+    /// router in between is the project's own.
+    #[must_use]
+    pub fn runs_inside(&self, network: &networks::Network) -> bool {
+        let kept_apart = if network.role.value == Role::Provider {
+            Some(network.isolation_or_default())
+        } else {
+            network.run_by_the_project
+        };
+        kept_apart == Some(networks::Isolation::None) && network.marked_exposed().is_none()
+    }
+
+    /// Whether versions reach this machine by an installer stick alone
+    /// (decision 0098): its project admits an administrator, and no
+    /// network reaches its receiver -- its file says none, or names none
+    /// and the project runs none it is on.
+    #[must_use]
+    pub fn by_stick_alone(&self) -> bool {
+        self.published.is_some() && self.pushed_from().is_empty()
+    }
+
+    /// Whether this machine's receiver runs (decision 0098): versions are
+    /// pushed to it, and its vault -- which gives the receiver the key its
+    /// project made for it, the one `atomos publish` takes it by -- opens
+    /// at boot. A vault the TPM opens does not yet, and a machine with none
+    /// has nothing to give (M8.4, whose TPM opens one on every machine):
+    /// there, no receiver runs, and versions reach the machine by its stick.
+    #[must_use]
+    pub fn receives_pushes(&self) -> bool {
+        self.pushed().is_some()
+            && self
+                .vault
+                .as_ref()
+                .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     }
 
     /// Whether this machine's SSH host key outlives a boot (Q-128): SSH is on
@@ -960,6 +1053,17 @@ impl Config {
                 field: "networks.role",
                 at: at(&provider.role),
                 entry: vault::CA_ROOT.into(),
+            });
+        }
+        // The key its receiver answers with, which the build makes in the
+        // project's vault where it lacks it, and the keyring gives the
+        // receiver (decision 0098): carried wherever the machine has a vault
+        // and versions are pushed to it, given where the vault opens at boot.
+        if let (Some(pushed), Some(_)) = (self.pushed(), &self.vault) {
+            out.push(Reference {
+                field: "administrators",
+                at: pushed.at,
+                entry: vault::receiver_entry(&self.name.value).into(),
             });
         }
         out

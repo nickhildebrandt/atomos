@@ -67,6 +67,23 @@ pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 /// the build makes them where the vault lacks them (M3.5).
 pub const CA_ROOT: &str = "ca_root";
 
+/// The entry the key `machine`'s receiver answers with is kept under
+/// (decision 0098): a P-384 key its project makes once, as the build makes
+/// a tunnel's keys (Q-132) and the backup's (Q-454), its public half a file
+/// beside the project's keys that `atomos publish` takes the machine by and
+/// by nothing else.
+#[must_use]
+pub fn receiver_entry(machine: &str) -> String {
+    format!("receiver_{machine}")
+}
+
+/// The file beside the project's keys the public half of `machine`'s
+/// receiver's key is kept in ([`receiver_entry`]), a public key in PEM.
+#[must_use]
+pub fn receiver_public_file(machine: &str) -> String {
+    format!("receiver-{machine}.pem")
+}
+
 /// The `vault` block: how the machine's vault opens (Q-123). Required
 /// wherever something needs a vault, and without a default: the one regular
 /// way, the TPM (Q-405), opens nothing at boot until the installer seals a

@@ -128,6 +128,19 @@ pub const CLOCK_PATIENCE: u32 = 120;
 /// How often the unit asks chrony within [`CLOCK_PATIENCE`], in seconds.
 pub const CLOCK_ASKED_EVERY: u32 = 5;
 
+/// Where the unit asked before each pushed version is judged leaves whether
+/// chrony set the clock, [`SYNCHRONISED`], as [`clock_commands`] leaves it
+/// (decision 0098): shown the push's writer read-only, which judges a
+/// manifest's thirty days and an administrator's key's by the clock and
+/// refuses to judge without it.
+pub const PUSH_CLOCK: &str = "/run/atomos-update-clock";
+
+/// How long that unit waits for chrony, in seconds: five minutes, as the
+/// raise of the minimum waits -- a push arrives on a machine that has been
+/// up for a while, whose clock chrony set long since or never will, and a
+/// machine just started sets it within seconds of a network.
+pub const PUSH_CLOCK_PATIENCE: u32 = 300;
+
 /// How long the unit that reads the minimum tries, in seconds slept between
 /// tries: a minute -- the unit is a check of the boot's assessment, and a
 /// TPM that answers a minute late is a TPM that answers.

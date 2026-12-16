@@ -59,7 +59,13 @@ pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 /// The service accounts atomos's own modules make under a fixed name, which
 /// no configuration declares (§12b): a declared account of the same name
 /// would be the same account only by coincidence.
-pub const ATOMOS: &[&str] = &crate::schema::backup::ACCOUNTS;
+pub const ATOMOS: &[&str] = &[
+    crate::schema::backup::ACCOUNTS[0],
+    crate::schema::backup::ACCOUNTS[1],
+    crate::schema::backup::ACCOUNTS[2],
+    crate::schema::backup::ACCOUNTS[3],
+    crate::schema::update::RECEIVE_ACCOUNT,
+];
 
 /// What the names of a family of service accounts atomos's own modules make
 /// begin with, numbered after it: a hub's receiving accounts, one a machine
@@ -263,6 +269,19 @@ mod tests {
         Kind, Maker, PEOPLE, SERVICES, derived, displaced, first_free, maker, nearest, planned,
         release,
     };
+
+    #[test]
+    fn every_account_atomos_s_modules_make_under_a_fixed_name_is_atomos_s_alone() {
+        // The backup's, and the account the receiver of pushed versions runs as:
+        // each once, and nothing else.
+        let made: Vec<&str> = crate::schema::backup::ACCOUNTS
+            .into_iter()
+            .chain([crate::schema::update::RECEIVE_ACCOUNT])
+            .collect();
+        assert_eq!(super::ATOMOS, made);
+        assert!(super::is_atomos("atomos-receive"));
+        assert!(!super::is_atomos("atomos-receiver"));
+    }
 
     fn users(source: &str) -> Vec<crate::schema::User> {
         crate::project::alone("gw.atomos.yaml", "gw", &format!("users:\n{source}"))

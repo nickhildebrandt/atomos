@@ -592,3 +592,97 @@ fn a_port_over_udp_is_claimed_closed_where_it_is_and_not_asked_where_it_is_open(
     };
     assert!(!ports.contains(&Port::udp(5683)), "{ports:?}");
 }
+
+#[test]
+fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its_network() {
+    // Decision 0098: a machine of a project that admits an administrator,
+    // its vault opened at boot, answers pushes on 7443 on the networks its
+    // `updates.reachable_from` names -- the lab, here, which nobody of the
+    // project runs and so is named; a service there is refused, the line
+    // that names the network for the receiver beside it.
+    let mut config = accepted_at_home(&one(
+        "    command: [/usr/sbin/nginx]\n    ports: [tcp/7443]\n    reachable_from: [lab]\n",
+    ));
+    // As the machine's file says the vault and `updates`, which read alone,
+    // and as the project's administrators make the machine one pushed to.
+    let read = atomos_config::project::machine(
+        "gw.atomos.yaml",
+        "vault:\n  unlock: passphrase\nupdates:\n  reachable_from: [lab]\n",
+    )
+    .expect("it reads");
+    config.vault = read.vault;
+    config.updates = read.updates;
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "home".to_owned(),
+        at: atomos_config::error::Location { line: 4, column: 1 },
+        administrators: Vec::new(),
+    });
+    let Err(atomos_config::error::Error::Contradiction(refused)) =
+        config.validate("gw.atomos.yaml")
+    else {
+        panic!("a service on the receiver's port taken");
+    };
+    assert!(
+        refused.problem.contains("answers on tcp/7443"),
+        "{}",
+        refused.problem
+    );
+    assert_eq!(refused.related.len(), 1, "{:?}", refused.related);
+    assert_eq!(refused.related[0].field, "updates.reachable_from");
+    assert_eq!(
+        refused.related[0].note,
+        "the receiver of pushed versions answers on 7443"
+    );
+    // Left out, nothing is derived on networks somebody else runs: the
+    // receiver answers on none, and the service is taken.
+    config.updates = None;
+    assert_eq!(config.pushed_from(), Vec::<&str>::new());
+    let Err(atomos_config::error::Error::Contradiction(refused)) =
+        config.validate("gw.atomos.yaml")
+    else {
+        panic!("a vault opened for nothing taken");
+    };
+    assert_eq!(refused.primary.field, "vault.unlock");
+}
+
+#[test]
+fn a_service_on_the_receiver_s_port_of_a_network_the_machine_runs_is_refused_naming_the_administrators()
+ {
+    // Decision 0098: on a network the machine provides, the receiver
+    // answers without a line saying so -- derived -- and a service there on
+    // 7443 is refused, beside it the line that admits the administrators
+    // who make the machine one pushed to, as no line names the network.
+    let mut config = on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "networks:\n  - network: lan\n    role: provider\nservices:\n  - name: releases\n    \
+         command: [/usr/sbin/nginx]\n    ports: [tcp/7443]\n    reachable_from: [lan]\nvault:\n  \
+         unlock: passphrase\n",
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)));
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "home".to_owned(),
+        at: atomos_config::error::Location { line: 4, column: 1 },
+        administrators: Vec::new(),
+    });
+    assert_eq!(config.pushed_from(), vec!["lan"]);
+    let Err(atomos_config::error::Error::Contradiction(refused)) =
+        config.validate("gw.atomos.yaml")
+    else {
+        panic!("a service on the receiver's port taken");
+    };
+    assert!(
+        refused.problem.contains("answers on tcp/7443"),
+        "{}",
+        refused.problem
+    );
+    assert_eq!(refused.related.len(), 1, "{:?}", refused.related);
+    assert_eq!(refused.related[0].field, "administrators");
+    assert_eq!(
+        refused.related[0].location,
+        atomos_config::error::Location { line: 4, column: 1 }
+    );
+    assert_eq!(
+        refused.related[0].note,
+        "the receiver of pushed versions answers on 7443"
+    );
+}

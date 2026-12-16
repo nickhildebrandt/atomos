@@ -51,6 +51,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(filtering(config));
     out.extend(ingress(config));
     out.extend(services(config));
+    out.extend(pushed_from(config));
     out.extend(backed_up(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
@@ -1043,6 +1044,34 @@ fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
             decided,
             because,
         }
+    })
+}
+
+/// The networks the receiver of pushed versions answers on, where the
+/// machine's file names none (decision 0098): derived, and so said -- on a
+/// single machine of a project that admits an administrator, on a network
+/// at least.
+fn pushed_from(config: &Config) -> Option<Decision> {
+    config.published.as_ref()?;
+    if config.updates.is_some() || config.device_of().is_some() || config.networks.is_empty() {
+        return None;
+    }
+    let networks = config.pushed_from();
+    let decided = if networks.is_empty() {
+        "no network reaches the receiver of pushed versions: versions by stick alone".to_owned()
+    } else {
+        format!(
+            "the receiver of pushed versions answers on {}",
+            networks.join(", ")
+        )
+    };
+    Some(Decision {
+        about: "pushed from",
+        decided,
+        because: "the networks the project runs that the machine is on, but one the internet \
+                  reaches into or one whose clients are kept apart, as `updates.reachable_from` \
+                  names none (decision 0098)"
+            .to_owned(),
     })
 }
 

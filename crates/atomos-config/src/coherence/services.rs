@@ -266,6 +266,28 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                     note: "ssh answers on 22".to_owned(),
                 })
         }),
+        Of::Receiver => {
+            let note = format!(
+                "the receiver of pushed versions answers on {}",
+                crate::schema::update::RECEIVE_PORT
+            );
+            match config.reachable_from() {
+                Some(written) => written
+                    .value
+                    .iter()
+                    .find(|wanted| wanted.value == opening.from)
+                    .map(|wanted| Anchor {
+                        location: location(wanted),
+                        field: "updates.reachable_from".to_owned(),
+                        note,
+                    }),
+                None => config.pushed().map(|pushed| Anchor {
+                    location: pushed.at,
+                    field: "administrators".to_owned(),
+                    note,
+                }),
+            }
+        }
         Of::WireGuard(network) => config
             .wireguard
             .iter()

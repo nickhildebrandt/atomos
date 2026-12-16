@@ -1140,6 +1140,7 @@ fn covered(path: &str) -> Breaker {
 enum Section {
     Unit,
     Service,
+    Socket,
 }
 
 /// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
@@ -1159,7 +1160,7 @@ fn dropped_in_sections(
     sections: &[(Section, &str)],
     then: Option<(&str, &str)>,
 ) -> Breaker {
-    let (breaks, mends) = drop_in(unit, sections);
+    let (breaks, mends) = drop_in(unit, BROKEN_DROP_IN, sections);
     match then {
         None => Breaker::Commands { breaks, mends },
         Some((broken, mended)) => Breaker::Commands {
@@ -1169,17 +1170,23 @@ fn dropped_in_sections(
     }
 }
 
-/// The commands that lay a drop-in over `unit`, with lines in each of
+/// What a breaker's drop-in is named.
+const BROKEN_DROP_IN: &str = "atomos-broken";
+
+/// The commands that lay a drop-in `name` over `unit`, with lines in each of
 /// `sections`, and that take it away again: what [`dropped_in`] breaks and
 /// mends with, and what a claim asked inside a unit's own confinement
-/// starts an instance of it with.
-fn drop_in(unit: &str, sections: &[(Section, &str)]) -> (String, String) {
+/// starts an instance of it with -- under a name of its own, as systemd
+/// reads the instance's drop-in alone of two named alike, the template's
+/// and its instance's, and a breaker's on the template would go unread.
+fn drop_in(unit: &str, name: &str, sections: &[(Section, &str)]) -> (String, String) {
     let written: String = sections
         .iter()
         .map(|(section, lines)| {
             let header = match section {
                 Section::Unit => "[Unit]",
                 Section::Service => "[Service]",
+                Section::Socket => "[Socket]",
             };
             format!("{header}\n{lines}")
         })
@@ -1188,11 +1195,11 @@ fn drop_in(unit: &str, sections: &[(Section, &str)]) -> (String, String) {
     let directory = quoted(&format!("/run/systemd/system/{unit}.d"));
     (
         format!(
-            "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
+            "mkdir -p {directory} && printf %s {} > {directory}/{name}.conf && systemctl \
              daemon-reload",
             quoted(&written)
         ),
-        format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
+        format!("rm {directory}/{name}.conf && systemctl daemon-reload"),
     )
 }
 

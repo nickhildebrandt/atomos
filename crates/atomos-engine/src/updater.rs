@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-update` put into the image of a machine whose project says where
-//! it takes its updates from (decision 0067): the program, the units that
-//! run it -- written by [`crate::build`], where every unit atomos writes
-//! for root is -- and the udev rules that link the slots.
+//! `atomos-update` put into the image of a machine an administrator signs
+//! versions for (decisions 0067 and 0098): the program, the units that run
+//! it -- written by [`crate::build`], where every unit atomos writes for
+//! root is -- and the udev rules that link the slots.
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    CHECK_FALLS_BACK, FALLBACK_TIMER, FLOOR, ON_TRIAL, PROGRAM, RAISE, RESCUED_ON_TRIAL,
-    SLOT_LINKS, SLOT_RULES, TIMER,
+    CHECK_FALLS_BACK, FALLBACK_TIMER, FLOOR, ON_TRIAL, PROGRAM, RAISE, RECEIVER_SOCKET,
+    REPORT_SOCKET, RESCUED_ON_TRIAL, SLOT_LINKS, SLOT_RULES, SLOTS, push_socket,
 };
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::build::{Error, UNITS};
 use crate::deliver;
 
-/// `atomos-update` written, with the units that run it (decision 0067), for
-/// a machine whose project says where it takes its updates from: everyone's
-/// to run, as its fetcher runs as a user of its own, and linked against the
-/// image's own libraries (decision 0039). The units are written by the
+/// `atomos-update` written, with the units that run it (decisions 0067 and
+/// 0098), for a machine an administrator signs versions for: everyone's to
+/// run, as the receiver runs it as an account of its own, and linked
+/// against the image's own libraries (decision 0039). The units are written by the
 /// build ([`crate::build::updater_units`]) rather than through the unit
 /// module, as the keyring's are: the writer is root, which the unit module
 /// offers no service of, on purpose (§12); each carries the baseline by
@@ -29,7 +29,7 @@ use crate::deliver;
 /// ([`crate::build::ON_TRIAL`]), and over emergency and rescue mode
 /// ([`crate::build::rescued_on_trial`]). The `updates` module writes what the
 /// program is told, and the packages it needs.
-/// Nothing for a machine that takes none; a program handed for the one and
+/// Nothing for a machine nobody signs for; a program handed for the one and
 /// missing for the other is the caller's mistake, said.
 pub(crate) fn written(
     config: &Config,
@@ -44,7 +44,8 @@ pub(crate) fn written(
     deliver::loadable(rootfs, program, "atomos-update")?;
     let tree = |error| Error::Updater(Box::new(error));
     rootfs.write(PROGRAM, program, 0o755).map_err(tree)?;
-    let units = crate::build::updater_units()
+    let pushed = config.receives_pushes();
+    let units = crate::build::updater_units(pushed)
         .into_iter()
         .map(|(name, text)| (format!("{UNITS}/{name}"), text));
     for (path, text) in units.chain([(SLOT_RULES.to_owned(), slot_rules())]) {
@@ -69,14 +70,25 @@ pub(crate) fn written(
     // for the vault, which the timers' target is not to. The minimum
     // version's units on every boot -- the one that reads it a check of
     // `boot-complete.target` too (decision 0078), as `systemctl enable`
-    // makes a unit's `RequiredBy=`.
+    // makes a unit's `RequiredBy=` -- and, where the receiver runs, its
+    // socket and each socket it hands a push or a report to, with the
+    // sockets'.
+    let sockets = SLOTS
+        .into_iter()
+        .map(push_socket)
+        .chain([REPORT_SOCKET.to_owned(), RECEIVER_SOCKET.to_owned()])
+        .filter(|_| pushed)
+        .map(|socket| ("sockets.target.wants", socket));
     for (wanted, unit) in [
-        ("timers.target.wants", TIMER),
         ("multi-user.target.wants", FALLBACK_TIMER),
         ("multi-user.target.wants", FLOOR),
         ("boot-complete.target.requires", FLOOR),
         ("multi-user.target.wants", RAISE),
-    ] {
+    ]
+    .map(|(wanted, unit)| (wanted, unit.to_owned()))
+    .into_iter()
+    .chain(sockets)
+    {
         rootfs
             .link(&format!("{UNITS}/{wanted}/{unit}"), &format!("../{unit}"))
             .map_err(tree)?;
@@ -139,8 +151,8 @@ fn slot_rules() -> String {
 
 #[cfg(test)]
 mod tests {
-    //! `atomos-update`, put into the image of a machine whose project
-    //! says where it takes its updates from (decision 0067).
+    //! `atomos-update`, put into the image of a machine an administrator
+    //! signs versions for (decisions 0067 and 0098).
 
     use atomos_config::schema::update::{
         CHECK_FALLS_BACK, CLOCK_WAIT, FLOOR, ON_TRIAL, PROGRAM, Published, RAISE, RESCUED_ON_TRIAL,
@@ -168,14 +180,48 @@ mod tests {
     fn written(published: bool, update: Option<&[u8]>) -> Result<Rootfs, Error> {
         let mut config =
             atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        config.published = published.then(|| Published {
+        if published {
+            pushed_to(&mut config);
+        }
+        let mut rootfs = Rootfs::new();
+        updater_written(&config, &mut rootfs, update).map(|()| rootfs)
+    }
+
+    /// `config` made a machine of a project that admits an administrator
+    /// (decision 0098), on a network the project runs -- its own, which it
+    /// provides -- and its vault opened at boot and so giving the receiver
+    /// its key: every unit of the updater's.
+    fn pushed_to(config: &mut atomos_config::schema::Config) {
+        let project = atomos_config::project::read(
+            atomos_config::project::FILE,
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
+             10\nname: office\nmachines:\n  - name: gw\n    instances: one\n",
+        )
+        .expect("it reads");
+        let machine = atomos_config::project::machine(
+            "gw.atomos.yaml",
+            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("it reads");
+        let entry = &project.machines[0];
+        let (_, _, provider) = atomos_config::project::assemble_every(
+            &project,
+            atomos_config::project::FILE,
+            vec![(entry, "gw.atomos.yaml".to_owned(), machine)],
+        )
+        .expect("it assembles")
+        .remove(0);
+        config.networks = provider.networks;
+        config.published = Some(Published {
             project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
         });
-        let mut rootfs = Rootfs::new();
-        updater_written(&config, &mut rootfs, update).map(|()| rootfs)
+        // The vault as a machine's file says it, which reads alone.
+        config.vault =
+            atomos_config::project::machine("gw.atomos.yaml", "vault:\n  unlock: passphrase\n")
+                .expect("it reads")
+                .vault;
     }
 
     #[test]
@@ -187,92 +233,42 @@ mod tests {
             rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
             Some(0o755)
         );
-        // Its units, each with the baseline, the writer without the
-        // network and the fetcher without a device; the timer enabled.
-        let unit = |name: &str| {
-            String::from_utf8(
-                rootfs
-                    .read(&format!("/etc/systemd/system/{name}"))
-                    .expect(name)
-                    .to_vec(),
-            )
-            .expect("text")
-        };
-        let (starter, writer, fetcher) = (
-            unit("atomos-update.service"),
-            unit("atomos-update-write@.service"),
-            unit("atomos-update-fetch@.service"),
+        // Its units, each with the baseline, none with the network.
+        let unit = |name: &str| unit_of(&rootfs, name);
+        let (reboot, reporter) = (
+            unit("atomos-update-reboot@.service"),
+            unit("atomos-update-report@.service"),
         );
-        for text in [&starter, &writer, &fetcher] {
-            assert!(text.ends_with(UPDATE_CONFINED), "{text}");
-        }
-        for text in [&starter, &writer] {
-            assert!(text.contains("\nPrivateNetwork=yes\nIPAddressDeny=any\n"));
-        }
-        // The starter asks for both slots' writers, and opens no device.
-        assert!(starter.contains(
-            "\nExecStart=+/usr/bin/systemctl start --no-block atomos-update-write@a.service \
-             atomos-update-write@b.service\n"
-        ));
-        // The writer sees no socket of systemd's or chrony's in /run, the
-        // fetcher's alone; the starter, whose commands ask systemd and
-        // chrony, and the unit that reboots, keep theirs -- a `+` command
-        // of a unit with an empty /run sees it empty too.
-        assert!(writer.contains("\nTemporaryFileSystem=/run\n"), "{writer}");
-        let reboot = unit("atomos-update-reboot@.service");
-        for text in [&starter, &reboot] {
-            assert!(!text.contains("TemporaryFileSystem=/run\n"), "{text}");
-            assert!(text.ends_with(UPDATE_CONFINED), "{text}");
-            assert!(
-                text.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
-                "{text}"
-            );
-        }
-        assert!(
-            writer.contains("\nBindPaths=/run/atomos-update\n"),
-            "{writer}"
-        );
-        assert!(!starter.contains("BindPaths"), "{starter}");
-        assert!(!starter.contains("DeviceAllow"), "{starter}");
-        // The writer, systemd's condition first: the slot that runs is
-        // refused before anything else is asked.
-        let conditions: Vec<&str> = writer
-            .lines()
-            .filter(|line| line.starts_with("ExecCondition=") || line.starts_with("ExecStart"))
-            .collect();
-        assert_eq!(
-            conditions,
-            [
-                "ExecCondition=/usr/lib/atomos/atomos-update free %i",
-                "ExecCondition=/usr/lib/atomos/atomos-update newer",
-                "ExecStart=/usr/lib/atomos/atomos-update write %i",
-            ]
-        );
-        // The clock asked by the starter before either writer starts, and
-        // the machine started again by the unit its success starts, which
-        // asks first whether it wrote: a pass a condition skipped starts it
-        // as well.
-        assert!(starter.contains(&format!("\nExecCondition={CLOCK_WAIT}\n")));
-        assert!(writer.contains("\nOnSuccess=atomos-update-reboot@%i.service\n"));
-        assert!(reboot.contains(
-            "\nExecCondition=+/bin/sh -c 'case %i in a|b) ;; *) exit 1;; esac; [ \
-             \"$$(/usr/bin/systemctl show -P Result atomos-update-write@%i.service)\" = success \
-             ]'\n\
-             ExecStart=+/usr/bin/systemctl reboot --no-block\n"
-        ));
-        // Nothing of the writer's runs outside its sandbox: its /run is
-        // empty for such a command too, so systemctl and chronyc there would
-        // find no manager and no chrony (stage 3 at 0ee0371e).
-        assert!(!writer.contains("=+"), "{writer}");
-        // No device of its own: each instance's drop-in allows its own
-        // slot's two partitions, and neither the other's nor the disk.
-        assert!(!writer.contains("DeviceAllow"), "{writer}");
-        assert!(writer.contains("\nDevicePolicy=closed\n"));
         for (slot, other) in [("a", "b"), ("b", "a")] {
-            let devices = unit(&format!(
-                "atomos-update-write@{slot}.service.d/50-slot.conf"
-            ));
-            let allowed: Vec<&str> = devices
+            let writer = unit(&format!("atomos-update-push-{slot}@.service"));
+            for text in [&writer, &reboot, &reporter] {
+                assert!(text.ends_with(UPDATE_CONFINED), "{text}");
+                assert!(text.contains("\nPrivateNetwork=yes\nIPAddressDeny=any\n"));
+            }
+            // Started for a connection, which it reads and answers on; a
+            // refusal a success, as the program ends it.
+            let commands: Vec<&str> = writer
+                .lines()
+                .filter(|line| line.starts_with("Exec") || line.starts_with("Standard"))
+                .collect();
+            assert_eq!(
+                commands,
+                [
+                    format!("ExecStart=/usr/lib/atomos/atomos-update take {slot}"),
+                    "StandardInput=socket".to_owned(),
+                    "StandardOutput=socket".to_owned(),
+                    "StandardError=journal".to_owned(),
+                ]
+            );
+            assert!(writer.contains("\nSuccessExitStatus=3\n"), "{writer}");
+            // The writer sees no socket of systemd's or chrony's in /run --
+            // nothing of the writer's runs outside its sandbox: its /run is
+            // empty for such a command too (stage 3 at 0ee0371e).
+            assert!(writer.contains("\nTemporaryFileSystem=/run\n"), "{writer}");
+            assert!(!writer.contains("=+"), "{writer}");
+            // Its own slot's two partitions, neither the other's nor the
+            // disk.
+            let allowed: Vec<&str> = writer
                 .lines()
                 .filter_map(|line| line.strip_prefix("DeviceAllow="))
                 .collect();
@@ -282,14 +278,168 @@ mod tests {
                     format!("/dev/disk/atomos/{slot} rw"),
                     format!("/dev/disk/atomos/{slot}-verity rw"),
                 ],
-                "{devices}"
+                "{writer}"
             );
-            assert!(!devices.contains(&format!("atomos/{other}")), "{devices}");
             assert!(
-                devices
-                    .lines()
-                    .any(|line| line.trim_matches(['[', ']']) == "Service"),
-                "{devices}"
+                !writer.contains(&format!("/dev/disk/atomos/{other}")),
+                "{writer}"
+            );
+            assert!(writer.contains("\nDevicePolicy=closed\n"));
+            // The machine started again by the unit its success starts, an
+            // instance of the writer's own, which reads what it ended with.
+            assert!(writer.contains("\nOnSuccess=atomos-update-reboot@%p-%i.service\n"));
+            // Its socket: the receiver's account's alone, one push at a time,
+            // listened on from the sockets' target.
+            let socket = unit(&format!("atomos-update-push-{slot}.socket"));
+            assert!(
+                socket.contains(&format!(
+                    "\nListenStream=/run/atomos-update/push-{slot}\nAccept=yes\n"
+                )),
+                "{socket}"
+            );
+            assert!(
+                socket.contains(
+                    "\nSocketUser=atomos-receive\nSocketGroup=atomos-receive\nSocketMode=0600\n\
+                     DirectoryMode=0755\nMaxConnections=1\n"
+                ),
+                "{socket}"
+            );
+            assert!(rootfs.entries().contains_key(&format!(
+                "etc/systemd/system/sockets.target.wants/atomos-update-push-{slot}.socket"
+            )));
+        }
+    }
+
+    #[test]
+    fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alone() {
+        // Decision 0098: a connection on the receiver's port starts an
+        // instance of its own, as an account with no capability, in a
+        // network namespace with no interface but the loopback -- the
+        // connection systemd handed it, and the Unix sockets it hands that
+        // on to, are all it reaches -- given the key the project made for it
+        // by the keyring.
+        let program = program();
+        let rootfs = written(true, Some(&program)).expect("written");
+        let socket = unit_of(&rootfs, "atomos-update-receive.socket");
+        assert!(
+            socket.contains(
+                "\nListenStream=7443\nAccept=yes\n# So many at once, and so many from one \
+                 address: no address holds\n# the receiver for everybody else.\n\
+                 MaxConnections=16\nMaxConnectionsPerSource=4\n"
+            ),
+            "{socket}"
+        );
+        assert!(
+            rootfs.entries().contains_key(
+                "etc/systemd/system/sockets.target.wants/atomos-update-receive.socket"
+            )
+        );
+        let receiver = unit_of(&rootfs, "atomos-update-receive@.service");
+        for line in [
+            "ExecStart=/usr/lib/atomos/atomos-update receive",
+            "StandardInput=socket",
+            "User=atomos-receive",
+            "Group=atomos-receive",
+            "LoadCredential=receiver.key:/run/atomos-keyring/give",
+            "PrivateNetwork=yes",
+            "IPAddressDeny=any",
+            "RestrictAddressFamilies=AF_UNIX",
+            // Each connection's alone (the review of 2026-12-16, L4): no
+            // other instance to signal, of /run its sockets alone, and a
+            // bound on what one connection takes.
+            "PrivatePIDs=yes",
+            "TemporaryFileSystem=/run",
+            "BindReadOnlyPaths=/run/atomos-update",
+            "MemoryMax=64M",
+            "TasksMax=4",
+            "CapabilityBoundingSet=",
+            "NoNewPrivileges=yes",
+            "DevicePolicy=closed",
+        ] {
+            assert!(
+                receiver.lines().any(|written| written == line),
+                "{line}:\n{receiver}"
+            );
+        }
+        assert!(!receiver.contains("AmbientCapabilities"), "{receiver}");
+        // A machine nobody pushes to has none of it.
+        let rootfs = written(false, None).expect("written");
+        assert!(
+            rootfs
+                .read("/etc/systemd/system/atomos-update-receive.socket")
+                .is_none()
+        );
+    }
+
+    /// The unit `name` the updater wrote into `rootfs`, as text.
+    fn unit_of(rootfs: &Rootfs, name: &str) -> String {
+        String::from_utf8(
+            rootfs
+                .read(&format!("/etc/systemd/system/{name}"))
+                .expect(name)
+                .to_vec(),
+        )
+        .expect("text")
+    }
+
+    #[test]
+    fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
+        let program = program();
+        let rootfs = written(true, Some(&program)).expect("written");
+        let unit = |name: &str| unit_of(&rootfs, name);
+        let (reboot, reporter) = (
+            unit("atomos-update-reboot@.service"),
+            unit("atomos-update-report@.service"),
+        );
+        // The reboot asks what the writer ended with -- told its command
+        // alone, not its conditions -- and reboots for a write alone.
+        assert!(
+            reboot.contains(
+                "\nExecStart=+/bin/sh -c '[ \"$$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec \
+                 /usr/bin/systemctl reboot --no-block'\n"
+            ),
+            "{reboot}"
+        );
+        assert!(!reboot.contains("ExecCondition"), "{reboot}");
+        // The reporter reads, as root, and writes nothing; its socket the
+        // receiving account's, a few at a time.
+        assert!(
+            reporter.contains(
+                "\nExecStart=/usr/lib/atomos/atomos-update report\nStandardInput=socket\n\
+                 StandardOutput=socket\n"
+            ),
+            "{reporter}"
+        );
+        assert!(
+            reporter.contains("\nTemporaryFileSystem=/run\n"),
+            "{reporter}"
+        );
+        assert!(!reporter.contains("ReadWritePaths"), "{reporter}");
+        assert!(!reporter.contains("DeviceAllow"), "{reporter}");
+        let socket = unit("atomos-update-report.socket");
+        assert!(
+            socket.contains("\nListenStream=/run/atomos-update/report\nAccept=yes\n"),
+            "{socket}"
+        );
+        assert!(socket.contains("\nMaxConnections=4\n"), "{socket}");
+        assert!(
+            rootfs.entries().contains_key(
+                "etc/systemd/system/sockets.target.wants/atomos-update-report.socket"
+            )
+        );
+        // Nothing asks for a version by itself: no timer, no fetcher.
+        for gone in [
+            "atomos-update.timer",
+            "atomos-update.service",
+            "atomos-update-fetch.socket",
+            "atomos-update-fetch@.service",
+            "timers.target.wants/atomos-update.timer",
+        ] {
+            assert!(
+                rootfs
+                    .read(&format!("/etc/systemd/system/{gone}"))
+                    .is_none(),
+                "{gone}"
             );
         }
     }
@@ -324,6 +474,47 @@ mod tests {
     }
 
     #[test]
+    fn the_clock_s_unit_asks_chrony_again_for_every_push_and_never_fails() {
+        // Outside the sandbox, after chrony, the mark left or taken away,
+        // and the unit never failed: a clock not set is the writer's
+        // refusal, which the administrator reads (decision 0098).
+        let program = program();
+        let rootfs = written(true, Some(&program)).expect("written");
+        let unit = |name: &str| {
+            String::from_utf8(
+                rootfs
+                    .read(&format!("/etc/systemd/system/{name}"))
+                    .expect(name)
+                    .to_vec(),
+            )
+            .expect("text")
+        };
+        let writer = unit("atomos-update-push-a@.service");
+        let clock = unit("atomos-update-clock.service");
+        for line in [
+            "\nType=oneshot\n",
+            "\nAfter=chrony.service\n",
+            "\nRuntimeDirectory=atomos-update-clock\n",
+            "\nRuntimeDirectoryPreserve=yes\n",
+            "\nExecStart=+/bin/sh -c 'rm -f /run/atomos-update-clock/synchronised; \
+             /usr/bin/chronyc -n waitsync 60 1 0 5 >/dev/null 2>&1 && \
+             : >/run/atomos-update-clock/synchronised; exit 0'\n",
+            "\nPrivateNetwork=yes\n",
+        ] {
+            assert!(clock.contains(line), "{line:?}: {clock}");
+        }
+        assert!(clock.ends_with(UPDATE_CONFINED), "{clock}");
+        assert!(
+            !clock.contains("RemainAfterExit"),
+            "asked again for every push: {clock}"
+        );
+        assert!(
+            !writer.contains("time-sync") && !writer.contains("time-wait"),
+            "{writer}"
+        );
+    }
+
+    #[test]
     fn the_writer_waits_for_the_clock_and_a_version_on_trial_falls_back_by_itself() {
         let program = program();
         let rootfs = written(true, Some(&program)).expect("written");
@@ -336,25 +527,31 @@ mod tests {
             )
             .expect("text")
         };
-        let (starter, writer, fetcher) = (
-            unit("atomos-update.service"),
-            unit("atomos-update-write@.service"),
-            unit("atomos-update-fetch@.service"),
+        let writer = unit("atomos-update-push-a@.service");
+        // Not held back by a unit failed since the version that runs was
+        // marked good: the program holds it to that.
+        assert!(
+            !writer.contains("Requires=boot-complete.target"),
+            "{writer}"
         );
-        for text in [&starter, &writer] {
-            // Not held back by a unit failed since the version that runs
-            // was marked good: the program holds it to that.
-            assert!(!text.contains("Requires=boot-complete.target"), "{text}");
-            assert!(text.contains("\nAfter=boot-complete.target systemd-bless-boot.service"));
-            // No unit of the clock's: the starter asks chrony, a while at
-            // most, and the time-sync target -- which would hold back every
-            // unit ordered after it while no source is reached -- is not
-            // pulled in.
-            assert!(
-                !text.contains("time-sync") && !text.contains("time-wait"),
-                "{text}"
-            );
-        }
+        // After the minimum is read and raised, and after the clock's unit
+        // asked chrony again, for this push, whether it set the clock --
+        // five minutes at most, its answer shown the writer read-only: the
+        // time-sync target, which would hold back every unit ordered after
+        // it while no source is reached, is not pulled in. A clock not set
+        // is a refusal the administrator reads (decision 0098).
+        assert!(
+            writer.contains(
+                "\nWants=atomos-update-clock.service\nAfter=boot-complete.target \
+                 systemd-bless-boot.service atomos-update-floor.service \
+                 atomos-update-raise.service atomos-update-clock.service\n"
+            ),
+            "{writer}"
+        );
+        assert!(
+            writer.contains("\nBindReadOnlyPaths=-/run/atomos-update-clock\n"),
+            "{writer}"
+        );
         assert!(
             CLOCK_WAIT.starts_with("+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 1 0 10 ")
                 && CLOCK_WAIT.contains("<5>atomos-update: the clock is not set")
@@ -374,17 +571,17 @@ mod tests {
             ),
             "{writer}"
         );
-        for text in [&starter, &writer, &fetcher] {
-            assert!(!text.contains("\nReadOnlyPaths=/dev"), "{text}");
-        }
-        // The starter and the fallback, root's too, each in a PID namespace
-        // of its own (§12b), though every command of theirs runs outside it.
+        assert!(!writer.contains("\nReadOnlyPaths=/dev"), "{writer}");
+        // The reporter, root's too, in a PID namespace of its own (§12b),
+        // and a minute at most.
+        let reporter = unit("atomos-update-report@.service");
         assert!(
-            starter.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
-            "{starter}"
+            reporter.contains("\nRestrictAddressFamilies=AF_UNIX\nTemporaryFileSystem=/run\n"),
+            "{reporter}"
         );
-        assert!(!starter.contains("BindReadOnlyPaths=/dev"), "{starter}");
-        assert!(fetcher.contains("\nRuntimeMaxSec=1d\n"), "{fetcher}");
+        assert!(reporter.contains("\nPrivatePIDs=yes\n"), "{reporter}");
+        assert!(!reporter.contains("BindReadOnlyPaths=/dev"), "{reporter}");
+        assert!(reporter.contains("\nRuntimeMaxSec=1min\n"), "{reporter}");
         // A version on trial whose boot did not complete within the trial
         // window is started again, and nothing else is.
         let (fallback, timer) = (
@@ -403,11 +600,11 @@ mod tests {
             ),
             "{fallback}"
         );
-        // Every command of the starter's, the reboot's and the fallback's
-        // runs outside the sandbox, and so none is given a /run of its own:
-        // systemd mounts it for those commands too.
+        // Every command of the reboot's and the fallback's runs outside
+        // the sandbox, and so none is given a /run of its own: systemd
+        // mounts it for those commands too.
         let reboot = unit("atomos-update-reboot@.service");
-        for text in [&starter, &reboot, &fallback] {
+        for text in [&reboot, &fallback] {
             assert!(!text.contains("TemporaryFileSystem=/run"), "{text}");
             for line in text.lines().filter(|line| line.starts_with("Exec")) {
                 assert!(line.contains("=+"), "{line}");
@@ -429,6 +626,10 @@ mod tests {
             String::from_utf8(rootfs.read(ON_TRIAL).expect("there").to_vec()).expect("text");
         // Where atomos-init looks for it, and for the units it is laid over.
         assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
+        assert_eq!(
+            atomos_config::schema::update::ON_TRIAL_NAMED,
+            atomos_init::slot::ON_TRIAL_NAMED
+        );
         assert_eq!(&crate::build::UNITS[1..], atomos_init::slot::UNITS);
         assert!(on_trial.ends_with("\nFailureAction=reboot\n"), "{on_trial}");
         // And emergency and rescue mode, in the same window.
@@ -499,12 +700,7 @@ mod tests {
         // atomos_modules::systemd::boot_critical links it -- and the
         // minimum version's alike; a unit the target merely wants is none.
         let mut config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        config.published = Some(Published {
-            project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
-            at: atomos_config::error::Location { line: 1, column: 1 },
-            administrators: Vec::new(),
-        });
+        pushed_to(&mut config);
         let checked = || {
             let mut rootfs = Rootfs::new();
             for (wanted, unit) in [
@@ -733,16 +929,16 @@ mod tests {
             )
             .expect("text")
         };
-        let (writer, starter) = (
-            unit("atomos-update-write@.service"),
-            unit("atomos-update.service"),
+        let (writer, reporter) = (
+            unit("atomos-update-push-b@.service"),
+            unit("atomos-update-report@.service"),
         );
         // The writer judges by what they read, after them, shown it read-only.
         assert!(
             writer.contains(
                 "\nAfter=boot-complete.target systemd-bless-boot.service \
                  atomos-update-floor.service atomos-update-raise.service \
-                 atomos-update-fetch.socket\n"
+                 atomos-update-clock.service\n"
             ),
             "{writer}"
         );
@@ -761,10 +957,19 @@ mod tests {
             "/run/atomos-init/root-hash"
         );
         assert!(!writer.contains("tpmrm0"), "{writer}");
+        // The report says the minimum the units read, after them, and what
+        // atomos-init recorded: shown both read-only, and no TPM.
         assert!(
-            starter.contains("\nAfter=boot-complete.target systemd-bless-boot.service atomos-update-raise.service\n"),
-            "{starter}"
+            reporter.contains("\nAfter=atomos-update-floor.service\n"),
+            "{reporter}"
         );
+        for shown in ["-/run/atomos-update-floor", "-/run/atomos-init"] {
+            assert!(
+                reporter.contains(&format!("\nBindReadOnlyPaths={shown}\n")),
+                "{reporter}"
+            );
+        }
+        assert!(!reporter.contains("tpmrm0"), "{reporter}");
         let link = |path: &str| {
             rootfs
                 .entries()
@@ -782,6 +987,43 @@ mod tests {
                     "../{unit}"
                 ))),
                 "{wanted}/{unit}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_machine_updated_by_stick_alone_keeps_the_minimum_and_listens_for_no_push() {
+        // Decision 0098: `updates.reachable_from: []` -- the minimum read
+        // and raised, the fallback, and no socket, writer, clock or report.
+        let program = program();
+        let mut config =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        pushed_to(&mut config);
+        let (referenced, defined) = (config.name.referenced, config.name.defined);
+        config.updates = Some(atomos_config::Spanned::new(
+            atomos_config::schema::update::Updates {
+                reachable_from: atomos_config::Spanned::new(Vec::new(), referenced, defined),
+            },
+            referenced,
+            defined,
+        ));
+        let mut rootfs = Rootfs::new();
+        updater_written(&config, &mut rootfs, Some(&program)).expect("written");
+        let units: Vec<&String> = rootfs
+            .entries()
+            .keys()
+            .filter(|path| path.starts_with("etc/systemd/system/"))
+            .collect();
+        for unit in [FLOOR, RAISE, "atomos-update-fallback.timer"] {
+            assert!(
+                units.iter().any(|path| path.ends_with(&format!("/{unit}"))),
+                "{unit}: {units:?}"
+            );
+        }
+        for absent in ["push", "report", "clock", "reboot", "sockets.target.wants"] {
+            assert!(
+                !units.iter().any(|path| path.contains(absent)),
+                "{absent}: {units:?}"
             );
         }
     }
@@ -810,7 +1052,7 @@ mod tests {
         // of the unit that requires it -- as systemd-time-wait-sync did,
         // which ships in the timesyncd that chrony's package conflicts
         // with. Ordering alone (After=, Before=) needs none.
-        let units = crate::build::updater_units();
+        let units = crate::build::updater_units(true);
         let written: Vec<&str> = units.iter().map(|(name, _)| name.as_str()).collect();
         // systemd's own: its package's targets, and the TPM's device, which
         // the kernel names and udev tags for systemd.
@@ -846,15 +1088,15 @@ mod tests {
             )
             .expect("text")
         };
-        assert!(
-            unit("atomos-update-fetch@.service")
-                .contains("\nDynamicUser=yes\nPrivateDevices=yes\n")
-        );
-        assert!(
-            unit("atomos-update-fetch.socket")
-                .contains("\nListenStream=/run/atomos-update/fetch\nAccept=yes\n")
-        );
-        assert!(unit("atomos-update.timer").contains("\nUnit=atomos-update.service\n"));
+        // Each socket a push or a report arrives on, listened on from the
+        // sockets' target.
+        for socket in [
+            "atomos-update-push-a.socket",
+            "atomos-update-push-b.socket",
+            "atomos-update-report.socket",
+        ] {
+            assert!(unit(socket).contains("\nAccept=yes\n"), "{socket}");
+        }
         let link = |path: &str| {
             rootfs
                 .entries()
@@ -867,12 +1109,21 @@ mod tests {
                 "../atomos-update-fallback.timer".to_owned()
             ))
         );
-        assert_eq!(
-            link("/etc/systemd/system/timers.target.wants/atomos-update.timer"),
-            Some(atomos_modulekit::rootfs::Content::Symlink(
-                "../atomos-update.timer".to_owned()
-            ))
-        );
+        for socket in [
+            "atomos-update-push-a.socket",
+            "atomos-update-push-b.socket",
+            "atomos-update-report.socket",
+        ] {
+            assert_eq!(
+                link(&format!(
+                    "/etc/systemd/system/sockets.target.wants/{socket}"
+                )),
+                Some(atomos_modulekit::rootfs::Content::Symlink(format!(
+                    "../{socket}"
+                ))),
+                "{socket}"
+            );
+        }
         assert_eq!(written(false, None).expect("written").read(PROGRAM), None);
         let handed = written(false, Some(&program)).expect_err("handed one");
         assert!(matches!(handed, Error::Update(false)), "{handed:?}");
@@ -884,8 +1135,8 @@ mod tests {
         let missing = written(true, None).expect_err("none handed");
         assert_eq!(
             missing.to_string(),
-            "the configuration takes its updates from an address, and the build was handed \
-             no atomos-update for it"
+            "the configuration takes the versions an administrator pushes, and the build was \
+             handed no atomos-update for it"
         );
         assert!(matches!(
             written(true, Some(b"no program")),
@@ -894,12 +1145,7 @@ mod tests {
         // A directory where it goes is said.
         let mut config =
             atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        config.published = Some(Published {
-            project: "office".to_owned(),
-            from: "https://a.example/".to_owned(),
-            at: atomos_config::error::Location { line: 1, column: 1 },
-            administrators: Vec::new(),
-        });
+        pushed_to(&mut config);
         let mut rootfs = Rootfs::new();
         rootfs
             .directory(PROGRAM, 0o755, atomos_modulekit::rootfs::Owner::ROOT)

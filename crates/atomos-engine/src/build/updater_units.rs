@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The units of `atomos-update` (decision 0067), root's -- written by the
+//! The units of `atomos-update` (decisions 0067 and 0098) -- written by the
 //! build, as the keyring's are, rather than through the unit module, which
-//! offers no service of root's (§12): the starter, the writer and its
-//! slots, the fetcher, the fallback, the reboot and the minimum's
-//! (decision 0078), each confined by what it is written with.
+//! offers no service of root's (§12): the receiver's socket an
+//! administrator's `atomos publish` reaches and the receiver it starts, each
+//! slot's socket the receiver hands a pushed version to and the writer it
+//! starts, the report's socket and its reporter, the reboot, the fallback
+//! and the minimum's (decision 0078), each confined by what it is written
+//! with.
 
 use atomos_config::schema::update::{
-    CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FETCHER, FETCHING_AT, FLOOR, MARKED_GOOD, PROGRAM, RAISE,
-    RAISE_TIMEOUT, REBOOT, SLOT_LINKS, SLOTS, SOCKET, STARTER, STILL_ON_TRIAL, TIMER, WRITER,
+    CLOCK, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, MARKED_GOOD, PROGRAM, RAISE, RAISE_TIMEOUT,
+    REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, RECEIVER_SOCKET, REPORT_SOCKET,
+    REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS, STILL_ON_TRIAL, TAKE_REFUSED, push_socket,
+    pushed_at, writer,
 };
+use atomos_config::schema::vault::GIVE;
 
 use super::KEYRING_UNIT;
 
-/// What the writer is confined by beyond the starter: alone in a PID
+/// What the writer is confined by beyond the rest: alone in a PID
 /// namespace of its own -- root, it could otherwise signal PID 1, which
 /// stops, starts and reboots on signals, and every other root process --
 /// and `/dev` read-only, so that no link udev made is replaced; a device
 /// node on a read-only `/dev` opens as `DeviceAllow=` allows. PID 1 there,
 /// it takes no signal it has no handler for but `SIGKILL`, which a stop
 /// sends at once -- what it cuts short, a power cut could, and the next
-/// pass tidies -- rather than after a minute and a half; and a day is the
+/// push tidies -- rather than after a minute and a half; and a day is the
 /// most it runs, the free slot without a version meanwhile. Not
 /// `PrivateDevices=`, whose `/dev` holds neither udev's links to the
 /// slots, which the writer finds the free one by, nor their partitions:
@@ -40,15 +46,16 @@ TimeoutStartSec=1d";
 /// runs is held to (decision 0078).
 const BOOTED: &str = "/run/atomos-init";
 
-/// How the updater's units of root's but the writer -- the starter, the
-/// fallback and the reboot, whose commands that reach systemd run outside
-/// the sandbox (`+`), and the minimum's -- are written all the same: in a
+/// How the updater's units of root's but the writer -- the fallback and the
+/// reboot, whose commands that reach systemd run outside the sandbox
+/// (`+`), and the minimum's -- are written all the same: in a
 /// PID namespace of their own, as every unit of root's written for the
 /// machine is (§12b), so that a command later written without `+` signals
 /// nobody either.
 const ROOT_ALONE: &str = "PrivatePIDs=yes";
 
-/// How the writer -- root -- sees `/run`: as nothing but what it is given,
+/// How the writer and the reporter -- root -- see `/run`: as nothing but
+/// what each is given,
 /// so that no socket of systemd's or chrony's is there for root in the
 /// sandbox to reach. An empty `/run` of its own, rather than a list of
 /// sockets taken away: a socket a later systemd adds is not there either.
@@ -91,56 +98,58 @@ DevicePolicy=closed
 ";
 
 /// The updater's units, by file name under the units' directory, and what
-/// each says: the timer, the unit it starts, the writer's template and each
-/// slot's instance's devices, the socket and the fetcher.
-pub(crate) fn updater_units() -> Vec<(String, String)> {
-    let instances: Vec<String> = SLOTS.into_iter().map(writer_instance).collect();
-    let instances = instances.join(" ");
-    let mut units = vec![
-        (
-            TIMER.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Ask for a newer version of this machine\n\
-                 \n\
-                 [Timer]\n\
-                 OnBootSec=15min\n\
-                 OnUnitInactiveSec=6h\n\
-                 RandomizedDelaySec=30min\n\
-                 Unit={STARTER}\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=timers.target\n"
-            ),
-        ),
-        (
-            STARTER.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Start the writer of a newer version for this machine's free slot\n\
-                 After=boot-complete.target systemd-bless-boot.service {RAISE}\n\
-                 \n\
-                 [Service]\n\
-                 Type=oneshot\n\
-                 # The clock set by a source that proved who it is, five minutes at\n\
-                 # most, or the pass skipped and said: the writers cannot ask chrony.\n\
-                 ExecCondition={CLOCK_WAIT}\n\
-                 # Both slots' writers: systemd runs the free slot's alone, as each\n\
-                 # instance's first condition refuses the slot the machine runs from.\n\
-                 ExecStart=+/usr/bin/systemctl start --no-block {instances}\n\
-                 PrivateNetwork=yes\n\
-                 IPAddressDeny=any\n\
-                 RestrictAddressFamilies=AF_UNIX\n\
-                 {ROOT_ALONE}\n\
-                 {UPDATE_CONFINED}"
-            ),
-        ),
-    ];
-    units.extend(writer_units());
-    units.extend(fetcher_units());
+/// each says: the fallback's and the minimum's, and -- where the machine's
+/// receiver runs, versions `pushed` and not taken by stick alone -- the
+/// receiver's socket and the receiver, each slot's socket and writer, the
+/// clock's, the reboot, and the report's socket and reporter.
+pub(crate) fn updater_units(pushed: bool) -> Vec<(String, String)> {
+    let mut units = Vec::new();
+    if pushed {
+        units.extend(receiver_units());
+        units.extend(writer_units());
+        units.push(clock_unit());
+        units.extend(reporter_units());
+    }
     units.extend(fallback_units());
     units.extend(floor_units());
     units
+}
+
+/// The unit each push's writer wants and starts after ([`CLOCK`]): chrony
+/// asked outside the sandbox -- whose `ProtectClock=` refuses even reading
+/// the kernel's state of the clock -- for five minutes at most whether it
+/// set the clock from a source that proved who it is, the answer left
+/// where the writer reads it, and nothing else. Asked again for every
+/// push: it keeps nothing once it ended, but the directory it answers in.
+fn clock_unit() -> (String, String) {
+    use atomos_image::floor::{CLOCK_ASKED_EVERY, PUSH_CLOCK, PUSH_CLOCK_PATIENCE};
+    let runtime = PUSH_CLOCK.trim_start_matches("/run/");
+    let clock = in_unit(&atomos_image::floor::clock_commands(
+        PUSH_CLOCK,
+        PUSH_CLOCK_PATIENCE,
+        CLOCK_ASKED_EVERY,
+    ));
+    (
+        CLOCK.to_owned(),
+        format!(
+            "[Unit]\n\
+             Description=Ask chrony whether it set the clock a pushed version is judged by\n\
+             After=chrony.service\n\
+             \n\
+             [Service]\n\
+             Type=oneshot\n\
+             # Five minutes for the clock, and what is left of a minute.\n\
+             TimeoutStartSec=6min\n\
+             RuntimeDirectory={runtime}\n\
+             RuntimeDirectoryPreserve=yes\n\
+             ExecStart=+/bin/sh -c '{clock}'\n\
+             PrivateNetwork=yes\n\
+             IPAddressDeny=any\n\
+             RestrictAddressFamilies=AF_UNIX\n\
+             {ROOT_ALONE}\n\
+             {UPDATE_CONFINED}"
+        ),
+    )
 }
 
 /// The units that keep the minimum version in the machine's TPM (decision
@@ -374,136 +383,251 @@ pub(crate) fn rescued_on_trial() -> String {
     )
 }
 
-/// The writer's template, and each slot's instance's devices: its own
-/// slot's two partitions.
-fn writer_units() -> Vec<(String, String)> {
-    // The directory of the fetcher's socket: what the writer sees of /run.
-    let fetching = FETCHING_AT
+/// How many connections the receiver takes at once, and how many from one
+/// address: a push and the reports an administrator's `atomos publish`
+/// asks while it waits are one connection each, one after the other, so
+/// four from one address leave room for a second administrator, a client
+/// whose last connection is still closing, and nothing an address alone
+/// can hold the rest of (§12, a limit counted per source).
+const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
+
+/// How each instance of the receiver is kept from the others, which run as
+/// the same account: a PID namespace of its own, so that one taken over
+/// before its handshake cannot signal another administrator's push away.
+const RECEIVER_ALONE: &str = ROOT_ALONE;
+
+/// The memory one instance of the receiver may take: the program, OpenSSL
+/// and a piece of a file in flight are a few megabytes; a connection that
+/// makes it take more is cut, and no other's is.
+const RECEIVER_MEMORY: &str = "64M";
+
+/// The tasks one instance of the receiver may run: it runs one, and starts
+/// none.
+const RECEIVER_TASKS: u32 = 4;
+
+/// The receiver's socket and the receiver it starts for each connection
+/// (decision 0098): on [`RECEIVE_PORT`], open on the networks
+/// `updates.reachable_from` says alone (the firewall's opening), as many at
+/// once as [`RECEIVER_CONNECTIONS`] says. The receiver runs as its account
+/// with no capability and none to gain, in a network namespace of its own
+/// -- the connection systemd accepted is the one it serves -- and a PID
+/// namespace of its own, opening Unix sockets alone, the push's and the
+/// report's, the one directory of `/run` it sees; given the key its
+/// project made for the machine by the keyring, in memory; and for a day
+/// at most, as long as a push is written.
+fn receiver_units() -> [(String, String); 2] {
+    let (connections, per_source) = RECEIVER_CONNECTIONS;
+    let keyring = KEYRING_UNIT
         .rsplit_once('/')
-        .map_or(FETCHING_AT, |(directory, _)| directory);
+        .map_or(KEYRING_UNIT, |(_, name)| name);
+    [
+        (
+            RECEIVER_SOCKET.to_owned(),
+            format!(
+                "[Unit]\n\
+                 Description=Where an administrator's atomos publish reaches this machine\n\
+                 \n\
+                 [Socket]\n\
+                 ListenStream={RECEIVE_PORT}\n\
+                 Accept=yes\n\
+                 # So many at once, and so many from one address: no address holds\n\
+                 # the receiver for everybody else.\n\
+                 MaxConnections={connections}\n\
+                 MaxConnectionsPerSource={per_source}\n\
+                 NoDelay=yes\n\
+                 KeepAlive=yes\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=sockets.target\n"
+            ),
+        ),
+        (
+            RECEIVER.to_owned(),
+            format!(
+                "[Unit]\n\
+                 Description=Receive what an administrator's atomos publish sends, over mutual TLS\n\
+                 # The key it answers with is the vault's, which the keyring gives.\n\
+                 After={keyring}\n\
+                 \n\
+                 [Service]\n\
+                 # The connection, which it completes mutual TLS on before it reads\n\
+                 # anything of it, and hands to the free slot's writer or the report.\n\
+                 ExecStart={PROGRAM} receive\n\
+                 StandardInput=socket\n\
+                 StandardOutput=journal\n\
+                 StandardError=journal\n\
+                 User={RECEIVE_ACCOUNT}\n\
+                 Group={RECEIVE_ACCOUNT}\n\
+                 LoadCredential={RECEIVER_KEY}:{GIVE}\n\
+                 RuntimeMaxSec=1d\n\
+                 PrivateNetwork=yes\n\
+                 IPAddressDeny=any\n\
+                 RestrictAddressFamilies=AF_UNIX\n\
+                 # Each connection's alone: no other instance of its account's to\n\
+                 # signal, and of /run the push's and the report's sockets alone.\n\
+                 {RECEIVER_ALONE}\n\
+                 TemporaryFileSystem=/run\n\
+                 BindReadOnlyPaths={SOCKETS}\n\
+                 # One process, relaying piece by piece: what one connection may\n\
+                 # take of the machine.\n\
+                 MemoryMax={RECEIVER_MEMORY}\n\
+                 TasksMax={RECEIVER_TASKS}\n\
+                 {UPDATE_CONFINED}"
+            ),
+        ),
+    ]
+}
+
+/// A socket of the updater's, `described`, bound at `at` for the receiver's
+/// account alone, an instance of its service started for each connection,
+/// `connections` at a time at most.
+fn socket(described: &str, at: &str, connections: u32) -> String {
+    format!(
+        "[Unit]\n\
+         Description={described}\n\
+         \n\
+         [Socket]\n\
+         ListenStream={at}\n\
+         Accept=yes\n\
+         # The receiver's account, alone: it hands an administrator's\n\
+         # connection here once it admitted it, and nothing else reaches it.\n\
+         SocketUser={RECEIVE_ACCOUNT}\n\
+         SocketGroup={RECEIVE_ACCOUNT}\n\
+         SocketMode=0600\n\
+         DirectoryMode=0755\n\
+         MaxConnections={connections}\n\
+         \n\
+         [Install]\n\
+         WantedBy=sockets.target\n"
+    )
+}
+
+/// Each slot's socket a pushed version arrives on, the writer's template
+/// it starts, one instance a connection, and the reboot each writer starts
+/// once it ends (decision 0098). Each slot's own writer, rather than one
+/// template whose instance names the slot: a socket's instances are named
+/// by the connection, and each slot's are allowed its own two partitions
+/// alone.
+fn writer_units() -> Vec<(String, String)> {
     let floor = atomos_image::floor::DIRECTORY;
-    let reboot = REBOOT.replace("@.", "@%i.");
-    let mut units = vec![(
-        WRITER.to_owned(),
-        format!(
-            "[Unit]\n\
-                 Description=Write a newer version of this machine into its slot %i\n\
+    let clock = atomos_image::floor::PUSH_CLOCK;
+    let reboot = REBOOT.replace("@.", "@%p-%i.");
+    let mut units = Vec::new();
+    for slot in SLOTS {
+        units.push((
+            push_socket(slot),
+            socket(
+                &format!("Where a version an administrator pushes into slot {slot} arrives"),
+                &pushed_at(slot),
+                1,
+            ),
+        ));
+        units.push((
+            writer(slot),
+            format!(
+                "[Unit]\n\
+                 Description=Write a version an administrator pushes into slot {slot}\n\
                  # After the version that runs, where it was on trial, is marked good:\n\
                  # the slot it would write is the one the machine falls back to. The\n\
-                 # program holds it to that itself, by the UKI's name on the ESP --\n\
-                 # and a version marked good is written over a unit that failed\n\
-                 # since, which a later version may mend.\n\
-                 # After the minimum version is read and raised: what the writer\n\
-                 # judges a manifest by.\n\
-                 After=boot-complete.target systemd-bless-boot.service {FLOOR} {RAISE} {SOCKET}\n\
-                 Wants={SOCKET}\n\
+                 # program holds it to that itself, by the UKI's name on the ESP.\n\
+                 # After the minimum version is read and raised, and chrony asked\n\
+                 # again whether it set the clock: what the writer judges a manifest\n\
+                 # and an administrator's key by, and refuses to judge without.\n\
+                 Wants={CLOCK}\n\
+                 After=boot-complete.target systemd-bless-boot.service {FLOOR} {RAISE} {CLOCK}\n\
                  # The machine started again into what it wrote, by a unit that can\n\
-                 # ask systemd -- started after a skipped pass too, it asks first.\n\
+                 # ask systemd -- a refusal ends {TAKE_REFUSED}, a success too, and starts nothing.\n\
                  OnSuccess={reboot}\n\
                  \n\
                  [Service]\n\
                  Type=oneshot\n\
-                 # Started for the free slot alone: the instance for the slot the\n\
-                 # machine runs from is refused here, before anything runs. A\n\
-                 # version's UKI names its root hash and no slot, so no condition\n\
-                 # on the command line tells the two apart; the program reads which\n\
-                 # slot the machine runs from as the writer does, and refuses it again.\n\
-                 ExecCondition={PROGRAM} free %i\n\
-                 ExecCondition={PROGRAM} newer\n\
-                 ExecStart={PROGRAM} write %i\n\
-                 # Its own slot's two partitions, which each instance's drop-in\n\
-                 # allows, and no other device.\n\
+                 # The connection the version arrives on, and what the program\n\
+                 # says of it, back to the administrator's command through the\n\
+                 # receiver; the slot the machine runs from refused by the program,\n\
+                 # which reads it as the receiver did.\n\
+                 ExecStart={PROGRAM} take {slot}\n\
+                 StandardInput=socket\n\
+                 StandardOutput=socket\n\
+                 StandardError=journal\n\
+                 SuccessExitStatus={TAKE_REFUSED}\n\
+                 # The slot's two partitions -- not the other slot's, nor the disk,\n\
+                 # whose table no update writes -- and no other device.\n\
+                 DeviceAllow={SLOT_LINKS}/{slot} rw\n\
+                 DeviceAllow={SLOT_LINKS}/{slot}-verity rw\n\
                  PrivateNetwork=yes\n\
                  IPAddressDeny=any\n\
                  RestrictAddressFamilies=AF_UNIX\n\
                  {UNREACHED}\n\
-                 BindPaths={fetching}\n\
                  # What the minimum version's units read of the TPM, which the\n\
                  # writer cannot reach: nothing is written where it is not there.\n\
                  BindReadOnlyPaths=-{floor}\n\
+                 # Whether chrony set the clock, as the clock's unit asked it.\n\
+                 BindReadOnlyPaths=-{clock}\n\
                  # What atomos-init recorded of the system it verified: what the\n\
                  # manifest of the version that runs is held to.\n\
                  BindReadOnlyPaths=-{BOOTED}\n\
                  ReadWritePaths=/efi\n\
                  {WRITER_ALONE}\n\
                  {UPDATE_CONFINED}"
-        ),
-    )];
+            ),
+        ));
+    }
     units.push((
         REBOOT.to_owned(),
         format!(
             "[Unit]\n\
-             Description=Start this machine again into the version written into slot %i\n\
+             Description=Start this machine again into the version %i wrote\n\
              \n\
              [Service]\n\
              Type=oneshot\n\
-             # A slot's writer -- no other instance, a claim's -- wrote, not skipped.\n\
-             ExecCondition=+/bin/sh -c 'case %i in {slots}) ;; *) exit 1;; esac; \
-             [ \"$$(/usr/bin/systemctl show -P Result {writer}@%i.service)\" = success ]'\n\
-             ExecStart=+/usr/bin/systemctl reboot --no-block\n\
+             # A writer that wrote, ended 0: one that refused ended {TAKE_REFUSED}, a success\n\
+             # too. What it ended with is told the command of an OnSuccess= unit\n\
+             # alone -- not its conditions -- and to one of its own alone, as the\n\
+             # instance named by the writer's is. Outside the sandbox (+):\n\
+             # systemctl asks systemd.\n\
+             ExecStart=+/bin/sh -c '[ \"$$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; \
+             exec /usr/bin/systemctl reboot --no-block'\n\
              PrivateNetwork=yes\n\
              IPAddressDeny=any\n\
              RestrictAddressFamilies=AF_UNIX\n\
              {ROOT_ALONE}\n\
-             {UPDATE_CONFINED}",
-            writer = WRITER.trim_end_matches("@.service"),
-            slots = SLOTS.join("|"),
+             {UPDATE_CONFINED}"
         ),
     ));
-    for slot in SLOTS {
-        units.push((
-            format!("{}.d/50-slot.conf", writer_instance(slot)),
-            format!(
-                "# Slot {slot}'s writer: the slot's two partitions -- not the other\n\
-                 # slot's, nor the disk, whose table no update writes.\n\
-                 [Service]\n\
-                 DeviceAllow={SLOT_LINKS}/{slot} rw\n\
-                 DeviceAllow={SLOT_LINKS}/{slot}-verity rw\n"
-            ),
-        ));
-    }
     units
 }
 
-/// The writer's instance for the slot `slot`.
-fn writer_instance(slot: &str) -> String {
-    WRITER.replace("@.", &format!("@{slot}."))
-}
-
-/// The fetcher's socket and its template, one instance a connection.
-fn fetcher_units() -> [(String, String); 2] {
+/// The socket the machine's report is asked on and the reporter's template
+/// it starts, one instance a connection: root, reading what the writer
+/// reads -- the ESP, the minimum and what `atomos-init` recorded -- and
+/// writing nothing.
+fn reporter_units() -> [(String, String); 2] {
+    let floor = atomos_image::floor::DIRECTORY;
     [
         (
-            SOCKET.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Where the writer of an update asks for its files\n\
-                 \n\
-                 [Socket]\n\
-                 ListenStream={FETCHING_AT}\n\
-                 Accept=yes\n\
-                 SocketMode=0600\n\
-                 DirectoryMode=0700\n\
-                 MaxConnections=4\n"
-            ),
+            REPORT_SOCKET.to_owned(),
+            socket("Where this machine's report is asked", REPORTED_AT, 4),
         ),
         (
-            FETCHER.to_owned(),
+            REPORTER.to_owned(),
             format!(
                 "[Unit]\n\
-                 Description=Fetch a file of an update over HTTPS for {WRITER}\n\
+                 Description=Say this machine's report: its version, proven or not, and its boot\n\
+                 After={FLOOR}\n\
                  \n\
                  [Service]\n\
-                 ExecStart={PROGRAM} fetch\n\
+                 ExecStart={PROGRAM} report\n\
                  StandardInput=socket\n\
                  StandardOutput=socket\n\
                  StandardError=journal\n\
-                 DynamicUser=yes\n\
-                 PrivateDevices=yes\n\
-                 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\n\
-                 # A day: a system of eight gibibytes over a link of a megabit;\n\
-                 # one ended sooner is handed over in part, and tried again.\n\
-                 RuntimeMaxSec=1d\n\
+                 RuntimeMaxSec=1min\n\
+                 PrivateNetwork=yes\n\
+                 IPAddressDeny=any\n\
+                 RestrictAddressFamilies=AF_UNIX\n\
+                 {UNREACHED}\n\
+                 BindReadOnlyPaths=-{floor}\n\
+                 BindReadOnlyPaths=-{BOOTED}\n\
+                 {ROOT_ALONE}\n\
                  {UPDATE_CONFINED}"
             ),
         ),

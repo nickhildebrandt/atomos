@@ -17,6 +17,7 @@ use std::path::Path;
 
 use atomos_testkit::timeout::Timeout;
 
+use common::copied;
 use common::manual::{blocks_of, reader};
 use common::transcript::{held, shown};
 
@@ -25,20 +26,6 @@ const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli.md");
 
 /// The example projects it names.
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
-
-/// `from` copied whole to `to`.
-fn copied(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("a directory");
-    for entry in std::fs::read_dir(from).expect("a directory of examples/") {
-        let entry = entry.expect("listed");
-        let path = entry.path();
-        if path.is_dir() {
-            copied(&path, &to.join(entry.file_name()));
-        } else {
-            std::fs::copy(&path, to.join(entry.file_name())).expect("copied");
-        }
-    }
-}
 
 #[test]
 fn the_restore_transcript_says_what_atomos_restore_says_and_writes_the_order_the_build_reads() {

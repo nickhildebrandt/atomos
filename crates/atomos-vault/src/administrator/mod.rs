@@ -15,9 +15,12 @@
 //! project's vault is encrypted to it ([`crate::project`]). Beside the
 //! administrators stands the project's one recovery key, [`RecoveryKey`]
 //! (Q-384): printed rather than kept in a file, a recipient of the vault
-//! too, and an admitter -- every use of it recorded, [`RecoveryUse`]. The formats are argued in
+//! too, and an admitter -- every use of it recorded, [`RecoveryUse`]. A
+//! machine admits a connection of `atomos publish` by the certificate an
+//! administrator's key issues for it ([`admission`]). The formats are argued in
 //! [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
+pub mod admission;
 mod commit;
 mod day;
 mod key;

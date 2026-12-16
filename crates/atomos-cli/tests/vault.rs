@@ -58,6 +58,21 @@ fn project_of_gw(name: &str) -> Workspace {
     at
 }
 
+/// `machine`'s file in `at` given `updates.reachable_from: [network]`, once
+/// the project admits an administrator, who alone makes the field say
+/// something: the network nobody of the project runs that the machine is
+/// on, which nothing derives for the receiver of pushed versions (decision
+/// 0098).
+fn pushed_on(at: &Path, machine: &str, network: &str) {
+    let file = at.join(format!("{machine}.atomos.yaml"));
+    let text = std::fs::read_to_string(&file).expect("the machine");
+    std::fs::write(
+        &file,
+        format!("{text}updates:\n  reachable_from: [{network}]\n"),
+    )
+    .expect("named");
+}
+
 /// The project given a domain: what an internal CA vouches for, and what a
 /// machine keeps pointing at itself.
 fn with_domain(at: &Path) {
@@ -231,6 +246,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
         &["admin", "init", "gw.atomos.yaml", "ada"],
         &[PHRASE, PHRASE],
     );
+    pushed_on(&at, "gw", "wan");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
@@ -247,7 +263,12 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     );
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    assert!(said.contains("all in the vault"), "{said}");
+    // The one the person put in resolved; the one left, the key the build
+    // makes for gw's receiver (decision 0098).
+    assert!(
+        said.contains("2 named; the build makes receiver_gw (for administrators)"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -484,6 +505,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "tsig"],
@@ -577,14 +599,15 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
     assert!(
-        said.contains("the build makes ca_root (for networks.role), wireguard_vpn (for"),
+        said.contains("the build makes ca_root (for networks.role), receiver_gw (for")
+            && said.contains("wireguard_vpn (for wireguard.network)"),
         "{said}"
     );
 
     // The build makes both before it reads anything of them, and says where.
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(
-        said.contains("Make ca_root, wireguard_vpn in ./atomos.project.vault"),
+        said.contains("Make ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault"),
         "{said}"
     );
     let (ok, listed) = run(&at, &["vault", "list"], &[]);
@@ -616,7 +639,15 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         .collect();
     files.sort();
     // And the lock the vault was written under, which no other build held.
-    assert_eq!(files, ["ca-root.crt", "vault.lock", "wireguard-vpn.pub"]);
+    assert_eq!(
+        files,
+        [
+            "ca-root.crt",
+            "receiver-gw.pem",
+            "vault.lock",
+            "wireguard-vpn.pub"
+        ]
+    );
     let (ok, validated) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok && validated.contains("all in the vault"), "{validated}");
 
@@ -674,7 +705,7 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     let (ok, said) = run(&at, &arguments("test"), &[PHRASE]);
     assert!(!ok, "{said}");
     assert!(
-        said.contains("Make ca_root in ./atomos.project.vault")
+        said.contains("Make ca_root, receiver_gw in ./atomos.project.vault")
             && said.contains("Derived for the project"),
         "{said}"
     );
@@ -748,8 +779,8 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     assert!(!ok, "{said}");
     assert!(
         said.contains(
-            "making ca_root, wireguard_vpn in ./atomos.project.vault: making \
-                       ./atomos.project.keys"
+            "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: making \
+             ./atomos.project.keys"
         ),
         "{said}"
     );
@@ -814,7 +845,7 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     // anything is asked, with the verb that replaces it.
     let (ok, said) = run(&at, &["--yes", "vault", "rotate", "token"], &[]);
     assert!(
-        !ok && said.contains("ca_root, wireguard_vpn")
+        !ok && said.contains("ca_root, receiver_gw, wireguard_vpn")
             && said.contains("`atomos vault set atomos.project.yaml token`"),
         "{said}"
     );
@@ -879,6 +910,16 @@ fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     let at = project_of_gw("nothing-derived");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
+    // gw with a vault, an administrator admitted: its receiver's key is the
+    // one thing the project derives (decision 0098).
+    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[]);
+    assert!(
+        !ok && said.contains("what atomos.project.yaml derives -- receiver_gw --"),
+        "{said}"
+    );
+    // gw with none: nothing gives a receiver a key, and none is derived.
+    std::fs::write(at.join("gw.atomos.yaml"), "# gw, with no vault\n").expect("a machine");
     let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[]);
     assert!(!ok && said.contains("it derives nothing"), "{said}");
 }
@@ -907,6 +948,7 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     .expect("a machine on it");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(
         !ok && said.contains("./atomos.project.yaml:")
@@ -1328,6 +1370,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     .expect("a machine");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
     for entry in ["isp", "stale"] {
         let (ok, said) = run(
             &at,
@@ -1499,8 +1542,8 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     let said = built_until_it_stops(&at, "gw-berlin.atomos.yaml");
     assert!(
         said.contains(
-            "Make ca_root, wireguard_ber-ham_gw-berlin, wireguard_ber-ham_gw-hamburg in \
-             ./atomos.project.vault"
+            "Make ca_root, wireguard_ber-ham_gw-berlin, wireguard_ber-ham_gw-hamburg, \
+             receiver_gw-berlin in ./atomos.project.vault"
         ),
         "{said}"
     );
@@ -1513,9 +1556,13 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         assert_eq!(public.trim_end().len(), 44, "{end}: {public}");
         halves.push(public);
     }
-    // The other end's build finds them, and makes nothing.
+    // The other end's build finds them, and makes its own receiver's key
+    // alone (decision 0098).
     let said = built_until_it_stops(&at, "gw-hamburg.atomos.yaml");
-    assert!(!said.contains("Make "), "{said}");
+    assert!(
+        said.contains("Make receiver_gw-hamburg in ./atomos.project.vault"),
+        "{said}"
+    );
     let (ok, listed) = run(&at, &["vault", "list"], &[]);
     assert!(
         ok && listed.contains("wireguard_ber-ham_gw-berlin")
@@ -1579,8 +1626,9 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     assert!(at.join("atomos.project.keys/wireguard-vpn.pub").is_file());
     let (ok, said) = run(&at, &["validate", "--expectations"], &[]);
     assert!(ok, "{said}");
-    // The tunnel's key and the CA's root.
-    assert!(said.contains("2 named, all in the vault"), "{said}");
+    // The tunnel's key, the CA's root, and the receiver's key (decision
+    // 0098).
+    assert!(said.contains("3 named, all in the vault"), "{said}");
     assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
     assert!(
         said.contains("networks.wireguard.peers.address:14") && said.contains("networks.name:9"),

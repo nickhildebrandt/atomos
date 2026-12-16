@@ -208,7 +208,7 @@ without. It is kept in the TPM, beside the minimum's counter:
   version passes only where the manifest beside its UKI is **signed by an
   administrator for this machine and still taken**, judged by the clock
   chrony set, and records itself once it is marked good:
-  - **an update**, `atomos release`'s, to the day it expires, thirty days
+  - **an update**, `atomos publish`'s (decision 0098), to the day it expires, thirty days
     after its release (decision 0078): so the next update published for
     the machine passes its trial and writes the record again;
   - **the proof of a build an installation laid, on the day it was

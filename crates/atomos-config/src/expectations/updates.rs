@@ -18,20 +18,17 @@
 //!   version's UKI lies on the ESP the machine started from, under its own
 //!   name: what systemd-boot starts, and an update keeps. A claim that does
 //!   not hold says which of these it found otherwise.
-//! - `updates:fetcher`, for a machine that takes its updates from an
-//!   address (decision 0067): the fetcher, which alone of the updater's
-//!   parts reaches the network, runs as a user of its own, without a device,
-//!   a capability or a way to gain one.
-//! - `updates:writer`: the writer, which alone writes the disk, reaches no
-//!   network -- a namespace of its own with nothing in it, and Unix sockets
-//!   alone, the fetcher's -- and no device but its slot's two partitions,
-//!   and the clock's to read, which systemd allows every unit it gives
-//!   `ProtectClock=` (`char-rtc r`). Claimed of slot A's instance, as every
+//! - `updates:writer`, for a machine of a project with an administrator,
+//!   who can sign a version and push it (decisions 0067 and 0098): the
+//!   writer, which alone writes the disk, reaches no network -- a namespace
+//!   of its own with nothing in it, and Unix sockets alone, the push's
+//!   connection -- and no device but its slot's two partitions, and the
+//!   clock's to read, which systemd allows every unit it gives
+//!   `ProtectClock=` (`char-rtc r`). Claimed of slot A's template, as every
 //!   instance is the template's.
 //! - `updates:writer_unreached`: what runs in the writer's sandbox, as
-//!   root, cannot ask systemd anything -- `/run` holds no socket but the
-//!   fetcher's, none of systemd's or of the bus, and `systemctl` reaches no
-//!   manager. Asked of what reaches, not of what is
+//!   root, cannot ask systemd anything -- `/run` holds no socket, none of
+//!   systemd's or of the bus, and `systemctl` reaches no manager. Asked of what reaches, not of what is
 //!   configured: an instance of the writer started with its commands
 //!   replaced by the asking, its confinement the template's
 //!   (decision 0067).
@@ -44,6 +41,18 @@
 //!   are -- the slots' among them, which every instance of the writer is
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
+//! - `updates:writer_clock` (decision 0098): and it sees, in its sandbox,
+//!   that chrony set the clock it judges a manifest's days and its
+//!   signer's by, as the clock's unit it starts after asked just before.
+//!   Asked the same way, and broken the same way: without the bind, it sees
+//!   no clock set, and refuses every push.
+//! - `updates:by_stick_alone`, for a machine of a project with an
+//!   administrator that runs no receiver -- `updates.reachable_from: []`,
+//!   no network derived, a class, a vault that does not open at boot
+//!   (decision 0098): nothing listens for a push -- neither the receiver's
+//!   socket, nor either slot's, nor the report's is a unit of the
+//!   machine's -- and the account the receiver runs as is none of its
+//!   accounts. Broken by a push socket of the moment under `/run`.
 //! - `updates:floor`: the minimum version the machine's TPM holds is the
 //!   day of the version that runs, marked good (decision 0078): its NV
 //!   counter read with `tpm2-tools` and held to `IMAGE_VERSION` -- read
@@ -68,29 +77,39 @@
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and chrony says it
-//!   set the clock, as the starter asks it before a writer judges a
-//!   manifest's day. The names `systemctl show` says are read as the shell
-//!   reads them: it quotes one with a character the shell would read
-//!   otherwise, as the slice of the writer's instances,
-//!   `system-atomos\x2dupdate\x2dwrite.slice`, is. Broken by a drop-in
-//!   requiring a unit there is none of.
+//!   set the clock, as the raise asks it before it judges a version's day.
+//!   The names `systemctl show` says are read as the shell reads them: it
+//!   quotes one with a character the shell would read otherwise, as the
+//!   slice of a template's instances, `system-atomos\x2dupdate\x2dpush\x2da.slice`,
+//!   is. Broken by a drop-in requiring a unit there is none of.
+//! - `updates:receiver` (decision 0098): the receiver an administrator's
+//!   `atomos publish` reaches runs as its account, with no capability and
+//!   none to gain, in a network namespace of its own -- the connection it
+//!   serves is the one systemd accepted and handed it -- and opens Unix
+//!   sockets alone, the push's and the report's. Claimed of an instance of
+//!   its template, as every instance is the template's. Broken by a drop-in
+//!   that gives it the machine's network.
+//! - `updates:receiver_powerless`, `updates:receiver_unnetworked`,
+//!   `updates:receiver_unix_alone` and `updates:receiver_sees_its_sockets`
+//!   (the review of 2026-12-16, M3): the same measured, not read -- a shell
+//!   in an instance of the receiver's own, started by hand as a oneshot,
+//!   finds no capability in effect, its loopback alone, an IPv4 and an
+//!   IPv6 socket refused as of a family not supported, and of `/run` the
+//!   push sockets and the report's alone. Each broken by a drop-in that
+//!   takes back the one setting it holds to.
+//! - `updates:receive_reached`: the free slot's writer and the report are
+//!   the receiver's alone to reach -- each push socket and the report's are
+//!   its account's, read and written by it and nobody else. Broken by a
+//!   drop-in that gives the report's socket to root.
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    FALLBACK, FALLBACK_TIMER, FETCHER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, PROVEN_INDEX, RAISE,
-    RAISE_TIMEOUT, REBOOT, SLOT_LINKS, SOCKET, STARTER, TIMER, WRITER,
+    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, PROVEN_INDEX, RAISE,
+    RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT,
+    SLOT_LINKS, SLOTS, TAKE_REFUSED, push_socket, pushed_at, writer,
 };
-
-/// What the fetcher's unit is confined by, as `systemctl show` says it.
-const FETCHER_CONFINED: &[&str] = &[
-    "DynamicUser=yes",
-    "PrivateDevices=yes",
-    "DevicePolicy=closed",
-    "CapabilityBoundingSet=",
-    "NoNewPrivileges=yes",
-];
 
 /// And the writer's, beside its slot's devices: the real-time clock's, to
 /// read, among them, which systemd allows every unit whose device policy is
@@ -105,10 +124,9 @@ const WRITER_CONFINED: &[&str] = &[
     "DeviceAllow=char-rtc r",
 ];
 
-/// What the writer's sandbox is asked, in it: that `/run` holds no socket
-/// but the fetcher's, and that `systemctl` reaches no manager.
-const UNREACHED: &str = "[ -S /run/atomos-update/fetch ] && \
-     [ -z \"$(find /run -type s ! -path /run/atomos-update/fetch)\" ] && \
+/// What the writer's sandbox is asked, in it: that `/run` holds no socket,
+/// and that `systemctl` reaches no manager.
+const UNREACHED: &str = "[ -z \"$(find /run -type s)\" ] && \
      ! /usr/bin/systemctl list-units --no-legend >/dev/null 2>&1";
 
 /// What the writer's sandbox is asked, in it: that it is PID 1 of a PID
@@ -121,20 +139,31 @@ const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
 const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
      { echo \"$at is writable to the writer\" >&2; exit 1; }; done";
 
+/// And that it sees, in it, that chrony set the clock it judges a
+/// manifest's days and its signer's by, as the clock's unit it starts after
+/// asked (decision 0098) -- on a machine whose claims chrony set the clock
+/// for, as `updates:units` asks.
+const CLOCK_SEEN: &str = "[ -e /run/atomos-update-clock/synchronised ] || \
+     { echo \"the writer sees no clock chrony set\" >&2; exit 1; }";
+
+/// What the drop-in a claim asked in the writer's sandbox starts its
+/// instance with is named: not as a breaker's, which systemd would read the
+/// instance's in place of.
+const ASKED_DROP_IN: &str = "atomos-asked";
+
 /// Where a machine has chrony's client.
 const CHRONYC: &str = "/usr/bin/chronyc";
 
 /// What `updates:units` asks: each of the updater's units, and each unit
 /// one of them requires or wants, loaded -- the first that is not said --
-/// and the starter's question of the clock answered, `chronyc` asked a while
-/// at most. The names `systemctl show` says are read back by the shell
+/// and the question the writer's clock is asked answered, `chronyc` asked a
+/// while at most. The names `systemctl show` says are read back by the shell
 /// (`eval`), as systemd quotes them for it: a name with a backslash in
 /// it, as a template's slice has, is said in double quotes.
 fn resolved(chronyc: &str) -> String {
     let units: Vec<String> = [
-        TIMER,
-        STARTER,
-        SOCKET,
+        RECEIVER_SOCKET,
+        REPORT_SOCKET,
         FALLBACK_TIMER,
         FALLBACK,
         FLOOR,
@@ -142,8 +171,10 @@ fn resolved(chronyc: &str) -> String {
     ]
     .into_iter()
     .map(str::to_owned)
-    .chain(["a", "b"].map(|slot| WRITER.replace("@.", &format!("@{slot}."))))
-    .chain(["a", "b"].map(|slot| REBOOT.replace("@.", &format!("@{slot}."))))
+    .chain([RECEIVER.replace("@.", "@claim.")])
+    .chain(SLOTS.map(push_socket))
+    .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
+    .chain(SLOTS.map(|slot| REBOOT.replace("@.", &format!("@atomos-update-push-{slot}-claim."))))
     .collect();
     format!(
         "for unit in {}; do \
@@ -160,12 +191,12 @@ fn resolved(chronyc: &str) -> String {
 }
 
 /// The claim `updates:units` ([`resolved`]), under a timeout the daemon
-/// waits out: broken by a drop-in on the starter requiring a unit there is
-/// none of.
+/// waits out: broken by a drop-in on the report's socket requiring a unit
+/// there is none of.
 fn units(origin: Origin) -> Expectation {
     Expectation {
         breaker: super::dropped_in(
-            STARTER,
+            REPORT_SOCKET,
             super::Section::Unit,
             "Requires=atomos-update-nothing.service\n",
         ),
@@ -182,6 +213,59 @@ fn units(origin: Origin) -> Expectation {
             ],
         },
     }
+}
+
+/// The claims of the writer a pushed version is taken by, slot A's standing
+/// for both: its unit's confinement, and what a shell in its sandbox finds.
+fn writer_claims(origin: &Origin) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    let template = writer("a");
+    let instance = template.replace("@.", "@claim.");
+    let devices = [
+        format!("DeviceAllow={SLOT_LINKS}/a rw"),
+        format!("DeviceAllow={SLOT_LINKS}/a-verity rw"),
+    ];
+    let lines: Vec<&str> = WRITER_CONFINED
+        .iter()
+        .copied()
+        .chain(devices.iter().map(String::as_str))
+        .collect();
+    out.push(confined(
+        "updates:writer",
+        (&instance, &template),
+        &lines,
+        "PrivateNetwork=no\n",
+        origin.clone(),
+    ));
+    for (id, instance, script, undone) in [
+        (
+            "updates:writer_unreached",
+            "claim",
+            UNREACHED,
+            "TemporaryFileSystem=\n",
+        ),
+        ("updates:writer_alone", "alone", ALONE, "PrivatePIDs=no\n"),
+        (
+            "updates:writer_dev_read_only",
+            "dev",
+            DEV_READ_ONLY,
+            "BindReadOnlyPaths=\n",
+        ),
+        (
+            "updates:writer_clock",
+            "clock",
+            CLOCK_SEEN,
+            "BindReadOnlyPaths=\n",
+        ),
+    ] {
+        out.push(in_the_sandbox(
+            id,
+            (&the_writer(&template), instance, script),
+            undone,
+            origin.clone(),
+        ));
+    }
+    out
 }
 
 /// The claims, for every machine: each is on a disk.
@@ -229,62 +313,159 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         pinned_to_nothing(origin),
     ];
-    if let Some(published) = &config.published {
-        let origin = Origin::declared("update.from", published.at.line);
-        let instance = FETCHER.replace("@.", "@claim.");
-        claims.push(confined(
-            "updates:fetcher",
-            (&instance, FETCHER),
-            FETCHER_CONFINED,
-            "PrivateDevices=no\n",
-            origin.clone(),
-        ));
-        let instance = WRITER.replace("@.", "@a.");
-        let devices = [
-            format!("DeviceAllow={SLOT_LINKS}/a rw"),
-            format!("DeviceAllow={SLOT_LINKS}/a-verity rw"),
-        ];
-        let lines: Vec<&str> = WRITER_CONFINED
-            .iter()
-            .copied()
-            .chain(devices.iter().map(String::as_str))
-            .collect();
-        claims.push(confined(
-            "updates:writer",
-            (&instance, WRITER),
-            &lines,
+    let Some(published) = &config.published else {
+        return claims;
+    };
+    let origin = Origin::declared("administrators", published.at.line);
+    // What takes a pushed version, where versions are pushed and not taken
+    // by stick alone, and the vault gives the receiver its key at boot
+    // (decision 0098).
+    let pushed = config.receives_pushes();
+    if pushed {
+        claims.extend(writer_claims(&origin));
+    }
+    // Nothing listens for a push wherever no receiver runs: versions by
+    // stick alone, said or derived, a class, or no vault opened at boot.
+    if !pushed {
+        let written = config.reachable_from();
+        claims.push(by_stick_alone(written.map_or_else(
+            || origin.clone(),
+            |written| Origin::declared("updates.reachable_from", written.defined.line()),
+        )));
+    }
+    claims.push(floored(origin.clone()));
+    claims.push(checks_ordered(origin.clone()));
+    claims.push(checks_fall_back(origin.clone()));
+    if pushed {
+        claims.extend(receiver_claims(&origin));
+        claims.push(units(origin.clone()));
+    }
+    claims.push(recorded(origin));
+    claims
+}
+
+/// What the receiver is confined by, as `systemctl show` says it: its
+/// account, no capability and none to gain, the network systemd handed it
+/// alone, and Unix sockets alone to open.
+const RECEIVER_CONFINED: &[&str] = &[
+    "User=atomos-receive",
+    "CapabilityBoundingSet=",
+    "AmbientCapabilities=",
+    "NoNewPrivileges=yes",
+    "PrivateNetwork=yes",
+    "RestrictAddressFamilies=AF_UNIX",
+    "DevicePolicy=closed",
+];
+
+/// What the receiver's sandbox is asked, in it: that no capability is in
+/// effect for it -- its account's, and none it was given.
+const POWERLESS: &str = "effective=$(grep \"^CapEff:\" /proc/self/status) || exit 1; \
+     [ \"${effective##*[[:space:]]}\" = 0000000000000000 ] || \
+     { echo \"the receiver runs with capabilities $effective\" >&2; exit 1; }";
+
+/// And that it reaches no network: the namespace it is in holds its
+/// loopback alone, as the kernel lists the interfaces of the process's own.
+const UNNETWORKED: &str = "names=; { read -r; read -r; while read -r name _; do \
+     names=\"$names ${name%%:*}\"; done; } < /proc/self/net/dev; [ \"$names\" = \" lo\" ] || \
+     { echo \"the receiver sees the interfaces$names\" >&2; exit 1; }";
+
+/// And that it opens no socket but a Unix one: an IPv4 and an IPv6 socket
+/// refused as of a family not supported -- not made, and then refused
+/// something else. A datagram's, whose connecting sends nothing: a
+/// stream's, allowed, would wait out the handshake its `IPAddressDeny=`
+/// drops (measured under QEMU, 2026-12-16), and the instance would still
+/// be asking when the claim is asked again, mended.
+const UNIX_ALONE: &str = "for at in 127.0.0.1 ::1; do \
+     said=$({ exec 3<>/dev/udp/$at/9; } 2>&1); case $said in *\"not supported\"*) ;; \
+     *) echo \"the receiver opened a socket to $at: $said\" >&2; exit 1;; esac; done";
+
+/// What the receiver's sandbox is asked, in it, of `/run`: that it holds
+/// the sockets it hands a connection to, `sockets`, and no other.
+fn sees_its_sockets(sockets: &[String]) -> String {
+    let mut wanted = sockets.to_vec();
+    wanted.sort();
+    format!(
+        "found=$(find /run -type s 2>/dev/null | sort | tr \"\\n\" \" \"); [ \"$found\" = \"{} \" ] || \
+         {{ echo \"the receiver sees the sockets $found\" >&2; exit 1; }}",
+        wanted.join(" ")
+    )
+}
+
+/// The claims of the receiver ([`RECEIVER`]): its confinement as its unit
+/// says it; what a shell in its sandbox finds -- no capability in effect,
+/// no network, no socket but a Unix one, and of `/run` the sockets it hands
+/// a connection to alone -- each broken by a drop-in that takes back the
+/// one setting it holds to; and that those sockets are its alone.
+fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
+    let instance = RECEIVER.replace("@.", "@claim.");
+    // A socket's owner is set as it is bound: the socket is bound again,
+    // over the drop-in and without it.
+    let restarted = format!("systemctl restart {REPORT_SOCKET}");
+    let sockets: Vec<String> = SLOTS
+        .into_iter()
+        .map(pushed_at)
+        .chain([REPORTED_AT.to_owned()])
+        .collect();
+    let seen = sees_its_sockets(&sockets);
+    let mut out = vec![
+        confined(
+            "updates:receiver",
+            (&instance, RECEIVER),
+            RECEIVER_CONFINED,
             "PrivateNetwork=no\n",
             origin.clone(),
+        ),
+        Expectation {
+            breaker: super::dropped_in_sections(
+                REPORT_SOCKET,
+                &[(super::Section::Socket, "SocketUser=root\n")],
+                Some((&restarted, &restarted)),
+            ),
+            id: "updates:receive_reached".to_owned(),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: bash(&format!(
+                "for at in {}; do said=$(stat -c '%U:%G %a' \"$at\") || exit 1; \
+                 [ \"$said\" = '{RECEIVE_ACCOUNT}:{RECEIVE_ACCOUNT} 600' ] || \
+                 {{ echo \"$at is $said\"; exit 1; }}; done",
+                sockets.join(" ")
+            )),
+        },
+    ];
+    for (id, instance, script, undone) in [
+        (
+            "updates:receiver_powerless",
+            "powerless",
+            POWERLESS,
+            "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
+        ),
+        (
+            "updates:receiver_unnetworked",
+            "unnetworked",
+            UNNETWORKED,
+            "PrivateNetwork=no\n",
+        ),
+        (
+            "updates:receiver_unix_alone",
+            "unix",
+            UNIX_ALONE,
+            "RestrictAddressFamilies=\n",
+        ),
+        (
+            "updates:receiver_sees_its_sockets",
+            "sockets",
+            &seen,
+            "TemporaryFileSystem=\n",
+        ),
+    ] {
+        out.push(in_the_sandbox(
+            id,
+            (&THE_RECEIVER, instance, script),
+            undone,
+            origin.clone(),
         ));
-        for (id, instance, script, undone) in [
-            (
-                "updates:writer_unreached",
-                "claim",
-                UNREACHED,
-                "TemporaryFileSystem=\n",
-            ),
-            ("updates:writer_alone", "alone", ALONE, "PrivatePIDs=no\n"),
-            (
-                "updates:writer_dev_read_only",
-                "dev",
-                DEV_READ_ONLY,
-                "BindReadOnlyPaths=\n",
-            ),
-        ] {
-            claims.push(in_the_sandbox(
-                id,
-                (instance, script),
-                undone,
-                origin.clone(),
-            ));
-        }
-        claims.push(floored(origin.clone()));
-        claims.push(checks_ordered(origin.clone()));
-        claims.push(checks_fall_back(origin.clone()));
-        claims.push(units(origin.clone()));
-        claims.push(recorded(origin));
     }
-    claims
+    out
 }
 
 /// Which half of the minimum a claim holds to the day of the version that
@@ -556,27 +737,117 @@ fn checks_ordered(origin: Origin) -> Expectation {
     }
 }
 
-/// The claim `id` that `script` holds in the writer's sandbox: an instance
-/// of the writer, `instance` -- each claim's its own -- started with its
-/// commands replaced by `script`, a drop-in of the claim's own taken away
-/// again, passes where its start succeeds. Broken by a drop-in that takes
-/// back what the template is confined by, `undone`.
+/// What `updates:by_stick_alone` asks: no receiver's socket, no push
+/// socket, no report's, and no account the receiver runs as -- the first
+/// that is there, said.
+fn listening_for_nothing() -> String {
+    let sockets: Vec<String> = SLOTS
+        .into_iter()
+        .map(push_socket)
+        .chain([RECEIVER_SOCKET.to_owned(), REPORT_SOCKET.to_owned()])
+        .collect();
+    format!(
+        "for unit in {}; do \
+         [ \"$(systemctl show -P LoadState \"$unit\")\" = not-found ] || \
+         {{ echo \"$unit is a unit of this machine\"; exit 1; }}; done; \
+         ! getent passwd {RECEIVE_ACCOUNT} >/dev/null || \
+         {{ echo \"{RECEIVE_ACCOUNT} is an account of this machine\"; exit 1; }}",
+        sockets.join(" ")
+    )
+}
+
+/// The claim `updates:by_stick_alone` ([`listening_for_nothing`]): broken by
+/// slot A's push socket of the moment, under `/run`, gone with the boot.
+fn by_stick_alone(origin: Origin) -> Expectation {
+    let socket = push_socket("a");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Socket]\\nListenStream=/run/atomos-broken-push\\n' > \
+                 /run/systemd/system/{socket} && systemctl daemon-reload"
+            ),
+            mends: format!("rm /run/systemd/system/{socket} && systemctl daemon-reload"),
+        },
+        id: "updates:by_stick_alone".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["bash".to_owned(), "-c".to_owned(), listening_for_nothing()],
+        },
+    }
+}
+
+/// A template a claim asks in the sandbox of: what its instance is started
+/// as, and how it ends where what it was asked held.
+struct Sandboxed<'a> {
+    /// The template's file.
+    template: &'a str,
+    /// What the drop-in that asks says besides its command: how the
+    /// instance is started by hand, without the connection systemd hands it.
+    started: &'a str,
+    /// What what held ends with, as the unit counts a success.
+    held: u8,
+}
+
+/// Slot A's writer, standing for both: a oneshot, what held ending as a
+/// refusal does -- a success, which the reboot the writer's success starts
+/// reads and starts nothing for.
+fn the_writer(template: &str) -> Sandboxed<'_> {
+    Sandboxed {
+        template,
+        started: "StandardInput=null\nStandardOutput=journal\n",
+        held: TAKE_REFUSED,
+    }
+}
+
+/// The receiver: started by hand as a oneshot, so that its start ends
+/// when what it was asked did, and says how.
+const THE_RECEIVER: Sandboxed<'static> = Sandboxed {
+    template: RECEIVER,
+    started: "Type=oneshot\nStandardInput=null\nStandardOutput=journal\n",
+    held: 0,
+};
+
+/// The claim `id` that `script` holds in the sandbox of `sandboxed`'s
+/// template: an instance of it, `instance` -- each claim's its own --
+/// started with its commands replaced by `script`, run by `bash` in the C
+/// locale, a drop-in of the claim's own taken away again, passes where its
+/// start succeeds. Broken by a drop-in that takes back what the template is
+/// confined by, `undone`.
 fn in_the_sandbox(
     id: &str,
-    (instance, script): (&str, &str),
+    (sandboxed, instance, script): (&Sandboxed<'_>, &str, &str),
     undone: &str,
     origin: Origin,
 ) -> Expectation {
-    let instance = WRITER.replace("@.", &format!("@{instance}."));
-    // The drop-in written as a breaker's is, on the claim's own instance.
+    let Sandboxed {
+        template,
+        started,
+        held,
+    } = sandboxed;
+    let instance = template.replace("@.", &format!("@{instance}."));
+    // The drop-in written as a breaker's is, on the claim's own instance,
+    // under a name of its own -- named as the breaker's on the template, it
+    // would be read in its place, and the breaker never: started by hand
+    // rather than for a connection, it has none to read.
+    // What did not hold ends a failure.
     let asked = format!(
-        "ExecCondition=\nExecStart=\nExecStartPost=\nExecStart=/bin/sh -c {}\n",
-        // A dollar doubled, as systemd reads one it is not to expand.
-        super::quoted(&script.replace('$', "$$"))
+        "{started}ExecStart=\nExecStart=/bin/bash -c {}\n",
+        // A dollar and a percent sign doubled, as systemd reads one it is
+        // not to expand.
+        super::quoted(
+            &format!("export LC_ALL=C; {{ {script}; }} && exit {held}; exit 1")
+                .replace('$', "$$")
+                .replace('%', "%%")
+        )
     );
-    let (dropped, taken) = super::drop_in(&instance, &[(super::Section::Service, &asked)]);
+    let (dropped, taken) = super::drop_in(
+        &instance,
+        ASKED_DROP_IN,
+        &[(super::Section::Service, &asked)],
+    );
     Expectation {
-        breaker: super::dropped_in(WRITER, super::Section::Service, undone),
+        breaker: super::dropped_in(template, super::Section::Service, undone),
         id: id.to_owned(),
         level: Level::Two,
         origin,
@@ -855,6 +1126,128 @@ mod tests {
         let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
         said.push_str(&String::from_utf8_lossy(&out.stderr));
         (out.status.success(), said)
+    }
+
+    /// A machine pushed to (decision 0098) whose vault opens at boot, and
+    /// so gives the receiver its key: every claim of the updater's.
+    fn receiving() -> crate::schema::Config {
+        // A network it provides, which the receiver answers on; and a
+        // vault opened at boot: a project that admits an administrator
+        // references the receiver's key in it, so that it opens for
+        // something.
+        let mut config = crate::project::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n",
+            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            at: crate::error::Location { line: 7, column: 3 },
+            administrators: Vec::new(),
+        });
+        config
+    }
+
+    /// What `updates:by_stick_alone` decides where `systemctl` says each
+    /// unit's load state as `loaded` names it and `getent` finds the account
+    /// where `account`: whether it holds, and what it said.
+    fn stick_asked(loaded: &str, account: bool) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!("#!/bin/sh\ncase \"$4\" in {loaded}) echo loaded;; *) echo not-found;; esac\n"),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("getent"),
+            format!("#!/bin/sh\nexit {}\n", if account { 0 } else { 2 }),
+            0o755,
+        );
+        let out = Command::new("bash")
+            .args(["-c", &super::listening_for_nothing()])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    fn a_machine_by_stick_alone_is_claimed_to_listen_for_no_push() {
+        let source = "users:\n  - name: nick\nupdates:\n  reachable_from: []\nacknowledge:\n  \
+                      - warning: updates-by-stick-alone\n    because: a machine nobody reaches\n";
+        let mut config = receiving();
+        let pushed: Vec<String> = super::derive(&config)
+            .into_iter()
+            .map(|claim| claim.id)
+            .collect();
+        assert!(!pushed.contains(&"updates:by_stick_alone".to_owned()));
+        assert!(pushed.contains(&"updates:writer".to_owned()));
+        let read = crate::project::machine("gw.atomos.yaml", source).expect("parses");
+        config.updates = read.updates;
+        let claims = super::derive(&config);
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "updates:slot",
+                "updates:blessed",
+                "updates:unpinned",
+                "updates:by_stick_alone",
+                "updates:floor",
+                "updates:checks_ordered",
+                "updates:checks_fall_back",
+                "updates:recorded"
+            ]
+        );
+        let stick = &claims[3];
+        assert_eq!(
+            (stick.origin.field.as_str(), stick.origin.line),
+            ("updates.reachable_from", Some(4))
+        );
+        let Breaker::Commands { breaks, mends } = &stick.breaker else {
+            panic!("{:?}", stick.breaker);
+        };
+        assert_eq!(
+            breaks,
+            "printf '[Socket]\\nListenStream=/run/atomos-broken-push\\n' > \
+             /run/systemd/system/atomos-update-push-a.socket && systemctl daemon-reload"
+        );
+        assert_eq!(
+            mends,
+            "rm /run/systemd/system/atomos-update-push-a.socket && systemctl daemon-reload"
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_stick_claim_holds_where_nothing_listens_for_a_push() {
+        assert_eq!(stick_asked("none", false), (true, String::new()));
+        assert_eq!(
+            stick_asked("atomos-update-report.socket", false),
+            (
+                false,
+                "atomos-update-report.socket is a unit of this machine\n".to_owned()
+            )
+        );
+        assert_eq!(
+            stick_asked("none", true),
+            (
+                false,
+                "atomos-receive is an account of this machine\n".to_owned()
+            )
+        );
     }
 
     #[test]
@@ -1462,7 +1855,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_takes_updates_claims_its_fetcher_and_writer_confined() {
+    fn a_machine_that_takes_updates_claims_its_writer_confined() {
         let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let ids = |config: &crate::schema::Config| -> Vec<String> {
             super::derive(config)
@@ -1474,44 +1867,46 @@ mod tests {
             ids(&config),
             ["updates:slot", "updates:blessed", "updates:unpinned"]
         );
+        // Pushed to, on no network and its vault opened by nothing at boot:
+        // no receiver, and so nothing of a push's (M8.4) -- the minimum and
+        // the fallback alone, and nothing listening, claimed.
         config.published = Some(Published {
             project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
             at: crate::error::Location { line: 7, column: 3 },
             administrators: Vec::new(),
         });
-        let claims = super::derive(&config);
-        let fetcher = &claims[3];
-        assert_eq!(fetcher.id, "updates:fetcher");
-        assert_eq!(fetcher.origin.field, "update.from");
-        assert_eq!(fetcher.origin.line, Some(7));
-        let Check::CommandSucceeds { argv } = &fetcher.check else {
-            panic!("{:?}", fetcher.check);
-        };
         assert_eq!(
-            argv[2],
-            "shown=$(systemctl show --all \
-             --property=DynamicUser,PrivateDevices,DevicePolicy,CapabilityBoundingSet,\
-             NoNewPrivileges atomos-update-fetch@claim.service | sort); wanted=$(printf \
-             'DynamicUser=yes\\nPrivateDevices=yes\\nDevicePolicy=closed\\nCapabilityBoundingSet=\\n\
-             NoNewPrivileges=yes\\n' | sort); [ \"$shown\" = \"$wanted\" ] || { diff \
-             <(echo \"$shown\") <(echo \"$wanted\") | grep '^[<>]' | tr '\\n' ' '; exit 1; }"
+            ids(&config),
+            [
+                "updates:slot",
+                "updates:blessed",
+                "updates:unpinned",
+                "updates:by_stick_alone",
+                "updates:floor",
+                "updates:checks_ordered",
+                "updates:checks_fall_back",
+                "updates:recorded"
+            ]
         );
-        let writer = &claims[4];
+        let claims = super::derive(&receiving());
+        let writer = &claims[3];
         assert_eq!(writer.id, "updates:writer");
+        assert_eq!(writer.origin.field, "administrators");
+        assert_eq!(writer.origin.line, Some(7));
         let Breaker::Commands { breaks, mends } = &writer.breaker else {
             panic!("{:?}", writer.breaker);
         };
         // Its drop-in, written as every breaker's is, takes the namespace
         // back.
         assert!(
-            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-write@.service.d' && "),
+            breaks
+                .starts_with("mkdir -p '/run/systemd/system/atomos-update-push-a@.service.d' && "),
             "{breaks}"
         );
         assert!(breaks.contains("PrivateNetwork=no\n' > "), "{breaks}");
         assert_eq!(
             mends,
-            "rm '/run/systemd/system/atomos-update-write@.service.d'/atomos-broken.conf && \
+            "rm '/run/systemd/system/atomos-update-push-a@.service.d'/atomos-broken.conf && \
              systemctl daemon-reload"
         );
         let Check::CommandSucceeds { argv } = &writer.check else {
@@ -1520,7 +1915,7 @@ mod tests {
         assert!(
             argv[2].contains(
                 "--property=PrivateNetwork,RestrictAddressFamilies,DevicePolicy,DeviceAllow \
-                 atomos-update-write@a.service | sort"
+                 atomos-update-push-a@claim.service | sort"
             ),
             "{}",
             argv[2]
@@ -1533,21 +1928,16 @@ mod tests {
             "{}",
             argv[2]
         );
+        assert_eq!(claims.len(), 19);
     }
 
     #[test]
     fn the_writer_is_claimed_unreached_in_its_own_sandbox() {
-        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        config.published = Some(Published {
-            project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
-            at: crate::error::Location { line: 7, column: 3 },
-            administrators: Vec::new(),
-        });
+        let config = receiving();
         let claims = super::derive(&config);
         // What reaches, asked in the writer's own sandbox: started with its
         // commands replaced, and the drop-in taken away whatever came of it.
-        let unreached = &claims[5];
+        let unreached = &claims[4];
         assert_eq!(unreached.id, "updates:writer_unreached");
         let Check::CommandSucceeds { argv } = &unreached.check else {
             panic!("{:?}", unreached.check);
@@ -1555,30 +1945,38 @@ mod tests {
         let script = &argv[2];
         assert!(
             script.starts_with(
-                "mkdir -p '/run/systemd/system/atomos-update-write@claim.service.d' && printf %s "
+                "mkdir -p '/run/systemd/system/atomos-update-push-a@claim.service.d' && printf \
+                 %s "
             ),
             "{script}"
         );
+        // Started by hand, with no connection to read or answer on.
         assert!(
-            script.contains("ExecCondition=\nExecStart=\nExecStartPost=\n"),
+            script.contains("StandardInput=null\nStandardOutput=journal\nExecStart=\n"),
             "{script}"
         );
-        // Each dollar doubled, as systemd reads one it is not to expand.
-        assert!(script.contains("\"$$(find /run -type s "), "{script}");
+        // Each dollar doubled, as systemd reads one it is not to expand;
+        // what held ends as a refusal does, which reboots nothing.
+        assert!(script.contains("\"$$(find /run -type s)\""), "{script}");
+        assert!(script.contains("; } && exit 3; exit 1"), "{script}");
         assert!(
             script.ends_with(
-                "systemctl start atomos-update-write@claim.service; reached=$?; rm \
-                 '/run/systemd/system/atomos-update-write@claim.service.d'/atomos-broken.conf && \
-                 systemctl daemon-reload; exit $reached"
+                "systemctl start atomos-update-push-a@claim.service; reached=$?; rm \
+                 '/run/systemd/system/atomos-update-push-a@claim.service.d'/atomos-asked.conf \
+                 && systemctl daemon-reload; exit $reached"
             ),
             "{script}"
         );
+        // Not named as the breaker's drop-in on the template: systemd reads
+        // the instance's alone of two named alike, and the breaker, unread,
+        // broke nothing (the QEMU boot of 2026-12-16).
+        assert!(!script.contains("atomos-broken.conf"), "{script}");
         let Breaker::Commands { breaks, .. } = &unreached.breaker else {
             panic!("{:?}", unreached.breaker);
         };
         assert!(breaks.contains("TemporaryFileSystem=\n"), "{breaks}");
         assert!(
-            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-write@.service.d'"),
+            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-push-a@.service.d'"),
             "{breaks}"
         );
     }
@@ -1599,7 +1997,7 @@ mod tests {
                  [ \"$1 $2\" = 'show -P' ] || exit 2\n\
                  case $3 in\n\
                  Requires) case $4 in\n\
-                 atomos-update-write@*) echo '\"system-atomos\\\\x2dupdate\\\\x2dwrite.slice\" \
+                 atomos-update-push-a@*) echo '\"system-atomos\\\\x2dupdate\\\\x2dpush\\\\x2da.slice\" \
                  sysinit.target';;\n\
                  *) echo sysinit.target;;\n\
                  esac;;\n\
@@ -1636,19 +2034,21 @@ mod tests {
         // holds -- read word by word, its quotes and doubled backslashes
         // were taken for the name, which no unit has (stage 3 at 0ee0371e).
         let mut loaded = vec![
-            "atomos-update.timer",
-            "atomos-update.service",
-            "atomos-update-fetch.socket",
+            "atomos-update-receive.socket",
+            "atomos-update-receive@claim.service",
+            "atomos-update-report.socket",
             "atomos-update-fallback.timer",
             "atomos-update-fallback.service",
-            "atomos-update-write@a.service",
-            "atomos-update-write@b.service",
             "atomos-update-floor.service",
             "atomos-update-raise.service",
-            "atomos-update-reboot@a.service",
-            "atomos-update-reboot@b.service",
+            "atomos-update-push-a.socket",
+            "atomos-update-push-b.socket",
+            "atomos-update-push-a@claim.service",
+            "atomos-update-push-b@claim.service",
+            "atomos-update-reboot@atomos-update-push-a-claim.service",
+            "atomos-update-reboot@atomos-update-push-b-claim.service",
             "sysinit.target",
-            "system-atomos\\x2dupdate\\x2dwrite.slice",
+            "system-atomos\\x2dupdate\\x2dpush\\x2da.slice",
         ];
         assert_eq!(units_asked(&loaded), (true, String::new()));
         // The slice gone: fails, and says which unit needs which.
@@ -1657,20 +2057,14 @@ mod tests {
         assert!(!held, "{said}");
         assert_eq!(
             said,
-            "atomos-update-write@a.service needs system-atomos\\x2dupdate\\x2dwrite.slice, \
-             which is not-found\n"
+            "atomos-update-push-a@claim.service needs \
+             system-atomos\\x2dupdate\\x2dpush\\x2da.slice, which is not-found\n"
         );
     }
 
     #[test]
     fn every_check_is_claimed_to_start_the_fallback_where_it_fails_for_good() {
-        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        config.published = Some(Published {
-            project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
-            at: crate::error::Location { line: 7, column: 3 },
-            administrators: Vec::new(),
-        });
+        let config = receiving();
         let claims = super::derive(&config);
         // Broken by a requirement of a unit that starts none, ordered
         // after it, so that the ordering claim's breaker is not this one.
@@ -1699,30 +2093,33 @@ mod tests {
 
     #[test]
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
-        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        config.published = Some(Published {
-            project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
-            at: crate::error::Location { line: 7, column: 3 },
-            administrators: Vec::new(),
-        });
+        let config = receiving();
         let claims = super::derive(&config);
-        // Alone in its PID namespace, and /dev read-only: each asked in an
-        // instance of its own, each broken by taking back what holds it.
+        // Alone in its PID namespace, /dev read-only, and the clock chrony
+        // set seen: each asked in an instance of its own, each broken by
+        // taking back what holds it.
         for (claim, id, instance, asked, undone) in [
             (
-                &claims[6],
+                &claims[5],
                 "updates:writer_alone",
                 "alone",
                 "[ $$$$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null",
                 "PrivatePIDs=no\n",
             ),
             (
-                &claims[7],
+                &claims[6],
                 "updates:writer_dev_read_only",
                 "dev",
                 "for at in /dev /dev/disk; do [ ! -w $$at ] || { echo \"$$at is writable to the \
                  writer\" >&2; exit 1; }; done",
+                "BindReadOnlyPaths=\n",
+            ),
+            (
+                &claims[7],
+                "updates:writer_clock",
+                "clock",
+                "[ -e /run/atomos-update-clock/synchronised ] || { echo \"the writer sees no \
+                 clock chrony set\" >&2; exit 1; }",
                 "BindReadOnlyPaths=\n",
             ),
         ] {
@@ -1731,7 +2128,7 @@ mod tests {
                 panic!("{:?}", claim.check);
             };
             assert!(
-                argv[2].contains(&format!("atomos-update-write@{instance}.service.d")),
+                argv[2].contains(&format!("atomos-update-push-a@{instance}.service.d")),
                 "{}",
                 argv[2]
             );
@@ -1777,8 +2174,8 @@ mod tests {
         // record written a day lower under this start's policy, and mended
         // by what it held written back (the review of 2026-12-16, finding
         // 5).
-        assert_eq!(claims.len(), 13);
-        let recorded = &claims[12];
+        assert_eq!(claims.len(), 19);
+        let recorded = &claims[18];
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {
             panic!("{:?}", recorded.check);
@@ -1810,15 +2207,9 @@ mod tests {
 
     #[test]
     fn every_unit_of_the_updater_s_and_what_it_needs_is_claimed_loaded() {
-        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        config.published = Some(Published {
-            project: "office".to_owned(),
-            from: "https://images.example.net/office/".to_owned(),
-            at: crate::error::Location { line: 7, column: 3 },
-            administrators: Vec::new(),
-        });
+        let config = receiving();
         let claims = super::derive(&config);
-        let units = &claims[11];
+        let units = &claims[17];
         assert_eq!(units.id, "updates:units");
         let Check::CommandSucceeds { argv } = &units.check else {
             panic!("{:?}", units.check);
@@ -1826,12 +2217,14 @@ mod tests {
         assert_eq!(argv[..4], ["timeout", "150", "bash", "-c"]);
         assert!(
             argv[4].starts_with(
-                "for unit in atomos-update.timer atomos-update.service \
-                 atomos-update-fetch.socket atomos-update-fallback.timer \
-                 atomos-update-fallback.service atomos-update-floor.service \
-                 atomos-update-raise.service atomos-update-write@a.service \
-                 atomos-update-write@b.service atomos-update-reboot@a.service \
-                 atomos-update-reboot@b.service; do "
+                "for unit in atomos-update-receive.socket atomos-update-report.socket \
+                 atomos-update-fallback.timer atomos-update-fallback.service \
+                 atomos-update-floor.service atomos-update-raise.service \
+                 atomos-update-receive@claim.service atomos-update-push-a.socket \
+                 atomos-update-push-b.socket atomos-update-push-a@claim.service \
+                 atomos-update-push-b@claim.service \
+                 atomos-update-reboot@atomos-update-push-a-claim.service \
+                 atomos-update-reboot@atomos-update-push-b-claim.service; do "
             ),
             "{}",
             argv[4]
@@ -1852,9 +2245,245 @@ mod tests {
             panic!("{:?}", units.breaker);
         };
         assert!(
-            breaks.contains("atomos-update.service.d")
+            breaks.contains("atomos-update-report.socket.d")
                 && breaks.contains("Requires=atomos-update-nothing.service"),
             "{breaks}"
         );
+    }
+
+    #[test]
+    fn the_receiver_is_claimed_confined_and_the_sockets_it_hands_on_to_its_alone() {
+        let claims = super::derive(&receiving());
+        let receiver = &claims[11];
+        assert_eq!(receiver.id, "updates:receiver");
+        assert_eq!(receiver.origin.field, "administrators");
+        let Check::CommandSucceeds { argv } = &receiver.check else {
+            panic!("{:?}", receiver.check);
+        };
+        assert!(
+            argv[2].contains(" atomos-update-receive@claim.service | sort"),
+            "{}",
+            argv[2]
+        );
+        for line in super::RECEIVER_CONFINED {
+            assert!(argv[2].contains(line), "{line}: {}", argv[2]);
+        }
+        let Breaker::Commands { breaks, .. } = &receiver.breaker else {
+            panic!("{:?}", receiver.breaker);
+        };
+        assert!(
+            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-receive@.service.d'")
+                && breaks.contains("PrivateNetwork=no\n"),
+            "{breaks}"
+        );
+        let reached = &claims[12];
+        assert_eq!(reached.id, "updates:receive_reached");
+        let Check::CommandSucceeds { argv } = &reached.check else {
+            panic!("{:?}", reached.check);
+        };
+        assert!(
+            argv[2].contains(
+                "for at in /run/atomos-update/push-a /run/atomos-update/push-b \
+                 /run/atomos-update/report; do "
+            ),
+            "{}",
+            argv[2]
+        );
+        let Breaker::Commands { breaks, mends } = &reached.breaker else {
+            panic!("{:?}", reached.breaker);
+        };
+        assert!(
+            breaks.contains("atomos-update-report.socket.d")
+                && breaks.contains("SocketUser=root\n")
+                && breaks.ends_with("systemctl restart atomos-update-report.socket"),
+            "{breaks}"
+        );
+        assert!(
+            mends.ends_with("systemctl restart atomos-update-report.socket"),
+            "{mends}"
+        );
+    }
+
+    /// What `updates:receive_reached` says where `stat` says `said` of
+    /// each socket: whether it held, and what it said.
+    fn reached_asked(said: &str) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("stat"),
+            format!(
+                "#!/bin/sh
+echo '{said}'
+"
+            ),
+            0o755,
+        );
+        let claims = super::derive(&receiving());
+        let Check::CommandSucceeds { argv } = &claims[12].check else {
+            panic!("{:?}", claims[12].check);
+        };
+        let out = Command::new(&argv[0])
+            .args(&argv[1..])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    fn the_receiver_is_claimed_powerless_unnetworked_and_unix_alone_in_its_own_sandbox() {
+        let claims = super::derive(&receiving());
+        for (claim, id, instance, undone) in [
+            (
+                &claims[13],
+                "updates:receiver_powerless",
+                "powerless",
+                "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
+            ),
+            (
+                &claims[14],
+                "updates:receiver_unnetworked",
+                "unnetworked",
+                "PrivateNetwork=no\n",
+            ),
+            (
+                &claims[15],
+                "updates:receiver_unix_alone",
+                "unix",
+                "RestrictAddressFamilies=\n",
+            ),
+            (
+                &claims[16],
+                "updates:receiver_sees_its_sockets",
+                "sockets",
+                "TemporaryFileSystem=\n",
+            ),
+        ] {
+            assert_eq!(claim.id, id);
+            assert_eq!(claim.origin.field, "administrators");
+            let Check::CommandSucceeds { argv } = &claim.check else {
+                panic!("{:?}", claim.check);
+            };
+            // Its own instance, started by hand as a oneshot whose start
+            // ends with what it was asked, held ending 0; its percent signs
+            // and dollars doubled for systemd; its drop-in named apart from
+            // the breaker's, and taken away whatever came of it.
+            let drop_in = format!("/run/systemd/system/atomos-update-receive@{instance}.service.d");
+            for asked in [
+                format!("mkdir -p '{drop_in}'"),
+                "Type=oneshot\nStandardInput=null\nStandardOutput=journal\nExecStart=\n\
+                 ExecStart=/bin/bash -c "
+                    .to_owned(),
+                "export LC_ALL=C; { ".to_owned(),
+                "&& exit 0; exit 1".to_owned(),
+                format!("systemctl start atomos-update-receive@{instance}.service; reached=$?"),
+                format!("rm '{drop_in}'/atomos-asked.conf"),
+            ] {
+                assert!(argv[2].contains(&asked), "{asked}: {}", argv[2]);
+            }
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                panic!("{:?}", claim.breaker);
+            };
+            assert!(
+                breaks
+                    .starts_with("mkdir -p '/run/systemd/system/atomos-update-receive@.service.d'")
+                    && breaks.contains(undone)
+                    && breaks.contains("atomos-broken.conf"),
+                "{breaks}"
+            );
+        }
+        let Check::CommandSucceeds { argv } = &claims[14].check else {
+            panic!("{:?}", claims[14].check);
+        };
+        assert!(argv[2].contains("${name%%%%:*}"), "{}", argv[2]);
+        let Check::CommandSucceeds { argv } = &claims[16].check else {
+            panic!("{:?}", claims[16].check);
+        };
+        assert!(
+            argv[2].contains(
+                "= \"/run/atomos-update/push-a /run/atomos-update/push-b \
+                 /run/atomos-update/report \" ]"
+            ),
+            "{}",
+            argv[2]
+        );
+    }
+
+    /// What `script` -- one a claim asks in the receiver's sandbox -- says
+    /// run by `bash` here, under `wrapper` where there is one: whether it
+    /// held, and what it said.
+    fn asked_here(script: &str, wrapper: &[&str]) -> (bool, String) {
+        let mut argv: Vec<&str> = wrapper.to_vec();
+        argv.extend(["bash", "-c", script]);
+        let out = Command::new(argv[0])
+            .args(&argv[1..])
+            .env("LC_ALL", "C")
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, grep, find, sort, tr and unshare, and the mechanism stage runs it"]
+    fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
+        // A process of an account's with no capability: powerless.
+        assert_eq!(asked_here(super::POWERLESS, &[]), (true, String::new()));
+        // In a network namespace of its own, its loopback alone; on this
+        // machine's network, its interfaces said.
+        assert_eq!(
+            asked_here(
+                super::UNNETWORKED,
+                &["unshare", "--user", "--map-root-user", "--net"]
+            ),
+            (true, String::new())
+        );
+        let (held, said) = asked_here(super::UNNETWORKED, &[]);
+        assert!(
+            !held && said.starts_with("the receiver sees the interfaces lo "),
+            "{said}"
+        );
+        // Where an IPv4 socket is made, and refused a connection: said.
+        let (held, said) = asked_here(super::UNIX_ALONE, &[]);
+        assert!(
+            !held && said.starts_with("the receiver opened a socket to 127.0.0.1: "),
+            "{said}"
+        );
+        // This machine's /run holds other sockets than the receiver's.
+        let (held, said) = asked_here(
+            &super::sees_its_sockets(&["/run/atomos-update/report".to_owned()]),
+            &[],
+        );
+        assert!(
+            !held && said.starts_with("the receiver sees the sockets /run/"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_sockets_the_receiver_hands_on_to_are_its_account_s_alone() {
+        assert_eq!(
+            reached_asked("atomos-receive:atomos-receive 600"),
+            (true, String::new())
+        );
+        for other in ["root:root 600", "atomos-receive:atomos-receive 666"] {
+            assert_eq!(
+                reached_asked(other),
+                (false, format!("/run/atomos-update/push-a is {other}\n"))
+            );
+        }
     }
 }

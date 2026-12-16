@@ -285,10 +285,15 @@ const ROWS: &[Row] = &[
             "systemd, systemd-boot and atomos-update read what it writes on the running \
              machine alone, which the scenarios update and start again",
         ),
-        scenario: Tests(&["an_update_into_the_other_slot_starts_and_is_marked_good"]),
+        scenario: Tests(&[
+            "a_version_pushed_into_the_other_slot_starts_and_is_marked_good",
+            "a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first",
+        ]),
         faults: Tests(&[
-            "an_update_that_never_starts_falls_back_to_the_version_before",
-            "an_update_changed_after_it_was_signed_is_refused_and_nothing_changes",
+            "a_version_pushed_that_never_starts_falls_back_to_the_version_before_said",
+            "a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine_is",
+            "a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_receiver",
+            "a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is_read",
         ]),
     },
     Row {
@@ -533,6 +538,7 @@ fn sources() -> String {
         "tests/common",
         "../atomos-settings/tests",
         "../atomos-cli/tests",
+        "../atomos-cli/tests/qemu",
     ] {
         for entry in std::fs::read_dir(here.join(directory))
             .expect("a directory of tests")

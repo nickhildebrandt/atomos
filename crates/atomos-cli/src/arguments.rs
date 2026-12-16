@@ -128,8 +128,8 @@ pub enum Command {
         #[arg(long)]
         pools: Option<PathBuf>,
 
-        /// The program that writes a newer version into the machine's free
-        /// slot, for a machine whose project says where it takes one from.
+        /// The program that takes a version an administrator pushes into the
+        /// machine's free slot, for a machine of a project that admits one.
         /// Defaults to `atomos-update` beside this program.
         #[arg(long)]
         update: Option<PathBuf>,
@@ -313,8 +313,8 @@ pub enum Command {
         #[arg(long)]
         pools: Option<PathBuf>,
 
-        /// The program that writes a newer version into the machine's free
-        /// slot, for a machine whose project says where it takes one from.
+        /// The program that takes a version an administrator pushes into the
+        /// machine's free slot, for a machine of a project that admits one.
         /// Defaults to `atomos-update` beside this program.
         #[arg(long)]
         update: Option<PathBuf>,
@@ -387,17 +387,23 @@ pub enum Command {
     /// was given -- a Debian package it could not assess, or feeds older
     /// than a day; 1 where it could not be made; 2 for a usage error.
     Scan(ScanArguments),
-    /// Publish a finished build of a machine as its update (decision 0067).
+    /// Push a new version of a machine to it, signed with your
+    /// administrator key (decision 0098).
     ///
-    /// Its system, its verity partition and its UKI, under a manifest signed
-    /// with your administrator key, in a directory of the machine's name
-    /// under `--to`: what the project's update address serves. The build is
-    /// held to its record first, as for `atomos install`.
-    Release(ReleaseArguments),
+    /// Built here, as `atomos install` builds one, or a finished build
+    /// named with `--image`, held to its record. The machine is reached at
+    /// `--at` over mutual TLS -- taken by the key its project made for it,
+    /// you by a certificate your key issues for it alone -- and held to its
+    /// report first: nothing is pushed to a machine that says it is
+    /// another. A machine generations behind is pushed each
+    /// generation's first version in turn; after each, its report is read
+    /// until it runs the version, proven and marked good, before the next.
+    /// Run again after an interruption, it goes on where the machine is.
+    Publish(PublishArguments),
     /// Order a restore of a machine's pools from its hub's backups (Q-300).
     ///
     /// Written beside the machine's keys, and carried by its next image --
-    /// `atomos build`, then `atomos release` or `atomos install`: as it
+    /// `atomos publish` or `atomos install`: as it
     /// starts, the machine fetches the backups of one moment, reads each
     /// whole with the pool's key, starts again and puts them in place,
     /// keeping what they replace aside until `--confirm`.
@@ -843,23 +849,75 @@ pub struct InitArguments {
     pub recovery_key_file: Option<PathBuf>,
 }
 
-/// What `atomos release` is told.
+/// What `atomos publish` is told.
 #[derive(Debug, clap::Args)]
-pub struct ReleaseArguments {
+pub struct PublishArguments {
     /// The machine, as `atomos build` takes it.
     pub config: Option<PathBuf>,
 
-    /// The finished build's UKI, `<machine>.efi`, its record and its
-    /// system beside it.
+    /// Where the machine is reached: its name or its address, on a network
+    /// its receiver answers on.
     #[arg(long)]
-    pub image: PathBuf,
+    pub at: String,
 
-    /// The directory the project's update address serves.
+    /// The port the machine's receiver is reached on there: its own, or
+    /// one a forwarding between answers on.
+    #[arg(long, default_value_t = atomos_config::schema::update::RECEIVE_PORT)]
+    pub port: u16,
+
+    /// A finished build to publish, rather than building one: the UKI
+    /// `atomos build --settings` wrote, with the system and the record it
+    /// wrote beside it.
     #[arg(long)]
-    pub to: PathBuf,
+    pub image: Option<PathBuf>,
 
-    /// The keys directory the db certificate is in, where it is not the
-    /// machine's.
+    /// The settings of the machine, as it was installed with: its name,
+    /// its wiring and its disks. Needed to build here.
+    #[arg(long, required_unless_present = "image")]
+    pub settings: Option<PathBuf>,
+
+    /// The init that becomes PID 1 inside the image. Defaults to
+    /// `atomos-init` beside this program.
+    #[arg(long)]
+    pub init: Option<PathBuf>,
+
+    /// The keyring that opens the vault at boot. Defaults to
+    /// `atomos-keyring` beside this program.
+    #[arg(long)]
+    pub keyring: Option<PathBuf>,
+
+    /// The program that keeps the instance's domain. Defaults to
+    /// `atomos-dyndns` beside this program.
+    #[arg(long)]
+    pub dyndns: Option<PathBuf>,
+
+    /// The program that looks at a pool's disks. Defaults to
+    /// `atomos-pools` beside this program.
+    #[arg(long)]
+    pub pools: Option<PathBuf>,
+
+    /// The program that takes the version pushed into the machine's free
+    /// slot. Defaults to `atomos-update` beside this program.
+    #[arg(long)]
+    pub update: Option<PathBuf>,
+
+    /// The program that fetches the DNS threat feeds. Defaults to
+    /// `atomos-feeds` beside this program.
+    #[arg(long)]
+    pub threats: Option<PathBuf>,
+
+    /// The program that loads the XDP program. Defaults to `atomos-node`
+    /// beside this program.
+    #[arg(long)]
+    pub node: Option<PathBuf>,
+
+    /// Where results are kept between builds. Defaults to the user cache.
+    #[arg(long)]
+    pub cache: Option<PathBuf>,
+
+    /// The machine's keys directory, where it is not the project's
+    /// `atomos.project.keys/<machine>/`: the db certificate, and the
+    /// versions published.
     #[arg(long)]
     pub keys: Option<PathBuf>,
 }
@@ -973,8 +1031,8 @@ pub struct TestArguments {
     #[arg(long)]
     pub pools: Option<PathBuf>,
 
-    /// The program that writes a newer version into the machine's free
-    /// slot, for a machine whose project says where it takes one from.
+    /// The program that takes a version an administrator pushes into the
+    /// machine's free slot, for a machine of a project that admits one.
     /// Defaults to `atomos-update` beside this program.
     #[arg(long)]
     pub update: Option<PathBuf>,
@@ -1150,8 +1208,8 @@ pub enum Pins {
         #[arg(long)]
         pools: Option<PathBuf>,
 
-        /// The program that writes a newer version into the machine's free
-        /// slot, for a machine whose project says where it takes one from.
+        /// The program that takes a version an administrator pushes into the
+        /// machine's free slot, for a machine of a project that admits one.
         /// Defaults to `atomos-update` beside this program.
         #[arg(long)]
         update: Option<PathBuf>,

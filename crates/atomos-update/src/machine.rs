@@ -318,6 +318,19 @@ impl Machine {
         Ok(Runs { version, proof })
     }
 
+    /// Whether chrony set the clock, as the unit each push's writer starts
+    /// after asked it just before, and recorded under
+    /// [`atomos_image::floor::PUSH_CLOCK`] (decision 0098): what says the
+    /// day the clock gives is today, by which a manifest's thirty days and
+    /// an administrator's key's are judged.
+    #[must_use]
+    pub fn clock_set(&self) -> bool {
+        use atomos_image::floor::{PUSH_CLOCK, SYNCHRONISED};
+        self.path(PUSH_CLOCK.trim_start_matches('/'))
+            .join(SYNCHRONISED)
+            .is_file()
+    }
+
     /// Whether chrony set the clock this start, as the unit that reads the
     /// minimum asked it and recorded under
     /// [`atomos_image::floor::DIRECTORY`] ([`atomos_image::floor::SYNCHRONISED`]):

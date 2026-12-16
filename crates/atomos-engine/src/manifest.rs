@@ -303,6 +303,19 @@ pub fn version(record: &str) -> Option<String> {
     atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
 }
 
+/// The Debian release the record `record` names its root laid from, by its
+/// codename: what `atomos publish` tells a generation of a machine's
+/// versions by (decision 0098). Nothing where the text is no record, or
+/// names no release.
+#[must_use]
+pub fn release(record: &str) -> Option<String> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    record["release"]
+        .as_str()
+        .filter(|release| !release.is_empty())
+        .map(str::to_owned)
+}
+
 /// Every package `dpkg` says is installed, by name, with its checksum as the
 /// archive's verified index names it -- or, for a package atomos built,
 /// which no index names, as the step that installed it noted it beside the
@@ -627,6 +640,15 @@ mod tests {
             r#"{"version": 1}"#,
         ] {
             assert_eq!(super::version(unversioned), None, "{unversioned}");
+        }
+        // The Debian release, by which a machine's versions are of one
+        // generation or the next (decision 0098).
+        assert_eq!(
+            super::release(r#"{"release": "trixie"}"#).as_deref(),
+            Some("trixie")
+        );
+        for unreleased in ["{}", "not JSON", r#"{"release": ""}"#, r#"{"release": 13}"#] {
+            assert_eq!(super::release(unreleased), None, "{unreleased}");
         }
     }
 

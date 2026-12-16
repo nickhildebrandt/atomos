@@ -2,7 +2,12 @@
 
 **Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by voice (Q-406);
 the privilege split, the formats and the order of writing the builder's ·
-built, part 1 (M9.1) · **Paragraphs:** §3, §4, §5, §12
+built, part 1 (M9.1) · **superseded in part** by
+[0098](0098-versions-pushed-without-a-management-server.md) (2026-12-16):
+`update.from`, the update address, `atomos release`, the timer and the
+fetcher's units are gone -- a version is pushed into the same writer, and
+the fetcher stays in `atomos-update` for a Management Server's machines
+(M9.2) · **Paragraphs:** §3, §4, §5, §12
 
 ## Context
 
