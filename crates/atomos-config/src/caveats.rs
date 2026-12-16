@@ -68,6 +68,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out.extend(databases_in_memory(config));
+    out.extend(state_in_memory(config));
     // A raw disk of a machine that is not virtual holds its ESP and the
     // system's slots alone, and nobody may take it for an installed system
     // (Q-085, decision 0061).
@@ -104,6 +105,33 @@ fn databases_in_memory(config: &Config) -> Option<Warning> {
             postgres.defined.line()
         ),
     ))
+}
+
+/// What the machine's services keep, on a machine with no pool to keep it
+/// on (decision 0094): in memory, by design, and lost at every start -- a
+/// lease another client is handed, a threat feed's zone no longer refused;
+/// every place of the model is one whose loss leaves somebody unprotected.
+fn state_in_memory(config: &Config) -> Option<Warning> {
+    if !config.pools.is_empty() {
+        return None;
+    }
+    let lost: Vec<String> = config
+        .state_places()
+        .into_iter()
+        .map(|place| format!("{} ({})", place.holds, place.lost))
+        .collect();
+    (!lost.is_empty()).then(|| {
+        let weighed = crate::risk::state_in_memory(config);
+        Warning::new(
+            &warnings::STATE_IN_MEMORY,
+            format!(
+                "this machine has no pool, so it keeps in memory and loses at every reboot: {} \
+                 -- a pool keeps them",
+                lost.join("; ")
+            ),
+        )
+        .weighed(&weighed)
+    })
 }
 
 /// Names and time taken without proof of who gave them, which the
@@ -388,16 +416,58 @@ mod tests {
                            provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, \
                            149.112.112.112]\n";
 
-    /// What a machine that provides a network is warned of, beside the one
-    /// warning each such machine has here: it serves its networks' clock
+    /// What a machine that provides a network is warned of, beside the two
+    /// warnings each such machine has here: it serves its networks' clock
     /// with a certificate of the project's CA, whose root a build makes and
-    /// a test does not.
+    /// a test does not; and it keeps its threat feeds' zones in memory, with
+    /// no pool (decision 0094).
     fn derived(config: &crate::schema::Config) -> Vec<crate::warnings::Warning> {
-        let (root, said): (Vec<_>, Vec<_>) = super::derive(config)
-            .into_iter()
-            .partition(|warning| warning.id() == "instance-root-not-made");
-        assert_eq!(root.len(), 1, "{root:?}");
+        let (each, said): (Vec<_>, Vec<_>) =
+            super::derive(config).into_iter().partition(|warning| {
+                ["instance-root-not-made", "state-in-memory"].contains(&warning.id())
+            });
+        assert_eq!(each.len(), 2, "{each:?}");
         said
+    }
+
+    #[test]
+    fn what_the_services_keep_is_said_to_be_lost_where_no_pool_keeps_it() {
+        // Decision 0094: in memory by design, said at every build -- each
+        // place with what its loss leaves unprotected -- and not where the
+        // first pool keeps it, nor where the machine keeps nothing.
+        let leased = GATEWAY_BLOCKS.replace(
+            "192.168.10.0/24\n",
+            "192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
+        );
+        let said = |source: &str| {
+            super::derive(&crate::project::on(&leased, source).expect("parses"))
+                .into_iter()
+                .filter(|warning| warning.id() == "state-in-memory")
+                .map(|warning| warning.text)
+                .collect::<Vec<_>>()
+        };
+        let lost = said(GATEWAY);
+        assert_eq!(lost.len(), 1, "{lost:?}");
+        for told in [
+            "this machine has no pool, so it keeps in memory and loses at every reboot: ",
+            "Kea's leases (every lease Kea handed out",
+            "; the threat feeds' zones and lists and what the fetcher knows of each (every \
+             threat feed's zone and list",
+        ] {
+            assert!(lost[0].contains(told), "{told}: {}", lost[0]);
+        }
+        let pooled = format!(
+            "{GATEWAY}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+             path: /srv\n"
+        );
+        assert_eq!(said(&pooled), Vec::<String>::new());
+        let alone = crate::project::on("domain: home.arpa\n", "target: vm\n").expect("parses");
+        assert_eq!(alone.state_places(), Vec::<&crate::state::Place>::new());
+        assert!(
+            super::derive(&alone)
+                .iter()
+                .all(|warning| warning.id() != "state-in-memory")
+        );
     }
 
     #[test]

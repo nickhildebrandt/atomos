@@ -904,8 +904,9 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
         .collect()
 }
 
-/// The room the journal's and the runtime vault's datasets keep on the
-/// first pool `pool` (Q-287): set as each one's `reservation` at every boot,
+/// The room the journal's, the runtime vault's, the journal's sealing key's
+/// and the services' kept state's datasets keep on the first pool `pool`
+/// (Q-287, decision 0094): set as each one's `reservation` at every boot,
 /// once the pool is imported -- and where they are encrypted, `early`, once
 /// the early key's unit made them -- by a unit of its own -- `room` the datasets
 /// and their bytes, none for a tenth of the pool, at most
@@ -923,7 +924,7 @@ fn reserving(
     let script = reserve(pool, room);
     let mut service = Service::new(
         reserve_unit(pool).trim_end_matches(".service"),
-        format!("Keep room on the pool {pool} for the journal and the runtime vault"),
+        format!("Keep room on the pool {pool} for what atomos keeps on it"),
     )
     .running(&["/bin/sh", "-c", &script])
     .wanted_by("local-fs.target");

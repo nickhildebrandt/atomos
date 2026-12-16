@@ -14,6 +14,7 @@ crates/atomos-config/src/expectations/manuals.rs	the documentation every image c
 crates/atomos-config/src/expectations/memory.rs	what every image does with its memory: compressed swap
 crates/atomos-config/src/expectations/neighbours.rs	what a machine that runs a network answers of the project's other machines: the project's derivation
 crates/atomos-config/src/expectations/nss.rs	how every image finds an account systemd makes up for a service (Q-232)
+crates/atomos-config/src/expectations/state.rs	what a machine's services keep from one start to the next (decision 0094): the state model's derivation, of the pool, the DHCP server and DNS threat protection alike
 crates/atomos-config/src/expectations/trust.rs	the internal CA a project's machines trust: the project's derivation, Config::trust
 crates/atomos-config/src/expectations/wire.rs	the claims as the daemon that answers them reads them, a format, for every block alike
 crates/atomos-config/src/expectations/world.rs	the world the claims ask about, as the prober serves it, for every block alike

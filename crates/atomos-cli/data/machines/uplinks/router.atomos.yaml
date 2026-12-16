@@ -51,5 +51,7 @@ ssh:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
 
 acknowledge:
+  - warning: state-in-memory
+    because: a test machine, started for its claims and thrown away with all it handed out
   - warning: reached-from-the-internet
     because: the test asks the SYN proxy on a port the internet reaches

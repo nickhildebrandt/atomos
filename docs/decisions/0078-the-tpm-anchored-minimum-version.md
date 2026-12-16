@@ -381,17 +381,36 @@ chrony set:
   ahead where the minimum is after tomorrow by a clock chrony set, said at
   the highest priority, and fails below a minimum in force -- and where
   chrony did not set the clock (below).
-- **In its place, the last version proven and marked good** (the third
-  review, 2026-12-15): the raise records it, whatever the counter does, in
-  `/var/lib/atomos-update-floor/proven` (`StateDirectory=` of both units,
-  `Machine::record_proven`), never lower; while the minimum is ahead, a
-  version of an earlier day than it fails the check
-  (`floor::Error::BelowProven`), said at the highest priority, and so does
-  a record that does not read, closed, until a version marked good records
-  itself again. A record in `/var`, which root may change, unlike the
-  counter: it holds against a rollback from the boot menu or an offline
-  change of the ESP -- `/var` is in the vault -- not against root on the
-  machine, which pumped the counter in the first place.
+- **Beside it, and in its place, the last version proven and marked good**
+  (the third review, 2026-12-15; corrected by decision 0094): the raise
+  records it before it raises the counter, whatever the counter does, in an
+  ordinary NV index of the TPM beside the counter
+  (`atomos_image::floor::proven`, `0x01A70002`), written under a policy of
+  PCR 7 alone -- the Secure Boot state this start measured -- never lower.
+  A version of an earlier day than it fails the check at every start
+  (`floor::Error::BelowProven`), whatever the minimum. The record is made,
+  as none, before the counter is first counted; a counted counter with no
+  record beside it is a record taken away, and one written under another
+  Secure Boot state is trusted by nothing. With either, or a record the TPM
+  did not answer for, and the minimum ahead, a version fails the check
+  closed (`floor::Error::Unrecorded`) -- never read as none -- unless the
+  manifest beside its UKI is an update an administrator signed for this
+  machine and still taken, which records itself once it is marked good: so
+  no update is locked out, and a rollback to an older release refused.
+  *Corrected (decision 0094):* this paragraph first kept the record in
+  `/var/lib/atomos-update-floor/proven` and said "`/var` is in the vault".
+  It was not: `/var` is the writable layer in memory over the verified root
+  (`docs/boot/atomos-init.md`), so the record was lost at every start and a
+  missing file read as no record -- the check held to nothing after the
+  first reboot. Its first correction kept it in an index any system the
+  firmware starts could write -- a shim-signed live stick under the
+  Microsoft UEFI CA among them, with Secure Boot on -- and said it held
+  against a rollback from the boot menu; it did not. Now only a start of
+  atomos under its own Secure Boot state writes it. Another system can
+  still take it away and pump the counter, as the owner's authorization
+  stays empty -- which closes the machine to every version but one a
+  manifest still taken proves, never opens it: a record of no version is
+  no record (decision 0094) -- and root on any atomos start can write it.
 
 ### The clock a trial is judged by
 
@@ -579,9 +598,10 @@ once, and started by hand from the boot menu it is said so.
   then does not enforce it ([above](#a-minimum-ahead-of-the-clock)): the
   protection falls back to what it was before this decision -- a manifest
   held to the version that runs, as the manifest beside its UKI proves it
-  -- with the last version proven and marked good, recorded in `/var`,
-  held in the minimum's place against a rollback by the boot menu or the
-  ESP, and never to a machine that updates no more. **The recovery**: none is needed for
+  -- with the last version proven and marked good, recorded in the TPM
+  beside the counter under PCR 7's policy (decision 0094), held in the
+  minimum's place against a rollback by the boot menu or the ESP, and never
+  to a machine that updates no more. **The recovery**: none is needed for
   updates to go on; the state ends by itself on the counter's day, so a
   counter a few days ahead heals; one years ahead stays until the machine
   has another TPM -- a firmware TPM whose NV memory the firmware's setup
@@ -639,7 +659,10 @@ once, and started by hand from the boot menu it is said so.
   that runs, read with `tpm2_nvread` -- where no manifest lies beside the
   version's UKI, the floor's unit saying so instead -- and fails where an
   `os-release` of another version is bound over the machine's -- saying,
-  where it fails, how the floor's unit ended and the cause it named. The claim
+  where it fails, how the floor's unit ended and the cause it named;
+  `updates:recorded` holds the record beside it the same, and fails where
+  the record is written a day lower (decision 0094). Each waits for the
+  raise's end, never longer than its timeout. The claim
   `updates:checks_ordered` holds `boot-complete.target` to be ordered after
   every check it requires, and `updates:checks_fall_back` each check to
   start the fallback where it fails for good.

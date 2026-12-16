@@ -24,12 +24,13 @@ fn proof(machine: &Machine) -> String {
         .expect("asked")
         .proof
         .unwrap_or_else(|unproven| panic!("unproven: {}", atomos_journal::said(&unproven)))
+        .administrator
 }
 
 /// Why nothing proves the version `machine` runs.
 fn unproven(machine: &Machine) -> Unproven {
     match machine.updater().runs().expect("asked").proof {
-        Ok(signer) => panic!("proven, signed by {signer}"),
+        Ok(proof) => panic!("proven: {proof:?}"),
         Err(unproven) => unproven,
     }
 }
@@ -60,7 +61,36 @@ fn the_version_that_runs_is_proven_by_its_manifest_naming_the_system_that_booted
     let machine = Machine::new(None);
     let runs = machine.updater().runs().expect("asked");
     assert_eq!(runs.version, RUNNING);
-    assert_eq!(runs.proof.expect("proven"), "nick");
+    // By an update's manifest, which says the last day it is taken on
+    // (decision 0094), and the day its version was built on.
+    let signed = runs.proof.expect("proven");
+    assert_eq!(signed.administrator, "nick");
+    let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
+    assert_eq!(signed.built, Some(day("2026-12-01")));
+    assert_eq!(signed.taken_until(), Some(day("2026-12-31")));
+    // A build's proof, which expires the day it is signed: taken on that
+    // day where its version was built on it or the day before -- the
+    // proof an installation laid, at the first start of a machine
+    // installed the day it was built -- and never for an earlier build.
+    let of_a_build = |expires: &str, built: Option<&str>| atomos_update::proof::Proof {
+        purpose: atomos_update::manifest::Purpose::Proof,
+        expires: day(expires),
+        built: built.map(day),
+        ..signed.clone()
+    };
+    for (expires, built, taken) in [
+        ("2026-12-01", Some("2026-12-01"), true),
+        ("2026-12-02", Some("2026-12-01"), true),
+        ("2026-12-03", Some("2026-12-01"), false),
+        ("2026-12-31", Some("2026-12-01"), false),
+        ("2026-12-01", None, false),
+    ] {
+        assert_eq!(
+            of_a_build(expires, built).taken_until(),
+            taken.then(|| day(expires)),
+            "{expires} {built:?}"
+        );
+    }
     // No file on the ESP is read for it: under whatever name its UKI is --
     // counted, ranked below a version the writer wrote -- or under none, the
     // system that booted is the one the manifest names.

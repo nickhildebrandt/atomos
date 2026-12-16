@@ -734,6 +734,12 @@ pub struct Directories {
     /// Under `/var/lib`. Survives a reboot where a dataset is mounted there;
     /// on the writable layer, which is memory, it goes with the rest (Q-093).
     pub state: Vec<String>,
+    /// Whether the state directory is a service's the operator declares
+    /// (`services:`), its own name: said in its unit as
+    /// `X-AtomosOperatorService=<name>`, which systemd reads past and the
+    /// build's audit reads -- a gap the state model names
+    /// ([`atomos_config::state::OPERATORS`], decision 0094).
+    pub operator_service: bool,
     /// Under `/var/cache`. May be thrown away.
     pub cache: Vec<String>,
     /// Under `/var/log`.
@@ -1050,6 +1056,33 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
 }
 
+/// The directories `service` is given, each by its directive, and the mark
+/// of a service the operator declares beside them.
+fn directories(out: &mut String, service: &Service) {
+    for (directive, paths) in [
+        ("StateDirectory", &service.directories.state),
+        ("CacheDirectory", &service.directories.cache),
+        ("LogsDirectory", &service.directories.logs),
+        ("RuntimeDirectory", &service.directories.runtime),
+        ("ConfigurationDirectory", &service.directories.configuration),
+    ] {
+        if !paths.is_empty() {
+            let _ = writeln!(out, "{directive}={}", listed(paths));
+        }
+    }
+    if service.directories.runtime_preserved {
+        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+    }
+    if service.directories.operator_service {
+        let _ = writeln!(
+            out,
+            "{}={}",
+            atomos_config::state::OPERATOR_SERVICE,
+            service.name
+        );
+    }
+}
+
 /// The part of `[Service]` the caller described.
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
@@ -1134,20 +1167,7 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
     }
 
-    for (directive, paths) in [
-        ("StateDirectory", &service.directories.state),
-        ("CacheDirectory", &service.directories.cache),
-        ("LogsDirectory", &service.directories.logs),
-        ("RuntimeDirectory", &service.directories.runtime),
-        ("ConfigurationDirectory", &service.directories.configuration),
-    ] {
-        if !paths.is_empty() {
-            let _ = writeln!(out, "{directive}={}", listed(paths));
-        }
-    }
-    if service.directories.runtime_preserved {
-        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
-    }
+    directories(out, service);
     if !service.writable.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
     }

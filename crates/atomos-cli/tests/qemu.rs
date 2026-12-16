@@ -85,7 +85,7 @@ use acceptance::slots::{
     Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
     installed_beside_another_system, read_at, updated, with_its_system_spoiled,
 };
-use acceptance::threats::refused_and_let_through;
+use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
@@ -1545,6 +1545,14 @@ fn a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before() {
 }
 
 #[test]
+fn a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot() {
+    // Decision 0094, the review of 2026-12-16 (finding 5): each kept place
+    // claimed to outlive the reboot, what it held there after it, and each
+    // claim broken and mended.
+    kept_through_a_reboot(&workspace("state-kept"));
+}
+
+#[test]
 fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // Q-185: `atomos build --test` is a build, then `atomos test` of the
     // first file it placed. What it places is the image that ships -- no
@@ -2080,6 +2088,7 @@ fn an_update_into_the_other_slot_starts_and_is_marked_good() {
             "updates:slot",
             "updates:blessed",
             "updates:floor",
+            "updates:recorded",
             "updates:unpinned",
             "target:root/slot",
         ],

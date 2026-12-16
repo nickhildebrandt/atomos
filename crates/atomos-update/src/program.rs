@@ -26,7 +26,7 @@ use atomos_journal::Priority;
 use atomos_vault::administrator::Day;
 
 use crate::fetch::{self, Request};
-use crate::floor::{Ahead, Clock, Minimum};
+use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
 use crate::machine::{Machine, Runs, SlotName};
 use crate::proof::Unproven;
 use crate::source::{self, Fetcher};
@@ -86,14 +86,15 @@ pub fn run_with(
         [Some("slot-of"), Some(device)] => slot_of(&machine, device, output),
         [Some("floor"), Some("held")] => floor_held(&machine, context.today),
         [Some("trial")] => trial(&machine),
+        [Some("floor"), Some("record")] => floor_record(&machine, context.today),
         [Some("floor"), Some("raise")] => floor_raise(&machine, context.today, output),
         _ => {
             say(
                 Priority::Error,
                 format_args!(
                     "asked {rest:?}: atomos-update is started as `free <slot>`, `newer`, \
-                     `write <slot>`, `fetch`, `floor held`, `floor raise` or `trial` by its \
-                     units, and as `slot-of <device>` by udev"
+                     `write <slot>`, `fetch`, `floor held`, `floor record`, `floor raise` or \
+                     `trial` by its units, and as `slot-of <device>` by udev"
                 ),
             );
             2
@@ -432,11 +433,15 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
             return 1;
         }
     };
-    let (running, proven) = match runs.proof {
-        Ok(_) => (runs.version, "as the manifest signed for it proves"),
+    let (running, proven, taken) = match runs.proof {
+        Ok(proof) => (
+            runs.version,
+            "as the manifest signed for it proves",
+            admitting(&proof),
+        ),
         Err(unproven) if unproven.absent() => {
             say(Priority::Critical, Unanchored(&unproven));
-            (runs.version, "as its name says, which nothing proves")
+            (runs.version, "as its name says, which nothing proves", None)
         }
         Err(unproven) => {
             say(
@@ -456,11 +461,25 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
     } else {
         Clock::Unsynchronised
     };
-    // What holds in the minimum's place while it is ahead of the clock.
+    // What a version is held to beside the minimum, and in its place while
+    // it is ahead of the clock: a record not read is no record, and never
+    // taken for one taken away.
     let record = machine.proven();
-    let recorded = record.as_ref().ok().and_then(Option::as_deref);
-    match crate::floor::held(floor, &running, clock, recorded) {
+    let recorded = record
+        .as_ref()
+        .map_or(Proven::Lost(Lost::Unread), |proven| *proven);
+    let taken_until = taken.map(|(expires, _)| expires);
+    match crate::floor::held(floor, &running, clock, recorded, taken_until) {
         Ok(Minimum::InForce(floor)) => {
+            if let Err(unread) = &record {
+                say(
+                    Priority::Warning,
+                    format_args!(
+                        "{}: {running} is held to the minimum alone on this start",
+                        atomos_journal::said(unread)
+                    ),
+                );
+            }
             say(
                 Priority::Info,
                 format_args!(
@@ -472,18 +491,30 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
         }
         Ok(Minimum::Ahead { day, tomorrow }) => {
             say(Priority::Critical, Ahead { day, tomorrow });
-            // A record that does not read holds the version below it --
-            // closed -- until a version marked good records itself again.
-            if let Err(error) = record {
-                say(Priority::Critical, atomos_journal::said(&error));
-                return 1;
+            if let (Proven::Lost(lost), Some((expires, signed))) = (recorded, taken) {
+                if let Err(unread) = &record {
+                    say(Priority::Critical, atomos_journal::said(unread));
+                }
+                say(
+                    Priority::Critical,
+                    format_args!(
+                        "no record of the last version proven and marked good holds {running} \
+                         in the minimum's place: {lost}. It passes as {signed} for this machine \
+                         and taken until {expires}, proves it, and records itself once it is \
+                         marked good (decision 0094)"
+                    ),
+                );
             }
             0
         }
         Err(
             error @ (crate::floor::Error::Unsynchronised { .. }
-            | crate::floor::Error::BelowProven { .. }),
+            | crate::floor::Error::BelowProven { .. }
+            | crate::floor::Error::Unrecorded { .. }),
         ) => {
+            if let Err(unread) = &record {
+                say(Priority::Critical, atomos_journal::said(unread));
+            }
             say(Priority::Critical, error);
             1
         }
@@ -492,6 +523,21 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
             1
         }
     }
+}
+
+/// What admits the version `proof` proves where the TPM holds no record of
+/// the last version proven and the minimum is ahead of the clock (decision
+/// 0094): the last day the manifest is taken on
+/// ([`crate::proof::Proof::taken_until`]), and what it is, as a sentence
+/// names it.
+fn admitting(proof: &crate::proof::Proof) -> Option<(Day, &'static str)> {
+    let signed = match proof.purpose {
+        crate::manifest::Purpose::Update => "an update an administrator signed",
+        crate::manifest::Purpose::Proof => {
+            "the proof of its build, which an administrator signed on the day it was built,"
+        }
+    };
+    proof.taken_until().map(|expires| (expires, signed))
 }
 
 /// What is said of the version that runs where no manifest beside its UKI
@@ -535,6 +581,80 @@ impl std::fmt::Display for Refuted<'_> {
     }
 }
 
+/// `floor record`: the record of the last version proven and marked good
+/// beside the minimum raised to the day of the version that runs, marked
+/// good and proven by the manifest beside its UKI -- where it is of a later
+/// day than the record, or the record is none or lost as the TPM said it,
+/// and not of a day after tomorrow by the clock chrony set -- left for the
+/// unit's commands to write into the TPM
+/// ([`atomos_image::floor::proven::record_commands`]), whatever the counter
+/// does: what holds a version beside the minimum and in its place while it
+/// is ahead of the clock (decision 0094). Nothing left where it is not to be
+/// raised, nor where the record was not read or is another program's index.
+/// Ends well where nothing is to be recorded, so that the raise goes on; a
+/// record not left is said as a warning.
+fn floor_record(machine: &Machine, today: Day) -> u8 {
+    let running = match machine.runs() {
+        Ok(Runs {
+            proof: Ok(_),
+            version,
+        }) => version,
+        Ok(_) => return 0,
+        Err(error) => {
+            say(Priority::Warning, atomos_journal::said(&error));
+            return 0;
+        }
+    };
+    let Some(built) = crate::floor::day_of(&running).filter(|built| *built <= today.days_later(1))
+    else {
+        say(
+            Priority::Warning,
+            format_args!(
+                "{running} is of no day, or of one after tomorrow, {}: it is not recorded as \
+                 the last version proven, as the minimum is raised to no such version",
+                today.days_later(1)
+            ),
+        );
+        return 0;
+    };
+    // A record not read, or another program's index, is never written: it
+    // may hold a later day than the version that runs (the review of
+    // 2026-12-16, finding 3).
+    let recorded = match machine.proven() {
+        Ok(recorded) => recorded,
+        Err(error) => {
+            say(
+                Priority::Warning,
+                format_args!(
+                    "{}: {running} is not recorded as the last version proven",
+                    atomos_journal::said(&error)
+                ),
+            );
+            return 0;
+        }
+    };
+    match machine.record_next(built, recorded) {
+        Ok(true) => say(
+            Priority::Info,
+            format_args!(
+                "{running} is recorded as the last version proven and marked good in this \
+                 machine's TPM, which a version is held to while the minimum is ahead of the \
+                 clock"
+            ),
+        ),
+        Ok(false) => {}
+        Err(error) => say(
+            Priority::Warning,
+            format_args!(
+                "{}: a version is held to an earlier record while the minimum is ahead of the \
+                 clock",
+                atomos_journal::said(&error)
+            ),
+        ),
+    }
+    0
+}
+
 /// `floor raise`: the count the TPM's counter is raised to so that the
 /// minimum version is the day of the version that runs, marked good --
 /// said on `output`, for the unit's commands to count it up to.
@@ -569,26 +689,6 @@ fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
             return 1;
         }
     };
-    // Recorded first, whatever the counter does: what holds a version
-    // while the minimum is ahead of the clock.
-    match machine.record_proven(&running) {
-        Ok(true) => say(
-            Priority::Info,
-            format_args!(
-                "{running} is recorded as the last version proven and marked good, which a \
-                 version is held to while the minimum is ahead of the clock"
-            ),
-        ),
-        Ok(false) => {}
-        Err(error) => say(
-            Priority::Warning,
-            format_args!(
-                "{}: a version is held to an earlier record while the minimum is ahead of the \
-                 clock",
-                atomos_journal::said(&error)
-            ),
-        ),
-    }
     let target = match crate::floor::target(floor, &running, today) {
         Ok(target) => target,
         Err(error @ crate::floor::Error::Ahead(_)) => {

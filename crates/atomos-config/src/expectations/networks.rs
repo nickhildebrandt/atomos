@@ -378,15 +378,6 @@ const DHCP_KEPT: &str = "/run/atomos-broken-kea.conf";
 /// Kea's unit.
 const DHCP_SERVER: &str = "kea-dhcp4-server.service";
 
-/// Whether this machine hands addresses out: a network it serves with a
-/// pool, which Kea serves.
-fn hands_out(config: &Config) -> bool {
-    config
-        .networks
-        .iter()
-        .any(|network| network.role.value == Role::Provider && network.dhcp.is_some())
-}
-
 /// What the role promises, from the side it promises it.
 fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
@@ -419,7 +410,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // evidence, and the breaker could not make one (stage 3 at
         // 0ee0371e, where it held while broken on a machine booted with no
         // network device, Kea skipped by its conditions).
-        Role::Consumer if hands_out(config) => vec![Expectation {
+        Role::Consumer if config.hands_out_addresses() => vec![Expectation {
             // The network among the interfaces Kea serves after all, and Kea
             // started again on it; its configuration kept, and put back.
             breaker: Breaker::Commands {

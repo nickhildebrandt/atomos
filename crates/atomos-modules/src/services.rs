@@ -228,9 +228,13 @@ fn unit(name: &str, command: Vec<String>, privileged: bool, reads: Vec<String>) 
         // The two places it writes, both its own and named after it: what
         // lasts until it stops, and what lasts beyond. Never a logs
         // directory: what it says is the journal's (§12d).
+        // Its state directory its own, which the image's audit knows by
+        // the mark: a gap the state model names, in memory until a service
+        // may keep its data on a dataset (decision 0094).
         directories: Directories {
             runtime: vec![name.to_owned()],
             state: vec![name.to_owned()],
+            operator_service: true,
             ..Directories::default()
         },
         // What it reads beyond the system's files: there, or it does not

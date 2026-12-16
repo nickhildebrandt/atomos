@@ -366,6 +366,13 @@ pub mod weights {
     pub fn reached_from_the_internet(data: u8) -> u8 {
         1 + data
     }
+
+    /// What the services keep, in memory: two for each place lost at every
+    /// start, as each is one whose loss leaves somebody unprotected.
+    #[must_use]
+    pub fn state_in_memory(places: u8) -> u8 {
+        places.saturating_mul(2)
+    }
 }
 
 /// How SSH is reached: from the internet two, from a `WireGuard` network
@@ -465,6 +472,25 @@ pub fn on_external_disks(pool: &crate::schema::storage::Pool) -> Weighed {
                 },
             ),
         ])
+    }
+}
+
+/// What the services keep, in memory on a machine with no pool
+/// (`state-in-memory`, decision 0094), weighed: each place lost at every
+/// start leaves somebody unprotected -- a lease another client is handed, a
+/// listed domain answered -- and weighs two on its own, so the warning is
+/// required wherever it is raised (the owner's rule of 2026-12-16: what is
+/// security-related stops the build until it is fixed or acknowledged).
+#[must_use]
+pub fn state_in_memory(config: &Config) -> Weighed {
+    let lost = config.state_places();
+    Weighed {
+        weight: weights::state_in_memory(u8::try_from(lost.len()).unwrap_or(u8::MAX)),
+        ..Weighed::of(
+            lost.into_iter()
+                .map(|place| (2, format!("{} are lost at every start", place.holds)))
+                .collect(),
+        )
     }
 }
 
@@ -607,8 +633,8 @@ mod tests {
             encrypted: bool,
         ) {
             use super::weights::{
-                on_external_disks, reached_from_the_internet, root_over_ssh, without_dnssec,
-                without_integrity,
+                on_external_disks, reached_from_the_internet, root_over_ssh, state_in_memory,
+                without_dnssec, without_integrity,
             };
             proptest::prop_assert!(root_over_ssh(reach + more, data) >= root_over_ssh(reach, data));
             proptest::prop_assert!(root_over_ssh(reach, data + more) >= root_over_ssh(reach, data));
@@ -629,6 +655,7 @@ mod tests {
             proptest::prop_assert!(
                 reached_from_the_internet(data + more) >= reached_from_the_internet(data)
             );
+            proptest::prop_assert!(state_in_memory(data + more) >= state_in_memory(data));
         }
     }
 
@@ -636,8 +663,8 @@ mod tests {
     fn each_warning_is_required_where_its_own_factors_weigh_two() {
         use super::REQUIRED;
         use super::weights::{
-            on_external_disks, reached_from_the_internet, root_over_ssh, without_dnssec,
-            without_integrity,
+            on_external_disks, reached_from_the_internet, root_over_ssh, state_in_memory,
+            without_dnssec, without_integrity,
         };
         // Root over SSH: from the LAN, or through WireGuard with no data, a
         // warning; from the internet, or through WireGuard to data, required.
@@ -659,6 +686,9 @@ mod tests {
         // Reached from the internet: a warning, required with data behind.
         assert!(reached_from_the_internet(0) < REQUIRED);
         assert!(reached_from_the_internet(1) >= REQUIRED);
+        // What the services keep in memory: required for one place lost.
+        assert!(state_in_memory(1) >= REQUIRED);
+        assert_eq!(state_in_memory(200), u8::MAX);
     }
 
     #[test]

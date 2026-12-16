@@ -1,0 +1,332 @@
+# 0094 -- One state model: kept on the pool, in memory by design, or anchored in the TPM
+
+**Date:** 2026-12-16 · **Status:** accepted 2026-12-16, by the integration
+review (IR-1, S6); built 2026-12-16 on `feat/state-model`, corrected the same
+day after its review (findings 1 to 12), and again the same day by the
+coordinator's decision on a record of none, its QEMU tests booted here,
+stage 3 to confirm · **Corrects:** decision 0078, "In
+its place, the last version proven and marked good" · **Amends:** Q-399 (the
+kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
+
+## Context
+
+atomos boots a verified root -- a squashfs under dm-verity -- with a writable
+layer in memory over it (`atomos-init`, step 5). Whatever a service writes
+under `/var` lands in that layer, and is gone at the next start, unless a
+dataset is mounted there. Three were: the journal's, the runtime vault's and
+PostgreSQL's. Everything else a service keeps was lost at every reboot, and
+nothing said so:
+
+- **Kea's leases**, `/var/lib/kea`. After a reboot Kea knows no lease it
+  handed out, and may hand an address a client still holds to another --
+  RFC 2131, section 4.2, asks a server to keep its leases in non-volatile
+  storage for exactly this.
+- **The threat feeds' zones and lists**, `/var/lib/atomos-feeds` (decisions
+  0089 and 0092). After a reboot the resolver refuses nothing a feed lists,
+  and the firewall drops nothing a list names, until the first fetch
+  succeeds, and nothing at all while a feed's server is unreachable or
+  limits its rate -- although a version was believed for days before.
+- **chrony's NTS cookies and drift**, `/var/lib/chrony`.
+- **The record of the last version proven and marked good**,
+  `/var/lib/atomos-update-floor/proven` (decision 0078, the third review).
+  The record exists for one case: a TPM whose counter was counted ahead of
+  the clock, where the minimum is not enforced and a version is held to the
+  record in its place. Lost at every start, and a missing file read as "no
+  record", the check held a rollback from the boot menu to nothing from the
+  first reboot on. Decision 0078 said "`/var` is in the vault"; it was not.
+
+Each was decided on its own, by whoever wrote the service, and the defect
+came from the gap between them: nobody owned the question "what outlives a
+start". The integration review asked for one model, written once and
+derived for every unit.
+
+## Decision
+
+**Every state directory a unit of an image names is of one of three
+classes, written once in `atomos_config::state` and derived per machine and
+per unit; the image's audit refuses a unit whose state directory is none,
+and holds each kept place's unit to the owner and mode the model writes.**
+
+```text
+  a machine with a pool                          every machine
+  ┌──────────────────────────────────────────┐   ┌──────────────────────────┐
+  │ /            squashfs, dm-verity, ro     │   │ TPM NV                   │
+  │ /var/...     writable layer, in memory   │   │  0x01A70001  counter:    │
+  │   rebuilt:   chrony, backlight, ...      │   │   the minimum version    │
+  │ /var/lib/kea            <pool>/atomos-kea│   │  0x01A70002  record:     │
+  │ /var/lib/atomos-feeds                  │   │   the last version       │
+  │                     <pool>/atomos-feeds│   │   proven, written under  │
+  │ /var/lib/postgresql <pool>/atomos-       │   │   PCR 7 alone            │
+  │                               postgresql │   └──────────────────────────┘
+  └──────────────────────────────────────────┘
+  without a pool: the kept places in the writable layer, lost at every start,
+  and the build refuses until that is acknowledged (state-in-memory)
+```
+
+### Kept, on a machine with a pool
+
+- **Each place a dataset of its own on the first pool**, named with a
+  hyphen as no declared dataset can be -- `<pool>/atomos-kea`,
+  `<pool>/atomos-feeds` -- and **mounted at the path the service and its
+  package know**, `/var/lib/kea` and `/var/lib/atomos-feeds`, as
+  PostgreSQL's databases are (`<pool>/atomos-postgresql`, Q-141): `noexec`,
+  with its service's owner at its root and room of its own as a ZFS
+  `reservation` (Q-287) -- 32 MiB for the leases, 128 MiB for the zones,
+  each written beside itself and renamed. No program is told another path,
+  and nothing lies between the dataset and the service: no bind, no
+  tmpfiles rule. systemd orders a unit after the mounts its
+  `StateDirectory=` is on and requires them (seen in `systemd --test`, the
+  modules' oracle), and gives the directory the unit's owner and mode at
+  each start; the audit holds the unit's `User=`, `Group=` and
+  `StateDirectoryMode=` to what `Place` says, read from Debian's own unit.
+- **In the early key's encryption domain** on an encrypted pool: Kea and
+  the threat fetcher hold no secret of the vault's and do not wait for it.
+  This amends Q-399, which gave the early key the runtime vault's and the
+  journal's datasets alone.
+- **Backed up with the pool**, as every dataset of it is. The zones are
+  fetched again in a quarter of an hour and change as often, so backing
+  them up is snapshot churn; and a ZFS `reservation`, unlike a
+  `refreservation`, counts the dataset's snapshots, so once backups keep
+  them, the zones' churn eats into the room reserved for them. A place to
+  be left out of backups gets `never_snapshotted` as a dataset of its own
+  can -- the sealing key's way -- once one needs it; none does yet.
+- **A place is kept only where losing it leaves somebody unprotected** --
+  a lease another client is handed, a listed domain answered. What a service
+  makes again at its next start is **rebuilt**, kept nowhere, and listed
+  with why (`state::REBUILT`): the lease names Unbound is told, systemd's
+  backlight, rfkill, linger and network directories, capsules, a desktop's
+  services -- and chrony's cookies and drift. chrony's are rebuilt because
+  a kept place is a hard dependency: systemd requires the mount a
+  `StateDirectory=` is on, so a pool that did not import would keep chrony
+  from starting at all, and the floor's check, TLS and the updater stand on
+  the clock. Rebuilding costs one NTS key exchange per server at every start
+  (measurement 0065).
+- **Named gaps** (`state::GAPS`): what is lost at every start today though
+  it should not be, and is no place yet -- systemd-pstore's crash records,
+  moved out of the firmware's store at a start and so lost at the next, the
+  evidence of a machine that crashes in a loop; NetworkManager's secret
+  key; systemd's random seed; systemd's credential host key; and the state
+  directory of each service the operator declares (`services:`),
+  `/var/lib/<name>`, which no list can name: its unit carries the mark
+  `X-AtomosOperatorService=<name>`, and the audit takes its own directory,
+  beside its own unit, as this gap -- its data on a dataset is M3.22's next
+  slice (found when this decision met decision 0092's narrowed page). The
+  audit knows them by name, so that a unit naming one passes and the list is
+  the record of what is left. The audit sees `StateDirectory=` alone: a package
+  that writes under `/var/lib` without naming it -- NetworkManager, the
+  random seed's and the credential key's writers -- is invisible to it, and
+  the gaps list is how they are known.
+- **A service whose place is not mounted does not start.** A pool that did
+  not import keeps Kea and the fetcher down rather than starting them over an
+  empty place in memory that would hide, and then lose, what the pool keeps
+  -- consistent with every other service whose data is on the pool, and
+  loud: the pool's own claims fail. (An early key that does not open halts
+  the machine, Q-399, so it is no case of its own.)
+
+### In memory, by design, on a machine without a pool
+
+The same places, in the writable layer, lost at every start. The build says
+so as a decision, and the warning `state-in-memory` names each place with
+what its loss leaves unprotected. It is weighed by the risk analysis
+(`risk::state_in_memory`, two for each place) and so **required** wherever a
+machine keeps any place: the build stops until a pool keeps them or the
+configuration acknowledges it with why -- the severity rule of 2026-12-16,
+that a security warning stops the build until it is fixed or acknowledged. A
+test bench, or a router whose clients hold static addresses, acknowledges
+it. The pool recommendation the risk analysis gave before is gone: the
+warning says it.
+
+### Anchored, where no pool may be
+
+The last version proven and marked good is no place of this model: it has
+to outlive a start on every machine that takes updates, with a pool or
+without. It is kept in the TPM, beside the minimum's counter:
+
+- **An ordinary NV index, `0x01A70002`, written under PCR 7 alone**:
+  `TPMA_NV_POLICYWRITE|AUTHREAD|NO_DA`, its write policy
+  `TPM2_PolicyPCR` over PCR 7 of the SHA-256 bank as the start that defines
+  it measured it -- the Secure Boot state and the authorities that verified
+  what the firmware started -- eight bytes: the day of the version, counted
+  as the counter counts one; nought, which no version is of, is no record.
+  Read by its own empty authorization, and by its Name, which binds the
+  policy: an index of its
+  attributes under another policy is **written under another Secure Boot
+  state**, and trusted by nothing. Not a second counter: a counter defined
+  starts above every count any counter of the TPM ever had.
+- **What that protects, and what not.** Another system the firmware starts
+  -- a shim-signed live stick under Microsoft's UEFI CA, which Q-323 keeps
+  in db, or anything with Secure Boot off -- measures another PCR 7, and
+  can neither write the record nor make one atomos trusts. It can still
+  **take the record away** and **pump the counter**: both are the owner's,
+  whose authorization stays empty (decision 0078), and `TPM2_Clear` from the
+  firmware's menu does the same. A record taken away, or one of no
+  version, holds a version closed (below).
+  Root on any atomos start -- the same PCR 7, an older signed version among
+  them -- can write it; that is 0078's residual risk of root, unchanged. A
+  `dbx` update changes PCR 7: the next version marked good finds the record
+  written under another state and writes it again (the index taken away and
+  defined anew under this start's policy), so the record holds again after
+  one start marked good. Whether the owner authorization should be set and
+  sealed to PCR 7, or `TPM2_ClearControl` used, so that another system can
+  neither take it away nor pump the counter, is a product question, open,
+  as it changes 0078's stance.
+- **Written by the raise alone, and only with a version's day; a record of
+  no version is no record.** The first build of this decision had the unit
+  that reads the minimum define the record and write it as none before the
+  counter's first count, and let none pass while the minimum was ahead, so
+  as not to lock a new machine out. That was open: another system, with
+  the owner's empty authorization, takes the counter and the record away
+  and pumps another counter ahead; the next start of atomos -- an older
+  signed version among them -- finds the counter never counted, made the
+  record as none, defined the counter ahead, and none let it pass. A TPM
+  gives a machine's first start and that start the same state, so nothing
+  at the start can tell them apart. So (the coordinator's decision of
+  2026-12-16) the unit that reads the minimum never makes the record, and
+  none at its handle, an index defined and never written, and one written
+  as none (`Lost::Absent`, `Lost::Empty`) are each lost, held exactly as
+  a record taken away is.
+- **Read as the counter is, in its loop of tries.** What the TPM said is
+  told apart: an index there under this start's policy (the record, or
+  one of no version, `Lost::Empty`), an index under another
+  (`Lost::Unbound`), **no index** (`Lost::Absent`, the TPM's own list says
+  so), and **no answer** -- a refusal, another program's index at the
+  handle, another size (`Lost::Unread`, said with the TPM's cause). A
+  record not read is never taken for one taken away, and is never written:
+  `floor record` writes only a record it read, or an index the TPM says is
+  not there, and the raise's commands write only the index they read as the
+  record or defined themselves.
+- **Held at every start** (`floor::held`): a version of a day before the
+  record fails the check of the boot's assessment whatever the minimum --
+  the record is written before the counter, so it is ahead of a counter
+  whose raise the TPM refused. One on trial falls back; one chosen by hand
+  from the boot menu is said, at the critical priority, and raises nothing,
+  as the raise requires the check that failed (decision 0078).
+- **No record, the minimum ahead: closed, but no lock out.** With the
+  record lost in any of its ways and the minimum ahead of the clock, a
+  version passes only where the manifest beside its UKI is **signed by an
+  administrator for this machine and still taken**, judged by the clock
+  chrony set, and records itself once it is marked good:
+  - **an update**, `atomos release`'s, to the day it expires, thirty days
+    after its release (decision 0078): so the next update published for
+    the machine passes its trial and writes the record again;
+  - **the proof of a build an installation laid, on the day it was
+    signed**, where its version was built that day or the day before -- a
+    build spanning midnight: so the first start of a machine installed
+    the day its build was signed records the version it was installed
+    with, even on a TPM whose counters ran ahead before atomos defined its
+    own. This is how the installation writes the installed version's day
+    into the record (the coordinator's decision of 2026-12-16): the
+    installer runs on another machine and cannot reach this one's TPM
+    (decision 0078), so the proof it lays carries the version, and the
+    first start marked good writes it.
+
+  The proof of an earlier build does not pass, nor an update past its day:
+  so a rollback from the boot menu to an older version is refused. A
+  machine installed on a TPM whose counters ran ahead and first started
+  on a later day than its build was signed is held closed -- said on every
+  start, raising nothing -- until its first update, which records itself.
+  **The residual risk**, all of it: a version whose manifest is still
+  taken -- a release within its thirty days, or a build on the day it was
+  signed -- started with the record lost and the counter ahead of the
+  clock. Losing the record needs the owner's authorization -- another
+  system the firmware starts, or `TPM2_Clear` from the firmware's menu --
+  or a refusal of the TPM to say it; putting the counter ahead needs what
+  may open the TPM; and root on any start of atomos may write the record
+  itself, decision 0078's residual risk of root.
+- **Raised first.** Once a version is marked good, `atomos-update floor
+  record` leaves its day where it is later than the record, or the record
+  is lost -- none there, none written, or written under another state --
+  and the raise's unit
+  writes it -- under this start's policy, read back -- before it raises the
+  counter. A refusal is tried for five minutes and then said as a warning:
+  the version is held to the record before it, and the next start writes it.
+
+There is **no fallback on the ESP**. A TPM is mandatory (Q-343, Q-405): a
+machine without one has no minimum, and its floor unit fails. And the ESP
+is what an attacker who can take the record away can rewrite as well.
+
+### Claimed
+
+**Every kept place gets a reboot claim** (CONTRIBUTING §7):
+
+- `storage:owned<path>`: the place's dataset is mounted there, its root its
+  service's -- the storage claim every dataset atomos makes has.
+- `state:outlived<path>`: what the place held at the last asking of a boot
+  before this one is there on this one. Each asking writes a witness into
+  the place -- the boot's id, then what of the service's own the place holds
+  (Kea's leases not yet expired, each feed's zone) -- written beside itself
+  and renamed, so it is bounded, all of it as the account that owns the
+  place, so that root never follows a link that account laid; and says the
+  boot's id in the journal,
+  which the pool keeps as well. The claim holds where the witness holds the
+  last boot the journal says it was asked in before this one, and every line
+  of it still to be there is: a service that wrote into memory under its
+  place fails it though the place is the dataset. A place in memory fails
+  it at the first asking after a reboot, the disturbance `atomos test` gives
+  a machine. Broken by a boot said that the witness never held.
+- `state:in_memory<path>`: without a pool, nothing is mounted at the place.
+- `updates:floor` and `updates:recorded`: the counter, and the record
+  beside it, each the day of the version that runs, marked good -- claims of
+  their own, so that each breaker bites one: an `os-release` of another day,
+  and the record written a day lower under its own policy.
+
+## Alternatives
+
+- **One dataset with a directory per place, bound onto each path** -- the
+  first build of this decision. Rejected after its review: a bind unit, a
+  tmpfiles rule and the owners copied by hand for each place, one
+  reservation the fetcher could take from Kea, and no way to leave one place
+  out of backups. Flat datasets, one level below the pool's root, list for a
+  backup as every other does.
+- **Telling each program another path.** Rejected: Kea 2.6 refuses a lease
+  file outside `/var/lib/kea`, and every package's own maintenance would
+  look in the wrong place.
+- **chrony's state kept by `chrony.conf`** -- `driftfile` and `ntsdumpdir`
+  pointed into a dataset, ordered after its mount without requiring it, so
+  that chrony fails open and starts with no history where the pool is
+  missing. Weighed and not chosen: a second way of keeping state beside the
+  model, for one key exchange per server per start; and a dump of NTS keys
+  in a dataset the backups carry off the machine.
+- **The record made at the counter's first count, as none or as the day of
+  the version that runs.** The first build of this decision made it as
+  none (above). Made as the day of the version that runs instead, it
+  records whatever version the start that defines the counter runs -- an
+  older one, after the counter and the record were taken away -- and the
+  hole stays open. The record's first value has to come from something an
+  attacker cannot lay again: a manifest still taken.
+- **The installer writing the record.** The installer runs on another
+  machine, whose TPM is not this one's (decision 0078); anything it lays
+  on the ESP for the first start to write, an attacker who replays an
+  older installation lays as well. The installation's build proof, taken
+  on its day, is that record's carrier instead.
+- **Holding a version with no record to the newest version the ESP and
+  `systemd-bless-boot` say was marked good.** Rejected: whoever can take
+  the record away can rewrite the ESP as well. An update's manifest is
+  signed by the administrator and expires.
+- **Extending the counter's meaning** -- encoding the proven day in the
+  counter's count. Rejected: the counter's count is the minimum, and only
+  rises; the proven version is a second fact.
+- **The record on the ESP, signed under the PCR policy key.** Rejected:
+  every supported machine has a TPM (Q-343), and the signed PCR policy opens
+  only before `sysinit.target` (decision 0065).
+
+## Consequences
+
+- A machine with a pool keeps its leases and its threat zones across a
+  reboot; one without has to acknowledge losing them before it builds. The
+  examples' routers have a pool; the test fixtures that hand addresses out
+  without one acknowledge it.
+- Kea and the threat fetcher do not start where the first pool is missing.
+- chrony agrees on NTS keys with each server and measures the drift again
+  at every start; the clock never waits on a pool's mount by dependency.
+- The record of the last version proven outlives every start on every
+  machine that takes updates, and only a start of atomos under its own
+  Secure Boot state writes it.
+- The raise's unit runs up to twenty minutes (`RAISE_TIMEOUT`): five for
+  the clock, five for the record, five for the counter, five to spare; the
+  claims wait for its end, never longer.
+- No migration (decision 0082): a machine whose counter was counted before
+  this version has no record, and takes its next update through the update's
+  manifest, which writes it.
+- There is no waiting time anywhere in this: a version marked good is held
+  to at once, and a record lost closes at once.

@@ -14,7 +14,7 @@ use std::process::{Child, Command, Output};
 
 use atomos_image::floor::{self, COUNT, INDEX, PUBLIC};
 use atomos_testkit::timeout::Timeout;
-use atomos_update::floor::{Clock, Error, Minimum, held, target};
+use atomos_update::floor::{Clock, Error, Minimum, Proven, held, target};
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
 /// when it is dropped.
@@ -240,7 +240,8 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
 
     // An owner authorization another system set: on a TPM without the
-    // counter, its definition refused, and the cause named.
+    // counter, its definition refused, and the cause named -- the record of
+    // the last version proven is never made by this unit (decision 0094).
     let (_other, fresh, left) = with_a_software_tpm();
     let out = fresh.tool("tpm2_changeauth", &["-c", "o", "another-system-s"]);
     assert!(out.status.success(), "{out:?}");
@@ -297,14 +298,27 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     let tomorrow = today.days_later(1);
     let day = atomos_update::floor::day(pumped);
     // Held: the version that runs, of today, below it -- ahead, not below,
-    // by a clock chrony set: the check of a trial passes, said loudly; and
-    // by a clock nobody set, below: closed.
+    // by a clock chrony set: the check of a trial passes, said loudly,
+    // held to the record of its own day; and by a clock nobody set, below:
+    // closed.
     assert_eq!(
-        held(pumped, "20260130T0800Z", Clock::Synchronised(today), None),
+        held(
+            pumped,
+            "20260130T0800Z",
+            Clock::Synchronised(today),
+            Proven::Of(today),
+            None
+        ),
         Ok(Minimum::Ahead { day, tomorrow })
     );
     assert!(matches!(
-        held(pumped, "20260130T0800Z", Clock::Unsynchronised, None),
+        held(
+            pumped,
+            "20260130T0800Z",
+            Clock::Unsynchronised,
+            Proven::Of(today),
+            None
+        ),
         Err(Error::Unsynchronised { .. })
     ));
     // Raised: not, the unit failed on every start, said loudly.
@@ -316,47 +330,240 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     assert_eq!(Minimum::of(pumped, today).enforced(), None);
 }
 
-#[test]
-fn whether_chrony_set_the_clock_is_left_for_the_program_and_never_fails_the_unit() {
-    // The commands the floor's unit runs outside its sandbox (decision
-    // 0078), chronyc stood for by a program of the test's own that says
-    // what it was asked and answers as chrony would: set, or not within
-    // the wait. Either way the commands end well; the mark says which.
-    let directory = tempfile::tempdir().expect("a directory");
-    let left = directory.path().join("left");
-    std::fs::create_dir_all(&left).expect("a directory");
-    let asked = directory.path().join("asked");
-    for (answer, synchronised) in [(0, true), (1, false)] {
-        let chronyc = directory.path().join(format!("chronyc-{answer}"));
-        atomos_testkit::executable::write(
-            &chronyc,
-            format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >{}\nexit {answer}\n",
-                asked.display()
-            ),
-            0o755,
-        );
-        // A mark left by the start before is no answer for this one.
-        std::fs::write(left.join(floor::SYNCHRONISED), b"").expect("a stale mark");
-        let commands = floor::clock_commands(&left.display().to_string(), 120, 5)
-            .replace("/usr/bin/chronyc", &chronyc.display().to_string());
-        let out = Command::new("sh")
-            .args(["-c", &commands])
-            .output()
-            .expect("sh runs");
-        assert!(out.status.success(), "{out:?}");
-        assert_eq!(
-            std::fs::read_to_string(&asked).expect("chronyc asked"),
-            "-n waitsync 24 1 0 5\n",
-            "twenty-four questions, five seconds apart, a second's correction left at most: two \
-             minutes"
-        );
-        assert_eq!(
-            left.join(floor::SYNCHRONISED).is_file(),
-            synchronised,
-            "chrony answered {answer}"
-        );
+/// The record of the last version proven as the commands left it in
+/// `left` (decision 0094), read as the program reads it: none where the
+/// TPM holds no index at its handle.
+fn recorded(left: &Path) -> Result<Option<floor::proven::Found>, floor::proven::Error> {
+    use floor::proven::{ABSENT, Error, FAILED, POLICY, PUBLIC, VALUE, read};
+    if let Ok(failed) = std::fs::read_to_string(left.join(FAILED)) {
+        return Err(Error::from(floor::refused(&failed)));
     }
-    // A question at least, however short the wait.
-    assert!(floor::clock_commands("/d", 0, 0).contains("waitsync 1 1 0 0 "));
+    if left.join(ABSENT).exists() {
+        return Ok(None);
+    }
+    let public = std::fs::read_to_string(left.join(PUBLIC)).map_err(|_| Error::Unleft)?;
+    let policy = std::fs::read(left.join(POLICY)).unwrap_or_default();
+    let value = std::fs::read(left.join(VALUE)).ok();
+    read(&public, &policy, value.as_deref()).map(Some)
+}
+
+/// The record holding `count`, as [`recorded`] reads it.
+fn holding(count: u64) -> floor::proven::Found {
+    floor::proven::Found::Record(floor::proven::Record { count })
+}
+
+/// The commands that write the record, run against `tpm`, `count` left for
+/// them as `atomos-update floor record` leaves it -- and, where `replaced`,
+/// the mark that the index there is taken away first.
+fn recorded_as(tpm: &SoftwareTpm, left: &Path, count: u64, replaced: bool) -> Output {
+    std::fs::write(
+        left.join(floor::proven::NEXT),
+        floor::proven::written(count),
+    )
+    .expect("left");
+    if replaced {
+        std::fs::write(left.join(floor::proven::REPLACE), b"").expect("left");
+    }
+    tpm.ran(&floor::proven::record_commands(
+        &left.display().to_string(),
+        0,
+    ))
+}
+
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
+fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_alone() {
+    // Decision 0094: a TPM whose counters ran ahead -- the case the record
+    // exists for -- has none made at atomos's counter's first count, as a
+    // TPM tells no first start from one after both indices were taken
+    // away; it holds what the raise writes across every start; written by
+    // PCR 7's policy alone, so that another Secure Boot state cannot write
+    // it (the review of 2026-12-16, finding 1); and taken away beside a
+    // counted counter, it stays away, never made again.
+    use floor::proven::Found;
+    let (_directory, tpm, left) = with_a_software_tpm();
+    let other = "0x1800200";
+    let attributes = format!("{:#x}", floor::ATTRIBUTES);
+    let out = tpm.tool(
+        "tpm2_nvdefine",
+        &[other, "-C", "o", "-s", "8", "-a", &attributes],
+    );
+    assert!(out.status.success(), "{out:?}");
+    for _ in 0..40 {
+        let out = tpm.tool("tpm2_nvincrement", &["-C", other, other]);
+        assert!(out.status.success(), "{out:?}");
+    }
+    let out = tpm.tool("tpm2_nvundefine", &[other, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    let pumped = read_by(&tpm, &left, 0).expect("read");
+    assert!(pumped.count > 40, "{pumped:?}");
+    // Not made where the counter was: no index at its handle.
+    assert_eq!(recorded(&left), Ok(None));
+
+    // Written as the raise asks, and read at the next start.
+    let day = floor::count(floor::EPOCH_DAY + 29);
+    let out = recorded_as(&tpm, &left, day, false);
+    assert!(out.status.success(), "{out:?}");
+    assert!(!left.join(floor::proven::NEXT).exists());
+    assert_eq!(recorded(&left), Ok(Some(holding(day))));
+    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
+    assert_eq!(recorded(&left), Ok(Some(holding(day))));
+    // Nothing left to write: nothing written, nothing said.
+    let out = tpm.ran(&floor::proven::record_commands(
+        &left.display().to_string(),
+        0,
+    ));
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+
+    // Never by an authorization value: an empty one writes nothing.
+    let record = format!("{:#x}", floor::proven::INDEX);
+    let lower = left.join("lower");
+    std::fs::write(&lower, floor::proven::written(1)).expect("written");
+    let lower = lower.display().to_string();
+    let out = tpm.tool("tpm2_nvwrite", &["-C", &record, "-i", &lower, &record]);
+    assert!(!out.status.success(), "written by its value: {out:?}");
+    // Another Secure Boot state -- PCR 7 extended as a firmware extends it
+    // for another authority -- cannot write it: the TPM refuses the policy.
+    let out = tpm.tool(
+        "tpm2_pcrextend",
+        &[&format!("7:sha256={}", "01".repeat(32))],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let out = tpm.tool(
+        "tpm2_nvwrite",
+        &["-C", &record, "-P", "pcr:sha256:7", "-i", &lower, &record],
+    );
+    assert!(
+        !out.status.success(),
+        "written under another state: {out:?}"
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("0x99D"),
+        "{out:?}"
+    );
+    // And what it holds is trusted by nothing there: no record, which the
+    // raise takes away and defines anew under the policy of this state.
+    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
+    assert_eq!(recorded(&left), Ok(Some(Found::Unbound)));
+    let out = recorded_as(&tpm, &left, day, true);
+    assert!(out.status.success(), "{out:?}");
+    assert!(!left.join(floor::proven::REPLACE).exists());
+    assert_eq!(recorded(&left), Ok(Some(holding(day))));
+    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
+    assert_eq!(recorded(&left), Ok(Some(holding(day))));
+
+    gone_unwritten_foreign_and_unread(&tpm, &left, (pumped, day));
+}
+
+/// The second half of the record's oracle, on `tpm`, its counter
+/// `pumped` and the record `day`: the record taken away, defined and never
+/// written, another program's index at its handle, a read and a write the
+/// TPM refused -- each told apart, none written over or read as a day.
+fn gone_unwritten_foreign_and_unread(
+    tpm: &SoftwareTpm,
+    left: &Path,
+    (pumped, day): (floor::Floor, u64),
+) {
+    use floor::proven::{Error as Unread, Found};
+    let record = format!("{:#x}", floor::proven::INDEX);
+    let lower = left.join("lower").display().to_string();
+    // Taken away beside the counted counter: no index there, at this start
+    // or any after -- never made again.
+    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    for _ in 0..2 {
+        assert_eq!(read_by(tpm, left, 0), Ok(pumped));
+        assert_eq!(recorded(left), Ok(None));
+    }
+    // Defined again under the policy and never written, as by hand: no
+    // record either -- and written by the next raise as it is.
+    let policy = left.join(floor::proven::POLICY).display().to_string();
+    let ordinary = format!("{:#x}", floor::proven::ATTRIBUTES);
+    let out = tpm.tool(
+        "tpm2_nvdefine",
+        &[
+            &record, "-C", "o", "-s", "8", "-a", &ordinary, "-L", &policy,
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
+    assert_eq!(recorded(left), Ok(Some(Found::Unwritten)));
+    let out = recorded_as(tpm, left, day, false);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(recorded(left), Ok(Some(holding(day))));
+    // Gone again, and written by the raise: defined where it is not.
+    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    let out = recorded_as(tpm, left, day + 1, false);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
+    assert_eq!(recorded(left), Ok(Some(holding(day + 1))));
+
+    // Another program's index at its handle, written by its value as the
+    // record was before the review: never read as a record.
+    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    let open = format!("{:#x}", 0x0204_0004);
+    let out = tpm.tool(
+        "tpm2_nvdefine",
+        &[&record, "-C", "o", "-s", "8", "-a", &open],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let out = tpm.tool("tpm2_nvwrite", &["-C", &record, "-i", &lower, &record]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
+    assert!(
+        matches!(recorded(left), Err(Unread::Foreign { .. })),
+        "{:?}",
+        recorded(left)
+    );
+    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(out.status.success(), "{out:?}");
+    let out = recorded_as(tpm, left, day + 1, false);
+    assert!(out.status.success(), "{out:?}");
+
+    // A record the unit could not read, the counter read: a refusal of its
+    // own, never taken for a record taken away (finding 3).
+    std::fs::remove_file(left.join(floor::proven::POLICY)).expect("left by the last read");
+    std::fs::create_dir(left.join(floor::proven::POLICY)).expect("in the policy's place");
+    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
+    assert!(
+        matches!(
+            recorded(left),
+            Err(Unread::Refused(floor::Error::Refused {
+                step: floor::Step::Proven,
+                ..
+            }))
+        ),
+        "{:?}",
+        recorded(left)
+    );
+    std::fs::remove_dir(left.join(floor::proven::POLICY)).expect("taken away");
+
+    // A TPM out of reach for the record's write: said as a warning, the
+    // commands end well, nothing left to write -- the read back refused --
+    // and the record as it was at the next start.
+    std::fs::write(
+        left.join(floor::proven::NEXT),
+        floor::proven::written(day + 2),
+    )
+    .expect("left");
+    let out = Command::new("sh")
+        .args([
+            "-c",
+            &floor::proven::record_commands(&left.display().to_string(), 0),
+        ])
+        .env("TPM2TOOLS_TCTI", "device:/nonexistent/tpmrm0")
+        .output()
+        .expect("sh runs");
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("<4>atomos-update: the TPM refused to list the record"),
+        "{out:?}"
+    );
+    assert!(!left.join(floor::proven::NEXT).exists());
+    assert!(matches!(recorded(left), Err(Unread::Refused(_))));
+    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
+    assert_eq!(recorded(left), Ok(Some(holding(day + 1))));
 }

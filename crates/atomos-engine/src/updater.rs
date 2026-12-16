@@ -574,11 +574,9 @@ mod tests {
         assert_eq!(drop_in(&none, "ssh.service"), None);
     }
 
-    #[test]
-    fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
-        // Decision 0078: the counter read through tpm2-tools by the commands
-        // atomos_image::floor writes -- the ones its oracle holds to a
-        // software TPM -- word for word but for systemd's doubled dollars.
+    /// The minimum's two units as the updater writes them: the one that
+    /// reads it, and the one that raises it.
+    fn floor_units() -> (String, String) {
         let program = program();
         let rootfs = written(true, Some(&program)).expect("written");
         let unit = |name: &str| {
@@ -590,25 +588,59 @@ mod tests {
             )
             .expect("text")
         };
-        let (floor, raise) = (unit(FLOOR), unit(RAISE));
-        let commands = |text: &str| -> Vec<String> {
-            text.lines()
-                .filter_map(|line| line.strip_prefix("ExecStart=/bin/sh -c '"))
-                .map(|line| line.trim_end_matches('\'').replace("$$", "$"))
-                .collect()
-        };
+        (unit(FLOOR), unit(RAISE))
+    }
+
+    /// The scripts a unit's `text` runs by `sh`, as written before systemd
+    /// doubled their dollars.
+    fn scripts(text: &str) -> Vec<String> {
+        text.lines()
+            .filter_map(|line| line.strip_prefix("ExecStart=/bin/sh -c '"))
+            .map(|line| line.trim_end_matches('\'').replace("$$", "$"))
+            .collect()
+    }
+
+    #[test]
+    fn the_record_of_the_last_version_proven_is_raised_before_the_minimum() {
+        // Decision 0094: left by the program, written into the TPM by the
+        // commands the oracle holds to a software TPM, before the counter
+        // is raised -- and nothing kept in /var, which is memory.
+        let (floor, raise) = floor_units();
         let directory = atomos_image::floor::DIRECTORY;
         assert_eq!(
-            commands(&floor),
-            [atomos_image::floor::read_commands(directory, 60)]
+            scripts(&raise),
+            [
+                atomos_image::floor::proven::record_commands(directory, 300),
+                atomos_image::floor::raise_commands(
+                    directory,
+                    "/usr/lib/atomos/atomos-update floor raise",
+                    300
+                )
+            ]
         );
+        assert!(
+            raise.contains(
+                "\nExecStart=/usr/lib/atomos/atomos-update floor record\nExecStart=/bin/sh -c '"
+            ),
+            "{raise}"
+        );
+        for text in [&floor, &raise] {
+            assert!(!text.contains("StateDirectory="), "{text}");
+        }
+        // Five minutes each for the record, the clock and the counter.
+        assert!(raise.contains("\nTimeoutStartSec=1200s\n"), "{raise}");
+    }
+
+    #[test]
+    fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
+        // Decision 0078: the counter read through tpm2-tools by the commands
+        // atomos_image::floor writes -- the ones its oracle holds to a
+        // software TPM -- word for word but for systemd's doubled dollars.
+        let (floor, raise) = floor_units();
+        let directory = atomos_image::floor::DIRECTORY;
         assert_eq!(
-            commands(&raise),
-            [atomos_image::floor::raise_commands(
-                directory,
-                "/usr/lib/atomos/atomos-update floor raise",
-                300
-            )]
+            scripts(&floor),
+            [atomos_image::floor::read_commands(directory, 60)]
         );
         for text in [&floor, &raise] {
             assert!(text.ends_with(UPDATE_CONFINED), "{text}");
@@ -616,7 +648,6 @@ mod tests {
                 text.contains(
                     "\nEnvironment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n\
                      RuntimeDirectory=atomos-update-floor\nRuntimeDirectoryPreserve=yes\n\
-                     StateDirectory=atomos-update-floor\n\
                      DeviceAllow=/dev/tpmrm0 rw\nSupplementaryGroups=tss\nPrivateNetwork=yes\n"
                 ),
                 "{text}"
@@ -656,7 +687,6 @@ mod tests {
         );
         assert!(floor.contains(&clock), "{floor}");
         assert!(!raise.contains("waitsync 24"), "{raise}");
-        assert!(raise.contains("\nTimeoutStartSec=15min\n"), "{raise}");
         // Wanted by multi-user.target and after boot-complete.target: with
         // its default dependencies the target would be ordered after it, a
         // cycle with systemd-boot-check-no-failures on a counted start.
@@ -763,6 +793,10 @@ mod tests {
         assert_eq!(
             atomos_config::schema::update::FLOOR_INDEX,
             atomos_image::floor::INDEX
+        );
+        assert_eq!(
+            atomos_config::schema::update::PROVEN_INDEX,
+            atomos_image::floor::proven::INDEX
         );
         assert_eq!(
             atomos_config::schema::update::FLOOR_EPOCH_DAY,

@@ -8,7 +8,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, derive};
 use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
-use super::common::claims::{claim, claims};
+use super::common::claims::{claim, claims, claims_on};
 use super::{argv, built, check_of, decides, inside};
 
 /// One pool of two disks, mirrored, with one dataset.
@@ -479,6 +479,26 @@ const EARLY: &str = indoc! {"
             path: /var/papers
 "};
 
+/// The blocks of a project whose network `lan` hands out addresses: Kea's
+/// leases, which the first pool keeps (decision 0094).
+const LEASED: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: lan
+        range: 192.168.10.0/24
+        vlan: 10
+        dhcp: 192.168.10.100-192.168.10.200
+"};
+
+/// Every claim the machine `gw` of `source` is asked where it serves
+/// [`LEASED`]'s network too, and keeps state on its first pool.
+fn leased(source: &str) -> Vec<Expectation> {
+    claims_on(
+        LEASED,
+        &format!("{source}networks:\n  - network: lan\n    role: provider\n"),
+    )
+}
+
 /// Whether `check` holds where each of `tools` is a script of its own, with
 /// `moments` -- lines of a unit, a property and its value -- in a file the
 /// scripts may read as `$MOMENTS`.
@@ -510,7 +530,7 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
 
 #[test]
 fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root() {
-    let claims = claims(EARLY);
+    let claims = leased(EARLY);
     let early = claim(&claims, "storage:early_encrypted/data");
     assert_eq!(early.origin.field, "pools.encrypted");
     assert!(matches!(early.breaker, Breaker::Unbreakable(..)));
@@ -519,7 +539,9 @@ fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root
         panic!("{check:?}");
     };
     assert!(
-        argv[2].contains("for dataset in 'data/atomos-journal' 'data/atomos-keyring';"),
+        argv[2].contains(
+            "for dataset in 'data/atomos-journal' 'data/atomos-kea' 'data/atomos-keyring';"
+        ),
         "{argv:?}"
     );
     // Each its own encryption root, the key loaded, raw.
@@ -535,14 +557,14 @@ fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root
         let [(tool, script)] = zfs(not);
         assert!(!holds_with(check, &[(tool, &script)], ""), "{not}");
     }
-    // The journal is among the pool's encrypted datasets now, as the
-    // declared one is.
+    // The journal and the kept state are among the pool's encrypted
+    // datasets now, as the declared one is.
     let encrypted = inside(&claim(&claims, "storage:encrypted/data").check).clone();
     let Check::CommandSucceeds { argv } = &encrypted else {
         panic!("{encrypted:?}");
     };
     assert!(
-        argv[2].starts_with("for dataset in 'data/srv' 'data/atomos-journal';"),
+        argv[2].starts_with("for dataset in 'data/srv' 'data/atomos-journal' 'data/atomos-kea';"),
         "{argv:?}"
     );
 }
@@ -692,24 +714,34 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_nor_where_a_tpm_opens_the_vaul
 }
 
 #[test]
-fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
+fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of_their_own() {
     // Q-287: what journal.size says for the journal -- where the machine
-    // sizes it from the pool, a tenth of it, at most 4 GiB -- and 64 MiB for
-    // the runtime vault, each its dataset's reservation.
-    let sized = claims(&EARLY.replace("\npools:\n", "\njournal:\n  size: 1GiB\npools:\n"));
+    // sizes it from the pool, a tenth of it, at most 4 GiB -- 64 MiB for
+    // the runtime vault and 32 MiB for Kea's leases (decision 0094), each
+    // its dataset's reservation.
+    let sized = leased(&EARLY.replace("\npools:\n", "\njournal:\n  size: 1GiB\npools:\n"));
     let reserved = claim(&sized, "storage:reserved/data");
     let check = inside(&reserved.check);
-    let zfs = |journal: u64, keyring: u64| {
+    let zfs = |journal: u64, keyring: u64, state: u64| {
         format!(
             "case \"$*\" in *atomos-journal) echo {journal} ;; *atomos-keyring) echo {keyring} ;; \
-             *) exit 2 ;; esac"
+             *atomos-kea) echo {state} ;; *) exit 2 ;; esac"
         )
     };
-    assert!(holds_with(check, &[("zfs", &zfs(1 << 30, 64 << 20))], ""));
-    for (journal, keyring) in [((1 << 30) - 1, 64 << 20), (1 << 30, 0), (0, 0)] {
+    assert!(holds_with(
+        check,
+        &[("zfs", &zfs(1 << 30, 64 << 20, 32 << 20))],
+        ""
+    ));
+    for (journal, keyring, state) in [
+        ((1 << 30) - 1, 64 << 20, 32 << 20),
+        (1 << 30, 0, 32 << 20),
+        (1 << 30, 64 << 20, (32 << 20) - 1),
+        (0, 0, 0),
+    ] {
         assert!(
-            !holds_with(check, &[("zfs", &zfs(journal, keyring))], ""),
-            "{journal} {keyring}"
+            !holds_with(check, &[("zfs", &zfs(journal, keyring, state))], ""),
+            "{journal} {keyring} {state}"
         );
     }
     let Breaker::Commands { breaks, mends } = &reserved.breaker else {
@@ -718,7 +750,7 @@ fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
     assert_eq!(
         breaks,
         "zfs set reservation=none 'data/atomos-journal' && zfs set reservation=none \
-         'data/atomos-keyring'"
+         'data/atomos-keyring' && zfs set reservation=none 'data/atomos-kea'"
     );
     assert_eq!(
         mends,
@@ -758,18 +790,44 @@ fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
     ));
 }
 
+/// Each dataset atomos makes on the first pool, by its claim, with its
+/// name and its root's owner and mode, as its module makes them.
+const OWNED: [(&str, &str, &str); 5] = [
+    ("storage:owned/srv", "data/srv", "root:root 755"),
+    (
+        "storage:owned/var/log/journal",
+        "data/atomos-journal",
+        "root:systemd-journal 2755",
+    ),
+    (
+        "storage:owned/var/lib/kea",
+        "data/atomos-kea",
+        "_kea:_kea 750",
+    ),
+    (
+        "storage:owned/var/lib/postgresql",
+        "data/atomos-postgresql",
+        "postgres:postgres 755",
+    ),
+    (
+        "storage:owned/var/lib/atomos-keyring/vault",
+        "data/atomos-keyring",
+        "root:root 755",
+    ),
+];
+
 #[test]
 fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_moment() {
     // Stage 3 of 6004d425: a pool made by a user of the moment left the
     // runtime vault's root to its uid, and the keyring could not write the
     // vault. Each dataset atomos makes -- the one declared, the journal's,
-    // PostgreSQL's and the runtime vault's -- claims its root's owner and
-    // mode, as its module makes them.
+    // Kea's leases', PostgreSQL's and the runtime vault's --
+    // claims its root's owner and mode, as its module makes them.
     let source = format!(
         "vault:\n  unlock: passphrase\n{}postgres:\n  databases:\n    - name: notes\n",
         MIRRORED.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
-    let asked = claims(&source);
+    let asked = leased(&source);
     let owned: Vec<&str> = asked
         .iter()
         .filter(|claim| claim.id.starts_with("storage:owned/"))
@@ -780,35 +838,18 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
         [
             "storage:owned/srv",
             "storage:owned/var/log/journal",
+            "storage:owned/var/lib/kea",
             "storage:owned/var/lib/postgresql",
             "storage:owned/var/lib/atomos-keyring/vault",
         ]
     );
-    for (id, dataset, wanted) in [
-        ("storage:owned/srv", "data/srv", "root:root 755"),
-        (
-            "storage:owned/var/log/journal",
-            "data/atomos-journal",
-            "root:systemd-journal 2755",
-        ),
-        (
-            "storage:owned/var/lib/postgresql",
-            "data/atomos-postgresql",
-            "postgres:postgres 755",
-        ),
-        (
-            "storage:owned/var/lib/atomos-keyring/vault",
-            "data/atomos-keyring",
-            "root:root 755",
-        ),
-    ] {
+    for (id, dataset, wanted) in OWNED {
         let owned = claim(&asked, id);
         assert_eq!(owned.origin.field, "pools.name", "{id}");
         assert_eq!(owned.origin.line, Some(4), "{id}");
         let place = id.trim_start_matches("storage:owned");
-        // Broken as a user of the moment that made it would have left it:
-        // given to the first uid systemd hands one. Mended by giving it back
-        // to its owner, at its mode.
+        // Broken as a user of the moment that made it would have left it --
+        // the first uid systemd hands one -- and mended by giving it back.
         let Breaker::Commands {
             breaks,
             mends: mended,
@@ -840,7 +881,10 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
         // Left to a user of the moment, or a mode of another, it fails.
         for says in [
             "61184:61184 755",
-            &wanted.replace(" 755", " 700").replace(" 2755", " 755"),
+            &wanted
+                .replace(" 755", " 700")
+                .replace(" 2755", " 755")
+                .replace(" 750", " 755"),
         ] {
             assert!(
                 !holds_with(check, &[("findmnt", &findmnt), ("stat", &stat(says))], ""),

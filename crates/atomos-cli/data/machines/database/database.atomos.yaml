@@ -11,6 +11,8 @@ vault:
   unlock: hypervisor
 
 acknowledge:
+  - warning: state-in-memory
+    because: a test machine, started for its claims and thrown away with all it handed out
   - warning: databases-in-memory
     because: a test machine, whose notes need not outlive it
 

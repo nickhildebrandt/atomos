@@ -369,15 +369,18 @@ how many disks it needs and nothing more, and a `capacity` is refused; a virtual
 machine's disk is made by the build, and every one of its pools says how large
 its partition is. A capacity is a whole number and a binary unit — `512MiB`, `8GiB` — and at
 least 512 MiB, because ZFS keeps back up to half of a small pool and the first
-pool keeps room for the journal and the runtime vault (Q-287); all the pools
+pool keeps room for the journal, the runtime vault and what the services keep
+(Q-287, decision 0094); all the pools
 together are a pebibyte at most, because the disk is a qcow2 file and QEMU opens
 none past two. `8G` and `8GB` are refused: one of them means a power of ten and
 the other might.
 
 A VM with no pools is a disk with only the ESP — stateless, for a pipeline runner
 that is thrown away — and **repeats its first-boot work every time**; with a pool
-it has somewhere to remember it (Q-071). Both are printed when the
-machine is built. Its console is the serial line, where a pipeline reads it, and
+it has somewhere to remember it (Q-071) -- and what its services keep, a
+DHCP server's leases and the threat feeds' zones, which without one are lost
+at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged (decision 0094). Both
+are printed when the machine is built. Its console is the serial line, where a pipeline reads it, and
 it carries no firmware blobs, because virtual hardware needs none.
 
 ## A warning is acknowledged with a reason, or not at all

@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Ten rules
+//! ## Eleven rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -95,6 +95,20 @@
 //! (`X-AtomosMachinePIDs=`): the keyring, which reads who asks it from
 //! `/proc/<pid>`, and a password agent, which asks whether the process
 //! behind a question is still there.
+//!
+//! **State nobody said where it is kept** (decision 0094). The writable
+//! layer is memory, so a unit's `StateDirectory=` is lost at every start
+//! unless the state model keeps it: every state directory a service unit
+//! names -- of any writer's, with every drop-in over it -- is one the model
+//! knows, kept on the pool where the machine has one, kept nowhere with
+//! why, or a gap named ([`atomos_config::state::class`]) -- a service the
+//! operator declares its own directory, by the mark its unit carries
+//! ([`atomos_config::state::class_in`]). One it does not
+//! know is a place a service believes kept and the machine forgets. And the
+//! unit of each place keeps it as the model writes it -- names it, runs as
+//! its user and group, makes it of its mode -- which the place's dataset is
+//! held to on a running machine, and which was read from Debian's unit: a
+//! package that changes it is caught here, not on a machine.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -306,6 +320,40 @@ pub enum Carries {
         unit: String,
     },
 
+    /// A state directory the state model does not know.
+    #[error(
+        "{unit:?} in the finished image keeps state in /var/lib/{directory} \
+         (StateDirectory=), which the state model does not know: the writable layer is memory, \
+         so it is lost at every start unless the model keeps it on the pool, and a place it \
+         keeps nowhere says why. Add it to atomos_config::state -- PLACES where what is there \
+         outlives a start, REBUILT where it need not (decision 0094)"
+    )]
+    Unclassified {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The directory, as the unit names it.
+        directory: String,
+    },
+
+    /// A unit of a kept place that keeps it otherwise than the state model
+    /// writes it.
+    #[error(
+        "{unit:?} in the finished image keeps {place} as {found}, and the state model writes it \
+         as {written}: the place's dataset is made and claimed as the model writes it, so the \
+         service would find it of another owner or mode than its unit makes it. Change \
+         atomos_config::state's place to what the unit says, or the unit back (decision 0094)"
+    )]
+    Unkept {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The place.
+        place: &'static str,
+        /// What the unit says.
+        found: String,
+        /// What the model writes.
+        written: String,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -374,7 +422,82 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     no_unit_in_a_packaged_ones_place(image)?;
     no_log_of_its_own(image)?;
     every_service_starts_what_the_image_has(image)?;
-    who_the_services_run_as(image)
+    who_the_services_run_as(image)?;
+    every_state_is_classified(image, &services(image))
+}
+
+/// The eleventh rule: every state directory a service unit of `image` names
+/// is one the state model knows (decision 0094), and the unit of each kept
+/// place keeps it as the model writes it.
+fn every_state_is_classified(image: &Rootfs, services: &[Loaded]) -> Result<(), Carries> {
+    use atomos_config::state::{OPERATOR_SERVICE, PLACES, class_in};
+    for unit in services {
+        let named = unit.service.listed("StateDirectory");
+        let file = unit.path.rsplit('/').next().unwrap_or_default();
+        let marked = unit.service.last(OPERATOR_SERVICE);
+        if let Some(directory) = named
+            .iter()
+            .find(|directory| class_in(file, marked, directory).is_none())
+        {
+            return Err(Carries::Unclassified {
+                unit: unit.path.clone(),
+                directory: directory.clone(),
+            });
+        }
+        let Some(place) = PLACES.iter().find(|place| place.unit == file) else {
+            continue;
+        };
+        let keeps = named
+            .iter()
+            .any(|directory| directory.split(':').next() == Some(place.directory()));
+        let user = unit
+            .service
+            .last("User")
+            .filter(|user| !user.is_empty())
+            .unwrap_or("root");
+        // No group said: the user's own, as systemd takes it.
+        let group = unit
+            .service
+            .last("Group")
+            .filter(|group| !group.is_empty())
+            .map(str::to_owned)
+            .or_else(|| primary_group(image, user))
+            .unwrap_or_default();
+        let mode = unit
+            .service
+            .last("StateDirectoryMode")
+            .and_then(|mode| u32::from_str_radix(mode, 8).ok())
+            .unwrap_or(0o755);
+        if !keeps || user != place.user || group != place.group || mode != place.mode {
+            return Err(Carries::Unkept {
+                unit: unit.path.clone(),
+                place: place.path,
+                found: format!(
+                    "{}User={user}, its group {group}, StateDirectoryMode={mode:04o}",
+                    if keeps {
+                        ""
+                    } else {
+                        "no StateDirectory= of it, "
+                    }
+                ),
+                written: format!("{}:{} {:04o}", place.user, place.group, place.mode),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The name of the group `user` is a member of by `etc/passwd` in `image`:
+/// none where either table does not say.
+fn primary_group(image: &Rootfs, user: &str) -> Option<String> {
+    let gid = table(image, "etc/passwd")?.lines().find_map(|line| {
+        let mut fields = line.split(':');
+        (fields.next() == Some(user)).then(|| fields.nth(2).map(str::to_owned))?
+    })?;
+    table(image, "etc/group")?.lines().find_map(|line| {
+        let fields: Vec<&str> = line.split(':').collect();
+        (fields.get(2) == Some(&gid.as_str())).then(|| fields[0].to_owned())
+    })
 }
 
 /// The two rules of who a service runs as, alone (§12b): no user of the
@@ -436,19 +559,23 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
 
 /// The ids a table of the image's -- `etc/passwd`, `etc/group` -- defines:
 /// the third field of each line.
-fn defined(image: &Rootfs, table: &str) -> std::collections::BTreeSet<u32> {
-    // From the entries as they are: an audit is not a step, and what it reads
-    // is no step's input.
-    let text = match image.entries().get(table).map(|entry| &entry.content) {
-        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents)),
-        _ => None,
-    };
-    text.map_or_default(|text| {
+fn defined(image: &Rootfs, name: &str) -> std::collections::BTreeSet<u32> {
+    table(image, name).map_or_default(|text| {
         text.lines()
             .filter(|line| !line.starts_with('#'))
             .filter_map(|line| line.split(':').nth(2)?.parse().ok())
             .collect()
     })
+}
+
+/// The text of the table `name` of `image` -- `etc/passwd`, `etc/group` --
+/// from the entries as they are: an audit is not a step, and what it reads
+/// is no step's input. None where it is no file.
+fn table(image: &Rootfs, name: &str) -> Option<String> {
+    match image.entries().get(name).map(|entry| &entry.content) {
+        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
+        _ => None,
+    }
 }
 
 /// The integrity rule after the build's runs (M15.6): every owner a file

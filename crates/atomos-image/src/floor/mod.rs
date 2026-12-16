@@ -33,9 +33,22 @@
 //! [`ATTRIBUTES`] and counted ([`name`]) -- an ordinary index of the same
 //! handle, which its owner could write lower, is refused rather than read.
 //!
+//! **Beside it, the last version proven and marked good** ([`proven`],
+//! decision 0094): what a version is held to at every start, and in the
+//! minimum's place while the minimum is ahead of the clock -- in the TPM
+//! too, so that it outlives every start, with a pool or without; written
+//! only under atomos's Secure Boot state, by a policy over PCR 7, and only
+//! with a version's day, by the raise once a version is marked good. A
+//! record of no version -- none at its handle, defined and never written,
+//! or written as none -- is no record, whatever made it so, and holds a
+//! version closed while the minimum is ahead: the first start of a machine
+//! and a start after both indices were taken away look the same to a TPM.
+//!
 //! [decision 0078]: ../../../docs/decisions/0078-the-tpm-anchored-minimum-version.md
 
 use atomos_cryptography::digest::sha256;
+
+pub mod proven;
 
 /// The counter's handle: in the owner's range of NV indices, `0x01800000`
 /// to `0x01BFFFFF` in TCG's registry of handles, which no specification
@@ -102,17 +115,6 @@ pub const FAILED: &str = "failed";
 /// by [`clock_commands`]: an empty file, there or not.
 pub const SYNCHRONISED: &str = "synchronised";
 
-/// Where the units keep, across starts, the last version a manifest proved
-/// and the machine marked good, [`PROVEN`]: the state directory both are
-/// given (`StateDirectory=`), in `/var`, which the vault keeps.
-pub const STATE: &str = "/var/lib/atomos-update-floor";
-
-/// The record under [`STATE`] of the last version a manifest proved and
-/// the machine marked good, written by `atomos-update floor raise` as the
-/// version on a line: what a version is held to while the minimum is
-/// ahead of the clock and so not enforced (decision 0078).
-pub const PROVEN: &str = "proven";
-
 /// How long the unit that reads the minimum waits for chrony to set the
 /// clock, in seconds: two minutes. Asked only so that a version below the
 /// minimum is told from a minimum ahead of the clock by a clock that is
@@ -138,17 +140,36 @@ pub const READ_PATIENCE: u32 = 60;
 pub const RAISE_PATIENCE: u32 = 300;
 
 /// The Name the TPM gives the counter once it was counted: the name
-/// algorithm, then the SHA-256 of its public area -- the handle, the name
-/// algorithm, [`ATTRIBUTES`] with `TPMA_NV_WRITTEN`, an empty policy and
-/// [`SIZE`] -- as TPM 2.0's `TPMS_NV_PUBLIC` lays it out.
+/// algorithm, then the SHA-256 of its public area, of its handle and
+/// [`ATTRIBUTES`], with no policy.
 #[must_use]
 pub fn name() -> [u8; 34] {
-    let mut public = Vec::with_capacity(14);
-    public.extend_from_slice(&INDEX.to_be_bytes());
+    named_as(INDEX, ATTRIBUTES, &[], true)
+}
+
+/// The Name the TPM gives the index `index` of the attributes `attributes`
+/// and the write policy `policy` -- none for one authorised by its value --
+/// once it was written, or where `written` is false before: the name
+/// algorithm, then the SHA-256 of its public area -- the handle, the name
+/// algorithm, the attributes, with `TPMA_NV_WRITTEN` where it was written,
+/// the policy and [`SIZE`] -- as TPM 2.0's `TPMS_NV_PUBLIC` lays it out.
+fn named_as(index: u32, attributes: u32, policy: &[u8], written: bool) -> [u8; 34] {
+    let attributes = if written {
+        attributes | WRITTEN
+    } else {
+        attributes
+    };
+    let mut public = Vec::with_capacity(14 + policy.len());
+    public.extend_from_slice(&index.to_be_bytes());
     public.extend_from_slice(&SHA256.to_be_bytes());
-    public.extend_from_slice(&(ATTRIBUTES | WRITTEN).to_be_bytes());
-    // The policy, a TPM2B of no bytes.
-    public.extend_from_slice(&0u16.to_be_bytes());
+    public.extend_from_slice(&attributes.to_be_bytes());
+    // The policy, a TPM2B: its size, then its bytes.
+    public.extend_from_slice(
+        &u16::try_from(policy.len())
+            .unwrap_or(u16::MAX)
+            .to_be_bytes(),
+    );
+    public.extend_from_slice(policy);
     public.extend_from_slice(&u16::try_from(SIZE).unwrap_or(u16::MAX).to_be_bytes());
     let mut out = [0u8; 34];
     out[..2].copy_from_slice(&SHA256.to_be_bytes());
@@ -184,11 +205,21 @@ pub enum Step {
     Counted,
     /// The counter read.
     Read,
+    /// The record of the last version proven ([`proven`]) read beside the
+    /// counter it read: recorded in [`proven::FAILED`], apart from the
+    /// counter's, which was read.
+    Proven,
 }
 
 impl Step {
     /// Every step, in the order the unit takes them.
-    pub const ALL: [Self; 4] = [Self::Reached, Self::Defined, Self::Counted, Self::Read];
+    pub const ALL: [Self; 5] = [
+        Self::Reached,
+        Self::Defined,
+        Self::Counted,
+        Self::Read,
+        Self::Proven,
+    ];
 
     /// The word the unit's commands record it by.
     #[must_use]
@@ -198,6 +229,20 @@ impl Step {
             Self::Defined => "defined",
             Self::Counted => "counted",
             Self::Read => "read",
+            Self::Proven => "proven",
+        }
+    }
+
+    /// The index it was asked of, as a sentence names it.
+    fn index(self) -> String {
+        match self {
+            Self::Proven => format!(
+                "the record of the last version proven beside the minimum, {:#010x}",
+                proven::INDEX
+            ),
+            Self::Reached | Self::Defined | Self::Counted | Self::Read => {
+                format!("the minimum version's counter {INDEX:#010x}")
+            }
         }
     }
 
@@ -207,7 +252,7 @@ impl Step {
             Self::Reached => "list the NV indices it holds, among them",
             Self::Defined => "define",
             Self::Counted => "count for the first time",
-            Self::Read => "read",
+            Self::Read | Self::Proven => "read",
         }
     }
 }
@@ -310,6 +355,7 @@ pub enum Error {
 
 /// What [`Error::Refused`] says: the cause, and what mends it.
 fn refusal(step: Step, cause: Cause, said: &str) -> String {
+    let index = step.index();
     match (step, cause) {
         (Step::Reached, Cause::Unanswered) => format!(
             "the TPM did not answer for {READ_PATIENCE} seconds of tries, and the minimum \
@@ -317,33 +363,31 @@ fn refusal(step: Step, cause: Cause, said: &str) -> String {
              setup -- a machine without a TPM 2.0 is not supported (Q-343) -- ({said})"
         ),
         (Step::Defined, Cause::Authorization) => format!(
-            "the TPM refused to define the minimum version's counter {INDEX:#010x}: its owner \
-             hierarchy has an authorization value, set by another system or by hand, which \
-             atomos's units do not know and never ask for. `tpm2_changeauth -c o -p <value>` \
-             sets it empty again; clearing the TPM in the firmware's setup does too, and takes \
-             every secret sealed to it -- ({said})"
+            "the TPM refused to {} {index}: its owner hierarchy has an authorization value, \
+             set by another system or by hand, which atomos's units do not know and never ask \
+             for. `tpm2_changeauth -c o -p <value>` sets it empty again; clearing the TPM in \
+             the firmware's setup does too, and takes every secret sealed to it -- ({said})",
+            step.asked()
         ),
         (Step::Defined, Cause::Space) => format!(
-            "the TPM refused to define the minimum version's counter {INDEX:#010x}: its NV \
-             memory is full of indices other programs defined. `tpm2_getcap handles-nv-index` \
-             lists them, and `tpm2_nvundefine` takes one away that is no longer used -- \
-             ({said})"
+            "the TPM refused to {} {index}: its NV memory is full of indices other programs \
+             defined. `tpm2_getcap handles-nv-index` lists them, and `tpm2_nvundefine` takes \
+             one away that is no longer used -- ({said})",
+            step.asked()
         ),
         (_, Cause::Busy) => format!(
-            "the TPM stayed busy for every try to {} the minimum version's counter \
-             {INDEX:#010x}, for {READ_PATIENCE} seconds -- it limits its rate of NV writes, or \
-             tests itself -- and the next start tries again ({said})",
+            "the TPM stayed busy for every try to {} {index}, for {READ_PATIENCE} seconds -- it \
+             limits its rate of NV writes, or tests itself -- and the next start tries again \
+             ({said})",
             step.asked()
         ),
         (_, Cause::Other(code)) => format!(
-            "the TPM refused to {} the minimum version's counter {INDEX:#010x}, with the \
-             response code {code:#x} ({said})",
+            "the TPM refused to {} {index}, with the response code {code:#x} ({said})",
             step.asked()
         ),
-        (_, Cause::Authorization | Cause::Space | Cause::Unanswered) => format!(
-            "tpm2-tools could not {} the minimum version's counter {INDEX:#010x} ({said})",
-            step.asked()
-        ),
+        (_, Cause::Authorization | Cause::Space | Cause::Unanswered) => {
+            format!("tpm2-tools could not {} {index} ({said})", step.asked())
+        }
     }
 }
 
@@ -447,19 +491,51 @@ impl Floor {
 /// [`Error::Unnamed`] where `public` names no Name of the index, and
 /// [`Error::Foreign`] where the Name is not the counter's ([`name`]).
 pub fn named(public: &str) -> Result<(), Error> {
-    let handle = format!("{INDEX:#x}:");
-    let mut lines = public.lines().skip_while(|line| line.trim() != handle);
-    lines.next().ok_or(Error::Unnamed)?;
-    let found = lines
-        .take_while(|line| line.starts_with(' '))
-        .find_map(|line| line.trim().strip_prefix("name:"))
-        .map(|named| named.trim().to_ascii_lowercase())
-        .ok_or(Error::Unnamed)?;
+    let found = named_of(public, INDEX).ok_or(Error::Unnamed)?;
     let expected = hex::encode(name());
     if found != expected {
         return Err(Error::Foreign { found, expected });
     }
     Ok(())
+}
+
+/// The Name `public` -- what `tpm2_nvreadpublic` says, a YAML mapping of
+/// each handle -- gives the index `index`, in lower-case hexadecimal; none
+/// where it names none.
+fn named_of(public: &str, index: u32) -> Option<String> {
+    let handle = format!("{index:#x}:");
+    let mut lines = public.lines().skip_while(|line| line.trim() != handle);
+    lines.next()?;
+    lines
+        .take_while(|line| line.starts_with(' '))
+        .find_map(|line| line.trim().strip_prefix("name:"))
+        .map(|named| named.trim().to_ascii_lowercase())
+}
+
+/// The value `public` -- what `tpm2_nvreadpublic` says, a YAML mapping of
+/// each handle -- gives the index `index` under `key`, or under `inner`
+/// inside `key` where `inner` is not empty: `attributes`, `value`. None
+/// where it gives none.
+fn field_of(public: &str, index: u32, key: &str, inner: &str) -> Option<String> {
+    let handle = format!("{index:#x}:");
+    let mut lines = public.lines().skip_while(|line| line.trim() != handle);
+    lines.next()?;
+    let mut within = false;
+    lines
+        .take_while(|line| line.starts_with(' '))
+        .find_map(|line| {
+            let nested = line.starts_with("    ");
+            let (name, value) = line.trim().split_once(':')?;
+            if !nested {
+                within = name == key;
+            }
+            let wanted = if inner.is_empty() {
+                !nested && name == key
+            } else {
+                nested && within && name == inner
+            };
+            wanted.then(|| value.trim().to_owned())
+        })
 }
 
 /// The counter, from `public` -- [`named`] -- and `count`, what
@@ -485,9 +561,10 @@ pub fn read(public: &str, count: &[u8]) -> Result<Floor, Error> {
 /// and fails once `patience` seconds were slept.
 fn tries(directory: &str, patience: u32) -> String {
     format!(
-        "set -u; d={directory}; i={INDEX:#x}; waited=0; pause=1; \
+        "set -u; d={directory}; i={INDEX:#x}; p={:#x}; waited=0; pause=1; \
          rest() {{ [ \"$waited\" -lt {patience} ] || return 1; sleep \"$pause\"; \
-         waited=$((waited + pause)); [ \"$pause\" -ge 8 ] || pause=$((pause * 2)); }}; "
+         waited=$((waited + pause)); [ \"$pause\" -ge 8 ] || pause=$((pause * 2)); }}; ",
+        proven::INDEX
     )
 }
 
@@ -495,19 +572,31 @@ fn tries(directory: &str, patience: u32) -> String {
 /// they leave what they read ([`DIRECTORY`] on a machine), trying for
 /// `patience` seconds ([`READ_PATIENCE`]). Each pass asks the TPM which NV
 /// indices it holds, and takes the one step the answer calls for: the
-/// counter defined where the TPM has none; counted once where its public
-/// area does not say `written` -- the TPM then sets it above every count it
-/// ever had, at least 1 -- and read where it does. So a read that fails
-/// for a moment is tried again and never counts a day. Where the TPM does
-/// not answer, or refuses a step, until the patience is spent, the step
-/// and what `tpm2-tools` said are left in [`FAILED`] for the program to
-/// name the cause of; the commands end well either way, for it to judge.
-/// POSIX `sh`; `tpm2-tools` told the TPM by `TPM2TOOLS_TCTI`.
+/// counter defined where the TPM has none, and counted once where its
+/// public area does not say `written` -- the TPM then sets it above every
+/// count it ever had, at least 1. Where it was counted, it is read, and the
+/// record of the last version proven ([`proven`]) beside it with it: what
+/// the TPM holds at the record's handle left in `directory` -- the mark
+/// that it holds nothing there ([`proven::ABSENT`]), or its public area
+/// and, where it was written, its value ([`proven::PUBLIC`],
+/// [`proven::VALUE`]), and the policy it is written under on this start
+/// ([`proven::POLICY`]) -- for the program to hold a version to. The record
+/// is never made here: only the raise writes it, with the day of a version
+/// marked good ([`proven::record_commands`]), so that a record of no
+/// version is never one this unit made (decision 0094). So a read that
+/// fails for a moment is tried again and never counts a day. Where the TPM
+/// does not answer, or refuses a step, until the patience is spent, the
+/// step and what `tpm2-tools` said are left in [`FAILED`] -- or, where the
+/// counter was read and the record beside it not, in [`proven::FAILED`] --
+/// for the program to name the cause of; the commands end well either way,
+/// for it to judge. POSIX `sh`; `tpm2-tools` told the TPM by
+/// `TPM2TOOLS_TCTI`.
 #[must_use]
 pub fn read_commands(directory: &str, patience: u32) -> String {
     format!(
-        "{}\
-         rm -f \"$d/{PUBLIC}\" \"$d/{COUNT}\" \"$d/{FAILED}\" \"$d/said\" \"$d/listed\"; \
+        "{}{}\
+         rm -f \"$d/{PUBLIC}\" \"$d/{COUNT}\" \"$d/{FAILED}\" \"$d/said\" \"$d/listed\" \
+         \"$d/{public}\" \"$d/{value}\" \"$d/{absent}\" \"$d/{failed}\"; \
          while :; do \
          step=reached; \
          if /usr/bin/tpm2_nvreadpublic >\"$d/listed\" 2>\"$d/said\"; then \
@@ -518,7 +607,9 @@ pub fn read_commands(directory: &str, patience: u32) -> String {
          elif /usr/bin/tpm2_nvreadpublic \"$i\" >\"$d/{PUBLIC}\" 2>\"$d/said\"; then \
          if grep -q \"[|]written\" \"$d/{PUBLIC}\"; then \
          step=read; \
-         /usr/bin/tpm2_nvread -C \"$i\" -s {SIZE} -o \"$d/{COUNT}\" \"$i\" 2>\"$d/said\" && break; \
+         if /usr/bin/tpm2_nvread -C \"$i\" -s {SIZE} -o \"$d/{COUNT}\" \"$i\" 2>\"$d/said\"; then \
+         step=proven; prove && break; \
+         fi; \
          else \
          step=counted; \
          /usr/bin/tpm2_nvincrement -C \"$i\" \"$i\" 2>\"$d/said\" && continue; \
@@ -526,11 +617,17 @@ pub fn read_commands(directory: &str, patience: u32) -> String {
          fi; \
          fi; \
          rest && continue; \
-         {{ echo \"$step\"; cat \"$d/said\"; }} >\"$d/{FAILED}\"; \
+         if [ \"$step\" = proven ]; then f=\"$d/{failed}\"; else f=\"$d/{FAILED}\"; fi; \
+         {{ echo \"$step\"; cat \"$d/said\"; }} >\"$f\"; \
          break; \
          done; \
          rm -f \"$d/said\" \"$d/listed\"",
-        tries(directory, patience)
+        tries(directory, patience),
+        proven::functions(),
+        public = proven::PUBLIC,
+        value = proven::VALUE,
+        absent = proven::ABSENT,
+        failed = proven::FAILED,
     )
 }
 
@@ -729,6 +826,36 @@ mod tests {
         let written = read.find("grep -q \"[|]written\"").expect("asked");
         let counted = read.find("tpm2_nvincrement").expect("counted");
         assert!(written < counted, "{read}");
+        assert!(
+            read.contains("then step=defined; /usr/bin/tpm2_nvdefine \"$i\""),
+            "{read}"
+        );
+        assert!(
+            read.contains("else step=counted; /usr/bin/tpm2_nvincrement"),
+            "{read}"
+        );
+        // The record of the last version proven never made here -- neither
+        // defined nor written as none -- as the first start of a machine
+        // and a start after the counter and the record were taken away are
+        // one state to the TPM: only the raise writes it, with a version's
+        // day (decision 0094).
+        for made in ["tpm2_nvdefine \"$p\"", "tpm2_nvwrite", "/dev/zero"] {
+            assert!(!read.contains(made), "{made}: {read}");
+        }
+        // Read beside the counter once it was counted, tried again as the
+        // counter is, and a refusal of it left apart from the counter's
+        // (the review of 2026-12-16, finding 3).
+        assert!(read.contains("step=proven; prove && break; "), "{read}");
+        assert!(
+            read.contains(
+                "if [ \"$step\" = proven ]; then f=\"$d/proven-failed\"; else f=\"$d/failed\"; fi; "
+            ),
+            "{read}"
+        );
+        assert!(
+            read.contains("if ! grep -qx \"$p:\" \"$d/listed\"; then : >\"$d/proven-absent\"; "),
+            "{read}"
+        );
         assert!(read.ends_with("rm -f \"$d/said\" \"$d/listed\""), "{read}");
         // Not a single quote, which the unit's command line wraps them in.
         assert!(!read.contains('\''), "{read}");
@@ -778,6 +905,16 @@ mod tests {
         );
         let full = refused("defined\nERROR: Esys_NV_DefineSpace(0x14B) - tpm:error(2.0)\n");
         assert!(full.to_string().contains("NV memory is full"), "{full}");
+        // The record of the last version proven, refused as the counter is,
+        // and named as itself (decision 0094).
+        let record = refused("proven\nERROR: Esys_NV_Read(0x9A2) - tpm:session(1)\n").to_string();
+        assert!(
+            record.contains(
+                "tpm2-tools could not read the record of the last version proven beside the \
+                 minimum, 0x01a70002"
+            ),
+            "{record}"
+        );
         let busy = refused("read\nERROR: Esys_NV_Read(0x923) - tpm:warn(2.0)\n");
         assert!(busy.to_string().contains("stayed busy"), "{busy}");
         let absent = refused(
@@ -891,5 +1028,33 @@ mod tests {
     fn only_the_counter_s_name_is_named() {
         assert_eq!(super::named(&said()), Ok(()));
         assert_eq!(super::named(""), Err(Error::Unnamed));
+    }
+
+    #[test]
+    fn a_field_of_a_handle_s_mapping_is_read_by_its_key_and_the_key_it_is_inside() {
+        use super::field_of;
+        let said = said();
+        assert_eq!(
+            field_of(&said, INDEX, "attributes", "value").as_deref(),
+            Some("0x22040014")
+        );
+        assert_eq!(
+            field_of(&said, INDEX, "hash algorithm", "value").as_deref(),
+            Some("0xB")
+        );
+        assert_eq!(field_of(&said, INDEX, "size", "").as_deref(), Some("8"));
+        // A key inside another is not the outer one, and the next handle's
+        // mapping is not this one's.
+        assert_eq!(field_of(&said, INDEX, "value", ""), None);
+        assert_eq!(field_of(&said, INDEX, "size", "value"), None);
+        assert_eq!(field_of(&said, INDEX + 1, "size", ""), None);
+        let two = format!("{INDEX:#x}:\n  name: x\n0x1a70002:\n  size: 8\n");
+        assert_eq!(field_of(&two, INDEX, "size", ""), None);
+        assert_eq!(field_of(&two, INDEX + 1, "size", "").as_deref(), Some("8"));
+        // A line that is no key.
+        assert_eq!(
+            field_of(&format!("{INDEX:#x}:\n  garbled\n"), INDEX, "size", ""),
+            None
+        );
     }
 }

@@ -46,17 +46,25 @@
 //!   that takes back the read-only bind over `/dev`.
 //! - `updates:floor`: the minimum version the machine's TPM holds is the
 //!   day of the version that runs, marked good (decision 0078): its NV
-//!   counter read with `tpm2-tools` and held to `IMAGE_VERSION`, waited for
-//!   as long as the unit that raises it waits for the clock; where it is
-//!   not, what the units said, the cause the TPM refused for among it.
-//!   Where no manifest lies beside the version's UKI on the ESP and no
-//!   proven version anchored the minimum yet -- a test's disk, whose UKI
-//!   the build's manifest does not name, or one an older build laid -- the
-//!   unit that reads the minimum says so instead, and raises nothing; once
-//!   anchored, none there fails it.
-//!   Broken by an
+//!   counter read with `tpm2-tools` and held to `IMAGE_VERSION` -- read
+//!   again until it is, or until the unit that raises it ended, and once
+//!   more after: no wait of the claim's own, the raise's whole timeout at
+//!   the most; where it is not, what the units said, the cause the TPM
+//!   refused for among it. Where no manifest lies beside the version's UKI
+//!   on the ESP and no proven version anchored the minimum yet -- a test's
+//!   disk, whose UKI the build's manifest does not name, or one an older
+//!   build laid -- the unit that reads the minimum says so instead, and
+//!   raises nothing; once anchored, none there fails it. Broken by an
 //!   `os-release` bound over the machine's that names a version of another
 //!   day.
+//! - `updates:recorded`: and so is the record beside the counter of the
+//!   last version proven and marked good, which a version is held to at
+//!   every start and in the counter's place while it is ahead of the clock
+//!   (decision 0094): a record lost or left behind fails it. Asked as
+//!   `updates:floor` is; a claim of its own, so that its breaker bites it
+//!   alone: the record written a day lower under its own policy -- PCR 7
+//!   of this start, as only a start of atomos's writes it -- and what it
+//!   held written back.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and chrony says it
@@ -71,8 +79,8 @@ use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    FALLBACK, FALLBACK_TIMER, FETCHER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, RAISE, REBOOT,
-    SLOT_LINKS, SOCKET, STARTER, TIMER, WRITER,
+    FALLBACK, FALLBACK_TIMER, FETCHER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, PROVEN_INDEX, RAISE,
+    RAISE_TIMEOUT, REBOOT, SLOT_LINKS, SOCKET, STARTER, TIMER, WRITER,
 };
 
 /// What the fetcher's unit is confined by, as `systemctl show` says it.
@@ -273,14 +281,28 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         claims.push(floored(origin.clone()));
         claims.push(checks_ordered(origin.clone()));
         claims.push(checks_fall_back(origin.clone()));
-        claims.push(units(origin));
+        claims.push(units(origin.clone()));
+        claims.push(recorded(origin));
     }
     claims
 }
 
-/// Where the claim `updates:floor` asks what it asks, and how long it waits
-/// for the minimum to be raised: the machine's own in an image, stand-ins of
-/// a test's in its tests.
+/// Which half of the minimum a claim holds to the day of the version that
+/// runs: the TPM's counter (`updates:floor`), or the record beside it of
+/// the last version proven and marked good (`updates:recorded`, decision
+/// 0094) -- each a claim of its own, so that each has a breaker that bites
+/// it alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Half {
+    /// The counter.
+    Counter,
+    /// The record beside it.
+    Record,
+}
+
+/// Where the claims `updates:floor` and `updates:recorded` ask what they
+/// ask, and how long they wait for the minimum to be raised at the most:
+/// the machine's own in an image, stand-ins of a test's in its tests.
 struct Floored<'a> {
     /// What the machine says it runs.
     os_release: &'a str,
@@ -290,39 +312,55 @@ struct Floored<'a> {
     /// The command that writes the counter's eight bytes on its standard
     /// output.
     counted: &'a str,
+    /// The command that writes the record's eight bytes beside it -- the
+    /// day of the last version proven and marked good (decision 0094) --
+    /// on its standard output.
+    recorded: &'a str,
     /// The command that writes what the unit that reads the minimum said
     /// this boot on its standard output.
     said: &'a str,
-    /// How long a minimum not yet raised is waited for, in seconds.
+    /// The half held to the version's day.
+    half: Half,
+    /// How long the unit that raises the minimum is waited for at the
+    /// most, in seconds, where its end is not seen.
     seconds: u32,
 }
 
-/// Where a machine has them: `tpm2_nvread` told the TPM's resource manager,
-/// and five and a half minutes -- the unit that raises the minimum waits
-/// five for the clock.
-fn on_the_machine() -> String {
-    format!(
-        "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C {FLOOR_INDEX:#x} -s 8 \
-         {FLOOR_INDEX:#x}"
-    )
+/// Where a machine has them: `tpm2_nvread` of the index `index` told the
+/// TPM's resource manager, the index its own authority -- the counter's
+/// ([`FLOOR_INDEX`]) or the record's ([`PROVEN_INDEX`]).
+fn on_the_machine(index: u32) -> String {
+    format!("TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C {index:#x} -s 8 {index:#x}")
 }
 
-/// The command that holds where the TPM's counter is the count of the day
-/// of the version that runs -- days since [`FLOOR_EPOCH_DAY`], the epoch a
-/// count of 1 -- waiting while it is not, and otherwise says what it found
-/// and what the unit that raises it did. Where no manifest lies beside the
-/// version's UKI and the minimum is not anchored -- a test's disk, or one an
-/// older build laid, whose version nothing proves -- it holds where the
-/// unit that reads the minimum said so instead, as it raises nothing
-/// (decision 0078). Under `timeout`, ten seconds past its wait.
+/// The command that holds where the half of the minimum `half` names --
+/// the TPM's counter, or the record beside it of the last version proven
+/// and marked good (decision 0094) -- is the count of the day of the
+/// version that runs, days since [`FLOOR_EPOCH_DAY`], the epoch a count of
+/// 1: read again until it is, or until the unit that raises the minimum
+/// ended -- or the unit that reads it failed, which the raise needs --
+/// and read once more after; no time of its own waited out, but the
+/// raise's whole timeout at the most, where neither is seen. Otherwise it
+/// says what it found of both halves and what the units did. Where no
+/// manifest lies beside the version's UKI and the minimum is not anchored
+/// -- a test's disk, or one an older build laid, whose version nothing
+/// proves -- it holds where the unit that reads the minimum said so
+/// instead, as it raises nothing (decision 0078). Under `timeout`, ten
+/// seconds past its wait.
 fn floor_held(asked: &Floored<'_>) -> Vec<String> {
     let Floored {
         os_release,
         esp,
         counted,
+        recorded,
         said,
+        half,
         seconds,
     } = asked;
+    let held = match half {
+        Half::Counter => "count",
+        Half::Record => "record",
+    };
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
@@ -333,17 +371,23 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          unanchored=\"no version a manifest proves raised this machine's minimum yet\"; \
          deadline=$((SECONDS + {seconds})); \
          while :; do \
+         ended=; \
+         {{ [ \"$(systemctl show -P InactiveEnterTimestampMonotonic {RAISE} 2>/dev/null)\" \
+         != 0 ] || systemctl -q is-failed {FLOOR} 2>/dev/null; }} && ended=1; \
          if [ -f \"$manifest\" ]; then \
          count=$({counted} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
-         [ \"$count\" = \"$want\" ] && exit 0; \
+         record=$({recorded} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
+         [ \"${held}\" = \"$want\" ] && exit 0; \
          else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
+         [ -z \"$ended\" ] || break; \
          [ $SECONDS -lt $deadline ] || break; \
          sleep 1; done; \
          [ -f \"$manifest\" ] || {{ echo \"no manifest of $IMAGE_VERSION lies at $manifest, and \
          {FLOOR} did not say the version is unproven and the minimum not anchored: $({said} 2>&1 | tail -n 2 | \
          tr \"\\n\" \" \")\"; exit 1; }}; \
-         echo \"the TPM's counter is ${{count:-unread}}, and $IMAGE_VERSION runs, whose day is \
-         the count $want; {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
+         echo \"the TPM's counter is ${{count:-unread}}, the record of the last version proven \
+         beside it ${{record:-unread}}, and $IMAGE_VERSION runs, whose day is the count $want; \
+         {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
          $(journalctl -b -o cat -n 2 --no-pager -u {FLOOR} 2>&1 | tr \"\\n\" \" \"); \
          {RAISE}: $(systemctl show -P ActiveState {RAISE} 2>&1) \
          $(systemctl show -P Result {RAISE} 2>&1)\"; exit 1"
@@ -357,11 +401,27 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
     ]
 }
 
-/// The claim `updates:floor` ([`floor_held`]): broken by an `os-release`
-/// bound over the machine's whose version is of the epoch's day, which no
-/// version marked good is of.
+/// What the claims of the minimum ask on the machine, of `half`.
+fn floored_on_the_machine(half: Half) -> Check {
+    Check::CommandSucceeds {
+        argv: floor_held(&Floored {
+            os_release: "/etc/os-release",
+            esp: "/efi",
+            counted: &on_the_machine(FLOOR_INDEX),
+            recorded: &on_the_machine(PROVEN_INDEX),
+            said: &format!("journalctl -b -o cat --no-pager -u {FLOOR}"),
+            half,
+            // The raise's own timeout, and half a minute for the claim to
+            // read once more after it.
+            seconds: RAISE_TIMEOUT + 30,
+        }),
+    }
+}
+
+/// The claim `updates:floor` ([`floor_held`] of the counter): broken by an
+/// `os-release` bound over the machine's whose version is of the epoch's
+/// day, which no version marked good is of.
 fn floored(origin: Origin) -> Expectation {
-    let counted = on_the_machine();
     Expectation {
         breaker: Breaker::Commands {
             breaks: "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/' /etc/os-release \
@@ -373,15 +433,41 @@ fn floored(origin: Origin) -> Expectation {
         id: "updates:floor".to_owned(),
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: floor_held(&Floored {
-                os_release: "/etc/os-release",
-                esp: "/efi",
-                counted: &counted,
-                said: &format!("journalctl -b -o cat --no-pager -u {FLOOR}"),
-                seconds: 330,
-            }),
+        check: floored_on_the_machine(Half::Counter),
+    }
+}
+
+/// Where the breaker of `updates:recorded` keeps the record it read, to
+/// write it back.
+const RECORD_KEPT: &str = "/run/atomos-broken-record";
+
+/// The claim `updates:recorded` ([`floor_held`] of the record beside the
+/// counter, decision 0094): broken by the record written one day lower --
+/// under the policy it is written by, PCR 7 of this start, as only a start
+/// of atomos's writes it -- and mended by what it held written back.
+fn recorded(origin: Origin) -> Expectation {
+    let tpm = "TPM2TOOLS_TCTI=device:/dev/tpmrm0";
+    let index = format!("{PROVEN_INDEX:#x}");
+    let written = |from: &str| {
+        format!("{tpm} /usr/bin/tpm2_nvwrite -C {index} -P pcr:sha256:7 -i {from} {index}")
+    };
+    let lowered = format!("{RECORD_KEPT}.lowered");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "{tpm} /usr/bin/tpm2_nvread -C {index} -s 8 -o {RECORD_KEPT} {index} && \
+                 v=$(($(od -An -tu8 --endian=big {RECORD_KEPT} | tr -d ' ') - 1)) && \
+                 for s in 56 48 40 32 24 16 8 0; do \
+                 printf \"\\\\$(printf %03o $(((v >> s) & 255)))\"; done >{lowered} && \
+                 {} && rm -f {lowered}",
+                written(&lowered)
+            ),
+            mends: format!("{} && rm -f {RECORD_KEPT}", written(RECORD_KEPT)),
         },
+        id: "updates:recorded".to_owned(),
+        level: Level::Three,
+        origin,
+        check: floored_on_the_machine(Half::Record),
     }
 }
 
@@ -711,21 +797,23 @@ mod tests {
 
     use super::super::{Breaker, Check};
     use super::{
-        Asked, Floored, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held, on_the_machine,
+        Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
+        on_the_machine,
     };
-    use crate::schema::update::Published;
+    use crate::schema::update::{FLOOR_INDEX, PROVEN_INDEX, Published};
 
     /// The version the machine in these tests says it runs.
     const VERSION: &str = "20261213T0900Z";
 
-    /// What the claim `updates:floor` says on a machine that runs
-    /// `version` and whose TPM's counter answers `count` -- nothing for a
-    /// TPM that does not answer -- the manifest beside its UKI there where
+    /// What the claim of `half` -- `updates:floor` or `updates:recorded`
+    /// -- says on a machine that runs `version` and whose TPM's counter
+    /// answers `count` and the record beside it `record` -- nothing for an
+    /// index that does not answer -- the manifest beside its UKI there where
     /// `proven` says, and the unit that reads the minimum having said
     /// `said`: whether it held, and what it said.
     fn floor_asked(
-        version: &str,
-        count: Option<u64>,
+        (version, half): (&str, Half),
+        (count, record): (Option<u64>, Option<u64>),
         (proven, said): (bool, &str),
     ) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -746,11 +834,18 @@ mod tests {
             std::fs::write(&kept, count.to_be_bytes()).expect("written");
         }
         let counted = format!("cat {}", kept.display());
+        let written = at.join("record");
+        if let Some(record) = record {
+            std::fs::write(&written, record.to_be_bytes()).expect("written");
+        }
+        let recorded = format!("cat {}", written.display());
         let argv = floor_held(&Floored {
             os_release: &os_release.display().to_string(),
             esp: &at.join("efi").display().to_string(),
             counted: &counted,
+            recorded: &recorded,
             said: &format!("cat {}", log.display()),
+            half,
             seconds: 1,
         });
         let out = Command::new(&argv[0])
@@ -763,43 +858,78 @@ mod tests {
     }
 
     #[test]
-    fn the_floor_claim_reads_the_tpm_s_counter_under_a_timeout() {
-        let argv = floor_held(&Floored {
-            os_release: "/etc/os-release",
-            esp: "/efi",
-            counted: &on_the_machine(),
-            said: "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
-            seconds: 330,
-        });
-        assert_eq!(argv[..4], ["timeout", "340", "bash", "-c"]);
-        for asked in [
-            "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C 0x1a70001 -s 8 0x1a70001",
-            "want=$((day - 20454 + 1))",
-            "atomos-update-raise.service",
-            "manifest=/efi/EFI/Linux/atomos_$IMAGE_VERSION.manifest",
-            "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
-        ] {
-            assert!(argv[4].contains(asked), "{asked}: {}", argv[4]);
+    fn the_floor_claims_read_the_tpm_until_the_raise_ended_under_its_timeout() {
+        // The review of 2026-12-16 (finding 12): no wait of the claim's
+        // own -- the raise's end, or its whole timeout at the most.
+        for (half, held) in [(Half::Counter, "$count"), (Half::Record, "$record")] {
+            let argv = floor_held(&Floored {
+                os_release: "/etc/os-release",
+                esp: "/efi",
+                counted: &on_the_machine(FLOOR_INDEX),
+                recorded: &on_the_machine(PROVEN_INDEX),
+                said: "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
+                half,
+                seconds: 1230,
+            });
+            assert_eq!(argv[..4], ["timeout", "1240", "bash", "-c"]);
+            for asked in [
+                "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C 0x1a70001 -s 8 \
+                 0x1a70001",
+                "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C 0x1a70002 -s 8 \
+                 0x1a70002",
+                "want=$((day - 20454 + 1))",
+                &format!("[ \"{held}\" = \"$want\" ] && exit 0"),
+                "systemctl show -P InactiveEnterTimestampMonotonic atomos-update-raise.service",
+                "systemctl -q is-failed atomos-update-floor.service",
+                "[ -z \"$ended\" ] || break",
+                "manifest=/efi/EFI/Linux/atomos_$IMAGE_VERSION.manifest",
+                "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
+            ] {
+                assert!(argv[4].contains(asked), "{asked}: {}", argv[4]);
+            }
         }
     }
 
     #[test]
     #[ignore = "an oracle: needs timeout, bash, date, od, tr, cat, systemctl and journalctl, and the mechanism stage runs it"]
     fn the_floor_claim_holds_where_the_counter_is_the_day_of_the_version_that_runs() {
-        // 2026-12-13 is the 347th day of 2026: the count 347.
+        // 2026-12-13 is the 347th day of 2026: the count 347, and the
+        // record beside the counter the same -- each claim holding its own
+        // half, whatever the other's.
         let proven = (true, "");
+        let counter = (VERSION, Half::Counter);
+        let record = (VERSION, Half::Record);
         assert_eq!(
-            floor_asked(VERSION, Some(347), proven),
+            floor_asked(counter, (Some(347), Some(347)), proven),
             (true, String::new())
         );
-        // A day short, a day ahead, or nothing read: said.
-        for count in [Some(346), Some(348), None] {
-            let (held, said) = floor_asked(VERSION, count, proven);
-            assert!(!held, "{count:?}");
-            let read = count.map_or("unread".to_owned(), |count| count.to_string());
+        assert_eq!(
+            floor_asked(counter, (Some(347), Some(346)), proven),
+            (true, String::new())
+        );
+        assert_eq!(
+            floor_asked(record, (Some(346), Some(347)), proven),
+            (true, String::new())
+        );
+        // Its half a day short, a day ahead, or nothing read -- a record
+        // written as none among them: said, with the other half.
+        let read = |index: Option<u64>| index.map_or("unread".to_owned(), |n| n.to_string());
+        for (asked, count, written) in [
+            (counter, Some(346), Some(347)),
+            (counter, Some(348), Some(347)),
+            (counter, None, Some(347)),
+            (record, Some(347), Some(346)),
+            (record, Some(347), Some(0)),
+            (record, Some(347), None),
+        ] {
+            let (held, said) = floor_asked(asked, (count, written), proven);
+            assert!(!held, "{asked:?} {count:?} {written:?}");
             assert!(
                 said.contains(&format!(
-                    "the TPM's counter is {read}, and {VERSION} runs, whose day is the count 347"
+                    "the TPM's counter is {}, the record of the last version proven beside it \
+                     {}, and {VERSION} runs, whose day is the count 347",
+                    read(count),
+                    read(written)
                 )),
                 "{said}"
             );
@@ -814,7 +944,11 @@ mod tests {
              raised this machine's minimum yet\n"
         );
         assert_eq!(
-            floor_asked(VERSION, Some(1), (false, &unproven)),
+            floor_asked(counter, (Some(1), None), (false, &unproven)),
+            (true, String::new())
+        );
+        assert_eq!(
+            floor_asked(record, (Some(1), None), (false, &unproven)),
             (true, String::new())
         );
         let anchored = format!(
@@ -827,7 +961,7 @@ mod tests {
             anchored,
             String::new(),
         ] {
-            let (held, told) = floor_asked(VERSION, Some(1), (false, &said));
+            let (held, told) = floor_asked(counter, (Some(1), None), (false, &said));
             assert!(!held, "{said}");
             assert!(
                 told.contains(&format!("no manifest of {VERSION} lies at "))
@@ -869,6 +1003,61 @@ mod tests {
             out.status.success(),
             String::from_utf8_lossy(&out.stdout).into_owned(),
         )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs sh, od, tr and cp, and the mechanism stage runs it"]
+    fn the_record_s_breaker_writes_it_a_day_lower_and_its_mend_writes_it_back() {
+        // The review of 2026-12-16 (finding 5): `updates:recorded` broken
+        // by the record one day lower, and mended by what it held. The
+        // tools stand in for the TPM, an index a file: that the TPM writes
+        // it under PCR 7's policy is the swtpm oracle's of atomos-update.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let index = at.join("index");
+        std::fs::write(&index, 347u64.to_be_bytes()).expect("written");
+        for (tool, script) in [
+            (
+                "tpm2_nvread",
+                format!(
+                    "#!/bin/sh\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && cp {} \"$2\"; \
+                     shift; done\n",
+                    index.display()
+                ),
+            ),
+            (
+                "tpm2_nvwrite",
+                format!(
+                    "#!/bin/sh\ncase \"$*\" in *\"-P pcr:sha256:7 \"*) ;; *) exit 1;; esac\n\
+                     while [ $# -gt 1 ]; do [ \"$1\" = -i ] && cp \"$2\" {}; shift; done\n",
+                    index.display()
+                ),
+            ),
+        ] {
+            atomos_testkit::executable::write(at.join(tool), script, 0o755);
+        }
+        let claim = super::recorded(crate::expectations::Origin::defaulted("update"));
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        let kept = at.join("kept");
+        let here = |command: &str| {
+            command
+                .replace("/usr/bin/", &format!("{}/", at.display()))
+                .replace(super::RECORD_KEPT, &kept.display().to_string())
+        };
+        let ran = |command: &str| {
+            let out = Command::new("sh")
+                .args(["-c", &here(command)])
+                .output()
+                .expect("sh runs");
+            assert!(out.status.success(), "{command}: {out:?}");
+        };
+        ran(breaks);
+        assert_eq!(std::fs::read(&index).expect("read"), 346u64.to_be_bytes());
+        ran(mends);
+        assert_eq!(std::fs::read(&index).expect("read"), 347u64.to_be_bytes());
+        assert!(!kept.exists(), "the kept record left behind");
     }
 
     #[test]
@@ -1584,7 +1773,39 @@ mod tests {
                 && breaks.contains("Requires=systemd-journald.service"),
             "{breaks}"
         );
-        assert_eq!(claims.len(), 12);
+        // The record beside the counter, a claim of its own, broken by the
+        // record written a day lower under this start's policy, and mended
+        // by what it held written back (the review of 2026-12-16, finding
+        // 5).
+        assert_eq!(claims.len(), 13);
+        let recorded = &claims[12];
+        assert_eq!(recorded.id, "updates:recorded");
+        let Check::CommandSucceeds { argv } = &recorded.check else {
+            panic!("{:?}", recorded.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "1240", "bash", "-c"]);
+        assert!(
+            argv[4].contains("[ \"$record\" = \"$want\" ] && exit 0"),
+            "{}",
+            argv[4]
+        );
+        let Breaker::Commands { breaks, mends } = &recorded.breaker else {
+            panic!("{:?}", recorded.breaker);
+        };
+        for asked in [
+            "/usr/bin/tpm2_nvread -C 0x1a70002 -s 8 -o /run/atomos-broken-record 0x1a70002",
+            "- 1))",
+            "/usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i \
+             /run/atomos-broken-record.lowered 0x1a70002",
+        ] {
+            assert!(breaks.contains(asked), "{asked}: {breaks}");
+        }
+        assert_eq!(
+            mends,
+            "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvwrite -C 0x1a70002 -P \
+             pcr:sha256:7 -i /run/atomos-broken-record 0x1a70002 && rm -f \
+             /run/atomos-broken-record"
+        );
     }
 
     #[test]

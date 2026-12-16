@@ -324,14 +324,20 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
 /// its system in slot A; the second released into the directory the test
 /// serves at the project's update address, and served as `served` says.
 pub(crate) fn updated(at: &Path, served: Update) -> Updated {
+    updated_from(at, served, &versions()[0])
+}
+
+/// [`updated`], the version on the disk `earlier`: a build of that moment,
+/// its proof signed today.
+fn updated_from(at: &Path, served: Update, earlier: &str) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
-    let [earlier, later] = versions();
-    let (fitted, before) = version_built(&first, "", (true, &earlier));
+    let [_, later] = versions();
+    let (fitted, before) = version_built(&first, "", (true, earlier));
     the_keys_of(&first, &second);
     let (tested, after) = version_built(&second, AFTER, (true, &later));
     assert_eq!(
-        (&before, &after),
-        (&earlier, &later),
+        (before.as_str(), after.as_str()),
+        (earlier, later.as_str()),
         "the versions asked for"
     );
     let disk = laid(at, &first, (&fitted, &before));
@@ -606,6 +612,180 @@ fn on_trial_below_the_minimum_and_the_version_before(at: &Path) -> (Machine, [St
     (machine, [lowered, before])
 }
 
+/// What the TPM of a machine of [`below_the_last_proven`] holds beside its
+/// counter, ahead of the clock (decision 0094).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Recorded {
+    /// Today's version, the last proven and marked good, as the unit that
+    /// raises the minimum records it on a start of atomos's: under the
+    /// Secure Boot state that start measured ([`recorded_by_a_start`]).
+    Today,
+    /// Nothing: the record taken away beside the counted counter, by a
+    /// system that holds the owner's empty authorization.
+    TakenAway,
+    /// Nothing, and no counter of atomos's: both taken away and another
+    /// counter pumped ahead, by a system that holds the owner's empty
+    /// authorization -- so that the start defines the counter again, ahead
+    /// of the clock, as the first start of a machine does on a TPM whose
+    /// counters ran ahead: where that start once made the record as none,
+    /// and none let any version pass (decision 0094).
+    TakenAwayWithTheCounter,
+    /// An index of the record's attributes, written under another Secure
+    /// Boot state than the machine's: by the host, which measured none --
+    /// as another system the firmware starts writes one.
+    ElsewhereWritten,
+}
+
+/// How the version below the record is started: on trial, as the writer
+/// puts a version in place, or chosen from the boot menu, uncounted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Chosen {
+    /// Its UKI named with three tries.
+    OnTrial,
+    /// Its UKI named as built, counting nothing: what a start chosen by
+    /// hand from the boot menu is.
+    FromTheMenu,
+}
+
+/// The rollback the record exists for (decision 0094): a machine of `at`
+/// built as a version of two days before -- a release as old, its
+/// signatures valid -- started as `chosen` says, whose TPM's counter ran
+/// thirty-one days ahead of the clock, as the residual risk of decision
+/// 0078 leaves it, so that the minimum is not enforced; beside it the record
+/// as `recorded` says. Started on QEMU's network alone, its daemon told the
+/// claims the start breaks. The machine, and the version it is.
+pub(crate) fn below_the_last_proven(
+    at: &Path,
+    (recorded, chosen): (Recorded, Chosen),
+) -> (Machine, String) {
+    let [_, today] = versions();
+    let lowered = days_before(&today, 2);
+    let ahead = days_before(&today, -31);
+    let named: &[(&str, &str)] = match chosen {
+        Chosen::OnTrial => &[(&lowered, "+3")],
+        Chosen::FromTheMenu => &[(&lowered, "")],
+    };
+    let machine =
+        started_on_trial_held(
+            at,
+            (&lowered, named, Beside::RenamedWithIt),
+            || match recorded {
+                Recorded::Today => {
+                    recorded_by_a_start(at, &today);
+                    minimum_kept(at, &ahead);
+                }
+                Recorded::TakenAway => {
+                    minimum_kept(at, &ahead);
+                    record_written_elsewhere(at, &lowered);
+                    record_taken_away(at);
+                }
+                Recorded::TakenAwayWithTheCounter => counter_ran_ahead(at, &ahead),
+                Recorded::ElsewhereWritten => {
+                    minimum_kept(at, &ahead);
+                    record_written_elsewhere(at, &lowered);
+                }
+            },
+        );
+    (machine, lowered)
+}
+
+/// What `machine` -- [`below_the_last_proven`] on trial, of the version
+/// `lowered` -- said on trial and on the start after it: the minimum ahead
+/// of the clock not enforced, and the version held in its place to the
+/// record -- below today's version recorded, or closed where the record was
+/// taken away or written under another Secure Boot state -- never marked
+/// good, and started again at once.
+pub(crate) fn fell_back_below_the_last_proven(
+    machine: &Machine,
+    (lowered, recorded): (&str, Recorded),
+) -> String {
+    let started = format!("atomos-init: the version is {lowered}");
+    let two_boots = Timeout::Boot.duration() * 2;
+    let said =
+        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    let first = &said[..said.rfind(&started).unwrap_or(said.len())];
+    assert!(
+        first.contains(held_below(recorded)) && first.contains("One on trial falls back"),
+        "{}",
+        tail(first)
+    );
+    assert!(
+        first.contains("reboot: Restarting system")
+            && !reported(first)
+                .iter()
+                .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "marked good below the last version proven:\n{}",
+        tail(first)
+    );
+    said
+}
+
+/// What the check of the boot's assessment says of a version below what
+/// `recorded` leaves: below the record of today's version -- the record
+/// held first, whatever the minimum -- or, ahead of the clock, with no
+/// record to hold it to, for the cause the TPM gave.
+fn held_below(recorded: Recorded) -> &'static str {
+    match recorded {
+        Recorded::Today => {
+            "as the day of the last version a manifest proved and this machine marked good"
+        }
+        Recorded::TakenAway | Recorded::TakenAwayWithTheCounter => {
+            "the TPM holds none at its index: no version was marked good on this TPM yet"
+        }
+        Recorded::ElsewhereWritten => {
+            "the index there was written under another Secure Boot state than this start's"
+        }
+    }
+}
+
+/// What `machine` -- [`below_the_last_proven`] chosen from the boot menu,
+/// of the version `lowered`, today's version recorded -- said once its
+/// boot was reported, and what its TPM holds once it is shut down: the
+/// start below the record said at the critical priority and not started
+/// again -- nothing falls back from a start chosen by hand (decision 0078)
+/// -- no minimum raised and nothing recorded, and the record still today's
+/// version's day.
+pub(crate) fn said_below_the_last_proven(mut machine: Machine, at: &Path, lowered: &str) -> String {
+    let [_, today] = versions();
+    let started = format!("atomos-init: the version is {lowered}");
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        after_the_last(&plain(said), &started).contains("TESTD summary")
+    }));
+    let booted = after_the_last(&said, &started);
+    assert!(
+        booted.contains(held_below(Recorded::Today))
+            && booted.contains("started by hand from the boot menu is said so"),
+        "{}",
+        tail(booted)
+    );
+    assert_eq!(
+        said.matches(&started).count(),
+        1,
+        "started again:\n{}",
+        tail(&said)
+    );
+    let raise = atomos_config::schema::update::RAISE;
+    assert!(
+        booted.contains(&format!("Dependency failed for {raise}"))
+            && !booted.contains(&format!("Finished {raise}"))
+            && !booted.contains("is recorded as the last version proven"),
+        "raised from a start below the record:\n{}",
+        tail(booted)
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
+    let day = atomos_update::floor::day_of(&today).expect("a day");
+    assert_eq!(
+        record_in(at),
+        Some(
+            atomos_image::floor::proven::written(atomos_image::floor::count(day.number())).to_vec()
+        ),
+        "the record moved"
+    );
+    said
+}
+
 /// The breaker of the name nothing signs (decision 0078): a machine of `at`
 /// on trial, built as a version of two days before -- an older release, its
 /// signatures valid -- whose UKI was renamed on the ESP to today's version,
@@ -710,7 +890,12 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
         netdev: "user,ipv6=off",
         slot: Some(0x10),
     };
-    let failing = ["updates:floor", "updates:blessed", "updates:slot"];
+    let failing = [
+        "updates:floor",
+        "updates:recorded",
+        "updates:blessed",
+        "updates:slot",
+    ];
     let machine = Machine::boot_disk_wired(
         &enrolled_firmware(&first.join("keys"), at),
         Disk::of(&disk).failing(&failing),
@@ -784,15 +969,30 @@ enum Beside {
 /// told the claims a trial below the minimum breaks.
 fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)], beside: Beside) -> Machine {
     let [_, today] = versions();
+    started_on_trial_held(at, (built, named, beside), || minimum_kept(at, &today))
+}
+
+/// [`started_on_trial`], its TPM given what `held` gives it in place of
+/// today's minimum.
+fn started_on_trial_held(
+    at: &Path,
+    (built, named, beside): (&str, &[(&str, &str)], Beside),
+    held: impl FnOnce(),
+) -> Machine {
     let disk = on_a_disk_as(at, built);
     counted(&disk, built, named, beside);
-    minimum_kept(at, &today);
+    held();
     let card = Card {
         mac: "52:54:00:00:06:01",
         netdev: "user,ipv6=off",
         slot: Some(0x10),
     };
-    let failing = ["updates:floor", "updates:blessed", "updates:slot"];
+    let failing = [
+        "updates:floor",
+        "updates:recorded",
+        "updates:blessed",
+        "updates:slot",
+    ];
     Machine::boot_disk_wired(
         &enrolled_firmware(&at.join("first/keys"), at),
         Disk::of(&disk).failing(&failing),
@@ -805,7 +1005,9 @@ fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)], beside: Besi
 /// The UKI of `version` on `disk`'s ESP -- the test's, with its parts --
 /// named as one systemd-boot counts the starts of, each of `named` a
 /// version and its count, `+3` or `+1`, as `atomos-update` names a version
-/// it wrote and the one it ranked below: the first by renaming it -- and,
+/// it wrote and the one it ranked below -- or none, as built, the start
+/// counted by nothing: the first by renaming it, where its name changes --
+/// and,
 /// where it is another version's name, the manifest beside it renamed with
 /// it or deleted, as `beside` says -- each after by a copy of it, with no
 /// manifest. Renamed in place, as the
@@ -821,13 +1023,16 @@ fn counted(disk: &Path, version: &str, named: &[(&str, &str)], beside: Beside) {
         )
     };
     let (first, copies) = named.split_first().expect("a name at least");
-    let mut steps = vec![(
-        "/usr/bin/mren",
-        vec![
-            format!("::/{}", atomos_image::disk::boot_image(version)),
-            image(*first),
-        ],
-    )];
+    let mut steps = Vec::new();
+    if *first != (version, "") {
+        steps.push((
+            "/usr/bin/mren",
+            vec![
+                format!("::/{}", atomos_image::disk::boot_image(version)),
+                image(*first),
+            ],
+        ));
+    }
     let manifest = format!("::/{}", atomos_image::disk::boot_manifest(version));
     match beside {
         Beside::RenamedWithIt if first.0 != version => steps.push((
@@ -1080,8 +1285,13 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, machine: &Machine) -
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
         plain(said).matches(cause).count() >= 2
     }));
+    // The counter's definition refused: the record beside it is never
+    // made by that unit (decision 0094).
     assert!(
-        said.contains("the TPM refused to define the minimum version's counter"),
+        said.contains(
+            "the TPM refused to define the minimum version's counter 0x01a70001: its owner \
+             hierarchy has an authorization value"
+        ),
         "{}",
         tail(&said)
     );
@@ -1096,9 +1306,16 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, machine: &Machine) -
 /// clock (decision 0078, "The residual risk").
 pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
     let update = updated(at, Update::AsReleased);
-    let ahead = atomos_update::floor::day_of(&update.before)
-        .expect("a day")
-        .days_later(31);
+    counter_ran_ahead(at, &days_before(&update.before, -31));
+    update
+}
+
+/// The TPM of the machine started in `at` ([`seeded`]) given a counter of
+/// another program's, counted to the day of `version` and taken away: the
+/// counter atomos defines after it starts above it (decision 0078, "The
+/// residual risk").
+fn counter_ran_ahead(at: &Path, version: &str) {
+    let ahead = atomos_update::floor::day_of(version).expect("a day");
     let other = "0x1800200";
     let attributes = format!("{:#x}", atomos_image::floor::ATTRIBUTES);
     let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
@@ -1109,12 +1326,17 @@ pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
     }
     seed.push(("tpm2_nvundefine", &undefine));
     seeded(at, &seed);
-    update
 }
 
 /// What `machine` -- [`with_a_counter_ahead`] -- said once the version its
-/// update brings started: the minimum said ahead of the clock, the update
-/// written all the same, started and marked good.
+/// update brings started: the version on the disk, with no record beside
+/// the counter, admitted by the proof of its build on the day it was built
+/// -- as a machine installed that day starts (decision 0094) -- and
+/// recorded as the last version proven once its first start was clean, the
+/// minimum said ahead of
+/// the clock, the update written all the same, started and marked good --
+/// of the same day as the version before it, so the record held, and
+/// nothing to record again.
 pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, machine: &Machine) -> String {
     let started = format!("atomos-init: the version is {}", update.after);
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
@@ -1123,6 +1345,25 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, machine: &Machine) 
     assert!(said.contains("after tomorrow"), "{}", tail(&said));
     assert!(
         said.contains("The minimum is not enforced"),
+        "{}",
+        tail(&said)
+    );
+    // Admitted by its build's proof, with no record yet, and recorded in
+    // the TPM beside the counter as the last version proven, which a
+    // version is held to in the minimum's place (decision 0094).
+    assert!(
+        said.contains(
+            "It passes as the proof of its build, which an administrator signed on the day it \
+             was built, for this machine"
+        ),
+        "{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains(&format!(
+            "{} is recorded as the last version proven and marked good in this machine's TPM",
+            update.before
+        )),
         "{}",
         tail(&said)
     );
@@ -1135,7 +1376,10 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, machine: &Machine) 
         tail(&said)
     );
     let booted = after_the_last(&said, &started).to_owned();
-    held(&booted, &["updates:blessed", "updates:slot"]);
+    held(
+        &booted,
+        &["updates:blessed", "updates:slot", "updates:recorded"],
+    );
     assert_eq!(update.systems_fetched(), 1);
     booted
 }
@@ -1190,6 +1434,171 @@ fn minimum_kept(at: &Path, version: &str) {
         floor::read(&public, &count).map(atomos_update::floor::day),
         Ok(day)
     );
+}
+
+/// The TPM of the machine started in `at` given the record of the last
+/// version proven and marked good as only a start of atomos writes it --
+/// under the Secure Boot state that start measured, which the host's
+/// emulator, measuring none, never has (decision 0094): a build of
+/// `version`, by the first build's keys, on a disk of its own in `at`'s
+/// `recording`, started by the same firmware -- uncounted, as a machine's
+/// first start is -- on QEMU's network alone, marked good, its minimum
+/// raised and recorded, and shut down. The record read back on the host is
+/// `version`'s day.
+fn recorded_by_a_start(at: &Path, version: &str) {
+    use atomos_image::floor::{count, proven};
+    let recording = at.join("recording");
+    let build = recording.join("first");
+    the_keys_of(&at.join("first"), &build);
+    let (fitted, made) = version_built(&build, "", (true, version));
+    assert_eq!(made, version, "the version asked for");
+    let disk = laid(&recording, &build, (&fitted, version));
+    let card = Card {
+        mac: "52:54:00:00:06:01",
+        netdev: "user,ipv6=off",
+        slot: Some(0x10),
+    };
+    let mut machine = Machine::boot_disk_wired(
+        &enrolled_firmware(&at.join("first/keys"), at),
+        Disk::of(&disk),
+        at,
+        MEMORY,
+        &[card],
+    );
+    let recorded = format!(
+        "{version} is recorded as the last version proven and marked good in this machine's TPM"
+    );
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        plain(said).contains(&recorded)
+    }));
+    assert!(said.contains(&recorded), "{}", tail(&said));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the recording machine shut down");
+    std::fs::remove_file(&disk).expect("the recording disk removed");
+    let day = atomos_update::floor::day_of(version).expect("a day");
+    assert_eq!(
+        record_in(at),
+        Some(proven::written(count(day.number())).to_vec()),
+        "the record the start wrote"
+    );
+}
+
+/// The record of the last version proven of the TPM of the machine in `at`
+/// ([`seeded`]) taken away, as a system that holds the owner's empty
+/// authorization takes it.
+fn record_taken_away(at: &Path) {
+    let index = format!("{:#x}", atomos_image::floor::proven::INDEX);
+    seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
+    assert_eq!(record_in(at), None, "the record taken away");
+}
+
+/// The TPM of the machine started in `at` ([`seeded`]) given a record of
+/// the last version proven of the day of `version`, written by the
+/// commands of the raise on the host -- whose emulator measured nothing,
+/// so under another Secure Boot state than the machine's, as another
+/// system the firmware starts writes one (decision 0094).
+fn record_written_elsewhere(at: &Path, version: &str) {
+    use atomos_image::floor::{count, proven};
+    let left = at.join("seeded");
+    std::fs::create_dir_all(&left).expect("a directory");
+    let day = atomos_update::floor::day_of(version).expect("a day");
+    let written = proven::written(count(day.number()));
+    std::fs::write(left.join(proven::NEXT), written).expect("left to be written");
+    let record = proven::record_commands(&left.display().to_string(), 0);
+    seeded(at, &[("sh", &["-c", &record])]);
+    assert_eq!(record_in(at), Some(written.to_vec()), "written elsewhere");
+}
+
+/// What the record of the last version proven of the TPM of the machine in
+/// `at` ([`seeded`]) holds, read on the host by its own empty
+/// authorization: none where the TPM holds no index there.
+fn record_in(at: &Path) -> Option<Vec<u8>> {
+    use atomos_image::floor::proven;
+    let read = at.join("record-read");
+    let _ = std::fs::remove_file(&read);
+    let index = format!("{:#x}", proven::INDEX);
+    let command = format!(
+        "/usr/bin/tpm2_nvread -C {index} -s {} -o {} {index} 2>/dev/null || :",
+        atomos_image::floor::SIZE,
+        read.display()
+    );
+    seeded(at, &[("sh", &["-c", &command])]);
+    let held = std::fs::read(&read).ok();
+    let _ = std::fs::remove_file(&read);
+    held
+}
+
+/// The F2 breaker of the review of 2026-12-16 (decision 0094): a machine of
+/// `at` taking an update, as [`updated_from`] makes it from a version of
+/// two days before on its disk, whose TPM's counter is counted thirty-one
+/// days past it -- ahead of the clock -- with the record beside it taken
+/// away. The version on the disk, proven by the proof of a build of an
+/// earlier day than today -- no installation of today's -- is held closed;
+/// the update, which an administrator signed for this machine and which
+/// is still taken, is not locked out.
+pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
+    let update = updated_from(at, Update::AsReleased, &days_before(&versions()[0], 2));
+    minimum_kept(at, &days_before(&update.before, -31));
+    record_written_elsewhere(at, &update.before);
+    record_taken_away(at);
+    update
+}
+
+/// What `machine` -- [`with_the_record_taken_away`] -- said once the
+/// version its update brings started, and what its TPM holds once it is
+/// shut down: the version on the disk held closed for the record taken
+/// away, the update written all the same, started on trial, passed as an
+/// update signed for this machine and still taken, marked good, and
+/// recorded again -- under this machine's Secure Boot state, the record
+/// read on the host the update's day.
+pub(crate) fn recorded_again_by_an_update(
+    update: &Updated,
+    mut machine: Machine,
+    at: &Path,
+) -> String {
+    use atomos_image::floor::{count, proven};
+    let started = format!("atomos-init: the version is {}", update.after);
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        after_the_last(&plain(said), &started).contains("TESTD summary")
+    }));
+    let first = &said[..said.find(&started).unwrap_or(said.len())];
+    assert!(
+        first.contains(held_below(Recorded::TakenAway))
+            && first.contains(&format!(
+                "{}, signed by tester, is written into",
+                update.after
+            )),
+        "{}",
+        tail(first)
+    );
+    let booted = after_the_last(&said, &started).to_owned();
+    assert!(
+        booted.contains("It passes as an update an administrator signed for this machine"),
+        "{}",
+        tail(&booted)
+    );
+    // The record's claim is told failing, as the version on the disk
+    // fails it: what the update recorded is read on the host below.
+    held(&booted, &["updates:blessed", "updates:slot"]);
+    assert!(
+        booted.contains(&format!(
+            "{} is recorded as the last version proven and marked good in this machine's TPM",
+            update.after
+        )),
+        "{}",
+        tail(&booted)
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
+    let day = atomos_update::floor::day_of(&update.after).expect("a day");
+    assert_eq!(
+        record_in(at),
+        Some(proven::written(count(day.number())).to_vec()),
+        "recorded again"
+    );
+    booted
 }
 
 /// The updater's claims held, as what the machine `said` reports -- its

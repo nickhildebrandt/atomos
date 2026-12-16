@@ -1122,3 +1122,147 @@ proptest::proptest! {
         );
     }
 }
+
+#[test]
+fn a_state_directory_the_state_model_does_not_know_is_refused() {
+    // Decision 0094: the writable layer is memory, so a place a service
+    // keeps state in that the model does not know is forgotten at every
+    // start while the service believes it kept.
+    let unit = format!("{SHIPPED}/keeper.service");
+    let said = |lines: &str| {
+        audit::fit_to_ship(&unit_files(&[(
+            &unit,
+            &format!("[Service]\nUser=keeper\n{lines}"),
+        )]))
+    };
+    for lines in [
+        "StateDirectory=keeper\n",
+        "StateDirectory=kea keeper\n",
+        "StateDirectory=kea\nStateDirectory=keeper:kept\n",
+        // A reset forgets what was before it, not what is after.
+        "StateDirectory=keeper\nStateDirectory=\nStateDirectory=atomos-update-floor\n",
+    ] {
+        let Err(audit::Carries::Unclassified {
+            unit: named,
+            directory,
+        }) = said(lines)
+        else {
+            panic!("{lines}: not refused");
+        };
+        assert_eq!(named, unit, "{lines}");
+        assert!(
+            ["keeper", "keeper:kept", "atomos-update-floor"].contains(&directory.as_str()),
+            "{lines}: {directory}"
+        );
+    }
+    let refused = said("StateDirectory=keeper\n")
+        .expect_err("refused")
+        .to_string();
+    assert!(refused.contains("/var/lib/keeper"), "{refused}");
+    assert!(refused.contains("decision 0094"), "{refused}");
+    // Kept on the pool, kept nowhere with why, a dataset of its own, or
+    // none at all; and one taken back by a drop-in counts as taken.
+    for lines in [
+        "",
+        "StateDirectory=kea\n",
+        "StateDirectory=chrony atomos-feeds\n",
+        "StateDirectory=systemd/backlight\n",
+        "StateDirectory=postgresql\n",
+        "StateDirectory=atomos-lease-names:names\n",
+        "StateDirectory=keeper\nStateDirectory=\n",
+        // A service the operator declares: its own directory, beside its
+        // own unit, a gap the model names.
+        "StateDirectory=keeper\nX-AtomosOperatorService=keeper\n",
+    ] {
+        assert!(said(lines).is_ok(), "{lines}");
+    }
+    // The mark of another name, or another directory than its own: refused.
+    for lines in [
+        "StateDirectory=keeper\nX-AtomosOperatorService=other\n",
+        "StateDirectory=other\nX-AtomosOperatorService=other\n",
+    ] {
+        assert!(
+            matches!(said(lines), Err(audit::Carries::Unclassified { .. })),
+            "{lines}"
+        );
+    }
+    assert!(
+        audit::fit_to_ship(&unit_files(&[
+            (&unit, "[Service]\nUser=keeper\nStateDirectory=keeper\n"),
+            (
+                &format!("{unit}.d/50-x.conf"),
+                "[Service]\nStateDirectory=\n"
+            ),
+        ]))
+        .is_ok()
+    );
+}
+
+#[test]
+fn the_unit_of_a_kept_place_keeps_it_as_the_state_model_writes_it() {
+    // Decision 0094, and the review of 2026-12-16, finding 9: the place's
+    // dataset is made and claimed with the owner and mode the model copied
+    // from Debian's unit; a unit that says otherwise is caught at the build.
+    let unit = format!("{SHIPPED}/kea-dhcp4-server.service");
+    let said = |lines: &str| {
+        audit::fit_to_ship(&unit_files(&[
+            (
+                "/etc/passwd",
+                "root:x:0:0::/root:/bin/sh\n_kea:x:101:104::/var/lib/kea:/usr/sbin/nologin\n",
+            ),
+            ("/etc/group", "root:x:0:\n_kea:x:104:\n"),
+            (&unit, &format!("[Service]\n{lines}")),
+        ]))
+    };
+    // As Debian's: the user's own group, the mode of its own.
+    for lines in [
+        "User=_kea\nStateDirectory=kea\nStateDirectoryMode=0750\n",
+        "User=_kea\nGroup=_kea\nStateDirectory=kea:leases\nStateDirectoryMode=750\n",
+    ] {
+        assert!(
+            said(lines).is_ok(),
+            "{lines}: {}",
+            atomos_journal::said(&said(lines).expect_err("refused"))
+        );
+    }
+    for (lines, found) in [
+        (
+            "User=_kea\nStateDirectory=kea\n",
+            "User=_kea, its group _kea, StateDirectoryMode=0755",
+        ),
+        (
+            "User=_kea\nGroup=root\nStateDirectory=kea\nStateDirectoryMode=0750\n",
+            "User=_kea, its group root, StateDirectoryMode=0750",
+        ),
+        (
+            "StateDirectory=kea\nStateDirectoryMode=0750\n",
+            "User=root, its group root, StateDirectoryMode=0750",
+        ),
+        (
+            "User=_kea\nStateDirectoryMode=0750\n",
+            "no StateDirectory= of it, User=_kea, its group _kea, StateDirectoryMode=0750",
+        ),
+        (
+            "User=nobody\nStateDirectory=kea\nStateDirectoryMode=0750\n",
+            "User=nobody, its group , StateDirectoryMode=0750",
+        ),
+    ] {
+        let Err(refused @ audit::Carries::Unkept { .. }) = said(lines) else {
+            panic!("{lines}: not refused as unkept");
+        };
+        let audit::Carries::Unkept {
+            unit: named,
+            place,
+            found: was,
+            written,
+        } = &refused
+        else {
+            unreachable!("matched above");
+        };
+        assert_eq!(named, &unit);
+        assert_eq!(*place, "/var/lib/kea");
+        assert_eq!(was, found, "{lines}");
+        assert_eq!(written, "_kea:_kea 0750");
+        assert!(refused.to_string().contains("decision 0094"), "{refused}");
+    }
+}

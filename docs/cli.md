@@ -404,7 +404,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  281                                                                                │
+│ Expectations  285                                                                                │
 │ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -447,6 +447,11 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               target, has a pool, so what it keeps there -- its  │
 │                                               journal, its runtime vault, the datasets it mounts │
 │                                               -- outlives a boot                                 │
+│ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
+│               leases, the threat feeds'       services keep state in is a dataset of its own on  │
+│               zones and lists and what the    it, which outlives a boot: system/atomos-kea at    │
+│               fetcher knows of each           /var/lib/kea, system/atomos-feeds at               │
+│                                               /var/lib/atomos-feeds                              │
 │ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │

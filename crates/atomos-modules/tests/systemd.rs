@@ -198,6 +198,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
     let service = Service {
         directories: Directories {
             state: vec!["thing".to_owned()],
+            operator_service: true,
             cache: vec!["thing".to_owned()],
             logs: vec!["thing".to_owned()],
             runtime: vec!["thing".to_owned()],
@@ -217,6 +218,23 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
         assert_eq!(rendered.get(directive).map(String::as_str), Some("thing"));
     }
     assert!(!rendered.contains_key("ReadWritePaths"));
+    // A service the operator declares says so beside them, by its name
+    // (decision 0094); another says nothing.
+    let plain_name = plain().name;
+    assert_eq!(
+        rendered
+            .get(atomos_config::state::OPERATOR_SERVICE)
+            .map(String::as_str),
+        Some(plain_name.as_str())
+    );
+    let unmarked = Service {
+        directories: Directories {
+            operator_service: false,
+            ..service.directories.clone()
+        },
+        ..plain()
+    };
+    assert!(!directives(&unit_of(&unmarked)).contains_key(atomos_config::state::OPERATOR_SERVICE));
 }
 
 #[test]
@@ -1460,6 +1478,7 @@ fn every_shape() -> Vec<Service> {
             refused_calls: vec![SystemCalls::Mount],
             directories: Directories {
                 state: vec!["app".to_owned()],
+                operator_service: false,
                 cache: vec!["app".to_owned()],
                 logs: vec!["app".to_owned()],
                 runtime: vec!["app".to_owned()],
@@ -2230,6 +2249,76 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
         "What: tmpfs",
         "File System Type: tmpfs",
         "Options: nodev,nosuid,size=10%,mode=0700",
+    ] {
+        assert!(lines.contains(&line), "{line} in:\n{unit}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
+    // Decision 0094: a place kept on the pool is a dataset mounted where its
+    // service knows it, and systemd gives every unit that names it in
+    // `StateDirectory=` a requirement on, and an order after, the mount --
+    // so that a pool that did not import keeps Kea down rather than
+    // starting it over a place in memory that the dataset would hide.
+    use std::process::Command;
+
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-kept-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let mut rootfs = Rootfs::new();
+    let mount = "var-lib-kea.mount";
+    systemd::dataset(
+        &mut rootfs,
+        &systemd::Dataset {
+            name: "data/atomos-kea".to_owned(),
+            path: "/var/lib/kea".to_owned(),
+            options: vec!["noexec".to_owned()],
+            needs: vec!["atomos-pool-import-data.service".to_owned()],
+            keyed: false,
+            because: "The state kea-dhcp4-server.service keeps".to_owned(),
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    std::fs::write(
+        directory.join(mount),
+        rootfs
+            .read(&format!("/etc/systemd/system/{mount}"))
+            .expect("the unit is written"),
+    )
+    .expect("the unit");
+    std::fs::write(
+        directory.join("kea-dhcp4-server.service"),
+        "[Service]\nExecStart=/bin/true\nUser=_kea\nStateDirectory=kea\nStateDirectoryMode=0750\n",
+    )
+    .expect("the service");
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        "[Unit]\nWants=kea-dhcp4-server.service\n",
+    )
+    .expect("the target");
+    let out = Command::new("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let unit = printed
+        .split("→ Unit ")
+        .find(|section| section.starts_with("kea-dhcp4-server.service:"))
+        .unwrap_or_else(|| panic!("systemd did not load the service:\n{printed}"));
+    let lines: Vec<&str> = unit.lines().map(str::trim).collect();
+    for line in [
+        "Requires: var-lib-kea.mount (origin-path)",
+        "After: var-lib-kea.mount (origin-path)",
     ] {
         assert!(lines.contains(&line), "{line} in:\n{unit}");
     }

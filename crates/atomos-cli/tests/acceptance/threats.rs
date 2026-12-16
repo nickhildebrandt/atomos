@@ -11,16 +11,18 @@
 //! refuses taken out of a version, the world's DROP list loaded into the
 //! firewall's set, a DROP fetch that fails keeping the set as it was, and
 //! the ruleset loading the floor's 177,000 prefixes in time -- asked beside
-//! every claim, each broken and mended, the world serving the feeds.
+//! every claim, each broken and mended, the world serving the feeds. And the
+//! same gateway on a pool, rebooted: its leases and the feeds' zones outlive
+//! the reboot (decision 0094).
 
 use std::path::{Path, PathBuf};
 
-use super::atomos_test::atomos_test_told;
+use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_told};
 use super::building::{built_answering, output};
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::{changed_in_its_project, edited};
+use super::vm::{assembled, changed_in_its_project, edited};
 
 /// The name let through, which the world answers at the address the feed
 /// lists, and why.
@@ -261,4 +263,74 @@ pub(crate) fn refused_and_let_through(at: &Path) {
             "{claim}:\n{said}"
         );
     }
+}
+
+/// The guarding gateway's pool: its first and only, with no dataset of its
+/// own, on which each place its services keep state in is a dataset of
+/// its own (decision 0094) -- one virtual disk, which the hypervisor keeps.
+const POOL: &str = "pools:\n  - name: state\n    capacity: 1GiB\n    disks: 1\n    \
+                    mirrored: false\n";
+
+/// The guarding gateway of [`guarding_gateway`] on [`POOL`], as a
+/// configuration of its project in `at`, its administrator the tests' own:
+/// tested by `atomos test` beside the prober, which takes a lease of it on
+/// each network it hands addresses out on, and the world serving Feodo
+/// Tracker's list. Rebooted -- every other disturbance left out -- and every
+/// claim asked again: Kea's leases and the feeds' zones each outlived the
+/// reboot in their datasets, what each held before it there after it
+/// (`state:outlived<path>`); and booted again to break each of those two
+/// claims, every other one answered and left unbroken: each failed while
+/// broken and held once mended (the review of 2026-12-16, finding 5).
+pub(crate) fn kept_through_a_reboot(at: &Path) {
+    use atomos_config::state::{FEEDS, LEASES};
+    let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
+        let upstream = "  upstream: [9.9.9.9, 149.112.112.112]\n";
+        let allowed = edited(&shipped, upstream, &format!("{upstream}{ALLOWANCE}"));
+        let acknowledged = edited(
+            &allowed,
+            "\nacknowledge:\n",
+            "\nacknowledge:\n  - warning: pool-without-integrity\n    because: the hypervisor \
+             keeps the virtual disk on redundant storage\n",
+        );
+        format!("{acknowledged}\n{POOL}")
+    });
+    atomos_typed(
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            at.as_os_str(),
+            "tester".as_ref(),
+        ],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    let claims = [LEASES, FEEDS].map(|place| format!("state:outlived{}", place.path));
+    // Every kind of claim but the state model's answered and not broken:
+    // the gateway's own test breaks them (Q-239).
+    let mut kinds: Vec<String> = atomos_config::expectations::derive(&assembled(&gateway))
+        .into_iter()
+        .filter_map(|claim| Some(format!("{}:", claim.id.split_once(':')?.0)))
+        .filter(|kind| kind != "state:")
+        .collect();
+    kinds.sort();
+    kinds.dedup();
+    let mut arguments = vec!["--yes"];
+    for left in ["time", "cables", "dhcp", "dns", "disk", "reset"] {
+        arguments.extend(["--leave-out", left]);
+    }
+    for kind in &kinds {
+        arguments.extend(["--unbroken", kind.as_str()]);
+    }
+    let (said, passed) = atomos_test_told(&gateway, at, &arguments, &[PASSPHRASE]);
+    assert!(passed, "the gateway's claims did not all hold:\n{said}");
+    assert!(
+        said.contains("Disturbing passed") && said.contains("rebooted"),
+        "{said}"
+    );
+    for claim in &claims {
+        assert!(
+            held_when_first_told(&said, claim) == 1,
+            "{claim} was not held at the first asking:\n{said}"
+        );
+    }
+    broken_and_mended(&said, &claims.each_ref().map(String::as_str));
 }

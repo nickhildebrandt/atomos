@@ -2,7 +2,7 @@
 
 //! The pools a file declares: disks, mount points and names.
 
-use crate::common::projects::alone;
+use crate::common::projects::{alone, on};
 use crate::common::refusals::expect_invalid;
 
 #[test]
@@ -158,6 +158,52 @@ fn the_first_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
         ]
     );
     assert_eq!(reserved(""), Vec::new());
+}
+
+#[test]
+fn each_kept_place_is_an_early_dataset_of_its_own_with_room_of_its_own() {
+    // Decision 0094: a machine that hands out addresses keeps Kea's leases
+    // in a dataset of the first pool's of their own, mounted where Kea
+    // knows them, opened by the early key -- Kea does not wait for the
+    // vault -- with room of its own and Kea's owner and mode; one that
+    // keeps nothing has no such dataset (above).
+    let leased = on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
+         10\n    dhcp: 192.168.10.100-192.168.10.200\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n\
+         pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \
+         datasets:\n      - name: srv\n        path: /srv\n",
+    )
+    .expect("should parse");
+    let kea = atomos_config::state::LEASES;
+    assert_eq!(
+        leased.early_datasets(),
+        [
+            "data/atomos-journal",
+            "data/atomos-kea",
+            "data/atomos-keyring"
+        ]
+    );
+    assert_eq!(
+        leased.reserved().last(),
+        Some(&("data/atomos-kea".to_owned(), Some(kea.reservation)))
+    );
+    let kept = leased
+        .datasets()
+        .into_iter()
+        .find(|dataset| dataset.name == kea.dataset)
+        .expect("Kea's leases' dataset");
+    assert_eq!(kept.path, "/var/lib/kea");
+    assert!(kept.noexec);
+    assert_eq!(
+        (kept.owner.user, kept.owner.group, kept.owner.mode),
+        ("_kea", "_kea", 0o750)
+    );
+    assert_eq!(
+        kept.because,
+        "The state kea-dhcp4-server.service keeps, in a dataset of its own on the pool data \
+         (decision 0094)"
+    );
 }
 
 #[test]

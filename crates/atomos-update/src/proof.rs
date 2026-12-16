@@ -92,6 +92,46 @@ impl Started<'_> {
     }
 }
 
+/// What proves the version that runs ([`proven`]): who signed the manifest
+/// beside its UKI, and what it was signed as, to which day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proof {
+    /// The administrator who signed it.
+    pub administrator: String,
+    /// An update's manifest, or a build's proof.
+    pub purpose: crate::manifest::Purpose,
+    /// The last day it is taken on.
+    pub expires: Day,
+    /// The day the version it proves was built on; none for a version of
+    /// no day.
+    pub built: Option<Day>,
+}
+
+impl Proof {
+    /// The last day the manifest that proves the version is taken on where
+    /// the TPM holds no record of the last version proven and the minimum
+    /// is ahead of the clock -- what the check of the boot's assessment
+    /// admits a version by there (decision 0094): an update's, one an
+    /// administrator signed for this machine with `atomos release`, to the
+    /// day it expires; and a build's proof, which expires the day it is
+    /// signed, on that day where the version was built on it or on the day
+    /// before -- a build spanning midnight -- as the proof an installation
+    /// laid is at the first start of a machine installed the day it was
+    /// built, which then records the version it was installed with. None
+    /// for the proof of an earlier build, which a rollback to it would
+    /// bring.
+    #[must_use]
+    pub fn taken_until(&self) -> Option<Day> {
+        match self.purpose {
+            crate::manifest::Purpose::Update => Some(self.expires),
+            crate::manifest::Purpose::Proof => self
+                .built
+                .filter(|built| built.days_later(1) >= self.expires)
+                .map(|_| self.expires),
+        }
+    }
+}
+
 /// Why the version that runs is not proven.
 #[derive(Debug, thiserror::Error)]
 pub enum Unproven {
@@ -260,8 +300,9 @@ impl Unproven {
     }
 }
 
-/// Who signed the manifest that proves `started` the version it is named
-/// for, its signatures held by `verifier` -- the image's administrators --
+/// What proves `started` the version it is named for -- who signed its
+/// manifest, and as what -- its signatures held by `verifier` -- the
+/// image's administrators --
 /// and it to this machine's `settings`, in the order the module says;
 /// `anchored`, the day of the minimum where it is anchored
 /// ([`atomos_image::floor::Floor::anchored`]), which none there is refused
@@ -275,7 +316,7 @@ pub fn proven(
     verifier: &impl Verifier,
     settings: &Settings,
     anchored: Option<Day>,
-) -> Result<String, Unproven> {
+) -> Result<Proof, Unproven> {
     let version = started.version.to_owned();
     let path = started.manifest();
     let mut bytes = Vec::new();
@@ -302,7 +343,12 @@ pub fn proven(
     let whose = (settings.project.as_str(), settings.machine.as_str());
     let (administrator, manifest) = signed_for(&bytes, (&version, &path), verifier, whose)?;
     names_the_system(&manifest, &version, Some(*started.booted))?;
-    Ok(administrator)
+    Ok(Proof {
+        administrator,
+        purpose: manifest.purpose,
+        expires: manifest.expires,
+        built: crate::floor::day_of(&manifest.version),
+    })
 }
 
 /// Who signed `bytes`, the manifest at `path` -- a build's, before an

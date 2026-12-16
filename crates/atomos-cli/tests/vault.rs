@@ -1076,12 +1076,19 @@ fn openssl_verifies_an_issued_postgresql_client_against_the_server_s_authority()
     let (ok, said) = run(&at, &["--yes", "vault", "postgres", "reporting"], &[PHRASE]);
     assert!(ok, "{said}");
     let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
-    let passphrase: secrecy::SecretBox<str> = PHRASE.into();
-    let vault = atomos_vault::Vault::open(&written, &passphrase).expect("it opens");
-    let root = atomos_vault::authority::Root::read(secrecy::ExposeSecret::expose_secret(
-        &vault.get("ca_root").expect("the root"),
-    ))
-    .expect("a root");
+    // A project's vault, opened by its administrator's key (Q-319): the
+    // oracle opened it by the passphrase, as a machine's, until the contract
+    // stage named it unregistered and it ran again (the review of
+    // 2026-12-16, finding 4).
+    let key = atomos_vault::administrator::PrivateKey::read(
+        &std::fs::read_to_string(common::administrator_key(&at)).expect("the key"),
+        &secrecy::SecretBox::new(Box::from(PHRASE)),
+    )
+    .expect("it opens");
+    let vault = atomos_vault::project::Vault::open(&written, &key).expect("it opens");
+    let held = vault.get("ca_root").expect("the root");
+    let root = atomos_vault::authority::Root::read(secrecy::ExposeSecret::expose_secret(&held))
+        .expect("a root");
     let authority = root
         .postgres_clients(std::time::SystemTime::now())
         .expect("issued");

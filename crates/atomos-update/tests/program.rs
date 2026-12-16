@@ -20,7 +20,7 @@ use atomos_update::program::{Context, run_with};
 use atomos_update::source::Handed;
 
 use common::published::{Published, identity};
-use common::{Machine, NEWER, RUNNING, Update, today};
+use common::{Left, Machine, NEWER, RUNNING, Update, running_manifest, today};
 
 /// The machine with its update address at `published`, and the context a
 /// run on it has: an agent that trusts `identity`'s certificate alone.
@@ -479,10 +479,13 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
 }
 
 #[test]
-fn while_the_minimum_is_ahead_the_last_version_proven_and_marked_good_holds_in_its_place() {
-    // Review 3, minor 6: the raise records the version marked good,
-    // whatever the counter does; while the minimum is after tomorrow by a
-    // clock chrony set, the check holds the version that runs to it.
+fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_place() {
+    // Review 3, minor 6, and decision 0094: the version marked good is
+    // recorded in the TPM beside the counter, whatever the counter does;
+    // the check holds the version that runs to it at every start, and in
+    // the minimum's place while it is after tomorrow by a clock chrony set.
+    use atomos_image::floor::DIRECTORY;
+    use atomos_image::floor::proven::{NEXT, REPLACE, written};
     let machine = Machine::new(None);
     let context = Context {
         root: machine.root().to_path_buf(),
@@ -495,56 +498,263 @@ fn while_the_minimum_is_ahead_the_last_version_proven_and_marked_good_holds_in_i
             .expect("a day")
             .number(),
     );
+    let directory = DIRECTORY.trim_start_matches('/');
+    let next = machine.path(&format!("{directory}/{NEXT}"));
+    let replace = machine.path(&format!("{directory}/{REPLACE}"));
+    // What the unit's commands do with what the program left: written into
+    // the TPM, and read back.
+    let written_by_the_commands = || {
+        let bytes = std::fs::read(&next).expect("left to be written");
+        std::fs::remove_file(&next).expect("taken");
+        let _ = std::fs::remove_file(&replace);
+        let count = u64::from_be_bytes(bytes.try_into().expect("eight bytes"));
+        machine.proven(Left::Record(count));
+    };
+    // None at its handle, as at a machine's first start: raised to the day
+    // of the version that runs.
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(std::fs::read(&next).expect("left"), written(at));
+    assert!(!replace.exists());
+    written_by_the_commands();
+    // The raise records nothing of its own any more: the counter alone.
     assert_eq!(
         answered(&context, &["floor", "raise"]),
         (0, format!("{at}\n"))
     );
+    assert!(!next.exists());
+    // Of that day already: nothing left to write.
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(!next.exists(), "recorded again");
+    // A record of a later day: the version that runs, of an earlier one,
+    // fails the check with the minimum in force -- the record ahead of a
+    // counter whose raise the TPM refused (the review of 2026-12-16,
+    // finding 11) -- and is never recorded lower.
+    machine.proven(Left::Record(at + 3));
+    assert_eq!(ran(&context, &["floor", "held"]), 1, "below, in force");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(!next.exists(), "never recorded lower");
+    // A record not read, the minimum in force: held to the minimum alone
+    // on this start, and said so.
+    machine.proven(Left::Failed);
+    assert_eq!(ran(&context, &["floor", "held"]), 0, "unread, in force");
+    // The minimum ahead of the clock: held to the record in its place.
+    machine.proven(Left::Record(at + 3));
     machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
     machine.clock_set(true);
+    assert_eq!(ran(&context, &["floor", "held"]), 1, "below, ahead");
+    machine.proven(Left::Record(at));
     assert_eq!(ran(&context, &["floor", "held"]), 0);
-    // In the minimum's place while it is ahead: the last version proven and
-    // marked good, as the raise recorded it -- a version of an earlier day
-    // fails the check (review 3, minor 6), and so does a record that does
-    // not read, closed, until a version marked good records itself again,
-    // which it does whatever the counter does.
-    let proven = machine.path(&format!(
-        "{}/{}",
-        atomos_image::floor::STATE.trim_start_matches('/'),
-        atomos_image::floor::PROVEN
-    ));
-    assert_eq!(
-        std::fs::read_to_string(&proven).expect("recorded"),
-        format!("{RUNNING}\n")
-    );
-    std::fs::write(&proven, "20261205T0000Z\n").expect("a later one recorded");
-    assert_eq!(
-        ran(&context, &["floor", "held"]),
-        1,
-        "below the last proven"
-    );
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    assert_eq!(
-        std::fs::read_to_string(&proven).expect("recorded"),
-        "20261205T0000Z\n",
-        "never recorded lower"
-    );
-    for garbled in ["", "20261205T0000Z", "../20261205T0000Z\n", "TODAY\n"] {
-        std::fs::write(&proven, garbled).expect("garbled");
-        assert_eq!(ran(&context, &["floor", "held"]), 1, "{garbled:?}");
+    // A record not read, of another program's index, or not of its size:
+    // never taken for one taken away, never written -- it may hold a later
+    // day -- and, the minimum ahead, held to as no record (finding 3).
+    for unread in [Left::Failed, Left::Nothing] {
+        machine.proven(unread);
+        assert_eq!(ran(&context, &["floor", "record"]), 0);
+        assert!(!next.exists(), "{unread:?} written");
     }
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    assert_eq!(
-        std::fs::read_to_string(&proven).expect("recorded"),
-        format!("{RUNNING}\n")
+    machine.proven(Left::Record(at));
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::proven::VALUE),
+        [0u8; 7],
     );
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(!next.exists(), "seven bytes written");
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::proven::PUBLIC),
+        "0x1a70002:\n  name: 000b00\n  attributes:\n    value: 0x22040004\n  size: 8\n",
+    );
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(!next.exists(), "another program's index written");
+    // A record that cannot be left for the commands, or one left before
+    // that cannot be taken away: said, and the raise goes on.
+    machine.proven(Left::Record(0));
+    std::fs::create_dir(&next).expect("a directory in its place");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    machine.proven(Left::Record(at + 3));
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(next.is_dir(), "taken away");
+    std::fs::remove_dir(&next).expect("taken away");
+    machine.proven(Left::Unbound);
+    std::fs::create_dir(&replace).expect("a directory in its place");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(
+        !next.exists(),
+        "left to be written without taking it away first"
+    );
+    std::fs::remove_dir(&replace).expect("taken away");
+    // A version of a day after tomorrow -- a build host's clock ahead -- is
+    // recorded never: the minimum is raised to no such version.
+    machine.proven(Left::Record(0));
+    let behind = Context {
+        today: atomos_update::floor::day_of(RUNNING)
+            .expect("a day")
+            .days_later(-2),
+        ..context.clone()
+    };
+    assert_eq!(ran(&behind, &["floor", "record"]), 0);
+    assert!(!next.exists(), "a version of the future recorded");
+    // A version that nothing proves is recorded never.
+    std::fs::remove_file(machine.path(&format!(
+        "efi/{}",
+        atomos_image::disk::boot_manifest(RUNNING)
+    )))
+    .expect("the manifest taken away");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(!next.exists(), "an unproven version recorded");
+    // Nothing read of the TPM, the version not known to be proven: said,
+    // and nothing recorded.
+    std::fs::remove_dir_all(machine.path(directory)).expect("removed");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(!next.exists(), "recorded unread");
+}
+
+#[test]
+fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_records_itself() {
+    // Decision 0094, the review of 2026-12-16 (finding 2): a record taken
+    // away, written under another Secure Boot state or not read locks no
+    // update out while the minimum is ahead, and holds a rollback closed.
+    use atomos_image::floor::DIRECTORY;
+    use atomos_image::floor::proven::{NEXT, REPLACE};
+    let machine = Machine::new(None);
+    let context = Context {
+        root: machine.root().to_path_buf(),
+        agent: atomos_update::fetch::agent(),
+        today: today(),
+        idle: Timeout::Answer.duration(),
+    };
+    let directory = DIRECTORY.trim_start_matches('/');
+    let next = machine.path(&format!("{directory}/{NEXT}"));
+    let replace = machine.path(&format!("{directory}/{REPLACE}"));
+    let written_by_the_commands = || {
+        let bytes = std::fs::read(&next).expect("left to be written");
+        std::fs::remove_file(&next).expect("taken");
+        let _ = std::fs::remove_file(&replace);
+        let count = u64::from_be_bytes(bytes.try_into().expect("eight bytes"));
+        machine.proven(Left::Record(count));
+    };
+    machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
+    machine.clock_set(true);
+    // With no record, the version that runs passes while the minimum is
+    // ahead where an update an administrator signed for this machine, and
+    // still taken, proves it (finding 2): the running version's is one,
+    // taken to 2026-12-31. A record of none is no record either.
+    for lost in [
+        Left::Absent,
+        Left::Unwritten,
+        Left::Record(0),
+        Left::Unbound,
+        Left::Failed,
+        Left::Nothing,
+    ] {
+        machine.proven(lost);
+        assert_eq!(ran(&context, &["floor", "held"]), 0, "{lost:?}");
+    }
+    // Defined and never written, as by hand: none, written by the raise.
+    machine.proven(Left::Unwritten);
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(next.exists() && !replace.exists(), "unwritten not raised");
+    std::fs::remove_file(&next).expect("taken");
+    // A record not read is never written, whoever asks to raise it.
+    let raised = atomos_update::machine::Machine::under(machine.root()).record_next(
+        today(),
+        atomos_update::floor::Proven::Lost(atomos_update::floor::Lost::Unread),
+    );
+    assert!(matches!(raised, Ok(false)), "{raised:?}");
+    assert!(
+        !next.exists() && !replace.exists(),
+        "an unread record raised"
+    );
+    // Past its day, or proven by a build's proof alone: held closed.
+    let past = Context {
+        today: "2027-01-01".parse().expect("a day"),
+        ..context.clone()
+    };
+    machine.floor_count(atomos_image::floor::count(
+        "2027-01-03"
+            .parse::<atomos_vault::administrator::Day>()
+            .expect("a day")
+            .number(),
+    ));
+    for lost in [
+        Left::Absent,
+        Left::Unwritten,
+        Left::Record(0),
+        Left::Unbound,
+        Left::Failed,
+    ] {
+        machine.proven(lost);
+        assert_eq!(ran(&past, &["floor", "held"]), 1, "{lost:?} past its day");
+    }
+    // The proof of a build of an earlier day: held closed, and a record of
+    // none -- what the first start of an older version, after the counter
+    // and the record were taken away and another counter pumped ahead,
+    // finds -- is no record that lets it pass.
+    let mut proof = running_manifest();
+    proof.purpose = atomos_update::manifest::Purpose::Proof;
+    machine.proven_by(&proof);
+    for lost in [Left::Absent, Left::Record(0)] {
+        machine.proven(lost);
+        assert_eq!(ran(&context, &["floor", "held"]), 1, "a build's proof");
+    }
+    the_proof_of_a_build_on_its_day_records_the_version_installed(&machine, &context);
+    machine.proven_by(&running_manifest());
+    machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
+    // Taken away: raised once marked good, defined anew by the commands.
+    machine.proven(Left::Absent);
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(next.exists() && !replace.exists());
+    written_by_the_commands();
     assert_eq!(ran(&context, &["floor", "held"]), 0);
-    // A record that does not read, and one that cannot be written: the
-    // check closed, the raise said and carried on.
-    std::fs::remove_file(&proven).expect("taken away");
-    std::fs::create_dir(&proven).expect("a directory in its place");
-    assert_eq!(ran(&context, &["floor", "held"]), 1, "unread");
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    std::fs::remove_dir(&proven).expect("taken away");
+    // Written under another Secure Boot state: raised, and the index taken
+    // away first.
+    machine.proven(Left::Unbound);
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert!(next.exists() && replace.exists());
+    written_by_the_commands();
+    assert!(!replace.exists());
+}
+
+/// The rest of the test before, on `machine` judged as `context` says:
+/// the proof of the build of the version that runs, as an installation lays
+/// it beside its UKI -- signed the day after the version was built, a build
+/// spanning midnight -- admits it with no record and the minimum ahead on
+/// that day alone, as the first start of a machine installed that day is
+/// (decision 0094); the record is then raised to its day. The day after,
+/// held closed.
+fn the_proof_of_a_build_on_its_day_records_the_version_installed(
+    machine: &Machine,
+    context: &Context,
+) {
+    use atomos_image::floor::DIRECTORY;
+    use atomos_image::floor::proven::{NEXT, written};
+    let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
+    let mut proof = running_manifest();
+    proof.purpose = atomos_update::manifest::Purpose::Proof;
+    proof.expires = day("2026-12-02");
+    machine.proven_by(&proof);
+    machine.floor_count(atomos_image::floor::count(day("2026-12-05").number()));
+    let installed = Context {
+        today: day("2026-12-02"),
+        ..context.clone()
+    };
+    let next = machine.path(&format!("{}/{NEXT}", DIRECTORY.trim_start_matches('/')));
+    for lost in [Left::Absent, Left::Record(0), Left::Unbound] {
+        machine.proven(lost);
+        assert_eq!(ran(&installed, &["floor", "held"]), 0, "{lost:?} installed");
+    }
+    machine.proven(Left::Absent);
+    assert_eq!(ran(&installed, &["floor", "record"]), 0);
+    let at = atomos_update::floor::day_of(RUNNING).expect("a day");
+    assert_eq!(
+        std::fs::read(&next).expect("left"),
+        written(atomos_image::floor::count(at.number()))
+    );
+    std::fs::remove_file(&next).expect("taken");
+    let after = Context {
+        today: day("2026-12-03"),
+        ..context.clone()
+    };
+    assert_eq!(ran(&after, &["floor", "held"]), 1, "the day after");
 }
 
 #[test]

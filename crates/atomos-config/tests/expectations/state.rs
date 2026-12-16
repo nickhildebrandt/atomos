@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a machine's services keep from one start to the next (decision
+//! 0094): each place a dataset of the first pool's, what it keeps
+//! outliving a reboot, and -- without a pool -- each place in memory, as
+//! the build says.
+
+use atomos_config::expectations::{Breaker, Check};
+use indoc::indoc;
+
+use super::common::claims::{claim, claims_on};
+use super::inside;
+
+/// A project whose network `lan` hands out addresses, and runs DNS threat
+/// protection, as a provider does by default.
+const LEASED: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: lan
+        range: 192.168.10.0/24
+        vlan: 10
+        dhcp: 192.168.10.100-192.168.10.200
+      - name: wan
+        internet: exposed
+"};
+
+/// The router of [`LEASED`]: it serves `lan` and goes out by `wan`.
+const ROUTER: &str = indoc! {"
+    vault:
+      unlock: passphrase
+    networks:
+      - network: lan
+        role: provider
+      - network: wan
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+"};
+
+/// A pool for [`ROUTER`], with a dataset of its own.
+const POOL: &str = indoc! {"
+    pools:
+      - name: data
+        disks: 2
+        datasets:
+          - name: srv
+            path: /srv
+"};
+
+#[test]
+fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
+    // Decision 0094, and CONTRIBUTING §7: every kept place gets a reboot
+    // claim beside the storage claim of its dataset.
+    let asked = claims_on(LEASED, &format!("{ROUTER}{POOL}"));
+    for (place, content) in [
+        ("/var/lib/kea", Some("/var/lib/kea/kea-leases4.csv")),
+        (
+            "/var/lib/atomos-feeds",
+            Some("find /var/lib/atomos-feeds -maxdepth 1"),
+        ),
+    ] {
+        // Its dataset, whose root its service's: the storage claim.
+        claim(&asked, &format!("storage:owned{place}"));
+        let outlived = claim(&asked, &format!("state:outlived{place}"));
+        assert_eq!(outlived.origin.field, "pools.name");
+        let Check::CommandSucceeds { argv } = inside(&outlived.check) else {
+            panic!("{:?}", outlived.check);
+        };
+        assert!(
+            argv[2].contains(&format!("'{place}/.atomos-outlived'")),
+            "{argv:?}"
+        );
+        assert!(
+            argv[2].contains(&format!("s|^outlived {place} ||p")),
+            "{argv:?}"
+        );
+        // Kea's leases held to the witness besides, and the feeds' zones.
+        assert!(
+            content.is_some_and(|held| argv[2].contains(held)),
+            "{argv:?}"
+        );
+        let Breaker::Commands { breaks, mends } = &outlived.breaker else {
+            panic!("{:?}", outlived.breaker);
+        };
+        assert!(
+            breaks.contains(&format!("echo 'outlived {place} 'broken")),
+            "{breaks}"
+        );
+        // Whatever is read or written in the place, as its service's
+        // account: never root following a link that account laid.
+        let (user, owner) = if place == "/var/lib/kea" {
+            ("_kea", "setpriv --reuid=_kea --regid=_kea --clear-groups")
+        } else {
+            (
+                "atomos-feeds",
+                "setpriv --reuid=atomos-feeds --regid=atomos-feeds --clear-groups",
+            )
+        };
+        assert!(breaks.starts_with(&format!("{owner} sh -c ")), "{breaks}");
+        assert!(
+            mends.starts_with(&format!(
+                "{owner} mv '{place}/.atomos-outlived'.kept '{place}/.atomos-outlived'"
+            )) && mends.contains(&format!("$({owner} head -n 1 ")),
+            "{mends}"
+        );
+        assert!(
+            argv[2].contains(&format!("{owner} sh -c ")) && argv[2].contains("mktemp "),
+            "{user}: {argv:?}"
+        );
+    }
+    // Nothing is said to be in memory where the pool keeps it.
+    assert!(
+        !asked
+            .iter()
+            .any(|claim| claim.id.starts_with("state:in_memory"))
+    );
+}
+
+#[test]
+fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
+    let asked = claims_on(LEASED, ROUTER);
+    let ids: Vec<&str> = asked
+        .iter()
+        .filter(|claim| claim.id.starts_with("state:"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "state:in_memory/var/lib/kea",
+            "state:in_memory/var/lib/atomos-feeds"
+        ]
+    );
+    let memory = claim(&asked, "state:in_memory/var/lib/kea");
+    // Nothing mounted there: findmnt finds nothing, and fails.
+    let Check::CommandSucceeds { argv } = &memory.check else {
+        panic!("{:?}", memory.check);
+    };
+    assert_eq!(
+        argv[2],
+        "! findmnt --noheadings --mountpoint '/var/lib/kea'"
+    );
+    let Breaker::Commands { breaks, .. } = &memory.breaker else {
+        panic!("{:?}", memory.breaker);
+    };
+    assert!(breaks.starts_with("mount -t tmpfs"), "{breaks}");
+}
+
+#[test]
+fn a_machine_that_keeps_nothing_claims_nothing_of_the_state_model() {
+    // A machine on the network, serving nothing: no place, no dataset.
+    let asked = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n",
+        &format!("networks:\n  - network: wan\n{POOL}"),
+    );
+    assert!(
+        !asked.iter().any(|claim| claim.id.starts_with("state:")),
+        "{:?}",
+        asked.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+}

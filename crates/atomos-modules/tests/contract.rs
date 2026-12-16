@@ -390,7 +390,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "storage",
-        claims: Claimed::Ids(&["storage:", "mounts:"]),
+        claims: Claimed::Ids(&["storage:", "mounts:", "state:"]),
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
         // Its power lost with the pool mounted -- the reset button -- and

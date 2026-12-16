@@ -19,12 +19,19 @@
 //! A minimum after tomorrow is none of these ([`Minimum::Ahead`]): the
 //! counter counted ahead, which nothing lowers. It is said loudly on every
 //! start and not enforced -- never a version refused, nor a trial failed,
-//! for it. In its place, the check holds the version that runs to the last
-//! version a manifest proved and the machine marked good, as recorded in
-//! `/var` ([`atomos_image::floor::PROVEN`]): a version of an earlier day
-//! fails it -- what root may take away, unlike the counter, and so a floor
-//! against a rollback by the boot menu or an offline change of the ESP,
-//! not against root. After tomorrow by a clock chrony set ([`Clock`]): a
+//! for it. Beside it, and in its place, the check holds the version that
+//! runs to the last version a manifest proved and the machine marked good,
+//! as the TPM records it beside the counter ([`Proven`],
+//! [`atomos_image::floor::proven`], decision 0094) -- written only under
+//! atomos's Secure Boot state, by a policy over PCR 7: a version of an
+//! earlier day fails it. With no record to hold to -- none, taken away,
+//! written under another Secure Boot state, not read -- a version passes
+//! while the minimum is ahead only where a manifest an administrator signed
+//! for this machine, still taken, proves it: an update to its last day, or
+//! the proof of a build on the day it was signed, as the first start of a
+//! machine installed that day is ([`held`]) -- closed for a rollback, and
+//! open for the next update, which records itself again. After tomorrow by
+//! a clock chrony set ([`Clock`]): a
 //! firmware's clock set back makes any minimum look ahead, so the check of
 //! a trial holds a version below the minimum to it where chrony did not
 //! set the clock -- closed, not open.
@@ -105,8 +112,8 @@ impl Minimum {
      open the TPM, or a counter of another system's that ran higher before atomos defined its \
      own. The minimum is not enforced: an update is taken where it is newer than the version \
      that runs, as before the minimum was kept, and a version is held to the last one proven \
-     and marked good as recorded in /var alone, which root may take away. Nothing lowers the \
-     counter: the state ends by itself on {day}, or \
+     and marked good, as the TPM records it beside the counter (decision 0094). Nothing lowers \
+     the counter: the state ends by itself on {day}, or \
      with another TPM -- a firmware TPM whose NV memory the firmware's setup erases, or a \
      discrete one replaced -- and the machine installed again (decision 0078)"
 )]
@@ -115,6 +122,67 @@ pub struct Ahead {
     pub day: Day,
     /// The day after today.
     pub tomorrow: Day,
+}
+
+/// The last version proven and marked good, as the TPM records it beside
+/// the minimum (decision 0094): what a version is held to at every start,
+/// and in the minimum's place while the minimum is ahead of the clock.
+/// There is no "none yet": a record of no version is lost
+/// ([`Lost::Absent`], [`Lost::Empty`]), as the first start of a machine and
+/// a start after its counter and record were taken away are one state to
+/// the TPM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proven {
+    /// The day of the last version proven and marked good.
+    Of(Day),
+    /// No record a version may be held to, and why.
+    Lost(Lost),
+}
+
+/// Why the TPM holds no record a version may be held to (decision 0094).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lost {
+    /// The TPM holds no index at the record's handle: no version was
+    /// marked good on it yet -- the first start of a machine -- or it was
+    /// taken away, by a system that holds the owner's empty authorization,
+    /// or by a TPM cleared.
+    Absent,
+    /// An index of the record's shape under this start's Secure Boot state
+    /// that holds no version: defined and never written -- its first write
+    /// refused -- or written as none, which atomos never writes.
+    Empty,
+    /// An index of the record's shape under another write policy: written
+    /// under another Secure Boot state -- the firmware's `db` or `dbx`
+    /// changed, Secure Boot switched -- or made by another system, and
+    /// trusted by nothing.
+    Unbound,
+    /// Not read: the TPM refused for as long as the unit tried, or another
+    /// program's index is at its handle -- neither read nor written.
+    Unread,
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Absent => {
+                "the TPM holds none at its index: no version was marked good on this TPM yet, \
+                 or it was taken away, by a system that holds the owner's empty authorization, \
+                 or with the TPM cleared -- which a TPM does not tell apart"
+            }
+            Self::Empty => {
+                "the index there holds no version's day -- never written, or written as none, \
+                 which atomos never writes -- and none is no record"
+            }
+            Self::Unbound => {
+                "the index there was written under another Secure Boot state than this start's \
+                 -- the firmware's db or dbx changed, Secure Boot switched, or another system \
+                 made it -- and what it holds is trusted by nothing"
+            }
+            Self::Unread => {
+                "it was not read: the TPM refused, or another program's index is at its handle"
+            }
+        })
+    }
 }
 
 /// The clock the check of the boot's assessment tells a minimum ahead of
@@ -181,22 +249,38 @@ pub enum Error {
         /// The minimum's day.
         floor: Day,
     },
-    /// A version of a day before the last version proven and marked good,
-    /// while the minimum is ahead of the clock.
+    /// A version of a day before the last version proven and marked good.
     #[error(
-        "{version} runs, and this machine's TPM holds a minimum version after tomorrow, which \
-         is not enforced: in its place the version is held to {proven}, the last version a \
-         manifest proved and this machine marked good, as recorded in {}/{} -- and it is of \
-         an earlier day. One on trial falls back; one started by hand from the boot menu is \
-         said so (decision 0078)",
-        atomos_image::floor::STATE,
-        atomos_image::floor::PROVEN
+        "{version} runs, and this machine's TPM records {proven} as the day of the last version \
+         a manifest proved and this machine marked good -- a version marked good is never gone \
+         back from, and this one is of an earlier day. One on trial falls back; one started by \
+         hand from the boot menu is said so (decision 0078, decision 0094)"
     )]
     BelowProven {
         /// The version that runs.
         version: String,
-        /// The last version proven and marked good.
-        proven: String,
+        /// The day of the last version proven and marked good.
+        proven: Day,
+    },
+    /// No record of the last version proven to hold a version to while the
+    /// minimum is ahead of the clock, and no manifest an administrator
+    /// signed for this machine, still taken, proving the version that runs.
+    #[error(
+        "{version} runs, and this machine's TPM holds a minimum version after tomorrow, which \
+         is not enforced, and no record of the last version proven and marked good to hold it \
+         to in its place: {lost}. A version is then taken where a manifest an administrator \
+         signed for this machine, and still taken, proves it -- an update to its last day, or \
+         the proof of a build on the day it was signed, as a machine installed that day starts \
+         -- and {version} is proven by none: a build's proof past its day, or an update's, so \
+         it is held closed. One on trial falls back; one started by hand from the boot menu is \
+         said so. The next update published for this machine passes its trial, and records \
+         itself again once it is marked good (decision 0094)"
+    )]
+    Unrecorded {
+        /// The version that runs.
+        version: String,
+        /// Why there is no record.
+        lost: Lost,
     },
     /// The minimum ahead of the clock: not raised, as nothing is to be
     /// raised past it.
@@ -205,29 +289,50 @@ pub enum Error {
 }
 
 /// The version that runs, `running`, held to the minimum `floor` by
-/// `clock`, as the check of the boot's assessment holds it: the minimum in
-/// force where the version is of its day or later -- the clock not asked
-/// -- and, where it is of an earlier day, the minimum ahead of the clock
-/// rather than the version below it only where a clock chrony set says the
-/// minimum is after tomorrow; then the version held to `proven`, the last
-/// version proven and marked good as recorded, in its place.
+/// `clock`, as the check of the boot's assessment holds it, and to
+/// `proven`, the last version proven and marked good as the TPM records it
+/// (decision 0094): first to the record, at every start -- the raise writes
+/// it before the counter, so it is ahead of a counter whose raise the TPM
+/// refused; then the minimum in force where the version is of its day or
+/// later -- the clock not asked -- and, where it is of an earlier day, the
+/// minimum ahead of the clock rather than the version below it only where a
+/// clock chrony set says the minimum is after tomorrow. There, with no
+/// record to hold it to -- none, taken away, written under another Secure
+/// Boot state, not read -- the version passes only where `taken_until` --
+/// the last day the manifest that proves it is taken on
+/// ([`crate::proof::Proof::taken_until`]): an update's, or the proof of a
+/// build of that day or the day before -- is today or later: so a record
+/// taken away locks no update out, a machine installed today records the
+/// version it was installed with, and a rollback to an older build, or to
+/// an update older than its manifest's month, is still held.
 ///
 /// # Errors
 ///
-/// [`Error::Unversioned`] where `running` is of no day; [`Error::Below`]
-/// where it is of a day before a minimum in force;
+/// [`Error::Unversioned`] where `running` is of no day;
+/// [`Error::BelowProven`] where it is of a day before `proven`;
+/// [`Error::Below`] where it is of a day before a minimum in force;
 /// [`Error::Unsynchronised`] where it is of a day before the minimum and
-/// chrony did not set the clock; and [`Error::BelowProven`] where the
-/// minimum is ahead and `running` of a day before `proven`.
+/// chrony did not set the clock; and [`Error::Unrecorded`] where the
+/// minimum is ahead, the record lost, and no manifest still taken proves
+/// it.
 pub fn held(
     floor: Floor,
     running: &str,
     clock: Clock,
-    proven: Option<&str>,
+    proven: Proven,
+    taken_until: Option<Day>,
 ) -> Result<Minimum, Error> {
     let built = day_of(running).ok_or_else(|| Error::Unversioned {
         version: running.to_owned(),
     })?;
+    if let Proven::Of(proven) = proven
+        && built < proven
+    {
+        return Err(Error::BelowProven {
+            version: running.to_owned(),
+            proven,
+        });
+    }
     let minimum = day(floor);
     if built >= minimum {
         return Ok(Minimum::InForce(minimum));
@@ -238,17 +343,20 @@ pub fn held(
             floor: minimum,
         });
     };
-    match Minimum::of(floor, today) {
-        Minimum::Ahead { .. } if proven.and_then(day_of).is_some_and(|proven| built < proven) => {
-            Err(Error::BelowProven {
-                version: running.to_owned(),
-                proven: proven.unwrap_or_default().to_owned(),
-            })
-        }
-        ahead @ Minimum::Ahead { .. } => Ok(ahead),
-        Minimum::InForce(floor) => Err(Error::Below {
+    match (Minimum::of(floor, today), proven) {
+        (Minimum::InForce(floor), _) => Err(Error::Below {
             version: running.to_owned(),
             floor,
+        }),
+        (ahead @ Minimum::Ahead { .. }, Proven::Of(_)) => Ok(ahead),
+        (ahead @ Minimum::Ahead { .. }, Proven::Lost(_))
+            if taken_until.is_some_and(|expires| today <= expires) =>
+        {
+            Ok(ahead)
+        }
+        (Minimum::Ahead { .. }, Proven::Lost(lost)) => Err(Error::Unrecorded {
+            version: running.to_owned(),
+            lost,
         }),
     }
 }
@@ -284,7 +392,7 @@ mod tests {
     use atomos_image::floor::{EPOCH_DAY, Floor};
     use atomos_vault::administrator::Day;
 
-    use super::{Ahead, Clock, Error, Minimum, day, day_of, held, target};
+    use super::{Ahead, Clock, Error, Lost, Minimum, Proven, day, day_of, held, target};
 
     fn on(day: &str) -> Day {
         day.parse().expect("a day")
@@ -397,12 +505,25 @@ mod tests {
         // firmware's, a year behind, or none chrony set.
         for clock in [Clock::Synchronised(on("2025-01-01")), Clock::Unsynchronised] {
             assert_eq!(
-                held(of("2026-12-13"), "20261213T0000Z", clock, None),
+                held(
+                    of("2026-12-13"),
+                    "20261213T0000Z",
+                    clock,
+                    Proven::Lost(Lost::Absent),
+                    None
+                ),
                 Ok(Minimum::InForce(on("2026-12-13")))
             );
         }
         // Of a day before a minimum in force: below it.
-        let below = held(of("2026-12-13"), "20261212T2359Z", today, None).expect_err("below");
+        let below = held(
+            of("2026-12-13"),
+            "20261212T2359Z",
+            today,
+            Proven::Lost(Lost::Absent),
+            None,
+        )
+        .expect_err("below");
         assert_eq!(
             below,
             Error::Below {
@@ -417,16 +538,29 @@ mod tests {
             "{}",
             atomos_journal::said(&below)
         );
-        // Below a minimum after tomorrow: ahead, never a trial failed.
+        // Below a minimum after tomorrow: ahead, never a trial failed --
+        // held to the record of its own day.
         assert_eq!(
-            held(of("2027-03-01"), "20261212T2359Z", today, None),
+            held(
+                of("2027-03-01"),
+                "20261212T2359Z",
+                today,
+                Proven::Of(on("2026-12-12")),
+                None
+            ),
             Ok(Minimum::Ahead {
                 day: on("2027-03-01"),
                 tomorrow: on("2026-12-15")
             })
         );
         assert_eq!(
-            held(of("2026-12-13"), "NOW", today, None),
+            held(
+                of("2026-12-13"),
+                "NOW",
+                today,
+                Proven::Lost(Lost::Absent),
+                None
+            ),
             Err(Error::Unversioned {
                 version: "NOW".to_owned()
             })
@@ -444,6 +578,7 @@ mod tests {
                 pumped,
                 "20261212T2359Z",
                 Clock::Synchronised(on("2026-12-14")),
+                Proven::Of(on("2026-12-12")),
                 None
             ),
             Ok(Minimum::Ahead {
@@ -451,8 +586,14 @@ mod tests {
                 tomorrow: on("2026-12-15")
             })
         );
-        let unset =
-            held(pumped, "20261212T2359Z", Clock::Unsynchronised, None).expect_err("closed");
+        let unset = held(
+            pumped,
+            "20261212T2359Z",
+            Clock::Unsynchronised,
+            Proven::Lost(Lost::Absent),
+            None,
+        )
+        .expect_err("closed");
         assert_eq!(
             unset,
             Error::Unsynchronised {
@@ -467,6 +608,7 @@ mod tests {
                 of("2026-12-13"),
                 "20261212T2359Z",
                 Clock::Unsynchronised,
+                Proven::Lost(Lost::Absent),
                 None
             ),
             Err(Error::Unsynchronised { .. })
@@ -483,48 +625,140 @@ mod tests {
     }
 
     #[test]
-    fn while_the_minimum_is_ahead_a_version_below_the_last_proven_fails_the_check() {
-        // Review 3, minor 6: a counter pumped ahead disables the minimum;
-        // the last version proven and marked good, recorded in /var, holds
-        // in its place -- by its day, as the counter would have.
+    fn a_version_below_the_last_proven_fails_the_check_with_the_minimum_ahead_or_in_force() {
+        // Review 3, minor 6, and decision 0094: a counter pumped ahead
+        // disables the minimum; the last version proven and marked good, as
+        // the TPM records it beside the counter, holds in its place -- by its
+        // day, as the counter would have.
         let (pumped, today) = (of("2027-03-01"), Clock::Synchronised(on("2026-12-14")));
-        let below = held(pumped, "20261212T2359Z", today, Some("20261213T0000Z"))
-            .expect_err("below the last proven");
+        let below = held(
+            pumped,
+            "20261212T2359Z",
+            today,
+            Proven::Of(on("2026-12-13")),
+            None,
+        )
+        .expect_err("below the last proven");
         assert_eq!(
             below,
             Error::BelowProven {
                 version: "20261212T2359Z".to_owned(),
-                proven: "20261213T0000Z".to_owned()
+                proven: on("2026-12-13")
             }
         );
         let said = below.to_string();
         for told in [
-            "20261212T2359Z runs, and this machine's TPM holds a minimum version after tomorrow",
-            "the last version a manifest proved and this machine marked good, as recorded in \
-             /var/lib/atomos-update-floor/proven",
+            "20261212T2359Z runs, and this machine's TPM records 2026-12-13 as the day of the last \
+             version a manifest proved and this machine marked good",
             "One on trial falls back",
         ] {
             assert!(said.contains(told), "{told}: {said}");
         }
-        // Of its day or later, or nothing recorded: ahead, said, passed.
-        for proven in [Some("20261212T0000Z"), Some("20261211T0000Z"), None] {
+        // Of its day or later: ahead, said, passed.
+        for proven in [Proven::Of(on("2026-12-12")), Proven::Of(on("2026-12-11"))] {
             assert!(
                 matches!(
-                    held(pumped, "20261212T2359Z", today, proven),
+                    held(pumped, "20261212T2359Z", today, proven, None),
                     Ok(Minimum::Ahead { .. })
                 ),
                 "{proven:?}"
             );
         }
-        // A minimum in force is held as it was, whatever is recorded.
-        assert_eq!(
-            held(
-                of("2026-12-12"),
-                "20261212T2359Z",
-                today,
-                Some("20261213T0000Z")
-            ),
-            Ok(Minimum::InForce(on("2026-12-12")))
-        );
+        // The review of 2026-12-16, finding 11: held to the record with the
+        // minimum in force too, and with no clock asked -- the record is
+        // written before the counter, and so ahead of a counter whose raise
+        // the TPM refused.
+        for clock in [today, Clock::Unsynchronised] {
+            assert_eq!(
+                held(
+                    of("2026-12-12"),
+                    "20261212T2359Z",
+                    clock,
+                    Proven::Of(on("2026-12-13")),
+                    None
+                ),
+                Err(Error::BelowProven {
+                    version: "20261212T2359Z".to_owned(),
+                    proven: on("2026-12-13")
+                })
+            );
+        }
+        // A minimum in force holds a version of its day whatever else.
+        for proven in [
+            Proven::Of(on("2026-12-12")),
+            Proven::Lost(Lost::Absent),
+            Proven::Lost(Lost::Unread),
+        ] {
+            assert_eq!(
+                held(of("2026-12-12"), "20261212T2359Z", today, proven, None),
+                Ok(Minimum::InForce(on("2026-12-12")))
+            );
+        }
+    }
+
+    #[test]
+    fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes() {
+        // Decision 0094, and the review of 2026-12-16, finding 2: with no
+        // record to hold a version to, a rollback is held closed -- and the
+        // next update an administrator signed for this machine passes, so
+        // that a record taken away locks no update out.
+        let (pumped, today) = (of("2027-03-01"), Clock::Synchronised(on("2026-12-14")));
+        for lost in [Lost::Absent, Lost::Empty, Lost::Unbound, Lost::Unread] {
+            // No update proves it -- a build's proof -- or one past its day.
+            for published in [None, Some(on("2026-12-13"))] {
+                assert_eq!(
+                    held(
+                        pumped,
+                        "20261212T2359Z",
+                        today,
+                        Proven::Lost(lost),
+                        published
+                    ),
+                    Err(Error::Unrecorded {
+                        version: "20261212T2359Z".to_owned(),
+                        lost
+                    }),
+                    "{lost:?} {published:?}"
+                );
+            }
+            // An update still taken, to its last day.
+            for published in [on("2026-12-14"), on("2027-01-11")] {
+                assert!(
+                    matches!(
+                        held(
+                            pumped,
+                            "20261212T2359Z",
+                            today,
+                            Proven::Lost(lost),
+                            Some(published)
+                        ),
+                        Ok(Minimum::Ahead { .. })
+                    ),
+                    "{lost:?} {published:?}"
+                );
+            }
+        }
+        // Each cause said as itself, and the way the next update takes.
+        for (lost, told) in [
+            (Lost::Absent, "or it was taken away"),
+            (Lost::Empty, "written as none, which atomos never writes"),
+            (Lost::Unbound, "written under another Secure Boot state"),
+            (Lost::Unread, "it was not read"),
+        ] {
+            let said = Error::Unrecorded {
+                version: "20261212T2359Z".to_owned(),
+                lost,
+            }
+            .to_string();
+            for told in [
+                told,
+                "and no record of the last version proven and marked good to hold it to",
+                "the proof of a build on the day it was signed, as a machine installed that day",
+                "held closed. One on trial falls back",
+                "The next update published for this machine passes its trial",
+            ] {
+                assert!(said.contains(told), "{told}: {said}");
+            }
+        }
     }
 }

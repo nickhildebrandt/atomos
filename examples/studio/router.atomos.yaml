@@ -26,6 +26,16 @@ networks:
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
+# What it keeps -- the leases it handed out, the threat feeds' zones --
+# outlives a reboot on a pool of two disks, each in a dataset of its own
+# that atomos makes (decision 0094). Without one both are in memory, which
+# the build refuses until it is acknowledged. Encrypted, as every pool the
+# site's hub pulls is.
+pools:
+  - name: state
+    disks: 2
+    encrypted: true
+
 # Who reaches whom through the router. A server says which of its ports
 # answer on `servers`; this says who outside it may reach them: the desks
 # and the laptops the files and the intranet. The database is reached on

@@ -54,6 +54,29 @@ pub(crate) const VERITY_SECTORS: u64 = 64;
 /// The root hash of the system that runs.
 pub(crate) const RUNNING_ROOT: [u8; 32] = [0x11; 32];
 
+/// The policy the floor's unit worked out for the record on the start of
+/// the tests' machine: a digest of `TPM2_PolicyPCR`, standing for the PCR 7
+/// its firmware measured.
+pub(crate) const POLICY_OF_THIS_START: [u8; 32] = [0xA7; 32];
+
+/// What the floor's unit left of the record of the last version proven
+/// (decision 0094), as [`Machine::proven`] lays it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Left {
+    /// The record, written under this start's policy, holding the count.
+    Record(u64),
+    /// The mark that the TPM holds no index at its handle.
+    Absent,
+    /// An index of its shape written under another Secure Boot state.
+    Unbound,
+    /// Defined under this start's policy, and never written.
+    Unwritten,
+    /// What the TPM refused as the record was read.
+    Failed,
+    /// Nothing at all.
+    Nothing,
+}
+
 /// The day the tests judge signatures on.
 pub(crate) fn today() -> Day {
     "2026-12-13".parse().expect("a day")
@@ -412,6 +435,58 @@ impl Machine {
         self.floor_count(count);
     }
 
+    /// The TPM's record of the last version proven and marked good, as the
+    /// floor's unit leaves it (decision 0094): what it left of the index at
+    /// the record's handle, as `left` says, and the policy the record is
+    /// written under on this start beside it.
+    pub(crate) fn proven(&self, left: Left) {
+        use atomos_image::floor::DIRECTORY;
+        use atomos_image::floor::proven::{
+            ABSENT, FAILED, INDEX, POLICY, PUBLIC, VALUE, name, written,
+        };
+        let at = |file: &str| format!("{}/{file}", DIRECTORY.trim_start_matches('/'));
+        for file in [ABSENT, FAILED, PUBLIC, VALUE, POLICY] {
+            let _ = std::fs::remove_file(self.path(&at(file)));
+        }
+        let public = |named: [u8; 34]| {
+            // TPMA_NV_WRITTEN where the Name says it was written.
+            let attributes = if named == name(&POLICY_OF_THIS_START, false) {
+                "0x2040008"
+            } else {
+                "0x22040008"
+            };
+            format!(
+                "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: {attributes}\n  size: 8\n",
+                hex::encode(named)
+            )
+        };
+        match left {
+            Left::Record(count) => {
+                self.write(&at(POLICY), POLICY_OF_THIS_START);
+                self.write(&at(PUBLIC), public(name(&POLICY_OF_THIS_START, true)));
+                self.write(&at(VALUE), written(count));
+            }
+            Left::Absent => {
+                self.write(&at(POLICY), POLICY_OF_THIS_START);
+                self.write(&at(ABSENT), b"");
+            }
+            Left::Unbound => {
+                self.write(&at(POLICY), POLICY_OF_THIS_START);
+                self.write(&at(PUBLIC), public(name(&[0x5A; 32], true)));
+                self.write(&at(VALUE), written(1));
+            }
+            Left::Unwritten => {
+                self.write(&at(POLICY), POLICY_OF_THIS_START);
+                self.write(&at(PUBLIC), public(name(&POLICY_OF_THIS_START, false)));
+            }
+            Left::Failed => self.write(
+                &at(FAILED),
+                "proven\nERROR: Esys_NV_Read(0x923) - tpm:warn(2.0): the TPM was not ready\n",
+            ),
+            Left::Nothing => {}
+        }
+    }
+
     /// Whether chrony set the clock, as the floor's unit leaves it.
     pub(crate) fn clock_set(&self, set: bool) {
         use atomos_image::floor::{DIRECTORY, SYNCHRONISED};
@@ -479,9 +554,10 @@ impl Machine {
             "etc/os-release",
             format!("NAME=\"atomos\"\nIMAGE_VERSION={RUNNING}\n"),
         );
-        // The units' state directory, as systemd makes it.
-        std::fs::create_dir_all(self.path(atomos_image::floor::STATE.trim_start_matches('/')))
-            .expect("made");
+        // The TPM's record of the last version proven, as a machine's first
+        // start finds it: none at its handle, until a version is marked
+        // good (decision 0094).
+        self.proven(Left::Absent);
         // The version that runs marked good: the TPM's minimum its day.
         self.floor(atomos_image::floor::count(
             atomos_update::floor::day_of(RUNNING)

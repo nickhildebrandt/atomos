@@ -418,6 +418,15 @@ impl Config {
             .and(self.pools.first())
     }
 
+    /// Whether this machine hands addresses out: a network it serves with a
+    /// pool of addresses, which Kea serves.
+    #[must_use]
+    pub fn hands_out_addresses(&self) -> bool {
+        self.networks
+            .iter()
+            .any(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+    }
+
     /// The pool this machine keeps its journal on (Q-136): its first. None
     /// for a stateless machine, whose journal is in memory.
     #[must_use]

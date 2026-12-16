@@ -137,7 +137,7 @@ After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-crea
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c "pool=system; said=$$(/usr/lib/atomos/atomos-pools \"$$pool\" internal) || exit 1; said=$${said#recorded }; guid=$${said%%%% *}; if /usr/sbin/zpool list -H -o name \"$$pool\" >/dev/null 2>&1; then if [ \"$$(/usr/sbin/zpool get -H -o value guid \"$$pool\")\" != \"$$guid\" ]; then echo \"<3>the pool $$pool imported is not the one this machine created, $$guid: nothing kept on it is mounted\"; exit 1; fi; else waited=0; seen=; while :; do said=$$(/usr/lib/atomos/atomos-pools \"$$pool\" internal) || exit 1; said=$${said#recorded }; from=; for device in $${said#\"$$guid\"}; do from=\"$$from -d $$device\"; done; listed=; [ -z \"$$from\" ] || listed=$$(/usr/sbin/zpool import $$from 2>/dev/null); state=$$(printf \'%%s\\n\' \"$$listed\" | sed -n \"/^ *pool: $$pool\\$$/{n;/^ *id: $$guid\\$$/{n;s/^ *state: //p;};}\"); [ \"$$state\" = ONLINE ] && break; if [ -n \"$$state\" ]; then [ -n \"$$seen\" ] || seen=$$waited; [ $$((waited - seen)) -lt 10 ] || break; elif [ \"$$waited\" -ge 60 ]; then printf \'%%s\\n\' \"$$listed\" | grep -q \"^ *pool: $$pool\\$$\" && echo \"<3>a pool named $$pool is on this machine\'s disks with another GUID than $$guid, the one it created: it is never imported\"; echo \"<3>the pool $$pool, $$guid, is on no disk this machine has: nothing kept on it is mounted, and it is never created again\"; exit 1; fi; sleep 1; waited=$$((waited + 1)); done; if ! /usr/sbin/zpool import -N -o cachefile=none $$from \"$$guid\"; then echo \"<3>the pool $$pool is not imported: nothing kept on it is mounted\"; exit 1; fi; fi; health=$$(/usr/sbin/zpool list -H -o health \"$$pool\"); if [ \"$$health\" != ONLINE ]; then echo \"<3>the pool $$pool is imported $$health: a disk of it is missing or failing\"; fi; /usr/sbin/zfs set compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off \"$$pool\" || exit 1; for dataset in system/srv system/postgres system/atomos-journal; do /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1 && continue; /usr/sbin/zfs create -u \"$$dataset\" || { echo \"<3>$$dataset is not made: nothing is mounted from it\"; exit 1; }; done"
+ExecStart=/bin/sh -c "pool=system; said=$$(/usr/lib/atomos/atomos-pools \"$$pool\" internal) || exit 1; said=$${said#recorded }; guid=$${said%%%% *}; if /usr/sbin/zpool list -H -o name \"$$pool\" >/dev/null 2>&1; then if [ \"$$(/usr/sbin/zpool get -H -o value guid \"$$pool\")\" != \"$$guid\" ]; then echo \"<3>the pool $$pool imported is not the one this machine created, $$guid: nothing kept on it is mounted\"; exit 1; fi; else waited=0; seen=; while :; do said=$$(/usr/lib/atomos/atomos-pools \"$$pool\" internal) || exit 1; said=$${said#recorded }; from=; for device in $${said#\"$$guid\"}; do from=\"$$from -d $$device\"; done; listed=; [ -z \"$$from\" ] || listed=$$(/usr/sbin/zpool import $$from 2>/dev/null); state=$$(printf \'%%s\\n\' \"$$listed\" | sed -n \"/^ *pool: $$pool\\$$/{n;/^ *id: $$guid\\$$/{n;s/^ *state: //p;};}\"); [ \"$$state\" = ONLINE ] && break; if [ -n \"$$state\" ]; then [ -n \"$$seen\" ] || seen=$$waited; [ $$((waited - seen)) -lt 10 ] || break; elif [ \"$$waited\" -ge 60 ]; then printf \'%%s\\n\' \"$$listed\" | grep -q \"^ *pool: $$pool\\$$\" && echo \"<3>a pool named $$pool is on this machine\'s disks with another GUID than $$guid, the one it created: it is never imported\"; echo \"<3>the pool $$pool, $$guid, is on no disk this machine has: nothing kept on it is mounted, and it is never created again\"; exit 1; fi; sleep 1; waited=$$((waited + 1)); done; if ! /usr/sbin/zpool import -N -o cachefile=none $$from \"$$guid\"; then echo \"<3>the pool $$pool is not imported: nothing kept on it is mounted\"; exit 1; fi; fi; health=$$(/usr/sbin/zpool list -H -o health \"$$pool\"); if [ \"$$health\" != ONLINE ]; then echo \"<3>the pool $$pool is imported $$health: a disk of it is missing or failing\"; fi; /usr/sbin/zfs set compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off \"$$pool\" || exit 1; for dataset in system/srv system/atomos-feeds system/atomos-kea system/postgres system/atomos-journal; do /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1 && continue; /usr/sbin/zfs create -u \"$$dataset\" || { echo \"<3>$$dataset is not made: nothing is mounted from it\"; exit 1; }; done"
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
@@ -185,14 +185,14 @@ WantedBy=local-fs.target
 # Written by atomos: the atomos-pool-reserve-system service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Keep room on the pool system for the journal and the runtime vault
+Description=Keep room on the pool system for what atomos keeps on it
 DefaultDependencies=no
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$tenth; exit $$failed"
+ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$tenth; reserve system/atomos-kea 33554432; reserve system/atomos-feeds 134217728; exit $$failed"
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing
@@ -408,6 +408,8 @@ WantedBy=timers.target
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-import-system.service  link to ../atomos-pool-import-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-system.service  link to ../atomos-pool-reserve-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/srv.mount  link to ../srv.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dfeeds.mount  link to ../var-lib-atomos\x2dfeeds.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-kea.mount  link to ../var-lib-kea.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-postgresql.mount  link to ../var-lib-postgresql.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
@@ -432,6 +434,40 @@ WantedBy=local-fs.target
 == /etc/systemd/system/timers.target.wants/atomos-pool-room-system.timer  link to ../atomos-pool-room-system.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-scrub-system.timer  link to ../atomos-scrub-system.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-trim-system.timer  link to ../atomos-trim-system.timer, 0777, 0:0
+== /etc/systemd/system/var-lib-atomos\x2dfeeds.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/atomos-feeds.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The state atomos-feeds.service keeps, in a dataset of its own on the pool system (decision 0094)
+Requires=atomos-pool-import-system.service
+After=atomos-pool-import-system.service
+
+[Mount]
+What=system/atomos-feeds
+Where=/var/lib/atomos-feeds
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-lib-kea.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/kea.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The state kea-dhcp4-server.service keeps, in a dataset of its own on the pool system (decision 0094)
+Requires=atomos-pool-import-system.service
+After=atomos-pool-import-system.service
+
+[Mount]
+What=system/atomos-kea
+Where=/var/lib/kea
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
 == /etc/systemd/system/var-lib-postgresql.mount  file, 0644, 0:0
 # Written by atomos: the mount at /var/lib/postgresql.
 # Changes here are replaced on the next build; change the configuration instead.

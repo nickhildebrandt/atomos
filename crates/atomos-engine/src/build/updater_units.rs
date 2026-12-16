@@ -8,7 +8,7 @@
 
 use atomos_config::schema::update::{
     CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FETCHER, FETCHING_AT, FLOOR, MARKED_GOOD, PROGRAM, RAISE,
-    REBOOT, SLOT_LINKS, SLOTS, SOCKET, STARTER, STILL_ON_TRIAL, TIMER, WRITER,
+    RAISE_TIMEOUT, REBOOT, SLOT_LINKS, SLOTS, SOCKET, STARTER, STILL_ON_TRIAL, TIMER, WRITER,
 };
 
 use super::KEYRING_UNIT;
@@ -152,7 +152,10 @@ pub(crate) fn updater_units() -> Vec<(String, String)> {
 /// device, a minute of tries ([`atomos_image::floor::READ_PATIENCE`]);
 /// [`RAISE`] raises it to the
 /// version marked good, the clock set, five minutes of tries
-/// ([`atomos_image::floor::RAISE_PATIENCE`]). Both root's, no capability, no
+/// ([`atomos_image::floor::RAISE_PATIENCE`]) -- the record of the last
+/// version proven and marked good beside it first, in the TPM as well
+/// ([`atomos_image::floor::proven`], decision 0094), where nothing else
+/// keeps it from one start to the next. Both root's, no capability, no
 /// network, the TPM's resource manager their one device -- `/dev/tpmrm0`,
 /// which Debian's `tpm-udev` gives the group `tss` (0660), opened as its
 /// member rather than by a capability that passes every file's mode --
@@ -163,7 +166,6 @@ fn floor_units() -> [(String, String); 2] {
         CLOCK_ASKED_EVERY, CLOCK_PATIENCE, DIRECTORY, RAISE_PATIENCE, READ_PATIENCE,
     };
     let runtime = DIRECTORY.trim_start_matches("/run/");
-    let state = atomos_image::floor::STATE.trim_start_matches("/var/lib/");
     let read = in_unit(&atomos_image::floor::read_commands(
         DIRECTORY,
         READ_PATIENCE,
@@ -178,11 +180,14 @@ fn floor_units() -> [(String, String); 2] {
         &format!("{PROGRAM} floor raise"),
         RAISE_PATIENCE,
     ));
+    let record = in_unit(&atomos_image::floor::proven::record_commands(
+        DIRECTORY,
+        RAISE_PATIENCE,
+    ));
     let confined = format!(
         "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n\
          RuntimeDirectory={runtime}\n\
          RuntimeDirectoryPreserve=yes\n\
-         StateDirectory={state}\n\
          DeviceAllow=/dev/tpmrm0 rw\n\
          SupplementaryGroups=tss\n\
          PrivateNetwork=yes\n\
@@ -206,11 +211,13 @@ fn floor_units() -> [(String, String); 2] {
                  RemainAfterExit=yes\n\
                  # A minute of tries, two minutes for the clock, and what reads them.\n\
                  TimeoutStartSec=5min\n\
-                 # The counter defined where the TPM has none, counted where it never\n\
-                 # was, and read -- what the TPM refused recorded; whether chrony set\n\
-                 # the clock, asked outside the sandbox, whose ProtectClock= and\n\
-                 # read-only /run keep chronyc from asking; the version that runs\n\
-                 # held to it, a version on trial falling back where it is not.\n\
+                 # The record of the last version proven made where the counter was\n\
+                 # never counted, the counter defined where the TPM has none, counted\n\
+                 # where it never was, and read, the record beside it -- what the TPM\n\
+                 # refused recorded; whether chrony set the clock, asked outside the\n\
+                 # sandbox, whose ProtectClock= and read-only /run keep chronyc from\n\
+                 # asking; the version that runs held to it, a version on trial falling\n\
+                 # back where it is not.\n\
                  ExecStart=/bin/sh -c '{read}'\n\
                  ExecStart=+/bin/sh -c '{clock}'\n\
                  ExecStart={PROGRAM} floor held\n\
@@ -234,13 +241,18 @@ fn floor_units() -> [(String, String); 2] {
                  \n\
                  [Service]\n\
                  Type=oneshot\n\
-                 # Five minutes for the clock, five of tries, and the counting.\n\
-                 TimeoutStartSec=15min\n\
+                 # Five minutes for the clock, five of tries for the record and five\n\
+                 # for the counting, and five to spare.\n\
+                 TimeoutStartSec={RAISE_TIMEOUT}s\n\
                  # Marked good on this boot, or never on trial: a version on trial\n\
                  # raises nothing. Outside the sandbox (+): systemd-bless-boot\n\
-                 # reads the firmware's variables and the ESP.\n\
+                 # reads the firmware's variables and the ESP. The record of the\n\
+                 # last version proven raised in the TPM first, whatever the counter\n\
+                 # does (decision 0094).\n\
                  ExecCondition={MARKED_GOOD}\n\
                  ExecCondition={CLOCK_WAIT}\n\
+                 ExecStart={PROGRAM} floor record\n\
+                 ExecStart=/bin/sh -c '{record}'\n\
                  ExecStart=/bin/sh -c '{raise}'\n\
                  ExecStart={PROGRAM} floor held\n\
                  {confined}"

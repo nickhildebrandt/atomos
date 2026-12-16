@@ -1,0 +1,459 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One state model (integration review IR-1, [decision 0094]): what a
+//! machine's services keep from one start to the next, in three classes,
+//! written once here and derived for each machine and each unit.
+//!
+//! The root filesystem is a verified image with a writable layer in memory
+//! over it ([`atomos-init`]), so a file a service writes under `/var/lib` is
+//! gone at the next start unless something keeps it. What keeps it:
+//!
+//! - **Kept**, on a machine with a pool: each of [`PLACES`] a dataset of its
+//!   own on the first pool, named below the pool's root as
+//!   [`Place::dataset`] says and mounted at the place the service and its
+//!   package know, `/var/lib/<place>` -- as PostgreSQL's databases are
+//!   (Q-141). `noexec`, in the early key's encryption domain (Q-399), with
+//!   room of its own ([`Place::reservation`], Q-287), backed up with the
+//!   pool. No program is told another path, and no bind lies between: where
+//!   the data lies is the build's business alone, and systemd, which orders
+//!   a unit after the mounts its `StateDirectory=` is on and requires them,
+//!   gives the directory the unit's owner and mode at each start.
+//! - **In memory, by design**, on a machine without a pool: the same
+//!   places in the writable layer, lost at every start. Every build says so
+//!   as a decision ([`crate::decisions`]) and warns -- `state-in-memory`, of
+//!   the catalogue's security category, weighed by the risk analysis
+//!   ([`crate::risk::state_in_memory`]) and required, as every place is one
+//!   whose loss leaves somebody unprotected.
+//! - **Anchored**, for what must not be lost even without a pool: the last
+//!   version proven and marked good, which the TPM keeps beside the minimum
+//!   version (decision 0078) -- no place of this model.
+//!
+//! A place is kept where losing it leaves somebody unprotected -- a lease
+//! another client is handed, a zone of threats no longer refused -- and
+//! nowhere else: what a service makes again at its next start is
+//! [`REBUILT`]. chrony's state is that: systemd requires the mount a
+//! `StateDirectory=` is on, so a kept place would keep the clock from
+//! starting where the pool did not import -- and the floor's check, TLS and
+//! the updater stand on the clock.
+//!
+//! Every state directory a unit of an image names (`StateDirectory=`) is one
+//! of [`PLACES`], one [`REBUILT`] names, one a module keeps in a dataset of
+//! its own ([`OWN_DATASETS`]), or one of the named [`GAPS`]: the image's
+//! audit fails one that is none ([`class`]), and holds each place's unit to
+//! the owner and mode written here.
+//!
+//! [decision 0094]: ../../../docs/decisions/0094-one-state-model.md
+//! [`atomos-init`]: ../../../docs/boot/atomos-init.md
+
+use crate::schema::Config;
+use crate::schema::storage::Pool;
+
+/// Whose a place is: the service that keeps it, by which [`Config::keeps`]
+/// says whether a machine runs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keeper {
+    /// Kea, where the machine hands addresses out.
+    Leases,
+    /// The DNS threat feeds' fetcher, where the machine runs DNS threat
+    /// protection (decision 0089).
+    Feeds,
+}
+
+/// A place a service keeps state in that outlives a start where the machine
+/// has a pool: one whose loss leaves somebody unprotected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    /// Whose it is.
+    pub keeper: Keeper,
+    /// Where the service and its package know it, and where its dataset is
+    /// mounted: `/var/lib/<directory>`.
+    pub path: &'static str,
+    /// The dataset it is kept in, below the first pool's root: a name with
+    /// a hyphen, which no dataset a configuration declares can have.
+    pub dataset: &'static str,
+    /// The unit that keeps state there, which names it in
+    /// `StateDirectory=`.
+    pub unit: &'static str,
+    /// Who it belongs to, as the unit's `User=` gives it.
+    pub user: &'static str,
+    /// Its group, as the unit's `Group=` -- or the user's own -- gives it.
+    pub group: &'static str,
+    /// Its mode, as the unit's `StateDirectoryMode=` makes it: systemd's
+    /// own 0755 where the unit says none.
+    pub mode: u32,
+    /// The room its dataset keeps of its own (Q-287), in bytes.
+    pub reservation: u64,
+    /// What of the service's own it holds that a reboot must not lose, as
+    /// a command prints it -- a line each: what it is, and the moment, in
+    /// seconds since 1970, until which it has to be there -- which the
+    /// place's reboot claim holds to what it printed before the reboot;
+    /// none where the place's own outliving is what the claim asks.
+    pub content: Option<&'static str>,
+    /// What is kept there, in a few words.
+    pub holds: &'static str,
+    /// What is lost with it at a start, where it is in memory, and whom
+    /// that leaves unprotected.
+    pub lost: &'static str,
+}
+
+impl Place {
+    /// The directory under `/var/lib`, as the unit's `StateDirectory=`
+    /// names it.
+    #[must_use]
+    pub fn directory(&self) -> &'static str {
+        self.path.strip_prefix("/var/lib/").unwrap_or(self.path)
+    }
+}
+
+/// Kea's lease file, which it keeps open and appends every lease to.
+pub const KEA_LEASES: &str = "/var/lib/kea/kea-leases4.csv";
+
+/// Kea's leases (decision 0047, Q-091): RFC 2131 4.2 asks a server to keep
+/// its leases in non-volatile storage.
+pub const LEASES: Place = Place {
+    keeper: Keeper::Leases,
+    path: "/var/lib/kea",
+    dataset: "atomos-kea",
+    unit: "kea-dhcp4-server.service",
+    user: "_kea",
+    group: "_kea",
+    // Debian's unit says `StateDirectoryMode=0750`.
+    mode: 0o750,
+    // A lease is a line of its file, and the file's cleanup writes it once
+    // more beside itself: thousands of leases are a few MiB.
+    reservation: 32 << 20,
+    // Each lease handed out (state 0), its address and the moment it
+    // expires -- the columns of Kea 2.6's memfile, `address` and `expire`.
+    content: Some("awk -F, 'NR > 1 && $10 == 0 { print $1, $5 }' /var/lib/kea/kea-leases4.csv"),
+    holds: "Kea's leases",
+    lost: "every lease Kea handed out, so that it may hand an address a client still holds to \
+           another (RFC 2131 4.2 asks a server to keep its leases in non-volatile storage)",
+};
+
+/// The threat feeds' zones and lists and what the fetcher knows of each
+/// (decisions 0089 and 0092): a version believed for days before a start
+/// is refused, or dropped, from at once after it, rather than once a fetch
+/// succeeds -- the resolver's zones, and the lists the firewall's sets are
+/// loaded from.
+pub const FEEDS: Place = Place {
+    keeper: Keeper::Feeds,
+    path: "/var/lib/atomos-feeds",
+    dataset: "atomos-feeds",
+    unit: "atomos-feeds.service",
+    user: crate::threats::ACCOUNT,
+    group: crate::threats::ACCOUNT,
+    mode: 0o755,
+    // The heaviest feed is 64 MiB fetched and a few MiB as a zone, each
+    // zone written beside itself and renamed.
+    reservation: 128 << 20,
+    // Each feed's zone the resolver loads, not empty -- to be there for as
+    // long as the machine runs, a moment no clock reaches: a fetch writes a
+    // zone beside itself and renames it, so its name stays.
+    content: Some(
+        "find /var/lib/atomos-feeds -maxdepth 1 -name '*.rpz' -size +0 \
+         -printf '%p 9999999999\\n'",
+    ),
+    holds: "the threat feeds' zones and lists and what the fetcher knows of each",
+    lost: "every threat feed's zone and list, so that the resolver refuses nothing a feed lists, \
+           and the firewall drops nothing a list names, from the start until a fetch succeeds \
+           -- and nothing while a feed's server is unreachable or limits its rate",
+};
+
+/// Every place of the model, in the order a machine's are said.
+pub const PLACES: [Place; 2] = [LEASES, FEEDS];
+
+/// A state directory that is not a place of the model, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unkept {
+    /// The directory under `/var/lib`, as the unit's `StateDirectory=`
+    /// names it.
+    pub directory: &'static str,
+    /// Why.
+    pub because: &'static str,
+}
+
+/// Every state directory kept nowhere, made again by its service at every
+/// start or run by no image, with why.
+pub const REBUILT: [Unkept; 10] = [
+    Unkept {
+        directory: crate::expectations::NAMING,
+        because: "what it told the resolver, which the resolver forgets at its own every start \
+                  and is told again from Kea's leases",
+    },
+    Unkept {
+        directory: "chrony",
+        because: "chrony's NTS cookies and what it learnt of the clock's drift, which every start \
+                  agrees on with its servers again in a handshake and a few measurements: kept, \
+                  the place's mount would be required by chrony's start, and a pool that did \
+                  not import would leave the machine without the clock its floor's check, TLS \
+                  and its updater stand on",
+    },
+    Unkept {
+        directory: "systemd/backlight",
+        because: "a screen's brightness, which every start leaves as the firmware sets it",
+    },
+    Unkept {
+        directory: "systemd/rfkill",
+        because: "whether a radio was switched off by hand, which no configuration says and \
+                  every start leaves as the firmware has it",
+    },
+    Unkept {
+        directory: "systemd/linger",
+        because: "which accounts' managers outlive their logins: none an image makes",
+    },
+    Unkept {
+        directory: "systemd/network",
+        because: "systemd-networkd's, which no image runs: NetworkManager configures networks \
+                  (decision 0032)",
+    },
+    Unkept {
+        directory: "capsules/%i",
+        because: "systemd's capsules, which no image runs",
+    },
+    Unkept {
+        directory: "AccountsService",
+        because: "a desktop's account pictures and languages: an image's accounts are its \
+                  configuration's",
+    },
+    Unkept {
+        directory: "colord",
+        because: "the colour profiles a desktop assigned to devices, which every start assigns \
+                  again",
+    },
+    Unkept {
+        directory: "upower",
+        because: "a battery's history, which every start begins again",
+    },
+];
+
+/// Every state directory a module keeps in a dataset of its own, declared
+/// with it, and why it is no place of this model.
+pub const OWN_DATASETS: [Unkept; 1] = [Unkept {
+    directory: "postgresql",
+    because: "PostgreSQL's databases, in a dataset of their own on the pool PostgreSQL's \
+              module names, with the pool's key (Q-141)",
+}];
+
+/// Every state directory that is lost at every start and should not be: a
+/// gap named, to be closed by the design that keeps state a service needs
+/// before the pool is imported (decision 0094, "What is left").
+/// `StateDirectory=` names the first alone; the others are written by their
+/// programs without one, which the audit cannot see, and are named here so
+/// that the manual and the decision say them all.
+pub const GAPS: [Unkept; 4] = [
+    Unkept {
+        directory: "systemd/pstore",
+        because: "the crash records systemd-pstore moves out of the firmware's store at the \
+                  start after a crash, and erases there: in memory, a machine that crashes \
+                  again before anybody read them loses its evidence",
+    },
+    Unkept {
+        directory: "NetworkManager",
+        because: "NetworkManager's secret key, from which it derives stable addresses, and its \
+                  leases: a machine's IPv6 addresses change with every start",
+    },
+    Unkept {
+        directory: "systemd/random-seed",
+        because: "the seed systemd credits the kernel's entropy pool with early: a start begins \
+                  with what the firmware and the hardware give",
+    },
+    Unkept {
+        directory: "systemd/credential.secret",
+        because: "the host key systemd encrypts credentials with: a credential sealed to the \
+                  host alone opens on the start that sealed it",
+    },
+];
+
+/// The mark a unit of a service the operator declares (`services:`) carries,
+/// naming the service, which systemd reads past: its state directory,
+/// `/var/lib/<name>`, is the service's own and of no package's, which the
+/// state model cannot list by name ([`OPERATORS`]).
+pub const OPERATOR_SERVICE: &str = "X-AtomosOperatorService";
+
+/// The state directory of a service the operator declares, `/var/lib/<name>`
+/// beside a unit `<name>.service` that says so ([`OPERATOR_SERVICE`]): a gap
+/// named, in memory and lost at every start until a service may keep its
+/// data on a dataset of the pool -- the slice of M3.22 after the first
+/// (docs/modules/services.md).
+pub const OPERATORS: Unkept = Unkept {
+    directory: "<name>",
+    because: "what a service the operator declares writes into its state directory: in memory \
+              and lost at every start, until a service may keep its data on a dataset of the \
+              pool (M3.22's next slice)",
+};
+
+/// The class of the state directory `directory` that the unit `unit` --
+/// its file's name -- names, `marked` what the unit says as
+/// [`OPERATOR_SERVICE`]: as [`class`] has it, or a gap of the operator's
+/// ([`OPERATORS`]) where the unit is a service the operator declares and the
+/// directory its own name. None for one this model does not know.
+#[must_use]
+pub fn class_in(unit: &str, marked: Option<&str>, directory: &str) -> Option<Class> {
+    class(directory).or_else(|| {
+        let name = directory.split(':').next().unwrap_or(directory);
+        (marked == Some(name) && unit.strip_suffix(".service") == Some(name))
+            .then_some(Class::Gap(&OPERATORS))
+    })
+}
+
+/// What becomes of a state directory a unit names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class {
+    /// Kept where the machine has a pool.
+    Kept(&'static Place),
+    /// Kept nowhere: made again at every start, or run by no image.
+    Rebuilt(&'static Unkept),
+    /// Kept in a dataset a module declares of its own.
+    OwnDataset(&'static Unkept),
+    /// Lost at every start, a gap named.
+    Gap(&'static Unkept),
+}
+
+/// The class of the state directory `directory`, as a unit's
+/// `StateDirectory=` names it -- `name:link` naming its link as well, which
+/// is the name's; none for one this model does not know, which an image may
+/// not carry.
+#[must_use]
+pub fn class(directory: &str) -> Option<Class> {
+    let name = directory.split(':').next().unwrap_or(directory);
+    let named = |list: &'static [Unkept]| list.iter().find(|one| one.directory == name);
+    PLACES
+        .iter()
+        .find(|place| place.directory() == name)
+        .map(Class::Kept)
+        .or_else(|| named(&REBUILT).map(Class::Rebuilt))
+        .or_else(|| named(&OWN_DATASETS).map(Class::OwnDataset))
+        .or_else(|| named(&GAPS).map(Class::Gap))
+}
+
+impl Config {
+    /// Whether this machine runs the service `keeper` names, and so keeps
+    /// its place.
+    #[must_use]
+    pub fn keeps(&self, keeper: Keeper) -> bool {
+        match keeper {
+            Keeper::Leases => self.hands_out_addresses(),
+            Keeper::Feeds => crate::threats::of(self).is_some(),
+        }
+    }
+
+    /// The places this machine's services keep state in.
+    #[must_use]
+    pub fn state_places(&self) -> Vec<&'static Place> {
+        PLACES
+            .iter()
+            .filter(|place| self.keeps(place.keeper))
+            .collect()
+    }
+
+    /// The pool the places are kept on: the first, where the machine keeps
+    /// any. None where it keeps none -- and so no dataset for them -- or
+    /// has no pool, and they are in memory.
+    #[must_use]
+    pub fn state_pool(&self) -> Option<&Pool> {
+        self.pools
+            .first()
+            .filter(|_| !self.state_places().is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT, Unkept, class,
+    };
+
+    #[test]
+    fn every_place_is_a_dataset_of_its_own_mounted_where_its_service_knows_it() {
+        assert_eq!(LEASES.directory(), "kea");
+        // The fetcher's account's directory, as its unit names it.
+        assert_eq!(FEEDS.directory(), crate::threats::ACCOUNT);
+        assert_eq!(FEEDS.dataset, crate::threats::ACCOUNT);
+        for place in PLACES {
+            // A name below the pool's root, with a hyphen no declared
+            // dataset has, and of no other place.
+            assert!(
+                place.dataset.starts_with("atomos-") && !place.dataset.contains('/'),
+                "{}",
+                place.dataset
+            );
+            assert_eq!(
+                PLACES
+                    .iter()
+                    .filter(|other| other.dataset == place.dataset)
+                    .count(),
+                1
+            );
+            assert!(place.reservation >= 16 << 20, "{}", place.dataset);
+        }
+        assert!(
+            LEASES
+                .content
+                .is_some_and(|content| content.ends_with(KEA_LEASES))
+        );
+        assert!(
+            FEEDS
+                .content
+                .is_some_and(|content| content.contains("/var/lib/atomos-feeds -maxdepth 1"))
+        );
+    }
+
+    #[test]
+    fn a_service_the_operator_declares_keeps_its_own_directory_as_a_gap_named() {
+        use super::{OPERATORS, class_in};
+        let gap = Some(Class::Gap(&OPERATORS));
+        assert_eq!(class_in("page.service", Some("page"), "page"), gap);
+        // Its own name alone, beside its own unit, and only where it says so.
+        assert_eq!(class_in("page.service", Some("page"), "other"), None);
+        assert_eq!(class_in("other.service", Some("page"), "page"), None);
+        assert_eq!(class_in("page.service", None, "page"), None);
+        // What the model knows stays as it knows it.
+        assert_eq!(
+            class_in("kea.service", Some("kea"), "kea"),
+            Some(Class::Kept(&PLACES[0]))
+        );
+        assert!(OPERATORS.because.contains("lost at every start"));
+    }
+
+    #[test]
+    fn a_state_directory_is_of_one_class_or_of_none() {
+        assert_eq!(class("kea"), Some(Class::Kept(&PLACES[0])));
+        assert_eq!(class("atomos-feeds:feeds"), Some(Class::Kept(&PLACES[1])));
+        assert_eq!(
+            class("atomos-lease-names"),
+            Some(Class::Rebuilt(&REBUILT[0]))
+        );
+        // The clock starts whether the pool imported or not.
+        assert_eq!(class("chrony"), Some(Class::Rebuilt(&REBUILT[1])));
+        assert_eq!(
+            class("postgresql"),
+            Some(Class::OwnDataset(&OWN_DATASETS[0]))
+        );
+        assert_eq!(class("systemd/pstore"), Some(Class::Gap(&GAPS[0])));
+        assert_eq!(class("atomos-update-floor"), None);
+        assert_eq!(class(""), None);
+        // No directory is of two classes.
+        let mut every: Vec<&str> = PLACES.iter().map(super::Place::directory).collect();
+        every.extend(
+            REBUILT
+                .iter()
+                .chain(&OWN_DATASETS)
+                .chain(&GAPS)
+                .map(|unkept: &Unkept| unkept.directory),
+        );
+        let count = every.len();
+        every.sort_unstable();
+        every.dedup();
+        assert_eq!(every.len(), count, "{every:?}");
+    }
+
+    #[test]
+    fn every_place_says_what_it_holds_and_what_its_loss_leaves_unprotected() {
+        for place in PLACES {
+            assert!(!place.holds.is_empty() && !place.lost.is_empty());
+        }
+        for unkept in REBUILT.iter().chain(&OWN_DATASETS).chain(&GAPS) {
+            assert!(!unkept.because.is_empty(), "{}", unkept.directory);
+        }
+    }
+}

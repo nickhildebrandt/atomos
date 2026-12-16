@@ -46,3 +46,8 @@ dyndns:
   rfc2136: ns1.example.net
   key_name: office-update.example.net
   key: vault:tsig
+
+# What its services keep is in memory, with no pool (decision 0094).
+acknowledge:
+  - warning: state-in-memory
+    because: a test machine, started for its claims and thrown away with all it handed out

@@ -1774,6 +1774,12 @@ What follows from it:
   modules do together — so that a user writes only what nothing could derive.
 - **Every claim has a negative counterpart**, shown to fail where its property
   is broken. A claim never seen to fail proves nothing.
+- **Every kept place gets a reboot claim** (decision 0094): a place a
+  service keeps state in that has to outlive a start is claimed, on the
+  running machine, to hold after a reboot what it held before it -- its
+  content, not only its mount -- and the claim is asked again after the
+  reboot `atomos test` gives the machine. A mount that is right at boot is
+  not yet one that kept anything.
 - **Fault injection is a category of its own**: links, disks, clocks, services
   and power taken away while the machine runs, and the recovery asked.
 - **Golden files for everything a build generates**, blessed on purpose.

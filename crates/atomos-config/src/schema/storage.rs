@@ -552,12 +552,15 @@ impl super::Config {
 impl super::Config {
     /// Every dataset atomos mounts at boot, pool by pool: each one the
     /// configuration declares, at its `path`; and on the first pool, the
-    /// journal's (Q-136), its sealing key's where it is sealed (Q-439) and,
-    /// where PostgreSQL runs, its databases' (Q-141), none of which anything
-    /// runs from. Each encrypted where its pool is, with the pool's key --
-    /// but the journal's and its sealing key's, with the early key
+    /// journal's (Q-136), its sealing key's where it is sealed (Q-439), each
+    /// place the machine's services keep state in (decision 0094) and, where
+    /// PostgreSQL runs, its databases' (Q-141), none of which anything runs
+    /// from. Each encrypted where its pool is, with the pool's key -- but the
+    /// journal's, its sealing key's and the places', with the early key
     /// ([`Key::Early`]): journald moves the journal onto it while the
-    /// machine starts, before the keyring that gives the pool its key can.
+    /// machine starts, before the keyring that gives the pool its key can,
+    /// and Kea and the threat feeds' fetcher, which the vault's secrets do
+    /// not concern, keep state on the other without waiting for it.
     /// Not the runtime vault's, which the keyring's unit mounts (Q-128), and
     /// which has the early key too ([`Self::early_datasets`]).
     #[must_use]
@@ -615,6 +618,31 @@ impl super::Config {
                     pool.name.value
                 ),
             });
+        }
+        if let Some(pool) = self.state_pool() {
+            for place in self.state_places() {
+                out.push(MountedDataset {
+                    pool,
+                    name: place.dataset,
+                    path: place.path,
+                    noexec: true,
+                    // Neither Kea nor the threat feeds' fetcher waits for
+                    // the vault, whose secrets are not theirs.
+                    encrypted: pool.is_encrypted().then_some(Key::Early),
+                    // Its service's state directory, which systemd gives
+                    // the unit's account and mode as it starts it.
+                    owner: Owner {
+                        user: place.user,
+                        group: place.group,
+                        mode: place.mode,
+                    },
+                    because: format!(
+                        "The state {} keeps, in a dataset of its own on the pool {} (decision \
+                         0094)",
+                        place.unit, pool.name.value
+                    ),
+                });
+            }
         }
         if let Some(pool) = self.postgres_pool() {
             out.push(MountedDataset {
@@ -724,9 +752,10 @@ impl super::Config {
     /// says -- none where it says nothing, which the machine sizes as a
     /// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] -- the
     /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`],
-    /// and the journal's sealing key's where it is sealed,
-    /// [`SEALING_RESERVATION`].
-    /// None without a pool.
+    /// the journal's sealing key's where it is sealed,
+    /// [`SEALING_RESERVATION`], and each place the services keep state in,
+    /// its own ([`crate::state::Place::reservation`], decision 0094). None
+    /// without a pool.
     #[must_use]
     pub fn reserved(&self) -> Vec<(String, Option<u64>)> {
         let Some(pool) = self.journal_pool() else {
@@ -749,6 +778,13 @@ impl super::Config {
                 dataset(name, super::journal::SEALING_DATASET),
                 Some(SEALING_RESERVATION),
             ));
+        }
+        if self.state_pool().is_some() {
+            out.extend(
+                self.state_places()
+                    .into_iter()
+                    .map(|place| (dataset(name, place.dataset), Some(place.reservation))),
+            );
         }
         out
     }
@@ -795,9 +831,9 @@ impl super::Config {
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the
     /// journal's, its sealing key's where the journal is sealed (Q-439),
-    /// and the runtime vault's where the machine keeps one -- each needed
-    /// before the vault is open. None where no pool has an
-    /// early key.
+    /// each place the services keep state in (decision 0094), and the
+    /// runtime vault's where the machine keeps one -- each needed before the
+    /// vault is open. None where no pool has an early key.
     #[must_use]
     pub fn early_datasets(&self) -> Vec<String> {
         let Some(pool) = self.early_key_pool() else {
@@ -807,6 +843,13 @@ impl super::Config {
         let mut out = vec![dataset(name, super::journal::DATASET)];
         if self.seals_its_journal() {
             out.push(dataset(name, super::journal::SEALING_DATASET));
+        }
+        if self.state_pool().is_some() {
+            out.extend(
+                self.state_places()
+                    .into_iter()
+                    .map(|place| dataset(name, place.dataset)),
+            );
         }
         if self.runtime_vault_pool().is_some() {
             out.push(dataset(name, super::vault::RUNTIME_DATASET));
@@ -861,9 +904,10 @@ fn default_mirrored() -> Spanned<bool> {
 /// Paths the image owns, with everything inside them. The root filesystem is
 /// a read-only squashfs in RAM, and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
-/// record and every claim about one is read from. And the two places atomos
+/// record and every claim about one is read from. And the places atomos
 /// mounts datasets of its own, the journal's (Q-136), its sealing key's
-/// (Q-439) and the runtime vault's (Q-128).
+/// (Q-439), the runtime vault's (Q-128) and each place the services keep
+/// state in (decision 0094).
 const SYSTEM_PATHS: &[&str] = &[
     "/bin",
     "/boot",
@@ -879,7 +923,9 @@ const SYSTEM_PATHS: &[&str] = &[
     "/usr",
     "/var/lib/atomos-journal-sealing",
     "/var/lib/atomos-keyring",
+    "/var/lib/atomos-feeds",
     "/var/lib/dpkg",
+    "/var/lib/kea",
     "/var/log/journal",
 ];
 
@@ -1029,10 +1075,27 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
 mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
-    use super::{MODELLED_OPENZFS, least_holding, pool_size, reservable};
+    use super::{MODELLED_OPENZFS, hides_the_system, least_holding, pool_size, reservable};
 
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
+
+    #[test]
+    fn no_dataset_is_mounted_over_a_place_the_services_keep_state_in() {
+        // Decision 0094: every place's dataset is the image's, and one a
+        // configuration declares there would hide what a service keeps.
+        for place in crate::state::PLACES {
+            let path = place.path;
+            assert!(
+                hides_the_system(path).is_some_and(|(hidden, itself)| hidden == path && itself),
+                "{path}"
+            );
+            assert!(
+                hides_the_system(&format!("{path}/below")).is_some(),
+                "{path}"
+            );
+        }
+    }
 
     /// A machine whose first pool is `data`, of `disks` members `mirrored`
     /// or not, its journal sized `journal` where it is said, and -- where

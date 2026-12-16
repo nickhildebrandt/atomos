@@ -114,7 +114,8 @@ why:
 | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` | It answers on its ports and may ask the network; netlink, raw packets and every other family stay closed. Who reaches it is the firewall's to say |
 | `CapabilityBoundingSet=` | Empty: none of root's power |
 | `CapabilityBoundingSet=CAP_NET_BIND_SERVICE`, `AmbientCapabilities=CAP_NET_BIND_SERVICE` | Instead, where it answers on a port below 1024: binding one is the one thing it is granted, ambient as well, as a program that is not root has no other way to hold it |
-| `RuntimeDirectory=<name>`, `StateDirectory=<name>` | The two places it writes, both its own: what lasts until it stops, and what lasts beyond |
+| `RuntimeDirectory=<name>`, `StateDirectory=<name>` | The two places it writes, both its own: what lasts until it stops, and what lasts beyond its stop. The writable layer is memory, so what is under `/var/lib/<name>` is lost at every start until a service may keep its data on a dataset: a gap the state model names ([decision 0094](../decisions/0094-one-state-model.md)) |
+| `X-AtomosOperatorService=<name>` | The mark, which systemd reads past, by which the build's audit of the finished image knows the state directory as a service's of the operator's, and so as that gap, rather than refuse it as one the state model does not know |
 | `ReadOnlyPaths=`, `RequiresMountsFor=` | Each path `reads` names: there, or the service does not start and says why; waited for, where a mount brings it |
 | `Type=exec` | Up once the program has been started: one that is not there, or cannot be run, is a unit that failed |
 | `Restart=on-failure` | Started again when it fails, never when it was stopped on purpose |
@@ -154,6 +155,7 @@ Restart=on-failure
 DynamicUser=yes
 StateDirectory=releases
 RuntimeDirectory=releases
+X-AtomosOperatorService=releases
 ReadOnlyPaths=/srv/work/releases
 
 # Decided by atomos, not by the service (§12).

@@ -34,7 +34,7 @@ What the build writes for it:
 - **The fetcher**, `atomos-feeds.service`, through
   [`systemd-unit`](systemd-unit.md) and so under the baseline every unit
   carries: `atomos-feeds fetch`, as its own account `atomos-feeds`,
-  which owns `/var/lib/atomos-feeds` (§12b: the zones outlive each run),
+  which owns `/var/lib/atomos-feeds` (§12b: the zones and lists outlive each run -- and each start of the machine where it has a pool, which keeps the directory as a dataset of its own, `<pool>/atomos-feeds` ([decision 0094](../decisions/0094-one-state-model.md)); without one they are in memory, and the resolver refuses nothing a feed lists, and the firewall drops nothing a list names, from a start until a fetch succeeds, said as the warning `state-in-memory`, which stops the build until it is acknowledged),
   with the internet and nothing else, up once executed (`Type=exec`, so
   the boot never waits for the world), at boot and from
   `atomos-feeds.timer` every quarter of an hour, spread over two minutes;

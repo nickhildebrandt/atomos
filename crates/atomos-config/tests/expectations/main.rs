@@ -28,6 +28,7 @@ mod packages;
 mod postgres;
 mod services;
 mod ssh;
+mod state;
 mod storage;
 mod system;
 mod time;

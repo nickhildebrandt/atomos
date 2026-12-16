@@ -4,24 +4,44 @@
 //! (decision 0078, §7: every parser boundary): what `tpm2_nvreadpublic`
 //! said of the counter and what `tpm2_nvread` wrote of it, read from a
 //! directory of `/run` before anything is judged by it -- and, where the
-//! TPM refused the unit, the record of what it refused. The input's first
-//! eight bytes are the count, the rest the public area's text, and the same
-//! text the record. Whatever it is, the reader refuses it or reads the count
-//! it was handed, the same each time, and the record is named a refusal or
-//! no record of the unit's -- never a crash.
+//! TPM refused the unit, the record of what it refused; and the record
+//! beside the counter of the last version proven (decision 0094), read the
+//! same way, held to the policy of PCR 7 it is written under. The input's
+//! first eight bytes are the count, the next 32 the policy, the rest the
+//! public area's text, and the same text the record. Whatever it is, each
+//! reader refuses it or reads the count it was handed, the same each time,
+//! and the record is named a refusal or no record of the unit's -- never a
+//! crash.
 
-use atomos_image::floor::{Error, SIZE, read, refused};
+use atomos_image::floor::{Error, SIZE, proven, read, refused};
 
 /// One run: read the counter, and hold what is read to what it says; read
-/// the record, and hold what it names to what it says.
+/// the record of the last version proven the same way, and hold it to what
+/// it is written as; read the record of what was refused, and hold what it
+/// names to what it says.
 fn exercise(data: &[u8]) {
-    let (count, public) = data.split_at(data.len().min(SIZE));
+    let (count, rest) = data.split_at(data.len().min(SIZE));
+    let (policy, public) = rest.split_at(rest.len().min(32));
     let public = String::from_utf8_lossy(public);
     if let Ok(floor) = read(&public, count) {
         assert_eq!(count.len(), SIZE);
         assert_eq!(floor.count.to_be_bytes(), count);
         assert_eq!(read(&public, count), Ok(floor));
         let _ = floor.day();
+    }
+    for value in [Some(count), None] {
+        let found = proven::read(&public, policy, value);
+        assert_eq!(proven::read(&public, policy, value), found);
+        match found {
+            Ok(proven::Found::Record(record)) => {
+                assert_eq!(value.map(<[u8]>::to_vec), Some(proven::written(record.count).to_vec()));
+                assert_eq!(record.day().is_none(), record.count == 0);
+            }
+            Ok(proven::Found::Unwritten | proven::Found::Unbound) => {}
+            Err(error) => {
+                let _ = error.to_string();
+            }
+        }
     }
     let named = refused(&public);
     assert_eq!(refused(&public), named);

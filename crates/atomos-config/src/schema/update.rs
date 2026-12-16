@@ -103,10 +103,21 @@ pub const FLOOR: &str = "atomos-update-floor.service";
 /// `systemd-bless-boot` marked it good: on every boot that is not on trial.
 pub const RAISE: &str = "atomos-update-raise.service";
 
+/// How long [`RAISE`] may take, in seconds, as its `TimeoutStartSec=`
+/// says: five minutes for the clock, five of tries for the record and five
+/// for the counting, and five to spare. What the claims that read the
+/// counter and the record wait for it at the most, its end not seen.
+pub const RAISE_TIMEOUT: u32 = 1200;
+
 /// The NV index of the TPM's counter, `atomos_image::floor::INDEX`, which
 /// this crate cannot reach: the claim reads the counter by it, and the
 /// engine's test holds the two to each other.
 pub const FLOOR_INDEX: u32 = 0x01A7_0001;
+
+/// The NV index of the record beside the counter of the last version proven
+/// and marked good, `atomos_image::floor::proven::INDEX` (decision 0094),
+/// held to it the same way.
+pub const PROVEN_INDEX: u32 = 0x01A7_0002;
 
 /// The day a count of 1 stands for, as days since 1970-01-01,
 /// `atomos_image::floor::EPOCH_DAY`, held to it the same way.

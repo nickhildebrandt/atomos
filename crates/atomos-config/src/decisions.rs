@@ -36,6 +36,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(threats(config));
     out.extend(reputation(config));
     out.push(persistence(config));
+    out.extend(state(config));
     out.extend(filesystem(config));
     out.extend(arc(config));
     out.push(journal(config));
@@ -572,6 +573,59 @@ fn persistence(config: &Config) -> Decision {
              installer makes of the hardware do not run"
         ),
     }
+}
+
+/// Where the machine's services keep what outlives a start (decision 0094):
+/// on the first pool, each place a dataset of its own; without a
+/// pool, in memory and lost at every start, by design; and the last version
+/// proven and marked good, where the machine takes updates, in its TPM.
+fn state(config: &Config) -> Vec<Decision> {
+    let places = config.state_places();
+    let mut out = Vec::new();
+    if !places.is_empty() {
+        let held: Vec<&str> = places.iter().map(|place| place.holds).collect();
+        out.push(match config.state_pool() {
+            Some(pool) => Decision {
+                about: "state",
+                decided: format!("kept on the pool {}: {}", pool.name.value, held.join(", ")),
+                because: format!(
+                    "the machine has a pool, so each place its services keep state in is a \
+                     dataset of its own on it, which outlives a boot: {}",
+                    places
+                        .iter()
+                        .map(|place| format!(
+                            "{}/{} at {}",
+                            pool.name.value, place.dataset, place.path
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            },
+            None => Decision {
+                about: "state",
+                decided: format!("in memory, lost at every boot: {}", held.join(", ")),
+                because: format!(
+                    "no pool is declared to keep it on, so {}",
+                    places
+                        .iter()
+                        .map(|place| format!("the machine loses {}", place.lost))
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ),
+            },
+        });
+    }
+    if config.published.is_some() {
+        out.push(Decision {
+            about: "state",
+            decided: "the last version proven and marked good kept in the TPM".to_owned(),
+            because: "the machine takes updates, and what holds a version while the TPM's \
+                      minimum is ahead of the clock outlives every boot, with a pool or \
+                      without (decision 0078)"
+                .to_owned(),
+        });
+    }
+    out
 }
 
 /// The filesystem of the pools, for a machine with any: ZFS, the one

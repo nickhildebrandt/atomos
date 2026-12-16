@@ -41,6 +41,7 @@ mod packages;
 mod postgres;
 mod services;
 mod ssh;
+mod state;
 mod storage;
 mod system;
 pub(crate) mod time;
@@ -1381,6 +1382,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(vault::derive(config));
     out.extend(dyndns::derive(config));
     out.extend(storage::derive(config));
+    out.extend(state::derive(config));
     out.extend(backup::derive(config));
     out.push(machine_id(config));
     out.extend(mounts::derive(config));

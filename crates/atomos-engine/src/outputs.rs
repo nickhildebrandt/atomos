@@ -395,8 +395,8 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 /// machine creates the pool on at its first start (Q-370), its GUID
 /// `partition`. A disk of `bytes` that does not hold that, with the least a
 /// member of the pool is -- of the first pool, its share of the room it
-/// reserves for the journal and the runtime vault (Q-287) -- is refused
-/// (Q-070). `system` in slot A, as every boot disk carries it, B empty
+/// reserves for the journal, the runtime vault and what the services keep
+/// (Q-287, decision 0094) -- is refused (Q-070). `system` in slot A, as every boot disk carries it, B empty
 /// (decision 0061): a disk of its own, laid out whole; beside other systems
 /// is the installer's (roadmap M8.15).
 ///
@@ -422,7 +422,8 @@ pub fn installed_disk<'a>(
         .find(|declared| declared.name.value == pool)
         .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
     // The least the pool's partition is: on the first pool, room for what
-    // it reserves for the journal and the runtime vault (Q-287).
+    // it reserves for the journal, the runtime vault and what the services
+    // keep (Q-287).
     let least = config
         .least_member(&declared.name.value)
         .ok_or_else(|| Error::Unkept(declared.name.value.clone()))?;

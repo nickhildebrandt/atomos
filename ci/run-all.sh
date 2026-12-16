@@ -2345,6 +2345,8 @@ for path in paths:
         name = follows.group(1) if follows else "?"
         if reason is not None and any(form.fullmatch(reason) for form in forms):
             print(f"FORMED\t{where}\t{name}")
+            if forms[0].fullmatch(reason):
+                print(f"ORACLE\t{where}\t{name}\t{where.split(os.sep)[1]}")
         else:
             print(f"IGNORE\t{where}\t{name}\t{code.count(chr(10), 0, m.start()) + 1}\t{reason or str()}")
     if where.split(os.sep)[2:3] != ["tests"]:
@@ -2361,7 +2363,8 @@ print(ignored)
         fail "the tests' gates could not be read (§5d rule 33)"
         return
     fi
-    local count="${found##*$'\n'}" kind path test at said off=0 listing=0
+    local count="${found##*$'\n'}" kind path test at said off=0 listing=0 oracles=0
+    oracle_groups
     while IFS=$'\t' read -r kind path test at said; do
         case "$kind" in
             FAIL)
@@ -2369,6 +2372,12 @@ print(ignored)
                 action "$test" ;;
             FORMED)
                 [ -n "${excepted["$path"$'\t'"$test"]+listed}" ] && excepted["$path"$'\t'"$test"]=2 ;;
+            ORACLE)
+                oracles=$((oracles + 1))
+                # Its crate's name, where another line says the test's.
+                oracle_registered "$at" "$test" && continue
+                fail "$path ignores $test as an oracle the mechanism stage runs, and none of its oracle groups names it (§5d rule 33)"
+                action "add a group \"$at:<programs>:<the test's name or a part of it>\" to oracle_groups in ci/run-all.sh, the programs it needs named" ;;
             IGNORE)
                 off=$((off + 1))
                 if [ -n "${excepted["$path"$'\t'"$test"]+listed}" ]; then
@@ -2392,7 +2401,23 @@ print(ignored)
         esac
         action "take the line out: the list only shrinks"
     done
-    note "$count ignored test(s): $off for a reason of neither form, $listing of them on ci/ignore-reasons.tsv"
+    note "$count ignored test(s): $off for a reason of neither form, $listing of them on ci/ignore-reasons.tsv; $oracles oracle(s), each named by a group of the mechanism stage"
+}
+
+# Whether an oracle group of the mechanism stage (oracle_groups) runs the
+# test $2 of the crate $1: a group of the crate that names no test -- it
+# runs every ignored one -- or one whose filter is part of the test's name,
+# as cargo's filter matches. An oracle no group names is ignored and never
+# run: a check nobody notices losing (the review of 2026-12-16, finding 4).
+oracle_registered() {
+    local group rest
+    for group in "${ORACLE_GROUPS[@]}"; do
+        [ "${group%%:*}" = "$1" ] || continue
+        rest="${group#*:}"
+        [ "$rest" = "${rest%%:*}" ] && return 0
+        case "$2" in *"${rest#*:}"*) return 0 ;; esac
+    done
+    return 1
 }
 
 check_property_cases() {
@@ -5567,43 +5592,12 @@ cargo_test_step() {
 
 # The tests that ask a reference implementation, of every crate or of the
 # crates named: the commit tier asks those of the crates it tests.
-oracle_tests() {
-    # Tests that consult a reference implementation. §3 permits it -- a test
-    # runs on our machines and a build runs on the operator's -- but a test
-    # that failed where the tool is absent would make it a dependency of the
-    # suite, which is what §3 moved it out of. So they are #[ignore]d and run
-    # from here, and their absence is a reported skip rather than silence.
-    #
-    # §7: where this project writes a file in somebody else's grammar and that
-    # tool can be asked whether the file is valid, it is asked. `nft --check`
-    # wants CAP_NET_ADMIN, so it runs in a network namespace of its own --
-    # `unshare` is the util-linux binary that arranges that unprivileged.
-    #
-    # One group per tool set, rather than one skip for all of them: a machine
-    # without nftables would otherwise stop asking unsquashfs as well, and a
-    # check that goes away because an unrelated tool is missing is a check
-    # nobody notices losing.
-    #
-    # A group may end in a third field naming one test. That is for an oracle
-    # whose tool has nothing to do with the rest of its crate's: the package
-    # names a driver category asks for are checked against a real package index,
-    # and a machine without nftables has no reason to stop asking that.
-    #
-    # The word `network` among the tools names no program: it says the group's
-    # tests reach the internet, and are compiled behind the crate's `network`
-    # feature, as its suites over the network are -- so the group is built with
-    # that feature, and a build without it leaves them out rather than failing
-    # on a machine that has no way out.
-    #
-    # Nor does the word `pinned`: it says the group's programs are Debian's
-    # as an image installs them, pinned in ci/oracles/packages.lock and laid
-    # out by `cargo xtask oracles lay` (decision 0077), which the group's
-    # tests lay over the machine's /usr and /etc in a namespace of their own
-    # -- named to them in ATOMOS_ORACLES. Its tools are looked for there, and
-    # one that is not there fails the group rather than skipping it: nothing
-    # of it is the machine's to install, and a machine without it is every
-    # machine.
-    local oracle_crates=(
+# The oracle groups of the mechanism stage (oracle_tests), in ORACLE_GROUPS:
+# each a crate, the programs its tests need, and -- after a second colon --
+# the filter that names its tests, where it names some. What the contract
+# stage holds every oracle test to (check_test_gates) as well.
+oracle_groups() {
+    ORACLE_GROUPS=(
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
@@ -5748,6 +5742,8 @@ oracle_tests() {
         # The claim that the TPM's counter is the day of the version that runs
         # (decision 0078), as the claim asks it, of a stand-in counter.
         "atomos-config:timeout bash date od tr cat systemctl journalctl:the_floor_claim_"
+        # And the record's breaker, the TPM's tools stood in for.
+        "atomos-config:sh od tr cp:the_record_s_breaker_"
         # The claim that boot-complete.target is ordered after every check it
         # requires, as the claim asks it, of a stand-in systemctl.
         "atomos-config:bash:the_ordering_claim_"
@@ -5788,6 +5784,14 @@ oracle_tests() {
         # The DHCP server a breaker stands for, asked by busybox's client in
         # a network namespace of its own, alone and beside a way out.
         "atomos-testd:unshare nsenter ip busybox:a_client_without_an_address_is_answered"
+        # And the prober's DHCP starvation in each of its manners, against a
+        # server of the daemon's own that nothing stands in front of, its
+        # offers and acknowledgements counted (decision 0086).
+        "atomos-testd:unshare nsenter ip busybox:a_flood_of_made_up_clients_is_sent"
+        # The XDP program as Debian's clang-19 compiles it, read by aya's
+        # reader as the loader reads it: its maps, its program, the same
+        # bytes twice, and the digest the build pins (decision 0086).
+        "atomos-node:/usr/bin/clang-19"
         # The Btrfs a test stands in for a file system mounted by its label,
         # held to the filesystem mkfs.btrfs makes, but for what the
         # configuration decides (Q-118, M3.24).
@@ -5831,6 +5835,26 @@ oracle_tests() {
         "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_clear sh grep od tr:the_tpm_s_counter_"
         "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_changeauth sh grep:a_tpm_that_does_not_answer_"
         "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine sh grep:a_counter_another_counter_"
+        # And the record beside it of the last version proven (decision
+        # 0094): written under PCR 7's policy alone and refused once PCR 7
+        # moved, one written under another state replaced, one taken away
+        # or another program's never written.
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_createpolicy tpm2_flushcontext tpm2_pcrextend sh grep:the_record_of_the_last_version_proven_"
+        # Oracles no group named until the contract stage asked
+        # (check_test_gates, the review of 2026-12-16, finding 4).
+        "atomos-cli:/usr/sbin/fsck.fat mtype mdir:fsck_fat_finds_the_installed_esp_clean"
+        "atomos-cli:git ssh-keygen:git_signs_with_the_"
+        "atomos-cli:openssl:openssl_verifies_an_issued_postgresql_client"
+        "atomos-config:sh cat grep sed tail head awk mktemp mv:the_command_holds_the_place_"
+        "atomos-config:bash cat tail tr:the_entry_started_is_the_version_named"
+        "atomos-config:bash cat tail tr:a_firmware_variable_is_read_whole"
+        "atomos-config:bash sh grep:the_units_claim_reads_a_quoted_name"
+        "atomos-config:sh:the_minimum_is_raised_marked_good"
+        "atomos-config:bash sed:the_root_s_claims_are_bash"
+        "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"
+        "atomos-testd:unshare nsenter ip /usr/sbin/nft busybox:a_forged_handshake_is_answered"
+        "atomos-vault:git ssh-keygen:ssh_keygen"
+        "atomos-vault:git ssh-keygen:git_signs_with_the_key_atomos_wrote"
         # The file a generated WireGuard peer is handed (Q-158), as wg-quick
         # strips it and the kernel's interface takes it, in a namespace.
         "atomos-engine:wg wg-quick ip unshare:wireguard_takes_the_file"
@@ -5872,6 +5896,46 @@ oracle_tests() {
         # the file system's edge, a tmpfs mounted beneath a repository.
         "atomos-revision:unshare newuidmap:in_a_namespace_"
     )
+}
+
+oracle_tests() {
+    # Tests that consult a reference implementation. §3 permits it -- a test
+    # runs on our machines and a build runs on the operator's -- but a test
+    # that failed where the tool is absent would make it a dependency of the
+    # suite, which is what §3 moved it out of. So they are #[ignore]d and run
+    # from here, and their absence is a reported skip rather than silence.
+    #
+    # §7: where this project writes a file in somebody else's grammar and that
+    # tool can be asked whether the file is valid, it is asked. `nft --check`
+    # wants CAP_NET_ADMIN, so it runs in a network namespace of its own --
+    # `unshare` is the util-linux binary that arranges that unprivileged.
+    #
+    # One group per tool set, rather than one skip for all of them: a machine
+    # without nftables would otherwise stop asking unsquashfs as well, and a
+    # check that goes away because an unrelated tool is missing is a check
+    # nobody notices losing.
+    #
+    # A group may end in a third field naming one test. That is for an oracle
+    # whose tool has nothing to do with the rest of its crate's: the package
+    # names a driver category asks for are checked against a real package index,
+    # and a machine without nftables has no reason to stop asking that.
+    #
+    # The word `network` among the tools names no program: it says the group's
+    # tests reach the internet, and are compiled behind the crate's `network`
+    # feature, as its suites over the network are -- so the group is built with
+    # that feature, and a build without it leaves them out rather than failing
+    # on a machine that has no way out.
+    #
+    # Nor does the word `pinned`: it says the group's programs are Debian's
+    # as an image installs them, pinned in ci/oracles/packages.lock and laid
+    # out by `cargo xtask oracles lay` (decision 0077), which the group's
+    # tests lay over the machine's /usr and /etc in a namespace of their own
+    # -- named to them in ATOMOS_ORACLES. Its tools are looked for there, and
+    # one that is not there fails the group rather than skipping it: nothing
+    # of it is the machine's to install, and a machine without it is every
+    # machine.
+    oracle_groups
+    local oracle_crates=("${ORACLE_GROUPS[@]}")
     local group
     for group in "${oracle_crates[@]}"; do
         local crate="${group%%:*}" rest="${group#*:}"

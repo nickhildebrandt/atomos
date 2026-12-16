@@ -838,10 +838,15 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
 
 /// A pool with no datasets is formatted, assigned a disk, and never mounted
 /// -- but one that holds the backups, whose datasets are the ones its hub
-/// receives (Q-454).
+/// receives (Q-454), and the one that keeps the state the machine's
+/// services keep, a dataset of its own for each place (decision 0094).
 fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
+    let keeping = config.state_pool();
     for pool in &config.pools {
-        if !pool.datasets.is_empty() || pool.holds.is_some() {
+        if !pool.datasets.is_empty()
+            || pool.holds.is_some()
+            || keeping.is_some_and(|kept| std::ptr::eq(kept, pool))
+        {
             continue;
         }
         return Err(Contradiction {
@@ -855,7 +860,8 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
             related: Vec::new(),
             remedy: "the installer would claim disks for this pool and nothing would ever use \
                      it. Add a dataset with a mount point, let it hold the site's backups \
-                     (`holds: backups`), or remove the pool"
+                     (`holds: backups`), make it the first pool where the machine's services \
+                     keep state, or remove the pool"
                 .to_owned(),
         }
         .at());
@@ -1168,8 +1174,8 @@ fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> 
     Ok(())
 }
 
-/// A virtual machine's first pool holds the room its journal and its
-/// runtime vault keep (Q-287): the partition the build makes for it is at
+/// A virtual machine's first pool holds the room its journal, its
+/// runtime vault and its services' kept state keep (Q-287, decision 0094): the partition the build makes for it is at
 /// least [`Config::least_member`] -- what OpenZFS leaves a pool of that size,
 /// [`crate::schema::storage::reservable`], holds what is reserved there --
 /// or the machine that creates the pool could not keep the journal's room,

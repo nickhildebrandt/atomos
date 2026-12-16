@@ -4,8 +4,8 @@
 
 use indoc::indoc;
 
-use super::{VM, accepts, pool};
-use crate::common::refusals::expect_contradiction;
+use super::{VM, accepts, accepts_on, gateway, pool};
+use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 
 #[test]
 fn integrity_enforcement_against_one_disk_is_the_canonical_contradiction() {
@@ -177,6 +177,36 @@ fn a_pool_that_is_never_mounted_is_rejected() {
     let c = expect_contradiction(&pool("- name: data\n  disks: 2\n"));
     assert!(c.problem.contains("never mounted"), "{}", c.problem);
     assert!(c.remedy.contains("claim disks"), "{}", c.remedy);
+}
+
+#[test]
+fn the_first_pool_of_a_machine_that_keeps_state_is_mounted_by_its_places() {
+    // Decision 0094: a router's leases and threat zones are each a dataset
+    // of their own on the first pool, which needs no dataset of its own to
+    // be used -- and a second pool with none is used by nothing still.
+    let router = |pools: &str| {
+        format!(
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
+             role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             pools:\n{pools}"
+        )
+    };
+    let first = "  - name: state\n    disks: 2\n";
+    let config = accepts_on(&gateway(20), &router(first));
+    assert_eq!(
+        config.state_pool().map(|pool| pool.name.value.as_str()),
+        Some("state")
+    );
+    let c = expect_contradiction_on(
+        &gateway(20),
+        &router(&format!("{first}  - name: extra\n    disks: 2\n")),
+    );
+    assert!(
+        c.problem.contains("\"extra\" is never mounted"),
+        "{}",
+        c.problem
+    );
+    assert!(c.remedy.contains("keep state"), "{}", c.remedy);
 }
 
 #[test]

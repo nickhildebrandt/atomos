@@ -207,6 +207,71 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
 }
 
 #[test]
+fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_version_anchored() {
+    // Decision 0094: a machine that hands out addresses keeps Kea's leases
+    // -- and, as a provider, the threat feeds' zones -- on its first pool,
+    // or in memory without one; one that keeps nothing says nothing of it.
+    let leased = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+                  vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: wan\n    \
+                  internet: exposed\n";
+    let router = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                  provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let kept = decided_on(leased, &format!("{router}{WITH_A_POOL}"));
+    let said = all_about(&kept, "state");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        said[0].decided,
+        "kept on the pool data: Kea's leases, the threat feeds' zones and lists and what the \
+         fetcher knows of each"
+    );
+    assert!(
+        said[0].because.ends_with(
+            "data/atomos-kea at /var/lib/kea, data/atomos-feeds at /var/lib/atomos-feeds"
+        ),
+        "{said:?}"
+    );
+    let lost = decided_on(leased, router);
+    let said = all_about(&lost, "state");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0]
+            .decided
+            .starts_with("in memory, lost at every boot: Kea's leases"),
+        "{said:?}"
+    );
+    assert!(
+        said[0].because.starts_with(
+            "no pool is declared to keep it on, so the machine loses \
+                                     every lease Kea handed out"
+        ),
+        "{said:?}"
+    );
+    let unkept = decided(WITH_A_POOL);
+    let none: [&Decision; 0] = [];
+    assert_eq!(all_about(&unkept, "state"), none);
+    // A machine that takes updates keeps the last version proven in its
+    // TPM, with a pool or without.
+    let mut updated = on(leased, router).expect("the fixture assembles");
+    updated.published = Some(atomos_config::schema::update::Published {
+        project: "home".to_owned(),
+        from: "https://images.example.net/home/".to_owned(),
+        at: atomos_config::error::Location { line: 9, column: 9 },
+        administrators: Vec::new(),
+    });
+    let anchored = derive(&updated);
+    let said = all_about(&anchored, "state");
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(
+        said[1].decided,
+        "the last version proven and marked good kept in the TPM"
+    );
+    assert!(
+        said[1].because.contains("with a pool or without"),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn the_journal_says_where_it_is_kept_how_long_and_how_much() {
     // Q-136: on the first pool where there is one, in memory where there is
     // not -- and whether the days and the size are somebody's or atomos's.

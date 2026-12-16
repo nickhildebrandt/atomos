@@ -228,6 +228,12 @@ entries! {
     /// only by the project's acknowledgement.
     FIREWALL_THREAT_PROTECTION_OFF = "firewall-threat-protection-off", Security, true, true,
         "The firewall drops nothing the threat feeds list";
+    /// What the machine's services keep that protects somebody -- Kea's
+    /// leases, the DNS threat feeds' zones -- in memory, on a machine with
+    /// no pool, and lost at every start (decision 0094): weighed by the risk
+    /// analysis, and required wherever it is raised.
+    STATE_IN_MEMORY = "state-in-memory", Security, true, true,
+        "What the machine's services keep is in memory, and lost at every reboot";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,

@@ -27,6 +27,7 @@ use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
 use atomos_vault::administrator::{Administrator, Day};
 
+use crate::floor::{Lost, Proven};
 use crate::settings::Settings;
 
 /// The name the device-mapper gives the verified root, as `atomos-init`
@@ -101,18 +102,15 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The record of the last version proven and marked good is not one.
+    /// The record of the last version proven and marked good, as the TPM
+    /// keeps it, was not read, or is another program's index: neither read
+    /// as a record nor written.
     #[error(
-        "{} holds no version on a line, as atomos-update floor raise records the last version \
-         proven and marked good: while the minimum is ahead of the clock, the check of the \
-         boot's assessment fails for it, closed, until a version marked good records itself \
-         again",
-        path.display()
+        "the record of the last version proven and marked good, as atomos-update-floor.service \
+         read it from this machine's TPM into {}, is neither read nor written",
+        atomos_image::floor::DIRECTORY
     )]
-    Unrecorded {
-        /// The record.
-        path: PathBuf,
-    },
+    Unrecorded(#[source] atomos_image::floor::proven::Error),
     /// Not started from a slot of a disk the kernel knows.
     #[error("{why}: the machine runs from no slot an update could leave alone")]
     Slotless {
@@ -218,8 +216,9 @@ pub struct Disk {
 pub struct Runs {
     /// The name of the UKI systemd-boot started ([`Machine::version`]).
     pub version: String,
-    /// Who signed the manifest that proves it, or why none does.
-    pub proof: Result<String, crate::proof::Unproven>,
+    /// What proves it -- who signed the manifest beside its UKI, and as
+    /// what -- or why nothing does.
+    pub proof: Result<crate::proof::Proof, crate::proof::Unproven>,
 }
 
 impl Machine {
@@ -333,67 +332,112 @@ impl Machine {
     }
 
     /// The last version a manifest proved and the machine marked good, as
-    /// `atomos-update floor raise` recorded it under
-    /// [`atomos_image::floor::STATE`] ([`Machine::record_proven`]): none
-    /// where nothing was recorded.
+    /// the unit that reads the minimum read the TPM's record of it into
+    /// [`atomos_image::floor::DIRECTORY`] (decision 0094): lost where the TPM
+    /// said it holds no index at the record's handle -- none marked good yet,
+    /// or taken away -- where the index there holds no version, never
+    /// written or written as none, and where it is of the record's shape
+    /// under another Secure Boot state. A record of none is lost as a record
+    /// taken away is: no start writes one, and a TPM tells no first start
+    /// from one after the counter and the record were taken away.
     ///
     /// # Errors
     ///
-    /// [`Error::Read`] for a record that does not read, and
-    /// [`Error::Unrecorded`] for one that is not a version on a line.
-    pub fn proven(&self) -> Result<Option<String>, Error> {
-        let path = self.proven_at();
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(source) => return Err(Error::Read { path, source }),
+    /// [`Error::Unfloored`] for what is there and does not read, and
+    /// [`Error::Unrecorded`] for a record the TPM refused to say, another
+    /// program's index at its handle, one not of its size, or nothing left
+    /// of it at all -- none of which is taken for a record taken away.
+    pub fn proven(&self) -> Result<Proven, Error> {
+        use atomos_image::floor::proven::{
+            self, ABSENT, Error as Unread, FAILED, Found, POLICY, PUBLIC, VALUE,
         };
-        text.strip_suffix('\n')
-            .filter(|version| crate::floor::day_of(version).is_some())
-            .filter(|version| version.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-            .map(|version| Some(version.to_owned()))
-            .ok_or(Error::Unrecorded { path })
+        if let Some(failed) = self.left(FAILED)? {
+            return Err(Error::Unrecorded(Unread::from(
+                atomos_image::floor::refused(&String::from_utf8_lossy(&failed)),
+            )));
+        }
+        if self.left(ABSENT)?.is_some() {
+            return Ok(Proven::Lost(Lost::Absent));
+        }
+        let Some(public) = self.left(PUBLIC)? else {
+            return Err(Error::Unrecorded(Unread::Unleft));
+        };
+        let policy = self.left(POLICY)?.unwrap_or_default();
+        let value = self.left(VALUE)?;
+        let found = proven::read(&String::from_utf8_lossy(&public), &policy, value.as_deref())
+            .map_err(Error::Unrecorded)?;
+        Ok(match found {
+            Found::Record(record) => record.day().map_or(Proven::Lost(Lost::Empty), |day| {
+                Proven::Of(Day::at(0).days_later(day))
+            }),
+            Found::Unwritten => Proven::Lost(Lost::Empty),
+            Found::Unbound => Proven::Lost(Lost::Unbound),
+        })
     }
 
-    /// `version`, proven and marked good, recorded as the last such
-    /// ([`Machine::proven`]) where it is later than the one recorded, or
-    /// none or no version is: written beside and renamed over it, synced,
-    /// so that a power cut leaves the one or the other. Whether it was
-    /// recorded.
+    /// The record raised to `day`, the day of the version proven and marked
+    /// good, where `recorded` -- what [`Machine::proven`] read -- is of an
+    /// earlier day, or lost as the TPM said it -- none there, none written,
+    /// or written under another Secure Boot state, which is then taken away
+    /// first: what it is to be written as left in
+    /// [`atomos_image::floor::DIRECTORY`] for the unit's commands to write
+    /// ([`atomos_image::floor::proven::NEXT`]), and the mark to take it away
+    /// first beside it ([`atomos_image::floor::proven::REPLACE`]). A record
+    /// not read is never written: it may hold a later day than the version
+    /// that runs. Otherwise nothing is left there. Whether it is to be
+    /// raised.
     ///
     /// # Errors
     ///
-    /// [`Error::Write`] where it could not be written.
-    pub fn record_proven(&self, version: &str) -> Result<bool, Error> {
-        if self
-            .proven()
-            .ok()
-            .flatten()
-            .is_some_and(|recorded| recorded.as_str() >= version)
-        {
-            return Ok(false);
-        }
-        let path = self.proven_at();
-        let staged = path.with_extension("new");
-        let written = std::fs::File::create(&staged)
-            .and_then(|mut file| {
-                std::io::Write::write_all(&mut file, format!("{version}\n").as_bytes())?;
-                file.sync_all()
-            })
-            .and_then(|()| std::fs::rename(&staged, &path))
-            .and_then(|()| {
-                path.parent().map_or(Ok(()), |directory| {
-                    std::fs::File::open(directory)?.sync_all()
-                })
-            });
-        written.map_err(|source| Error::Write { path, source })?;
-        Ok(true)
+    /// [`Error::Write`] where it could not be left there, or what was left
+    /// before not taken away.
+    pub fn record_next(&self, day: Day, recorded: Proven) -> Result<bool, Error> {
+        use atomos_image::floor::proven::{NEXT, REPLACE, written};
+        let (raised, replaced) = match recorded {
+            Proven::Of(before) => (day > before, false),
+            Proven::Lost(Lost::Absent | Lost::Empty) => (true, false),
+            Proven::Lost(Lost::Unbound) => (true, true),
+            Proven::Lost(Lost::Unread) => (false, false),
+        };
+        // The mark first: a record left to be written without it would be
+        // written into an index of another policy, which the TPM refuses.
+        let replace = self.floored(REPLACE);
+        let done = if replaced {
+            std::fs::write(&replace, b"")
+        } else {
+            removed(&replace)
+        };
+        done.map_err(|source| Error::Write {
+            path: replace,
+            source,
+        })?;
+        let next = self.floored(NEXT);
+        let done = if raised {
+            std::fs::write(&next, written(atomos_image::floor::count(day.number())))
+        } else {
+            removed(&next)
+        };
+        done.map_err(|source| Error::Write { path: next, source })?;
+        Ok(raised)
     }
 
-    /// Where [`Machine::proven`] is recorded, under the root.
-    fn proven_at(&self) -> PathBuf {
-        self.path(atomos_image::floor::STATE.trim_start_matches('/'))
-            .join(atomos_image::floor::PROVEN)
+    /// `file` of [`atomos_image::floor::DIRECTORY`], under the root.
+    fn floored(&self, file: &str) -> PathBuf {
+        self.path(&format!(
+            "{}/{file}",
+            atomos_image::floor::DIRECTORY.trim_start_matches('/')
+        ))
+    }
+
+    /// What the unit that reads the minimum left in
+    /// [`atomos_image::floor::DIRECTORY`] as `file`; none where it left none.
+    fn left(&self, file: &str) -> Result<Option<Vec<u8>>, Error> {
+        let path = self.floored(file);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(Error::Unfloored { path, source }),
+        }
     }
 
     /// The minimum version the machine's TPM holds, as its unit read it
@@ -411,14 +455,7 @@ impl Machine {
     pub fn floor(&self) -> Result<atomos_image::floor::Floor, Error> {
         use atomos_image::floor::{COUNT, DIRECTORY, FAILED, PUBLIC, named, read, refused};
         let directory = DIRECTORY.trim_start_matches('/');
-        let left = |file: &str| {
-            let path = self.path(&format!("{directory}/{file}"));
-            match std::fs::read(&path) {
-                Ok(bytes) => Ok(Some(bytes)),
-                Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(source) => Err(Error::Unfloored { path, source }),
-            }
-        };
+        let left = |file: &str| self.left(file);
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         let public = left(PUBLIC)?;
         if let Some(failed) = left(FAILED)? {
@@ -720,5 +757,13 @@ impl Machine {
             });
         }
         Ok((disk.clone(), number))
+    }
+}
+
+/// `path` taken away, where it is there.
+fn removed(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(source) if source.kind() != std::io::ErrorKind::NotFound => Err(source),
+        _ => Ok(()),
     }
 }
