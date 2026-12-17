@@ -914,7 +914,13 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
         &mut answers,
         settling::PROBER_PAUSE,
         clock,
-        |answer| matches!(answer, Answer::Failed(_)),
+        |answer| {
+            if matches!(answer, Answer::Failed(_)) {
+                settling::Standing::Awaited
+            } else {
+                settling::Standing::Settled
+            }
+        },
         // Asked again of a machine that may have settled since.
         |claim| prober.answered_again(claim, afresh),
         |claim, answer| {

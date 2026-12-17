@@ -70,50 +70,83 @@ impl Clock for Monotonic {
     }
 }
 
-/// The answers of a pass that has just ended, settled: each that is not
-/// `unsettled` handed to `tell` at once, and the rest asked again by `ask`,
-/// every `pause`, until each is settled or [`SETTLING`] has passed since
-/// now -- which, the window being longer than nothing, asks each at least
-/// once more. Each answer is handed to `tell` once, as soon as it is final:
-/// what is settled at once, what settles when asked again, and at the end
-/// what still is not, as it last answered. A claim `ask` has no answer for
-/// keeps the one it had.
+/// What an answer of a pass asks of the settling that follows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// Final: said at once, and never asked again.
+    Settled,
+    /// Not yet what the machine settles into: asked again until it settles
+    /// or the window is over -- the machine is given its window for it.
+    Awaited,
+    /// Asked once more when the window that what is [`Awaited`](Self::Awaited)
+    /// keeps open ends, and never waited for itself: an answer no verdict
+    /// rests on, which can only move from neither a pass nor a failure to a
+    /// pass -- a claim about what nothing builds yet.
+    Provisional,
+}
+
+/// The answers of a pass that has just ended, settled: each that `standing`
+/// says is [`Settled`](Standing::Settled) handed to `tell` at once; those
+/// [`Awaited`](Standing::Awaited) asked again by `ask`, every `pause`, until
+/// each is settled or [`SETTLING`] has passed since now -- which, the window
+/// being longer than nothing, asks each at least once more; and those
+/// [`Provisional`](Standing::Provisional) asked once more when that ends,
+/// where anything was awaited, and not waited for where nothing was. Each
+/// answer is handed to `tell` once, as soon as it is final: what is settled
+/// at once, what settles when asked again, and at the end what still is not,
+/// as it last answered. A claim `ask` has no answer for keeps the one it
+/// had.
 ///
 /// The window is looked at before each pass and not within one, so a pass
 /// begun just before it ends is finished: settling takes at most
-/// [`SETTLING`], one `pause` and one pass over what still fails, each ask
-/// bounded by its own limit. A round whose first pass took `P` ends within
-/// `P + SETTLING + pause + one pass`, which is what anybody waiting for its
-/// summary sizes the wait by.
+/// [`SETTLING`], one `pause`, one pass over what is still awaited and one
+/// over what is provisional, each ask bounded by its own limit. A round
+/// whose first pass took `P` ends within `P + SETTLING + pause + two
+/// passes`, which is what anybody waiting for its summary sizes the wait
+/// by. A round with nothing awaited ends with its first pass.
 pub(crate) fn settle<C>(
     answers: &mut [(C, Answer)],
     pause: Duration,
     clock: &impl Clock,
-    unsettled: impl Fn(&Answer) -> bool,
+    standing: impl Fn(&Answer) -> Standing,
     mut ask: impl FnMut(&C) -> Option<Answer>,
     mut tell: impl FnMut(&C, &Answer),
 ) {
     let until = clock.now() + SETTLING;
+    let is = |answer: &Answer, which: Standing| standing(answer) == which;
     for (claim, answer) in answers.iter() {
-        if !unsettled(answer) {
+        if is(answer, Standing::Settled) {
             tell(claim, answer);
         }
     }
-    while clock.now() < until && answers.iter().any(|(_, answer)| unsettled(answer)) {
-        clock.pause(pause);
+    let awaited = answers
+        .iter()
+        .any(|(_, answer)| is(answer, Standing::Awaited));
+    let mut asked_again = |which: Standing, answers: &mut [(C, Answer)]| {
         for (claim, answer) in answers.iter_mut() {
-            if unsettled(answer)
+            if is(answer, which)
                 && let Some(again) = ask(claim)
             {
                 *answer = again;
-                if !unsettled(answer) {
+                if is(answer, Standing::Settled) {
                     tell(claim, answer);
                 }
             }
         }
+    };
+    while clock.now() < until
+        && answers
+            .iter()
+            .any(|(_, answer)| is(answer, Standing::Awaited))
+    {
+        clock.pause(pause);
+        asked_again(Standing::Awaited, answers);
+    }
+    if awaited {
+        asked_again(Standing::Provisional, answers);
     }
     for (claim, answer) in answers.iter() {
-        if unsettled(answer) {
+        if !is(answer, Standing::Settled) {
             tell(claim, answer);
         }
     }
@@ -124,7 +157,7 @@ pub(crate) mod tests {
     use std::cell::{Cell, RefCell};
     use std::time::{Duration, Instant};
 
-    use super::{Clock, DAEMON_PAUSE, Monotonic, PROBER_PAUSE, SETTLING, settle};
+    use super::{Clock, DAEMON_PAUSE, Monotonic, PROBER_PAUSE, SETTLING, Standing, settle};
     use crate::answer::Answer;
 
     /// A pause the machine's own clock is made to take, brief so that the
@@ -157,8 +190,14 @@ pub(crate) mod tests {
         }
     }
 
-    fn failed(answer: &Answer) -> bool {
-        matches!(answer, Answer::Failed(_))
+    /// What failed awaited, what is about unbuilt work provisional, and the
+    /// rest settled: as the daemon's round stands each of its live claims.
+    fn failed(answer: &Answer) -> Standing {
+        match answer {
+            Answer::Failed(_) => Standing::Awaited,
+            Answer::Unbuilt(_) => Standing::Provisional,
+            _ => Standing::Settled,
+        }
     }
 
     #[test]
@@ -265,6 +304,109 @@ pub(crate) mod tests {
         );
         assert_eq!(told, [("held", Answer::Ok), ("elsewhere", Answer::Ok)]);
         assert_eq!(clock.now(), started);
+    }
+
+    #[test]
+    fn what_is_provisional_alone_is_told_at_once_and_neither_asked_again_nor_waited_for() {
+        // PF-1: a claim about what nothing builds yet decides no verdict, and
+        // a machine whose only claims that do not hold are such is answered
+        // with its first pass -- not a whole window later.
+        let clock = Moved::new();
+        let started = clock.now();
+        let mut told = Vec::new();
+        let mut answers = vec![
+            ("held", Answer::Ok),
+            ("sealed", Answer::Unbuilt("not built".to_owned())),
+        ];
+        settle(
+            &mut answers,
+            DAEMON_PAUSE,
+            &clock,
+            failed,
+            |claim| panic!("{claim} asked again"),
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
+        assert_eq!(
+            told,
+            [
+                ("held", Answer::Ok),
+                ("sealed", Answer::Unbuilt("not built".to_owned()))
+            ]
+        );
+        assert_eq!(clock.now(), started);
+    }
+
+    #[test]
+    fn what_is_provisional_is_asked_once_more_when_the_window_for_what_is_awaited_ends() {
+        // The window kept open for a claim that failed: the claim about
+        // unbuilt work is asked once more as it ends -- not every pause --
+        // and told as it then answers, after what settled within it.
+        let clock = Moved::new();
+        let ended = clock.now();
+        let asked = RefCell::new(Vec::new());
+        let mut told = Vec::new();
+        let mut answers = vec![
+            ("sealed", Answer::Unbuilt("not built".to_owned())),
+            ("lease", Answer::Failed("no lease".to_owned())),
+        ];
+        settle(
+            &mut answers,
+            DAEMON_PAUSE,
+            &clock,
+            failed,
+            |claim| {
+                asked.borrow_mut().push(*claim);
+                // The lease arrives on the third pass after the first.
+                let tries = asked.borrow().iter().filter(|id| *id == claim).count();
+                Some(match *claim {
+                    "lease" if tries < 3 => Answer::Failed("no lease".to_owned()),
+                    _ => Answer::Ok,
+                })
+            },
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
+        assert_eq!(*asked.borrow(), ["lease", "lease", "lease", "sealed"]);
+        assert_eq!(told, [("lease", Answer::Ok), ("sealed", Answer::Ok)]);
+        // Three pauses: the window ended when the lease came.
+        assert_eq!(clock.now() - ended, DAEMON_PAUSE * 3);
+    }
+
+    #[test]
+    fn a_slow_claim_that_holds_late_in_the_window_is_given_the_time_it_needs() {
+        // What settling exists for, beside a claim that is provisional: a
+        // router's clock synchronising took 36.6 s (measurement 0084).
+        let clock = Moved::new();
+        let ended = clock.now();
+        let late = Duration::from_secs(37);
+        let mut told = Vec::new();
+        let mut answers = vec![
+            ("synchronised", Answer::Failed("no source".to_owned())),
+            ("sealed", Answer::Unbuilt("not built".to_owned())),
+        ];
+        settle(
+            &mut answers,
+            DAEMON_PAUSE,
+            &clock,
+            failed,
+            |claim| {
+                Some(match *claim {
+                    "synchronised" if clock.now() - ended < late => {
+                        Answer::Failed("no source".to_owned())
+                    }
+                    "synchronised" => Answer::Ok,
+                    _ => Answer::Unbuilt("not built".to_owned()),
+                })
+            },
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
+        assert_eq!(
+            told,
+            [
+                ("synchronised", Answer::Ok),
+                ("sealed", Answer::Unbuilt("not built".to_owned()))
+            ]
+        );
+        assert_eq!(clock.now() - ended, late);
     }
 
     #[test]

@@ -153,9 +153,9 @@ again. Counted from its end, each is given at least sixty seconds after it
 was first asked. The window is looked at before each pass over what still
 fails and not within one, so the last pass is finished even where it runs
 past the sixty seconds: a round whose first pass took *P* ends within
-*P* + 60 s + one pause + one pass over what still fails, each ask bounded by
-its own limit. That is the bound anybody waiting for a round's summary
-sizes the wait by. A
+*P* + 60 s + one pause + one pass over what still fails + one over what is
+about unbuilt work (below), each ask bounded by its own limit. That is the
+bound anybody waiting for a round's summary sizes the wait by. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
@@ -165,6 +165,14 @@ once, as a test that holds only on its third try is one that failed twice, and
 asked last, once the rest has settled -- a test a machine asks of another of
 its project is asked once the networks they share answer it. Those the prober
 asks are asked [once the machine has answered](#as-the-prober).
+
+**A claim about unbuilt work is not waited for.** Its answer can only move
+from `unbuilt` to `ok`, and neither is a verdict: waiting for it decides
+nothing. It is said at once where nothing else of the round fails; where
+something does, it is asked once more as the window kept open for that
+ends, and said as it then answers. Waiting for it held every round of
+every machine with such a claim the whole sixty seconds (PF-1: 360 of the
+1,159 seconds of the office gateway's full test).
 
 **A claim a test says fails where it runs is not waited for.** A test that
 boots a machine where part of what it claims cannot hold -- its way out is

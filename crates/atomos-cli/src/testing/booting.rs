@@ -21,7 +21,7 @@ use super::telling::{
 };
 use super::{
     ANSWERING, Beside, Besides, Boot, Carried, PROBER_DISK_SLOT, PROBER_MEMORY, PROBING, STANDING,
-    Shadow, Wiring, disturbing, plan, qemu, report, stand_in, switch,
+    Shadow, Wiring, disturbing, plan, qemu, report, switch,
 };
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
@@ -408,8 +408,7 @@ impl Boot<'_> {
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
-        image.stood_in = stand_in::made(at, &carried.mounts, &carried.members)
-            .with_context(|| format!("{}: the disks of its mounts and pools", self.display))?;
+        image.stood_in = carried.stood_in(at, "image", self.display)?;
         let dialled: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
             .providers
             .iter()
@@ -497,7 +496,10 @@ impl Boot<'_> {
                 handed: Vec::new(),
                 vault,
                 credentials: Vec::new(),
-                stood_in: Vec::new(),
+                // The disks its mounts and pools look for, as the image
+                // under test is given them: its pools wait a minute at boot
+                // for the members its ESP lists, where none come.
+                stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
                 asked: None,
             };
             running.push(

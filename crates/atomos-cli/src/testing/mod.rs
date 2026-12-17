@@ -236,6 +236,18 @@ impl Carried {
         }
     }
 
+    /// The disks the test stands in for the file systems the image mounts
+    /// and for its pools' members ([`stand_in::made`]), in `run` and named
+    /// after `machine`, the one it is started as -- `display` in what is said
+    /// where one cannot be made. The image under test and every neighbour
+    /// beside it are given them alike: the list on the disk it starts from
+    /// ([`Self::disk`]) names each member, and its pools wait for them at
+    /// boot (PF-1).
+    fn stood_in(&self, run: &Path, machine: &str, display: &str) -> Result<Vec<PathBuf>> {
+        stand_in::made(run, machine, &self.mounts, &self.members)
+            .with_context(|| format!("{display}: the disks of its mounts and pools"))
+    }
+
     /// The boot loader the image is started by, which the firmware has to
     /// trust: the one its build wrote beside a UKI, or the one a disk's ESP
     /// starts its version by; nothing for an image the firmware starts
@@ -1022,6 +1034,58 @@ mod tests {
             prober: prober.to_owned(),
             carries: vec![(network.to_owned(), false)],
         }
+    }
+
+    #[test]
+    fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
+        // PF-1: a neighbour with a pool waited a minute at boot for the
+        // members its ESP listed and no disk held. The image and each
+        // neighbour are given theirs in one run's directory, apart.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let mut carried = wired("", "", Vec::new());
+        carried.mounts = vec![atomos_config::expectations::wire::StandIn {
+            by_uuid: false,
+            name: "atomos-work".to_owned(),
+            subvolume: None,
+            path: "/srv/work".to_owned(),
+        }];
+        carried.members = super::stand_in::drawn(
+            &[atomos_config::expectations::wire::Members {
+                pool: "data".to_owned(),
+                disks: 1,
+                least: 0,
+            }],
+            &[],
+        )
+        .expect("drawn");
+        let image = carried.stood_in(at, "image", "gw01").expect("the image's");
+        let neighbour = carried
+            .stood_in(at, "files", "files")
+            .expect("the neighbour's");
+        assert_eq!(
+            image,
+            [
+                at.join("image.standin0.raw"),
+                at.join("image.member-data-1.raw")
+            ]
+        );
+        assert_eq!(
+            neighbour,
+            [
+                at.join("files.standin0.raw"),
+                at.join("files.member-data-1.raw")
+            ]
+        );
+        assert!(image.iter().chain(&neighbour).all(|disk| disk.is_file()));
+        // And where one cannot be made, the machine it was for is named.
+        let refused = carried
+            .stood_in(&at.join("absent"), "files", "files")
+            .expect_err("no directory");
+        assert_eq!(
+            refused.to_string(),
+            "files: the disks of its mounts and pools"
+        );
     }
 
     #[test]
