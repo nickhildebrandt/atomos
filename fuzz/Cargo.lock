@@ -85,8 +85,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-ingress",
  "atomos-journal",
- "atomos-node",
  "atomos-vault",
  "atomos-world",
  "serde",
@@ -128,10 +128,10 @@ dependencies = [
  "atomos-epoch",
  "atomos-hardware",
  "atomos-image",
+ "atomos-ingress",
  "atomos-journal",
  "atomos-modulekit",
  "atomos-mounts",
- "atomos-node",
  "atomos-oci",
  "atomos-template",
  "atomos-world",
@@ -181,11 +181,11 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-image",
+ "atomos-ingress",
  "atomos-init",
  "atomos-jinja",
  "atomos-modulekit",
  "atomos-mounts",
- "atomos-node",
  "atomos-oci",
  "atomos-pools",
  "atomos-pppoe",
@@ -231,6 +231,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-ingress"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-version",
+ "aya",
+ "aya-obj",
+ "rustix",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
@@ -261,16 +273,6 @@ dependencies = [
 name = "atomos-mounts"
 version = "0.1.0"
 dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "atomos-node"
-version = "0.1.0"
-dependencies = [
- "atomos-journal",
- "atomos-version",
- "aya",
  "thiserror",
 ]
 
@@ -372,9 +374,9 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-ingress",
  "atomos-journal",
  "atomos-mounts",
- "atomos-node",
  "atomos-version",
  "atomos-world",
  "hex",

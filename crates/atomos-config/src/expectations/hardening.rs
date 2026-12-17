@@ -161,11 +161,12 @@ const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\0
 /// lost directive through.
 pub const RESOLVER_EXPOSURE: u32 = 27;
 
-/// The ceiling for the DHCP server, Kea, in tenths: Debian's unit, which
-/// starts it as its own user and confines nothing else, scores 9.1; the
-/// drop-in brings it to 1.9 -- its own user still, with port 67 and the raw
-/// socket a client without an address is answered on (Q-091). 2.2 leaves the
-/// room a systemd update moving a weight needs.
+/// The ceiling for the DHCP server of a network, Kea, in tenths: Debian's
+/// unit, which starts it as its own user and confines nothing else, scores
+/// 9.1; atomos's unit of each network's Kea, under the baseline, 1.9 -- its
+/// own user still, with port 67 and the raw socket a client without an
+/// address is answered on (Q-091). 2.2 leaves the room a systemd update
+/// moving a weight needs.
 pub const DHCP_EXPOSURE: u32 = 22;
 
 /// The service that tells the resolver the names of the leases, where a
@@ -225,14 +226,25 @@ pub const THREATS_LOADER_EXPOSURE: u32 = 13;
 /// as the other ceilings do.
 pub const THREATS_SETS_EXPOSURE: u32 = 20;
 
-/// The ceiling for `atomos-node`, which loads the XDP program and keeps it
-/// attached (decision 0086), in tenths: a unit of atomos's own, written
-/// through the unit module and so under its baseline, scoring 1.6 -- a user
-/// systemd makes up for it, `CAP_BPF` and `CAP_NET_ADMIN`, the machine's
-/// network namespace with no address family, and the `bpf` call. 1.9 leaves
-/// the room a systemd update moving a weight needs, as the other ceilings
-/// do.
-pub const NODE_EXPOSURE: u32 = 19;
+/// The ceiling for `atomos-ingress.service`, which loads the XDP program
+/// and pins it (decision 0086), in tenths: a oneshot of atomos's own,
+/// written through the unit module and so under its baseline, scoring 1.2
+/// -- the account that owns the pins, `CAP_BPF` and `CAP_NET_ADMIN`, a
+/// network namespace of its own, and the `bpf` call (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-16). 1.5 leaves the room
+/// a systemd update moving a weight needs, as the other ceilings do.
+pub const INGRESS_EXPOSURE: u32 = 15;
+
+/// The ceiling for `atomos-ingress@<network>.service`, which attaches the
+/// program for a network: as the loader's, in the machine's network
+/// namespace with no address family, scoring 1.6; 1.9 the ceiling.
+pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
+
+/// The ceiling for `atomos-ingress-clients.service`, which tells the
+/// program the clients that hold a lease: a user of the moment with no
+/// capability and no network, and the `bpf` call, scoring 1.0; 1.3 the
+/// ceiling.
+pub const INGRESS_CLIENTS_EXPOSURE: u32 = 13;
 
 /// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
 /// drop-in brings it to 2.9 -- what is left is setting the clock and answering
@@ -459,9 +471,9 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             check: confined_under(config, unit, ceiling),
         });
         // smartd runs on real hardware alone, which its own claim knows; a
-        // service that runs once a while and ends is not running between,
-        // and what it did is its own claims' (`dns:threats/`).
-        if unit == super::health::UNIT || ONCE.contains(&unit) {
+        // service that runs once and ends is not running after, and what it
+        // did is its own claims' (`dns:threats/`, `ingress:`).
+        if unit == super::health::UNIT || once(unit) {
             continue;
         }
         out.push(Expectation {
@@ -541,6 +553,15 @@ const ONCE: [&str; 3] = [
     "atomos-feeds-sets.service",
 ];
 
+/// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
+/// XDP ingress program's that loads or attaches it and is done (decision
+/// 0086), which `ingress:privilege_unheld` holds to having no process left.
+fn once(unit: &str) -> bool {
+    ONCE.contains(&unit)
+        || unit == atomos_ingress::program::UNIT
+        || unit.starts_with("atomos-ingress@")
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
 /// network backend where there are networks, the resolver where one is served.
@@ -569,10 +590,29 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
         }
     }
-    // And the program that keeps the XDP program attached, where there is
-    // an interface to attach it to (decision 0086).
-    if !crate::ingress::attachments(config).is_empty() {
-        daemons.push((atomos_node::program::UNIT.to_owned(), NODE_EXPOSURE));
+    // And the units of the XDP program, where there is an interface to
+    // attach it to (decision 0086): the one that loads it, each network's
+    // that attaches it, and the one that tells it the clients that hold a
+    // lease, where DHCP is limited.
+    let attachments = crate::ingress::attachments(config);
+    if !attachments.is_empty() {
+        daemons.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
+        daemons.extend(attachments.iter().map(|attachment| {
+            (
+                atomos_ingress::program::instance(&attachment.interface),
+                INGRESS_ATTACH_EXPOSURE,
+            )
+        }));
+    }
+    if attachments.iter().any(|attachment| {
+        attachment
+            .protections
+            .contains(&atomos_ingress::xdp::Protection::Dhcp)
+    }) {
+        daemons.push((
+            atomos_ingress::program::CLIENTS.to_owned(),
+            INGRESS_CLIENTS_EXPOSURE,
+        ));
     }
     // And the program that keeps the domain, where one is kept.
     if config.dyndns.is_some() {
@@ -597,11 +637,20 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     {
         daemons.push(("unbound.service".to_owned(), RESOLVER_EXPOSURE));
     }
-    // And the DHCP server, where a network it serves has a pool.
-    if config.networks.iter().any(|network| {
-        network.role.value == crate::schema::networks::Role::Provider && network.dhcp.is_some()
-    }) {
-        daemons.push(("kea-dhcp4-server.service".to_owned(), DHCP_EXPOSURE));
+    // And the DHCP server of each network it serves with a pool, one Kea
+    // each (decision 0086).
+    let pooled: Vec<&str> = config
+        .networks
+        .iter()
+        .filter(|network| {
+            network.role.value == crate::schema::networks::Role::Provider && network.dhcp.is_some()
+        })
+        .map(|network| network.name.value.as_str())
+        .collect();
+    for network in &pooled {
+        daemons.push((super::kea_unit(network), DHCP_EXPOSURE));
+    }
+    if !pooled.is_empty() {
         daemons.push((format!("{NAMING}.service"), NAMING_EXPOSURE));
     }
     // And ZFS's event daemon, where there is a pool (decision 0054).

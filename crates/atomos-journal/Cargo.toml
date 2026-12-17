@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it"
 
 [dev-dependencies]
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the socket the notification tests are told on.
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]

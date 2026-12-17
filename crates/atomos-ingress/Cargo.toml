@@ -1,0 +1,44 @@
+[package]
+name = "atomos-ingress"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects"
+
+[dependencies]
+atomos-journal = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# The loader of the ingress program: pure Rust over the bpf(2) system call,
+# no libbpf and no external command (decision 0086).
+aya = { workspace = true }
+# aya's own description of an object, which aya builds on and does not
+# re-export the one name of it a pinned XDP program is opened by
+# (`XdpAttachType`): no code beyond aya's own.
+aya-obj = { workspace = true }
+# Kea's state directory watched by inotify(7), and the wait for it: the
+# clients' table is told as Kea writes, never by a round of its own.
+rustix = { workspace = true, features = ["event", "fs"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The digest of the object the compiler makes, held to the pinned one
+# (tests/object.rs).
+atomos-cryptography = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# The digest written as the pin writes it (tests/object.rs).
+hex = { workspace = true }
+# The readers of an attachment, of a statement and of Kea's leases held to
+# any input (§7); the afl targets are fuzz/targets/read_xdp_attachment.rs,
+# read_protection.rs and read_kea_leases.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

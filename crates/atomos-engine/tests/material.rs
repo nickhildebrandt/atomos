@@ -304,7 +304,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         update: None,
         threats: None,
         prover: None,
-        node: None,
+        ingress: None,
         vault: None,
         members: Some(&atomos_engine::outputs::MembersKey::new(
             zeroize::Zeroizing::new([7; 32]),

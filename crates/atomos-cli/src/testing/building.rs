@@ -1059,7 +1059,7 @@ mod tests {
             pools: Some(&other),
             update: Some(&other),
             threats: Some(&other),
-            node: Some(&other),
+            ingress: Some(&other),
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
@@ -1082,7 +1082,7 @@ mod tests {
                 prober.pools,
                 prober.update,
                 prober.threats,
-                prober.node,
+                prober.ingress,
                 prober.settings
             ),
             (None, None, None, None, None, None, None)

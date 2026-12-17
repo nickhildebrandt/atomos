@@ -21,12 +21,12 @@ atomos-feeds = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
-# An error made text, said with every cause under it (§5d rule 39).
-atomos-journal = { workspace = true }
 # The XDP ingress program's protections and how an interface is attached
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
-atomos-node = { workspace = true }
+atomos-ingress = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.

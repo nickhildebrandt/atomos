@@ -36,6 +36,7 @@ shadow:x:42:
 video:x:44:
 nogroup:x:65534:
 atomos-feeds:x:149:
+atomos-ingress:x:487:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
 adm:*::
@@ -45,18 +46,21 @@ shadow:*::
 video:*::
 nogroup:*::
 atomos-feeds:!::
+atomos-ingress:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
 daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-feeds:!:::::::
+atomos-ingress:!:::::::
 == /etc/systemd/system/atomos-feeds-load.path  file, 0644, 0:0
 # Written by atomos: what starts atomos-feeds-load.
 # Changes here are replaced on the next build; change the configuration instead.

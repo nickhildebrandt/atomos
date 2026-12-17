@@ -58,7 +58,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
-            "atomos-node.service",
+            "atomos-ingress.service",
+            "atomos-ingress@private.service",
             "NetworkManager.service",
             "unbound.service"
         ]
@@ -75,19 +76,26 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
-            "atomos-node.service",
+            "atomos-ingress.service",
+            "atomos-ingress@private.service",
+            "atomos-ingress-clients.service",
             "NetworkManager.service",
             "unbound.service",
-            "kea-dhcp4-server.service",
+            "atomos-kea@private.service",
             "atomos-lease-names.service"
         ]
     );
-    assert!(
-        claims_on(&pooled, COHERENT)
+    let pooled_claims = claims_on(&pooled, COHERENT);
+    let running = |unit: &str| {
+        pooled_claims
             .iter()
-            .any(|expectation| expectation.id == "hardening:running/kea-dhcp4-server.service"),
-        "and running"
-    );
+            .any(|expectation| expectation.id == format!("hardening:running/{unit}"))
+    };
+    assert!(running("atomos-kea@private.service"), "and running");
+    // The clients' teller runs; the ingress program's oneshots are done.
+    assert!(running("atomos-ingress-clients.service"));
+    assert!(!running("atomos-ingress.service"));
+    assert!(!running("atomos-ingress@private.service"));
     assert_eq!(
         confined(
             "networks:\n  - name: lan\n    internet: none\n",
@@ -96,7 +104,8 @@ fn every_daemon_is_measured_where_it_runs() {
         [
             "chrony.service",
             "smartmontools.service",
-            "atomos-node.service",
+            "atomos-ingress.service",
+            "atomos-ingress@lan.service",
             "NetworkManager.service"
         ]
     );

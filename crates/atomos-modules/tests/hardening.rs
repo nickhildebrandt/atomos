@@ -126,7 +126,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                     continue;
                 }
                 // A unit of atomos's own the unit module writes carries the
-                // baseline in itself, as `atomos-node.service` does.
+                // baseline in itself, as `atomos-ingress.service` does.
                 let own = image
                     .read(&format!("/etc/systemd/system/{unit}"))
                     .is_some_and(|unit| {

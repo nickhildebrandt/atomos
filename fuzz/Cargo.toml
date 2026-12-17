@@ -24,10 +24,12 @@ atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
-# An attachment of the XDP program as `atomos-node` reads it from its unit's
-# command line (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`)
-# and a link's descriptor information (`read_link_fdinfo`).
-atomos-node = { path = "../crates/atomos-node" }
+# An attachment of the XDP program as `atomos-ingress` reads it from its units'
+# command lines (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`),
+# a link's descriptor information (`read_link_fdinfo`) and a network's
+# statement that the program protects it, which Kea's start reads
+# (`read_protection`).
+atomos-ingress = { path = "../crates/atomos-ingress" }
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
@@ -312,3 +314,7 @@ path = "targets/read_kea_leases.rs"
 [[bin]]
 name = "read_link_fdinfo"
 path = "targets/read_link_fdinfo.rs"
+
+[[bin]]
+name = "read_protection"
+path = "targets/read_protection.rs"

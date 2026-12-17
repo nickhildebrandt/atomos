@@ -75,8 +75,9 @@ The program cannot tell a made-up address from a new client's -- nothing
 at layer 2 can -- so it does what can be proven: it bounds what made-up
 addresses take, and keeps them away from the clients that already hold a
 lease. A client is *known* when the DHCP server's own lease file says it
-holds a lease on that port; `atomos-node` reads the file every five
-seconds and writes the known clients into a table the program only reads.
+holds a lease on that port; a service that holds no privilege at all
+reads the file whenever the server writes it, and writes the known clients
+into a table the program only reads.
 A known client is held to its own budget, the firewall's 60 a minute, and
 to a generous share of its port -- but only a message that asks for the
 address it is sent from: the DHCP server keys a lease by the hardware
@@ -117,21 +118,105 @@ claimed of a flood sent from the known client's own address, asking for
 made-up ones, and, on a network that arrives tagged, of a flood with a
 second tag within the network's.
 
+## Who loads it, and who holds what
+
+Loading and attaching a program in the kernel takes `CAP_BPF` and
+`CAP_NET_ADMIN`, two of the strongest capabilities Linux has. atomos keeps
+them out of every process that keeps running, and out of every process
+that reads what a network's clients send.
+
+{{#diagram xdp-units-and-the-dhcp-server}}
+
+- **One unit loads the program**, `atomos-ingress.service`: it reads the
+  object from the verified system, lets the kernel's verifier judge it,
+  writes the budgets, and *pins* the program and its tables -- gives them
+  a name in a BPF file system of the program's own, so that they outlive
+  the process -- and exits. It reaches no interface.
+- **One unit for each network attaches it**,
+  `atomos-ingress@<network>.service`: it tells the program what to do on
+  the network, links it to the network's port -- the card, or for a VLAN
+  the card the VLAN is on; for a bond, each of the bond's cards, because
+  the kernel hands a bond's frames to every listener on a card before the
+  bond sees them -- pins the link, states the port it protects, and exits. A pinned link stays on the port after its maker is gone;
+  taking the pin away takes the program off.
+- **One service tells it the clients that hold a lease**,
+  `atomos-ingress-clients.service`. The DHCP server's lease file holds
+  what clients sent -- their names and identifiers -- so the process that
+  reads it holds no capability at all. Linux lets a process open a pinned
+  table by the file's permissions alone, and the program's file system
+  lets this service's group write the one table of known clients and
+  nothing else. It tells systemd it is ready once it has written the table
+  the first time, and that it is alive while it runs; one that hangs is
+  stopped and started again, sooner at first and then once a minute, for
+  as long as it takes.
+- **One unit judges the boot**, `atomos-ingress-assessment.service`, once
+  the networks' units and their DHCP servers have started. It is among the
+  checks that decide whether a new version is kept (below).
+
+Once the units have run, **no process on the machine holds `CAP_BPF`**,
+and a claim of every machine checks exactly that.
+
+## The DHCP server waits for it
+
+The budgets protect the DHCP server only where the program runs, and
+interfaces do not all exist when the machine starts. NetworkManager makes a
+VLAN's or a bond's interface after the boot has begun, and a USB card may
+be plugged in at any time. Started first, the server would answer on a new
+interface before the program judged it -- a window of unlimited DHCP,
+which is exactly what the program is there to close. So atomos fails
+closed: **the DHCP server answers on no network before the program
+protects it.**
+
+- **Each network has its own DHCP server**, `atomos-kea@<network>.service`,
+  with its own configuration and its own lease file. One process for all of
+  a machine's networks would let one network's fault -- a packet that
+  crashes it, a card taken out -- stop every network's DHCP; one per
+  network keeps the others serving.
+- The network's server is bound to the network's unit and starts after
+  it, and the unit is bound to the network's interface: no interface, no
+  unit; no unit, no server. No polling, just the order systemd keeps.
+- When an interface appears later -- a card plugged in, a VLAN made again,
+  a bond's card put back -- its network's unit starts again, upheld by the
+  interface's device for as long as it is there, and that
+  network's server, bound to it, starts again after it. Every other
+  network's server runs on undisturbed. A server that fails is started
+  again, sooner at first and then once a minute, without a limit.
+
+**Each boot is judged, and two kinds of fault are told apart.** The
+assessment looks at every network the program should protect:
+
+- **absent** -- the network's interface is not there. A card missing is a
+  fault of the hardware, not of the image: a previous version would find
+  it missing too. It is said at the journal's critical level, the boot is
+  kept, and every network that is there is served.
+- **unmade** -- the card is there, but the VLAN or bond NetworkManager
+  should have made on it is not: a fault of the configuration this version
+  brought.
+- **unprotected** -- the interface is there and the program is not on it.
+- **unserved** -- protected, and its DHCP server holds no socket on it
+  within a minute.
+
+The last three are faults of the version: the boot fails its check, and a
+version on trial is rolled back to the one before it.
+
+Claims of every router show this on the running machine: the program on
+every network's port, a VLAN's and each of a bond's cards among them; a
+frame tagged for a network judged as that network's; each network's server
+serving it, or the network said missing; with one network's unit held
+back, that server holding no socket and every other serving on, and one
+again once released; and a card taken off its bus and found again, or a
+VLAN made again, its servers serving only after the program is on it.
+
 ## An accelerator, never a guard
 
 The firewall holds every rule whether the program runs or not. The program
 only ever drops what the firewall would drop too, or what is over a budget;
 it never lets through anything the firewall would refuse. So when it is not
 there -- the object is unreadable, the kernel refuses it, the interface is
-new -- nothing becomes reachable that was not, and only the DHCP budgets are
-missing, which the machine's claims then report.
-
-The program is loaded by `atomos-node`, the one process on the machine that
-holds `CAP_BPF`, with `CAP_NET_ADMIN` beside it and nothing else: no socket
-of any family, no file it may write. It attaches the program by *links*,
-which the kernel closes when the process ends, so nothing it did outlives
-it. Linux 6.12 checks no signature on a BPF program, so its integrity rests
-on the verified image and on no other service holding `CAP_BPF`.
+new -- nothing becomes reachable that was not, and the DHCP server, which
+the budgets guard, does not answer there, as the preceding section says.
+Linux 6.12 checks no signature on a BPF program, so its integrity rests on
+the verified image and on no running process holding `CAP_BPF`.
 
 ## What it cannot do
 
@@ -144,6 +229,10 @@ on the verified image and on no other service holding `CAP_BPF`.
   that floods with made-up addresses still takes the newcomers' share of
   that port; ending it there takes port security or IEEE 802.1X on the
   switch.
+- **A bond is judged on its cards.** The program is attached to each of
+  a bond's cards, natively where the card's driver can and generically
+  where it cannot, so a bond costs what its cards' drivers allow -- never
+  less than generic XDP costs.
 - **IPv6 is the firewall's alone.** The program reads IPv4; IPv6, DHCPv6
   and router advertisements pass it untouched.
 - **A card that strips VLAN tags in hardware** would hand the program

@@ -13,18 +13,19 @@ client is told is decided once, here. Names are [`unbound`](unbound.md)'s.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/kea/kea-dhcp4.conf` | A `provider` network has `dhcp` | The machine's part, whole -- Debian's names example networks: the served networks' interfaces by name, and no other; sockets tried again where an interface has no address yet ([below](#prerequisites)); leases kept in Kea's state directory across a restart -- and across a reboot where the machine has a pool, which keeps `/var/lib/kea` as a dataset of its own, `<pool>/atomos-kea` ([decision 0094](../decisions/0094-one-state-model.md); in memory, lost at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged, where it has none); `authoritative`; twelve hours, renewed at half; a client's name of letters, digits, dots and hyphens alone, qualified with its network's domain and sent to no DNS server; no hook library; each network's part included by path |
+| `/etc/kea/kea-dhcp4-<network>.conf` | Once per `provider` network with `dhcp` | The configuration of the network's own Kea, whole: its interface by name, and no other; sockets tried again where an interface has no address yet ([below](#prerequisites)); leases kept in Kea's state directory across a restart -- and across a reboot where the machine has a pool, which keeps `/var/lib/kea` as a dataset of its own, `<pool>/atomos-kea` ([decision 0094](../decisions/0094-one-state-model.md); in memory, lost at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged, where it has none), in a file of the network's own, `kea-leases4-<network>.csv`; `authoritative`; twelve hours, renewed at half; a client's name of letters, digits, dots and hyphens alone, qualified with its network's domain and sent to no DNS server; no hook library; the network's part included by path |
 | `/etc/kea/subnets/<network>.json` | Once per such network | Kea's number for the network -- its first address, as 32 bits, the same at every build; the subnet and the pool; the router, the resolver and the clock as this machine's address; the network's own subdomain under the project's domain -- the one it declares, or its name -- as the clients' domain and the qualifying suffix |
 | `/etc/atomos/lease-names/<network>.conf` | Once per such network | What a lease there may be named ([below](#the-names-of-the-leases)): Kea's number for the network, its first address and prefix length, and its domain; the labels never given there (`refused`: `wpad`, `isatap`, `localhost`); the names the network publishes already (`taken`); each project machine on DHCP there, its name bound to its hardware address or to none (`reserved`), and the names it is answered by besides its lease's (`alias`) |
-| `/usr/lib/atomos/lease-names` | With `kea-dhcp4.conf` | The program that reads Kea's leases and tells Unbound their names |
+| `/etc/systemd/system/atomos-kea@<network>.service` | The same | The network's Kea, atomos's own unit ([below](#prerequisites), [hardening](#hardening)): bound to the network's unit of the XDP ingress program and wanted by it, started again after every failure |
+| `/usr/lib/atomos/lease-names` | Where any network has `dhcp` | The program that reads every network's Kea's leases and tells Unbound their names |
 | `/etc/systemd/system/atomos-lease-names.service` | The same | Its service, as a user systemd makes up for it, in Kea's group and Unbound's; started, stopped and restarted with Unbound |
-| `/etc/udev/rules.d/90-atomos-kea.rules` | The same | Kea restarted when an interface it serves is made again |
-| `kea-dhcp4-server.service.d/10-atomos.conf` | The same | `ConditionPathExists=/sys/class/net/<network>` for each |
 
-The call that writes `kea-dhcp4.conf` installs `kea-dhcp4-server` through
-[`apt`](apt.md), enables `kea-dhcp4-server.service` in `multi-user.target` and
-from each served interface's device unit
-(`sys-subsystem-net-devices-<network>.device`, a `-` escaped as `\x2d`).
+The call that writes them installs `kea-dhcp4-server` through [`apt`](apt.md)
+for Kea's program and its account, and enables none of its unit: Debian's
+`kea-dhcp4-server.service` serves every network in one process, so that one
+network's fault -- a packet that crashes it, its card taken out -- would stop
+every network's DHCP. Each network's Kea is a unit of its own instead (the
+resilience research's G2, [decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md)).
 
 ### The names of the leases
 
@@ -32,13 +33,14 @@ A client names itself, and the name it asks for is answered by the network's
 resolver for as long as its lease lasts
 ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)).
 **Kea tells nobody anything**: it runs no hook, is in no group of Unbound's,
-and writes nothing but its own lease file, `/var/lib/kea/kea-leases4.csv`. A
-service of its own, `atomos-lease-names`, reads that file -- as a user
+and writes nothing but its own lease files, `/var/lib/kea/kea-leases4-<network>.csv`,
+one for each network's Kea. A service of its own, `atomos-lease-names`, reads
+them -- as a user
 systemd makes up for it, in Kea's group to read it (Kea writes it under
 `UMask=0027`: its group reads it, nobody else does) and in Unbound's to reach
 Unbound's control socket, on local sockets alone and writing nothing but its
-own state directory -- every time Kea adds a line, and every ten seconds
-besides. It reads the files Kea reads at its start, in Kea's order, keeps
+own state directory -- every time a Kea adds a line, and every ten seconds
+besides. It reads, for each network, the files its Kea reads at its start, in Kea's order, keeps
 the last line of each address, and holds every lease to what a client may be
 called there -- as dnsmasq held it -- answering nothing for a lease that asks
 for more:
@@ -116,22 +118,41 @@ Decided here, and not fields:
 - **Runs after** [`system-file`](system-file.md),
   [`systemd-unit`](systemd-unit.md), [`apt`](apt.md) and
   [`unbound`](unbound.md), whose group and unit the reading service names.
-- **Every interface it serves is there.** Kea refuses a configuration naming an
-  interface it cannot find, so its unit is conditioned on each: a machine
-  booted without them skips Kea rather than failing it, and the last
-  interface to appear starts it. One that is there without its address yet
-  has no socket opened on it -- Kea needs the address to answer from -- and is
-  tried again every five seconds for as long as Kea runs: without that, a
-  network whose address came a moment after Kea started is never served
-  (measured: no lease without, a lease with).
+- **One Kea for each network, bound to the program that protects it.**
+  Kea's packet socket is handed every frame before the firewall
+  ([below](#declared-ports)), and the XDP program [`ingress`](ingress.md)
+  attaches is the one limit in front of it -- fail closed
+  ([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md)). The
+  network's Kea, `atomos-kea@<network>.service`, is bound to the network's
+  unit of the program, `atomos-ingress@<network>.service` (`BindsTo=`,
+  `After=`), and wanted by it; that unit is bound to the network's
+  interface. So the network's Kea starts once the program protects the
+  network, stops whenever the program does not -- the unit stopped, held,
+  failed, or its interface gone -- and starts again with it, and no other
+  network's Kea notices. A failed Kea is started again after a wait
+  growing from one second to a minute, for as long as it fails: there is no
+  start limit to run out of.
+- **A network that is not there is said, and the rest are served.** A
+  network whose interface never comes has its unit and its Kea not started
+  ("dependency", never "failed"). The boot's assessment
+  ([`ingress`](ingress.md)) says it at the journal's critical level where
+  its card is missing -- a fault of the hardware, never a fallback of the
+  version (the owner's decision of 2026-12-16) -- and fails the boot where
+  the card is there and NetworkManager did not make the network, or where
+  the program protects the network and its Kea holds no socket on it
+  within a minute: faults of the version.
+- **An interface there without its address yet** has no socket opened on
+  it -- Kea needs the address to answer from -- and is tried again every
+  five seconds for as long as Kea runs: without that, a network whose
+  address came a moment after Kea started is never served (measured: no
+  lease without, a lease with).
 - **An interface made again is served again.** Kea's packet socket is bound
   to the interface it found at its start; one deleted and made again -- a
-  bridge or a VLAN NetworkManager makes anew, a device plugged in again -- is
-  a new interface, on which Kea answers nobody until it starts again
-  (measured). A udev rule restarts Kea as one of its interfaces is added, by
-  the name udev gives it and by the kernel's (`systemctl --no-block
-  try-restart`, which does nothing while Kea is not running, and makes of
-  restarts asked at once one).
+  VLAN NetworkManager makes anew, a card plugged in again -- is a new
+  interface, on which Kea answers nobody until it starts again (measured).
+  The old interface's going stops the network's unit and its Kea; the new
+  one's device upholds the unit, which starts again, and its Kea after it
+  ([`ingress`](ingress.md)).
 
 ## Declared ports
 
@@ -143,25 +164,34 @@ frame as a packet tap, before `tc` and nftables are asked at the device's
 ingress, and so before the input chain too
 ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)).
 The rule and its limit govern nothing Kea receives. What keeps Kea to its
-networks is the interfaces it is given; what limits a client is not built
-(Kea 2.6 in Debian has no hook for it -- the rate limiting hook is part of
-what Kea 3.0 publishes), and the one place a limit would see the frame
-first is XDP ([Q-408](../QUESTIONS.md)).
+networks is the interfaces it is given; what limits a client is the XDP
+ingress program, the one place that sees the frame first
+([Q-408](../QUESTIONS.md), [decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md);
+Kea 2.6 in Debian has no hook for it -- the rate limiting hook is part of
+what Kea 3.0 publishes), and Kea answers on no interface before the
+program judges there ([above](#prerequisites)).
 
 ## Hardening
 
 **The daemon runs confined** (Q-091). Debian's unit starts it as `_kea` with
 the two capabilities it needs and confines nothing else --
-`systemd-analyze security` scores it 9.1 -- so the drop-in
-`/etc/systemd/system/kea-dhcp4-server.service.d/90-atomos-hardening.conf` lays
-the baseline every unit of atomos's carries over it: port 67 and the raw
-socket (`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`); `AF_UNIX`, `AF_INET`,
-`AF_PACKET` and `AF_NETLINK`, which finds the interfaces; its state, runtime
-and log directories as Debian's unit declares them, and nothing else. That
-scores 1.9, and the ceiling is 2.2: an oracle holds Debian's unit with the
-drop-in under it offline, and the claims
-`hardening:confined/kea-dhcp4-server.service` and
-`hardening:running/kea-dhcp4-server.service` ask the running machine.
+`systemd-analyze security` scores it 9.1. Each network's Kea runs in
+atomos's own unit under the baseline every unit of atomos's carries: `_kea`,
+port 67 and the raw socket (`CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`);
+`AF_UNIX`, `AF_INET`, `AF_PACKET` and `AF_NETLINK`, which finds the
+interface; Kea's state directory (`StateDirectory=kea`, 0750, which a rule of
+the storage module's gives `_kea` at every start as well, where the machine
+keeps it on its pool, though no network's card is there to start a Kea:
+[storage](storage.md)) and a runtime
+directory of the network's own for its process's file, and nothing else; no
+lock file (`KEA_LOCKFILE_DIR=none`), which two Keas would share. What it
+writes is its group's to read and nobody else's (`UMask=0027`, for
+`atomos-lease-names` and the ingress program's clients' teller, members of
+its group). Its configuration directory stays as its package makes it
+(root's and `_kea`'s, 0750): no unit of atomos's makes it again. The ceiling
+is 2.2: an oracle scores the unit offline, and the claims
+`hardening:confined/atomos-kea@<network>.service` and
+`hardening:running/atomos-kea@<network>.service` ask the running machine.
 
 **Kea cannot reach the resolver.** What a client sends is parsed by Kea, and
 a Kea taken over by a client would otherwise be a way into Unbound's
@@ -203,9 +233,9 @@ What was decided:
 
 | For | Decision | Why |
 | --- | --- | --- |
-| Security | The interfaces by name, a condition each | Served where it serves, and nowhere else |
+| Security | One Kea for each network, on its interface by name, bound to the network's unit of the XDP program | Served where it serves and the program protects, and nowhere else; one network's fault stops no other's |
 | Security | `ddns-send-updates: false`, no hook; a service of its own reads the lease file and tells Unbound | No DNS update protocol and no key for one, and nothing of Unbound's within Kea's reach: the names reach the resolver from a reader that holds them to one label of the network's ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
-| Stability | A udev rule restarts Kea when an interface it serves is made again | Kea answers nobody on an interface made after its start |
+| Stability | The network's Kea bound to the network's unit, which the interface's device upholds: started again when the interface is made again | Kea answers nobody on an interface made after its start |
 | Security | `hostname-char-set` `[^A-Za-z0-9.-]`, replaced by nothing | A name of what a name is made of |
 | Stability | `service-sockets-max-retries`, every five seconds | An interface whose address comes after Kea started is served |
 | Stability | Kea's number for a network from its first address | The same at every build: a lease is kept against it across an update |
@@ -218,7 +248,7 @@ What was decided:
 
 | Assertion | Why it is there |
 | --- | --- |
-| `kea-dhcp4.conf` names `private` alone, never the uplink nor the loopback, and the condition and the device's unit start it | Served where it serves |
+| `kea-dhcp4-private.conf` names `private` alone, never the uplink nor the loopback, and keeps its leases in `kea-leases4-private.csv`; a second network's configuration names its own interface and its own file | Served where it serves, each network's leases its own |
 | The pool, the subnet, `authoritative`, twelve hours, the include, the retries | The range written is the range handed out |
 | Router, resolver and clock name `192.168.10.1`, never `192.168.10.1/24` | A client is told where to send packets |
 | The domain and the qualifying suffix are the network's own subdomain, its name where it declares none | A lease's name is under it, never alone, never directly under the project's domain |
@@ -226,7 +256,8 @@ What was decided:
 | A network served without a pool: no Kea at all | Nothing to hand out |
 | The names file says the network, its domain, the labels never given, the names taken, and each project machine on DHCP bound to its card or to none, with its alias on the first network it leases on alone | What a lease may be named |
 | The program is whole and `0755`; its service a made-up user in Kea's and Unbound's groups, bound to Unbound; Kea has no hook, no group and no writable path beyond its own | Kea tells nobody |
-| The udev rule restarts Kea for each served interface, by both names | An interface made again is served again |
+| One unit per served network, `atomos-kea@<network>.service`, bound to and after that network's unit of the ingress program and wanted by it, the VLAN's among them; Debian's unit never enabled | Kea answers nowhere the ingress program does not protect, and one network's Kea failing leaves every other network's serving |
+| A network whose interface is missing has no Kea running, the boot's assessment says it critically and the boot stands; its unit, and its Kea after it, start when the interface appears | A missing card is a fault of the hardware, not of the image: no fallback, the other networks served |
 | Kea's number is the first address, and never `0.0.0.0` | Kea reserves 0 |
 | A step that reaches this module is refused, naming `kea::pool` | It contributes no steps |
 
@@ -269,12 +300,17 @@ holds its unit to 1.3.
 | `networks:lease_name_never_given/<network>` | L3 | A client of the prober's own, from `02:00:00:00:4e:04` in a network namespace of its own, asks for `wpad`: the network's resolver does not answer it with its address. Broken by taking `refused wpad` off the network's names file |
 | `networks:lease_name_reserved/<network>/<machine>` | L3 | A client from `02:00:00:00:4e:05` asks for the name of the first project machine on DHCP there: not given. Broken by binding the name to that client's card in the names file |
 | `networks:lease_name_held/<network>` | L3 | A client from `02:00:00:00:4e:01` asks for `atomos-prober` and is given it; then one from `02:00:00:00:4e:02` asks for it, and the first keeps it. Broken by binding the name to the second card. Each claim asks from addresses of its own, so that the prober asks them all beside each other; every lease it takes is given back |
+| `ingress:served/<network>` | L3 | For each network Kea serves: the network's Kea holds a packet socket on its interface; or the interface is missing, its Kea does not run, and the boot's assessment said so at the journal's critical level. Broken by the network's Kea told to serve no interface ([ingress](ingress.md)) |
+| `ingress:dhcp_held_back/<network>` | L3 | Once a machine, on the first network Kea serves that arrives tagged, or else the first: the network's unit of the program held in its start by a runtime drop-in -- its Kea stops and holds no packet socket on the interface for three seconds, every other network's runs on; released, its Kea holds one again. Broken by the Kea's binding to the network's unit taken out of its unit file ([ingress](ingress.md)) |
+| `ingress:late_port/<network>` | L4 | Once a machine, on the first network Kea serves whose port is a card: the card taken off its PCI bus and found again; the Kea of each network on it stops with it, every other network's runs on; each network's unit starts again, its Kea after it, and serves the new interface. Broken by each device's upholding drop-in and the image's udev rule held aside ([ingress](ingress.md)) |
+| `ingress:vlan_remade/<network>` | L4 | Once a machine, on the first network Kea serves that arrives tagged: NetworkManager takes the VLAN down and makes it again; its unit starts again, its Kea after it on the new interface, every other network's running on. Broken as `late_port` is ([ingress](ingress.md)) |
 | `services:dhcp/<network>` | L4 | Port 67 answers from the network, as the prober asks it |
 | `services:dhcp_closed/<network>` | L4 | Port 67 does not answer on a served network without a pool. Broken by the test daemon's own server offering the address after the machine's, for a moment, Kea stopped while it runs |
 
 **Where they stand today.** The QEMU acceptance test boots the office gateway
-with no network card: Kea is skipped by its condition, and
-`hardening:running/kea-dhcp4-server.service` is listed as not built there.
+with no network card: no network's Kea runs, the boot's assessment says each
+network missing at critical, and `ingress:served/<network>` holds on that
+saying.
 `a_router_serves_its_network_to_a_machine_on_it` boots a router and a client on
 a wire to it, and the client is handed its addresses by Kea.
 
@@ -318,13 +354,15 @@ vault:
   unlock: passphrase
 ```
 
-`kea-dhcp4.conf` then serves `private` and `printers`, including
+`kea-dhcp4-private.conf` then serves `private`, including
 `subnets/private.json` with its pool and the router, resolver and clock
-`192.168.10.1`, and `subnets/printers.json` with its own. `external` is in
-neither. A printer is on `printers` because its port or its 802.1X
-certificate puts it there, and is reached across the route by its name under
-that network's subdomain -- never by an address written down for it, which
-any device on the same wire could take.
+`192.168.10.1`, and `kea-dhcp4-printers.conf` serves `printers`, including
+`subnets/printers.json` with its own -- each run by its own
+`atomos-kea@<network>.service`. `external` is in neither. A printer is on
+`printers` because its port or its 802.1X certificate puts it there, and is
+reached across the route by its name under that network's subdomain -- never
+by an address written down for it, which any device on the same wire could
+take.
 
 ## See also
 

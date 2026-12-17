@@ -30,7 +30,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_node::xdp::budgets::{self, Budget, Class, Scope};
+use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
 use rustix::net::{
     AddressFamily, RecvFlags, SendFlags, SocketAddrAny, SocketFlags, SocketType, eth,
 };
@@ -259,7 +259,7 @@ const CLIENT: &str = "02:00:00:00:a7:01";
 const CLIENT_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0xa7, 0x01];
 
 /// How long a lease Kea wrote takes at most to be known to the program:
-/// two of `atomos-node`'s rounds, and two seconds.
+/// two of `atomos-ingress`'s rounds, and two seconds.
 const KNOWN_WITHIN: Duration = Duration::from_secs(12);
 
 /// How long the flood runs before the client with a lease asks again: long

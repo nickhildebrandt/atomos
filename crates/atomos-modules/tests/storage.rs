@@ -10,12 +10,14 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sources::Sources;
 
-use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
+use common::{build, built_example};
 
 /// Three datasets, each with a mount of its own.
 const INSTALLED: &str = "\
@@ -30,6 +32,14 @@ pools:
       - name: metrics
         path: /var/lib/metrics
 ";
+
+/// The rule of the owners' file the flagship's build writes for `place`.
+fn owned_as(place: &atomos_config::state::Place) -> String {
+    format!(
+        "d {} {:04o} {} {} -\n",
+        place.path, place.mode, place.user, place.group
+    )
+}
 
 /// Whether `link` in the image points at `target`.
 fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> bool {
@@ -93,6 +103,110 @@ fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
             .entries()
             .keys()
             .any(|path| path.contains("by\\x2dlabel") || path.contains("btrfs")),
+    );
+}
+
+#[test]
+fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_started() {
+    // The flagship keeps Kea's leases on its pool (decision 0094); its
+    // networks' Keas start only where their cards are there, and systemd
+    // gives a `StateDirectory=` its owner as the unit starts. So the place's
+    // owner and mode are a tmpfiles rule as well, written from the state
+    // model's own place, which `systemd-tmpfiles-setup.service` applies
+    // after the local filesystems -- the place's dataset among them.
+    let built = built_example("office/gw01.atomos.yaml");
+    let owners = built.text(atomos_modules::storage::OWNERS);
+    assert!(
+        owners.contains("d /var/lib/kea 0750 _kea _kea -\n"),
+        "{owners}"
+    );
+    // Kea's leases and the threat feeds', each once.
+    let rules: Vec<&str> = owners
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(rules.len(), atomos_config::state::PLACES.len(), "{owners}");
+    for place in atomos_config::state::PLACES {
+        assert!(owners.contains(&owned_as(&place)), "{owners}");
+        // Among the local filesystems, which the rule is applied after: a
+        // mount that waited for a key of the vault's would be mounted over
+        // it later.
+        let unit = format!(
+            "/etc/systemd/system/{}.mount",
+            atomos_config::schema::mounts::escaped_path(place.path)
+        );
+        let mount = built.text(&unit);
+        assert!(!mount.contains("DefaultDependencies=no"), "{mount}");
+        assert!(mount.contains("WantedBy=local-fs.target\n"), "{mount}");
+    }
+
+    // A machine whose pool keeps no service's state has no rule to write.
+    let image = build(INSTALLED, &Recording::default());
+    assert!(!image.exists(atomos_modules::storage::OWNERS));
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
+fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
+    // The rule as systemd reads it, in a root of the test's own whose
+    // accounts are the places' own: a directory made of its owner and mode,
+    // and an owner the root does not know refused.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-owners-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let built = built_example("office/gw01.atomos.yaml");
+    let owners = built.text(atomos_modules::storage::OWNERS);
+    let file = root.join(
+        atomos_modules::storage::OWNERS
+            .strip_prefix('/')
+            .expect("absolute"),
+    );
+    std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+    std::fs::create_dir_all(root.join("var/lib")).expect("made");
+    std::fs::write(&file, &owners).expect("written");
+    let name = file.file_name().expect("a name").to_owned();
+    let places = atomos_config::state::PLACES;
+    // Every place's account and group, or all but the first's.
+    let read = |known: &[atomos_config::state::Place]| {
+        let (mut accounts, mut groups) = (String::new(), String::new());
+        for (id, place) in (101..).zip(known) {
+            let _ = writeln!(accounts, "{}:x:{id}:{id}::/:/bin/false", place.user);
+            let _ = writeln!(groups, "{}:x:{id}:", place.group);
+        }
+        std::fs::write(root.join("etc/passwd"), accounts).expect("written");
+        std::fs::write(root.join("etc/group"), groups).expect("written");
+        std::process::Command::new("systemd-tmpfiles")
+            .arg(format!("--root={}", root.display()))
+            .args(["--dry-run", "--create"])
+            .arg(&name)
+            .output()
+            .expect("systemd-tmpfiles runs")
+    };
+    let read_it = read(&places);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&read_it.stdout),
+        String::from_utf8_lossy(&read_it.stderr)
+    );
+    assert!(read_it.status.success(), "{said}");
+    for place in places {
+        assert!(
+            said.contains(&format!(
+                "Would create directory {}{}",
+                root.display(),
+                place.path
+            )),
+            "{said}"
+        );
+    }
+    let unknown = read(&places[1..]);
+    let said = String::from_utf8_lossy(&unknown.stderr);
+    assert!(!unknown.status.success(), "{said}");
+    assert!(
+        said.contains(&format!("Failed to resolve user '{}'", places[0].user)),
+        "{said}"
     );
 }
 
@@ -779,6 +893,32 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
         ])
         .unwrap_or_else(|error| panic!("{key}: {}", atomos_journal::said(&error)));
+    }
+}
+
+#[test]
+fn a_kept_place_s_owner_the_planner_does_not_say_is_refused() {
+    // A kept place's owner said as no account, group and octal mode.
+    for value in ["_kea _kea", "_kea _kea 0789", "_kea _kea 17777"] {
+        let inputs = [
+            ("pool:data", "plain 1 single internal"),
+            ("arc", "50"),
+            ("owned:/var/lib/kea", value),
+        ];
+        let Err(error) = pools_set_up(&inputs) else {
+            panic!("{value:?} should be refused");
+        };
+        let said = error.to_string();
+        assert!(
+            said.contains(&format!("the place /var/lib/kea owned as {value:?}")),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            said.contains("which the planner does not produce"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 

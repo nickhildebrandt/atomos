@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-ingress`: the XDP ingress program's own, which its units start
+//! as `load` and `unload`, `attach` and `detach` ([`atomos_ingress::program`]),
+//! `clients` ([`atomos_ingress::clients`]), and `assess`
+//! ([`atomos_ingress::assessment`]).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use atomos_ingress::program::{self, Context};
+use atomos_ingress::xdp::loader::Pinned;
+
+fn main() -> std::process::ExitCode {
+    // Which atomos made it, its one argument `--version` (decision 0068).
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&words) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return std::process::ExitCode::SUCCESS;
+    }
+    let journal = &mut std::io::stderr().lock();
+    let context = Context::of_the_machine();
+    let pinned = &mut Pinned::at(&context.pins);
+    std::process::ExitCode::from(match words.split_first() {
+        Some((first, rest)) if first == "assess" => atomos_ingress::assessment::run(
+            rest,
+            &context,
+            (pinned, atomos_ingress::assessment::PATIENCE),
+            journal,
+        ),
+        Some((first, rest)) if first == "clients" => {
+            let supervisor = &mut atomos_ingress::clients::Systemd::of_the_process();
+            atomos_ingress::clients::serve(rest, &context, (pinned, supervisor), journal, None)
+        }
+        _ => program::run(&words, &context, pinned, journal),
+    })
+}

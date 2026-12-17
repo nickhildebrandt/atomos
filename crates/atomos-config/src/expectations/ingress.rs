@@ -7,61 +7,111 @@
 //!   frames the daemon makes, drops what the ruleset's early chain drops
 //!   and lets the rest through -- a client's DHCP message from the
 //!   unspecified address among it -- reads a frame behind a priority tag,
-//!   lets a frame tagged for a VLAN pass, holds a client with a lease and a
-//!   flood of newcomers to their budgets, never makes a newcomer known
-//!   however often it is seen, and under a flood of 300,000 made-up sources
-//!   keeps every record it had -- and says what a frame costs it. Broken by
-//!   the object hidden.
-//! - `ingress:reattached`: `atomos-node`'s own round, over an instance of
-//!   the image's program attached by links to an interface the daemon
-//!   makes and a VLAN on it, attaches it again once the kernel has taken
-//!   the links off under it -- both gone and made again at the same
-//!   indices, so that nothing but the kernel's word on a link tells it --
-//!   and says it in the journal; and through the loader's detach and the
-//!   round's reattach of each, the program judges a frame for the VLAN at
-//!   every step. Broken by the object hidden, which nothing attaches.
-//! - `ingress:attached/<interface>`: on every interface the program is
-//!   attached to, the program the kernel runs there is the image's: its tag
-//!   is the one the kernel gives the image's object, whose digest is the
-//!   pinned one. Broken while the unit runs: its restart held back by a
-//!   drop-in, its process killed -- no shutdown of its own, the kernel
-//!   closing its links -- which the claim, asking the kernel rather than
-//!   the unit, sees within the breaker's patience; mended by the drop-in
-//!   taken away and the unit started again, which attaches anew.
+//!   judges a VLAN's frames on its port as the VLAN's, holds a client with a
+//!   lease and a flood of newcomers to their budgets, never makes a newcomer
+//!   known however often it is seen, and under a flood of 300,000 made-up
+//!   sources keeps every record it had -- and says what a frame costs it.
+//!   Broken by the object hidden.
+//! - `ingress:attached/<network>`: on every interface the network's frames
+//!   are judged on -- its port, the network's interface or the one its VLAN
+//!   is on, or each card of the bond it is on -- the program the kernel
+//!   runs is the image's: its tag is the one the kernel gives the image's
+//!   object, whose digest is the pinned one. Broken by the links' pins
+//!   taken away, which takes the program off; mended by the network's unit
+//!   started again, which attaches anew.
+//! - `ingress:judged/<network>`, for each network that arrives tagged and
+//!   whose newcomers or broadcasters the program holds to budgets: the live
+//!   program judges a DHCP discovery tagged with the network's VLAN,
+//!   arriving on each interface its frames are judged on, as the network's
+//!   -- a record under its number. On a bond that is each card,
+//!   where the tag is still in the frame: the bond itself is handed the
+//!   frame with its tag taken off. Broken by the network's unit started
+//!   again attaching it under the next VLAN.
+//! - `ingress:served/<network>`, for each network Kea serves: the network's
+//!   own Kea serves it exactly as the program protects it -- started after
+//!   the network's unit attached the program, a packet socket on the
+//!   interface where the kernel has it, the network's statement naming its
+//!   port -- and where the kernel has it not, its Kea does not run and the
+//!   boot's assessment said the interface missing, critically: a fault of
+//!   the hardware, never a failed boot (the owner's decision of
+//!   2026-12-16). Broken by the network's Kea told to serve no interface.
+//! - `ingress:dhcp_held_back/<network>`, once a machine where Kea serves a
+//!   network: on the first that arrives tagged, or else the first, the
+//!   network's Kea does not run while the program does not protect it --
+//!   its unit held in its start -- every other network's Kea runs on
+//!   undisturbed, and the network's holds a socket again once the unit
+//!   attaches. Broken by the network's Kea's binding to the network's unit
+//!   taken out of its unit file.
+//! - `ingress:late_port/<network>`, once a machine where Kea serves a
+//!   network on a card of its own, on the first: its card taken off its bus
+//!   and found again -- a card plugged in while the machine runs, and every
+//!   VLAN on it made anew -- the Kea of each network on the card stops
+//!   while it is gone and every other network's runs on undisturbed; once
+//!   the card is back the program runs on its new port, and each network's
+//!   Kea, started again after the network's unit attached it, holds a socket
+//!   there. Broken by the image's rule of udev's, which starts a network's
+//!   unit as its interface appears, held aside.
+//! - `ingress:vlan_remade/<network>`, once a machine, on the first network
+//!   Kea serves that arrives tagged: NetworkManager takes the VLAN down and
+//!   makes it again, its port staying -- the network's unit starts again as
+//!   the new interface appears, and its Kea after it, on the new interface.
+//!   Broken as `late_port` is.
+//! - `ingress:privilege_unheld`: once the machine has settled, no process of
+//!   atomos's units but the daemon's holds a right to the `bpf` call --
+//!   `CAP_BPF`, or `CAP_SYS_ADMIN`, which permits it too -- Kea's units
+//!   among them, which run as atomos's; and the units that load and attach
+//!   the program have no process left. Broken by a unit of atomos's name
+//!   started holding `CAP_BPF`.
 //! - `ingress:dhcp_flood/<network>`: a starvation -- every made-up hardware
 //!   address asking twice, and taking each address it is offered -- takes
 //!   no more leases, and is answered with no more offers, than the
 //!   newcomers' budgets let through, while a
 //!   client with a lease is leased again within a minute and a new client
-//!   after the flood still finds a free address. Broken by `atomos-node`
-//!   stopped, which lets the whole flood through and empties the pool;
-//!   mended by Kea's leases forgotten -- the flood's with them -- and both
-//!   started again.
+//!   after the flood still finds a free address. Broken by the limit
+//!   lifted on the network -- its unit started again with an attachment
+//!   limiting no DHCP, which lets the whole flood through and empties the
+//!   pool, the network's Kea still serving behind the program, which still
+//!   protects the network -- mended by that Kea's leases forgotten, the
+//!   flood's with them, and both started again.
 //! - `ingress:dhcp_flood_spoofed_source/<network>`: the same starvation
 //!   sent from the hardware address of the client that holds a lease --
 //!   its source borrowed, the address asked for made up -- is held to one
 //!   newcomer's budget, and the client, asking for itself, keeps its own.
 //!   Broken as `dhcp_flood` is.
 //! - `ingress:dhcp_flood_double_tagged/<network>`, on a network that
-//!   arrives tagged: the same starvation with a priority tag within the VLAN's tag --
-//!   which the VLAN's interface strips once more and hands Kea's packet
-//!   socket as its own -- is held to the VLAN's newcomers' budget. Broken
-//!   as `dhcp_flood` is.
+//!   arrives tagged: the same starvation with a priority tag within the
+//!   VLAN's tag -- which the VLAN's interface strips once more and hands
+//!   Kea's packet socket as its own -- is held to the VLAN's newcomers'
+//!   budget. Broken as `dhcp_flood` is.
 //!
 //! What the two last show from the wire, `ingress:verdicts` shows of the
 //! program itself, frame by frame: a third tag dropped, every way a tag
 //! within a tag reads judged as the kernel strips it, and a known client's
 //! source that names another hardware address a newcomer.
+//!
+//! A breaker changes what the image wrote under `/etc` in place, keeping
+//! the original under `/run` until the mend puts it back, or lays a drop-in
+//! under `/run`: a whole file of the same name under `/run` is overridden by
+//! the image's under `/etc` -- for systemd's units and for udev's rules
+//! alike -- and would break nothing.
 
-use atomos_node::program::UNIT;
-use atomos_node::xdp::Protection;
-use atomos_node::xdp::leases::LEASES;
+use atomos_ingress::program::{PROGRAM, RULES, instance, upholding};
+use atomos_ingress::xdp::layout::{LINKS, PINS};
+use atomos_ingress::xdp::leases;
+use atomos_ingress::xdp::{Attachment, Protection};
 
-use super::{Breaker, Check, Expectation, Flood, Level, Origin};
+use super::networks::{kea_configuration, kea_interfaces, kea_unit};
+use super::{Breaker, Check, Expectation, Flood, Level, Origin, quoted};
 use crate::schema::Config;
+use crate::schema::networks::{Dhcp, Network};
 
-/// Kea's unit, which hands the leases out.
-const DHCP_SERVER: &str = "kea-dhcp4-server.service";
+/// Where a breaker keeps the image's rule of udev's aside while it is
+/// broken.
+const RULES_HELD: &str = "/run/atomos-held-ingress.rules";
+
+/// The unit of atomos's name the privilege's breaker starts holding
+/// `CAP_BPF`.
+const HOLDING: &str = "atomos-held-bpf.service";
 
 /// Every claim of the ingress program on `config`'s machine.
 #[must_use]
@@ -73,102 +123,421 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if attachments.is_empty() {
         return Vec::new();
     }
-    let killed = super::dropped_in_sections(
-        UNIT,
-        &[(super::Section::Service, "Restart=no\n")],
-        Some((
-            &format!("systemctl kill --signal=KILL {}", super::quoted(UNIT)),
-            &format!("systemctl start {}", super::quoted(UNIT)),
-        )),
-    );
-    let object = atomos_node::xdp::layout::OBJECT;
-    let hidden = Breaker::Commands {
-        breaks: format!("mount --bind /dev/null {object}"),
-        mends: format!("umount {object}"),
-    };
+    let object = atomos_ingress::xdp::layout::OBJECT;
     let mut out = vec![
         Expectation {
             id: "ingress:verdicts".to_owned(),
             level: Level::Two,
             origin: Origin::placed("networks.role", &first.role),
             check: Check::IngressVerdicts,
-            breaker: hidden.clone(),
+            breaker: Breaker::Commands {
+                breaks: format!("mount --bind /dev/null {object}"),
+                mends: format!("umount {object}"),
+            },
         },
         Expectation {
-            id: "ingress:reattached".to_owned(),
-            level: Level::Two,
+            id: "ingress:privilege_unheld".to_owned(),
+            level: Level::Three,
             origin: Origin::placed("networks.role", &first.role),
-            check: Check::IngressReattached,
-            breaker: hidden,
+            check: Check::IngressPrivilegeUnheld,
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "systemd-run --unit={HOLDING} -p DynamicUser=yes -p \
+                     AmbientCapabilities=CAP_BPF -p CapabilityBoundingSet=CAP_BPF \
+                     /usr/bin/sleep infinity"
+                ),
+                mends: format!("systemctl stop {HOLDING}"),
+            },
         },
     ];
-    // Every interface the program is attached to, placed at its network's
-    // role, which decides what it does there.
-    let attached = config.networks.iter().filter(|network| {
-        attachments
-            .iter()
-            .any(|attachment| attachment.interface == network.name.value)
-    });
-    for network in attached {
+    out.extend(attached(config));
+    // Each network the program limits DHCP on: one this machine serves by
+    // DHCP, whose range its claims are placed at.
+    let served: Vec<(&Network, &Dhcp)> = config
+        .networks
+        .iter()
+        .filter_map(|network| {
+            let dhcp = network.dhcp.as_ref()?;
+            attachments
+                .iter()
+                .any(|attachment| {
+                    attachment.interface == network.name.value
+                        && attachment.protections.contains(&Protection::Dhcp)
+                })
+                .then_some((network, dhcp))
+        })
+        .collect();
+    let names: Vec<&str> = served
+        .iter()
+        .map(|(network, _)| network.name.value.as_str())
+        .collect();
+    for (network, dhcp) in &served {
         out.push(Expectation {
-            id: format!("ingress:attached/{}", network.name.value),
-            level: Level::Two,
-            origin: Origin::placed("networks.role", &network.role),
-            check: Check::IngressAttached {
+            id: format!("ingress:served/{}", network.name.value),
+            level: Level::Three,
+            origin: Origin::placed("networks.dhcp", &dhcp.range),
+            check: Check::IngressServed {
                 interface: network.name.value.clone(),
             },
-            breaker: killed.clone(),
+            breaker: unserved(&network.name.value),
         });
     }
-    // Each network the program limits DHCP on: one this machine serves by
-    // DHCP, whose range the claim is placed at.
-    let limited = config.networks.iter().filter_map(|network| {
-        let dhcp = network.dhcp.as_ref()?;
-        attachments
-            .iter()
-            .any(|attachment| {
-                attachment.interface == network.name.value
-                    && attachment.protections.contains(&Protection::Dhcp)
-            })
-            .then_some((
-                &network.name.value,
-                config.tagged_vlan(network).is_some(),
-                Origin::placed("networks.dhcp", &dhcp.range),
-            ))
-    });
-    // An unlimited starvation leaves the pool empty: the mend forgets
-    // Kea's leases, every file of them by its name, and starts both again
-    // (systemd's count of their starts is the breaking run's to forget).
-    let forgotten: Vec<String> = ["", ".2", ".1", ".completed"]
+    let every: Vec<&str> = attachments
         .iter()
-        .map(|suffix| format!("{LEASES}{suffix}"))
+        .map(|attachment| attachment.interface.as_str())
         .collect();
-    let starved = Breaker::Commands {
-        breaks: format!("systemctl stop {UNIT}"),
-        mends: format!(
-            "systemctl stop {DHCP_SERVER} && rm -f {} && systemctl start {DHCP_SERVER} && \
-             systemctl start {UNIT}",
-            forgotten.join(" ")
+    out.extend(held_back(config, &served));
+    out.extend(late(config, &served, (&names, &every)));
+    out.extend(remade(config, &served, &every));
+    out.extend(floods(config, &served, &attachments));
+    out
+}
+
+/// The claims of every network the program is attached for, placed at its
+/// role, which decides what it does there.
+fn attached(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    // Every network the program is attached for, placed at its role, which
+    // decides what it does there: what the running kernel does, which
+    // settles -- a VLAN's interface NetworkManager makes is attached for
+    // once it appears.
+    for (network, attachment) in crate::ingress::attached(config) {
+        let name = &network.name.value;
+        let origin = Origin::placed("networks.role", &network.role);
+        out.push(Expectation {
+            id: format!("ingress:attached/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::IngressAttached {
+                interface: name.clone(),
+            },
+            breaker: Breaker::Commands {
+                breaks: unlinked(config, name),
+                mends: format!("systemctl restart {}", quoted(&instance(name))),
+            },
+        });
+        // A frame judged as the network's is one the program records under
+        // its number: where it holds newcomers or broadcasters to budgets.
+        if let Some(vlan) = attachment.vlan
+            && (attachment.protections.contains(&Protection::Dhcp)
+                || attachment.protections.contains(&Protection::Storm))
+        {
+            out.push(Expectation {
+                id: format!("ingress:judged/{name}"),
+                level: Level::Three,
+                origin,
+                check: Check::IngressJudged {
+                    interface: name.clone(),
+                    number: attachment.number,
+                    vlan,
+                },
+                breaker: misjudged(&attachment, vlan),
+            });
+        }
+    }
+    out
+}
+
+/// The links that run the program for the network `name` taken away, each
+/// by its pin -- the kernel takes a link off as its last pin goes: on a
+/// bond, each card's the bond holds; else the port's, the interface's own
+/// or the one its VLAN is on. A pin not there fails the breaker.
+fn unlinked(config: &Config, name: &str) -> String {
+    let links = format!("{PINS}/{LINKS}");
+    match config
+        .machine
+        .as_ref()
+        .and_then(|machine| machine.bond_of(name))
+    {
+        Some(bond) => format!(
+            "for card in /sys/class/net/{}/lower_*; do rm {links}/\"$(cat \"$card/ifindex\")\" || \
+             exit 1; done",
+            quoted(&bond.network)
         ),
-    };
-    for (name, vlan, origin) in limited {
+        None => format!("rm {links}/$(cat /sys/class/net/{}/iflink)", quoted(name)),
+    }
+}
+
+/// The network of `attachment` judged as another VLAN's: its unit started
+/// again with the attachment naming the VLAN after `vlan`, so that a frame
+/// tagged `vlan` finds no entry of the network's -- judged as the port's
+/// untagged network's, or as nobody's. Mended by the drop-in taken away
+/// and the unit started again.
+fn misjudged(attachment: &Attachment, vlan: u16) -> Breaker {
+    let mut moved = attachment.clone();
+    moved.vlan = Some(vlan % 4094 + 1);
+    let unit = instance(&attachment.interface);
+    let start = format!("ExecStart=\nExecStart={PROGRAM} attach {moved}\n");
+    let (breaks, mends) = super::drop_in(
+        &unit,
+        super::BROKEN_DROP_IN,
+        &[(super::Section::Service, &start)],
+    );
+    Breaker::Commands {
+        breaks: format!("{breaks} && systemctl restart {}", quoted(&unit)),
+        mends: format!("{mends} && systemctl restart {}", quoted(&unit)),
+    }
+}
+
+/// The Kea of the network `name` told to serve no interface: its
+/// configuration kept under `/run`, its interface list emptied -- the edit
+/// held to the line it makes, so that a file whose format drifted stops the
+/// breaker rather than break nothing -- and its Kea started again. Mended by
+/// the configuration put back and its Kea started again.
+fn unserved(name: &str) -> Breaker {
+    let configuration = kea_configuration(name);
+    let kept = format!("/run/atomos-broken-kea-{name}.conf");
+    let serving = kea_interfaces(&[name]).replace('[', "\\[");
+    let none = kea_interfaces(&[]);
+    let unit = kea_unit(name);
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {configuration} {kept} && sed -i {} {configuration} && grep -qF {} \
+             {configuration} && systemctl restart {unit}",
+            quoted(&format!("s/{serving}/{none}/")),
+            quoted(&none),
+            configuration = quoted(&configuration),
+            kept = quoted(&kept),
+            unit = quoted(&unit)
+        ),
+        mends: format!(
+            "mv {} {} && systemctl restart {}",
+            quoted(&kept),
+            quoted(&configuration),
+            quoted(&unit)
+        ),
+    }
+}
+
+/// What starts a network's unit as its interface or a card of it appears
+/// anew held aside under `/run`, out of every place systemd and udev read:
+/// each of `networks`' device's upholding drop-in -- every network the
+/// program is attached for -- and the image's rule of udev's, systemd and
+/// udev told. Mended by each put back, both told, and each network's unit
+/// started again: whichever appeared anew while they were aside, nothing
+/// started.
+fn rule_held_aside(networks: &[&str]) -> Breaker {
+    let held = |network: &str| quoted(&format!("/run/atomos-held-upholds-{network}.conf"));
+    let breaks: Vec<String> = networks
+        .iter()
+        .map(|network| format!("mv {} {}", quoted(&upholding(network)), held(network)))
+        .collect();
+    let mends: Vec<String> = networks
+        .iter()
+        .map(|network| format!("mv {} {}", held(network), quoted(&upholding(network))))
+        .collect();
+    let units: Vec<String> = networks
+        .iter()
+        .map(|network| quoted(&instance(network)))
+        .collect();
+    Breaker::Commands {
+        breaks: format!(
+            "{} && mv {RULES} {RULES_HELD} && systemctl daemon-reload && udevadm control --reload",
+            breaks.join(" && ")
+        ),
+        mends: format!(
+            "{} && mv {RULES_HELD} {RULES} && systemctl daemon-reload && udevadm control \
+             --reload && systemctl restart {}",
+            mends.join(" && "),
+            units.join(" ")
+        ),
+    }
+}
+
+/// The starvations claimed on each network of `served`, each broken by the
+/// limit lifted on its network alone.
+fn floods(
+    config: &Config,
+    served: &[(&Network, &Dhcp)],
+    attachments: &[Attachment],
+) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for (network, dhcp) in served {
+        let name = &network.name.value;
         let floods = [
             Some(("dhcp_flood", Flood::MadeUp)),
             Some(("dhcp_flood_spoofed_source", Flood::SpoofedSource)),
-            vlan.then_some(("dhcp_flood_double_tagged", Flood::DoubleTagged)),
+            config
+                .tagged_vlan(network)
+                .map(|_| ("dhcp_flood_double_tagged", Flood::DoubleTagged)),
         ];
         for (claim, flood) in floods.into_iter().flatten() {
             out.push(Expectation {
                 id: format!("ingress:{claim}/{name}"),
                 level: Level::Four,
-                origin: origin.clone(),
+                origin: Origin::placed("networks.dhcp", &dhcp.range),
                 check: Check::DhcpFloodWithstood {
                     network: name.clone(),
                     flood,
                 },
-                breaker: starved.clone(),
+                breaker: unlimited(attachments, name),
             });
         }
     }
     out
+}
+
+/// A network's Kea held back where the program does not protect: once, on
+/// the first of `served` that arrives tagged -- the interface made last --
+/// or else the first. Broken by the Kea's binding to the network's unit --
+/// its `BindsTo=` and `After=` -- taken out of its unit file, the file kept
+/// under `/run`: a dependency is one no drop-in can take away.
+fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectation> {
+    let (network, dhcp) = served
+        .iter()
+        .find(|(network, _)| config.tagged_vlan(network).is_some())
+        .or_else(|| served.first())?;
+    let name = &network.name.value;
+    let unit = format!("/etc/systemd/system/{}", kea_unit(name));
+    let kept = format!("/run/atomos-broken-{}", kea_unit(name));
+    let binding = instance(name);
+    let escaped = binding.replace('.', "\\.");
+    Some(Expectation {
+        id: format!("ingress:dhcp_held_back/{name}"),
+        level: Level::Three,
+        origin: Origin::placed("networks.dhcp", &dhcp.range),
+        check: Check::DhcpHeldBack {
+            interface: name.clone(),
+            holding: super::holding_back(name),
+            releasing: super::releasing(name),
+        },
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp -p {unit} {kept} && sed -i {bound} {unit} && ! grep -qE {bound_lines} {unit} && \
+                 systemctl daemon-reload",
+                bound = quoted(&format!("/^\\(BindsTo\\|After\\)=.*{escaped}/d")),
+                bound_lines = quoted(&format!("^(BindsTo|After)=.*{escaped}")),
+                unit = quoted(&unit),
+                kept = quoted(&kept)
+            ),
+            mends: format!(
+                "mv {} {} && systemctl daemon-reload && systemctl restart {}",
+                quoted(&kept),
+                quoted(&unit),
+                quoted(&binding)
+            ),
+        },
+    })
+}
+
+/// A card plugged in while the machine runs: once, on the first of
+/// `served` whose port is a card of its own -- a bond's is the kernel's,
+/// which no bus gives back -- the claim naming every network of `names`,
+/// the networks Kea serves, that arrives on the card. Broken by the image's
+/// rule held aside, so that nothing starts the networks' units as their
+/// interfaces appear anew; mended by every unit of `every` network the
+/// program is attached for started again.
+fn late(
+    config: &Config,
+    served: &[(&Network, &Dhcp)],
+    (names, every): (&[&str], &[&str]),
+) -> Option<Expectation> {
+    let (network, dhcp) = served
+        .iter()
+        .find(|(network, _)| !on_a_bond(config, &network.name.value))?;
+    let name = &network.name.value;
+    let networks: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|other| *other == name || on_one_card(config, name, other))
+        .collect();
+    Some(Expectation {
+        id: format!("ingress:late_port/{name}"),
+        level: Level::Four,
+        origin: Origin::placed("networks.dhcp", &dhcp.range),
+        check: Check::IngressLatePort {
+            interface: name.clone(),
+            networks: networks
+                .iter()
+                .map(|network| (*network).to_owned())
+                .collect(),
+        },
+        breaker: rule_held_aside(every),
+    })
+}
+
+/// A VLAN made again by NetworkManager while its port stays: once, on the
+/// first of `served` that arrives tagged. Broken as [`late`] is.
+fn remade(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Option<Expectation> {
+    let (network, dhcp) = served
+        .iter()
+        .find(|(network, _)| config.tagged_vlan(network).is_some())?;
+    let name = &network.name.value;
+    Some(Expectation {
+        id: format!("ingress:vlan_remade/{name}"),
+        level: Level::Four,
+        origin: Origin::placed("networks.dhcp", &dhcp.range),
+        check: Check::IngressVlanRemade {
+            interface: name.clone(),
+            remaking: format!(
+                "nmcli connection down id {name} && nmcli connection up id {name}",
+                name = quoted(name)
+            ),
+        },
+        breaker: rule_held_aside(every),
+    })
+}
+
+/// Whether the networks `one` and `other` arrive on one socket, as the
+/// machine's binding names it.
+fn on_one_card(config: &Config, one: &str, other: &str) -> bool {
+    config.machine.as_ref().is_some_and(|machine| {
+        let socket = |network: &str| {
+            machine
+                .sockets
+                .iter()
+                .find(|(bound, _)| bound == network)
+                .map(|(_, socket)| socket)
+        };
+        socket(one).is_some() && socket(one) == socket(other)
+    })
+}
+
+/// Whether the network `name` arrives on a bond: one bonded itself, or a
+/// VLAN on the bond, as the machine's binding names its socket.
+fn on_a_bond(config: &Config, name: &str) -> bool {
+    config
+        .machine
+        .as_ref()
+        .is_some_and(|machine| machine.bond_of(name).is_some())
+}
+
+/// The DHCP limit lifted on the network `name`: its unit started again
+/// with its attachment among `attachments` limiting no DHCP, so that the
+/// program still protects the network -- its Kea, bound to the unit,
+/// serves it -- and a flood reaches Kea unlimited. An unlimited starvation
+/// leaves the pool empty: the mend forgets the network's Kea's leases,
+/// every file of them by its name, and starts both again.
+fn unlimited(attachments: &[Attachment], name: &str) -> Breaker {
+    let lifted = attachments
+        .iter()
+        .find(|attachment| attachment.interface == name)
+        .map_or_default(|attachment| {
+            let mut lifted = attachment.clone();
+            lifted.protections.remove(&Protection::Dhcp);
+            lifted.subnet = None;
+            lifted.to_string()
+        });
+    let unit = instance(name);
+    let start = format!("ExecStart=\nExecStart={PROGRAM} attach {lifted}\n");
+    let (breaks, mends) = super::drop_in(
+        &unit,
+        super::BROKEN_DROP_IN,
+        &[(super::Section::Service, &start)],
+    );
+    let file = leases::of(std::path::Path::new(leases::STATE), name);
+    let forgotten: Vec<String> = ["", ".2", ".1", ".completed"]
+        .iter()
+        .map(|suffix| quoted(&format!("{}{suffix}", file.display())))
+        .collect();
+    let kea = quoted(&kea_unit(name));
+    Breaker::Commands {
+        breaks: format!("{breaks} && systemctl restart {}", quoted(&unit)),
+        mends: format!(
+            "{mends} && systemctl stop {kea} && rm -f {} && systemctl restart {} && systemctl \
+             start {kea}",
+            forgotten.join(" "),
+            quoted(&unit)
+        ),
+    }
 }

@@ -39,9 +39,8 @@ networks:
 
 const DROP_IN: &str = "/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf";
 
-/// The drop-in over Kea's unit.
-const DHCP_DROP_IN: &str =
-    "/etc/systemd/system/kea-dhcp4-server.service.d/90-atomos-hardening.conf";
+/// The unit of the network's Kea, atomos's own.
+const DHCP_UNIT: &str = "/etc/systemd/system/atomos-kea@private.service";
 
 #[test]
 fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
@@ -120,7 +119,7 @@ fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their
 
 #[test]
 fn the_dhcp_server_runs_under_the_baseline_and_keeps_only_what_handing_out_needs() {
-    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), DHCP_DROP_IN);
+    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), DHCP_UNIT);
     for line in [
         "NoNewPrivileges=yes\n",
         "ProtectSystem=strict\n",
@@ -129,25 +128,21 @@ fn the_dhcp_server_runs_under_the_baseline_and_keeps_only_what_handing_out_needs
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
-    // Its leases, in the state directory Debian's unit gives it, and
-    // nothing else: what they are named is another service's to read
-    // (decision 0076).
+    // Its leases, in Kea's state directory, and nothing else: what they are
+    // named is another service's to read (decision 0076).
     assert!(!written.contains("ReadWritePaths=/"), "{written}");
     // And written so that its group reads them: the reader of their names
     // is a member of it (stage 3 found the baseline's 0077 refusing it).
     // Its group, and nobody else, whatever the state directory's mode.
     assert!(written.contains("\nUMask=0027\n"), "{written}");
     assert_eq!(written.matches("UMask=").count(), 1, "{written}");
-    assert!(!written.contains("Lifted from the baseline"), "{written}");
-    // Its configuration directory as its package makes it, which systemd
-    // otherwise says differs from its unit's at every start.
+    assert!(!written.contains("Excepted from the baseline"), "{written}");
+    // Its configuration directory as its package makes it: no unit of
+    // atomos's makes it again.
+    assert!(!written.contains("ConfigurationDirectory"), "{written}");
     assert!(
-        written.contains("\nConfigurationDirectoryMode=0750\n"),
+        written.contains("\nReadOnlyPaths=/etc/kea/kea-dhcp4-private.conf\n"),
         "{written}"
-    );
-    assert!(
-        written.contains("# Kea hands addresses out"),
-        "why, in the drop-in:\n{written}"
     );
 }
 
@@ -167,7 +162,7 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
     )
     .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(image.read(DROP_IN).is_none());
-    assert!(image.read(DHCP_DROP_IN).is_none());
+    assert!(image.read(DHCP_UNIT).is_none());
 }
 
 /// Debian's unit and the drop-in the build wrote, in a tree of their own, the
@@ -245,7 +240,6 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     };
     for (unit, ceiling) in [
         ("unbound.service", RESOLVER_EXPOSURE),
-        ("kea-dhcp4-server.service", DHCP_EXPOSURE),
         ("NetworkManager.service", BACKEND_EXPOSURE),
         ("chrony.service", CLOCK_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
@@ -268,6 +262,29 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         assert!(passes, "{unit} is over its ceiling of {ceiling}: {score}");
         eprintln!("{unit}: {bare_score} / {score}");
     }
+    // Each network's Kea, in a unit of atomos's own, beside Debian's, which
+    // is far over the ceiling.
+    let debian = "kea-dhcp4-server.service";
+    let own = tree(debian, None);
+    let (bare_passes, bare_score, _) = analysed(own.path(), debian, DHCP_EXPOSURE);
+    assert!(
+        !bare_passes,
+        "Debian's {debian} alone is under the ceiling: {bare_score}"
+    );
+    let unit = "atomos-kea@private.service";
+    let path = own.path().join(format!("etc/systemd/system/{unit}"));
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    std::fs::write(&path, text(&image, &format!("/etc/systemd/system/{unit}"))).expect("written");
+    let (passes, score, said) = analysed(own.path(), unit, DHCP_EXPOSURE);
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{unit} runs on a deny list:\n{said}"
+    );
+    assert!(
+        passes,
+        "{unit} is over its ceiling of {DHCP_EXPOSURE}: {score}"
+    );
+    eprintln!("{unit}: {bare_score} / {score}");
 }
 
 /// A daemon that needs nothing, for the writer's own tests.
@@ -280,7 +297,6 @@ const QUIET: Daemon = Daemon {
     runtime: None,
     state: None,
     configuration_mode: None,
-    umask: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],
@@ -430,21 +446,6 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
                 ..QUIET
             },
             "10000 is not a directory's mode",
-        ),
-        (
-            Daemon {
-                umask: Some(0o1000),
-                ..QUIET
-            },
-            "1000 is not a mask of a file's mode",
-        ),
-        (
-            Daemon {
-                umask: Some(0o027),
-                lifted: &[("UMask", "it wants to")],
-                ..QUIET
-            },
-            "UMask is both lifted and given",
         ),
         (
             Daemon {

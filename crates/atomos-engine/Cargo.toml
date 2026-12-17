@@ -33,12 +33,12 @@ atomos-cryptography = { workspace = true }
 # the proof signs (Q-318): a leaf.
 atomos-hardware = { workspace = true }
 atomos-image = { workspace = true }
+# Where `atomos-ingress` is on the machine, which loads and attaches the
+# XDP program the ingress module compiles (decision 0086).
+atomos-ingress = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-mounts = { workspace = true }
-# Where `atomos-node` is on the machine, which loads the XDP program the
-# ingress module compiles (decision 0086).
-atomos-node = { workspace = true }
 atomos-oci = { workspace = true }
 atomos-template = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test

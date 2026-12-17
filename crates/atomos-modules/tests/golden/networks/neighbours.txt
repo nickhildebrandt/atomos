@@ -74,30 +74,31 @@ alias desk.lan.office.example.com desk.office.example.com
 ROOT_TRUST_ANCHOR_UPDATE=false
 # This machine writes its own /etc/resolv.conf.
 RESOLVCONF=false
-== /etc/kea/kea-dhcp4.conf  file, 0644, 0:0
-# Written by atomos: networks.dhcp, on every network this machine serves with a pool.
+== /etc/kea/kea-dhcp4-lan.conf  file, 0644, 0:0
+# Written by atomos: networks.lan.dhcp, which this machine hands out.
 # Changes here are replaced on the next build; change the configuration instead.
 {
 "Dhcp4": {
-    # The interfaces of the networks this machine serves with a pool, and no
-    # other: a server answering on somebody else's uplink breaks their network.
+    # The interface of lan, and no other: a server answering on somebody
+    # else's uplink breaks their network. Its Kea runs once the ingress
+    # program protects it, and stops whenever it does not (decision 0086).
     "interfaces-config": {
-        "interfaces": [
-            "lan"
-        ],
+        "interfaces": [ "lan" ],
         # An interface there without its address yet -- its appearing started
         # Kea, before NetworkManager gave it the address -- has no socket
         # opened on it: tried again every five seconds, for as long as Kea runs.
         "service-sockets-max-retries": 4294967295,
         "service-sockets-retry-wait-time": 5000
     },
-    # The leases, kept in Kea's state directory across a restart.
+    # The leases, in a file of this network's own in Kea's state directory,
+    # kept across a restart.
     "lease-database": {
         "type": "memfile",
+        "name": "/var/lib/kea/kea-leases4-lan.csv",
         "persist": true,
         "lfc-interval": 3600
     },
-    # The one server of these networks: a client asking for an address that is
+    # The one server of this network: a client asking for an address that is
     # not its own here is told so at once.
     "authoritative": true,
     # Twelve hours, renewed at half of it and rebound at seven eighths.
@@ -200,6 +201,64 @@ DeviceAllow=/dev/rfkill rw
 RuntimeDirectory=NetworkManager
 RuntimeDirectoryPreserve=yes
 # Lifted from the baseline: UMask, because the resolver file it writes is one every program on the machine reads.
+== /etc/systemd/system/atomos-ingress@lan.service.wants/atomos-kea@lan.service  link to ../atomos-kea@lan.service, 0777, 0:0
+== /etc/systemd/system/atomos-kea@lan.service  file, 0644, 0:0
+# Written by atomos: the atomos-kea@lan service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hand addresses out on lan
+StartLimitIntervalSec=0
+BindsTo=atomos-ingress@lan.service
+After=atomos-ingress@lan.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-lan.conf
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=_kea
+Group=_kea
+Environment=KEA_LOCKFILE_DIR=none
+Environment=KEA_PIDFILE_DIR=/run/kea/lan
+StateDirectory=kea
+RuntimeDirectory=kea/lan
+StateDirectoryMode=0750
+RuntimeDirectoryMode=0750
+ReadOnlyPaths=/etc/kea/kea-dhcp4-lan.conf
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0027
+DevicePolicy=closed
+
+[Install]
+WantedBy=atomos-ingress@lan.service
 == /etc/systemd/system/atomos-lease-names.service  file, 0644, 0:0
 # Written by atomos: the atomos-lease-names service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -250,86 +309,11 @@ DevicePolicy=closed
 [Install]
 WantedBy=unbound.service
 == /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
-== /etc/systemd/system/boot-complete.target.requires/kea-dhcp4-server.service  link to /usr/lib/systemd/system/kea-dhcp4-server.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
 == /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
-== /etc/systemd/system/kea-dhcp4-server.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
-# Written by atomos: kea-dhcp4-server.service, a check boot-complete.target is ordered after.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
-== /etc/systemd/system/kea-dhcp4-server.service.d/10-atomos.conf  file, 0644, 0:0
-# Written by atomos: the conditions of kea-dhcp4-server.service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# Kea refuses to start where an interface it is to serve is not there: it
-# starts once every one is, at boot or when the last appears.
-#
-# An empty condition resets every condition the unit had, of every kind;
-# each one it is to ask is written again after it.
-ConditionPathExists=
-ConditionPathExists=/sys/class/net/lan
-== /etc/systemd/system/kea-dhcp4-server.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of kea-dhcp4-server.service (Q-091).
-# Changes here are replaced on the next build; change the configuration instead.
-[Service]
-# Kea hands addresses out to every client of every network this machine serves.
-# It runs as _kea, as Debian's unit starts it, keeping port 67 and the raw socket a
-# DHCP server answers a client with no address on; packet sockets, and netlink to
-# find the interfaces it serves. It writes its leases in its state directory and
-# nothing else: what they are named is read from there by another service.
-# Its configuration directory is root's and its group's alone (0750), as its
-# package makes it, and what it writes is readable by its group, which
-# atomos-lease-names reads its leases as a member of, and nobody else (0027).
-#
-# The unit is not atomos's -- a package's, or a generator's; this is the baseline
-# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=
-SystemCallArchitectures=native
-SystemCallFilter=
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0027
-DevicePolicy=closed
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK
-CapabilityBoundingSet=
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
-ReadWritePaths=
-DeviceAllow=
-PrivateDevices=yes
-ConfigurationDirectoryMode=0750
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/kea-dhcp4-server.service  link to /usr/lib/systemd/system/kea-dhcp4-server.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
 == /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0
-== /etc/systemd/system/sys-subsystem-net-devices-lan.device.wants/kea-dhcp4-server.service  link to /usr/lib/systemd/system/kea-dhcp4-server.service, 0777, 0:0
 == /etc/systemd/system/unbound.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: unbound.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -392,11 +376,6 @@ PrivateDevices=yes
 RuntimeDirectory=unbound
 RuntimeDirectoryPreserve=yes
 == /etc/systemd/system/unbound.service.wants/atomos-lease-names.service  link to ../atomos-lease-names.service, 0777, 0:0
-== /etc/udev/rules.d/90-atomos-kea.rules  file, 0644, 0:0
-# Written by atomos: Kea follows an interface it serves that is made again.
-# Changes here are replaced on the next build; change the configuration instead.
-ACTION=="add", SUBSYSTEM=="net", NAME=="lan", RUN+="/usr/bin/systemctl --no-block try-restart kea-dhcp4-server.service"
-ACTION=="add", SUBSYSTEM=="net", KERNEL=="lan", RUN+="/usr/bin/systemctl --no-block try-restart kea-dhcp4-server.service"
 == /etc/unbound/atomos.d/10-lan.conf  file, 0644, 0:0
 # Written by atomos: networks.lan, which this machine serves.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -484,23 +463,27 @@ include-toplevel: "/etc/unbound/atomos.d/*.conf"
 # read from Kea's own file of leases (M5.4, decision 0076).
 # Changes here are replaced on the next build; change the configuration instead.
 set -u
-leases=/var/lib/kea/kea-leases4.csv
+# Each network's Kea's file of leases: names Kea's state directory and the
+# networks give, of letters, digits, `-` and `_` alone.
+leases='/var/lib/kea/kea-leases4-lan.csv'
 names=/etc/atomos/lease-names
 answered=${STATE_DIRECTORY:?}/answered
 refused=${STATE_DIRECTORY:?}/refused
 ttl=300
 
-# Kea's leases as Kea reads them at its start: the file its cleanup made, or
-# the two it makes that from, then the file it writes to now.
+# Each network's leases as its Kea reads them at its start: the file its
+# cleanup made, or the two it makes that from, then the file it writes to now.
 files() {
-    if [ -f "$leases.completed" ]; then
-        echo "$leases.completed"
-    else
-        for earlier in "$leases.2" "$leases.1"; do
-            if [ -f "$earlier" ]; then echo "$earlier"; fi
-        done
-    fi
-    if [ -f "$leases" ]; then echo "$leases"; fi
+    for file in $leases; do
+        if [ -f "$file.completed" ]; then
+            echo "$file.completed"
+        else
+            for earlier in "$file.2" "$file.1"; do
+                if [ -f "$earlier" ]; then echo "$earlier"; fi
+            done
+        fi
+        if [ -f "$file" ]; then echo "$file"; fi
+    done
 }
 
 # Every record the leases name now, a line each, as Unbound takes it; and
@@ -615,11 +598,12 @@ tell() {
 }
 
 tell
-# Every line Kea adds is a lease handed out, renewed, released or ended --
-# followed by its name across Kea's cleanup, which moves the file aside and
-# starts another -- and every few seconds besides, which tells Unbound again
-# what a reload of its own made it forget.
+# Every line a Kea adds is a lease handed out, renewed, released or ended --
+# each file followed by its name across Kea's cleanup, which moves it aside
+# and starts another -- and every few seconds besides, which tells Unbound
+# again what a reload of its own made it forget.
 {
-    tail -n 1 -F "$leases" 2> /dev/null &
+    # shellcheck disable=SC2086 # a word each, as the networks name them
+    tail -n 1 -F $leases 2> /dev/null &
     while sleep 10; do echo; done
 } | while read -r _; do tell; done

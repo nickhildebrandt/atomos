@@ -437,7 +437,7 @@ WantedBy=local-fs.target
 # Written by atomos: the mount at /var/lib/atomos-feeds.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The state atomos-feeds.service keeps, in a dataset of its own on the pool system (decision 0094)
+Description=the threat feeds' zones and lists and what the fetcher knows of each, in a dataset of its own on the pool system (decision 0094)
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -454,7 +454,7 @@ WantedBy=local-fs.target
 # Written by atomos: the mount at /var/lib/kea.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The state kea-dhcp4-server.service keeps, in a dataset of its own on the pool system (decision 0094)
+Description=Kea's leases, in a dataset of its own on the pool system (decision 0094)
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -543,3 +543,8 @@ DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
 RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
+== /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
+# Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
+# Changes here are replaced on the next build; change the configuration instead.
+d /var/lib/atomos-feeds 0755 atomos-feeds atomos-feeds -
+d /var/lib/kea 0750 _kea _kea -

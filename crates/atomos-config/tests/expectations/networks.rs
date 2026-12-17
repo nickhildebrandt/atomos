@@ -199,16 +199,20 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
-    assert!(
-        breaks.ends_with(
-            "sed -i 's/\"interfaces\": \\[/&\"external\", /' /etc/kea/kea-dhcp4.conf && \
-             systemctl restart kea-dhcp4-server.service"
-        ),
-        "{breaks}"
+    // The first served network's Kea told to serve it too, the edit held to
+    // the line it makes.
+    assert_eq!(
+        breaks,
+        "cp -p '/etc/kea/kea-dhcp4-private.conf' '/run/atomos-broken-kea-private.conf' && sed -i \
+         's/\"interfaces\": \\[ \"private\" ]/\"interfaces\": [ \"external\", \"private\" ]/' \
+         '/etc/kea/kea-dhcp4-private.conf' && grep -qF '\"interfaces\": [ \"external\", \
+         \"private\" ]' '/etc/kea/kea-dhcp4-private.conf' && systemctl restart \
+         'atomos-kea@private.service'"
     );
-    assert!(
-        mends.ends_with("systemctl restart kea-dhcp4-server.service"),
-        "{mends}"
+    assert_eq!(
+        mends,
+        "mv '/run/atomos-broken-kea-private.conf' '/etc/kea/kea-dhcp4-private.conf' && systemctl \
+         restart 'atomos-kea@private.service'"
     );
 }
 
@@ -944,15 +948,15 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
         mends.starts_with("{ systemctl stop atomos-broken-dhcp.service || :; }"),
         "{mends}"
     );
-    // Where Kea runs for another network, it is stopped for the moment: the
-    // daemon's server takes port 67 on every interface.
+    // Where Kea runs for another network, each network's is stopped for the
+    // moment: the daemon's server takes port 67 on the network's device.
     let (breaks, mends) = breaker("192.168.10.0/24", "", true);
     assert!(
-        breaks.contains(" && systemctl stop kea-dhcp4-server.service && systemd-run "),
+        breaks.contains(" && systemctl stop 'atomos-kea@guest.service' && systemd-run "),
         "{breaks}"
     );
     assert!(
-        mends.contains(" && systemctl start kea-dhcp4-server.service && nft flush ruleset"),
+        mends.contains(" && systemctl start 'atomos-kea@guest.service' && nft flush ruleset"),
         "{mends}"
     );
 }

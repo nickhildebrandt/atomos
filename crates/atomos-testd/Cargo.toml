@@ -14,15 +14,15 @@ description = "Assertion daemon running inside the guest"
 # (decision 0074). libssl3t64, which it links, is in every image:
 # systemd depends on it.
 atomos-cryptography = { workspace = true }
+# The image's XDP ingress program loaded, run on frames the daemon makes
+# and its tag asked, by the loader `atomos-ingress` loads it with (decision
+# 0086).
+atomos-ingress = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs.
 atomos-journal = { workspace = true }
 atomos-mounts = { workspace = true }
-# The image's XDP ingress program loaded, run on frames the daemon makes
-# and its tag asked, by the loader `atomos-node` loads it with (decision
-# 0086).
-atomos-node = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

@@ -109,6 +109,19 @@ const KEPT: &str = "kept:";
 /// `key` the word of its [`Key`] -- or `plain`.
 const MOUNT: &str = "mount:";
 
+/// The input a kept place's owner is under (decision 0094): `owned:<path>`,
+/// saying `<user> <group> <mode>`, the mode in octal -- what its unit's
+/// `StateDirectory=` gives it as it starts, and the rule of [`OWNERS`] at
+/// every start of the machine.
+const OWNED: &str = "owned:";
+
+/// Where the owner and mode of each place the services keep state in are
+/// given at every start, by `systemd-tmpfiles-setup.service`, once the
+/// local filesystems -- the places' datasets among them -- are mounted:
+/// so that a place is its service's though the service has not started, as
+/// systemd's own rule gives the journal's dataset its owner.
+pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
+
 /// The input the early key is under (Q-399), where the first pool is
 /// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
 const EARLY: &str = "early:";
@@ -289,6 +302,16 @@ fn pools(config: &Config) -> Option<Step> {
         step = step
             .writes(unit(&mount))
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
+    }
+    // A pool that keeps state keeps at least one place.
+    if config.state_pool().is_some() {
+        step = step.writes(Place::path(OWNERS));
+        for place in config.state_places() {
+            step = step.with(
+                format!("{OWNED}{}", place.path),
+                format!("{} {} {:o}", place.user, place.group, place.mode),
+            );
+        }
     }
     for one in &datasets {
         step = step.with(
@@ -640,6 +663,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             },
         )?;
     }
+    owners(step, build.image)?;
     if pools.iter().any(|declared| declared.encrypted) {
         build
             .image
@@ -651,6 +675,43 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
     }
     zed(build.image)
+}
+
+/// The rule of [`OWNERS`]: each place the step says is owned, a directory
+/// of its owner, group and mode -- made where it is not there, and given
+/// them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing where the
+/// step says none.
+fn owners(step: &Step, image: &mut Rootfs) -> Result<(), Error> {
+    let mut rules = String::new();
+    for (key, value) in &step.inputs {
+        let Some(path) = key.strip_prefix(OWNED) else {
+            continue;
+        };
+        let parts: Vec<&str> = value.split(' ').collect();
+        let [user, group, mode] = parts[..] else {
+            return Err(unplanned(&format!("the place {path} owned as {value:?}")));
+        };
+        let Some(mode) = u32::from_str_radix(mode, 8)
+            .ok()
+            .filter(|mode| *mode <= 0o7777)
+        else {
+            return Err(unplanned(&format!("the place {path} owned as {value:?}")));
+        };
+        let _ = writeln!(rules, "d {path} {mode:04o} {user} {group} -");
+    }
+    if rules.is_empty() {
+        return Ok(());
+    }
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: OWNERS.to_owned(),
+            contents: rules,
+            because: "each place a service keeps state in its owner's, though the service has \
+                      not started (decision 0094)"
+                .to_owned(),
+        },
+    )
 }
 
 /// The credential a pool's key is given to its unit under.
@@ -1200,6 +1261,10 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             credentials: &[],
             environment: &[],
             groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
             reloaded: &[],
         },
     )?;
@@ -1219,7 +1284,6 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             runtime: Some(ZED_RUNTIME),
             state: None,
             configuration_mode: None,
-            umask: None,
             devices: &[
                 "/dev/zfs rw",
                 "block-sd rw",

@@ -63,14 +63,14 @@ atomos-cryptography = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).
 atomos-feeds = { workspace = true }
+# The XDP program's sources, compiled by the ingress module, and the
+# names its units and its program share (decision 0086).
+atomos-ingress = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
-# The XDP program's sources, compiled by the ingress module, and the
-# names its unit and its loader share (decision 0086).
-atomos-node = { workspace = true }
 atomos-template = { workspace = true }
 # The journal's sealing (Q-439): the keys its verification key is escrowed
 # to, written as the keyring's `escrow` reads them, the escrow's name and

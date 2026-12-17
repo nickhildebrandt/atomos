@@ -275,18 +275,18 @@ pub enum Error {
     #[error("signing the manifest that proves the version")]
     Proof(#[source] crate::proof::Error),
 
-    /// `atomos-node` could not be put where the unit that loads the XDP
+    /// `atomos-ingress` could not be put where the unit that loads the XDP
     /// program runs it (decision 0086).
-    #[error("putting atomos-node into the image, which loads its XDP program: {0}")]
-    Node(Box<rootfs::Error>),
+    #[error("putting atomos-ingress into the image, which loads its XDP program: {0}")]
+    IngressLaid(Box<rootfs::Error>),
 
     /// The configuration has an interface to attach the XDP program to and
-    /// the build was handed no `atomos-node` to load it with, or the build
+    /// the build was handed no `atomos-ingress` to load it with, or the build
     /// was handed one for a configuration that has none.
     #[error(
         "the configuration {}, and the build was handed {}",
         if *.0 { "attaches the XDP program to its interfaces" } else { "attaches no XDP program" },
-        if *.0 { "no atomos-node for it" } else { "an atomos-node for it" }
+        if *.0 { "no atomos-ingress for it" } else { "an atomos-ingress for it" }
     )]
     Ingress(bool),
 
@@ -353,9 +353,10 @@ pub struct Delivery<'a> {
     /// What signs the manifest that proves the version, for a machine that
     /// takes updates: no UKI is laid without it (decision 0078).
     pub prover: Option<&'a dyn crate::proof::Prover>,
-    /// `atomos-node`, which loads the XDP program and keeps it attached,
-    /// for a machine with an interface to attach it to (decision 0086).
-    pub node: Option<&'a [u8]>,
+    /// `atomos-ingress`, which loads, pins and attaches the XDP ingress
+    /// program, for a machine with an interface to attach it to (decision
+    /// 0086).
+    pub ingress: Option<&'a [u8]>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -408,8 +409,8 @@ impl std::fmt::Debug for Delivery<'_> {
                 &format_args!("{} bytes", self.threats.map_or(0, <[u8]>::len)),
             )
             .field(
-                "node",
-                &format_args!("{} bytes", self.node.map_or(0, <[u8]>::len)),
+                "ingress",
+                &format_args!("{} bytes", self.ingress.map_or(0, <[u8]>::len)),
             )
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
@@ -1139,7 +1140,7 @@ fn codename(rootfs: &Rootfs) -> String {
 /// What goes into the image once its steps have run and its kernel is out:
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
 /// administrator pushes versions to, `atomos-feeds`, for one that fetches
-/// feeds, `atomos-node`, for one with an interface to attach the XDP program
+/// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
 /// to, and the vault and the keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
@@ -1150,7 +1151,7 @@ fn fit_out(
     checker_written(config, rootfs, delivery.pools)?;
     crate::updater::written(config, rootfs, delivery.update)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;
-    crate::node::written(config, rootfs, delivery.node)?;
+    crate::ingress::written(config, rootfs, delivery.ingress)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)

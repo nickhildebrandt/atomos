@@ -115,10 +115,11 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   feeds the resolver refuses names by (decision 0089), and of the lists the
   firewall drops and narrows by, which a machine that forwards fetches
   whatever its resolver's protection (decision 0092).
-- **`atomos-node`**, as `/usr/lib/atomos/atomos-node`, where the machine
-  has an interface to attach the XDP program to: the loader that keeps the
-  program the `ingress` module compiled attached in front of the network
-  stack (decision 0086).
+- **`atomos-ingress`**, as `/usr/lib/atomos/atomos-ingress`, where the
+  machine has an interface to attach the XDP program to: run by the units
+  that load the program the `ingress` module compiled, attach it in front
+  of the network stack, tell it the clients that hold a lease, and judge
+  at every boot whether each network is protected and served (decision 0086).
 
 ## What a block brings beyond its fields
 

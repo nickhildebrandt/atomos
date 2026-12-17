@@ -137,7 +137,10 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
         bound.bonds = vec![atomos_config::machine::Bonded {
             network: "uplink".to_owned(),
             mode: mode.to_owned(),
-            sockets: 2,
+            sockets: vec![
+                "52:54:00:00:00:01".to_owned(),
+                "52:54:00:00:00:02".to_owned(),
+            ],
         }];
         config.bind(bound).expect("bound");
         atomos_config::expectations::derive(&config)
@@ -394,7 +397,10 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
         mode: "802.3ad".to_owned(),
-        sockets: 2,
+        sockets: vec![
+            "52:54:00:00:00:01".to_owned(),
+            "52:54:00:00:00:02".to_owned(),
+        ],
     }];
     config.bind(bound).expect("bound");
     let claims = atomos_config::expectations::derive(&config);
@@ -420,7 +426,10 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
         mode: "802.3ad".to_owned(),
-        sockets: 2,
+        sockets: vec![
+            "52:54:00:00:00:01".to_owned(),
+            "52:54:00:00:00:02".to_owned(),
+        ],
     }];
     config.bind(bound).expect("bound");
     let bonded = atomos_config::expectations::derive(&config)

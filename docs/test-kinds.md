@@ -30,6 +30,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-https | yes | yes | no -- it reads nothing of its own: an answer is ureq's to read, a server's hello atomos-cryptography's | no -- likewise |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
+| atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-installer | no -- not built yet (V4): it says so and fails | yes | no -- not built yet | no -- not built yet |
 | atomos-jinja | yes | yes | yes | yes |
@@ -38,7 +39,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-modulekit | yes | yes | no -- what it reads is the step store's, fuzzed as `apply_layer` | yes |
 | atomos-modules | yes | yes | yes | no -- reads nothing from outside |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
-| atomos-node | yes | yes | yes | yes |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
 | atomos-pools | yes | yes | yes | yes |

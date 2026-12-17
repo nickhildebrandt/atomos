@@ -111,7 +111,6 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     runtime: None,
     state: None,
     configuration_mode: None,
-    umask: None,
     devices: &["char-rtc rw"],
     system_calls: &["@clock"],
     lifted: &[("ProtectClock", "setting the clock is what chrony is for")],
@@ -420,6 +419,10 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
             credentials: &[(NTS_CERTIFICATE, GIVE), (NTS_KEY, GIVE)],
             environment: &[("GNUTLS_SYSTEM_PRIORITY_FILE", GNUTLS)],
             groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
             reloaded: &[],
         },
     )

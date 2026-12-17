@@ -113,3 +113,10 @@ crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50)	how long a
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(500)	a publication's patience with a machine of the test's own, the subject: how long a hop is waited for
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(50)	a publication's patience with a machine of the test's own, the subject: how long a hop is waited for
 crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(1)	a publication's patience with a machine of the test's own, the subject: how often it is asked
+crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round
+crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
+crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
+crates/atomos-ingress/src/clients.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
+crates/atomos-ingress/src/clients.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
+crates/atomos-ingress/src/program.rs	Duration::from_millis(50)	how long a network on a bond waits for its cards in the test, which it must wait out
+crates/atomos-testd/src/ingress/units.rs	Duration::from_millis(50)	how long the stand-in's watch of a held network lasts, so that it looks more than once

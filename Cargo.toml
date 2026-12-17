@@ -40,7 +40,7 @@ members = [
     "crates/atomos-scan",
     "crates/atomos-update",
     "crates/atomos-feeds",
-    "crates/atomos-node",
+    "crates/atomos-ingress",
     "crates/atomos-hardware",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
@@ -130,7 +130,7 @@ atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
-atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
+atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }

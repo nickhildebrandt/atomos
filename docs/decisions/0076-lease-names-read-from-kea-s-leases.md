@@ -57,7 +57,8 @@ itself.**
 - **Kea**: no hook library, in no group of Unbound's, and nothing writable
   beyond its own state, runtime and log directories. What a Kea taken over
   can do is write its own lease file.
-- **The narrow interface** is that file, `/var/lib/kea/kea-leases4.csv`,
+- **The narrow interface** is that file -- one per network's Kea since
+  decision 0086 gave each network its own, `/var/lib/kea/kea-leases4-<network>.csv` --
   read as Kea itself reads it at its start: the file its cleanup made or the
   two it makes that from, then the one it writes to; the last line of an
   address wins. A lease is answered only where it is one Kea still holds
@@ -126,9 +127,10 @@ itself.**
   to resolve Unbound's `control-interface:`, found by stage 3, 2026-12-14),
   no capability, 64 MB and 16 tasks, writing its own state directory alone;
   `systemd-analyze security` scores it 1.0, held under 1.3 by a claim.
-- **Kea follows a re-created interface**: a udev rule restarts it when an
-  interface it serves is added again (measured: Kea answers nobody on an
-  interface made after its start).
+- **Kea follows a re-created interface**: bound to its network's unit,
+  which the interface's device upholds, it starts again after the unit
+  when an interface it serves is added again (measured: Kea answers nobody
+  on an interface made after its start; decision 0086).
 
 ## Alternatives
 

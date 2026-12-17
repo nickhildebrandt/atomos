@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `xdp-late-port <interface> <network>...` (docs/boot/testd.md, decision
+//! 0086): a card plugged in while the machine runs is protected before any
+//! network's Kea answers on it, and the networks on other cards are served
+//! on undisturbed.
+//!
+//! The card the interface's port is on is taken off its bus -- the port,
+//! and every VLAN on it, gone -- and the Kea of each network of the claim,
+//! the networks Kea serves on the card, stops with its interface, while
+//! every other network's runs on in its start. Then the buses are looked
+//! through again: the card comes back as a new interface, with a new index,
+//! as one plugged in while the machine runs, and NetworkManager makes its
+//! VLANs anew. Within [`Pace::patience`], for each network on the card, its
+//! unit -- started again by its interface's appearing -- has attached the
+//! program, and its Kea, started after it in a start of its own, holds a
+//! packet socket on the interface: the unit became active before Kea's
+//! start began. The image's program runs on the new port, and every other
+//! network's Kea ran on throughout.
+
+use atomos_ingress::program::instance;
+
+use super::units::{PACE, Pace, Units, answered, kea_of, undisturbed, within};
+use super::{Kernel, program_on};
+use crate::answer::Answer;
+
+/// The kind it answers.
+pub(crate) const KIND: &str = "xdp-late-port";
+
+/// `xdp-late-port` asked with `fields`: none where they are not an
+/// interface and the networks on its card, itself among them.
+pub(crate) fn about(
+    fields: &[&str],
+    kernel: &mut dyn Kernel,
+    units: &mut dyn Units,
+) -> Option<Answer> {
+    match fields {
+        [interface, networks @ ..] if networks.contains(interface) => {
+            Some(answered(late(interface, networks, (kernel, units), &PACE)))
+        }
+        _ => None,
+    }
+}
+
+/// The card of `interface` taken off and found again, and the program and
+/// the Kea of each of `networks` back on it in that order.
+fn late(
+    interface: &str,
+    networks: &[&str],
+    (kernel, units): (&mut dyn Kernel, &mut dyn Units),
+    pace: &Pace,
+) -> Result<(), String> {
+    if units.index(interface).is_none() {
+        return Err(format!(
+            "{interface} is not there: no card of it is taken off its bus"
+        ));
+    }
+    let before = units.keas()?;
+    if let Some(network) = networks
+        .iter()
+        .find(|network| !before.contains_key(**network))
+    {
+        return Err(format!(
+            "the Kea of {network} does not run before {interface}'s card is taken off its bus"
+        ));
+    }
+    units
+        .unplug(interface)
+        .map_err(|why| format!("{interface}'s card was not taken off its bus: {why}"))?;
+    // The buses looked through again whatever the card's absence showed:
+    // the machine is left with its card.
+    let absent = absent(interface, networks, units, pace)
+        .and_then(|()| undisturbed(units, &before, networks));
+    let rescanned = units
+        .rescan()
+        .map_err(|why| format!("the buses were not looked through again: {why}"));
+    absent.and(rescanned)?;
+    for network in networks {
+        back(network, units, pace)?;
+    }
+    undisturbed(units, &before, networks)?;
+    program_on(interface, kernel).map_err(|why| format!("once {interface} was back, {why}"))
+}
+
+/// `network` back, and its Kea started again after its unit attached the
+/// program, holding a socket on it.
+pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<(), String> {
+    let index = within(pace, || Ok(units.index(network)))
+        .map_err(|why| format!("{network} did not come back: {why}"))?;
+    let unit = instance(network);
+    let (kea, attached) = within(pace, || {
+        let Some(kea) = kea_of(units, network)? else {
+            return Ok(None);
+        };
+        if !kea.sockets.contains(&index) {
+            return Ok(None);
+        }
+        Ok(units.active_since(&unit)?.map(|attached| (kea, attached)))
+    })
+    .map_err(|why| {
+        format!(
+            "once {network} was back at the index {index}, its Kea did not start again holding \
+             a packet socket on it: {why}"
+        )
+    })?;
+    if attached > kea.started {
+        return Err(format!(
+            "the Kea of {network} started again at {} us, before {unit} attached the program at \
+             {attached} us: it answered on {network} before the program protected it",
+            kea.started
+        ));
+    }
+    Ok(())
+}
+
+/// `interface` gone within `pace.patience` of its card taken off, and the
+/// Kea of each of `networks` with it.
+fn absent(
+    interface: &str,
+    networks: &[&str],
+    units: &mut dyn Units,
+    pace: &Pace,
+) -> Result<(), String> {
+    within(pace, || Ok(units.index(interface).is_none().then_some(())))
+        .map_err(|why| format!("{interface} did not go with its card: {why}"))?;
+    for network in networks {
+        within(pace, || Ok(kea_of(units, network)?.is_none().then_some(())))
+            .map_err(|why| format!("the Kea of {network} ran on without its interface: {why}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::late;
+    use crate::ingress::Kernel;
+    use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, PATIENT, kea, running};
+    use crate::ingress::units::{Kea, Pace};
+
+    /// The program on every port, the image's -- or on none.
+    pub(crate) struct Attached(pub(crate) bool);
+
+    impl Kernel for Attached {
+        fn tag(&mut self) -> Result<u64, String> {
+            Ok(0x3b18_5187_f185_5c4c)
+        }
+
+        fn digest(&mut self) -> Result<String, String> {
+            Ok(atomos_ingress::xdp::layout::OBJECT_SHA256.to_owned())
+        }
+
+        fn port(&mut self, interface: &str) -> Result<String, String> {
+            Ok(interface.to_owned())
+        }
+
+        fn cards(&mut self, port: &str) -> Result<Vec<(String, u32)>, String> {
+            Ok(vec![(port.to_owned(), 9)])
+        }
+
+        fn tried(&mut self, _: &[u8], _: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String> {
+            Err("not asked".to_owned())
+        }
+
+        fn shown(&mut self, _: &str) -> Result<String, String> {
+            Ok(if self.0 {
+                "    prog/xdp id 9 name atomos_ingress tag 3b185187f1855c4c jited\n".to_owned()
+            } else {
+                String::new()
+            })
+        }
+
+        fn verdicts(
+            &mut self,
+            _: &[[u8; 6]],
+            _: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
+        ) -> Result<crate::ingress::Ran, String> {
+            Err("not asked".to_owned())
+        }
+    }
+
+    /// `lan` at 3, gone, and back at 9; the Keas as `looks` say; its unit
+    /// active since `attached`.
+    fn machine(looks: Vec<BTreeMap<String, Kea>>, attached: Option<u64>) -> Machine {
+        Machine {
+            indices: BTreeMap::from([("lan".to_owned(), Looks::of([Some(3), None, Some(9)]))]),
+            keas: Looks(looks.into_iter().map(Ok).collect()),
+            active: BTreeMap::from([("atomos-ingress@lan.service".to_owned(), Ok(attached))]),
+            ..Machine::default()
+        }
+    }
+
+    fn asked(machine: &mut Machine, attached: bool, pace: &Pace) -> String {
+        match late("lan", &["lan"], (&mut Attached(attached), machine), pace) {
+            Ok(()) => "held".to_owned(),
+            Err(why) => why,
+        }
+    }
+
+    /// The Kea of `lan` as `lan` says, and of `guests`, on another card,
+    /// undisturbed.
+    fn with(lan: Option<Kea>) -> BTreeMap<String, Kea> {
+        let mut keas = running(&[("guests", kea("g", 1, &[5]))]);
+        if let Some(lan) = lan {
+            keas.insert("lan".to_owned(), lan);
+        }
+        keas
+    }
+
+    /// The Keas before, while the card is gone, and once it is back.
+    fn right() -> Vec<BTreeMap<String, Kea>> {
+        vec![
+            with(Some(kea("a", 10, &[3]))),
+            with(None),
+            with(None),
+            with(Some(kea("b", 50, &[9]))),
+        ]
+    }
+
+    #[test]
+    fn a_card_plugged_in_is_protected_before_its_kea_answers_on_it() {
+        let mut units = machine(right(), Some(40));
+        assert_eq!(asked(&mut units, true, &PATIENT), "held");
+        assert_eq!(units.asked, ["unplug lan", "rescan"]);
+    }
+
+    #[test]
+    fn kea_before_the_program_or_the_program_not_on_the_new_port_fails() {
+        let mut early = machine(right(), Some(60));
+        assert_eq!(
+            asked(&mut early, true, &PATIENT),
+            "the Kea of lan started again at 50 us, before atomos-ingress@lan.service attached \
+             the program at 60 us: it answered on lan before the program protected it"
+        );
+        let mut bare = machine(right(), Some(40));
+        assert_eq!(
+            asked(&mut bare, false, &PATIENT),
+            "once lan was back, no XDP program runs on lan"
+        );
+    }
+
+    #[test]
+    fn its_kea_not_back_on_the_new_port_or_its_unit_not_active_fails() {
+        let mut unserved = machine(
+            vec![
+                with(Some(kea("a", 10, &[3]))),
+                with(None),
+                with(None),
+                with(Some(kea("b", 50, &[]))),
+            ],
+            Some(40),
+        );
+        assert_eq!(
+            asked(&mut unserved, true, &AT_ONCE),
+            "once lan was back at the index 9, its Kea did not start again holding a packet \
+             socket on it: not within 0 s"
+        );
+        let mut inactive = machine(right(), None);
+        assert_eq!(
+            asked(&mut inactive, true, &AT_ONCE),
+            "once lan was back at the index 9, its Kea did not start again holding a packet \
+             socket on it: not within 0 s"
+        );
+        let mut unasked = machine(right(), Some(40));
+        unasked.active.insert(
+            "atomos-ingress@lan.service".to_owned(),
+            Err("no manager".to_owned()),
+        );
+        assert_eq!(
+            asked(&mut unasked, true, &AT_ONCE),
+            "once lan was back at the index 9, its Kea did not start again holding a packet \
+             socket on it: no manager"
+        );
+    }
+
+    #[test]
+    fn a_card_that_stays_gone_or_never_goes_fails_and_is_looked_for_again() {
+        let mut staying = machine(right(), Some(40));
+        staying
+            .indices
+            .insert("lan".to_owned(), Looks::of([Some(3), None]));
+        assert_eq!(
+            asked(&mut staying, true, &AT_ONCE),
+            "lan did not come back: not within 0 s"
+        );
+        let mut kept = machine(right(), Some(40));
+        kept.indices.insert("lan".to_owned(), Looks::of([Some(3)]));
+        assert_eq!(
+            asked(&mut kept, true, &AT_ONCE),
+            "lan did not go with its card: not within 0 s"
+        );
+        assert_eq!(kept.asked, ["unplug lan", "rescan"]);
+        let mut rescan = machine(right(), Some(40));
+        rescan.refusing = Some("rescan");
+        assert_eq!(
+            asked(&mut rescan, true, &AT_ONCE),
+            "the buses were not looked through again: rescan refused"
+        );
+    }
+
+    #[test]
+    fn its_kea_running_on_without_its_interface_or_another_s_stopped_fails() {
+        let mut unbound = machine(vec![with(Some(kea("a", 10, &[3])))], Some(40));
+        assert_eq!(
+            asked(&mut unbound, true, &AT_ONCE),
+            "the Kea of lan ran on without its interface: not within 0 s"
+        );
+        let mut taken = machine(
+            vec![with(Some(kea("a", 10, &[3]))), BTreeMap::new()],
+            Some(40),
+        );
+        assert_eq!(
+            asked(&mut taken, true, &AT_ONCE),
+            "the Kea of guests stopped: another network's stopped it"
+        );
+    }
+
+    #[test]
+    fn nothing_to_take_off_or_no_kea_before_takes_nothing_off() {
+        let mut gone = machine(right(), Some(40));
+        gone.indices.clear();
+        assert_eq!(
+            asked(&mut gone, true, &AT_ONCE),
+            "lan is not there: no card of it is taken off its bus"
+        );
+        let mut serverless = machine(vec![with(None)], Some(40));
+        assert_eq!(
+            asked(&mut serverless, true, &AT_ONCE),
+            "the Kea of lan does not run before lan's card is taken off its bus"
+        );
+        let mut refused = machine(right(), Some(40));
+        refused.refusing = Some("unplug lan");
+        assert_eq!(
+            asked(&mut refused, true, &AT_ONCE),
+            "lan's card was not taken off its bus: unplug lan refused"
+        );
+        assert_eq!(gone.asked, [] as [String; 0]);
+        assert_eq!(serverless.asked, [] as [String; 0]);
+    }
+
+    #[test]
+    fn asked_of_an_interface_among_its_networks_it_answers_and_else_it_is_no_claim() {
+        assert_eq!(
+            super::about(
+                &["lan", "lan"],
+                &mut Attached(true),
+                &mut Machine::default()
+            ),
+            Some(crate::answer::Answer::Failed(
+                "lan is not there: no card of it is taken off its bus".to_owned()
+            ))
+        );
+        assert_eq!(
+            super::about(&[], &mut Attached(true), &mut Machine::default()),
+            None
+        );
+        // Nothing else of the kernel's is asked of a card plugged in.
+        assert!(Attached(true).tried(&[], 9).is_err());
+        assert!(
+            Attached(true)
+                .verdicts(&[], &mut std::iter::empty())
+                .is_err()
+        );
+        // The interface not among the networks the claim names.
+        assert_eq!(
+            super::about(
+                &["lan", "voice"],
+                &mut Attached(true),
+                &mut Machine::default()
+            ),
+            None
+        );
+    }
+}

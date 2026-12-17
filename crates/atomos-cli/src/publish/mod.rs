@@ -99,7 +99,7 @@ pub(crate) fn command(
         pools: arguments.pools.as_ref(),
         update: arguments.update.as_ref(),
         threats: arguments.threats.as_ref(),
-        node: arguments.node.as_ref(),
+        ingress: arguments.ingress.as_ref(),
         cache: arguments.cache.as_ref(),
         keys: arguments.keys.as_ref(),
         settings: arguments.settings.as_ref(),

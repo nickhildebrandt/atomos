@@ -140,11 +140,11 @@ pub enum Command {
         #[arg(long)]
         threats: Option<PathBuf>,
 
-        /// The program that loads the XDP program and keeps it attached,
-        /// for a machine with an interface to attach it to. Defaults to
-        /// `atomos-node` beside this program.
+        /// The program that loads, pins and attaches the XDP ingress
+        /// program, for a machine with an interface to attach it to.
+        /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
-        node: Option<PathBuf>,
+        ingress: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
@@ -329,11 +329,11 @@ pub enum Command {
         #[arg(long)]
         threats: Option<PathBuf>,
 
-        /// The program that loads the XDP program and keeps it attached,
-        /// for a machine with an interface to attach it to. Defaults to
-        /// `atomos-node` beside this program.
+        /// The program that loads, pins and attaches the XDP ingress
+        /// program, for a machine with an interface to attach it to.
+        /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
-        node: Option<PathBuf>,
+        ingress: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
@@ -974,10 +974,11 @@ pub struct PublishArguments {
     #[arg(long)]
     pub threats: Option<PathBuf>,
 
-    /// The program that loads the XDP program. Defaults to `atomos-node`
-    /// beside this program.
+    /// The program that loads, pins and attaches the XDP ingress program,
+    /// for a machine with an interface to attach it to. Defaults to
+    /// `atomos-ingress` beside this program.
     #[arg(long)]
-    pub node: Option<PathBuf>,
+    pub ingress: Option<PathBuf>,
 
     /// Where results are kept between builds. Defaults to the user cache.
     #[arg(long)]
@@ -1126,11 +1127,11 @@ pub struct TestArguments {
     #[arg(long)]
     pub threats: Option<PathBuf>,
 
-    /// The program that loads the XDP program and keeps it attached, for a
-    /// machine with an interface to attach it to. Defaults to `atomos-node`
-    /// beside this program.
+    /// The program that loads, pins and attaches the XDP ingress program,
+    /// for a machine with an interface to attach it to. Defaults to
+    /// `atomos-ingress` beside this program.
     #[arg(long)]
-    pub node: Option<PathBuf>,
+    pub ingress: Option<PathBuf>,
 
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
@@ -1303,11 +1304,11 @@ pub enum Pins {
         #[arg(long)]
         threats: Option<PathBuf>,
 
-        /// The program that loads the XDP program and keeps it attached,
-        /// for a machine with an interface to attach it to. Defaults to
-        /// `atomos-node` beside this program.
+        /// The program that loads, pins and attaches the XDP ingress
+        /// program, for a machine with an interface to attach it to.
+        /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
-        node: Option<PathBuf>,
+        ingress: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

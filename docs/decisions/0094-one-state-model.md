@@ -8,6 +8,8 @@ stage 3 to confirm · **Corrects:** decision 0078, "In
 its place, the last version proven and marked good" · **Amends:** Q-399 (the
 kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
 
+**Amended 2026-12-17 (coordinator, on the analysis of `fix/state-kiosk`), in "no tmpfiles rule":** systemd gives a `StateDirectory=` its owner only as the unit starts, and since Kea runs once per network (decision 0086) no Kea starts on a machine whose served networks' cards are all absent -- the flagship in QEMU -- so its place stayed root's and `storage:owned/var/lib/kea` and `state:outlived/var/lib/kea` failed. Each kept place's owner and mode are now also a `d` rule of `tmpfiles.d(5)`, `/etc/tmpfiles.d/atomos-state.conf`, written by the storage module from the model's own `Place` -- one source, nothing copied by hand -- and applied by `systemd-tmpfiles-setup.service` at every start after `local-fs.target`, before which each place's dataset is mounted (the early key's datasets are among the local filesystems): as systemd's own rule gives the journal's dataset its owner. The alternative, the two claims holding only once a Kea started, was not chosen: it would excuse a place that is wrong rather than make it right, and a place's owner is the image's property, not the hardware's. Still nothing lies between the dataset and the service.
+
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
 **Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's
@@ -82,8 +84,9 @@ and holds each kept place's unit to the owner and mode the model writes.**
   with its service's owner at its root and room of its own as a ZFS
   `reservation` (Q-287) -- 32 MiB for the leases, 128 MiB for the zones,
   each written beside itself and renamed. No program is told another path,
-  and nothing lies between the dataset and the service: no bind, no
-  tmpfiles rule. systemd orders a unit after the mounts its
+  and nothing lies between the dataset and the service: no bind (its
+  owner and mode a tmpfiles rule as well, amended 2026-12-17 above).
+  systemd orders a unit after the mounts its
   `StateDirectory=` is on and requires them (seen in `systemd --test`, the
   modules' oracle), and gives the directory the unit's owner and mode at
   each start; the audit holds the unit's `User=`, `Group=` and

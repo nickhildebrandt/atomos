@@ -131,6 +131,52 @@ fn every_drop_in_a_breaker_writes_is_one_systemd_reads() {
 }
 
 #[test]
+fn no_breaker_writes_a_whole_file_the_image_s_own_overrides() {
+    // systemd and udev read /etc before /run: a unit or a rule of the image's
+    // name written whole under /run is overridden by the image's and breaks
+    // nothing -- the first late-port breaker held while broken so
+    // (CONTRIBUTING §15). A breaker lays a drop-in under `<unit>.d/`, or
+    // changes the image's file under /etc in place.
+    // Breakers that write a unit whole of a name the image never carries,
+    // which nothing overrides: what they add is the breakage.
+    const ADDED: [(&str, &str); 1] = [(
+        "updates:by_stick_alone",
+        "a push socket on a machine updated by stick alone, which carries none (decision 0098)",
+    )];
+    let mut seen = 0;
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                continue;
+            };
+            if ADDED.iter().any(|(id, _)| claim.id == *id) {
+                continue;
+            }
+            for written in breaks.split("> ").skip(1) {
+                let path = written
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .trim_matches('\'');
+                seen += 1;
+                let shadowing = path.starts_with("/run/udev/rules.d/")
+                    || (path.starts_with("/run/systemd/system/")
+                        && !path
+                            .trim_start_matches("/run/systemd/system/")
+                            .contains(".d/")
+                        && !path.contains(".d'/"));
+                assert!(
+                    !shadowing,
+                    "{} (from {from}) writes {path} whole, which the image's own overrides: {breaks}",
+                    claim.id
+                );
+            }
+        }
+    }
+    assert!(seen > 0, "and some breaker writes a file");
+}
+
+#[test]
 fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() {
     // `sysctl -w` refuses a word for a setting that is a number, and a breaker
     // the kernel refuses breaks nothing: the claim holds while it is "broken".

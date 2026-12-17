@@ -72,6 +72,13 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
         "and with no keyfile no device carries the network's address",
     ),
     ("networks:vlan/", "so does a VLAN id"),
+    // The ingress program is attached to a network's device once it is
+    // there, and with no profile none is: asked on the router, whose
+    // devices are bound, it runs on every one.
+    (
+        "ingress:attached/",
+        "and with no keyfile there is no device to attach the ingress program to",
+    ),
     (
         "networks:way_out/",
         "and the default route follows from a connection that was brought up",
@@ -80,20 +87,46 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
         "networks:pppoe_",
         "the PPPoE session is part of the profile as well",
     ),
-    // Kea starts once every interface it hands addresses out on is there,
-    // and with no profile none is: skipped by its condition rather than
-    // failed, and started on the router, whose interfaces are bound.
-    (
-        "hardening:running/kea-dhcp4-server.service",
-        "the interface Kea serves comes with its keyfile, and there is none",
-    ),
     // That Kea serves nothing on the network the machine only joined is
-    // asked where it serves elsewhere and that network's device is there:
-    // with neither, no socket of Kea's is no evidence, and its breaker could
-    // make none (stage 3 at 0ee0371e).
+    // asked where that network's device is there: with none, no socket of
+    // Kea's is no evidence, and its breaker could make none (stage 3 at
+    // 0ee0371e). Kea itself runs, serving none of its networks, which are
+    // missing -- a fault of the hardware, said, and no failed boot
+    // (`ingress:served/`, the owner's decision of 2026-12-16).
     (
         "networks:serves_nothing/",
-        "and with Kea skipped and no device for the joined network, there is nothing to ask",
+        "and with no device for the joined network, there is nothing to ask",
+    ),
+    // Kea held back while the ingress program does not protect a network
+    // it serves, and serving it again once it does; and a card of the
+    // network's taken off its bus and found again: with no device for the
+    // network, there is nothing to hold back and no card. Asked on the
+    // router, whose devices are bound.
+    (
+        "ingress:dhcp_held_back/",
+        "and with no device for the network Kea serves, nothing is held back",
+    ),
+    (
+        "ingress:late_port/",
+        "and no card of the network Kea serves is there to take off its bus",
+    ),
+    // A network's frames judged as the network's, and its VLAN made again,
+    // are asked of its device; and the network's Kea is bound to the
+    // network's unit of the ingress program, which waits for the device:
+    // with none, nothing is judged, nothing is made again, and that Kea
+    // does not run -- by design, as the other networks' Keas do (decision
+    // 0086). Asked on the router and the gateway, whose devices are bound.
+    (
+        "ingress:judged/",
+        "and with no device for the network, no frame of it is judged",
+    ),
+    (
+        "ingress:vlan_remade/",
+        "and with no device for the network, no VLAN of it is made again",
+    ),
+    (
+        "hardening:running/atomos-kea@",
+        "and with no device for its network, the network's Kea does not start",
     ),
     // The clock answers on its address on the network it serves, and with no
     // profile that address is on no interface: asked on the router, built with
@@ -145,6 +178,11 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
     (
         "firewall:blocked/drop ",
         "and so does Spamhaus DROP's, for the same reason",
+    ),
+    (
+        "firewall:blocked/",
+        "and so does dropping what a threat list names, which is fetched from the internet \
+         first: no version of a list is believed, and the firewall's sets stay empty",
     ),
     (
         "time:synchronised",
@@ -232,7 +270,8 @@ pub(crate) fn every_claim_it_makes_about_itself(
 /// network whose socket nothing names here -- the gateway is built without
 /// settings, as an installation is, whose wiring is the installer's -- and
 /// binds the network's address before it is there rather than refusing to
-/// start (Q-091); and Kea, which is not started until its interfaces are.
+/// start (Q-091); and each network's Kea that is there, which starts and
+/// serves it.
 pub(crate) fn nothing_failed_to_start(said: &str) {
     let failures: Vec<&str> = said
         .lines()
@@ -246,6 +285,18 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
         // its report rather than the system failing to come up. What it found
         // is asserted where the claims are.
         .filter(|line| !line.contains("atomos-testd"))
+        // A network's unit of the XDP ingress program whose card is not
+        // there: its wait for the device runs out and the unit is not
+        // started -- "dependency", never failed -- a fault of the hardware
+        // the owner decided fails no boot (2026-12-16, decision 0086). Kea's
+        // start says it at the journal's critical level, which
+        // `ingress:served/<network>` asserts where the claims are. The
+        // network's own Kea, bound to that unit (decision 0086), is not
+        // started with it, and says so the same way.
+        .filter(|line| {
+            !line.contains("Dependency failed for atomos-ingress@")
+                && !line.contains("Dependency failed for atomos-kea@")
+        })
         .collect();
     assert!(
         failures.is_empty(),

@@ -12,8 +12,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Device, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
-    SystemCalls, User,
+    self, Backoff, Capability, Device, Kind, Mounting, Network, Recovery, Restart, Root, Service,
+    Succeeding, SystemCalls, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -474,6 +474,36 @@ fn a_unit_that_mounts_or_starts_the_machine_again_where_it_may_not_is_refused() 
             },
             "\"0s\" is not a span of time a unit waits",
         ),
+        // Recovering after a wait that is no span; watched for a sign of
+        // life it never gives, or for one no span long.
+        (
+            Service {
+                kind: Kind::Notify,
+                restart: Restart::Recovering(Recovery {
+                    first: "1s",
+                    steps: 6,
+                    last: "later",
+                }),
+                ..plain()
+            },
+            "\"later\" is not a span of time a unit waits",
+        ),
+        (
+            Service {
+                kind: Kind::Exec,
+                watchdog: Some("1min".to_owned()),
+                ..plain()
+            },
+            "only a unit that tells systemd over sd_notify gives",
+        ),
+        (
+            Service {
+                kind: Kind::Notify,
+                watchdog: Some("a while".to_owned()),
+                ..plain()
+            },
+            "\"a while\" is not a span of time a unit waits",
+        ),
     ] {
         let mut rootfs = Rootfs::new();
         let said = systemd::install(&mut rootfs, &service)
@@ -493,7 +523,7 @@ fn a_runtime_directory_shared_with_its_group_is_an_account_s_alone() {
         directories: systemd::Directories {
             runtime: vec!["asked".to_owned()],
             runtime_preserved: true,
-            runtime_shared: true,
+            group_access: systemd::GroupAccess::RuntimeRequests,
             ..systemd::Directories::default()
         },
         user: User::Fixed("asker".to_owned()),

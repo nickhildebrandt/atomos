@@ -52,7 +52,7 @@ fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
     // claim beside the storage claim of its dataset.
     let asked = claims_on(LEASED, &format!("{ROUTER}{POOL}"));
     for (place, content) in [
-        ("/var/lib/kea", Some("/var/lib/kea/kea-leases4.csv")),
+        ("/var/lib/kea", Some("/var/lib/kea/kea-leases4-*.csv")),
         (
             "/var/lib/atomos-feeds",
             Some("find /var/lib/atomos-feeds -maxdepth 1"),

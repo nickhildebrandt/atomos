@@ -1,30 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The XDP ingress program asked of the kernel that runs it (decision
-//! 0086): `xdp-verdicts`, `xdp-attached` and `xdp-reattached`
-//! (docs/boot/testd.md).
+//! 0086): `xdp-verdicts`, `xdp-attached` and `xdp-judged`; and the units
+//! around it -- each network's Kea serving what the program protects,
+//! `xdp-served`, held back where it does not, `dhcp-held-back`, after a
+//! card plugged in, `xdp-late-port`, and after a VLAN made again,
+//! `xdp-vlan-remade` -- and no process left holding the right to load it,
+//! `bpf-unheld` (docs/boot/testd.md).
 //!
-//! Each loads the image's object itself, a second instance with maps of its
-//! own, through `atomos-node`'s own loader: the kernel's tag of what it
-//! loads is the tag of the image's program, and its verdicts on frames the
-//! daemon makes are the program's. `xdp-reattached` attaches its instance
-//! to an interface it makes and a VLAN on it, by `atomos-node`'s own round,
-//! asks the program's verdicts through each detach and reattach, and has
-//! the kernel take the links off under it.
+//! `xdp-verdicts` and `xdp-attached` load the image's object themselves, an
+//! instance with maps of its own, through `atomos-ingress`'s own loader: the
+//! kernel's tag of what it loads is the tag of the image's program, and its
+//! verdicts on frames the daemon makes are the program's.
 //!
 //! - [`frames`]: the frames, and a server's answer known when one is seen.
-//! - `kernel`: the kernel asked, the one file here that asks it.
+//! - `units`: what the checks of the units ask of the machine, and how they
+//!   pace themselves.
+//! - `served`, `held`, `late`, `remade`, `judged` and `unheld`: those
+//!   checks.
+//! - `kernel`: the kernel and the units asked, the one file here that asks
+//!   them.
 
 pub(crate) mod frames;
+mod held;
+mod judged;
 mod kernel;
+mod late;
+mod remade;
+mod served;
+mod unheld;
+mod units;
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_node::xdp::budgets::{self, Budget, Class, Scope};
-use atomos_node::xdp::layout::{OBJECT, OBJECT_SHA256};
-use atomos_node::xdp::loader::source;
+use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
+use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
+use atomos_ingress::xdp::loader::source;
 
 use crate::answer::Answer;
 use frames::{
@@ -40,13 +53,19 @@ pub(crate) const PASS: u32 = 2;
 /// How often a frame is run to measure what it costs.
 pub(crate) const MEASURED: u32 = 100_000;
 
-/// The interface a frame is run as arriving on: the loopback's.
+/// The interface every frame is run as arriving on: the loopback's, the one
+/// interface every machine's kernel has. `BPF_PROG_TEST_RUN` looks the
+/// index a frame arrives on up and refuses one no interface has (`ENODEV`).
 pub(crate) const LOOPBACK: u32 = 1;
 
-/// A VLAN of the instance's on the loopback, by its number, and the index
-/// its frames are judged under: an interface the program is attached to as
-/// well, which stands aside for what reaches it untagged.
-pub(crate) const VLAN: (u16, u32) = (30, 2);
+/// A VLAN of the instance's, by its number.
+pub(crate) const VLAN: u16 = 30;
+
+/// The number of the instance's network that arrives untagged on the port.
+pub(crate) const PORT_NETWORK: u32 = 1;
+
+/// And of the one that arrives tagged for [`VLAN`] there.
+pub(crate) const VLAN_NETWORK: u32 = 2;
 
 /// What a run of frames came to on an instance of its own: each frame's
 /// verdict and the mean time of its runs, the records the program holds of
@@ -59,64 +78,6 @@ pub(crate) struct Ran {
     pub(crate) records: Vec<BTreeSet<[u8; 12]>>,
     /// How long the run took.
     pub(crate) took: Duration,
-}
-
-/// The interface `xdp-reattached` makes, and the other end of its veth:
-/// names no network of a machine's has, within the kernel's 15 bytes.
-pub(crate) const PROBE: (&str, &str) = ("atomos-probe", "atomos-probe-p");
-
-/// The VLAN `xdp-reattached` makes on [`PROBE`]: its interface's name and
-/// its number.
-pub(crate) const PROBE_VLAN: (&str, u16) = ("atomos-probe-v", 30);
-
-/// Each step of `xdp-reattached` at which the program is asked its
-/// verdicts, and the verdicts it is to give [`martians`]: the frame tagged
-/// for [`PROBE_VLAN`] on [`PROBE`], then the frame untagged on the VLAN's
-/// interface. Each step leaves the program's tables as a round leaves them
-/// between two of its writes, so a step where a frame passes unjudged is a
-/// window a frame of the wire passes by. Where the program is on both, the
-/// port judges the tagged frame and the VLAN's interface stands aside for
-/// the untagged one, which the port judged; where it left the VLAN's
-/// interface, the port judges the tagged frame as its own; where it left
-/// the port, the VLAN's interface judges for itself.
-pub(crate) const STEPS: [(&str, [u32; 2]); 6] = [
-    ("the first round", [DROP, PASS]),
-    ("the VLAN's interface detached", [DROP, PASS]),
-    (
-        "the round that attached the VLAN's interface again",
-        [DROP, PASS],
-    ),
-    ("the port detached", [PASS, DROP]),
-    ("the round that attached the port again", [DROP, PASS]),
-    ("both made again and a round", [DROP, PASS]),
-];
-
-/// The frames `xdp-reattached` asks the program's verdicts on at each of
-/// [`STEPS`]: a martian -- a frame the program drops wherever it judges it
-/// -- tagged for [`PROBE_VLAN`], as arriving on [`PROBE`], and the same
-/// untagged, as arriving on the VLAN's interface, its tag stripped.
-pub(crate) fn martians() -> [Vec<u8>; 2] {
-    let martian = segment(CLIENT, (Ipv4Addr::LOCALHOST, OWN), SYN);
-    [tagged(&martian, PROBE_VLAN.1), martian]
-}
-
-/// What `xdp-reattached` saw of [`PROBE`]: what `ip -details link show`
-/// said of it once `atomos-node`'s round attached the program, once it was
-/// made again at its index, and once the next round ran -- the program's
-/// verdicts on [`martians`] at each of [`STEPS`] -- and what the rounds
-/// said.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Reattached {
-    /// After the first round.
-    pub(crate) attached: String,
-    /// After the interface was made again, which took the link off.
-    pub(crate) taken: String,
-    /// After the next round.
-    pub(crate) again: String,
-    /// The verdicts at each step.
-    pub(crate) verdicts: Vec<[u32; 2]>,
-    /// What the rounds said, as the journal would be told.
-    pub(crate) said: String,
 }
 
 /// What the daemon asks of the kernel about the program, or a test's
@@ -136,6 +97,33 @@ pub(crate) trait Kernel {
     /// Why it is not read.
     fn digest(&mut self) -> Result<String, String>;
 
+    /// The port of `interface`, by its name: the interface itself, or the
+    /// one a VLAN's interface is on.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not known: the interface is not there.
+    fn port(&mut self, interface: &str) -> Result<String, String>;
+
+    /// The interfaces a network whose port is `port` is judged on, each
+    /// with its index: the port itself, or -- a bond -- each of its cards,
+    /// which the kernel hands the bond a frame from with its VLAN tag taken
+    /// off already.
+    ///
+    /// # Errors
+    ///
+    /// Why they are not known.
+    fn cards(&mut self, port: &str) -> Result<Vec<(String, u32)>, String>;
+
+    /// The live program -- the one pinned, on its live tables -- run once on
+    /// `frame` arriving on the interface `at`, and every class's records
+    /// after, in [`Class::ALL`]'s order.
+    ///
+    /// # Errors
+    ///
+    /// Why the kernel did not run it.
+    fn tried(&mut self, frame: &[u8], at: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String>;
+
     /// What `ip -details link show dev <interface>` says.
     ///
     /// # Errors
@@ -143,10 +131,12 @@ pub(crate) trait Kernel {
     /// Why it says nothing.
     fn shown(&mut self, interface: &str) -> Result<String, String>;
 
-    /// Each frame run as often as it says, in order, as arriving on the
-    /// interface of the index `on`, on an instance of the image's program of
-    /// its own, loaded afresh, every protection set for the loopback and for
-    /// its [`VLAN`], and `known` holding a lease on both.
+    /// Each frame run as often as it says, in order, as arriving on
+    /// [`LOOPBACK`], on an instance of the image's program of its own,
+    /// loaded afresh: every protection set for the network that arrives
+    /// untagged on the loopback, [`PORT_NETWORK`], and for the one tagged
+    /// for [`VLAN`] there, [`VLAN_NETWORK`] -- and `known` holding a lease
+    /// on both.
     ///
     /// # Errors
     ///
@@ -154,31 +144,23 @@ pub(crate) trait Kernel {
     fn verdicts(
         &mut self,
         known: &[[u8; 6]],
-        on: u32,
         frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
     ) -> Result<Ran, String>;
-
-    /// The image's program, loaded afresh, attached to [`PROBE`] and to
-    /// [`PROBE_VLAN`] on it by a round of `atomos-node`'s own; the VLAN's
-    /// interface detached by `atomos-node`'s own loader, and a round; the
-    /// port detached, and a round; both interfaces then gone and made
-    /// again at the same indices, which takes the links off and leaves the
-    /// round's books as they were; and a round run again: what was seen,
-    /// with the verdicts on [`martians`] at each of [`STEPS`].
-    ///
-    /// # Errors
-    ///
-    /// Why it was not seen.
-    fn reattached(&mut self) -> Result<Reattached, String>;
 }
 
 /// The claims about the ingress program, answered: none where `kind` is
 /// none of them.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    if !matches!(kind, "xdp-verdicts" | "xdp-attached" | "xdp-reattached") {
-        return None;
+    match kind {
+        held::KIND => held::about(fields, &mut kernel::Machine),
+        served::KIND => served::about(fields, &mut kernel::Machine),
+        late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
+        remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
+        judged::KIND => judged::about(fields, &mut kernel::Machine),
+        unheld::KIND => unheld::about(fields, &mut kernel::Machine),
+        "xdp-verdicts" | "xdp-attached" => about_with(kind, fields, &mut kernel::Machine),
+        _ => None,
     }
-    about_with(kind, fields, &mut kernel::Machine)
 }
 
 /// [`about`], asking `asked`.
@@ -186,22 +168,18 @@ fn about_with(kind: &str, fields: &[&str], asked: &mut dyn Kernel) -> Option<Ans
     Some(match (kind, fields) {
         ("xdp-verdicts", []) => verdicts(asked),
         ("xdp-attached", [interface]) => attached(interface, asked),
-        ("xdp-reattached", []) => reattached(asked),
         _ => return None,
     })
 }
 
 /// A run of frames on an instance of its own, the clients that hold a
-/// lease there, the interface the frames arrive on, the verdict each frame
-/// is to get -- none where any will do -- and the sources whose records on
-/// the loopback it is to keep.
+/// lease there, the verdict each frame is to get -- none where any will do
+/// -- and the sources whose records of the port's network it is to keep.
 struct Scenario {
     /// What it shows, for a failure to say.
     name: &'static str,
     /// The clients that hold a lease.
     known: Vec<[u8; 6]>,
-    /// The index of the interface the frames arrive on.
-    on: u32,
     /// The frames, each with the verdict it is to get.
     frames: Box<dyn Iterator<Item = (Vec<u8>, Option<u32>)>>,
     /// The sources, by class, whose records the run keeps.
@@ -286,10 +264,9 @@ fn early() -> Vec<(Vec<u8>, u32)> {
 /// What the program is asked: the ruleset's early drops and what is not
 /// one, a client with a lease beyond its budget, newcomers beyond theirs
 /// and never made known by being seen again, a VLAN's frames judged on its
-/// port -- behind a tag within its tag as well, and on the VLAN's own
-/// interface where they reach it still tagged -- a client's source borrowed
-/// to ask for others, messages to a server from any port, and a flood of
-/// made-up sources that keeps every record there was.
+/// port as the VLAN's -- behind a tag within its tag as well -- a client's
+/// source borrowed to ask for others, messages to a server from any port,
+/// and a flood of made-up sources that keeps every record there was.
 fn scenarios() -> Vec<Scenario> {
     // Five at once, and the sixth beyond.
     let client = (0..6)
@@ -330,63 +307,48 @@ fn scenarios() -> Vec<Scenario> {
         Scenario {
             name: "the early drops",
             known: Vec::new(),
-            on: LOOPBACK,
             frames: each(early()),
             kept: Vec::new(),
         },
         Scenario {
             name: "a client with a lease",
             known: vec![CLIENT],
-            on: LOOPBACK,
             frames: each(client),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a newcomer's own budget",
             known: Vec::new(),
-            on: LOOPBACK,
             frames: each(one_newcomer),
             kept: vec![(Class::Newcomer, made_up_by(0x0a, 0))],
         },
         Scenario {
             name: "newcomers seen twice",
             known: Vec::new(),
-            on: LOOPBACK,
             frames: each(twice),
             kept: Vec::new(),
         },
         Scenario {
             name: "a VLAN judged on its port",
             known: vec![CLIENT],
-            on: LOOPBACK,
             frames: each(on_the_vlan(burst)),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a tag within a VLAN's tag",
             known: vec![CLIENT],
-            on: LOOPBACK,
             frames: each(tagged_twice(burst)),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
         Scenario {
-            name: "a tagged frame on a VLAN's own interface",
-            known: Vec::new(),
-            on: VLAN.1,
-            frames: each(on_the_vlan_s_interface(burst)),
-            kept: Vec::new(),
-        },
-        Scenario {
             name: "a client's source borrowed",
             known: vec![CLIENT],
-            on: LOOPBACK,
             frames: each(borrowed()),
             kept: vec![(Class::Newcomer, CLIENT), (Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a server's port asked from any other",
             known: vec![CLIENT],
-            on: LOOPBACK,
             frames: each(from_any_port()),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
@@ -398,7 +360,7 @@ fn scenarios() -> Vec<Scenario> {
 /// five at once and not a sixth, a port's `burst` of newcomers at once and
 /// not one more -- and the port's own budgets untouched by them.
 fn on_the_vlan(burst: u32) -> Vec<(Vec<u8>, u32)> {
-    let vlan = VLAN.0;
+    let vlan = VLAN;
     (0..6)
         .map(|index| {
             (
@@ -424,7 +386,7 @@ fn on_the_vlan(burst: u32) -> Vec<(Vec<u8>, u32)> {
 /// have, or the VLAN's own tag within a priority tag -- while its client
 /// keeps its own budget and the port's newcomers theirs.
 fn tagged_twice(burst: u32) -> Vec<(Vec<u8>, u32)> {
-    let vlan = VLAN.0;
+    let vlan = VLAN;
     let twice = |frame: &[u8], inner: u16, outer: u16| tagged(&tagged(frame, inner), outer);
     let ordinary = segment(CLIENT, (SENDER, OWN), SYN);
     let newcomer = |mark: u8, index: u32| discovery(made_up_by(mark, index), index);
@@ -454,22 +416,6 @@ fn tagged_twice(burst: u32) -> Vec<(Vec<u8>, u32)> {
         (newcomer(0x34, 0), PASS),
     ];
     first.into_iter().chain(rest).chain(beyond).collect()
-}
-
-/// Frames as the [`VLAN`]'s own interface sees them: untagged, its port's
-/// to judge, all let pass however many; still tagged, judged there -- a
-/// port's newcomers at once and not one more.
-fn on_the_vlan_s_interface(burst: u32) -> Vec<(Vec<u8>, u32)> {
-    let newcomer = |mark: u8, index: u32| discovery(made_up_by(mark, index), index);
-    (0..burst + 4)
-        .map(|index| (newcomer(0x40, index), PASS))
-        .chain((0..=burst).map(|index| {
-            (
-                tagged(&newcomer(0x44, index), 0),
-                if index < burst { PASS } else { DROP },
-            )
-        }))
-        .collect()
 }
 
 /// A client's source borrowed to ask for other hardware addresses: a
@@ -516,7 +462,6 @@ fn flood() -> Scenario {
     Scenario {
         name: "a flood of made-up sources",
         known: vec![CLIENT],
-        on: LOOPBACK,
         frames: Box::new(
             std::iter::once((arp_request(HOST), Some(PASS)))
                 .chain(broadcasts)
@@ -585,7 +530,9 @@ fn judged(
     }
     let records = |class: Class| ran.records.get(class.number() as usize);
     for (class, hardware) in kept {
-        if !records(*class).is_some_and(|records| records.contains(&source(LOOPBACK, *hardware))) {
+        if !records(*class)
+            .is_some_and(|records| records.contains(&source(PORT_NETWORK, *hardware)))
+        {
             return Some(format!(
                 "{name}: the record of the {} source {} is gone",
                 class.word(),
@@ -624,7 +571,7 @@ fn verdicts(asked: &mut dyn Kernel) -> Answer {
             wanted.push(verdict);
             (frame, 1)
         });
-        let ran = match asked.verdicts(&scenario.known, scenario.on, &mut frames) {
+        let ran = match asked.verdicts(&scenario.known, &mut frames) {
             Ok(ran) => ran,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
@@ -647,7 +594,7 @@ fn verdicts(asked: &mut dyn Kernel) -> Answer {
         );
     }
     let mut measured = measured().into_iter();
-    match asked.verdicts(&[], LOOPBACK, &mut measured) {
+    match asked.verdicts(&[], &mut measured) {
         Ok(ran) => match ran.verdicts[..] {
             [(PASS, passed), (DROP, dropped)] => Answer::Measured(format!(
                 "a frame passed costs {} ns, a frame dropped {} ns; {flooded}",
@@ -669,108 +616,50 @@ fn word(verdict: u32) -> String {
     }
 }
 
-/// `xdp-attached`: the program on `interface` is the image's, and the
-/// image's object the one its sources pin.
+/// `xdp-attached`: the program on every interface the network of
+/// `interface` is judged on is the image's, and the image's object the one
+/// its sources pin.
 fn attached(interface: &str, asked: &mut dyn Kernel) -> Answer {
-    let shown = match asked.shown(interface) {
-        Ok(shown) => shown,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
-    };
-    let Some((name, tag)) = program_shown(&shown) else {
-        return Answer::Failed(format!("no XDP program runs on {interface}"));
-    };
-    let built = match asked.tag() {
-        Ok(tag) => format!("{tag:016x}"),
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
-    };
-    if name != atomos_node::xdp::layout::PROGRAM || tag != built {
-        return Answer::Failed(format!(
-            "{interface} runs {name}, tag {tag}, where the image's program is {}, tag {built}",
-            atomos_node::xdp::layout::PROGRAM
-        ));
-    }
-    match asked.digest() {
-        Ok(digest) if digest == OBJECT_SHA256 => Answer::Ok,
-        Ok(digest) => Answer::Failed(format!(
-            "the image's object {OBJECT} has the digest {digest}, where its sources pin \
-             {OBJECT_SHA256}"
-        )),
-        Err(why) => Answer::Failed(format!("not asked: {why}")),
-    }
+    units::answered(program_on(interface, asked))
 }
 
-/// `xdp-reattached`: `atomos-node`'s round attached the program to
-/// [`PROBE`], the kernel took the link off -- nothing ran there once the
-/// interface was made again -- and the next round, its books unchanged,
-/// attached it again and said the kernel had taken it off; and at each of
-/// [`STEPS`], the program judged every frame that reached an interface it
-/// was on.
-fn reattached(asked: &mut dyn Kernel) -> Answer {
-    let (probe, _) = PROBE;
-    let (vlan, vid) = PROBE_VLAN;
-    let seen = match asked.reattached() {
-        Ok(seen) => seen,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
-    };
-    if seen.verdicts.len() != STEPS.len() {
-        return Answer::Failed(format!(
-            "the program was asked its verdicts at {} steps of {}",
-            seen.verdicts.len(),
-            STEPS.len()
-        ));
-    }
-    let frames = [
-        format!("a martian tagged for VLAN {vid} on {probe}"),
-        format!("a martian untagged on {vlan}"),
-    ];
-    for ((step, wanted), given) in STEPS.iter().zip(&seen.verdicts) {
-        for ((frame, wanted), given) in frames.iter().zip(wanted).zip(given) {
-            if wanted != given {
-                return Answer::Failed(format!(
-                    "after {step}, {frame} was {}, not {}; the rounds said: {}",
-                    word(*given),
-                    word(*wanted),
-                    seen.said.trim()
-                ));
-            }
+/// That the program on every interface the network of `interface` is
+/// judged on -- its port, or each card of the bond its port is -- is the
+/// image's, and the image's object the one its sources pin.
+///
+/// # Errors
+///
+/// What runs there instead, or why it was not asked.
+pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), String> {
+    let unasked = |why: String| format!("not asked: {why}");
+    let port = asked.port(interface).map_err(unasked)?;
+    for (card, _) in asked.cards(&port).map_err(unasked)? {
+        let shown = asked.shown(&card).map_err(unasked)?;
+        let on = match (card == interface, card == port) {
+            (true, _) => interface.to_owned(),
+            (false, true) => format!("{interface}'s port {port}"),
+            (false, false) => format!("{interface}'s card {card} of the bond {port}"),
+        };
+        let Some((name, tag)) = program_shown(&shown) else {
+            return Err(format!("no XDP program runs on {on}"));
+        };
+        let built = format!("{:016x}", asked.tag().map_err(unasked)?);
+        if name != atomos_ingress::xdp::layout::PROGRAM || tag != built {
+            return Err(format!(
+                "{on} runs {name}, tag {tag}, where the image's program is {}, tag {built}",
+                atomos_ingress::xdp::layout::PROGRAM
+            ));
         }
     }
-    let ours = |shown: &str| {
-        program_shown(shown).is_some_and(|(name, _)| name == atomos_node::xdp::layout::PROGRAM)
-    };
-    if !ours(&seen.attached) {
-        return Answer::Failed(format!(
-            "atomos-node's round did not attach the program to {probe}: {}; it said: {}",
-            seen.attached.trim(),
-            seen.said.trim()
-        ));
+    let digest = asked.digest().map_err(unasked)?;
+    if digest == OBJECT_SHA256 {
+        Ok(())
+    } else {
+        Err(format!(
+            "the image's object {OBJECT} has the digest {digest}, where its sources pin \
+             {OBJECT_SHA256}"
+        ))
     }
-    if program_shown(&seen.taken).is_some() {
-        return Answer::Failed(format!(
-            "{probe}, made again, still runs an XDP program, so no link was taken off: {}",
-            seen.taken.trim()
-        ));
-    }
-    if !ours(&seen.again) {
-        return Answer::Failed(format!(
-            "the kernel took the link off {probe}, and atomos-node's next round did not attach \
-             the program again: {}; it said: {}",
-            seen.again.trim(),
-            seen.said.trim()
-        ));
-    }
-    if let Some(unsaid) = [probe, vlan].into_iter().find(|interface| {
-        !seen
-            .said
-            .contains(&atomos_node::program::taken_off(interface))
-    }) {
-        return Answer::Failed(format!(
-            "the program runs on {probe} again, but the round did not say the kernel had taken \
-             it off {unsaid}; it said: {}",
-            seen.said.trim()
-        ));
-    }
-    Answer::Ok
 }
 
 /// The XDP program `ip -details link show` names on an interface, by its
@@ -794,30 +683,33 @@ mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;
 
-    use atomos_node::xdp::budgets::Class;
-    use atomos_node::xdp::layout::OBJECT_SHA256;
-    use atomos_node::xdp::loader::source;
+    use atomos_ingress::xdp::budgets::Class;
+    use atomos_ingress::xdp::layout::OBJECT_SHA256;
+    use atomos_ingress::xdp::loader::source;
 
     use super::{
-        CLIENT, DROP, FLOODED, HOST, Kernel, LOOPBACK, MEASURED, PASS, Ran, Reattached, STEPS,
-        VLAN, about, about_with, hex, martians, most_records, program_shown, scenarios,
+        CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
+        hex, most_records, program_shown, scenarios,
     };
     use crate::answer::Answer;
 
     /// The run of the flood, the last scenario, and of the measured frames
     /// after it.
-    const FLOOD_RUN: usize = 9;
-    const MEASURED_RUN: usize = 10;
+    const FLOOD_RUN: usize = 8;
+    const MEASURED_RUN: usize = 9;
 
     /// A stand-in for the kernel: what it shows, the tag and digest it
     /// gives, and what each run comes to -- each run's frames counted.
     struct Stand {
+        port: Result<String, String>,
+        cards: Option<Result<Vec<(String, u32)>, String>>,
+        tried: Result<Vec<BTreeSet<[u8; 12]>>, String>,
         shown: Result<String, String>,
         tag: Result<u64, String>,
         digest: Result<String, String>,
         runs: Vec<Result<Ran, String>>,
-        asked: Vec<(usize, u32)>,
-        reattached: Result<Reattached, String>,
+        asked: Vec<usize>,
+        looked_at: Vec<String>,
     }
 
     impl Kernel for Stand {
@@ -829,22 +721,33 @@ mod tests {
             self.digest.clone()
         }
 
-        fn shown(&mut self, _: &str) -> Result<String, String> {
+        fn port(&mut self, _: &str) -> Result<String, String> {
+            self.port.clone()
+        }
+
+        fn cards(&mut self, port: &str) -> Result<Vec<(String, u32)>, String> {
+            self.cards
+                .clone()
+                .unwrap_or_else(|| Ok(vec![(port.to_owned(), 3)]))
+        }
+
+        fn tried(&mut self, frame: &[u8], at: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String> {
+            self.looked_at.push(format!("{at}: {} bytes", frame.len()));
+            self.tried.clone()
+        }
+
+        fn shown(&mut self, interface: &str) -> Result<String, String> {
+            self.looked_at.push(interface.to_owned());
             self.shown.clone()
         }
 
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
-            on: u32,
             frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
         ) -> Result<Ran, String> {
-            self.asked.push((frames.count(), on));
+            self.asked.push(frames.count());
             self.runs.remove(0)
-        }
-
-        fn reattached(&mut self) -> Result<Reattached, String> {
-            self.reattached.clone()
         }
     }
 
@@ -855,7 +758,7 @@ mod tests {
             .map(|class| {
                 kept.iter()
                     .filter(|(each, _)| *each == class)
-                    .map(|(_, hardware)| source(LOOPBACK, *hardware))
+                    .map(|(_, hardware)| source(PORT_NETWORK, *hardware))
                     .collect()
             })
             .collect()
@@ -888,12 +791,15 @@ mod tests {
 
     fn stand(runs: Vec<Result<Ran, String>>) -> Stand {
         Stand {
+            port: Ok("lan".to_owned()),
+            cards: None,
+            tried: Ok(Vec::new()),
             shown: Ok(String::new()),
             tag: Ok(0x3b18_5187_f185_5c4c),
             digest: Ok(OBJECT_SHA256.to_owned()),
             runs,
             asked: Vec::new(),
-            reattached: Err("not asked".to_owned()),
+            looked_at: Vec::new(),
         }
     }
 
@@ -916,23 +822,7 @@ mod tests {
             ))
         );
         let flood = 2 + 2 * usize::try_from(FLOODED).expect("a count");
-        let port = VLAN.1;
-        assert_eq!(
-            kernel.asked,
-            [
-                (17, LOOPBACK),
-                (6, LOOPBACK),
-                (5, LOOPBACK),
-                (40, LOOPBACK),
-                (25, LOOPBACK),
-                (26, LOOPBACK),
-                (37, port),
-                (11, LOOPBACK),
-                (21, LOOPBACK),
-                (flood, LOOPBACK),
-                (2, LOOPBACK)
-            ]
-        );
+        assert_eq!(kernel.asked, [17, 6, 5, 40, 25, 26, 11, 21, flood, 2]);
         assert_eq!(MEASURED, 100_000);
     }
 
@@ -955,11 +845,6 @@ mod tests {
         assert_eq!(
             twice.len(),
             1 + usize::try_from(burst + 3).expect("a count") + 1
-        );
-        let interface = sources(super::on_the_vlan_s_interface(burst));
-        assert_eq!(
-            interface.len(),
-            usize::try_from(2 * burst + 5).expect("a count")
         );
     }
 
@@ -1015,7 +900,7 @@ mod tests {
         let mut runs = right();
         if let Ok(ran) = &mut runs[FLOOD_RUN] {
             ran.records[Class::Newcomer.number() as usize] = (0..100_u32)
-                .map(|index| source(LOOPBACK, super::made_up_by(0xd0, index)))
+                .map(|index| source(PORT_NETWORK, super::made_up_by(0xd0, index)))
                 .collect();
         }
         assert_eq!(
@@ -1070,6 +955,14 @@ mod tests {
             about_with("xdp-attached", &["lan"], &mut kernel),
             Some(Answer::Ok)
         );
+        // A VLAN's interface: the program asked of on its port.
+        kernel.port = Ok("trunk".to_owned());
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Ok)
+        );
+        assert_eq!(kernel.looked_at, ["lan", "trunk"]);
+        kernel.port = Ok("lan".to_owned());
         kernel.digest = Ok("00".to_owned());
         assert_eq!(
             about_with("xdp-attached", &["lan"], &mut kernel),
@@ -1102,194 +995,48 @@ mod tests {
             about_with("xdp-attached", &["lan"], &mut kernel),
             Some(Answer::Failed("no XDP program runs on lan".to_owned()))
         );
+        kernel.port = Ok("trunk".to_owned());
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed(
+                "no XDP program runs on voice's port trunk".to_owned()
+            ))
+        );
+        kernel.port = Err("voice is not there".to_owned());
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed("not asked: voice is not there".to_owned()))
+        );
+        // A network on a bond: on each of its cards, none on the bond.
+        kernel.port = Ok("trunk".to_owned());
+        kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
+        kernel.tag = Ok(0x3b18_5187_f185_5c4c);
+        kernel.digest = Ok(OBJECT_SHA256.to_owned());
+        kernel.shown = Ok(SHOWN.to_owned());
+        kernel.looked_at.clear();
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Ok)
+        );
+        assert_eq!(kernel.looked_at, ["eth1", "eth2"]);
+        kernel.shown = Ok(String::new());
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed(
+                "no XDP program runs on voice's card eth1 of the bond trunk".to_owned()
+            ))
+        );
+        kernel.cards = Some(Err("no bond".to_owned()));
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed("not asked: no bond".to_owned()))
+        );
+        kernel.cards = None;
+        kernel.port = Ok("lan".to_owned());
         kernel.shown = Err("no such device".to_owned());
         assert_eq!(
             about_with("xdp-attached", &["lan"], &mut kernel),
             Some(Answer::Failed("not asked: no such device".to_owned()))
-        );
-    }
-
-    /// What `ip -details link show` says of the probe with nothing on it.
-    const BARE: &str = "9: atomos-probe@atomos-probe-p: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 \
-                        qdisc noop state DOWN\n    link/ether 6a:1e:2b:3c:4d:5e brd \
-                        ff:ff:ff:ff:ff:ff promiscuity 0\n";
-
-    /// What a round said of the probe and its VLAN, the kernel having taken
-    /// their links.
-    fn said_taken_off() -> String {
-        format!(
-            "<5>atomos-node: the ingress program is attached to atomos-probe=early (native)\n\
-             <4>atomos-node: {}\n<4>atomos-node: {}\n",
-            atomos_node::program::taken_off("atomos-probe"),
-            atomos_node::program::taken_off("atomos-probe-v")
-        )
-    }
-
-    #[test]
-    fn the_frames_asked_through_a_detach_are_a_martian_tagged_and_untagged() {
-        let [tagged, untagged] = martians();
-        // The tag for VLAN 30 after the addresses, and the same frame
-        // behind it.
-        assert_eq!(tagged[12..16], [0x81, 0x00, 0x00, 30]);
-        assert_eq!(tagged[..12], untagged[..12]);
-        assert_eq!(tagged[16..], untagged[12..]);
-        // From 127.0.0.1.
-        assert_eq!(untagged[14 + 12..14 + 16], [127, 0, 0, 1]);
-    }
-
-    #[test]
-    fn a_frame_passed_unjudged_at_a_step_of_a_detach_fails_naming_the_step() {
-        let right: Vec<[u32; 2]> = STEPS.iter().map(|(_, verdicts)| *verdicts).collect();
-        let seen = Reattached {
-            attached: SHOWN.to_owned(),
-            taken: BARE.to_owned(),
-            again: SHOWN.to_owned(),
-            verdicts: right.clone(),
-            said: said_taken_off(),
-        };
-        let mut kernel = stand(Vec::new());
-        let mut asked = |verdicts: Vec<[u32; 2]>| {
-            kernel.reattached = Ok(Reattached {
-                verdicts,
-                ..seen.clone()
-            });
-            match about_with("xdp-reattached", &[], &mut kernel) {
-                Some(Answer::Failed(why)) => why,
-                other => format!("{other:?}"),
-            }
-        };
-        assert_eq!(asked(right.clone()), "Some(Ok)");
-        let said = format!("; the rounds said: {}", said_taken_off().trim());
-        // The VLAN's entry left behind its interface: the port passes its
-        // frames under protections that went with it.
-        let mut left = right.clone();
-        left[1] = [PASS, PASS];
-        assert_eq!(
-            asked(left),
-            format!(
-                "after the VLAN's interface detached, a martian tagged for VLAN 30 on \
-                 atomos-probe was passed, not dropped{said}"
-            )
-        );
-        // The VLAN's interface still standing aside for a port gone.
-        let mut aside = right.clone();
-        aside[3] = [PASS, PASS];
-        assert_eq!(
-            asked(aside),
-            format!(
-                "after the port detached, a martian untagged on atomos-probe-v was passed, not \
-                 dropped{said}"
-            )
-        );
-        // A round that did not stack the port's VLAN again.
-        let mut unstacked = right.clone();
-        unstacked[4] = [DROP, DROP];
-        assert_eq!(
-            asked(unstacked),
-            format!(
-                "after the round that attached the port again, a martian untagged on \
-                 atomos-probe-v was dropped, not passed{said}"
-            )
-        );
-        let mut odd = right.clone();
-        odd[0] = [DROP, 7];
-        assert_eq!(
-            asked(odd),
-            format!(
-                "after the first round, a martian untagged on atomos-probe-v was given 7, not \
-                 passed{said}"
-            )
-        );
-        assert_eq!(
-            asked(right[..5].to_vec()),
-            "the program was asked its verdicts at 5 steps of 6"
-        );
-    }
-
-    #[test]
-    fn a_link_the_kernel_took_off_is_attached_again_by_the_next_round_and_said() {
-        let seen = Reattached {
-            attached: SHOWN.to_owned(),
-            taken: BARE.to_owned(),
-            again: SHOWN.to_owned(),
-            verdicts: STEPS.iter().map(|(_, verdicts)| *verdicts).collect(),
-            said: said_taken_off(),
-        };
-        let mut kernel = stand(Vec::new());
-        let mut asked = |seen: Result<Reattached, String>| {
-            kernel.reattached = seen;
-            match about_with("xdp-reattached", &[], &mut kernel) {
-                Some(Answer::Failed(why)) => why,
-                other => format!("{other:?}"),
-            }
-        };
-        assert_eq!(asked(Ok(seen.clone())), "Some(Ok)");
-        assert_eq!(asked(Err("no object".to_owned())), "not asked: no object");
-        let why = asked(Ok(Reattached {
-            attached: BARE.to_owned(),
-            said: "<3>atomos-node: the ingress program is not attached".to_owned(),
-            ..seen.clone()
-        }));
-        assert!(
-            why.starts_with("atomos-node's round did not attach the program to atomos-probe: 9:")
-                && why.ends_with("it said: <3>atomos-node: the ingress program is not attached"),
-            "{why}"
-        );
-        // Another program than the image's is not the image's attached.
-        let other = SHOWN.replace("atomos_ingress", "other");
-        let why = asked(Ok(Reattached {
-            attached: other.clone(),
-            ..seen.clone()
-        }));
-        assert!(
-            why.starts_with("atomos-node's round did not attach"),
-            "{why}"
-        );
-        let why = asked(Ok(Reattached {
-            taken: SHOWN.to_owned(),
-            ..seen.clone()
-        }));
-        assert!(
-            why.starts_with(
-                "atomos-probe, made again, still runs an XDP program, so no link was \
-                             taken off: 3: lan:"
-            ),
-            "{why}"
-        );
-        let why = asked(Ok(Reattached {
-            again: other,
-            ..seen.clone()
-        }));
-        assert!(
-            why.starts_with(
-                "the kernel took the link off atomos-probe, and atomos-node's next \
-                             round did not attach the program again: 3: lan:"
-            ),
-            "{why}"
-        );
-        let why = asked(Ok(Reattached {
-            said: "<5>atomos-node: the ingress program is attached".to_owned(),
-            ..seen.clone()
-        }));
-        assert_eq!(
-            why,
-            "the program runs on atomos-probe again, but the round did not say the kernel had \
-             taken it off atomos-probe; it said: <5>atomos-node: the ingress program is attached"
-        );
-        let said = format!(
-            "<4>atomos-node: {}",
-            atomos_node::program::taken_off("atomos-probe")
-        );
-        let why = asked(Ok(Reattached {
-            said: said.clone(),
-            ..seen
-        }));
-        assert_eq!(
-            why,
-            format!(
-                "the program runs on atomos-probe again, but the round did not say the kernel \
-                 had taken it off atomos-probe-v; it said: {said}"
-            )
         );
     }
 
@@ -1310,28 +1057,30 @@ mod tests {
         let Some(Answer::Failed(why)) = about("xdp-verdicts", &[]) else {
             panic!("a failure");
         };
-        assert!(why.contains(atomos_node::xdp::layout::OBJECT), "{why}");
-    }
-
-    #[test]
-    fn asked_where_the_image_s_object_is_not_nothing_is_reattached_and_it_says_so() {
-        // Loaded first, before any interface is made: on a machine that is
-        // no image, nothing is made, and the failure names the object.
-        let Some(Answer::Failed(why)) = about("xdp-reattached", &[]) else {
-            panic!("a failure");
-        };
-        assert!(why.contains(atomos_node::xdp::layout::OBJECT), "{why}");
+        assert!(why.contains(atomos_ingress::xdp::layout::OBJECT), "{why}");
     }
 
     #[test]
     fn a_kind_of_another_s_or_the_wrong_fields_is_not_the_ingress_program_s() {
         assert_eq!(about("file-equals", &["/etc/hostname", "gw"]), None);
+        // Asked of no interface, nothing of the machine's is held back,
+        // served, taken off its bus or looked through.
+        for kind in [
+            "dhcp-held-back",
+            "xdp-served",
+            "xdp-late-port",
+            "xdp-vlan-remade",
+            "xdp-judged",
+        ] {
+            assert_eq!(about(kind, &[]), None, "{kind}");
+        }
+        assert_eq!(about("bpf-unheld", &["lan"]), None);
         assert_eq!(
             about_with("xdp-attached", &[], &mut stand(Vec::new())),
             None
         );
         assert_eq!(
-            about_with("xdp-reattached", &["lan"], &mut stand(Vec::new())),
+            about_with("xdp-verdicts", &["lan"], &mut stand(Vec::new())),
             None
         );
     }

@@ -52,8 +52,8 @@ use atomos_modulekit::step::Step;
 use crate::systemfile::{self, SystemFile};
 use sayable::{is_condition, left_behind, sayable_value, unsayable};
 
-pub(crate) use mounts::written_in_memory;
-pub use mounts::{Dataset, Held, Mount, dataset, held, in_memory, mount};
+pub(crate) use mounts::written_at_boot;
+pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";
@@ -107,6 +107,12 @@ pub struct Service {
     pub leaves_nothing: Option<String>,
     /// What it does when it stops.
     pub restart: Restart,
+    /// How long it may go without telling systemd it is alive
+    /// (`WatchdogSec=`), as systemd reads a span: past it, systemd takes it
+    /// for hung, kills it and starts it again as [`Service::restart`] says.
+    /// For a [`Kind::Notify`] service alone, which says it is alive over the
+    /// same socket it says it is ready on.
+    pub watchdog: Option<String>,
     /// How it is told to stop.
     pub stopped: Stopped,
     /// The directory it starts in, if it cares.
@@ -159,6 +165,10 @@ pub struct Service {
     /// with nothing. Read-only, as everything outside its own directories is
     /// under `ProtectSystem=strict`.
     pub readable: Vec<String>,
+    /// Paths it may not reach at all, though the baseline would let it read
+    /// them (`InaccessiblePaths=`, each where it is): another service's
+    /// configuration and runtime, which it has no business with.
+    pub hidden: Vec<String>,
     /// How much of the machine it may use.
     pub limits: Limits,
     /// Units it starts after.
@@ -174,6 +184,10 @@ pub struct Service {
     /// when one stops for whatever reason -- a crash among them -- where
     /// [`Service::requires`] follows a stop that was asked for alone.
     pub bound_to: Vec<String>,
+    /// Units whose stop and restart it follows (`PartOf=`): stopped when one
+    /// is stopped, started again when one is -- and nothing else of theirs,
+    /// neither their start nor their failure.
+    pub part_of: Vec<String>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
@@ -442,6 +456,12 @@ pub enum Exception {
     /// both, and it is in systemd's `@privileged`, never in
     /// `@system-service`. Nothing of the baseline is lifted.
     PacketFilter,
+    /// What tells a loaded packet filter, through the one table of it the
+    /// file system hands its group, what it is to know -- the clients that
+    /// hold a lease (decision 0086): with no capability at all, by the same
+    /// `bpf` call, which opens a pinned table and writes it as the table's
+    /// file mode allows and nothing else. Nothing of the baseline is lifted.
+    PacketFilterTable,
 }
 
 impl Exception {
@@ -454,7 +474,7 @@ impl Exception {
             Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
             // The boot ID, which /proc/sys says beside the processes.
             Self::JournalSealing => directive == "ProcSubset",
-            Self::PacketFilter => false,
+            Self::PacketFilter | Self::PacketFilterTable => false,
         }
     }
 
@@ -466,8 +486,9 @@ impl Exception {
             Self::Browser => &["chroot"],
             Self::JournalSealing => &[],
             // A program loaded, its maps made and written, and the program
-            // attached: each is a command of the one call.
-            Self::PacketFilter => &["bpf"],
+            // attached; or a pinned table opened, read and written: each is
+            // a command of the one call.
+            Self::PacketFilter | Self::PacketFilterTable => &["bpf"],
         }
     }
 
@@ -504,6 +525,12 @@ impl Exception {
                                    interfaces (decision 0086), and therefore makes the bpf \
                                    system call, which @system-service leaves out"
                 .to_owned(),
+            Self::PacketFilterTable => "tells the XDP program the clients that hold a lease, \
+                                        through the one table of it the file system hands its \
+                                        group (decision 0086), with no capability, and therefore \
+                                        makes the bpf system call, which @system-service leaves \
+                                        out"
+            .to_owned(),
         }
     }
 }
@@ -559,6 +586,26 @@ pub enum Restart {
     /// says it no longer asks for one: the program counts its retries,
     /// systemd times them.
     Backing(Backoff),
+    /// After every failure, for as long as it fails, after a wait that grows
+    /// from the first to the last ([`Recovery`]) -- and never given up: no
+    /// start limit (`StartLimitIntervalSec=0`). For a daemon a passing fault
+    /// -- a packet that crashed it, a socket not there yet -- must not leave
+    /// stopped for good, and whose every start is cheap: what the
+    /// resilience research's G3 asks of a service that serves.
+    Recovering(Recovery),
+}
+
+/// The waits before each start of a [`Restart::Recovering`] service, as
+/// [`Backoff`]'s grow (`RestartSec=`, `RestartSteps=`,
+/// `RestartMaxDelaySec=`, systemd 254).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recovery {
+    /// The wait before the first.
+    pub first: &'static str,
+    /// In how many steps the wait grows to `last`.
+    pub steps: u32,
+    /// The longest wait.
+    pub last: &'static str,
 }
 
 /// How a service that asks to be started again is: the status it says so
@@ -606,6 +653,11 @@ pub enum Network {
     /// itself: the machine's network namespace, and netlink alone -- what
     /// changing the firewall's sets is, with no socket a packet leaves by.
     Kernel,
+    /// The machine's interfaces down to their frames, over IPv4: the
+    /// machine's network namespace, local sockets, IPv4's, and packet
+    /// sockets -- what a DHCP server is, which answers a client that has no
+    /// address yet on the interface it asked on. No IPv6.
+    Link,
 }
 
 /// A capability a service was granted.
@@ -751,14 +803,34 @@ pub struct Directories {
     /// firewall's sets' metrics. Never for a user of the moment, whose
     /// files would be left to whoever is given its uid next (§12b).
     pub runtime_preserved: bool,
-    /// Whether the members of its group may make and remove files under
-    /// `/run` too (`RuntimeDirectoryMode=0770`), and nobody else may look:
-    /// where it leaves requests that services of other accounts take away,
-    /// each of which is in its group ([`Watch`]). Never for a user of the
-    /// moment, whose group is its own.
-    pub runtime_shared: bool,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
+    /// What the members of its group may do with what it keeps and leaves
+    /// ([`GroupAccess`]): nothing beyond the baseline, by default.
+    pub group_access: GroupAccess,
+}
+
+/// What the members of a service's group may do with its directories and
+/// files, beyond the baseline's nothing: a positive act, as a group is, and
+/// one of a closed list. Never for a user of the moment, whose group is its
+/// own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GroupAccess {
+    /// Nothing: the baseline's `UMask=0077`, and systemd's own modes.
+    #[default]
+    None,
+    /// Read what it writes: its state and runtime directories its group's
+    /// to enter (`StateDirectoryMode=0750`, `RuntimeDirectoryMode=0750`)
+    /// and every file it makes its group's to read (`UMask=0027`, in place
+    /// of the baseline's `0077`). For a service whose files another reads
+    /// as a member of its group -- Kea's leases, which the names of the
+    /// leases and the clients the ingress program knows are read from.
+    Read,
+    /// Make and remove files under `/run` too
+    /// (`RuntimeDirectoryMode=0770`), and nobody else may look: where it
+    /// leaves requests that services of other accounts take away, each of
+    /// which is in its group ([`Watch`]).
+    RuntimeRequests,
 }
 
 /// How much of the machine a service may use.
@@ -806,6 +878,7 @@ impl Service {
             user: User::Dynamic,
             leaves_nothing: None,
             restart: Restart::OnFailure,
+            watchdog: None,
             stopped: Stopped::AsAnything,
             working_directory: None,
             environment: BTreeMap::new(),
@@ -820,12 +893,14 @@ impl Service {
             directories: Directories::default(),
             writable: Vec::new(),
             readable: Vec::new(),
+            hidden: Vec::new(),
             limits: Limits::default(),
             after: Vec::new(),
             before: Vec::new(),
             wants: Vec::new(),
             requires: Vec::new(),
             bound_to: Vec::new(),
+            part_of: Vec::new(),
             mounts: Vec::new(),
             conditions: Vec::new(),
             standard_error: Output::Journal,
@@ -980,7 +1055,7 @@ impl Restart {
             // `RestartForceExitStatus=` says beside `Restart=no`.
             Self::Never | Self::Backing(_) => "no",
             Self::Always => "always",
-            Self::OnFailure => "on-failure",
+            Self::OnFailure | Self::Recovering(_) => "on-failure",
         }
     }
 }
@@ -995,6 +1070,7 @@ impl Network {
             Self::Unix => "AF_UNIX",
             Self::Internet => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
+            Self::Link => "AF_UNIX AF_INET AF_PACKET",
         }
     }
 }
@@ -1037,9 +1113,13 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.kind == Kind::Held {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
     }
+    if matches!(service.restart, Restart::Recovering(_)) {
+        let _ = writeln!(out, "StartLimitIntervalSec=0");
+    }
     for (directive, units) in [
         ("Requires", &service.requires),
         ("BindsTo", &service.bound_to),
+        ("PartOf", &service.part_of),
         ("Wants", &service.wants),
         ("After", &service.after),
         ("Before", &service.before),
@@ -1076,8 +1156,14 @@ fn directories(out: &mut String, service: &Service) {
     if service.directories.runtime_preserved {
         let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
     }
-    if service.directories.runtime_shared {
-        let _ = writeln!(out, "RuntimeDirectoryMode=0770");
+    match service.directories.group_access {
+        GroupAccess::None => {}
+        GroupAccess::Read => {
+            let _ = writeln!(out, "StateDirectoryMode=0750\nRuntimeDirectoryMode=0750");
+        }
+        GroupAccess::RuntimeRequests => {
+            let _ = writeln!(out, "RuntimeDirectoryMode=0770");
+        }
     }
     if service.directories.operator_service {
         let _ = writeln!(
@@ -1114,11 +1200,21 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "ExecStopPost={}", command_line(after));
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
-    if let Restart::Backing(backoff) = service.restart {
-        let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);
-        let _ = writeln!(out, "RestartSec={}", backoff.first);
-        let _ = writeln!(out, "RestartSteps={}", backoff.steps);
-        let _ = writeln!(out, "RestartMaxDelaySec={}", backoff.last);
+    let waits = match service.restart {
+        Restart::Backing(backoff) => {
+            let _ = writeln!(out, "RestartForceExitStatus={}", backoff.status);
+            Some((backoff.first, backoff.steps, backoff.last))
+        }
+        Restart::Recovering(recovery) => Some((recovery.first, recovery.steps, recovery.last)),
+        Restart::Never | Restart::Always | Restart::OnFailure => None,
+    };
+    if let Some((first, steps, last)) = waits {
+        let _ = writeln!(out, "RestartSec={first}");
+        let _ = writeln!(out, "RestartSteps={steps}");
+        let _ = writeln!(out, "RestartMaxDelaySec={last}");
+    }
+    if let Some(watchdog) = &service.watchdog {
+        let _ = writeln!(out, "WatchdogSec={watchdog}");
     }
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],
@@ -1178,6 +1274,17 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if !service.readable.is_empty() {
         let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
+    }
+    if !service.hidden.is_empty() {
+        // Each where it is: one not made yet -- another service's runtime
+        // before its start -- is nothing to hide, where systemd would
+        // otherwise refuse to start the unit at all.
+        let hidden: Vec<String> = service
+            .hidden
+            .iter()
+            .map(|path| format!("-{path}"))
+            .collect();
+        let _ = writeln!(out, "InaccessiblePaths={}", listed(&hidden));
     }
 
     limited(out, &service.limits, service.kind);
@@ -1429,6 +1536,13 @@ fn what_was_decided(out: &mut String, service: &Service) {
             .exception
             .and_then(|exception| exception.narrows(directive))
             .unwrap_or(value);
+        // What its group reads of it, said in its directories.
+        let value =
+            if *directive == "UMask" && service.directories.group_access == GroupAccess::Read {
+                "0027"
+            } else {
+                value
+            };
         let _ = writeln!(out, "{directive}={value}");
         if *directive == "SystemCallFilter"
             && let Some(calls) = service
@@ -1540,10 +1654,6 @@ pub struct Daemon<'a> {
     /// systemd, which otherwise says at every start that the two differ, and
     /// leaves the package's as it is.
     pub configuration_mode: Option<u32>,
-    /// The mask the files it makes are made under, in place of the
-    /// baseline's 0077, where that keeps them from a reader it has: the
-    /// reader named in [`Daemon::because`].
-    pub umask: Option<u32>,
     /// The devices it opens, as `DeviceAllow=` takes them; none at all is
     /// `PrivateDevices`, which is the usual answer.
     pub devices: &'a [&'a str],
@@ -1604,12 +1714,6 @@ fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     if let Some(mode) = daemon.configuration_mode.filter(|mode| *mode > 0o7777) {
         return Some(format!("{mode:o} is not a directory's mode"));
     }
-    if let Some(mask) = daemon.umask.filter(|mask| *mask > 0o777) {
-        return Some(format!("{mask:o} is not a mask of a file's mode"));
-    }
-    if daemon.umask.is_some() && daemon.lifted.iter().any(|(lifted, _)| *lifted == "UMask") {
-        return Some("UMask is both lifted and given".to_owned());
-    }
     None
 }
 
@@ -1645,10 +1749,6 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     );
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
-            continue;
-        }
-        if let (&"UMask", Some(mask)) = (directive, daemon.umask) {
-            let _ = writeln!(out, "UMask={mask:04o}");
             continue;
         }
         // The baseline's lists, reset like every other: the first system
@@ -1767,16 +1867,24 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
 ///
 /// [`Error::Tree`] naming the link or the drop-in.
 pub fn boot_critical(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
+    // The unit where it is: one of this project's, installed before, or the
+    // package's.
+    let own = format!("{DIRECTORY}/{unit}");
+    let file = if rootfs.exists(&own) {
+        own
+    } else {
+        format!("{PACKAGED}/{unit}")
+    };
     rootfs
         .link(
             &format!("{DIRECTORY}/boot-complete.target.requires/{unit}"),
-            &format!("{PACKAGED}/{unit}"),
+            &file,
         )
         .map_err(doing(format!(
             "making {unit} a check boot-complete.target waits for"
         )))?;
     let restarts = rootfs
-        .read(&format!("{PACKAGED}/{unit}"))
+        .read(&file)
         .is_some_and(|text| restarts_by_itself(&String::from_utf8_lossy(text)));
     let [limits, restart] = if restarts { ["", ""] } else { CHECK_RESTARTS };
     systemfile::install(
@@ -1790,6 +1898,17 @@ pub fn boot_critical(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
             because: format!("{unit}, a check boot-complete.target is ordered after"),
         },
     )
+}
+
+/// What [`boot_critical`] writes for `unit`: the link that makes
+/// `boot-complete.target` require it, and its drop-in -- what a step that
+/// makes a check says it writes.
+#[must_use]
+pub fn made_a_boot_check(unit: &str) -> Vec<Place> {
+    vec![
+        Place::path(format!("{DIRECTORY}/boot-complete.target.requires/{unit}")),
+        Place::path(format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}")),
+    ]
 }
 
 /// The drop-in [`boot_critical`] orders a check before `boot-complete.target`
@@ -1957,8 +2076,9 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
 }
 
 /// What this image changes of a unit a package ships, beside its conditions
-/// ([`Conditions`]): what systemd calls it, what it starts after, the command
-/// it runs, what runs once that has or once it reloaded, and the credentials
+/// ([`Conditions`]): what systemd calls it, what it needs, is bound to and
+/// starts after, what runs before its command, the command it runs, what
+/// runs once that has or once it reloaded, and the credentials
 /// systemd gives it as it starts — in a drop-in of this project's own, the package's unit as it
 /// was shipped (§12a).
 ///
@@ -1983,6 +2103,20 @@ pub struct Changed<'a> {
     pub requires: &'a [&'a str],
     /// Units it starts after, beside the package's.
     pub after: &'a [&'a str],
+    /// Units it runs while they run, and no longer (`BindsTo=`): stopped
+    /// when one stops for whatever reason -- a crash among them -- where
+    /// [`Changed::requires`] follows a stop that was asked for alone; with
+    /// `after` naming them, it does not start until they have.
+    pub bound_to: &'a [&'a str],
+    /// Units it would like started with it, and does not need (`Wants=`).
+    pub wants: &'a [&'a str],
+    /// Units whose stop and restart it follows (`PartOf=`): stopped when one
+    /// is stopped, started again when one is -- and nothing else of theirs.
+    pub part_of: &'a [&'a str],
+    /// What runs before the command, in order, each word by word
+    /// (`ExecStartPre=`): each runs to completion, and one that fails fails
+    /// the start -- the command never runs.
+    pub start_before: &'a [&'a [&'a str]],
     /// The command that replaces the package's, word by word: the program by
     /// its absolute path. Empty keeps the package's.
     pub start: &'a [&'a str],
@@ -2054,12 +2188,16 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         .requires
         .iter()
         .chain(changed.after)
+        .chain(changed.bound_to)
+        .chain(changed.wants)
+        .chain(changed.part_of)
         .find(|unit| !unit_name(unit))
     {
         return Some(format!("{unit:?} is not a unit's name"));
     }
     let commands = std::iter::once(changed.start)
         .filter(|start| !start.is_empty())
+        .chain(changed.start_before.iter().copied())
         .chain(changed.then.iter().copied())
         .chain(changed.reloaded.iter().copied());
     for command in commands {
@@ -2132,6 +2270,47 @@ fn unloadable<'a>(mut credentials: impl Iterator<Item = (&'a str, &'a str)>) -> 
     ))
 }
 
+/// The drop-in [`upheld`] writes.
+pub const UPHOLDS: &str = "10-atomos-upholds.conf";
+
+/// What [`upheld`] writes for the unit `by`: what a step that has a unit
+/// upheld says it writes.
+#[must_use]
+pub fn upholding(by: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{by}.d/{UPHOLDS}"))
+}
+
+/// The drop-in by which the unit `by` upholds `unit` (`Upholds=`): while
+/// `by` is active, systemd starts `unit` whenever it finds it inactive or
+/// failed, with no job queued for it -- for a device's unit, at every
+/// appearance of the device, and again once a stop its going queued has
+/// run, should it have come back before. Its own drop-in, [`UPHOLDS`], so
+/// that nothing else of `by` is touched.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no unit's or a reason that is
+/// not one line; [`Error::Tree`], naming the drop-in.
+pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Result<(), Error> {
+    if !unit_name(by) || !unit_name(unit) || because.contains(['\n', '\r']) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the upholding of {unit:?} by {by:?}: each a unit's name as systemd spells one, \
+                 and why on one line"
+            ),
+        });
+    }
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{by}.d/{UPHOLDS}"),
+            contents: format!("[Unit]\nUpholds={unit}\n"),
+            because: because.to_owned(),
+        },
+    )
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -2165,7 +2344,13 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    if changed.description.is_some() || !changed.requires.is_empty() || !changed.after.is_empty() {
+    if changed.description.is_some()
+        || !changed.requires.is_empty()
+        || !changed.after.is_empty()
+        || !changed.bound_to.is_empty()
+        || !changed.wants.is_empty()
+        || !changed.part_of.is_empty()
+    {
         out.push_str("[Unit]\n");
         if let Some(description) = changed.description {
             let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
@@ -2173,11 +2358,21 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         if !changed.requires.is_empty() {
             let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
         }
+        if !changed.bound_to.is_empty() {
+            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
+        }
+        if !changed.part_of.is_empty() {
+            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
+        }
+        if !changed.wants.is_empty() {
+            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
+        }
         if !changed.after.is_empty() {
             let _ = writeln!(out, "After={}", changed.after.join(" "));
         }
     }
     if !changed.start.is_empty()
+        || !changed.start_before.is_empty()
         || !changed.then.is_empty()
         || !changed.credentials.is_empty()
         || !changed.environment.is_empty()
@@ -2185,6 +2380,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.reloaded.is_empty()
     {
         out.push_str("[Service]\n");
+        for before in changed.start_before {
+            let _ = writeln!(out, "ExecStartPre={}", command(before));
+        }
         if !changed.start.is_empty() {
             out.push_str("ExecStart=\n");
             let _ = writeln!(out, "ExecStart={}", command(changed.start));
@@ -2585,6 +2783,46 @@ mod tests {
         assert_eq!(
             given(&mut rootfs, "ssh.service"),
             "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
+        );
+        // A unit of this project's own, where it was installed: the target
+        // requires it there, and its own `Restart=` is read.
+        rootfs
+            .write(
+                &format!("{}/atomos-own.service", super::DIRECTORY),
+                b"[Service]\nRestart=on-failure\n",
+                0o644,
+            )
+            .expect("written");
+        assert_eq!(
+            given(&mut rootfs, "atomos-own.service"),
+            "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
+        );
+        let required = rootfs
+            .entry(&format!(
+                "{}/boot-complete.target.requires/atomos-own.service",
+                super::DIRECTORY
+            ))
+            .map(|entry| entry.content.clone());
+        assert_eq!(
+            required,
+            Some(atomos_modulekit::rootfs::Content::Symlink(format!(
+                "{}/atomos-own.service",
+                super::DIRECTORY
+            )))
+        );
+        assert_eq!(
+            super::made_a_boot_check("atomos-own.service"),
+            [
+                super::Place::path(format!(
+                    "{}/boot-complete.target.requires/atomos-own.service",
+                    super::DIRECTORY
+                )),
+                super::Place::path(format!(
+                    "{}/atomos-own.service.d/{}",
+                    super::DIRECTORY,
+                    super::BOOT_CHECK
+                )),
+            ]
         );
     }
 

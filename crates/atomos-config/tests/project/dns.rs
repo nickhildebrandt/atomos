@@ -283,7 +283,7 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
     // which qualifies the lease with it, and Kea started again on both.
     let subnet = "'/etc/kea/subnets/lan.json'";
     let kept_subnet = "/run/atomos-broken-kea-subnet.json";
-    let restart = "systemctl restart kea-dhcp4-server.service";
+    let restart = "systemctl restart 'atomos-kea@lan.service'";
     assert_eq!(
         breakers,
         [

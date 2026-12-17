@@ -1257,9 +1257,10 @@ fn a_state_directory_the_state_model_does_not_know_is_refused() {
 #[test]
 fn the_unit_of_a_kept_place_keeps_it_as_the_state_model_writes_it() {
     // Decision 0094, and the review of 2026-12-16, finding 9: the place's
-    // dataset is made and claimed with the owner and mode the model copied
-    // from Debian's unit; a unit that says otherwise is caught at the build.
-    let unit = format!("{SHIPPED}/kea-dhcp4-server.service");
+    // dataset is made and claimed with the owner and mode the model writes,
+    // which each network's own Kea says (decision 0086); a unit that says
+    // otherwise is caught at the build.
+    let unit = "/etc/systemd/system/atomos-kea@lan.service".to_owned();
     let said = |lines: &str| {
         audit::fit_to_ship(&unit_files(&[
             (
@@ -1267,10 +1268,12 @@ fn the_unit_of_a_kept_place_keeps_it_as_the_state_model_writes_it() {
                 "root:x:0:0::/root:/bin/sh\n_kea:x:101:104::/var/lib/kea:/usr/sbin/nologin\n",
             ),
             ("/etc/group", "root:x:0:\n_kea:x:104:\n"),
-            (&unit, &format!("[Service]\n{lines}")),
+            // An own unit of root's runs in a PID namespace of its own
+            // (§12b): said, so that the keeper alone is judged.
+            (&unit, &format!("[Service]\nPrivatePIDs=yes\n{lines}")),
         ]))
     };
-    // As Debian's: the user's own group, the mode of its own.
+    // As atomos's own: the user's own group, the mode of its own.
     for lines in [
         "User=_kea\nStateDirectory=kea\nStateDirectoryMode=0750\n",
         "User=_kea\nGroup=_kea\nStateDirectory=kea:leases\nStateDirectoryMode=750\n",

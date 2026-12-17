@@ -369,15 +369,6 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
     }]
 }
 
-/// Where Kea reads the machine's DHCP: the interfaces it serves.
-const DHCP_CONFIGURATION: &str = "/etc/kea/kea-dhcp4.conf";
-
-/// Where a breaker keeps Kea's configuration for the moment it is changed.
-const DHCP_KEPT: &str = "/run/atomos-broken-kea.conf";
-
-/// Kea's unit.
-const DHCP_SERVER: &str = "kea-dhcp4-server.service";
-
 /// What the role promises, from the side it promises it.
 fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
@@ -389,9 +380,17 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let pooled = format!("/etc/kea/subnets/{name}.json");
     let own = network.address.value.split('/').next().unwrap_or_default();
 
-    let mut out = match network.role.value {
+    // The first network this machine hands addresses out on, whose Kea the
+    // breaker of a joined network's claim makes serve that one too.
+    let first_served = config
+        .networks
+        .iter()
+        .find(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .map(|network| network.name.value.as_str());
+
+    let mut out = match (network.role.value, first_served) {
         // Served: names, the clock, and addresses where there is a pool.
-        Role::Provider => vec![Expectation {
+        (Role::Provider, _) => vec![Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("networks:served/{name}"),
             level: Level::One,
@@ -410,18 +409,12 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // evidence, and the breaker could not make one (stage 3 at
         // 0ee0371e, where it held while broken on a machine booted with no
         // network device, Kea skipped by its conditions).
-        Role::Consumer if config.hands_out_addresses() => vec![Expectation {
-            // The network among the interfaces Kea serves after all, and Kea
-            // started again on it; its configuration kept, and put back.
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "cp {DHCP_CONFIGURATION} {DHCP_KEPT} && sed -i 's/\"interfaces\": \\[/&\"{name}\", /' \
-                     {DHCP_CONFIGURATION} && systemctl restart {DHCP_SERVER}"
-                ),
-                mends: format!(
-                    "mv {DHCP_KEPT} {DHCP_CONFIGURATION} && systemctl restart {DHCP_SERVER}"
-                ),
-            },
+        (Role::Consumer, Some(served)) => vec![Expectation {
+            // The network among the interfaces the first served network's Kea
+            // serves after all -- the edit held to the line it makes -- and
+            // that Kea started again on it; its configuration kept, and put
+            // back.
+            breaker: serving_also(served, name),
             id: format!("networks:serves_nothing/{name}"),
             level: Level::Three,
             origin,
@@ -441,7 +434,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
                 ],
             },
         }],
-        Role::Consumer => Vec::new(),
+        (Role::Consumer, None) => Vec::new(),
     };
 
     if let Some((dhcp, (first, last))) = network.dhcp.as_ref().and_then(|dhcp| {
@@ -749,7 +742,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         "balance-tlb" => "transmit load balancing",
         _ => "adaptive load balancing",
     };
-    let sockets = bond.sockets;
+    let sockets = bond.sockets.len();
     // A bond the configuration declares is where its claims point: its mode
     // for what the driver says, its sockets for what the switch agreed to.
     let declared = network.socket.as_ref().and_then(|port| {
@@ -1239,6 +1232,36 @@ pub fn kea_subnet_file(network: &str) -> String {
     format!("{KEA_SUBNETS}/{network}.json")
 }
 
+/// The unit of the Kea that serves `network`: one for each network Kea
+/// serves, bound to the network's unit of the XDP ingress program
+/// (decision 0086).
+#[must_use]
+pub fn kea_unit(network: &str) -> String {
+    format!("atomos-kea@{network}.service")
+}
+
+/// The configuration the Kea of `network` reads: its interface, its lease
+/// file, and the network's part ([`kea_subnet_file`]).
+#[must_use]
+pub fn kea_configuration(network: &str) -> String {
+    format!("/etc/kea/kea-dhcp4-{network}.conf")
+}
+
+/// How the interface list of the configuration of the Kea of `network`
+/// reads, as [`kea_configuration`]'s file writes it: the breakers that
+/// change it hold their edit to it.
+#[must_use]
+pub fn kea_interfaces(interfaces: &[&str]) -> String {
+    let listed: Vec<String> = interfaces
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    if listed.is_empty() {
+        return "\"interfaces\": [ ]".to_owned();
+    }
+    format!("\"interfaces\": [ {} ]", listed.join(", "))
+}
+
 /// The domain a network's leases are named under: its own subdomain under
 /// the instance's domain -- the one it declares, or its name -- and never the
 /// instance's domain itself, where a client's name could be a public one
@@ -1374,6 +1397,7 @@ fn named_under(network: &str, leased: &str, domain: &str) -> Breaker {
     let subnet = quoted(&kea_subnet_file(network));
     let leased = leased.replace('.', "\\.");
     let moved = domain.replace('.', "\\.");
+    let kea = quoted(&kea_unit(network));
     Breaker::Commands {
         breaks: format!(
             "cp -p {names} {KEPT_NAMES} && cp -p {subnet} {KEPT_SUBNET} && sed -i \
@@ -1381,12 +1405,32 @@ fn named_under(network: &str, leased: &str, domain: &str) -> Breaker {
              '^network .* {moved}$' {names} && sed -i \
              's/\\(\"ddns-qualifying-suffix\": \"\\){leased}\"/\\1{domain}\"/' {subnet} && \
              grep -qF '\"ddns-qualifying-suffix\": \"{domain}\"' {subnet} && systemctl restart \
-             {DHCP_SERVER}"
+             {kea}"
         ),
         mends: format!(
-            "mv {KEPT_NAMES} {names} && mv {KEPT_SUBNET} {subnet} && systemctl restart \
-             {DHCP_SERVER}"
+            "mv {KEPT_NAMES} {names} && mv {KEPT_SUBNET} {subnet} && systemctl restart {kea}"
         ),
+    }
+}
+
+/// The consumer network `name` among the interfaces the Kea of `served`,
+/// the first network this machine serves, serves -- the edit held to the
+/// line it makes -- and that Kea started again; its configuration kept
+/// under `/run`, and put back.
+fn serving_also(served: &str, name: &str) -> Breaker {
+    let configuration = quoted(&kea_configuration(served));
+    let kept = quoted(&format!("/run/atomos-broken-kea-{served}.conf"));
+    let unit = quoted(&kea_unit(served));
+    let serving = kea_interfaces(&[served]);
+    let both = kea_interfaces(&[name, served]);
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {configuration} {kept} && sed -i {} {configuration} && grep -qF {} \
+             {configuration} && systemctl restart {unit}",
+            quoted(&format!("s/{}/{}/", serving.replace('[', "\\["), both)),
+            quoted(&both)
+        ),
+        mends: format!("mv {kept} {configuration} && systemctl restart {unit}"),
     }
 }
 

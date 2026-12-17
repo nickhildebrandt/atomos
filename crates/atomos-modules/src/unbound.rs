@@ -136,7 +136,6 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     runtime: Some("unbound"),
     state: None,
     configuration_mode: None,
-    umask: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],
@@ -459,6 +458,10 @@ fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
             credentials: &[],
             environment: &[("OPENSSL_CONF", TLS_POLICY)],
             groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
             reloaded: &[],
         },
     )

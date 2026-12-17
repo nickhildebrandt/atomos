@@ -201,8 +201,7 @@ fn each_kept_place_is_an_early_dataset_of_its_own_with_room_of_its_own() {
     );
     assert_eq!(
         kept.because,
-        "The state kea-dhcp4-server.service keeps, in a dataset of its own on the pool data \
-         (decision 0094)"
+        "Kea's leases, in a dataset of its own on the pool data (decision 0094)"
     );
 }
 

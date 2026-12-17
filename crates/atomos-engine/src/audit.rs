@@ -468,7 +468,7 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
                 directory: directory.clone(),
             });
         }
-        let Some(place) = PLACES.iter().find(|place| place.unit == file) else {
+        let Some(place) = PLACES.iter().find(|place| place.kept_by(file)) else {
             continue;
         };
         let keeps = named

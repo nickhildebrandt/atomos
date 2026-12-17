@@ -447,7 +447,7 @@ fn fetcher(build: &mut Build<'_>, entry: Option<&String>, resolving: bool) -> Re
             state: vec![ACCOUNT.to_owned()],
             runtime: vec![ACCOUNT.to_owned()],
             runtime_preserved: true,
-            runtime_shared: true,
+            group_access: systemd::GroupAccess::RuntimeRequests,
             ..systemd::Directories::default()
         },
         limits: systemd::Limits {
@@ -650,6 +650,10 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             credentials: &[],
             environment: &[],
             groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
             reloaded: &[&[SYSTEMCTL, "--no-block", "restart", &restart]],
         },
     )

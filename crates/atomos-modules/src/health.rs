@@ -216,7 +216,6 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             runtime: None,
             state: None,
             configuration_mode: None,
-            umask: None,
             devices: DISKS,
             system_calls: &[],
             lifted: &[],

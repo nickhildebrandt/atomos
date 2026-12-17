@@ -22,26 +22,46 @@
 //!   keep quiet, and its multicast -- a provider's television among it -- is
 //!   not this machine's to count.
 //!
-//! An attachment to a network that arrives tagged names its VLAN, as the
-//! configuration declares it: the loader judges the VLAN's frames on its
-//! port by it, and asks the kernel only which port that is.
+//! Each attachment carries the network's number -- its place among the
+//! configuration's networks, from 1 -- by which the program keeps a
+//! network's clients and budgets apart from every other's on one port. An
+//! attachment to a network that arrives tagged names its VLAN, as the
+//! configuration declares it: the program judges the VLAN's frames on its
+//! port by it, and the attaching unit asks the kernel only which port that
+//! is. On a machine the build is bound to, it names the sockets the network
+//! arrives on as the settings name them -- its card, or every card of its
+//! bond: the program judges a bond's networks on its cards, and the boot's
+//! assessment tells an interface NetworkManager did not make from hardware
+//! that is not there by them.
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
-use atomos_node::xdp::{Attachment, Protection};
+use atomos_ingress::xdp::{Attachment, Protection};
 
 use crate::schema::Config;
-use crate::schema::networks::{Role, mask, parse_cidr};
+use crate::schema::networks::{Network, Role, mask, parse_cidr};
 
-/// Each interface the program is attached to, in the networks' order.
+/// Each interface the program is attached to, in the networks' order, each
+/// numbered by its network's place among them all.
 #[must_use]
 pub fn attachments(config: &Config) -> Vec<Attachment> {
+    attached(config)
+        .into_iter()
+        .map(|(_, attachment)| attachment)
+        .collect()
+}
+
+/// Each network the program is attached for, with its attachment, as
+/// [`attachments`] says them.
+#[must_use]
+pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
     config
         .networks
         .iter()
-        .filter(|network| network.pppoe.is_none() && !config.is_tunnel(network))
-        .map(|network| {
+        .zip(1_u32..)
+        .filter(|(network, _)| network.pppoe.is_none() && !config.is_tunnel(network))
+        .map(|(network, number)| {
             let provides = network.role.value == Role::Provider;
             let mut protections = BTreeSet::from([Protection::Early]);
             if provides {
@@ -55,12 +75,23 @@ pub fn attachments(config: &Config) -> Vec<Attachment> {
             if subnet.is_some() {
                 protections.insert(Protection::Dhcp);
             }
-            Attachment {
+            let attachment = Attachment {
+                number,
                 interface: network.name.value.clone(),
                 vlan: config.tagged_vlan(network),
+                // A bond's name, where the settings bind a network to a bond
+                // no untagged network is, names no hardware.
+                sockets: config
+                    .machine
+                    .as_ref()
+                    .map_or_default(|machine| machine.hardware_of(&network.name.value))
+                    .into_iter()
+                    .filter(|socket| atomos_ingress::xdp::socket_named(socket))
+                    .collect(),
                 protections,
                 subnet,
-            }
+            };
+            (network, attachment)
         })
         .collect()
 }

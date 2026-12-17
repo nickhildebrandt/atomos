@@ -343,6 +343,40 @@ pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> R
     .map(drop)
 }
 
+/// A BPF file system of its own at `path`, mounted at boot and for the boot
+/// (decision 0086): what a program pins there -- the program, its tables,
+/// its links -- outlives the process that pinned it, and is reached by its
+/// path as a file is, under the file's mode and owner. The file system is
+/// `owner`'s, a user's and a group's id, and nobody else's (`mode=0750`): its
+/// group may pass through to what is handed it by a file's own mode, and
+/// nothing on it is a device, set-user-id or run.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a path that is not absolute or a reason that is
+/// not one line; [`Error::Tree`], naming the unit.
+pub fn bpf(rootfs: &mut Rootfs, path: &str, owner: (u32, u32), because: &str) -> Result<(), Error> {
+    if let Some(problem) = unmountable(path, [because]) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the mount at {path}: {problem}"),
+        });
+    }
+    let (uid, gid) = owner;
+    mount_unit(
+        rootfs,
+        path,
+        because,
+        ("bpf", "bpf"),
+        &format!(
+            "{},noexec,mode=0750,uid={uid},gid={gid}",
+            MOUNT_OPTIONS.join(",")
+        ),
+        Waits::Nothing,
+    )
+    .map(drop)
+}
+
 /// What a mount unit cannot say of `path` and the lines beside it, if
 /// anything.
 fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> Option<String> {
@@ -466,10 +500,10 @@ fn mount_named(path: &str) -> (String, String) {
     (canonical, name)
 }
 
-/// What [`in_memory`] writes for a mount at `path`: its unit, and the link
-/// that enables it -- what a step that runs no program says it writes
-/// (Q-106).
-pub(crate) fn written_in_memory(path: &str) -> [Place; 2] {
+/// What [`in_memory`] and [`bpf`] write for a mount at `path`: its unit,
+/// and the link that enables it -- what a step that runs no program says it
+/// writes (Q-106).
+pub(crate) fn written_at_boot(path: &str) -> [Place; 2] {
     let (_, name) = mount_named(path);
     [
         Place::path(format!("{DIRECTORY}/{name}")),

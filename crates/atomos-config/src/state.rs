@@ -17,7 +17,10 @@
 //!   pool. No program is told another path, and no bind lies between: where
 //!   the data lies is the build's business alone, and systemd, which orders
 //!   a unit after the mounts its `StateDirectory=` is on and requires them,
-//!   gives the directory the unit's owner and mode at each start.
+//!   gives the directory the unit's owner and mode at each start -- and, as
+//!   a network's Kea starts only where its card is there, so does a rule of
+//!   `tmpfiles.d` the storage module writes from each place at every start
+//!   of the machine.
 //! - **In memory, by design**, on a machine without a pool: the same
 //!   places in the writable layer, lost at every start. Every build says so
 //!   as a decision ([`crate::decisions`]) and warns -- `state-in-memory`, of
@@ -72,7 +75,8 @@ pub struct Place {
     /// a hyphen, which no dataset a configuration declares can have.
     pub dataset: &'static str,
     /// The unit that keeps state there, which names it in
-    /// `StateDirectory=`.
+    /// `StateDirectory=` -- or, ending in `@`, what the name of each of the
+    /// units that do begins with: one for each network Kea serves.
     pub unit: &'static str,
     /// Who it belongs to, as the unit's `User=` gives it.
     pub user: &'static str,
@@ -103,10 +107,23 @@ impl Place {
     pub fn directory(&self) -> &'static str {
         self.path.strip_prefix("/var/lib/").unwrap_or(self.path)
     }
+
+    /// Whether the unit file `file` is one that keeps state there: the
+    /// unit's own, or -- for a unit named up to its `@` -- one of its
+    /// instances'.
+    #[must_use]
+    pub fn kept_by(&self, file: &str) -> bool {
+        file == self.unit
+            || (self.unit.ends_with('@')
+                && file.starts_with(self.unit)
+                && file.len() > self.unit.len() + ".service".len()
+                && file.ends_with(".service"))
+    }
 }
 
-/// Kea's lease file, which it keeps open and appends every lease to.
-pub const KEA_LEASES: &str = "/var/lib/kea/kea-leases4.csv";
+/// Kea's lease files, as the shell finds them: each network's Kea keeps
+/// one open and appends every lease to it (decision 0086).
+pub const KEA_LEASES: &str = "/var/lib/kea/kea-leases4-*.csv";
 
 /// Kea's leases (decision 0047, Q-091): RFC 2131 4.2 asks a server to keep
 /// its leases in non-volatile storage.
@@ -114,17 +131,22 @@ pub const LEASES: Place = Place {
     keeper: Keeper::Leases,
     path: "/var/lib/kea",
     dataset: "atomos-kea",
-    unit: "kea-dhcp4-server.service",
+    unit: "atomos-kea@",
     user: "_kea",
     group: "_kea",
-    // Debian's unit says `StateDirectoryMode=0750`.
+    // Each network's Kea says `StateDirectoryMode=0750` (decision 0086).
     mode: 0o750,
     // A lease is a line of its file, and the file's cleanup writes it once
     // more beside itself: thousands of leases are a few MiB.
     reservation: 32 << 20,
     // Each lease handed out (state 0), its address and the moment it
-    // expires -- the columns of Kea 2.6's memfile, `address` and `expire`.
-    content: Some("awk -F, 'NR > 1 && $10 == 0 { print $1, $5 }' /var/lib/kea/kea-leases4.csv"),
+    // expires -- the columns of Kea 2.6's memfile, `address` and `expire` --
+    // of every network's file, each file's header passed over; none where
+    // no Kea has written one yet.
+    content: Some(
+        "cat /var/lib/kea/kea-leases4-*.csv 2>/dev/null | awk -F, '$1 != \"address\" && $10 == 0 \
+         { print $1, $5 }'",
+    ),
     holds: "Kea's leases",
     lost: "every lease Kea handed out, so that it may hand an address a client still holds to \
            another (RFC 2131 4.2 asks a server to keep its leases in non-volatile storage)",
@@ -397,8 +419,15 @@ mod tests {
         assert!(
             LEASES
                 .content
-                .is_some_and(|content| content.ends_with(KEA_LEASES))
+                .is_some_and(|content| content.starts_with(&format!("cat {KEA_LEASES} ")))
         );
+        // Kept by each network's Kea, and by nothing else.
+        assert!(LEASES.kept_by("atomos-kea@lan.service"));
+        assert!(!LEASES.kept_by("atomos-kea@.service"));
+        assert!(!LEASES.kept_by("atomos-kea@lan.timer"));
+        assert!(!LEASES.kept_by("kea-dhcp4-server.service"));
+        assert!(FEEDS.kept_by(FEEDS.unit));
+        assert!(!FEEDS.kept_by("atomos-feeds@lan.service"));
         assert!(
             FEEDS
                 .content

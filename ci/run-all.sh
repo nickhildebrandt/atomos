@@ -586,7 +586,7 @@ check_dependency_direction() {
         # the delivery names (decision 0086).
         # And what an image needs of a machine's hardware and what this
         # machine has, which the installer and doctor hold it to (Q-318).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -594,16 +594,16 @@ check_dependency_direction() {
         # And the DNS threat feeds' catalogue and a name as a feed's reader
         # reads it, which the configuration derives a machine's protection
         # from (decision 0089). And the XDP program's attachments and
-        # budgets, read as atomos-node reads them, which the configuration
+        # budgets, read as atomos-ingress reads them, which the configuration
         # derives a machine's from (decision 0086).
         # And what an image needs of a machine's hardware, which each part
         # of a configuration contributes to (Q-318): a leaf both sides reach.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-node atomos-hardware"
-        # And where atomos-node lies on a machine, which the build puts it
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware"
+        # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
         # carries and the proof signs (Q-318).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world atomos-node atomos-hardware"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -620,7 +620,7 @@ check_dependency_direction() {
         # escrowed to, written as the keyring's escrow reads them (Q-439).
         # And the XDP program's sources, which the ingress module compiles,
         # and the names its unit and loader share (decision 0086).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-node"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress"
         "atomos-cache: atomos-cryptography"
         "atomos-oci: atomos-https atomos-cryptography"
         # The ESP read and written in place, its long names and the disk it
@@ -654,9 +654,9 @@ check_dependency_direction() {
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
         # socket does. And the XDP program's loader and frames' layout, which
-        # it asks the kernel's verdicts and the attached program's tag with
-        # (decision 0086).
-        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-node"
+        # it asks the kernel's verdicts and the attached program's tag with,
+        # and the statements Kea's start reads (decision 0086).
+        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
@@ -668,10 +668,11 @@ check_dependency_direction() {
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side.
         "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography"
-        # The agent on every machine (Q-319), today the loader of the XDP
-        # program (decision 0086): what it says, and its version; nothing
-        # from the build side.
-        "atomos-node: atomos-journal atomos-version"
+        # The XDP ingress program's loader, its attaching units, the teller
+        # of its clients and Kea's reader of what it protects (decision
+        # 0086): what each says, and its version; nothing from the build
+        # side.
+        "atomos-ingress: atomos-journal atomos-version"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -4129,7 +4130,7 @@ check_one_way_of_speaking() {
     # rather than a person, and are the named exception; so is the one line
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|node)/'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress)/'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -5370,10 +5371,10 @@ check_documented_transcripts() {
 # leave the tree elsewhere if the stage were stopped between.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
-    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update atomos-feeds atomos-node)
+    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update atomos-feeds atomos-ingress)
     if ! cargo_step "building the programs that say their version" cargo \
          cargo build --quiet -p atomos-cli -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-installer -p atomos-update -p atomos-feeds -p atomos-node; then
+         -p atomos-pools -p atomos-installer -p atomos-update -p atomos-feeds -p atomos-ingress; then
         return
     fi
     local commit
@@ -5735,6 +5736,9 @@ oracle_groups() {
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
+        # And the owners of the places the services keep state in, as
+        # systemd-tmpfiles reads the rule at every start (decision 0094).
+        "atomos-modules:systemd-tmpfiles:systemd_tmpfiles_reads"
         # A mount unit's name is its path as systemd escapes it, and systemd
         # refuses one whose Where= says otherwise (Q-061).
         "atomos-modules:systemd-escape systemd-analyze:systemd_verifies"
@@ -5903,7 +5907,7 @@ oracle_groups() {
         # The XDP program as Debian's clang-19 compiles it, read by aya's
         # reader as the loader reads it: its maps, its program, the same
         # bytes twice, and the digest the build pins (decision 0086).
-        "atomos-node:/usr/bin/clang-19"
+        "atomos-ingress:/usr/bin/clang-19"
         # The Btrfs a test stands in for a file system mounted by its label,
         # held to the filesystem mkfs.btrfs makes, but for what the
         # configuration decides (Q-118, M3.24).
@@ -7060,7 +7064,7 @@ stage_effect() {
     # atomos-pools, which one with a pool creates it with, atomos-update,
     # which one that takes its updates writes them with, and atomos-feeds,
     # which one whose resolver asks upstream fetches the DNS threat feeds
-    # with, and atomos-node, which every machine on a network loads its XDP
+    # with, and atomos-ingress, which every machine on a network loads its XDP
     # program with. And atomos itself,
     # which a guest runs to write an image onto a disk as root, where a loop
     # device is its own (§5d rule 33). Built as a release ships them, with
@@ -7069,9 +7073,9 @@ stage_effect() {
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     mapfile -t release_config < <(release_build_config "$REPO_ROOT")
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update, atomos-feeds, atomos-node and atomos, the way they ship" cargo \
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update, atomos-feeds, atomos-ingress and atomos, the way they ship" cargo \
          cargo build --quiet "${release_config[@]}" -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-update -p atomos-feeds -p atomos-node -p atomos-cli --release; then
+         -p atomos-pools -p atomos-update -p atomos-feeds -p atomos-ingress -p atomos-cli --release; then
         return
     fi
 

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// XDP before the network stack (manual/src/concepts/xdp-before-the-stack.md):
+// the units that load, attach and feed the ingress program, which of them
+// holds a capability, how each network's DHCP server is held behind them,
+// and how the boot is judged.
+
+digraph "Who loads, attaches and tells the ingress program, and when each DHCP server starts" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    pins [label="The program's own BPF file system\n/run/atomos-ingress/bpf\nprogram, tables and links pinned"];
+    loader [label="atomos-ingress.service\nloads and pins the program, then exits\nCAP_BPF and CAP_NET_ADMIN while it runs"];
+    device [label="The network's interface"];
+    port [label="atomos-ingress@<network>.service\nattaches to the network's port or a bond's cards,\npins the links, states the port, then exits\nCAP_BPF and CAP_NET_ADMIN while it runs", class="accent"];
+    clients [label="atomos-ingress-clients.service\nreads the DHCP servers' leases\nno capability, watched by systemd"];
+    kea [label="atomos-kea@<network>.service\nthe network's own DHCP server"];
+    assessment [label="atomos-ingress-assessment.service\njudges every network before the boot is kept"];
+    hardware [label="Absent: a fault of the hardware\nsaid at critical, boot kept", class="refused"];
+    image [label="Unmade, unprotected or unserved:\na fault of the version, rolled back", class="refused"];
+
+    loader -> pins [label="pins"];
+    loader -> port [label="starts"];
+    device -> port [label="bound to"];
+    port -> pins [label="pins the links"];
+    loader -> clients [label="starts"];
+    clients -> pins [label="writes the clients' table,\nthe one its group may"];
+    port -> kea [label="bound to; starts it after"];
+    kea -> assessment [label="after"];
+    port -> assessment [label="after"];
+    assessment -> hardware [label="no interface"];
+    assessment -> image [label="otherwise"];
+}

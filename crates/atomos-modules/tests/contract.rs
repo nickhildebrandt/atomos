@@ -120,10 +120,10 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["ingress:"]),
         // The object Debian's clang makes as the facility makes it, twice
         // alike; its maps and its program as the loader asks for them are
-        // atomos-node's oracle; and the unit scored under its ceiling.
+        // atomos-ingress's oracle; and the units scored under their ceilings.
         oracle: Tests(&[
             "clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice",
-            "systemd_analyze_scores_the_packet_filter_s_unit_under_its_ceiling",
+            "systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings",
         ]),
         // The gateway's verdicts and attachments asked on it, and its DHCP
         // flooded by the prober from the private network's wire.
@@ -595,6 +595,35 @@ fn only_the_backup_s_endpoint_and_the_diagnostics_principal_log_in_to_a_program_
         asking.iter().any(|line| line.contains("ssh.rs")
             && line.contains(".restricted_to(SSH_DIAGNOSTICS_PROGRAM)")),
         "{asking:#?}"
+    );
+}
+
+#[test]
+fn only_the_storage_module_writes_a_tmpfiles_rule() {
+    // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;
+    // the one `tmpfiles.d` rule is the state model's places' owners, which
+    // the storage module derives from the model (decision 0094). A second
+    // is a decision, and this test with it.
+    let mut found = Vec::new();
+    every_source(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut found,
+    );
+    let writing: Vec<String> = found
+        .iter()
+        .flat_map(|(path, text)| {
+            text.lines()
+                // What a comment says of Debian's own rules is no rule.
+                .filter(|line| line.contains("tmpfiles.d/") && !line.trim().starts_with("//"))
+                .map(move |line| format!("{}: {}", path.display(), line.trim()))
+        })
+        .collect();
+    assert_eq!(writing.len(), 1, "{writing:#?}");
+    assert!(
+        writing[0].contains("storage.rs")
+            && writing[0]
+                .contains("pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";"),
+        "{writing:#?}"
     );
 }
 

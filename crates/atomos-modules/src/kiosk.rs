@@ -400,7 +400,7 @@ fn written(shown: &Shown<'_>) -> Vec<Place> {
     if let What::Page(_) = shown.what {
         places.push(Place::path(POLICY));
     }
-    places.extend(systemd::written_in_memory(&format!("/var/lib/{STATE}")));
+    places.extend(systemd::written_at_boot(&format!("/var/lib/{STATE}")));
     places.extend(systemd::written_by(&unit(shown)));
     places
 }

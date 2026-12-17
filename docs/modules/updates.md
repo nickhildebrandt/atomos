@@ -127,7 +127,7 @@ made one by the module that runs it where it enables it
 | Every machine | `chrony.service`, the clock every certificate, signature and update is judged by; `nftables.service`, the firewall (§12) |
 | Every machine with a network | `NetworkManager.service` |
 | A machine that resolves names itself | `unbound.service` |
-| A provider handing out addresses | `kea-dhcp4-server.service` -- skipped, not failed, where its interface is not there |
+| A machine the XDP ingress program protects (every machine with a network) | `atomos-ingress.service`, the program loaded; `atomos-ingress-assessment.service`, every network protected where it is there, made where its card is, and served by its Kea -- a card missing said at critical, never failed ([`ingress`](ingress.md)) |
 | `ssh:` configured | `ssh.service`, the administrators' way in |
 | An administrator admitted | `atomos-update-floor.service`: the TPM's minimum read, and the version that runs not older |
 

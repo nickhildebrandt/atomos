@@ -13,7 +13,8 @@
 //! into each line by hand. An error becomes such a line, or a build report's
 //! text, the same way on both sides of §5: no crate both sides may reach held
 //! it, so this one does (§5d rule 28). It depends on nothing, and writes
-//! nothing itself.
+//! nothing itself but what a service tells systemd: [`notify`], of the same
+//! `sd-daemon(3)`.
 
 //!
 //! A serving loop's failures to accept are said the same way in every
@@ -23,6 +24,7 @@
 #![warn(missing_docs)]
 
 pub mod accepting;
+pub mod notify;
 
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`. The priorities a

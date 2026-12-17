@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `xdp-vlan-remade <interface> <remaking>` (docs/boot/testd.md, decision
+//! 0086): a VLAN NetworkManager takes down and makes again, its port
+//! staying, is protected anew before its Kea answers on it.
+//!
+//! The claim's script has NetworkManager take the VLAN's interface down
+//! and make it again -- another interface, with another index. Within
+//! [`Pace::patience`], the network's unit -- stopped with the interface it
+//! is bound to, started again by its appearing -- has attached the program,
+//! and the network's Kea, started after it, holds a packet socket on the new
+//! interface; every other network's Kea ran on in its start, and the
+//! image's program runs where the network's frames are judged.
+
+use super::late::back;
+use super::units::{PACE, Pace, Units, answered, undisturbed, within};
+use super::{Kernel, program_on};
+use crate::answer::Answer;
+
+/// The kind it answers.
+pub(crate) const KIND: &str = "xdp-vlan-remade";
+
+/// `xdp-vlan-remade` asked with `fields`: none where they are not an
+/// interface and the script that makes it again.
+pub(crate) fn about(
+    fields: &[&str],
+    kernel: &mut dyn Kernel,
+    units: &mut dyn Units,
+) -> Option<Answer> {
+    match fields {
+        [interface, remaking] => Some(answered(remade(
+            interface,
+            remaking,
+            (kernel, units),
+            &PACE,
+        ))),
+        _ => None,
+    }
+}
+
+/// `interface` made again by `remaking`, and the program and its Kea back
+/// on it in that order.
+fn remade(
+    interface: &str,
+    remaking: &str,
+    (kernel, units): (&mut dyn Kernel, &mut dyn Units),
+    pace: &Pace,
+) -> Result<(), String> {
+    let Some(index) = units.index(interface) else {
+        return Err(format!("{interface} is not there: nothing is made again"));
+    };
+    let before = units.keas()?;
+    if !before.contains_key(interface) {
+        return Err(format!(
+            "the Kea of {interface} does not run before it is made again"
+        ));
+    }
+    units
+        .run(remaking)
+        .map_err(|why| format!("{interface} was not made again: {why}"))?;
+    within(pace, || {
+        Ok(units.index(interface).filter(|now| *now != index).map(drop))
+    })
+    .map_err(|why| format!("{interface} was not made again as another interface: {why}"))?;
+    back(interface, units, pace)?;
+    undisturbed(units, &before, &[interface])?;
+    program_on(interface, kernel).map_err(|why| format!("once {interface} was made again, {why}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::{about, remade};
+    use crate::answer::Answer;
+    use crate::ingress::late::tests::Attached;
+    use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, kea, running};
+    use crate::ingress::units::{Kea, Pace};
+
+    /// The remaking script, as the stand-in knows it.
+    const REMAKING: &str = "remake guests";
+
+    /// `guests` at 7, then at 12 once made again; the Keas as `looks` say;
+    /// its unit active since 40.
+    fn machine(looks: Vec<BTreeMap<String, Kea>>) -> Machine {
+        Machine {
+            indices: BTreeMap::from([("guests".to_owned(), Looks::of([Some(7), Some(12)]))]),
+            keas: Looks(looks.into_iter().map(Ok).collect()),
+            active: BTreeMap::from([("atomos-ingress@guests.service".to_owned(), Ok(Some(40)))]),
+            ..Machine::default()
+        }
+    }
+
+    fn asked(machine: &mut Machine, pace: &Pace) -> String {
+        match remade("guests", REMAKING, (&mut Attached(true), machine), pace) {
+            Ok(()) => "held".to_owned(),
+            Err(why) => why,
+        }
+    }
+
+    /// The Kea of `guests` as `guests` says, and of `lan` undisturbed.
+    fn with(guests: Option<Kea>) -> BTreeMap<String, Kea> {
+        let mut keas = running(&[("lan", kea("l", 1, &[3]))]);
+        if let Some(guests) = guests {
+            keas.insert("guests".to_owned(), guests);
+        }
+        keas
+    }
+
+    #[test]
+    fn a_vlan_made_again_is_protected_before_its_kea_answers_on_it() {
+        let mut units = machine(vec![
+            with(Some(kea("a", 10, &[7]))),
+            with(Some(kea("b", 50, &[12]))),
+        ]);
+        assert_eq!(asked(&mut units, &AT_ONCE), "held");
+        assert_eq!(units.asked, [REMAKING]);
+    }
+
+    #[test]
+    fn a_vlan_not_made_again_or_its_kea_not_back_fails() {
+        let mut same = machine(vec![with(Some(kea("a", 10, &[7])))]);
+        same.indices
+            .insert("guests".to_owned(), Looks::of([Some(7)]));
+        assert_eq!(
+            asked(&mut same, &AT_ONCE),
+            "guests was not made again as another interface: not within 0 s"
+        );
+        let mut unserved = machine(vec![with(Some(kea("a", 10, &[7]))), with(None)]);
+        assert_eq!(
+            asked(&mut unserved, &AT_ONCE),
+            "once guests was back at the index 12, its Kea did not start again holding a packet \
+             socket on it: not within 0 s"
+        );
+        let mut refused = machine(vec![with(Some(kea("a", 10, &[7])))]);
+        refused.refusing = Some(REMAKING);
+        assert_eq!(
+            asked(&mut refused, &AT_ONCE),
+            "guests was not made again: remake guests refused"
+        );
+    }
+
+    #[test]
+    fn another_network_s_kea_stopped_or_the_program_not_back_fails() {
+        let mut taken = machine(vec![
+            with(Some(kea("a", 10, &[7]))),
+            with(Some(kea("b", 50, &[12]))),
+            running(&[("guests", kea("b", 50, &[12]))]),
+        ]);
+        assert_eq!(
+            asked(&mut taken, &AT_ONCE),
+            "the Kea of lan stopped: another network's stopped it"
+        );
+        let mut bare = machine(vec![
+            with(Some(kea("a", 10, &[7]))),
+            with(Some(kea("b", 50, &[12]))),
+        ]);
+        let answer = remade(
+            "guests",
+            REMAKING,
+            (&mut Attached(false), &mut bare),
+            &AT_ONCE,
+        );
+        assert_eq!(
+            answer,
+            Err("once guests was made again, no XDP program runs on guests".to_owned())
+        );
+    }
+
+    #[test]
+    fn nothing_there_or_no_kea_before_makes_nothing_again() {
+        let mut gone = machine(vec![with(Some(kea("a", 10, &[7])))]);
+        gone.indices.clear();
+        assert_eq!(
+            asked(&mut gone, &AT_ONCE),
+            "guests is not there: nothing is made again"
+        );
+        let mut serverless = machine(vec![with(None)]);
+        assert_eq!(
+            asked(&mut serverless, &AT_ONCE),
+            "the Kea of guests does not run before it is made again"
+        );
+        assert_eq!(serverless.asked, [] as [String; 0]);
+    }
+
+    #[test]
+    fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
+        assert_eq!(
+            about(&["guests"], &mut Attached(true), &mut Machine::default()),
+            None
+        );
+        assert_eq!(
+            about(
+                &["guests", REMAKING],
+                &mut Attached(true),
+                &mut Machine::default()
+            ),
+            Some(Answer::Failed(
+                "guests is not there: nothing is made again".to_owned()
+            ))
+        );
+    }
+}

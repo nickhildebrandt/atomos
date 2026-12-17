@@ -1,0 +1,731 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The boot's assessment of the ingress program (decision 0086):
+//! `atomos-ingress assess <attachment>...`, run once every network's unit
+//! and its Kea have started or given up, before `boot-complete.target`.
+//!
+//! It tells a fault of the version on trial from a fault of the machine's
+//! hardware (the classes of research/resilience.md, §2), and fails -- the
+//! version on trial falling back -- for the version's alone:
+//!
+//! - **Protected**: the network's interface is there, its statement names
+//!   the port it is on now ([`crate::protected`]), and the kernel runs the
+//!   program for it: the program's table names the network on every
+//!   interface its frames are judged on, and a pinned link runs the
+//!   program on each -- what the kernel says, not what a unit said.
+//! - **Absent**, a fault of the hardware: its interface is not there, and
+//!   neither is any of its sockets -- its card, or every card of its bond
+//!   -- as the machine's binding names them. Said at the journal's critical
+//!   level, and no fault of the version: another version would find the
+//!   same, and the networks that are there are served (the owner's decision
+//!   of 2026-12-16).
+//! - **Unmade**, a fault of the version or its configuration: its interface
+//!   is not there, and a socket it arrives on is -- a VLAN or a bond
+//!   NetworkManager did not make, a card udev did not name.
+//! - **Unprotected**, a fault of the version: its interface is there, and
+//!   the program does not protect it -- the loader refused, an attach that
+//!   failed, a port made again that nothing attached to.
+//! - **Unserved**, a fault of the version: the program protects a network
+//!   Kea serves, and within [`PATIENCE`] its Kea holds no packet socket on
+//!   its interface -- a configuration Kea refuses, a Kea that fails at every
+//!   start. Its unit starts it again for as long as it fails and never
+//!   fails itself, so the kernel's list of sockets says it, not systemd.
+//!
+//! What a socket being there means is the card's own: a card on its PCI
+//! slot whose driver makes no interface is a card not there, which the
+//! previous version shows the same of -- the ambiguous case research §2
+//! leaves to that version as an oracle (G1), not decided here.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::os::unix::fs::MetadataExt;
+use std::time::{Duration, Instant};
+
+use atomos_journal::{Priority, said};
+
+use crate::program::{Asked, Context, Kernel, Unprotected, arrivals, say};
+use crate::xdp::{Attachment, Protection, ports, read};
+
+/// The unit that assesses at boot what the program protects.
+pub const UNIT: &str = "atomos-ingress-assessment.service";
+
+/// How long a protected network's Kea is given to hold its socket: Kea
+/// opens it within a second of its start, and tries again every five where
+/// the interface has no address yet.
+pub const PATIENCE: Duration = Duration::from_secs(60);
+
+/// What the assessment says, critically, of the network `name` whose
+/// interface and sockets are not there: the words a claim finds it by.
+#[must_use]
+pub fn missing(name: &str) -> String {
+    format!("{name}, a network of this machine's, has no interface here")
+}
+
+/// What the assessment found of one network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Assessed {
+    /// The program protects it on the port.
+    Protected(u32),
+    /// Neither its interface nor any of its sockets is there: a fault of
+    /// the hardware. The sockets it was looked for by, none where the
+    /// machine is not bound.
+    Absent(Vec<String>),
+    /// Its interface is not there, and these of its sockets are: a fault
+    /// of the version or its configuration.
+    Unmade(Vec<String>),
+    /// It is there, and the program does not protect it, for the reason
+    /// given: a fault of the version.
+    Unprotected(String),
+    /// The program protects it on the port, and its Kea holds no socket on
+    /// its interface: a fault of the version.
+    Unserved(u32),
+}
+
+impl Assessed {
+    /// Whether it is a fault of the version on trial.
+    #[must_use]
+    pub const fn faults_the_version(&self) -> bool {
+        matches!(
+            self,
+            Self::Unmade(_) | Self::Unprotected(_) | Self::Unserved(_)
+        )
+    }
+}
+
+/// What the kernel says of the program's table of networks and of its
+/// links, as [`Kernel::entries`] and [`Kernel::linked`] say them, or why it
+/// says nothing.
+pub type Tables = Result<(BTreeMap<[u32; 2], [u32; 2]>, BTreeMap<u32, u32>), String>;
+
+/// The network of `attachment`, assessed on the machine `context` names,
+/// the program's `tables` as the kernel says them.
+#[must_use]
+pub fn assessed(attachment: &Attachment, context: &Context, tables: &Tables) -> Assessed {
+    let interface = &attachment.interface;
+    let (port, judged) = match arrivals::<std::io::Error>(attachment, &context.interfaces) {
+        Ok(found) => found,
+        Err(Unprotected::Absent(_)) => {
+            let there: Vec<String> = attachment
+                .sockets
+                .iter()
+                .filter(|socket| ports::card(&context.interfaces, socket).is_some())
+                .cloned()
+                .collect();
+            return if there.is_empty() {
+                Assessed::Absent(attachment.sockets.clone())
+            } else {
+                Assessed::Unmade(there)
+            };
+        }
+        Err(error) => return Assessed::Unprotected(said(&error)),
+    };
+    let stated = std::fs::read_to_string(
+        context
+            .protected
+            .join(interface)
+            .join(crate::protected::FILE),
+    );
+    let why = match stated.as_deref().map(crate::protected::read) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Some("its unit did not protect it".to_owned())
+        }
+        Err(error) => Some(format!("its statement cannot be read: {}", said(&error))),
+        Ok(Err(error)) => Some(format!("its statement is none: {}", said(&error))),
+        Ok(Ok(stated)) if stated != port => Some(format!(
+            "it was protected on the port {stated}, and is on the port {port} now, made again \
+             since"
+        )),
+        Ok(Ok(_)) => None,
+    };
+    if let Some(why) = why {
+        return Assessed::Unprotected(why);
+    }
+    let (entries, linked) = match tables {
+        Ok(tables) => tables,
+        Err(why) => {
+            return Assessed::Unprotected(format!("the program's tables cannot be read: {why}"));
+        }
+    };
+    let vid = u32::from(attachment.vlan.unwrap_or(0));
+    for at in &judged {
+        if entries.get(&[*at, vid]).map(|network| network[1]) != Some(attachment.number) {
+            return Assessed::Unprotected(format!(
+                "the program's table does not name it where its frames arrive, on {at}"
+            ));
+        }
+        if linked.get(at) != Some(at) {
+            return Assessed::Unprotected(format!("no link runs the program on {at}"));
+        }
+    }
+    Assessed::Protected(port)
+}
+
+/// Whether the Kea of the network on `interface` holds a packet socket on
+/// it: one bound to the interface's index, owned by the user Kea's state
+/// directory is.
+///
+/// # Errors
+///
+/// What reading Kea's state directory or the list of sockets fails with;
+/// an interface not there is served by nobody.
+pub fn kea_serves(context: &Context, interface: &str) -> std::io::Result<bool> {
+    let Some(index) = ports::index(&context.interfaces, interface) else {
+        return Ok(false);
+    };
+    let kea = std::fs::metadata(&context.kea)?.uid();
+    let listed = std::fs::read_to_string(&context.packets)?;
+    Ok(listed.lines().skip(1).any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        fields.get(4).and_then(|at| at.parse::<u32>().ok()) == Some(index)
+            && fields.get(7).and_then(|user| user.parse::<u32>().ok()) == Some(kea)
+    }))
+}
+
+/// The networks of `found` the program protects and Kea serves whose Kea
+/// holds no socket within `patience`, looked for each second: each made
+/// [`Assessed::Unserved`].
+fn served(context: &Context, found: &mut [(&Attachment, Assessed)], patience: Duration) {
+    let started = Instant::now();
+    loop {
+        let waiting = found.iter().any(|(attachment, assessed)| {
+            matches!(assessed, Assessed::Protected(_))
+                && attachment.protections.contains(&Protection::Dhcp)
+                && !kea_serves(context, &attachment.interface).unwrap_or(false)
+        });
+        if !waiting || started.elapsed() >= patience {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    for (attachment, assessed) in found.iter_mut() {
+        if let Assessed::Protected(port) = *assessed
+            && attachment.protections.contains(&Protection::Dhcp)
+            && !kea_serves(context, &attachment.interface).unwrap_or(false)
+        {
+            *assessed = Assessed::Unserved(port);
+        }
+    }
+}
+
+/// The program's table of networks and its links, as `kernel` says them,
+/// or why it says nothing, with every cause under it.
+fn tables_of<K: Kernel>(kernel: &mut K) -> Tables {
+    kernel
+        .entries()
+        .and_then(|entries| Ok((entries, kernel.linked()?)))
+        .map_err(|error| said(&error))
+}
+
+/// `assess <attachment>...`: each network assessed -- its Kea given
+/// `patience` -- and said, through `kernel`, to `journal`: 0 where no
+/// network is a fault of the version, 1 where one is, 2 where it was asked
+/// wrongly.
+pub fn run<K: Kernel>(
+    words: &[String],
+    context: &Context,
+    (kernel, patience): (&mut K, Duration),
+    journal: &mut dyn Write,
+) -> u8 {
+    let attachments = match asked(words) {
+        Ok(attachments) => attachments,
+        Err(why) => {
+            say(journal, Priority::Error, said(&why));
+            return 2;
+        }
+    };
+    let tables = tables_of(kernel);
+    let mut found: Vec<(&Attachment, Assessed)> = attachments
+        .iter()
+        .map(|attachment| (attachment, assessed(attachment, context, &tables)))
+        .collect();
+    served(context, &mut found, patience);
+    let mut faulted = Vec::new();
+    for (attachment, found) in &found {
+        let interface = &attachment.interface;
+        let (priority, text) = match found {
+            Assessed::Protected(port) => (
+                Priority::Info,
+                format!("the ingress program protects {interface} on the port {port}"),
+            ),
+            Assessed::Absent(sockets) => (
+                Priority::Critical,
+                format!(
+                    "{}, {}: a fault of the machine's hardware or its wiring, which no \
+                     restart mends and no other version would -- the version is not faulted \
+                     for it, and the networks that are there are served",
+                    missing(interface),
+                    if sockets.is_empty() {
+                        "and the machine's binding names none of its sockets".to_owned()
+                    } else {
+                        format!("and none of its sockets is ({})", sockets.join(", "))
+                    }
+                ),
+            ),
+            Assessed::Unmade(there) => (
+                Priority::Error,
+                format!(
+                    "{interface} has no interface here, though {} it arrives on is: \
+                     NetworkManager did not make it -- a fault of this version or its \
+                     configuration",
+                    there.join(", ")
+                ),
+            ),
+            Assessed::Unprotected(why) => (
+                Priority::Error,
+                format!(
+                    "the ingress program does not protect {interface}, which is there: {why} -- \
+                     a fault of this version"
+                ),
+            ),
+            Assessed::Unserved(port) => (
+                Priority::Error,
+                format!(
+                    "the ingress program protects {interface} on the port {port}, and its Kea \
+                     holds no socket on it within {} s -- a fault of this version",
+                    patience.as_secs()
+                ),
+            ),
+        };
+        say(journal, priority, text);
+        if found.faults_the_version() {
+            faulted.push(interface.as_str());
+        }
+    }
+    if faulted.is_empty() {
+        return 0;
+    }
+    say(
+        journal,
+        Priority::Error,
+        format!(
+            "the boot's assessment fails: the ingress program does not protect {} as this \
+             version should",
+            faulted.join(", ")
+        ),
+    );
+    1
+}
+
+/// The attachments `words` names: one or more, no network twice.
+fn asked(words: &[String]) -> Result<Vec<Attachment>, Asked> {
+    if words.is_empty() {
+        return Err(Asked::Usage);
+    }
+    let mut out: Vec<Attachment> = Vec::new();
+    let mut numbers = BTreeSet::new();
+    for word in words {
+        let attachment = read(word)?;
+        if !numbers.insert(attachment.number) {
+            return Err(Asked::Twice(word.clone()));
+        }
+        out.push(attachment);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::MetadataExt;
+    use std::path::Path;
+    use std::time::Duration;
+
+    use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
+    use crate::program::{Context, Kernel};
+    use crate::xdp::{Mode, read};
+
+    #[derive(Debug, thiserror::Error)]
+    #[error("{0}")]
+    struct Refused(&'static str);
+
+    /// The kernel's tables as a stand-in says them, or its refusal.
+    #[derive(Debug, Default)]
+    struct Stand {
+        entries: BTreeMap<[u32; 2], [u32; 2]>,
+        links: BTreeMap<u32, u32>,
+        refuses: bool,
+    }
+
+    impl Kernel for Stand {
+        type Error = Refused;
+
+        fn load(&mut self, _: &[u8]) -> Result<u64, Refused> {
+            Err(Refused("an assessment loads nothing"))
+        }
+
+        fn unload(&mut self) -> Result<(), Refused> {
+            Err(Refused("an assessment unloads nothing"))
+        }
+
+        fn entries(&mut self) -> Result<BTreeMap<[u32; 2], [u32; 2]>, Refused> {
+            if self.refuses {
+                return Err(Refused("no pins"));
+            }
+            Ok(self.entries.clone())
+        }
+
+        fn enter(&mut self, _: [u32; 2], _: [u32; 2]) -> Result<(), Refused> {
+            Err(Refused("an assessment writes nothing"))
+        }
+
+        fn remove(&mut self, _: [u32; 2]) -> Result<(), Refused> {
+            Err(Refused("an assessment writes nothing"))
+        }
+
+        fn linked(&mut self) -> Result<BTreeMap<u32, u32>, Refused> {
+            Ok(self.links.clone())
+        }
+
+        fn link(&mut self, _: u32) -> Result<Mode, Refused> {
+            Err(Refused("an assessment links nothing"))
+        }
+
+        fn unlink(&mut self, _: u32) -> Result<(), Refused> {
+            Err(Refused("an assessment unlinks nothing"))
+        }
+    }
+
+    /// A machine under `root`: `lan` at 3, its card at `pci-0000:00:03.0`;
+    /// `voice` at 7 on it; the bond `trunk` at 4 holding `eth1` at 5,
+    /// `52:54:00:00:00:01`; the card `eth9` at 9, `52:54:00:00:00:09`, whose
+    /// VLAN `guests` NetworkManager did not make. `lan`, `voice` and `trunk`
+    /// stated.
+    fn machine(root: &Path) -> Context {
+        let context = Context {
+            object: root.join("ingress.o"),
+            pins: root.join("bpf"),
+            interfaces: root.join("net"),
+            protected: root.join("protected"),
+            kea: root.join("kea"),
+            packets: root.join("packet"),
+            settling: std::time::Duration::ZERO,
+        };
+        std::fs::create_dir(&context.kea).expect("Kea's state");
+        for (name, ifindex, iflink) in [
+            ("lan", 3, 3),
+            ("voice", 7, 3),
+            ("trunk", 4, 4),
+            ("eth1", 5, 5),
+            ("eth9", 9, 9),
+        ] {
+            let at = context.interfaces.join(name);
+            std::fs::create_dir_all(&at).expect("an interface");
+            std::fs::write(at.join("ifindex"), format!("{ifindex}\n")).expect("its index");
+            std::fs::write(at.join("iflink"), format!("{iflink}\n")).expect("its link");
+        }
+        for (card, slot, address) in [
+            ("lan", "0000:00:03.0", "52:54:00:00:00:03"),
+            ("eth1", "0000:00:05.0", "52:54:00:00:00:01"),
+            ("eth9", "0000:00:09.0", "52:54:00:00:00:09"),
+        ] {
+            let device = root.join("devices").join(slot);
+            std::fs::create_dir_all(&device).expect("a card");
+            let at = context.interfaces.join(card);
+            std::os::unix::fs::symlink(&device, at.join("device")).expect("its device");
+            std::fs::write(at.join("address"), format!("{address}\n")).expect("its address");
+        }
+        std::fs::create_dir(context.interfaces.join("trunk").join("bonding")).expect("a bond");
+        std::os::unix::fs::symlink(
+            "../eth1",
+            context.interfaces.join("trunk").join("lower_eth1"),
+        )
+        .expect("its card");
+        for (name, port) in [("lan", 3), ("voice", 3), ("trunk", 4)] {
+            std::fs::create_dir_all(context.protected.join(name)).expect("a runtime directory");
+            crate::protected::state(&context.protected, name, port).expect("stated");
+        }
+        context
+    }
+
+    /// The tables of a program that protects `lan` (1), `voice` (2) and
+    /// `trunk` (3) where their frames arrive.
+    fn protecting() -> Stand {
+        Stand {
+            entries: BTreeMap::from([([3, 0], [1, 1]), ([3, 30], [1, 2]), ([5, 0], [1, 3])]),
+            links: BTreeMap::from([(3, 3), (5, 5)]),
+            refuses: false,
+        }
+    }
+
+    fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, String) {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let mut journal = Vec::new();
+        let code = run(&words, context, (kernel, Duration::ZERO), &mut journal);
+        (code, String::from_utf8(journal).expect("text"))
+    }
+
+    #[test]
+    fn a_network_there_is_protected_where_the_kernel_runs_the_program_for_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let tables = tables_of(&mut protecting());
+        for (written, port) in [
+            ("1:lan+pci-0000:00:03.0=early", 3),
+            ("2:voice/30+pci-0000:00:03.0=early", 3),
+            ("3:trunk+52:54:00:00:00:01=early", 4),
+        ] {
+            let attachment = read(written).expect("an attachment");
+            assert_eq!(
+                assessed(&attachment, &context, &tables),
+                Assessed::Protected(port)
+            );
+        }
+    }
+
+    #[test]
+    fn a_network_there_and_unprotected_is_the_version_s_fault_saying_why() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let lan = read("1:lan=early").expect("an attachment");
+        let why = |tables: &Tables, context: &Context, attachment| match assessed(
+            attachment, context, tables,
+        ) {
+            Assessed::Unprotected(why) => why,
+            other => panic!("{other:?}"),
+        };
+        // No entry where its frames arrive, or none of its number.
+        let mut unentered = protecting();
+        unentered.entries.insert([3, 0], [1, 9]);
+        assert_eq!(
+            why(&tables_of(&mut unentered), &context, &lan),
+            "the program's table does not name it where its frames arrive, on 3"
+        );
+        // A link pinned for its port that runs nowhere: detached.
+        let mut detached = protecting();
+        detached.links.insert(3, 0);
+        assert_eq!(
+            why(&tables_of(&mut detached), &context, &lan),
+            "no link runs the program on 3"
+        );
+        assert_eq!(
+            why(&Err("no pins".to_owned()), &context, &lan),
+            "the program's tables cannot be read: no pins"
+        );
+        // Its statement: none, another port's, none at all, unreadable.
+        let tables = tables_of(&mut protecting());
+        crate::protected::withdraw(&context.protected, "lan").expect("withdrawn");
+        assert_eq!(why(&tables, &context, &lan), "its unit did not protect it");
+        crate::protected::state(&context.protected, "lan", 9).expect("stated");
+        assert_eq!(
+            why(&tables, &context, &lan),
+            "it was protected on the port 9, and is on the port 3 now, made again since"
+        );
+        std::fs::write(context.protected.join("lan").join("port"), "x\n").expect("written");
+        assert!(why(&tables, &context, &lan).starts_with("its statement is none: "));
+        std::fs::remove_file(context.protected.join("lan").join("port")).expect("removed");
+        std::fs::create_dir(context.protected.join("lan").join("port")).expect("a directory");
+        assert!(why(&tables, &context, &lan).starts_with("its statement cannot be read: "));
+        // A VLAN on a port of its own: on no port.
+        let tagged = read("4:eth9/40=early").expect("an attachment");
+        assert_eq!(
+            why(&tables, &context, &tagged),
+            "its interface eth9 is on no port"
+        );
+    }
+
+    #[test]
+    fn a_network_not_there_is_the_hardware_s_fault_unless_its_socket_is_there() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let tables = tables_of(&mut protecting());
+        // The VLAN on eth9's socket, which is there: NetworkManager did not
+        // make it.
+        let unmade = read("5:guests/20+52:54:00:00:00:09=early").expect("an attachment");
+        assert_eq!(
+            assessed(&unmade, &context, &tables),
+            Assessed::Unmade(vec!["52:54:00:00:00:09".to_owned()])
+        );
+        // A network on a card that is not there, by its address or its
+        // slot, and one on a machine that is bound to none.
+        for written in [
+            "6:wan+52:54:00:00:00:06=early",
+            "6:wan+pci-0000:00:06.0=early",
+            "6:wan=early",
+        ] {
+            let absent = read(written).expect("an attachment");
+            assert_eq!(
+                assessed(&absent, &context, &tables),
+                Assessed::Absent(absent.sockets.clone()),
+                "{written}"
+            );
+        }
+        assert!(!Assessed::Absent(Vec::new()).faults_the_version());
+        assert!(!Assessed::Protected(3).faults_the_version());
+        assert!(Assessed::Unmade(Vec::new()).faults_the_version());
+    }
+
+    #[test]
+    fn the_assessment_fails_for_the_version_s_faults_alone_and_says_each() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let (code, journal) = ran(
+            &[
+                "1:lan+pci-0000:00:03.0=early",
+                "6:wan+52:54:00:00:00:06=early",
+                "7:dmz=early",
+            ],
+            &context,
+            &mut protecting(),
+        );
+        assert_eq!(code, 0, "{journal}");
+        assert!(
+            journal.contains("<6>atomos-ingress: the ingress program protects lan on the port 3\n"),
+            "{journal}"
+        );
+        assert!(
+            journal.contains(&format!(
+                "<2>atomos-ingress: {}, and none of its sockets is (52:54:00:00:00:06): a fault \
+                 of the machine's hardware",
+                missing("wan")
+            )),
+            "{journal}"
+        );
+        assert!(
+            journal.contains(
+                "dmz, a network of this machine's, has no interface here, and the \
+                              machine's binding names none of its sockets"
+            ),
+            "{journal}"
+        );
+        let (code, journal) = ran(
+            &["5:guests/20+52:54:00:00:00:09=early", "1:lan=early"],
+            &context,
+            &mut Stand {
+                refuses: true,
+                ..Stand::default()
+            },
+        );
+        assert_eq!(code, 1, "{journal}");
+        assert!(
+            journal.contains(
+                "<3>atomos-ingress: guests has no interface here, though 52:54:00:00:00:09 it \
+                 arrives on is: NetworkManager did not make it"
+            ),
+            "{journal}"
+        );
+        assert!(
+            journal.contains(
+                "<3>atomos-ingress: the ingress program does not protect lan, which is there: \
+                 the program's tables cannot be read: no pins -- a fault of this version"
+            ),
+            "{journal}"
+        );
+        assert!(
+            journal.contains(
+                "<3>atomos-ingress: the boot's assessment fails: the ingress program does not \
+                 protect guests, lan as this version should"
+            ),
+            "{journal}"
+        );
+    }
+
+    /// The kernel's list of packet sockets, as packet(7) says it: one on
+    /// each of `bound`, interface and owner.
+    fn sockets(context: &Context, bound: &[(u32, u32)]) {
+        let listed: String = std::iter::once(
+            "sk               RefCnt Type Proto  Iface R Rmem   User   Inode\n".to_owned(),
+        )
+        .chain(bound.iter().map(|(at, user)| {
+            format!("ffff8a0b4c1d2e00 3      3    0003   {at}     1 0      {user}  4711\n")
+        }))
+        .collect();
+        std::fs::write(&context.packets, listed).expect("the sockets");
+    }
+
+    #[test]
+    fn a_network_kea_serves_is_served_where_its_kea_holds_a_socket_on_its_interface() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let kea = std::fs::metadata(&context.kea).expect("Kea's state").uid();
+        // Kea's on voice's interface, another's on lan's.
+        sockets(&context, &[(7, kea), (3, kea + 1)]);
+        assert!(kea_serves(&context, "voice").expect("read"));
+        assert!(!kea_serves(&context, "lan").expect("read"));
+        assert!(!kea_serves(&context, "wan").expect("read"), "not there");
+        std::fs::write(&context.packets, "header\nshort line\n").expect("written");
+        assert!(!kea_serves(&context, "voice").expect("read"));
+        std::fs::remove_file(&context.packets).expect("removed");
+        assert!(kea_serves(&context, "voice").is_err());
+        // One whose Kea holds none fails the boot; one the program limits
+        // no DHCP on is no Kea's.
+        sockets(&context, &[(7, kea)]);
+        let (code, journal) = ran(
+            &[
+                "1:lan=early,dhcp@192.168.10.0",
+                "2:voice/30=early,dhcp@192.168.30.0",
+                "3:trunk=early",
+            ],
+            &context,
+            &mut protecting(),
+        );
+        assert_eq!(code, 1, "{journal}");
+        assert!(
+            journal.contains(
+                "<3>atomos-ingress: the ingress program protects lan on the port 3, and its Kea \
+                 holds no socket on it within 0 s -- a fault of this version\n"
+            ),
+            "{journal}"
+        );
+        assert!(
+            journal
+                .contains("<6>atomos-ingress: the ingress program protects voice on the port 3\n"),
+            "{journal}"
+        );
+        assert!(
+            journal.contains(
+                "the boot's assessment fails: the ingress program does not protect \
+                              lan as"
+            ),
+            "{journal}"
+        );
+        assert!(Assessed::Unserved(3).faults_the_version());
+    }
+
+    #[test]
+    fn a_kea_is_waited_for_within_the_patience() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let kea = std::fs::metadata(&context.kea).expect("Kea's state").uid();
+        sockets(&context, &[]);
+        let packets = context.packets.clone();
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            std::fs::write(
+                &packets,
+                format!("header\nffff8a0b4c1d2e00 3 3 0003 3 1 0 {kea} 4711\n"),
+            )
+            .expect("the socket");
+        });
+        let words = vec!["1:lan=early,dhcp@192.168.10.0".to_owned()];
+        let mut journal = Vec::new();
+        let code = run(
+            &words,
+            &context,
+            (
+                &mut protecting(),
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+            ),
+            &mut journal,
+        );
+        late.join().expect("written");
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&journal));
+    }
+
+    #[test]
+    fn an_assessment_asked_wrongly_is_refused() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        for words in [&[][..], &["lan"], &["1:lan=early", "1:voice=early"]] {
+            let (code, _) = ran(words, &context, &mut protecting());
+            assert_eq!(code, 2, "{words:?}");
+        }
+        // What a stand-in of the kernel refuses an assessment.
+        let mut stand = Stand::default();
+        assert!(stand.load(b"").is_err());
+        assert!(stand.unload().is_err());
+        assert!(stand.enter([1, 0], [1, 1]).is_err());
+        assert!(stand.remove([1, 0]).is_err());
+        assert!(stand.link(1).is_err());
+        assert!(stand.unlink(1).is_err());
+    }
+}

@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What `atomos-ingress` says run as a program: to `--version`, the one line
+//! every atomos program says, through `atomos_version::Identity` (decision
+//! 0068); and to anything but the ways its units and Kea's start it, or to
+//! one of those ways given nothing to work on, the ways it is started.
+
+use std::process::Command;
+
+#[test]
+fn the_program_says_its_version_and_the_commit_it_was_built_from() {
+    let out = Command::new(env!("CARGO_BIN_EXE_atomos-ingress"))
+        .arg("--version")
+        .output()
+        .expect("the program runs");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{}\n", atomos_version::Identity::of("atomos-ingress"))
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+/// The program run with `words`, which it refuses as asked wrongly: exit 2,
+/// nothing on its output, and on its journal the ways it is started.
+fn refuses(words: &[&str]) {
+    let out = Command::new(env!("CARGO_BIN_EXE_atomos-ingress"))
+        .args(words)
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains(
+            "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
+             `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_program_asked_anything_but_its_ways_says_them_and_does_nothing() {
+    refuses(&[]);
+    refuses(&["census"]);
+    refuses(&["attach"]);
+}
+
+#[test]
+fn the_program_asked_to_assess_or_feed_nothing_says_its_ways_and_does_nothing() {
+    refuses(&["assess"]);
+    refuses(&["clients"]);
+}

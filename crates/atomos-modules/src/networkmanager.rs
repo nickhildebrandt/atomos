@@ -126,7 +126,6 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     runtime: Some("NetworkManager"),
     state: None,
     configuration_mode: None,
-    umask: None,
     // Granted for what is built and booted, and nothing ahead of it: a PPPoE
     // session's are `DIALS`', granted with its profile, and a VPN will need
     // /dev/net/tun (Q-017) -- added with the profile that needs it.

@@ -90,7 +90,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     }
     if let Some(path) = named
         .into_iter()
-        .chain([&service.writable, &service.readable])
+        .chain([&service.writable, &service.readable, &service.hidden])
         .flatten()
         .find(|path| path.contains(char::is_control))
     {
@@ -110,12 +110,38 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
 /// What of what a service does beyond its process a unit may not say, if
 /// anything: mounting, by any but root, or where every call that mounts is
 /// refused; starting the machine again, by a unit with a command of its
-/// own that decides; and backing off, by a unit whose start is its run.
+/// own that decides; backing off, by a unit whose start is its run; and a
+/// watchdog, by a unit that says nothing to systemd.
 fn unsayable_effects(service: &Service) -> Option<String> {
+    if let Restart::Recovering(recovery) = service.restart
+        && let Some(span) = [recovery.first, recovery.last]
+            .into_iter()
+            .find(|span| !is_span(span))
+    {
+        return Some(format!(
+            "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+        ));
+    }
+    if let Some(watchdog) = &service.watchdog {
+        if service.kind != Kind::Notify {
+            return Some(
+                "it is watched for a sign of life, which only a unit that tells systemd over \
+                 sd_notify gives"
+                    .to_owned(),
+            );
+        }
+        if !is_span(watchdog) {
+            return Some(format!(
+                "{watchdog:?} is not a span of time a unit waits: a number and s, min, h or d"
+            ));
+        }
+    }
     if let Restart::Backing(backoff) = service.restart {
         if matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) {
             return Some(
-                "it is started again after a wait, which a unit whose start is its run would                  either wait through, holding what is ordered after it, or fail its start at                  every try: a unit that backs off is up once its program was executed"
+                "it is started again after a wait, which a unit whose start is its run would \
+                 either wait through, holding what is ordered after it, or fail its start at \
+                 every try: a unit that backs off is up once its program was executed"
                     .to_owned(),
             );
         }
@@ -259,7 +285,7 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
                 .to_owned(),
         );
     }
-    if service.directories.runtime_shared {
+    if service.directories.group_access == super::GroupAccess::RuntimeRequests {
         return Some(
             "a user of the moment shares its runtime directory with its group, which is its own \
              and no other service's: it runs as an account whose group the services it leaves \

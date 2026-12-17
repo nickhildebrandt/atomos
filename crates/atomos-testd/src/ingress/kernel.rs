@@ -1,31 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kernel asked about the ingress program: the image's object loaded
-//! through `atomos-node`'s own loader, run by `BPF_PROG_TEST_RUN`, kept
-//! attached to interfaces `ip` makes by `atomos-node`'s own round and
-//! detached by its own loader, and `ip` asked what runs on an interface. Every call acts on the kernel of the
-//! booted machine and needs `CAP_BPF`, which the daemon has there as root;
-//! so no test outside a machine reaches it, and the file is on
+//! The kernel and the units asked about the ingress program: the image's
+//! object loaded through `atomos-ingress`'s own loader and run by
+//! `BPF_PROG_TEST_RUN`, `ip` asked what runs on a port; and the machine
+//! around it -- `/sys/class/net`, the claims' scripts, each network's Kea
+//! and its packet sockets in `/proc`, the networks' statements, the journal
+//! of the boot's assessment, the service manager's times, a card taken off
+//! its bus and found again, and the capabilities of atomos's units'
+//! processes; and the live program run once on a frame of the daemon's. Every
+//! call acts on the kernel or the service manager of the booted machine
+//! and needs root, `CAP_BPF` among it, which the daemon has there; so no
+//! test outside a machine reaches it, and the file is on
 //! `ci/coverage-exceptions.tsv`. It decides nothing: the verdicts and their
-//! judging are `ingress`', covered whole, and the acceptance tests ask
-//! every claim through it.
+//! judging are `ingress`', and what each check of the units shows is its
+//! own file's, each covered whole, and the acceptance tests ask every claim
+//! through it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::Duration;
 
+use atomos_ingress::protected::{DIRECTORY, FILE};
+use atomos_ingress::xdp::Protection;
+use atomos_ingress::xdp::budgets::Class;
+use atomos_ingress::xdp::layout::{OBJECT, PINS};
+use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use atomos_journal::said;
-use atomos_node::program::{Context, serve};
-use atomos_node::xdp::Protection;
-use atomos_node::xdp::budgets::Class;
-use atomos_node::xdp::layout::OBJECT;
-use atomos_node::xdp::loader::Loaded;
-use atomos_node::xdp::stacking::BY_PARENT;
 
-use super::{Kernel, LOOPBACK, PROBE, PROBE_VLAN, Ran, Reattached, VLAN, martians};
+use super::units::{Kea, Process, Units};
+use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::output_within;
 
 /// How long `ip` is given.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// How long `systemctl`, `journalctl` and a claim's script are given: a
+/// restart of a network's unit, and of Kea after it.
+const MANAGED: Duration = Duration::from_mins(1);
+
+/// The units of the networks' Keas, as `systemctl` matches them.
+const SERVERS: &str = "atomos-kea@*.service";
+
+/// The kernel's interfaces.
+const INTERFACES: &str = "/sys/class/net";
+
+/// The PCI bus, where a card is taken off and found again.
+const PCI: &str = "/sys/bus/pci";
+
+/// The capabilities that permit the `bpf` call, by their numbers:
+/// `CAP_SYS_ADMIN` and `CAP_BPF`.
+const BPF_RIGHTS: [u32; 2] = [21, 39];
 
 /// The machine the daemon runs on.
 pub(super) struct Machine;
@@ -49,51 +73,71 @@ impl Kernel for Machine {
         Ok(hex::encode(hasher.finish()))
     }
 
-    fn shown(&mut self, interface: &str) -> Result<String, String> {
-        ip(&["-details", "link", "show", "dev", interface])
+    fn port(&mut self, interface: &str) -> Result<String, String> {
+        let port =
+            Units::port(self, interface).ok_or_else(|| format!("{interface} is not there"))?;
+        named(port).ok_or_else(|| format!("no interface has {interface}'s port's index {port}"))
     }
 
-    fn reattached(&mut self) -> Result<Reattached, String> {
-        // Loaded before anything is made: where there is no object, no
-        // interface is made either.
-        let mut instance = loaded()?;
-        let (probe, _) = PROBE;
-        // One an earlier ask left, if any; none is the usual answer. The
-        // VLAN goes with its port.
-        let _ = ip(&["link", "del", probe]);
-        let seen = made(None).and_then(|()| reattached_on(&mut instance));
-        let removed = ip(&["link", "del", probe]);
-        let seen = seen?;
-        removed.map_err(|why| format!("{probe} not removed: {why}"))?;
-        Ok(seen)
+    fn cards(&mut self, port: &str) -> Result<Vec<(String, u32)>, String> {
+        let at = Path::new(INTERFACES).join(port);
+        if !at.join("bonding").is_dir() {
+            let index = number_of(port, "ifindex").ok_or_else(|| format!("{port} is not there"))?;
+            return Ok(vec![(port.to_owned(), index)]);
+        }
+        let entries = std::fs::read_dir(&at)
+            .map_err(|error| format!("{}: {}", at.display(), said(&error)))?;
+        let mut cards: Vec<(String, u32)> = entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter_map(|name| name.strip_prefix("lower_").map(str::to_owned))
+            .filter_map(|card| number_of(&card, "ifindex").map(|index| (card, index)))
+            .collect();
+        cards.sort();
+        Ok(cards)
+    }
+
+    fn tried(&mut self, frame: &[u8], at: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String> {
+        let pinned = Pinned::at(Path::new(PINS));
+        pinned.tried(frame, at).map_err(|error| said(&error))?;
+        Class::ALL
+            .into_iter()
+            .map(|class| pinned.records(class).map_err(|error| said(&error)))
+            .collect()
+    }
+
+    fn shown(&mut self, interface: &str) -> Result<String, String> {
+        ip(&["-details", "link", "show", "dev", interface])
     }
 
     fn verdicts(
         &mut self,
         known: &[[u8; 6]],
-        on: u32,
         frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
     ) -> Result<Ran, String> {
         let mut instance = loaded()?;
         let every = Protection::ALL
             .into_iter()
             .fold(0, |bits, protection| bits | protection.bit());
-        let (vid, port) = VLAN;
-        let known: BTreeSet<_> = known.iter().copied().collect();
-        for (ifindex, bits) in [(LOOPBACK, every), (port, every | BY_PARENT)] {
+        let networks = [
+            ([LOOPBACK, 0], PORT_NETWORK),
+            ([LOOPBACK, u32::from(VLAN)], VLAN_NETWORK),
+        ];
+        let known: BTreeSet<[u8; 12]> = networks
+            .iter()
+            .flat_map(|(_, number)| known.iter().map(|hardware| source(*number, *hardware)))
+            .collect();
+        for (at, number) in networks {
             instance
-                .protect(ifindex, bits)
-                .and_then(|()| instance.know(ifindex, &known))
+                .enter(at, [every, number])
                 .map_err(|error| said(&error))?;
         }
-        instance
-            .stack(&BTreeMap::from([([LOOPBACK, u32::from(vid)], port)]))
-            .map_err(|error| said(&error))?;
-        let started = Instant::now();
+        instance.know(&known).map_err(|error| said(&error))?;
+        let started = std::time::Instant::now();
         let verdicts = frames
             .map(|(frame, repeat)| {
                 instance
-                    .run(&frame, on, repeat)
+                    .run(&frame, LOOPBACK, repeat)
                     .map_err(|error| said(&error))
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -121,109 +165,241 @@ fn ip(arguments: &[&str]) -> Result<String, String> {
     }
 }
 
-/// [`PROBE`] made, and [`PROBE_VLAN`] on it: at the indices `at` says,
-/// where it says any.
-fn made(at: Option<[&str; 2]>) -> Result<(), String> {
-    let (probe, peer) = PROBE;
-    let (vlan, vid) = PROBE_VLAN;
-    let vid = vid.to_string();
-    let [port_at, vlan_at] = at.map_or([None, None], |[port, vlan]| {
-        [Some(["index", port]), Some(["index", vlan])]
-    });
-    let port: Vec<&str> = ["link", "add", probe]
-        .into_iter()
-        .chain(port_at.into_iter().flatten())
-        .chain(["type", "veth", "peer", "name", peer])
-        .collect();
-    ip(&port)?;
-    let tagged: Vec<&str> = ["link", "add", "link", probe, "name", vlan]
-        .into_iter()
-        .chain(vlan_at.into_iter().flatten())
-        .chain(["type", "vlan", "id", vid.as_str()])
-        .collect();
-    ip(&tagged).map(|_| ())
-}
-
-/// The index of the interface `name`, as the kernel lists it.
-fn index_of(name: &str) -> Result<u32, String> {
-    let at = format!("/sys/class/net/{name}/ifindex");
-    let text = std::fs::read_to_string(&at).map_err(|error| format!("{at}: {}", said(&error)))?;
-    text.trim()
+/// A number the kernel writes in a file of an interface's under
+/// [`INTERFACES`]: none where there is none.
+fn number_of(interface: &str, file: &str) -> Option<u32> {
+    std::fs::read_to_string(Path::new(INTERFACES).join(interface).join(file))
+        .ok()?
+        .trim()
         .parse()
-        .map_err(|_| format!("{at} says no index: {}", text.trim()))
+        .ok()
 }
 
-/// `instance`'s verdicts on [`martians`]: the tagged one as arriving on
-/// the port `port`, the untagged one on the VLAN's interface `vlan`.
-fn judged(instance: &mut Loaded, [port, vlan]: [u32; 2]) -> Result<[u32; 2], String> {
-    let [tagged, untagged] = martians();
-    let mut verdict = |frame: &[u8], on: u32| {
-        instance
-            .run(frame, on, 1)
-            .map(|(verdict, _)| verdict)
-            .map_err(|error| said(&error))
-    };
-    Ok([verdict(&tagged, port)?, verdict(&untagged, vlan)?])
+/// The name of the interface whose index is `index`.
+fn named(index: u32) -> Option<String> {
+    std::fs::read_dir(INTERFACES)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .find(|name| number_of(name, "ifindex") == Some(index))
 }
 
-/// `instance` attached to [`PROBE`] and [`PROBE_VLAN`] by a round of
-/// `atomos-node`'s own; the VLAN's interface detached by the loader, and a
-/// round; the port detached, and a round; both gone and made again at their
-/// indices -- the kernel takes a link off an interface that goes, and the
-/// round's books still hold the indices -- and a round run again: what
-/// `ip` and the rounds said, and the verdicts on [`martians`] after each.
-fn reattached_on(instance: &mut Loaded) -> Result<Reattached, String> {
-    let (probe, _) = PROBE;
-    let (vlan, vid) = PROBE_VLAN;
-    let wanted = [
-        atomos_node::xdp::read(&format!("{probe}=early")),
-        atomos_node::xdp::read(&format!("{vlan}/{vid}=early")),
-    ]
-    .into_iter()
-    .collect::<Result<Vec<_>, _>>()
-    .map_err(|error| said(&error))?;
-    let context = Context {
-        round: Duration::ZERO,
-        rounds: Some(1),
-        ..Context::of_the_machine()
-    };
-    let mut rounds = Vec::new();
-    let mut verdicts = Vec::new();
-    let on = [index_of(probe)?, index_of(vlan)?];
-    serve(instance, &wanted, &context, &mut rounds);
-    let shown = ["-details", "link", "show", "dev", probe];
-    let attached = ip(&shown)?;
-    verdicts.push(judged(instance, on)?);
-    for interface in [vlan, probe] {
-        instance.detach(interface);
-        verdicts.push(judged(instance, on)?);
-        serve(instance, &wanted, &context, &mut rounds);
-        verdicts.push(judged(instance, on)?);
+/// What `command` prints, asked within [`MANAGED`].
+fn printed(command: &[&str]) -> Result<String, String> {
+    let ran = output_within(command, MANAGED)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(ran.said)
     }
-    ip(&["link", "del", probe])?;
-    // The indices are the kernel's again once the interfaces are gone;
-    // they are asked for until they are given, for a moment at most.
-    let until = Instant::now() + PATIENCE;
-    let [port_at, vlan_at] = on.map(|index| index.to_string());
-    while let Err(why) = made(Some([&port_at, &vlan_at])) {
-        // What was made of the two before the refusal, taken away again.
-        let _ = ip(&["link", "del", probe]);
-        if Instant::now() >= until {
-            return Err(format!(
-                "{probe} and {vlan} not made again at the indices {port_at} and {vlan_at}: {why}"
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(100));
+}
+
+/// What the service manager says of `unit`'s `properties`, by name.
+fn properties(unit: &str, properties: &[&str]) -> Result<BTreeMap<String, String>, String> {
+    let mut command = vec!["systemctl", "show", unit];
+    for property in properties {
+        command.extend(["-p", property]);
     }
-    let taken = ip(&shown)?;
-    serve(instance, &wanted, &context, &mut rounds);
-    let again = ip(&shown)?;
-    verdicts.push(judged(instance, on)?);
-    Ok(Reattached {
-        attached,
-        taken,
-        again,
-        verdicts,
-        said: String::from_utf8_lossy(&rounds).into_owned(),
+    Ok(printed(&command)?
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect())
+}
+
+/// The socket inodes `pid` holds open.
+fn sockets_of(pid: &str) -> BTreeSet<u64> {
+    std::fs::read_dir(format!("/proc/{pid}/fd")).map_or_default(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| std::fs::read_link(entry.path()).ok())
+            .filter_map(|target| {
+                target
+                    .to_str()?
+                    .strip_prefix("socket:[")?
+                    .strip_suffix(']')?
+                    .parse()
+                    .ok()
+            })
+            .collect()
     })
+}
+
+/// The indices of the interfaces the packet sockets of `inodes` are bound
+/// to, as `/proc/net/packet` lists them: `sk RefCnt Type Proto Iface R
+/// Rmem User Inode`.
+fn bound(inodes: &BTreeSet<u64>) -> Result<BTreeSet<u32>, String> {
+    let listed = std::fs::read_to_string("/proc/net/packet")
+        .map_err(|error| format!("/proc/net/packet: {}", said(&error)))?;
+    Ok(listed
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let inode: u64 = fields.get(8)?.parse().ok()?;
+            inodes
+                .contains(&inode)
+                .then(|| fields.get(4)?.parse().ok())
+                .flatten()
+        })
+        .collect())
+}
+
+/// The processes of the machine, each with its identifier.
+fn pids() -> Result<Vec<String>, String> {
+    Ok(std::fs::read_dir("/proc")
+        .map_err(|error| format!("/proc: {}", said(&error)))?
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
+        .collect())
+}
+
+impl Units for Machine {
+    fn index(&mut self, interface: &str) -> Option<u32> {
+        number_of(interface, "ifindex")
+    }
+
+    fn port(&mut self, interface: &str) -> Option<u32> {
+        number_of(interface, "iflink")
+    }
+
+    fn run(&mut self, script: &str) -> Result<(), String> {
+        printed(&["sh", "-c", script]).map(drop)
+    }
+
+    fn keas(&mut self) -> Result<BTreeMap<String, Kea>, String> {
+        let listed = printed(&[
+            "systemctl",
+            "list-units",
+            "--plain",
+            "--no-legend",
+            "--state=active",
+            SERVERS,
+        ])?;
+        let mut out = BTreeMap::new();
+        for unit in listed
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+        {
+            let Some(network) = unit
+                .strip_prefix("atomos-kea@")
+                .and_then(|rest| rest.strip_suffix(".service"))
+            else {
+                continue;
+            };
+            let shown = properties(
+                unit,
+                &["MainPID", "InvocationID", "InactiveExitTimestampMonotonic"],
+            )?;
+            let pid = shown.get("MainPID").cloned().unwrap_or_default();
+            if pid.is_empty() || pid == "0" {
+                continue;
+            }
+            out.insert(
+                network.to_owned(),
+                Kea {
+                    invocation: shown.get("InvocationID").cloned().unwrap_or_default(),
+                    started: shown
+                        .get("InactiveExitTimestampMonotonic")
+                        .and_then(|value| value.parse().ok())
+                        .unwrap_or_default(),
+                    sockets: bound(&sockets_of(&pid))?,
+                },
+            );
+        }
+        Ok(out)
+    }
+
+    fn statement(&mut self, interface: &str) -> Result<Option<String>, String> {
+        let path = Path::new(DIRECTORY).join(interface).join(FILE);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("{}: {}", path.display(), said(&error))),
+        }
+    }
+
+    fn said(&mut self) -> Result<Vec<String>, String> {
+        let field = format!("_SYSTEMD_UNIT={}", atomos_ingress::assessment::UNIT);
+        Ok(printed(&[
+            "journalctl",
+            "--no-pager",
+            "--boot",
+            "-o",
+            "cat",
+            "-p",
+            "crit",
+            &field,
+        ])?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+    }
+
+    fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String> {
+        let shown = properties(unit, &["ActiveState", "ActiveEnterTimestampMonotonic"])?;
+        if shown.get("ActiveState").map(String::as_str) != Some("active") {
+            return Ok(None);
+        }
+        Ok(shown
+            .get("ActiveEnterTimestampMonotonic")
+            .and_then(|value| value.parse().ok()))
+    }
+
+    fn unplug(&mut self, interface: &str) -> Result<(), String> {
+        let port = Kernel::port(self, interface)?;
+        let device = Path::new(INTERFACES).join(&port).join("device");
+        let device = std::fs::canonicalize(&device)
+            .map_err(|error| format!("{port} is on no card: {}", said(&error)))?;
+        // The card on the PCI bus the device is, or is beneath: a
+        // virtio-net interface's device is the virtio device its PCI card
+        // carries, which no bus takes off.
+        let card = device
+            .ancestors()
+            .find(|path| {
+                std::fs::canonicalize(path.join("subsystem"))
+                    .is_ok_and(|subsystem| subsystem == Path::new(PCI))
+            })
+            .ok_or_else(|| format!("{port} is on no PCI card: {}", device.display()))?;
+        std::fs::write(card.join("remove"), "1")
+            .map_err(|error| format!("{}: {}", card.display(), said(&error)))
+    }
+
+    fn rescan(&mut self) -> Result<(), String> {
+        let rescan = Path::new(PCI).join("rescan");
+        std::fs::write(&rescan, "1")
+            .map_err(|error| format!("{}: {}", rescan.display(), said(&error)))
+    }
+
+    fn processes(&mut self) -> Result<Vec<Process>, String> {
+        Ok(pids()?
+            .into_iter()
+            .filter_map(|pid| {
+                let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+                let unit = cgroup
+                    .lines()
+                    .find_map(|line| line.strip_prefix("0::"))?
+                    .rsplit('/')
+                    .next()?
+                    .to_owned();
+                if !unit.starts_with("atomos") || !unit.ends_with(".service") {
+                    return None;
+                }
+                let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+                let holds = |key: &str| {
+                    status
+                        .lines()
+                        .find_map(|line| line.strip_prefix(key))
+                        .and_then(|bits| u64::from_str_radix(bits.trim(), 16).ok())
+                        .is_some_and(|bits| BPF_RIGHTS.iter().any(|right| bits & (1 << right) != 0))
+                };
+                Some(Process {
+                    unit,
+                    pid: pid.parse().ok()?,
+                    bpf: holds("CapPrm:") || holds("CapEff:"),
+                })
+            })
+            .collect())
+    }
 }

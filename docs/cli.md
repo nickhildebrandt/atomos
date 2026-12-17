@@ -445,7 +445,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  281                                                                                │
+│ Expectations  288                                                                                │
 │ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -2304,7 +2304,7 @@ before anything is asked: update them by their installer stick.
 | `--pools <program>` | The program that looks at a pool's disks, for a build made here. Defaults to `atomos-pools` beside this program |
 | `--update <program>` | The program that takes the version pushed into the machine's free slot, for a build made here. Defaults to `atomos-update` beside this program |
 | `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |
-| `--node <program>` | The program that loads the XDP program, for a build made here. Defaults to `atomos-node` beside this program |
+| `--ingress <program>` | The program that loads, pins and attaches the XDP ingress program, for a build made here. Defaults to `atomos-ingress` beside this program |
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
 

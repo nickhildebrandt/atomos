@@ -13,10 +13,7 @@
 //! - **A server answers on the interfaces it serves, and on no other.** Kea
 //!   is given the served networks' interfaces by name and opens nothing else:
 //!   a DHCP server answering on somebody else's uplink breaks *their*
-//!   network, and nothing on ours would show it. Kea refuses to start where a
-//!   named interface is not there, so it starts once every one is -- at boot,
-//!   or when the last appears -- and a machine whose networks are not bound
-//!   yet hands out nothing rather than failing (Q-034).
+//!   network, and nothing on ours would show it.
 //! - **A lease is twelve hours.** Long enough that a laptop keeps its address
 //!   across a lunch break, short enough that a renumbering is over within a
 //!   working day. Not a field: there is no answer a person would look up.
@@ -36,17 +33,33 @@
 //!   none, where the configuration does not know it; and a name another
 //!   lease holds stays that lease's while it lasts. Each refusal is said in
 //!   the journal once, with the hardware address that asked.
-//! - **A server follows an interface made again.** Kea's socket is bound to
-//!   the interface it found at its start; a bond or a VLAN NetworkManager
-//!   takes down and makes again is another one, so Kea is restarted when an
-//!   interface it serves appears while it runs.
+//! - **One Kea for each network** (decision 0086, the resilience
+//!   research's G2): `atomos-kea@<network>.service`, atomos's own unit, runs
+//!   Kea on the network's interface alone, from a configuration of its own
+//!   ([`atomos_config::expectations::kea_configuration`]) and into a lease
+//!   file of its own. A packet that crashes one network's Kea, or a fault
+//!   in its pool, leaves every other network's served: each is started
+//!   again after a wait that grows, and never given up on.
+//! - **A server answers nowhere the ingress program does not protect.**
+//!   Kea's packet socket is handed every frame before the firewall, and the
+//!   XDP program is the one limit in front of it. Each network's Kea is
+//!   bound to the network's unit of the program,
+//!   `atomos-ingress@<interface>.service` (`BindsTo=`, `After=`), and
+//!   wanted by it: it starts once the program protects the network, stops
+//!   whenever the unit does -- the interface gone, the program taken off --
+//!   and starts again with it. A network whose interface is not there has
+//!   no Kea running and keeps no other from starting; whether that is a
+//!   fault of the hardware or of the image, the boot's assessment says
+//!   (`atomos-ingress assess`, [`crate::ingress`]).
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 //! [decision 0047]: ../../../docs/decisions/0047-k3s-and-the-cluster-stack.md
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{NEVER_GIVEN, kea_subnet_file, lease_names_file};
+use atomos_config::expectations::{
+    NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
+};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -60,11 +73,6 @@ use crate::unbound;
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "kea";
-
-/// The configuration Kea reads: this module's, whole. Kea reads one file and
-/// nothing beside it, and Debian's names example networks -- so the file is
-/// configuration, and §12a makes it ours to rewrite.
-pub const CONFIGURATION: &str = "/etc/kea/kea-dhcp4.conf";
 
 /// Where a served network's part of it goes, which the configuration
 /// includes by name.
@@ -88,15 +96,26 @@ pub const NAMING: &str = atomos_config::expectations::NAMING;
 /// wrote nothing: the longest a reload of Unbound's leaves a lease unnamed.
 pub const RETOLD: u32 = 10;
 
-/// Kea's leases, where Debian's Kea keeps them: its lease file, in its state
-/// directory, which [`PROGRAM`] reads.
-pub const LEASES: &str = "/var/lib/kea/kea-leases4.csv";
+/// Where every network's Kea keeps its leases, a file each
+/// ([`atomos_ingress::xdp::leases::file`]), which [`PROGRAM`] reads.
+pub const STATE: &str = atomos_ingress::xdp::leases::STATE;
 
-/// The group Kea runs as, which its lease file is readable by.
+/// The group Kea runs as, which its lease files are readable by.
 pub const GROUP: &str = "_kea";
 
-/// The rule that restarts Kea when an interface it serves is made again.
-pub const FOLLOWING: &str = "/etc/udev/rules.d/90-atomos-kea.rules";
+/// The account Kea runs as, as Debian's package makes it.
+const ACCOUNT: &str = "_kea";
+
+/// Kea's program.
+const SERVER: &str = "/usr/sbin/kea-dhcp4";
+
+/// How a network's Kea is started again after it failed: after a second,
+/// then waits that grow to a minute, for as long as it fails.
+const RECOVERY: systemd::Recovery = systemd::Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
 
 /// How long a lease lasts, in seconds: twelve hours.
 pub const LEASE: u32 = 12 * 60 * 60;
@@ -104,44 +123,10 @@ pub const LEASE: u32 = 12 * 60 * 60;
 /// What the package is called, and what reads these files.
 pub(crate) const PACKAGES: &[&str] = &["kea-dhcp4-server"];
 
-/// Its unit.
+/// The unit Debian's package ships, which serves every network in one
+/// process: never enabled -- the package facility takes back what its
+/// script enabled -- as each network's Kea runs in a unit of its own.
 pub(crate) const UNIT: &str = "kea-dhcp4-server.service";
-
-/// What Kea can live with (Q-091): it answers strangers on every network this
-/// machine hands addresses out on. Debian's unit starts it as its own user
-/// with the two capabilities it needs, and confines nothing else; the
-/// baseline is laid over it.
-pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
-    unit: UNIT,
-    because: &[
-        "Kea hands addresses out to every client of every network this machine serves.",
-        "It runs as _kea, as Debian's unit starts it, keeping port 67 and the raw socket a",
-        "DHCP server answers a client with no address on; packet sockets, and netlink to",
-        "find the interfaces it serves. It writes its leases in its state directory and",
-        "nothing else: what they are named is read from there by another service.",
-        "Its configuration directory is root's and its group's alone (0750), as its",
-        "package makes it, and what it writes is readable by its group, which",
-        "atomos-lease-names reads its leases as a member of, and nobody else (0027).",
-    ],
-    families: &["AF_UNIX", "AF_INET", "AF_PACKET", "AF_NETLINK"],
-    capabilities: &[
-        systemd::Capability::BindPrivilegedPort,
-        systemd::Capability::RawSocket,
-    ],
-    writes: &[],
-    runtime: None,
-    state: None,
-    // As Debian's package makes /etc/kea; its unit says systemd's 0755.
-    configuration_mode: Some(0o750),
-    // Under the baseline's 0077 Kea writes its lease file 0600, and
-    // atomos-lease-names, which reads it as a member of _kea, is refused
-    // (stage 3, 2026-12-14): read by its group, and by nobody else, whether
-    // or not its state directory (0750, Debian's unit) keeps them out too.
-    umask: Some(0o027),
-    devices: &[],
-    system_calls: &[],
-    lifted: &[],
-};
 
 /// Hand addresses out on `networks`, the served networks with a pool, in the
 /// order the configuration names them.
@@ -161,58 +146,68 @@ pub fn hand_out(build: &mut Build<'_>, networks: &[String]) -> Result<(), Error>
         });
     }
     apt::install(build, &Request::of(PACKAGES)?)?;
-    systemd::enable(build.image, UNIT, "multi-user.target")?;
-    // The addresses of the networks the machine serves (Q-383): skipped,
-    // not failed, where an interface is not there, by its conditions.
-    systemd::boot_critical(build.image, UNIT)?;
-    systemd::harden(build.image, &HARDENED)?;
-
-    // Kea refuses a configuration naming an interface that is not there, so
-    // it is started once all of them are: skipped, not failed, while one is
-    // missing, and started as the last appears.
-    let present: Vec<String> = networks
-        .iter()
-        .map(|network| format!("/sys/class/net/{network}"))
-        .collect();
-    let asked: Vec<(&str, &str)> = present
-        .iter()
-        .map(|path| ("ConditionPathExists", path.as_str()))
-        .collect();
-    systemd::condition(
-        build.image,
-        &systemd::Conditions {
-            unit: UNIT,
-            because: &[
-                "Kea refuses to start where an interface it is to serve is not there: it",
-                "starts once every one is, at boot or when the last appears.",
-            ],
-            asked: &asked,
-        },
-    )?;
     for network in networks {
-        systemd::enable(build.image, UNIT, &device(network))?;
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: kea_configuration(network),
+                contents: configuration(network),
+                because: format!("networks.{network}.dhcp, which this machine hands out"),
+            },
+        )?;
+        systemd::install(build.image, &serving(network))?;
     }
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: FOLLOWING.to_owned(),
-            contents: following(networks),
-            because: "Kea follows an interface it serves that is made again".to_owned(),
-        },
-    )?;
     build
         .image
-        .write(PROGRAM, program().as_bytes(), 0o755)
+        .write(PROGRAM, program(networks).as_bytes(), 0o755)
         .map_err(|error| Error::tree(ID, format!("writing {PROGRAM}"), error))?;
-    systemd::install(build.image, &naming())?;
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: CONFIGURATION.to_owned(),
-            contents: configuration(networks),
-            because: "networks.dhcp, on every network this machine serves with a pool".to_owned(),
+    systemd::install(build.image, &naming())
+}
+
+/// The unit of the Kea that serves `network`, atomos's own (decision 0086):
+/// as Kea's account, as Debian's unit runs it, with port 67 and the raw
+/// socket a client with no address is answered on; packet sockets and IPv4
+/// on the machine's interfaces, and netlink to find the one it serves. Bound
+/// to the network's unit of the ingress program, after it, and wanted by
+/// it. Its leases in a file of its own in Kea's state directory, read by
+/// its group; its process's file in a runtime directory of its own, and no
+/// lock file -- two Kea's would share Debian's. Started again after every
+/// failure, never given up on.
+fn serving(network: &str) -> systemd::Service {
+    let protected = atomos_ingress::program::instance(network);
+    let configuration = kea_configuration(network);
+    let runtime = format!("kea/{network}");
+    systemd::Service {
+        user: systemd::User::Fixed(ACCOUNT.to_owned()),
+        capabilities: vec![
+            systemd::Capability::BindPrivilegedPort,
+            systemd::Capability::RawSocket,
+        ],
+        netlink: true,
+        restart: systemd::Restart::Recovering(RECOVERY),
+        environment: [
+            ("KEA_PIDFILE_DIR".to_owned(), format!("/run/{runtime}")),
+            ("KEA_LOCKFILE_DIR".to_owned(), "none".to_owned()),
+        ]
+        .into_iter()
+        .collect(),
+        directories: systemd::Directories {
+            state: vec!["kea".to_owned()],
+            runtime: vec![runtime],
+            group_access: systemd::GroupAccess::Read,
+            ..systemd::Directories::default()
         },
-    )
+        readable: vec![configuration.clone()],
+        bound_to: vec![protected.clone()],
+        after: vec![protected.clone()],
+        wanted_by: vec![protected],
+        ..systemd::Service::new(
+            kea_unit(network).trim_end_matches(".service"),
+            format!("Hand addresses out on {network}"),
+        )
+        .running(&[SERVER, "-c", &configuration])
+        .reaching(systemd::Network::Link)
+    }
 }
 
 /// The service that tells the resolver the names of the leases: as a user
@@ -250,27 +245,6 @@ fn naming() -> systemd::Service {
     }
 }
 
-/// The rule that restarts Kea when an interface it serves appears while it
-/// runs: its packet socket is bound to the interface it found at its start,
-/// which one made again is not -- measured, Kea answers nobody on it until
-/// it is started again. Matched by the name udev gives it, which a renamed
-/// one has once the rule that renames it has run, and by its kernel's,
-/// which one NetworkManager makes has from the start; restarted once either
-/// way, as restarts asked at once are one.
-fn following(networks: &[String]) -> String {
-    let mut out = String::new();
-    for network in networks {
-        for key in ["NAME", "KERNEL"] {
-            let _ = writeln!(
-                out,
-                "ACTION==\"add\", SUBSYSTEM==\"net\", {key}==\"{network}\", \
-                 RUN+=\"/usr/bin/systemctl --no-block try-restart {UNIT}\""
-            );
-        }
-    }
-    out
-}
-
 /// Whether `name` is an interface's name Kea, a unit's condition and a
 /// device's unit can all say as it is: what the check step lets a network be
 /// called.
@@ -282,49 +256,33 @@ fn interface_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The unit systemd has for the network device `network`, its name escaped
-/// as systemd escapes a path's: a `-` is `\x2d`.
-#[must_use]
-pub fn device(network: &str) -> String {
-    format!(
-        "sys-subsystem-net-devices-{}.device",
-        network.replace('-', "\\x2d")
-    )
-}
-
-/// Kea's configuration: the machine's half, each network's included from
-/// [`SUBNETS`].
-fn configuration(networks: &[String]) -> String {
-    let interfaces: Vec<String> = networks
-        .iter()
-        .map(|network| format!("            \"{network}\""))
-        .collect();
-    let subnets: Vec<String> = networks
-        .iter()
-        .map(|network| format!("        <?include \"{}\"?>", kea_subnet_file(network)))
-        .collect();
+/// The configuration of the Kea of `network`: its interface alone, its
+/// lease file, and its part ([`SUBNETS`]), included.
+fn configuration(network: &str) -> String {
+    let leases = atomos_ingress::xdp::leases::of(std::path::Path::new(STATE), network);
     format!(
         "{{\n\
          \"Dhcp4\": {{\n\
-         \x20   # The interfaces of the networks this machine serves with a pool, and no\n\
-         \x20   # other: a server answering on somebody else's uplink breaks their network.\n\
+         \x20   # The interface of {network}, and no other: a server answering on somebody\n\
+         \x20   # else's uplink breaks their network. Its Kea runs once the ingress\n\
+         \x20   # program protects it, and stops whenever it does not (decision 0086).\n\
          \x20   \"interfaces-config\": {{\n\
-         \x20       \"interfaces\": [\n\
-         {}\n\
-         \x20       ],\n\
+         \x20       {},\n\
          \x20       # An interface there without its address yet -- its appearing started\n\
          \x20       # Kea, before NetworkManager gave it the address -- has no socket\n\
          \x20       # opened on it: tried again every five seconds, for as long as Kea runs.\n\
          \x20       \"service-sockets-max-retries\": {},\n\
          \x20       \"service-sockets-retry-wait-time\": 5000\n\
          \x20   }},\n\
-         \x20   # The leases, kept in Kea's state directory across a restart.\n\
+         \x20   # The leases, in a file of this network's own in Kea's state directory,\n\
+         \x20   # kept across a restart.\n\
          \x20   \"lease-database\": {{\n\
          \x20       \"type\": \"memfile\",\n\
+         \x20       \"name\": \"{}\",\n\
          \x20       \"persist\": true,\n\
          \x20       \"lfc-interval\": 3600\n\
          \x20   }},\n\
-         \x20   # The one server of these networks: a client asking for an address that is\n\
+         \x20   # The one server of this network: a client asking for an address that is\n\
          \x20   # not its own here is told so at once.\n\
          \x20   \"authoritative\": true,\n\
          \x20   # Twelve hours, renewed at half of it and rebound at seven eighths.\n\
@@ -337,13 +295,14 @@ fn configuration(networks: &[String]) -> String {
          \x20   \"hostname-char-set\": \"[^A-Za-z0-9.-]\",\n\
          \x20   \"hostname-char-replacement\": \"\",\n\
          \x20   \"subnet4\": [\n\
-         {}\n\
+         \x20       <?include \"{}\"?>\n\
          \x20   ]\n\
          }}\n\
          }}\n",
-        interfaces.join(",\n"),
+        kea_interfaces(&[network]),
         u32::MAX,
-        subnets.join(",\n"),
+        leases.display(),
+        kea_subnet_file(network),
     )
 }
 
@@ -513,10 +472,18 @@ fn names(
 }
 
 /// The program that tells the resolver the names of the leases, its places
-/// filled.
-fn program() -> String {
+/// filled: the lease files of every network of `networks`.
+fn program(networks: &[String]) -> String {
+    let leases: Vec<String> = networks
+        .iter()
+        .map(|network| {
+            atomos_ingress::xdp::leases::of(std::path::Path::new(STATE), network)
+                .display()
+                .to_string()
+        })
+        .collect();
     PROGRAM_TEXT
-        .replace("@LEASES@", LEASES)
+        .replace("@LEASES@", &leases.join(" "))
         .replace("@NAMES@", NAMES)
         .replace("@TTL@", &unbound::TTL.to_string())
         .replace("@RETOLD@", &RETOLD.to_string())
@@ -558,23 +525,27 @@ const PROGRAM_TEXT: &str = r#"#!/bin/sh
 # read from Kea's own file of leases (M5.4, decision 0076).
 # Changes here are replaced on the next build; change the configuration instead.
 set -u
-leases=@LEASES@
+# Each network's Kea's file of leases: names Kea's state directory and the
+# networks give, of letters, digits, `-` and `_` alone.
+leases='@LEASES@'
 names=@NAMES@
 answered=${STATE_DIRECTORY:?}/answered
 refused=${STATE_DIRECTORY:?}/refused
 ttl=@TTL@
 
-# Kea's leases as Kea reads them at its start: the file its cleanup made, or
-# the two it makes that from, then the file it writes to now.
+# Each network's leases as its Kea reads them at its start: the file its
+# cleanup made, or the two it makes that from, then the file it writes to now.
 files() {
-    if [ -f "$leases.completed" ]; then
-        echo "$leases.completed"
-    else
-        for earlier in "$leases.2" "$leases.1"; do
-            if [ -f "$earlier" ]; then echo "$earlier"; fi
-        done
-    fi
-    if [ -f "$leases" ]; then echo "$leases"; fi
+    for file in $leases; do
+        if [ -f "$file.completed" ]; then
+            echo "$file.completed"
+        else
+            for earlier in "$file.2" "$file.1"; do
+                if [ -f "$earlier" ]; then echo "$earlier"; fi
+            done
+        fi
+        if [ -f "$file" ]; then echo "$file"; fi
+    done
 }
 
 # Every record the leases name now, a line each, as Unbound takes it; and
@@ -689,12 +660,13 @@ tell() {
 }
 
 tell
-# Every line Kea adds is a lease handed out, renewed, released or ended --
-# followed by its name across Kea's cleanup, which moves the file aside and
-# starts another -- and every few seconds besides, which tells Unbound again
-# what a reload of its own made it forget.
+# Every line a Kea adds is a lease handed out, renewed, released or ended --
+# each file followed by its name across Kea's cleanup, which moves it aside
+# and starts another -- and every few seconds besides, which tells Unbound
+# again what a reload of its own made it forget.
 {
-    tail -n 1 -F "$leases" 2> /dev/null &
+    # shellcheck disable=SC2086 # a word each, as the networks name them
+    tail -n 1 -F $leases 2> /dev/null &
     while sleep @RETOLD@; do echo; done
 } | while read -r _; do tell; done
 "#;

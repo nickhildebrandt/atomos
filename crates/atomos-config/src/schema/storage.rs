@@ -636,9 +636,8 @@ impl super::Config {
                         mode: place.mode,
                     },
                     because: format!(
-                        "The state {} keeps, in a dataset of its own on the pool {} (decision \
-                         0094)",
-                        place.unit, pool.name.value
+                        "{}, in a dataset of its own on the pool {} (decision 0094)",
+                        place.holds, pool.name.value
                     ),
                 });
             }

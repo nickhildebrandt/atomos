@@ -57,13 +57,14 @@ use crate::schema::firewall::Port;
 
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
-    DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, NODE_EXPOSURE,
-    RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, ZED_EXPOSURE,
+    DYNDNS_EXPOSURE, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, RESOLVER_EXPOSURE,
+    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE,
+    THREATS_SETS_EXPOSURE, ZED_EXPOSURE,
 };
 pub use networks::{
-    ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_subnet_file,
-    lease_names_file,
+    ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_configuration,
+    kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
 };
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{
@@ -460,19 +461,82 @@ pub enum Check {
     /// a frame with a VLAN tag and an ordinary one through -- and says what
     /// a frame costs it.
     IngressVerdicts,
-    /// The XDP program the kernel runs on `interface` is the image's
-    /// ingress program: its tag is the tag the kernel gives the image's
-    /// object.
+    /// The XDP program the kernel runs on the port of `interface` -- the
+    /// interface itself, or the one a VLAN's is on -- is the image's ingress
+    /// program: its tag is the tag the kernel gives the image's object.
     IngressAttached {
         /// The interface, a network's.
         interface: String,
     },
-    /// `atomos-node`'s own round, over an instance of the image's program
-    /// attached by a link to an interface the daemon makes, attaches it
-    /// again once the kernel has taken the link off under it -- the
-    /// interface gone and made again at the same index, so that only the
-    /// kernel's word on the link can tell.
-    IngressReattached,
+    /// The live XDP ingress program judges a frame tagged with `vlan` that
+    /// arrives on each interface the frames of `interface`'s network are
+    /// judged on -- its port, or each card of the bond it is on -- as the
+    /// network's, numbered `number`: a DHCP discovery from a made-up source
+    /// leaves a newcomer's record under that number (decision 0086).
+    IngressJudged {
+        /// The interface, a network's that arrives tagged.
+        interface: String,
+        /// The network's number, as its attachment carries it.
+        number: u32,
+        /// The VLAN it arrives tagged with.
+        vlan: u16,
+    },
+    /// The Kea of `interface`'s network serves it as the ingress program
+    /// protects it (decision 0086): where the kernel has it, the Kea of the
+    /// network runs, started after the network's unit attached the
+    /// program, holds a packet socket on it, and the network's statement
+    /// names the port the program judges it on; where the kernel has it
+    /// not, its Kea does not run, and the boot's assessment said the
+    /// interface missing as a fault of the hardware, critically.
+    IngressServed {
+        /// The interface, a network's that Kea serves.
+        interface: String,
+    },
+    /// With the ingress program held back from `interface` -- its network's
+    /// unit started again and held in its start, so that it attaches
+    /// nothing -- the network's Kea does not run, every other network's
+    /// runs on undisturbed; and once the unit attaches again, the network's
+    /// Kea holds a packet socket there again (decision 0086).
+    DhcpHeldBack {
+        /// The interface, a network's that Kea serves.
+        interface: String,
+        /// The script, run by `sh -c` as root, that holds the program back
+        /// from it: written where the breakers' drop-ins are, the one place
+        /// a unit's section is laid over a machine under test.
+        holding: String,
+        /// The script that releases it again.
+        releasing: String,
+    },
+    /// The card `interface` is on taken off its bus and found again, as a
+    /// card plugged in while the machine runs: while it is gone, the Kea of
+    /// each of `networks` -- those that arrive on the card -- stops, and
+    /// every other network's runs on undisturbed; once it is back, the
+    /// program runs on its new port, and each of those networks' Kea,
+    /// started again after its network's unit attached the program, holds a
+    /// packet socket on its interface (decision 0086).
+    IngressLatePort {
+        /// The interface, a network's that Kea serves on a card of its own.
+        interface: String,
+        /// Every network Kea serves that arrives on the card, `interface`'s
+        /// own among them.
+        networks: Vec<String>,
+    },
+    /// The VLAN `interface` taken down and made again by NetworkManager, its
+    /// port staying: another interface, at another index. The network's
+    /// unit starts again once it is there, and the network's Kea, started
+    /// again after it, holds a packet socket on the new interface, which
+    /// the program still judges on its port (decision 0086).
+    IngressVlanRemade {
+        /// The interface, a VLAN's that Kea serves.
+        interface: String,
+        /// The script, run by `sh -c` as root, that has NetworkManager take
+        /// it down and make it again.
+        remaking: String,
+    },
+    /// Once the machine has settled, no process of atomos's units but the
+    /// daemon's own holds `CAP_BPF`, and the units that load and attach the
+    /// ingress program have no process left (decision 0086).
+    IngressPrivilegeUnheld,
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.
@@ -1144,6 +1208,44 @@ enum Section {
     Socket,
 }
 
+/// The script that holds the ingress program back from `interface`, which
+/// `ingress:dhcp_held_back/<network>` hands the machine it asks to run
+/// ([`Check::DhcpHeldBack`], decision 0086): a runtime drop-in of its own
+/// name -- beside a breaker's, `atomos-broken.conf` -- has the network's
+/// unit wait, in place of its attach, for as long as it is not stopped;
+/// then the unit is started again without waiting for it: it stops as ever
+/// -- the network's entries and statement taken away, its Kea, bound to it,
+/// stopped first -- and stays in its start, attaching nothing, its Kea's
+/// start waiting behind it. Written here beside the breakers' drop-ins, the
+/// one place a unit's section is laid over a machine under test.
+fn holding_back(interface: &str) -> String {
+    let unit = atomos_ingress::program::instance(interface);
+    let (laid, _) = drop_in(
+        &unit,
+        HELD_BACK_DROP_IN,
+        &[(
+            Section::Service,
+            "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
+        )],
+    );
+    format!("{laid} && systemctl --no-block restart {}", quoted(&unit))
+}
+
+/// The script that releases the program again over `interface`: the
+/// drop-in of [`holding_back`] taken away, whether it was laid or not, and
+/// the network's unit started again -- its Kea with it.
+fn releasing(interface: &str) -> String {
+    let unit = atomos_ingress::program::instance(interface);
+    format!(
+        "rm -f {} && systemctl daemon-reload && systemctl restart {}",
+        dropped_at(&unit, HELD_BACK_DROP_IN),
+        quoted(&unit)
+    )
+}
+
+/// What [`holding_back`]'s drop-in is named.
+const HELD_BACK_DROP_IN: &str = "atomos-held-back";
+
 /// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
 /// systemd reads it and nothing writes, and takes it away again (Q-230): the
 /// unit keeps running, and what systemd says of it changes. The one place a
@@ -1193,14 +1295,27 @@ fn drop_in(unit: &str, name: &str, sections: &[(Section, &str)]) -> (String, Str
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let directory = quoted(&format!("/run/systemd/system/{unit}.d"));
+    let directory = quoted(&format!("{RUNTIME_UNITS}/{unit}.d"));
+    let file = dropped_at(unit, name);
     (
         format!(
-            "mkdir -p {directory} && printf %s {} > {directory}/{name}.conf && systemctl \
-             daemon-reload",
+            "mkdir -p {directory} && printf %s {} > {file} && systemctl daemon-reload",
             quoted(&written)
         ),
-        format!("rm {directory}/{name}.conf && systemctl daemon-reload"),
+        format!("rm {file} && systemctl daemon-reload"),
+    )
+}
+
+/// Where systemd reads the units and drop-ins laid over a running machine,
+/// which go with its next start.
+const RUNTIME_UNITS: &str = "/run/systemd/system";
+
+/// The drop-in `name` over `unit` that [`drop_in`] lays, its directory
+/// quoted for the shell as [`drop_in`] writes it.
+fn dropped_at(unit: &str, name: &str) -> String {
+    format!(
+        "{}/{name}.conf",
+        quoted(&format!("{RUNTIME_UNITS}/{unit}.d"))
     )
 }
 

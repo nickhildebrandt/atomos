@@ -53,7 +53,6 @@
 
 mod ask;
 mod hypervisor;
-mod notify;
 
 use std::convert::Infallible;
 use std::os::unix::net::UnixListener;
@@ -290,7 +289,7 @@ fn escrowed(recipients: &Path, journal: &Path, sealing: &Path) -> ExitCode {
 fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize), Failure> {
     let status = |status: &str| {
         // A status nobody reads is no reason to stop.
-        let _ = notify::notify(notify_socket, &format!("STATUS={status}"));
+        let _ = atomos_journal::notify::notify(notify_socket, &format!("STATUS={status}"));
     };
     let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
     let vault = match way {
@@ -456,7 +455,7 @@ fn early_given(
 ) -> Result<(), Failure> {
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(early::SOCKET, error))?;
-    let _ = notify::notify(
+    let _ = atomos_journal::notify::notify(
         notify_socket,
         "READY=1\nSTATUS=The early key is open, and given to the unit that loads it",
     );
@@ -538,7 +537,7 @@ fn answer(
     };
     std::thread::spawn(move || give::serve(&giving, &giver));
     std::thread::spawn(move || keep::serve(&keeping, &keeper));
-    let _ = notify::notify(notify_socket, &format!("READY=1\nSTATUS={open}"));
+    let _ = atomos_journal::notify::notify(notify_socket, &format!("READY=1\nSTATUS={open}"));
     Ok((vault, open))
 }
 
@@ -613,7 +612,7 @@ fn hold(
         }
     }
     let known = || {
-        let _ = notify::notify(
+        let _ = atomos_journal::notify::notify(
             notify_socket,
             &format!("STATUS={open}; NetworkManager asks it for its networks' secrets"),
         );

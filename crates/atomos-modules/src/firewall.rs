@@ -765,6 +765,10 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
             credentials: &[],
             environment: &[],
             groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
             reloaded: &[],
         },
     )
@@ -2480,7 +2484,7 @@ mod tests {
         // Decision 0086: the program in front of the stack lets a known
         // client through at the rate the ruleset means, and nftables' own
         // burst is five packets, which `60/minute` leaves unsaid.
-        use atomos_node::xdp::budgets::{Budget, Class, Scope, rate};
+        use atomos_ingress::xdp::budgets::{Budget, Class, Scope, rate};
         let program = rate(Budget {
             class: Class::Dhcp,
             scope: Scope::Source,

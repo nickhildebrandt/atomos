@@ -119,7 +119,7 @@ deny = [
 # And `object` 0.39, which `ar_archive_writer` writes the static archive of
 # psm's assembly with, in psm's build script -- under the manual's
 # templates in atomos-xtask, which is never shipped (decision 0070) -- beside
-# 0.40, which aya reads the XDP program's object with in atomos-node
+# 0.40, which aya reads the XDP program's object with in atomos-ingress
 # (decision 0086). The build script's runs on the build machine alone.
 skip = [
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-xtask's manual, in no shipped binary (decisions 0070, 0086)" },

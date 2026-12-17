@@ -8,8 +8,8 @@
 
 mod common;
 
+use atomos_ingress::xdp::layout::OBJECT;
 use atomos_modules::ingress::VLAN_OFFLOADS;
-use atomos_node::xdp::layout::OBJECT;
 
 use common::files::text;
 use common::oracle::{laid_out, scratch};
@@ -46,8 +46,16 @@ vault:
   unlock: passphrase
 ";
 
-/// The unit, where the unit module writes it.
-const UNIT: &str = "/etc/systemd/system/atomos-node.service";
+/// The unit that loads the program, where the unit module writes it.
+const UNIT: &str = "/etc/systemd/system/atomos-ingress.service";
+
+/// The unit of the network `network` that attaches it.
+fn attaching(network: &str) -> String {
+    format!("/etc/systemd/system/atomos-ingress@{network}.service")
+}
+
+/// The unit that tells it the clients that hold a lease.
+const CLIENTS: &str = "/etc/systemd/system/atomos-ingress-clients.service";
 
 /// Every line of `unit` that begins with `directive=`, the directive's own
 /// name taken away.
@@ -60,22 +68,75 @@ fn values(unit: &str, directive: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_router_loads_the_object_with_two_capabilities_and_no_socket() {
+fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket() {
     let image = build_config(&on(PROJECT, ROUTER), &Nothing);
     // The stand-in facility's object, where the loader reads it.
     assert_eq!(image.read(OBJECT), Some(&b"\x7fELF ingress"[..]));
-    let unit = text(&image, UNIT);
+    let loader = text(&image, UNIT);
     assert_eq!(
-        values(&unit, "ExecStart"),
-        [
-            "/usr/lib/atomos/atomos-node xdp lan/10=early,dhcp,storm@192.168.10.0 \
-             servers/20=early,storm uplink=early"
-        ]
+        values(&loader, "ExecStart"),
+        ["/usr/lib/atomos/atomos-ingress load"]
     );
-    assert_eq!(values(&unit, "DynamicUser"), ["yes"]);
-    // Kea's leases, which make a client known, read as a member of its
-    // group.
-    assert_eq!(values(&unit, "SupplementaryGroups"), ["_kea"]);
+    assert_eq!(
+        values(&loader, "Wants"),
+        ["atomos-ingress@lan.service atomos-ingress@servers.service \
+          atomos-ingress@uplink.service atomos-ingress-clients.service"]
+    );
+    // Loading reaches no interface: a network namespace of its own.
+    assert_eq!(values(&loader, "PrivateNetwork"), ["yes"]);
+    let lan = text(&image, &attaching("lan"));
+    assert_eq!(
+        values(&lan, "ExecStart"),
+        ["/usr/lib/atomos/atomos-ingress attach 1:lan/10=early,dhcp,storm@192.168.10.0"]
+    );
+    assert_eq!(
+        values(&text(&image, &attaching("uplink")), "ExecStart"),
+        ["/usr/lib/atomos/atomos-ingress attach 3:uplink=early"]
+    );
+    // The machine's interfaces, and no socket of any family: the links are
+    // the bpf call's, and netlink's way, which outlives the process, is
+    // closed.
+    assert_eq!(values(&lan, "RestrictAddressFamilies"), ["none"]);
+    assert!(values(&lan, "PrivateNetwork").is_empty(), "{lan}");
+    for unit in [&loader, &lan] {
+        // Oneshots, the account that owns the pins, with the two
+        // capabilities and the one call.
+        assert_eq!(values(unit, "Type"), ["oneshot"]);
+        assert_eq!(values(unit, "RemainAfterExit"), ["yes"]);
+        assert_eq!(values(unit, "User"), ["atomos-ingress"]);
+        assert_eq!(
+            values(unit, "CapabilityBoundingSet"),
+            ["CAP_NET_ADMIN CAP_BPF"]
+        );
+        assert_eq!(
+            values(unit, "AmbientCapabilities"),
+            ["CAP_NET_ADMIN CAP_BPF"]
+        );
+        assert_eq!(values(unit, "SystemCallFilter"), ["@system-service", "bpf"]);
+        assert_eq!(values(unit, "NoNewPrivileges"), ["yes"]);
+        assert_eq!(values(unit, "ReadWritePaths"), ["/run/atomos-ingress/bpf"]);
+    }
+    // The clients that hold a lease told by a user of the moment with no
+    // capability at all, reading Kea's leases as a member of its group.
+    let clients = text(&image, CLIENTS);
+    assert_eq!(
+        values(&clients, "ExecStart"),
+        ["/usr/lib/atomos/atomos-ingress clients 1:lan/10=early,dhcp,storm@192.168.10.0"]
+    );
+    assert_eq!(values(&clients, "DynamicUser"), ["yes"]);
+    // After the program alone: the directory of the leases is watched from
+    // above until a Kea makes it.
+    assert_eq!(values(&clients, "After"), ["atomos-ingress.service"]);
+    assert_eq!(
+        values(&clients, "SupplementaryGroups"),
+        ["atomos-ingress _kea"]
+    );
+    assert_eq!(values(&clients, "CapabilityBoundingSet"), [""]);
+    assert_eq!(values(&clients, "PrivateNetwork"), ["yes"]);
+    assert_eq!(
+        values(&clients, "SystemCallFilter"),
+        ["@system-service", "bpf"]
+    );
     // Every card leaves a VLAN tag in the frame, where the program reads
     // it: a USB card, which udev's own link file names, and any other.
     let links: Vec<&str> = VLAN_OFFLOADS
@@ -94,25 +155,7 @@ fn a_router_loads_the_object_with_two_capabilities_and_no_socket() {
              [Link]\nReceiveVLANCTAGHardwareAcceleration=false\n"
         );
     }
-    assert_eq!(
-        values(&unit, "CapabilityBoundingSet"),
-        ["CAP_NET_ADMIN CAP_BPF"]
-    );
-    assert_eq!(
-        values(&unit, "AmbientCapabilities"),
-        ["CAP_NET_ADMIN CAP_BPF"]
-    );
-    // The machine's interfaces, and no socket of any family: the links are
-    // the bpf call's, and netlink's way, which outlives the process, is
-    // closed.
-    assert_eq!(values(&unit, "RestrictAddressFamilies"), ["none"]);
-    assert!(values(&unit, "PrivateNetwork").is_empty(), "{unit}");
-    assert_eq!(
-        values(&unit, "SystemCallFilter"),
-        ["@system-service", "bpf"]
-    );
-    assert_eq!(values(&unit, "NoNewPrivileges"), ["yes"]);
-    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-node.service"));
+    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-ingress.service"));
 }
 
 #[test]
@@ -125,13 +168,11 @@ fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
         &Nothing,
     );
     assert_eq!(
-        values(&text(&client, UNIT), "ExecStart"),
-        ["/usr/lib/atomos/atomos-node xdp uplink=early"]
+        values(&text(&client, &attaching("uplink")), "ExecStart"),
+        ["/usr/lib/atomos/atomos-ingress attach 1:uplink=early"]
     );
-    assert_eq!(
-        values(&text(&client, UNIT), "SupplementaryGroups"),
-        Vec::<String>::new()
-    );
+    // No DHCP limited: nobody told the clients that hold a lease.
+    assert!(client.read(CLIENTS).is_none());
     let alone = build_config(&common::alone(""), &Nothing);
     assert!(alone.read(OBJECT).is_none());
     assert!(alone.read(UNIT).is_none());
@@ -140,7 +181,7 @@ fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
 /// The object Debian's clang makes of the sources laid in `directory`, by
 /// the module's own command, its directory moved there.
 fn compiled(directory: &std::path::Path) -> Vec<u8> {
-    for (name, bytes) in atomos_node::xdp::layout::SOURCES {
+    for (name, bytes) in atomos_ingress::xdp::layout::SOURCES {
         std::fs::write(directory.join(name), bytes).expect("a source");
     }
     let mut command = atomos_modules::ingress::commands().remove(0);
@@ -221,35 +262,47 @@ fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_packet_filter_s_unit_under_its_ceiling() {
-    // The ceiling the booted machine is held to
-    // (`hardening:confined/atomos-node.service`), asked of the unit as the
-    // build writes it.
-    use atomos_config::expectations::NODE_EXPOSURE;
+fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
+    // The ceilings the booted machine is held to
+    // (`hardening:confined/<unit>`), asked of the units as the build writes
+    // them.
+    use atomos_config::expectations::{
+        INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+    };
     let image = build_config(&on(PROJECT, ROUTER), &Nothing);
-    let temporary = scratch("atomos-node-unit-");
+    let temporary = scratch("atomos-ingress-unit-");
     let root = temporary.path();
-    laid_out(&image, &["etc/systemd/system/"], root);
-    let program = root.join("usr/lib/atomos/atomos-node");
+    laid_out(
+        &image,
+        &["etc/systemd/system/", "etc/passwd", "etc/group"],
+        root,
+    );
+    let program = root.join("usr/lib/atomos/atomos-ingress");
     std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
     std::fs::write(&program, b"").expect("the program");
-    let out = std::process::Command::new("systemd-analyze")
-        .arg("security")
-        .arg("--offline=true")
-        .arg(format!("--root={}", root.display()))
-        .arg(format!("--threshold={NODE_EXPOSURE}"))
-        .arg("atomos-node.service")
-        .env("LANG", "C")
-        .output()
-        .expect("systemd-analyze runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let score = said
-        .lines()
-        .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(
-        out.status.success(),
-        "over {NODE_EXPOSURE}: {score}\n{said}"
-    );
-    eprintln!("atomos-node.service: {score}");
+    for (unit, ceiling) in [
+        ("atomos-ingress.service", INGRESS_EXPOSURE),
+        ("atomos-ingress@lan.service", INGRESS_ATTACH_EXPOSURE),
+        ("atomos-ingress-clients.service", INGRESS_CLIENTS_EXPOSURE),
+    ] {
+        let out = std::process::Command::new("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={ceiling}"))
+            .arg(unit)
+            .env("LANG", "C")
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_else(|| panic!("no overall level for {unit} in:\n{said}"));
+        assert!(
+            out.status.success(),
+            "{unit} over {ceiling}: {score}\n{said}"
+        );
+        eprintln!("{unit}: {score}");
+    }
 }

@@ -1086,7 +1086,31 @@ fn check(check: &Check) -> Vec<String> {
         Check::BogonRefused { network, port } => two("bogon-refused", network, &port.written()),
         Check::IngressVerdicts => vec!["xdp-verdicts".to_owned()],
         Check::IngressAttached { interface } => vec!["xdp-attached".to_owned(), interface.clone()],
-        Check::IngressReattached => vec!["xdp-reattached".to_owned()],
+        Check::IngressJudged {
+            interface,
+            number,
+            vlan,
+        } => three(
+            "xdp-judged",
+            interface,
+            &number.to_string(),
+            &vlan.to_string(),
+        ),
+        Check::IngressServed { interface } => vec!["xdp-served".to_owned(), interface.clone()],
+        Check::DhcpHeldBack {
+            interface,
+            holding,
+            releasing,
+        } => three("dhcp-held-back", interface, holding, releasing),
+        Check::IngressLatePort {
+            interface,
+            networks,
+        } => listed("xdp-late-port", Some(interface), networks),
+        Check::IngressVlanRemade {
+            interface,
+            remaking,
+        } => two("xdp-vlan-remade", interface, remaking),
+        Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
@@ -1945,7 +1969,43 @@ mod tests {
             })
             .ends_with("\txdp-attached\tlan\n")
         );
-        assert!(line(Check::IngressReattached).ends_with("\txdp-reattached\n"));
+        assert!(
+            line(Check::IngressServed {
+                interface: "lan".to_owned(),
+            })
+            .ends_with("\txdp-served\tlan\n")
+        );
+        assert!(
+            line(Check::IngressLatePort {
+                interface: "lan".to_owned(),
+                networks: vec!["lan".to_owned(), "voice".to_owned()],
+            })
+            .ends_with("\txdp-late-port\tlan\tlan\tvoice\n")
+        );
+        assert!(
+            line(Check::IngressVlanRemade {
+                interface: "voice".to_owned(),
+                remaking: "nmcli".to_owned(),
+            })
+            .ends_with("\txdp-vlan-remade\tvoice\tnmcli\n")
+        );
+        assert!(
+            line(Check::IngressJudged {
+                interface: "guests".to_owned(),
+                number: 3,
+                vlan: 20,
+            })
+            .ends_with("\txdp-judged\tguests\t3\t20\n")
+        );
+        assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
+        assert!(
+            line(Check::DhcpHeldBack {
+                interface: "guests".to_owned(),
+                holding: "hold\nback".to_owned(),
+                releasing: "release".to_owned(),
+            })
+            .ends_with("\tdhcp-held-back\tguests\thold\\nback\trelease\n")
+        );
         for (flood, written) in [
             (Flood::MadeUp, "made-up"),
             (Flood::SpoofedSource, "spoofed-source"),
@@ -2097,7 +2157,28 @@ mod tests {
             Check::IngressAttached {
                 interface: String::new(),
             },
-            Check::IngressReattached,
+            Check::IngressServed {
+                interface: String::new(),
+            },
+            Check::DhcpHeldBack {
+                interface: String::new(),
+                holding: String::new(),
+                releasing: String::new(),
+            },
+            Check::IngressLatePort {
+                interface: String::new(),
+                networks: Vec::new(),
+            },
+            Check::IngressVlanRemade {
+                interface: String::new(),
+                remaking: String::new(),
+            },
+            Check::IngressJudged {
+                interface: String::new(),
+                number: 0,
+                vlan: 0,
+            },
+            Check::IngressPrivilegeUnheld,
             Check::WiresEncrypted,
             Check::Apart {
                 network: String::new(),

@@ -160,7 +160,7 @@ Build the command line and the programs it places into images. The first
 cargo build --locked --release \
     -p atomos-cli -p atomos-init -p atomos-testd \
     -p atomos-keyring -p atomos-dyndns -p atomos-pools \
-    -p atomos-update -p atomos-feeds -p atomos-node
+    -p atomos-update -p atomos-feeds -p atomos-ingress
 target/release/atomos --version
 ```
 

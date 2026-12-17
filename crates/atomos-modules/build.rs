@@ -49,7 +49,7 @@ const FOUNDATION: &[&str] = &[
     "../atomos-feeds/src",
     // The XDP program's sources and the names its unit is written with
     // (decision 0086); the sources themselves are in the step it writes.
-    "../atomos-node/src",
+    "../atomos-ingress/src",
 ];
 
 fn main() {

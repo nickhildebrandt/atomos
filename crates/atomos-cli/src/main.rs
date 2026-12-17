@@ -409,7 +409,7 @@ fn tested(
         pools,
         update,
         threats,
-        node,
+        ingress,
         keys,
         settings,
         peer,
@@ -436,7 +436,7 @@ fn tested(
             pools: pools.as_ref(),
             update: update.as_ref(),
             threats: threats.as_ref(),
-            node: node.as_ref(),
+            ingress: ingress.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -660,7 +660,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         pools,
         update,
         threats,
-        node,
+        ingress,
         from_record,
         locked,
         new_pcr_policy_key,
@@ -697,7 +697,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 pools: pools.as_ref(),
                 update: update.as_ref(),
                 threats: threats.as_ref(),
-                node: node.as_ref(),
+                ingress: ingress.as_ref(),
                 cache: cache.as_ref(),
                 cache_size: *cache_size,
                 keys: keys.as_ref(),
@@ -742,7 +742,7 @@ struct Where<'a> {
     /// The program that fetches the DNS threat feeds.
     threats: Option<&'a PathBuf>,
     /// The program that loads the XDP program.
-    node: Option<&'a PathBuf>,
+    ingress: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -860,9 +860,9 @@ const UPDATE: &str = "atomos-update";
 /// And the one that fetches the machine's DNS threat feeds (decision 0089).
 const THREATS: &str = "atomos-feeds";
 
-/// And the one that loads the XDP program and keeps it attached (decision
-/// 0086).
-const NODE: &str = "atomos-node";
+/// And the one that loads, pins and attaches the XDP ingress program
+/// (decision 0086).
+const INGRESS: &str = "atomos-ingress";
 
 #[cfg(test)]
 mod tests {

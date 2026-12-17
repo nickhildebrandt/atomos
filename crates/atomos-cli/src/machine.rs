@@ -346,7 +346,7 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
                     settings.bond(&wiring.socket).map(|bond| Bonded {
                         network: wiring.network.clone(),
                         mode: bond.mode.kernel().to_owned(),
-                        sockets: bond.sockets.len(),
+                        sockets: bond.sockets.clone(),
                     })
                 })
                 .collect(),

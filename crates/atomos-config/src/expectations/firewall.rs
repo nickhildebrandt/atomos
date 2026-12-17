@@ -967,9 +967,6 @@ fn limited(
     out
 }
 
-/// Kea's unit, where the machine hands addresses out.
-const DHCP_SERVER: &str = "kea-dhcp4-server.service";
-
 /// The unit a breaker's DHCP server runs as for its moment.
 const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
 
@@ -977,24 +974,25 @@ const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
 /// after all, for a moment: the test daemon's own (`serve-dhcp`), handing out
 /// the address after the machine's -- an offer is what the claim asks
 /// about, and nothing else is one -- with the firewall letting it be asked.
-/// Where Kea runs (`kea`), it is stopped for the moment, as the daemon's
-/// server takes port 67 on the network's device, which Kea's own socket on
-/// every address would share. A network served is one with an
+/// Where Kea runs -- `kea`, the unit of each network's Kea -- each is
+/// stopped for the moment, as the daemon's server takes port 67 on the
+/// network's device, which a Kea's own socket would share. A network served is one with an
 /// address, which the check step saw to.
-fn pooled(target: &str, address: &str, kea: bool) -> Breaker {
+fn pooled(target: &str, address: &str, kea: &[String]) -> Breaker {
     let (octets, prefix) = crate::schema::networks::parse_cidr(address).unwrap_or_default();
     let own = Ipv4Addr::from(octets);
     let network = u32::from(own) & crate::schema::networks::mask(prefix);
     let broadcast = network | !crate::schema::networks::mask(prefix);
     let next = u32::from(own).wrapping_add(1);
     let offered = Ipv4Addr::from(if next < broadcast { next } else { network + 1 });
-    let (stopped, started) = if kea {
-        (
-            format!(" && systemctl stop {DHCP_SERVER}"),
-            format!(" && systemctl start {DHCP_SERVER}"),
-        )
-    } else {
+    let units: Vec<String> = kea.iter().map(|unit| super::quoted(unit)).collect();
+    let (stopped, started) = if units.is_empty() {
         (String::new(), String::new())
+    } else {
+        (
+            format!(" && systemctl stop {}", units.join(" ")),
+            format!(" && systemctl start {}", units.join(" ")),
+        )
     };
     Breaker::Commands {
         breaks: format!(
@@ -1083,10 +1081,12 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
 fn core_services(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     // Whether Kea runs here: on a machine that hands addresses out anywhere.
-    let kea = config
+    let kea: Vec<String> = config
         .networks
         .iter()
-        .any(|network| network.role.value == Role::Provider && network.dhcp.is_some());
+        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .map(|network| super::kea_unit(&network.name.value))
+        .collect();
     for served in &config.networks {
         if served.role.value != Role::Provider {
             continue;
@@ -1111,7 +1111,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 },
             },
             None => Expectation {
-                breaker: pooled(target, &served.address.value, kea),
+                breaker: pooled(target, &served.address.value, &kea),
                 id: format!("services:dhcp_closed/{target}"),
                 level: Level::Four,
                 origin: Origin::defaulted("networks.dhcp"),

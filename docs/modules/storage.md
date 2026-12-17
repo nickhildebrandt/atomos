@@ -84,10 +84,18 @@ the service and its package know -- `/var/lib/kea`, `/var/lib/atomos-feeds`
 of its own (32 and 128 MiB, Q-287), the early key where the pool is
 encrypted (Kea and the fetcher do not wait for the vault; Q-399 amended),
 backed up with the pool. No program is told another path -- Kea 2.6 refuses a
-lease file outside `/var/lib/kea` anyway -- and nothing lies between: no bind,
-no tmpfiles rule. systemd orders a unit after the mount its `StateDirectory=`
-is on and requires it, so a pool that did not import keeps Kea and the
-fetcher down rather than starting them over an empty place in memory. What a
+lease file outside `/var/lib/kea` anyway -- and nothing lies between: no bind.
+systemd orders a unit after the mount its `StateDirectory=` is on and requires
+it, so a pool that did not import keeps Kea and the fetcher down rather than
+starting them over an empty place in memory. systemd gives a state directory
+its owner only as the unit starts, and a network's Kea starts only where its
+card is there; so each place's owner and mode are also a rule of
+`tmpfiles.d(5)` the build writes from the model's own place
+(`/etc/tmpfiles.d/atomos-state.conf`, `d /var/lib/kea 0750 _kea _kea -`),
+which `systemd-tmpfiles-setup.service` applies at every start once the local
+filesystems are mounted -- the places' datasets among them, as the journal's
+dataset is given its owner by systemd's own rule. A place is its service's
+though the service never started on this start. What a
 service makes again at its next start is kept nowhere -- chrony's NTS cookies
 and drift among it, as a kept place would keep the clock from starting where
 the pool did not import -- and the image's audit refuses a unit whose state
@@ -634,6 +642,7 @@ What was decided:
 | Assertion | Why it is there |
 | --- | --- |
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
+| Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
 | The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot, its ARC's `install` line at 50 % | The ARC derived |

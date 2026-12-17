@@ -64,15 +64,15 @@ fn threats_program(
         .transpose()
 }
 
-/// `atomos-node`, for a machine with an interface to attach the XDP program
-/// to, which loads it and keeps it attached (decision 0086): nothing for one
+/// `atomos-ingress`, for a machine with an interface to attach the XDP program
+/// to, which loads, pins and attaches it (decision 0086): nothing for one
 /// on no network.
-fn node_program(
+fn ingress_program(
     config: &atomos_config::schema::Config,
     named: Option<&PathBuf>,
 ) -> Result<Option<Vec<u8>>> {
     (!atomos_config::ingress::attachments(config).is_empty())
-        .then(|| crate::shipped_program(named, crate::NODE))
+        .then(|| crate::shipped_program(named, crate::INGRESS))
         .transpose()
 }
 
@@ -83,7 +83,7 @@ struct Ready {
     display: String,
     read: Read,
     /// The init, `atomos-update` where the machine takes updates,
-    /// `atomos-feeds` where it fetches feeds, and `atomos-node`
+    /// `atomos-feeds` where it fetches feeds, and `atomos-ingress`
     /// where it attaches the XDP program.
     booted: Booted,
     /// What the machine's pools take (Q-370).
@@ -129,13 +129,13 @@ struct Signing {
 /// The programs a build puts into the image beside the system: the init
 /// that becomes PID 1, `atomos-update`, for a machine that takes the
 /// versions its administrators push (decision 0098), `atomos-feeds`, for one
-/// that fetches feeds (decisions 0089 and 0092), and `atomos-node`, for one
+/// that fetches feeds (decisions 0089 and 0092), and `atomos-ingress`, for one
 /// with an interface to attach the XDP program to (decision 0086).
 struct Booted {
     init: Vec<u8>,
     update: Option<Vec<u8>>,
     threats: Option<Vec<u8>>,
-    node: Option<Vec<u8>>,
+    ingress: Option<Vec<u8>>,
 }
 
 /// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
@@ -499,7 +499,7 @@ fn ready(
                 init: crate::init_binary(asked.init)?,
                 update: update_program(config, asked.update)?,
                 threats: threats_program(config, asked.threats)?,
-                node: node_program(config, asked.node)?,
+                ingress: ingress_program(config, asked.ingress)?,
             };
             let pools = pools_program(config, asked.pools)?;
             testable(wanted)?;
@@ -748,7 +748,7 @@ pub(crate) fn build(
             update: booted.update.as_deref(),
             threats: booted.threats.as_deref(),
             prover: crate::proof::handed(proving.as_ref()),
-            node: booted.node.as_deref(),
+            ingress: booted.ingress.as_deref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             members: pools.members.as_ref(),
             variables: &read.variables.how,
@@ -1659,7 +1659,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_on_a_network_is_built_with_atomos_node_and_one_on_none_is_not() {
+    fn a_machine_on_a_network_is_built_with_atomos_ingress_and_one_on_none_is_not() {
         use atomos_config::project;
         let bare = project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let read = project::read(
@@ -1678,19 +1678,19 @@ mod tests {
                 .2;
         let program = std::path::PathBuf::from("/bin/true");
         assert_eq!(
-            super::node_program(&attaching, Some(&program)).expect("read"),
+            super::ingress_program(&attaching, Some(&program)).expect("read"),
             Some(std::fs::read(&program).expect("a program"))
         );
         // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-node");
-        let said = super::node_program(&attaching, Some(&missing)).expect_err("missing");
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-ingress");
+        let said = super::ingress_program(&attaching, Some(&missing)).expect_err("missing");
         assert!(
-            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-node"),
+            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-ingress"),
             "{}",
             atomos_journal::said(said.as_ref())
         );
         assert_eq!(
-            super::node_program(&bare, Some(&missing)).expect("none"),
+            super::ingress_program(&bare, Some(&missing)).expect("none"),
             None
         );
     }

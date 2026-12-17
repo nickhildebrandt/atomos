@@ -15,21 +15,54 @@
 //! What the build writes for it:
 //!
 //! - **The object**, `/usr/lib/atomos/xdp/ingress.o`: the program's C
-//!   sources, which `atomos-node` carries, compiled by Debian's `clang-19`
+//!   sources, which `atomos-ingress` carries, compiled by Debian's `clang-19`
 //!   in the build facility ([decision 0056]) -- an environment of its own
 //!   that never becomes the image, every package of it named by version and
 //!   checksum in the result's key. One command, no shell, no header of the
 //!   environment's (`-nostdinc`): the same sources and the same compiler
 //!   give the same bytes, kept under that key for the next build.
-//! - **The unit**, `atomos-node.service`, through the unit module and so
-//!   under its baseline: a user of the moment holding `CAP_BPF` and
-//!   `CAP_NET_ADMIN` and nothing else, in the machine's network namespace
-//!   with no address family at all, and the `bpf` call beside
-//!   `@system-service` -- [`systemd::Exception::PacketFilter`]. It attaches
-//!   by links, which the kernel closes with the process: nothing it did
-//!   outlives it, and the ruleset holds every rule whether it runs or not.
-//!   Where it limits DHCP it reads Kea's lease file, as a member of `_kea`,
-//!   which the file is readable by and nobody else.
+//! - **The account** `atomos-ingress`, which owns what is pinned, and **its
+//!   BPF file system** at `/run/atomos-ingress/bpf`, its own (`0750`), where
+//!   the program, its tables and its links outlive the runs that made them.
+//! - **The units**, each through the unit module and under its baseline, one
+//!   job each (decision 0086):
+//!   - `atomos-ingress.service` loads the program and pins it: a oneshot
+//!     that stays active once it has exited, as `atomos-ingress` holding
+//!     `CAP_BPF` and `CAP_NET_ADMIN`, in a network namespace of its own --
+//!     loading reaches no interface -- with the `bpf` call beside
+//!     `@system-service` ([`Exception::PacketFilter`]). Its stop takes every
+//!     pin away, and with the links' pins the program off every port. A
+//!     check of the boot: a version whose program does not load falls back.
+//!   - `atomos-ingress@<interface>.service`, one for each network, attaches
+//!     the program for it and states that it does: the same account and
+//!     capabilities, in the machine's network namespace with no address
+//!     family, bound to its interface's device -- started once it is there,
+//!     stopped whenever it goes -- and started again whenever the
+//!     interface, or a card of the bond it is on, appears anew
+//!     ([`FOLLOWING`]). Its stop takes the network's entries and statement
+//!     away. On a bond it attaches to the bond's cards, natively where the
+//!     card's driver can: the kernel hands the bond a frame its card has
+//!     taken in, its VLAN tag taken off already.
+//!   - `atomos-ingress-assessment.service` assesses the boot, once every
+//!     network's unit and Kea had their start: as the account, with no
+//!     capability, reading what the kernel runs. A network whose interface
+//!     is there and that the program does not protect is a fault of the
+//!     image, and so is a VLAN or a bond NetworkManager did not make on a
+//!     card that is there: the assessment fails, and a version on trial
+//!     falls back. A network whose card is not there is a fault of the
+//!     hardware: said, critically, and the boot goes on.
+//!   - `atomos-ingress-clients.service`, where DHCP is limited, tells the
+//!     program the clients that hold a lease: a user of the moment with no
+//!     capability and no network, in Kea's group to read its leases and in
+//!     the account's group to write the one table the file system hands it
+//!     ([`Exception::PacketFilterTable`]). It parses what clients sent; it
+//!     holds nothing that loads or attaches. It tells systemd it is ready
+//!     once it told the program the first time, and that it is alive at
+//!     every turn after: one that hangs is started again.
+//!
+//!   Once the oneshots are done, no process of atomos holds `CAP_BPF`. Each
+//!   network's Kea is bound to the network's unit ([`crate::kea`]): it
+//!   serves the network while the program protects it, and not otherwise.
 //! - **The VLAN offload off**, a drop-in beside each link file of udev's
 //!   that a card matches ([`VLAN_OFFLOADS`]): a card that takes a frame's
 //!   VLAN tag off in hardware
@@ -49,8 +82,15 @@
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use atomos_config::schema::Config;
+use atomos_ingress::assessment::UNIT as ASSESSMENT;
+use atomos_ingress::program::{ACCOUNT, CLIENTS, PROGRAM, UNIT, device, instance};
+use atomos_ingress::xdp::layout::{
+    COMPILER_ARGUMENTS, OBJECT, OBJECT_SHA256, PINS, SOURCE, SOURCES,
+};
+use atomos_ingress::xdp::{Attachment, Protection};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::{Facility, Package};
@@ -59,11 +99,11 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
-use atomos_node::program::{PROGRAM, UNIT};
-use atomos_node::xdp::layout::{COMPILER_ARGUMENTS, OBJECT, OBJECT_SHA256, SOURCE, SOURCES};
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Exception, Network, Service};
+use crate::systemd::{self, Capability, Exception, Kind, Network, Restart, Service, User};
+use crate::systemfile::{self, SystemFile};
 
 /// The drop-ins that leave a VLAN tag in the frame: one beside each link
 /// file Debian's udev ships that matches a card -- a USB card, then any --
@@ -82,6 +122,26 @@ const VLAN_OFFLOAD_TEXT: &str = "\
 [Link]
 ReceiveVLANCTAGHardwareAcceleration=false
 ";
+
+/// The rule that starts a network's unit again whenever its interface
+/// appears: one made again -- a VLAN or a bond NetworkManager takes down
+/// and makes anew, a card plugged in again -- is another interface, with
+/// another index, and the program is attached to it anew, and the
+/// network's Kea, bound to the unit, started again on it. On a bond, a card
+/// of it plugged in again restarts every network on the bond, which the
+/// program judges on its cards.
+pub const FOLLOWING: &str = atomos_ingress::program::RULES;
+
+/// How long the clients' teller may go without a sign of life before
+/// systemd takes it for hung: it says one at least every half of it.
+const WATCHDOG: &str = "1min";
+
+/// How the clients' teller is started again after it failed or hung.
+const RECOVERY: systemd::Recovery = systemd::Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "ingress";
@@ -128,8 +188,9 @@ impl Module for Ingress {
 
     fn after(&self) -> &'static [&'static str] {
         // The environment is laid and given its compiler as an image's
-        // packages are, and the unit is written through the unit module.
-        &[apt::ID, systemd::ID]
+        // packages are, the account made as every account is, and the units
+        // written through the unit module.
+        &[apt::ID, account::ID, systemd::ID]
     }
 
     /// One step, on a machine with an interface to attach to.
@@ -139,28 +200,44 @@ impl Module for Ingress {
             return Ok(Vec::new());
         }
         let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
-        let step = systemd::written_by(&unit(&said))
-            .into_iter()
-            .fold(
-                Step::new(
-                    ID,
-                    format!(
-                        "Compile the XDP ingress program and attach it: {}",
-                        said.join(" ")
-                    ),
-                    LIMIT,
-                ),
-                Step::writes,
+        let step = Step::new(
+            ID,
+            format!(
+                "Compile the XDP ingress program and attach it: {}",
+                said.join(" ")
+            ),
+            LIMIT,
+        );
+        // The four account files it reads to choose the account's ids and
+        // writes its lines into.
+        let step = account::DATABASES.iter().fold(step, |step, file| {
+            step.reads(Place::path(file)).writes(Place::path(file))
+        });
+        let step = units(&attachments)
+            .iter()
+            .flat_map(systemd::written_by)
+            .chain(systemd::written_at_boot(PINS))
+            .chain(
+                [UNIT, ASSESSMENT]
+                    .into_iter()
+                    .flat_map(systemd::made_a_boot_check),
             )
+            .chain(
+                attachments
+                    .iter()
+                    .map(|attachment| systemd::upholding(&device(&attachment.interface))),
+            )
+            .fold(step, Step::writes)
             .writes(Place::path(OBJECT))
             .writes(Place::path(VLAN_OFFLOADS[0]))
             .writes(Place::path(VLAN_OFFLOADS[1]))
+            .writes(Place::path(FOLLOWING))
             .with("attachments", said.join(" "))
             .with("sources", hex::encode(sources_hash()));
         Ok(vec![step])
     }
 
-    /// The step, its object held to the digest `atomos-node` pins.
+    /// The step, its object held to the digest `atomos-ingress` pins.
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         self.laid(step, build, OBJECT_SHA256)
     }
@@ -210,7 +287,39 @@ impl Ingress {
             let laid = build.image.write(path, VLAN_OFFLOAD_TEXT.as_bytes(), 0o644);
             laid.map_err(|error| Error::tree(ID, "the VLAN offload's drop-in", error))?;
         }
-        systemd::install(build.image, &unit(&attachments))
+        let ids = account::install(build.image, &Account::service(ACCOUNT))?;
+        systemd::bpf(
+            build.image,
+            PINS,
+            (ids.uid, ids.gid),
+            "The XDP ingress program's pins",
+        )?;
+        for service in units(&attachments) {
+            systemd::install(build.image, &service)?;
+        }
+        // Each network's unit upheld by its interface's device: started
+        // whenever the device is there and the unit is not.
+        for attachment in &attachments {
+            systemd::upheld(
+                build.image,
+                &device(&attachment.interface),
+                &instance(&attachment.interface),
+                "the ingress program protects a network whenever its interface is there",
+            )?;
+        }
+        // The program loaded, and the boot's assessment passed: what a
+        // version on trial falls back without.
+        for check in [UNIT, ASSESSMENT] {
+            systemd::boot_critical(build.image, check)?;
+        }
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: FOLLOWING.to_owned(),
+                contents: following(&attachments),
+                because: "the ingress program follows an interface that appears anew".to_owned(),
+            },
+        )
     }
 }
 
@@ -227,14 +336,14 @@ fn held_to(object: &[u8], pinned: &str) -> Result<(), Error> {
         return Ok(());
     }
     Err(unsupported(format!(
-        "the compiled XDP object has the SHA-256 {digest}, where atomos-node pins {pinned}: \
+        "the compiled XDP object has the SHA-256 {digest}, where atomos-ingress pins {pinned}: \
          the sources or the compiler changed, and the object is laid only once its digest is \
-         reviewed and pinned anew in atomos-node's xdp/layout.rs (decision 0086)"
+         reviewed and pinned anew in atomos-ingress's xdp/layout.rs (decision 0086)"
     )))
 }
 
-/// The attachments the step names, as `atomos-node` reads them.
-fn attachments_of(step: &Step) -> Result<Vec<String>, Error> {
+/// The attachments the step names, as `atomos-ingress` reads them.
+fn attachments_of(step: &Step) -> Result<Vec<Attachment>, Error> {
     let Some(said) = step.inputs.get("attachments") else {
         return Err(unsupported(
             "a step with no attachments in it, which the planner does not produce".to_owned(),
@@ -242,42 +351,231 @@ fn attachments_of(step: &Step) -> Result<Vec<String>, Error> {
     };
     said.split(' ')
         .map(|word| {
-            atomos_node::xdp::read(word)
-                .map(|attachment| attachment.to_string())
+            atomos_ingress::xdp::read(word)
                 .map_err(|error| unsupported(atomos_journal::said(&error)))
         })
         .collect()
 }
 
-/// The unit that loads the program and keeps it attached: a member of
-/// Kea's group where an attachment limits DHCP, to read its leases.
-fn unit(attachments: &[String]) -> Service {
-    let mut argv = vec![PROGRAM, "xdp"];
-    argv.extend(attachments.iter().map(String::as_str));
-    let leases = attachments
+/// The units of `attachments`: the one that loads the program, one for
+/// each network that attaches it, the one that assesses the boot, and --
+/// where DHCP is limited -- the one that tells it the clients that hold a
+/// lease.
+#[must_use]
+pub fn units(attachments: &[Attachment]) -> Vec<Service> {
+    let served: Vec<&Attachment> = attachments
         .iter()
-        .any(|attachment| attachment.contains('@'));
+        .filter(|attachment| attachment.protections.contains(&Protection::Dhcp))
+        .collect();
+    let mut wanted: Vec<String> = attachments
+        .iter()
+        .map(|attachment| instance(&attachment.interface))
+        .collect();
+    if !served.is_empty() {
+        wanted.push(CLIENTS.to_owned());
+    }
+    let mut out = vec![loader(wanted)];
+    out.extend(attachments.iter().map(attaching));
+    out.push(assessing(attachments));
+    if !served.is_empty() {
+        out.push(clients(&served));
+    }
+    out
+}
+
+/// What a unit of the program's that holds `CAP_BPF` is: a oneshot that
+/// stays active once it has exited, as the account that owns the pins,
+/// with the capabilities loading and attaching take and the `bpf` call,
+/// writing the pins and nothing else of the machine's -- and started once,
+/// its failure said and kept.
+fn privileged(name: &str, description: &str, argv: &[&str], network: Network) -> Service {
     Service {
+        kind: Kind::Standing,
+        restart: Restart::Never,
+        user: User::Fixed(ACCOUNT.to_owned()),
         capabilities: vec![Capability::LoadPrograms, Capability::ManageNetwork],
-        groups: if leases {
-            vec![crate::kea::GROUP.to_owned()]
-        } else {
-            Vec::new()
+        writable: vec![PINS.to_owned()],
+        mounts: vec![PINS.to_owned()],
+        limits: systemd::Limits {
+            memory: Some("64M".to_owned()),
+            tasks: Some(4),
+            ..systemd::Limits::default()
         },
+        ..Service::new(name, description)
+            .running(argv)
+            .reaching(network)
+            .excepted(Exception::PacketFilter)
+    }
+}
+
+/// The unit that loads the program and pins it, in a network namespace of
+/// its own -- loading reaches no interface -- and takes every pin away as
+/// it stops; started at boot, with every unit in `wanted`.
+fn loader(wanted: Vec<String>) -> Service {
+    Service {
+        stop_after: vec![vec![PROGRAM.to_owned(), "unload".to_owned()]],
+        wants: wanted,
+        ..privileged(
+            UNIT.trim_end_matches(".service"),
+            "Load the XDP ingress program in front of the network stack",
+            &[PROGRAM, "load"],
+            Network::None,
+        )
+        .wanted_by("multi-user.target")
+    }
+}
+
+/// The unit that attaches the program for the network of `attachment`, in
+/// the machine's network namespace, once the program is loaded and the
+/// network's interface is there -- bound to its device, stopped whenever
+/// it goes; its statement in a runtime directory of its own, which systemd
+/// takes away with the unit. Stopped and started again with the program's
+/// loader.
+fn attaching(attachment: &Attachment) -> Service {
+    let said = attachment.to_string();
+    let interface = &attachment.interface;
+    let name = instance(interface);
+    Service {
+        stop_after: vec![vec![PROGRAM.to_owned(), "detach".to_owned(), said.clone()]],
+        directories: systemd::Directories {
+            runtime: vec![format!(
+                "{}/{interface}",
+                atomos_ingress::protected::DIRECTORY.trim_start_matches("/run/")
+            )],
+            ..systemd::Directories::default()
+        },
+        requires: vec![UNIT.to_owned()],
+        bound_to: vec![device(interface)],
+        after: vec![UNIT.to_owned(), device(interface)],
+        part_of: vec![UNIT.to_owned()],
+        ..privileged(
+            name.trim_end_matches(".service"),
+            &format!("Protect {interface} by the XDP ingress program"),
+            &[PROGRAM, "attach", &said],
+            Network::Interfaces,
+        )
+    }
+}
+
+/// The unit that assesses the boot (`atomos-ingress assess`): once every
+/// network's unit -- each wanted -- and its Kea had their start, as the account that owns
+/// the pins, with no capability, in the machine's network namespace with
+/// no address family -- reading what the kernel runs on each interface,
+/// with the `bpf` call that opens a pinned table and reads it
+/// ([`Exception::PacketFilterTable`]). A oneshot that stays active: its
+/// failure is the boot's. Run at every boot, so that a missing card is said
+/// at every boot; ordered before `boot-complete.target`, which a version on
+/// trial waits for.
+fn assessing(attachments: &[Attachment]) -> Service {
+    let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
+    let mut argv = vec![PROGRAM, "assess"];
+    argv.extend(said.iter().map(String::as_str));
+    // Each network's unit wanted, so that the assessment waits for its start
+    // -- and for its Kea's, which the unit wants -- or for the device it is
+    // bound to not to come: ordered after alone, it would judge a network
+    // whose unit udev had not queued yet.
+    let wants: Vec<String> = attachments
+        .iter()
+        .map(|attachment| instance(&attachment.interface))
+        .collect();
+    let mut after = vec![UNIT.to_owned()];
+    for attachment in attachments {
+        after.push(instance(&attachment.interface));
+        if attachment.protections.contains(&Protection::Dhcp) {
+            after.push(atomos_config::expectations::kea_unit(&attachment.interface));
+        }
+    }
+    Service {
+        kind: Kind::Standing,
+        restart: Restart::Never,
+        user: User::Fixed(ACCOUNT.to_owned()),
+        wants,
+        after,
+        before: vec!["boot-complete.target".to_owned()],
+        readable: vec![PINS.to_owned()],
+        mounts: vec![PINS.to_owned()],
+        limits: systemd::Limits {
+            memory: Some("64M".to_owned()),
+            tasks: Some(4),
+            time: Some("5min".to_owned()),
+            ..systemd::Limits::default()
+        },
+        ..Service::new(
+            ASSESSMENT.trim_end_matches(".service"),
+            "Assess the networks the XDP ingress program protects",
+        )
+        .running(&argv)
+        .reaching(Network::Interfaces)
+        .excepted(Exception::PacketFilterTable)
+        .wanted_by("multi-user.target")
+    }
+}
+
+/// The unit that tells the program the clients that hold a lease on the
+/// networks of `served`: a user of the moment, with no capability and no
+/// network, in Kea's group to read its leases and in the account's to
+/// write the one table the pins' file system hands it -- and nothing of
+/// Kea's but its leases: its configuration and its runtime hidden. Stopped
+/// and started again with the program's loader, without which it has no
+/// table. Ready once it told the program the first time, alive at every
+/// turn after: hung or failed, started again after a wait that grows.
+fn clients(served: &[&Attachment]) -> Service {
+    let said: Vec<String> = served.iter().map(ToString::to_string).collect();
+    let mut argv = vec![PROGRAM, "clients"];
+    argv.extend(said.iter().map(String::as_str));
+    Service {
+        kind: Kind::Notify,
+        watchdog: Some(WATCHDOG.to_owned()),
+        restart: Restart::Recovering(RECOVERY),
+        groups: vec![ACCOUNT.to_owned(), crate::kea::GROUP.to_owned()],
+        hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
+        requires: vec![UNIT.to_owned()],
+        after: vec![UNIT.to_owned()],
+        part_of: vec![UNIT.to_owned()],
         limits: systemd::Limits {
             memory: Some("64M".to_owned()),
             tasks: Some(4),
             ..systemd::Limits::default()
         },
         ..Service::new(
-            UNIT.trim_end_matches(".service"),
-            "Drop before the network stack what the ruleset drops anyway",
+            CLIENTS.trim_end_matches(".service"),
+            "Tell the XDP ingress program the clients that hold a lease",
         )
         .running(&argv)
-        .reaching(Network::Interfaces)
-        .excepted(Exception::PacketFilter)
-        .wanted_by("multi-user.target")
+        .reaching(Network::Unix)
+        .excepted(Exception::PacketFilterTable)
     }
+}
+
+/// The rule that starts a network's unit again whenever a card it arrives
+/// on appears while the network's interface is there and is not the card
+/// itself -- by the identity the machine's binding gives the card: its
+/// hardware address, or its PCI slot, an ancestor's. A bond's card plugged
+/// in again is no new interface of the bond's, which stays and keeps the
+/// unit up, and the program, judging the bond's networks on its cards, is
+/// attached to the card anew. The interface's own appearance is its
+/// device's to answer ([`systemd::upheld`]): a `systemctl` run from a rule
+/// runs while udev still handles the event, before systemd has the device,
+/// and a start then fails its binding (the router's boot, 2026-12-16).
+fn following(attachments: &[Attachment]) -> String {
+    let mut out = String::new();
+    for attachment in attachments {
+        let interface = &attachment.interface;
+        let unit = instance(interface);
+        for socket in &attachment.sockets {
+            let card = socket.strip_prefix("pci-").map_or_else(
+                || format!("ATTR{{address}}==\"{socket}\""),
+                |slot| format!("KERNELS==\"{slot}\""),
+            );
+            let _ = writeln!(
+                out,
+                "ACTION==\"add\", SUBSYSTEM==\"net\", {card}, NAME!=\"{interface}\", \
+                 TEST==\"/sys/class/net/{interface}\", \
+                 RUN+=\"/usr/bin/systemctl --no-block restart {unit}\""
+            );
+        }
+    }
+    out
 }
 
 /// What the sources hash to: the step says it, so that a change to the
@@ -399,6 +697,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Mutex, PoisonError};
 
+    use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Package, Pinned};
     use atomos_modulekit::module::{Error, Module};
@@ -408,7 +707,6 @@ mod tests {
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
-    use atomos_node::xdp::layout::{OBJECT, OBJECT_SHA256};
 
     use super::{COMPILED, ID, Ingress, LIMIT, WORK, commands, key};
 
@@ -604,7 +902,7 @@ mod tests {
     }
 
     /// `step` run with `facility`, a compile held to `pinned`, or to the
-    /// digest `atomos-node` pins where that is none: what it came to, and
+    /// digest `atomos-ingress` pins where that is none: what it came to, and
     /// the image.
     fn ran_pinned(
         facility: Option<&Workshop>,
@@ -633,22 +931,88 @@ mod tests {
     #[test]
     fn the_object_is_compiled_once_kept_and_laid_where_the_loader_reads_it() {
         let workshop = Workshop::default();
-        let (done, image) = ran(Some(&workshop), &step(Some("lan=early,dhcp@192.168.10.0")));
+        let (done, image) = ran(
+            Some(&workshop),
+            &step(Some(
+                "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
+                 2:voice/30+52:54:00:00:00:07=early",
+            )),
+        );
         done.expect("the step runs");
         assert_eq!(image.read(OBJECT), Some(COMPILED_BYTES));
-        let unit = String::from_utf8_lossy(
-            image
-                .read("/etc/systemd/system/atomos-node.service")
-                .expect("the unit"),
-        )
-        .into_owned();
+        let text = |path: &str| {
+            String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
+                .into_owned()
+        };
+        // The loader: the program loaded and pinned, every network's unit
+        // and the clients' wanted with it, its pins taken away as it stops.
+        let loader = text("/etc/systemd/system/atomos-ingress.service");
+        for line in [
+            "\nType=oneshot\n",
+            "\nRemainAfterExit=yes\n",
+            "\nUser=atomos-ingress\n",
+            "\nExecStart=/usr/lib/atomos/atomos-ingress load\n",
+            "\nExecStopPost=/usr/lib/atomos/atomos-ingress unload\n",
+            "\nWants=atomos-ingress@lan.service atomos-ingress@voice.service \
+             atomos-ingress-clients.service\n",
+            "\nPrivateNetwork=yes\n",
+            "\nRequiresMountsFor=/run/atomos-ingress/bpf\n",
+        ] {
+            assert!(loader.contains(line), "{line:?} in:\n{loader}");
+        }
+        // Each network's: attached for it, after the program and its
+        // interface, bound to the interface, stopped and started again with
+        // the program.
+        let attaching = text("/etc/systemd/system/atomos-ingress@voice.service");
+        for line in [
+            "\nExecStart=/usr/lib/atomos/atomos-ingress attach \
+             2:voice/30+52:54:00:00:00:07=early\n",
+            "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach \
+             2:voice/30+52:54:00:00:00:07=early\n",
+            "\nRequires=atomos-ingress.service\n",
+            "\nBindsTo=sys-subsystem-net-devices-voice.device\n",
+            "\nAfter=atomos-ingress.service sys-subsystem-net-devices-voice.device\n",
+            "\nPartOf=atomos-ingress.service\n",
+            "\nRuntimeDirectory=atomos-ingress/protected/voice\n",
+        ] {
+            assert!(attaching.contains(line), "{line:?} in:\n{attaching}");
+        }
+        assert!(!attaching.contains("PrivateNetwork=yes"), "{attaching}");
+        // The pins' file system, the account's.
+        let mount = text("/etc/systemd/system/run-atomos\\x2dingress-bpf.mount");
+        assert!(mount.contains("\nType=bpf\n"), "{mount}");
         assert!(
-            unit.contains(
-                "\nExecStart=/usr/lib/atomos/atomos-node xdp lan=early,dhcp@192.168.10.0\n"
-            ),
-            "{unit}"
+            text("/etc/passwd")
+                .lines()
+                .any(|line| line.starts_with("atomos-ingress:")),
+            "the account"
         );
-        assert!(unit.contains("\nSupplementaryGroups=_kea\n"), "{unit}");
+        let rule = text(super::FOLLOWING);
+        // Its interface's appearance is its device's to answer: the device
+        // upholds the unit, and no rule runs a start as udev handles it.
+        assert!(!rule.contains("NAME==\"lan\""), "{rule}");
+        for interface in ["lan", "voice"] {
+            let upholding = text(&atomos_ingress::program::upholding(interface));
+            assert!(
+                upholding.starts_with(
+                    "# Written by atomos: the ingress program protects a network whenever its \
+                     interface is there.\n"
+                ) && upholding
+                    .ends_with(&format!("\nUpholds=atomos-ingress@{interface}.service\n")),
+                "{upholding}"
+            );
+        }
+        // A card a network arrives on, by its slot or its address: started
+        // again where the network's interface is there and is not the card.
+        for line in [
+            "KERNELS==\"0000:00:03.0\", NAME!=\"lan\", TEST==\"/sys/class/net/lan\", \
+             RUN+=\"/usr/bin/systemctl --no-block restart atomos-ingress@lan.service\"",
+            "ATTR{address}==\"52:54:00:00:00:07\", NAME!=\"voice\", \
+             TEST==\"/sys/class/net/voice\", \
+             RUN+=\"/usr/bin/systemctl --no-block restart atomos-ingress@voice.service\"",
+        ] {
+            assert!(rule.contains(line), "{line:?} in:\n{rule}");
+        }
         for path in super::VLAN_OFFLOADS {
             assert_eq!(image.read(path), Some(super::VLAN_OFFLOAD_TEXT.as_bytes()));
         }
@@ -669,14 +1033,94 @@ mod tests {
     }
 
     #[test]
+    fn the_clients_teller_and_the_boot_s_assessment_are_confined_and_checked() {
+        let workshop = Workshop::default();
+        let (done, image) = ran(
+            Some(&workshop),
+            &step(Some(
+                "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
+                 2:voice/30+52:54:00:00:00:07=early",
+            )),
+        );
+        done.expect("the step runs");
+        let text = |path: &str| {
+            String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
+                .into_owned()
+        };
+        // The clients': no capability, Kea's group and the pins', nothing
+        // else of Kea's; ready once it told the program, watched, and
+        // started again for as long as it fails.
+        let clients = text("/etc/systemd/system/atomos-ingress-clients.service");
+        for line in [
+            "\nExecStart=/usr/lib/atomos/atomos-ingress clients \
+             1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0\n",
+            "\nSupplementaryGroups=atomos-ingress _kea\n",
+            "\nDynamicUser=yes\n",
+            "\nCapabilityBoundingSet=\n",
+            "\nType=notify\n",
+            "\nWatchdogSec=1min\n",
+            "\nRestart=on-failure\n",
+            "\nStartLimitIntervalSec=0\n",
+            "\nInaccessiblePaths=-/etc/kea -/run/kea\n",
+            "\nRestrictAddressFamilies=AF_UNIX\n",
+            "\nAfter=atomos-ingress.service\n",
+        ] {
+            assert!(clients.contains(line), "{line:?} in:\n{clients}");
+        }
+        // The boot's assessment: every network's unit and Kea first, as the
+        // account with no capability, before the boot is complete -- a
+        // check of it, as the loader is.
+        let assessing = text("/etc/systemd/system/atomos-ingress-assessment.service");
+        for line in [
+            "\nExecStart=/usr/lib/atomos/atomos-ingress assess \
+             1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
+             2:voice/30+52:54:00:00:00:07=early\n",
+            "\nAfter=atomos-ingress.service atomos-ingress@lan.service atomos-kea@lan.service \
+             atomos-ingress@voice.service\n",
+            "\nWants=atomos-ingress@lan.service atomos-ingress@voice.service\n",
+            "\nBefore=boot-complete.target\n",
+            "\nUser=atomos-ingress\n",
+            "\nCapabilityBoundingSet=\n",
+            "\nRestrictAddressFamilies=none\n",
+            "\nWantedBy=multi-user.target\n",
+        ] {
+            assert!(assessing.contains(line), "{line:?} in:\n{assessing}");
+        }
+        assert!(!assessing.contains("PrivateNetwork=yes"), "{assessing}");
+        for check in [
+            "atomos-ingress.service",
+            "atomos-ingress-assessment.service",
+        ] {
+            assert!(
+                image.exists(&format!(
+                    "/etc/systemd/system/boot-complete.target.requires/{check}"
+                )),
+                "{check} a check of the boot"
+            );
+            assert!(image.exists(&format!(
+                "/etc/systemd/system/{check}.d/10-atomos-boot-check.conf"
+            )));
+        }
+    }
+
+    #[test]
     fn a_kept_object_is_laid_and_nothing_is_compiled() {
         let workshop = Workshop {
             kept: Some(b"\x7fELF kept"),
             ..Workshop::default()
         };
-        let (done, image) = ran(Some(&workshop), &step(Some("uplink=early")));
+        let (done, image) = ran(Some(&workshop), &step(Some("1:uplink=early")));
         done.expect("the step runs");
         assert_eq!(image.read(OBJECT), Some(&b"\x7fELF kept"[..]));
+        // Where no DHCP is limited, nobody is told clients.
+        let unit = String::from_utf8_lossy(
+            image
+                .read("/etc/systemd/system/atomos-ingress.service")
+                .expect("the unit"),
+        )
+        .into_owned();
+        assert!(!unit.contains("clients"), "{unit}");
+        assert!(!image.exists("/etc/systemd/system/atomos-ingress-clients.service"));
         assert_eq!(
             workshop
                 .compiler
@@ -725,7 +1169,7 @@ mod tests {
                 "the compiler made no ingress.o",
             ),
         ] {
-            let (done, image) = ran(Some(&workshop), &step(Some("lan=early")));
+            let (done, image) = ran(Some(&workshop), &step(Some("1:lan=early")));
             let said = said(done);
             assert!(said.contains(expected), "{said}");
             assert!(image.read(OBJECT).is_none(), "{said}");
@@ -735,14 +1179,14 @@ mod tests {
     #[test]
     fn a_compile_of_another_digest_than_the_pinned_one_is_refused_and_never_kept() {
         // The stand-in compiler's object is no compile of the sources: held
-        // to the digest atomos-node pins, it is refused, naming both
+        // to the digest atomos-ingress pins, it is refused, naming both
         // digests, and neither laid nor kept.
         let workshop = Workshop::default();
-        let (done, image) = ran_pinned(Some(&workshop), &step(Some("lan=early")), None);
+        let (done, image) = ran_pinned(Some(&workshop), &step(Some("1:lan=early")), None);
         let said = said(done);
         assert!(
             said.contains(&format!(
-                "the compiled XDP object has the SHA-256 {}, where atomos-node pins \
+                "the compiled XDP object has the SHA-256 {}, where atomos-ingress pins \
                  {OBJECT_SHA256}",
                 digest(COMPILED_BYTES)
             )),
@@ -762,7 +1206,7 @@ mod tests {
         changed[1] ^= 1;
         let (done, _) = ran_pinned(
             Some(&Workshop::default()),
-            &step(Some("lan=early")),
+            &step(Some("1:lan=early")),
             Some(&digest(&changed)),
         );
         let refused = atomos_journal::said(&done.expect_err("refused"));
@@ -834,7 +1278,7 @@ mod tests {
         let mut image = Rootfs::new();
         let (sources, written) = (Sources::new("."), Written::default());
         let done = Ingress.run(
-            &step(Some("lan=early")),
+            &step(Some("1:lan=early")),
             &mut Build {
                 image: &mut image,
                 sources: &sources,
@@ -847,10 +1291,10 @@ mod tests {
 
     #[test]
     fn a_build_without_a_facility_or_a_step_without_its_attachments_is_refused() {
-        assert!(said(ran(None, &step(Some("lan=early"))).0).contains("no build facility"));
+        assert!(said(ran(None, &step(Some("1:lan=early"))).0).contains("no build facility"));
         let workshop = Workshop::default();
         assert!(said(ran(Some(&workshop), &step(None)).0).contains("no attachments"));
-        assert!(said(ran(Some(&workshop), &step(Some("lan=boot"))).0).contains("boot"));
+        assert!(said(ran(Some(&workshop), &step(Some("1:lan=boot"))).0).contains("boot"));
     }
 
     #[test]
@@ -881,7 +1325,7 @@ mod tests {
         assert_eq!(
             words,
             "env -C /usr/src/atomos-xdp clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall \
-             -Wextra -Werror -c ingress.c -o ingress.o"
+             -Wextra -Werror -mllvm -no-stack-slot-sharing -c ingress.c -o ingress.o"
         );
     }
 }

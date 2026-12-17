@@ -82,36 +82,67 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
         "{served}"
     );
     assert!(!served.contains("external"), "{served}");
-    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
-    assert!(
-        kea.contains("\"interfaces\": [\n            \"private\"\n        ]"),
-        "{kea}"
-    );
+    let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
+    // The network's interface, by name, and no other (decision 0086).
+    assert!(kea.contains("\"interfaces\": [ \"private\" ],"), "{kea}");
     assert!(!kea.contains("external"), "{kea}");
 }
 
 #[test]
-fn a_server_starts_once_every_interface_it_serves_is_there() {
-    // Kea refuses a configuration that names an interface it cannot find:
-    // skipped while one is missing, and started as the last appears.
+fn each_network_s_kea_is_bound_to_the_network_s_unit_and_no_other() {
+    // Decision 0086 and the resilience research's G2: one Kea for each
+    // network, started once the program protects it, stopped whenever it
+    // does not -- the interface gone with its device -- and never waiting
+    // for, or stopped with, another network's.
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
-    let conditions = text(
-        &image,
-        "/etc/systemd/system/kea-dhcp4-server.service.d/10-atomos.conf",
-    );
-    assert!(
-        conditions.contains("\nConditionPathExists=\nConditionPathExists=/sys/class/net/private\n"),
-        "{conditions}"
-    );
+    let unit = text(&image, "/etc/systemd/system/atomos-kea@private.service");
+    for line in [
+        "\nBindsTo=atomos-ingress@private.service\n",
+        "\nAfter=atomos-ingress@private.service\n",
+        "\nStartLimitIntervalSec=0\n",
+        "\nExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-private.conf\n",
+        "\nRestart=on-failure\n",
+        "\nUser=_kea\n",
+        "\nEnvironment=KEA_LOCKFILE_DIR=none\n",
+        "\nEnvironment=KEA_PIDFILE_DIR=/run/kea/private\n",
+        "\nStateDirectory=kea\n",
+        "\nRuntimeDirectory=kea/private\n",
+        "\nStateDirectoryMode=0750\n",
+        "\nUMask=0027\n",
+        "\nRestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK\n",
+        "\nAmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW\n",
+        "\nWantedBy=atomos-ingress@private.service\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(!unit.contains("PrivateNetwork="), "{unit}");
     assert!(
         image.exists(
-            "/etc/systemd/system/sys-subsystem-net-devices-private.device.wants/\
-             kea-dhcp4-server.service"
+            "/etc/systemd/system/atomos-ingress@private.service.wants/atomos-kea@private.service"
         ),
-        "started by its interface's device"
+        "wanted by the network's unit"
+    );
+    let protecting = text(&image, "/etc/systemd/system/atomos-ingress@private.service");
+    assert!(
+        protecting.contains("\nBindsTo=sys-subsystem-net-devices-private.device\n"),
+        "{protecting}"
+    );
+    // Debian's one Kea for every network, never enabled; nothing laid over
+    // it. The device's unit only upholds the network's: it waits no longer
+    // than systemd waits for any.
+    assert!(!image.exists("/etc/systemd/system/multi-user.target.wants/kea-dhcp4-server.service"));
+    assert!(!image.exists("/etc/systemd/system/kea-dhcp4-server.service.d"));
+    assert!(!image.exists("/etc/kea/kea-dhcp4.conf"));
+    assert_eq!(
+        text(&image, &atomos_ingress::program::upholding("private"))
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>(),
+        ["[Unit]", "Upholds=atomos-ingress@private.service"],
+        "the device waited for as long as systemd waits for any"
     );
     assert_eq!(
-        atomos_modules::kea::device("lan-ber"),
+        atomos_ingress::program::device("lan-ber"),
         "sys-subsystem-net-devices-lan\\x2dber.device",
         "a hyphen, as systemd escapes a path"
     );
@@ -170,7 +201,7 @@ fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
     let joined = gateway(&joined(PROJECT), &format!("{GATEWAY}{JOINED}"));
     let alone = common::build_on(PROJECT, GATEWAY, &Nothing);
     assert_eq!(text(&joined, SERVED), text(&alone, SERVED));
-    let kea = text(&joined, "/etc/kea/kea-dhcp4.conf");
+    let kea = text(&joined, "/etc/kea/kea-dhcp4-private.conf");
     assert!(!kea.contains("-wg"), "{kea}");
 }
 
@@ -186,7 +217,7 @@ fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
         pooled.contains("\"subnet\": \"192.168.10.0/24\""),
         "{pooled}"
     );
-    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
     assert!(kea.contains("\"authoritative\": true"), "{kea}");
     // An interface whose address comes after Kea started is served once it
     // has: Kea opens no socket where there is none, and tries again.
@@ -276,11 +307,19 @@ fn two_networks_we_run_each_tell_their_own_clients_their_own_things() {
     let served = text(&image, "/etc/unbound/atomos.d/10-guest.conf");
     assert!(served.contains("\n    interface: 10.20.30.1\n"), "{served}");
     assert!(!served.contains("192.168.10"), "{served}");
-    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
-    assert!(
-        kea.contains("            \"private\",\n            \"guest\"\n"),
-        "both, in the configuration's order:\n{kea}"
-    );
+    // Each its own Kea's, on its interface alone and into a file of its
+    // own.
+    for network in ["private", "guest"] {
+        let read = text(&image, &format!("/etc/kea/kea-dhcp4-{network}.conf"));
+        for line in [
+            format!("\n        \"interfaces\": [ \"{network}\" ],\n"),
+            format!("\n        \"name\": \"/var/lib/kea/kea-leases4-{network}.csv\",\n"),
+            format!("\n        <?include \"/etc/kea/subnets/{network}.json\"?>\n"),
+        ] {
+            assert!(read.contains(&line), "{line:?} in:\n{read}");
+        }
+        assert!(image.exists(&format!("/etc/systemd/system/atomos-kea@{network}.service")));
+    }
 }
 
 #[test]
@@ -363,7 +402,7 @@ fn a_network_served_without_a_pool_hands_nothing_out() {
     );
     assert!(image.exists(SERVED));
     assert!(!image.exists("/etc/kea"));
-    assert!(!image.exists("/etc/systemd/system/kea-dhcp4-server.service.d"));
+    assert!(!image.exists("/etc/systemd/system/atomos-kea@private.service"));
 }
 
 // --- what a step is ----------------------------------------------------
@@ -1104,7 +1143,7 @@ fn a_machine_that_serves_a_network_asks_its_own_resolver() {
         loopback.contains("\n    interface: 127.0.0.1\n"),
         "{loopback}"
     );
-    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
     assert!(
         !kea.contains("\"lo\""),
         "and no DHCP there, which would be a server nobody can use:\n{kea}"
@@ -1164,7 +1203,7 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
         );
     }
     for line in [
-        "\nleases=/var/lib/kea/kea-leases4.csv\n",
+        "\nleases='/var/lib/kea/kea-leases4-private.csv'\n",
         "\nnames=/etc/atomos/lease-names\n",
         "\nttl=300\n",
     ] {
@@ -1178,7 +1217,7 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
             & 0o777,
         0o755
     );
-    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
     assert!(!kea.contains("hooks-libraries"), "{kea}");
     assert!(kea.contains("\"ddns-send-updates\": false,"), "{kea}");
     assert!(
@@ -1347,22 +1386,57 @@ fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_onc
 }
 
 #[test]
-fn kea_is_restarted_when_an_interface_it_serves_is_made_again() {
+fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew() {
     // Measured (kea.md): a socket bound to an interface made again answers
-    // nobody until Kea starts again.
+    // nobody until Kea starts again; and an interface made again is another
+    // one, which the program is attached for anew. The interface gone stops
+    // the network's unit bound to it, and Kea bound to that; appearing, it
+    // wants the unit, which systemd starts once it has the device -- the
+    // router's boot found a restart run from the rule failing its binding --
+    // and Kea, wanted by the unit, after it.
     let (project, source) = every_served_shape();
     let image = gateway(&project, &source);
-    let rule = text(&image, atomos_modules::kea::FOLLOWING);
-    for network in ["private", "guests"] {
-        for key in ["NAME", "KERNEL"] {
-            let line = format!(
-                "\nACTION==\"add\", SUBSYSTEM==\"net\", {key}==\"{network}\", \
-                 RUN+=\"/usr/bin/systemctl --no-block try-restart kea-dhcp4-server.service\"\n"
-            );
-            assert!(rule.contains(&line), "{line:?} in:\n{rule}");
-        }
+    // Upheld by its device, whenever it is there: never a start run from
+    // a rule as udev handles the interface's appearance.
+    for network in ["private", "guests", "lab"] {
+        let upholding = text(&image, &atomos_ingress::program::upholding(network));
+        assert!(
+            upholding.contains(&format!("\nUpholds=atomos-ingress@{network}.service\n")),
+            "{upholding}"
+        );
     }
-    assert!(!rule.contains("\"lab\""), "served without a pool:\n{rule}");
+    let rule = text(&image, atomos_modules::ingress::FOLLOWING);
+    assert!(!rule.contains("NAME==\""), "{rule}");
+    assert!(
+        !rule.contains("kea-dhcp4-server"),
+        "Kea is never started alone:\n{rule}"
+    );
+}
+
+#[test]
+fn kea_answers_only_where_the_ingress_program_protects() {
+    // Decision 0086: each served network's Kea bound to the network's unit
+    // of the program -- the VLAN's among them -- and to no other.
+    let (project, source) = every_served_shape();
+    let image = gateway(&project, &source);
+    for network in ["private", "guests"] {
+        let unit = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-kea@{network}.service"),
+        );
+        let bound: Vec<&str> = unit
+            .lines()
+            .filter(|line| line.starts_with("BindsTo=") || line.starts_with("After="))
+            .collect();
+        assert_eq!(
+            bound,
+            [
+                format!("BindsTo=atomos-ingress@{network}.service"),
+                format!("After=atomos-ingress@{network}.service"),
+            ],
+            "{unit}"
+        );
+    }
 }
 
 // --- what Unbound and Kea themselves say (§7) ---------------------------
@@ -1531,19 +1605,34 @@ fn kea_reads_every_file_this_build_writes_for_it() {
         let at = temporary.path();
         laid_out(image, &["etc/kea/"], at);
         std::fs::create_dir(at.join("run")).expect("a directory");
-        let interfaces: Vec<String> = image
+        let networks: Vec<String> = image
             .entries()
             .keys()
             .filter_map(|path| path.strip_prefix("etc/kea/subnets/")?.strip_suffix(".json"))
+            .map(str::to_owned)
+            .collect();
+        let interfaces: Vec<String> = networks
+            .iter()
             .map(|network| format!("ip link add {network} type dummy && ip link set {network} up"))
             .collect();
         assert!(!interfaces.is_empty(), "shape {shape}");
+        // Each network's Kea's configuration, as its unit starts it.
+        let tested: Vec<String> = networks
+            .iter()
+            .map(|network| {
+                format!(
+                    "KEA_LOCKFILE_DIR=none KEA_PIDFILE_DIR={}/run kea-dhcp4 -t \
+                     /etc/kea/kea-dhcp4-{network}.conf",
+                    at.display()
+                )
+            })
+            .collect();
         let (read, said) = contained(
             &[],
             &format!(
-                "mount --bind {at}/etc/kea /etc/kea && {} && KEA_LOCKFILE_DIR={at}/run \
-             KEA_PIDFILE_DIR={at}/run kea-dhcp4 -t /etc/kea/kea-dhcp4.conf",
+                "mount --bind {at}/etc/kea /etc/kea && {} && {}",
                 interfaces.join(" && "),
+                tested.join(" && "),
                 at = at.display(),
             ),
         );
@@ -1572,7 +1661,7 @@ fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
     let unbound = confined(image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
     let kea = confined(
         image,
-        "/etc/systemd/system/kea-dhcp4-server.service.d/90-atomos-hardening.conf",
+        "/etc/systemd/system/atomos-kea@lan.service",
         &at.join("kea.bpf"),
     );
     let naming = confined(image, NAMING, &at.join("naming.bpf"));
@@ -1598,7 +1687,7 @@ until_asked() {{ i=0; while [ \"$(asked $2)\" != \"$3\" ] && [ $i -lt 200 ]; do 
 sleep 0.1; done; echo \"$1=$(asked $2)\"; }}
 held() {{ if unbound-control list_local_data | grep -q \"$2\"; then echo \"$1=held\"; else echo \
 \"$1=none\"; fi; }}
-mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea /run/lock/kea
+mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea/lan
 printf '#!/bin/sh\\n[ \"$1\" = bound ] && ip address replace \"$ip/$mask\" dev \"$interface\"\\nexit 0\\n' \
 > /run/bound && chmod 755 /run/bound
 mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names
@@ -1609,11 +1698,11 @@ unshare --net sleep 600 & client=$!
 sleep 0.3 && ip link set client netns $client
 ip address add 192.168.10.1/24 dev lan && ip link set lan up
 nsenter -t $client -n ip link set lo up && nsenter -t $client -n ip link set client up
-dhcp() {{ {kea} env KEA_LOCKFILE_DIR=/run/lock/kea KEA_PIDFILE_DIR=/run/kea \
-kea-dhcp4 -c /etc/kea/kea-dhcp4.conf \
+dhcp() {{ {kea} env KEA_LOCKFILE_DIR=none KEA_PIDFILE_DIR=/run/kea/lan \
+kea-dhcp4 -c /etc/kea/kea-dhcp4-lan.conf \
 >>/run/kea.log 2>&1 & kea=$!; }}
-systemctl() {{ [ \"$*\" = 'restart kea-dhcp4-server.service' ] || return 1; kill $kea; wait $kea || :; \
-rm -f /run/kea/*.pid; dhcp; sleep 1; }}
+systemctl() {{ [ \"$*\" = 'restart atomos-kea@lan.service' ] || return 1; kill $kea; wait $kea || :; \
+rm -f /run/kea/lan/*.pid; dhcp; sleep 1; }}
 start
 dhcp
 sleep 1 && name"
@@ -1793,7 +1882,7 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
             let drifted = format!(
                 "cp -p {subnet} /run/drifted.json && sed -i '/ddns-qualifying-suffix/d' {subnet} \
                  && {{ {breaks}; echo \"drifted=$?\"; }}; {mends}; mv /run/drifted.json {subnet} \
-                 && systemctl restart kea-dhcp4-server.service\n"
+                 && systemctl restart atomos-kea@lan.service\n"
             );
             script.push_str(&drifted);
         }
@@ -1950,7 +2039,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     let naming = confined(&built.image, NAMING, &at.join("naming.bpf"));
     let script = format!(
         "mount -t tmpfs tmpfs /run && mount --bind {at}/unbound-control /usr/sbin/unbound-control && mount -t tmpfs tmpfs /var/lib && \
-         mkdir -p /var/lib/kea /var/lib/names && cp {at}/leases.csv /var/lib/kea/kea-leases4.csv \
+         mkdir -p /var/lib/kea /var/lib/names && cp {at}/leases.csv /var/lib/kea/kea-leases4-lan.csv \
          && echo 'scanner.lan.office.example.com. 300 IN A 192.168.10.105' > \
          /var/lib/names/answered && ({naming} env STATE_DIRECTORY=/var/lib/names timeout 3 \
          /usr/lib/atomos/lease-names 2> /run/refused || true) && cat /run/told && echo said && cat \

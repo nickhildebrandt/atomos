@@ -461,7 +461,7 @@ of the target's requirements where it enables it
 | Every machine with a network | `NetworkManager.service` | The machine's networks, and the way a fix reaches it |
 | Every machine with a firewall (all, §12) | `nftables.service` | A ruleset that does not load is a machine with nothing in front of it |
 | A machine that resolves names (`unbound`) | `unbound.service` | Every name it and its networks resolve |
-| A provider of a network with addresses to hand out | `kea-dhcp4-server.service` | Its clients' addresses; skipped, not failed, where its interface is not there |
+| A machine the XDP ingress program protects (every machine with a network) | `atomos-ingress.service`, `atomos-ingress-assessment.service` | The program loaded, and every network protected where it is there, made where its card is, and served by its own Kea: a fault of the version; a card missing is the hardware's, said at critical and never failed (decision 0086) |
 | SSH configured (`ssh:`) | `ssh.service` | The administrators' way in: a version without it is mended by nobody from afar |
 | Takes updates (an administrator admitted) | `atomos-update-floor.service` | The minimum read: a version that cannot read it can take no update, and every fix is one |
 

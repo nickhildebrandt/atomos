@@ -9,8 +9,8 @@ digraph "What the ingress program decides for each frame" {
     node [shape=box];
     edge [fontsize=12];
 
-    frame [label="A frame arrives\non an interface"];
-    tagged [label="Tagged for one of\nthe machine's VLANs?"];
+    frame [label="A frame arrives\non a network's port"];
+    tagged [label="Tagged for a VLAN\nof the machine's on the port?"];
     early [label="Early drops\nmartian and unspecified sources,\nimpossible TCP flags"];
     dhcp [label="DHCP to a server?"];
     known [label="Holds a lease\nin Kea's lease file?"];
@@ -23,7 +23,7 @@ digraph "What the ingress program decides for each frame" {
 
     frame -> tagged;
     tagged -> early [label="yes: judged here\nas the VLAN's"];
-    tagged -> early [label="no: the port's"];
+    tagged -> early [label="no: judged here\nas the port's network's"];
     early -> dropped [label="the ruleset\ndrops it too;\nDHCP from 0.0.0.0\nexcepted"];
     early -> dhcp;
     dhcp -> known [label="yes"];

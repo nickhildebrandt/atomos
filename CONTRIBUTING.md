@@ -454,7 +454,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
-| `atomos-node` | The agent on every atomos machine (Q-319), and the one process that holds CAP_BPF (decision 0086): today the XDP ingress program, compiled by the build and loaded, configured and kept attached to the interfaces the configuration derives |
+| `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -487,7 +487,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-node`,
+- `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-testd`, `atomos-vault`, `atomos-keyring` and `atomos-dyndns` depend on
   nothing from the build side. They run on the target
   system and must stay small and independently auditable.
@@ -524,9 +524,11 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   names of the firewall's sets -- pure functions, no process and no file
   system -- so that what the build writes and what the program keeps are
   one format.
-- `atomos-node` depends on `atomos-journal` and `atomos-version`, and on
-  aya, the pure-Rust loader of a BPF object. It runs on the target, as the
-  unit of the `ingress` module asks it (decision 0086). `atomos-config`,
+- `atomos-ingress` depends on `atomos-journal` and `atomos-version`, and on
+  aya, the pure-Rust loader of a BPF object, with aya's own description of
+  an object (`aya-obj`), whose attach type a pinned program is opened by.
+  It runs on the target, as the units of the `ingress` module and Kea's
+  start ask it, each for one job (decision 0086). `atomos-config`,
   `atomos-modules` and `atomos-testd` read its reader of an attachment, its
   budgets, the program's sources and the layout of its maps -- pure
   functions and data -- so that what the build derives, what it compiles,
@@ -675,7 +677,7 @@ release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
 `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-`atomos-pools`, `atomos-update`, `atomos-feeds` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
+`atomos-pools`, `atomos-update`, `atomos-feeds` and `atomos-ingress` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
@@ -3082,6 +3084,17 @@ services: the keyring, the dynamic DNS client and whatever comes next each reach
 for exactly one secret and one socket (Q-019), and an account bounded the same
 way every time is what makes that sentence checkable.
 
+**A directory a service keeps is systemd's to make** (`StateDirectory=` and
+its kin), with the unit's owner and mode, as it starts the unit. Where the
+place has to be its owner's before -- or without -- a start of its service,
+a place of the state model (decision 0094) whose service may not start on
+this boot, as a network's Kea does not where its card is absent, it is given
+them as well by a `d` rule of `tmpfiles.d(5)`, derived from the model's one
+declaration of the place and never written by hand: one file,
+`/etc/tmpfiles.d/atomos-state.conf`, the storage module's. No module writes
+another `tmpfiles.d` rule (held by the modules' contract test
+`only_the_storage_module_writes_a_tmpfiles_rule`).
+
 Where a service of atomos's own owns nothing that outlasts it, it runs as a
 **user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing
 behind**: its uid is handed to the next service systemd starts, so whatever
@@ -4089,7 +4102,15 @@ layer only, because a checker the baseline confines would answer a different
 question. And `atomos-config/src/expectations/mod.rs` writes the drop-ins
 every claim's breaker lays over a unit on a machine under test for a moment
 and takes away again (Q-230), in one place for all of them: a script a test
-runs, which no image carries. Adding an allowlist entry is a visible diff in
+runs, which no image carries. A breaker never writes a whole file of the
+image's name under `/run`: systemd and udev read `/etc` before `/run`, so a
+unit or a rule of the same name there is overridden by the image's and
+breaks nothing -- the first late-port breaker held while broken so. It lays
+a drop-in (`<unit>.d/`), or changes the image's file under `/etc` in place,
+keeping the original under `/run` until the mend puts it back. A unit of a
+name the image never carries -- a push socket on a machine updated by stick
+alone -- overrides nothing and may be written whole; each such breaker is
+named in the contract test with why. Adding an allowlist entry is a visible diff in
 `ci/run-all.sh`, which is the point.
 
 ## §16 Applicability

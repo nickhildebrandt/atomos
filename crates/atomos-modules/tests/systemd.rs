@@ -16,11 +16,18 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Backoff, Bounded, Capability, Changed, Checked, Device, Directories, Exception, Kind,
-    Limits, Mount, Network, Output, Restart, Root, Service, Session, Stopped, SystemCalls, Timer,
-    User, Watch,
+    Limits, Mount, Network, Output, Recovery, Restart, Root, Service, Session, Stopped,
+    SystemCalls, Timer, User, Watch,
 };
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
+
+/// A recovery as a network's Kea has one.
+const RECOVERY: Recovery = Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
 
 /// A backoff as the threat feeds' fetcher has one.
 const BACKOFF: Backoff = Backoff {
@@ -201,8 +208,8 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             operator_service: true,
             runtime: vec!["thing".to_owned()],
             runtime_preserved: false,
-            runtime_shared: false,
             configuration: vec!["thing".to_owned()],
+            group_access: atomos_modules::systemd::GroupAccess::None,
         },
         ..plain()
     };
@@ -259,6 +266,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         before: vec!["chrony.service".to_owned()],
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["nginx.service".to_owned()],
+        part_of: vec!["nginx.service".to_owned()],
         conditions: vec![(
             "ConditionVirtualization".to_owned(),
             Checked::Literal("kvm".to_owned()),
@@ -300,6 +308,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["Before"], "chrony.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
     assert_eq!(rendered["Requires"], "nginx.service");
+    assert_eq!(rendered["PartOf"], "nginx.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
     assert_eq!(
         rendered["LoadCredential"],
@@ -603,81 +612,6 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     // downloading. It is in the baseline, so every unit has it.
     let rendered = directives(&unit_of(&plain()));
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
-}
-
-#[test]
-fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
-    // Q-109, each measured: it compiles the pages' scripts, reads the
-    // processor and the memory from /proc, builds its sandbox from exactly
-    // these three namespaces, and shuts each page out with chroot.
-    let unit = unit_of(&plain().excepted(Exception::Browser));
-    let rendered = directives(&unit);
-    assert!(!rendered.contains_key("MemoryDenyWriteExecute"), "{unit}");
-    assert!(!rendered.contains_key("ProcSubset"), "{unit}");
-    assert!(rendered.contains_key("X-AtomosWholeProc"), "{unit}");
-    assert_eq!(rendered["RestrictNamespaces"], "user pid net");
-    assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=chroot\n"),
-        "the baseline's set and one call more, in that order: {unit}"
-    );
-    assert!(unit.contains("Excepted from the baseline"), "{unit}");
-    let baseline = directives(&unit_of(&plain()));
-    for (directive, value) in &baseline {
-        if matches!(
-            directive.as_str(),
-            "MemoryDenyWriteExecute" | "ProcSubset" | "RestrictNamespaces" | "SystemCallFilter"
-        ) {
-            continue;
-        }
-        assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
-    }
-}
-
-#[test]
-fn the_journal_s_sealing_is_a_case_with_one_difference_and_no_call_more() {
-    // Q-439, measured: journalctl --setup-keys reads the boot ID from
-    // /proc/sys, which ProcSubset=pid hides. That alone is lifted; every
-    // other directive of the baseline stays as it is, and the unit says why.
-    let unit = unit_of(&plain().excepted(Exception::JournalSealing));
-    let rendered = directives(&unit);
-    assert!(!rendered.contains_key("ProcSubset"), "{unit}");
-    assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallErrorNumber"),
-        "no call beyond the baseline's set: {unit}"
-    );
-    assert!(
-        unit.contains("has ProcSubset lifted, because journalctl --setup-keys reads the boot"),
-        "{unit}"
-    );
-    // Said where the build's audit reads it (decision 0099): the one way a
-    // unit sees the whole of /proc.
-    let mut rendered = rendered;
-    assert_eq!(
-        rendered.remove("X-AtomosWholeProc").as_deref(),
-        Some("a granted exception of CONTRIBUTING §15")
-    );
-    let mut baseline = directives(&unit_of(&plain()));
-    baseline.remove("ProcSubset");
-    assert!(!baseline.contains_key("X-AtomosWholeProc"));
-    assert_eq!(rendered, baseline);
-}
-
-#[test]
-fn a_packet_filter_is_a_case_with_one_call_more_and_nothing_lifted() {
-    // Decision 0086: bpf loads the program, makes its maps and attaches it,
-    // and @system-service leaves it out; nothing else of the baseline moves.
-    let unit = unit_of(&plain().excepted(Exception::PacketFilter));
-    assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=bpf\n"),
-        "the baseline's set and one call more, in that order: {unit}"
-    );
-    assert!(unit.contains("makes the bpf system call"), "{unit}");
-    let rendered = directives(&unit);
-    for (directive, value) in &directives(&unit_of(&plain())) {
-        if directive != "SystemCallFilter" {
-            assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
-        }
-    }
 }
 
 /// A service that draws on the screen, as the kiosk's does.
@@ -1430,6 +1364,7 @@ fn restart_shapes() -> Vec<Service> {
         Restart::Never,
         Restart::OnFailure,
         Restart::Backing(BACKOFF),
+        Restart::Recovering(RECOVERY),
     ]
     .into_iter()
     .enumerate()
@@ -1479,9 +1414,11 @@ fn every_shape() -> Vec<Service> {
                 operator_service: false,
                 runtime: vec!["app".to_owned()],
                 runtime_preserved: false,
-                runtime_shared: false,
                 configuration: vec!["app".to_owned()],
+                group_access: systemd::GroupAccess::Read,
             },
+            watchdog: Some("30s".to_owned()),
+            hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
             writable: vec!["/srv/app".to_owned()],
             limits: Limits {
                 memory: Some("512M".to_owned()),
@@ -1513,6 +1450,8 @@ fn every_shape() -> Vec<Service> {
         }
         .wanted_by("multi-user.target"),
         program("unix").reaching(Network::Unix),
+        // A DHCP server: frames on the machine's interfaces, over IPv4.
+        program("link").reaching(Network::Link),
         // A user of the moment that reaches ZFS, and says why it leaves
         // nothing behind, in a key systemd reads past.
         Service {
@@ -1669,6 +1608,10 @@ fn keygen_changed() -> Changed<'static> {
         description: Some("Make it, 100% sure"),
         requires: &["atomos-keyring.service"],
         after: &["atomos-keyring.service"],
+        bound_to: &["atomos-keyring.service"],
+        wants: &["atomos-keyring.service"],
+        part_of: &["atomos-keyring.service"],
+        start_before: &[&["/usr/lib/atomos/atomos-keyring", "ready", "k"]],
         start: MAKE,
         then: &[HAND_OVER],
         credentials: &[("k", "/run/atomos-keyring/give")],
@@ -1716,8 +1659,13 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "[Unit]",
             "Description=Make it, 100%% sure",
             "Requires=atomos-keyring.service",
+            "BindsTo=atomos-keyring.service",
+            "PartOf=atomos-keyring.service",
+            "Wants=atomos-keyring.service",
             "After=atomos-keyring.service",
             "[Service]",
+            // Each run before the command, which none resets.
+            "ExecStartPre=/usr/lib/atomos/atomos-keyring ready k",
             // The package's command reset first: a drop-in's is otherwise
             // run after it.
             "ExecStart=",
@@ -1739,6 +1687,10 @@ fn a_change_of_one_part_writes_that_part_alone() {
         description: None,
         requires: &[],
         after: &[],
+        bound_to: &[],
+        wants: &[],
+        part_of: &[],
+        start_before: &[],
         start: &[],
         then: &[],
         groups: &[],
@@ -1756,6 +1708,10 @@ fn a_change_of_one_part_writes_that_part_alone() {
     let written = changed(&Changed {
         requires: &[],
         after: &[],
+        bound_to: &[],
+        wants: &[],
+        part_of: &[],
+        start_before: &[],
         start: &[],
         then: &[],
         credentials: &[],
@@ -1770,6 +1726,10 @@ fn a_change_of_one_part_writes_that_part_alone() {
     let written = changed(&Changed {
         description: None,
         after: &[],
+        bound_to: &[],
+        wants: &[],
+        part_of: &[],
+        start_before: &[],
         start: &[],
         then: &[],
         credentials: &[],
@@ -1793,6 +1753,10 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         description: None,
         requires: &[],
         after: &[],
+        bound_to: &[],
+        wants: &[],
+        part_of: &[],
+        start_before: &[],
         start: &[],
         then: &[],
         credentials: &[],
@@ -1853,6 +1817,47 @@ fn an_environment_a_drop_in_cannot_say_is_refused() {
             "{environment:?}: {said}"
         );
         assert!(rootfs.entries().is_empty(), "{environment:?}");
+    }
+}
+
+#[test]
+fn a_binding_or_a_command_before_that_a_change_cannot_say_is_refused() {
+    for (changed, named) in [
+        (
+            Changed {
+                bound_to: &["agent"],
+                ..keygen_changed()
+            },
+            "is not a unit's name",
+        ),
+        (
+            Changed {
+                wants: &["agent"],
+                ..keygen_changed()
+            },
+            "is not a unit's name",
+        ),
+        (
+            Changed {
+                part_of: &["agent"],
+                ..keygen_changed()
+            },
+            "is not a unit's name",
+        ),
+        (
+            Changed {
+                start_before: &[&["atomos-ingress", "attached", "lan"]],
+                ..keygen_changed()
+            },
+            "does not name its program by its path",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::change(&mut rootfs, &changed)
+            .expect_err(named)
+            .to_string();
+        assert!(said.contains(named), "{named}: {said}");
+        assert!(rootfs.entries().is_empty(), "{said}");
     }
 }
 

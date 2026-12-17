@@ -45,8 +45,10 @@ pub struct Bonded {
     pub network: String,
     /// The mode, as the kernel's bonding driver calls it: `802.3ad`.
     pub mode: String,
-    /// How many sockets it bundles.
-    pub sockets: usize,
+    /// The sockets it bundles, each by its hardware address or its PCI
+    /// slot, as the settings name them: the cards the XDP ingress program
+    /// judges the bond's networks on (decision 0086).
+    pub sockets: Vec<String>,
 }
 
 /// One file of a machine's profiles, and where in the image it goes.
@@ -78,6 +80,38 @@ impl Machine {
     #[must_use]
     pub fn binds(&self, network: &str) -> bool {
         self.bound.iter().any(|bound| bound == network)
+    }
+
+    /// The bond the network arrives on: the bond that is its socket, or
+    /// the one the socket it is tagged on is -- a VLAN on the bond. None
+    /// for a network on a card of its own, or not bound.
+    #[must_use]
+    pub fn bond_of(&self, network: &str) -> Option<&Bonded> {
+        let socket = self.socket_of(network);
+        self.bonds.iter().find(|bond| {
+            bond.network == network
+                || socket.is_some_and(|on| self.socket_of(&bond.network) == Some(on))
+        })
+    }
+
+    /// The sockets the network arrives on, as the settings name them: its
+    /// card, or the cards of its bond. None where it is not bound.
+    #[must_use]
+    pub fn hardware_of(&self, network: &str) -> Vec<String> {
+        match (self.bond_of(network), self.socket_of(network)) {
+            (Some(bond), _) => bond.sockets.clone(),
+            (None, Some(socket)) => vec![socket.to_owned()],
+            (None, None) => Vec::new(),
+        }
+    }
+
+    /// The socket the settings bind `network` to: a hardware address, a PCI
+    /// slot or a bond's name.
+    fn socket_of(&self, network: &str) -> Option<&str> {
+        self.sockets
+            .iter()
+            .find(|(bound, _)| bound == network)
+            .map(|(_, socket)| socket.as_str())
     }
 }
 
