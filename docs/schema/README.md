@@ -27,7 +27,7 @@ and every field's kind and what leaving it out means is
 | --- | --- |
 | **Flat where possible** | Nesting only where it reflects a real belonging. A pool owns its datasets; a keyboard belongs to nobody, so it is written at the top, in no `system` block |
 | **One spelling per thing** | No convenience variants. A field that accepts both a string and a list is two syntaxes to learn and two code paths to test |
-| **Sensible defaults** | What is almost always the same does not appear in the file. A short file is a readable file |
+| **Every choice written, nothing else** | Absence means nothing, never something ([the rulebook](rules.md#defaults-and-absence), decision 0100): a choice is written where it applies, with its recommendation; what follows from the file and atomos's standard are not. A file that says every decision once, and nothing twice, is a readable file. Until M3.54 rebuilds the reader, the defaults the fields below name are still filled in |
 | **`snake_case` everywhere** | Keys, file names, and any enum value that is an English word (`consumer`, `installation`). One convention, no thinking required |
 | **Names keep their own spelling** | An enum value that is a proper noun is written the way its owner writes it: `sveltekit`, not `svelte_kit`; `nextjs`, not `next_js`. Deriving the spelling from an internal identifier produces words nobody types — [measurement 0002](../measurements/0002-serde-saphyr-acceptance.md) caught exactly that |
 | **No free-form blobs** | No `extra_config`, no raw config-file passthrough. Anything expressible must have a field, or it is a gap to be closed rather than papered over |

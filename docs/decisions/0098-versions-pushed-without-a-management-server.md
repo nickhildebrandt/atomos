@@ -7,8 +7,10 @@ the coordinator's answer the same day, Q-463); supersedes `update.from` and
 `atomos release` of [0067](0067-atomos-writes-its-own-updates.md); amended
 the same day by the coordinator's answers to the block's independent review
 -- the networks the receiver answers on, the class, the receiver's
-confinement and its key's interim standing · built (M9.5) ·
-**Paragraphs:** §3, §12b, §12f
+confinement and its key's interim standing · built (M9.5) · amended
+2026-12-17 by [0100](0100-no-implicit-choices.md): `updates.reachable_from`
+is a choice, written where it applies, and the derivation below its
+recommendation · **Paragraphs:** §3, §12b, §12f
 
 ## Context
 
@@ -275,6 +277,13 @@ target above takes up. **The key in the image in the clear**: whoever
 reads a disk or a published image would answer as the machine.
 
 ### How versions reach a machine: `updates`
+
+**Amended 2026-12-17 by [decision 0100](0100-no-implicit-choices.md)**
+(the owner's rule that absence means nothing, never something):
+`updates.reachable_from` is a choice, required on every machine below
+that takes pushed versions and refused elsewhere; the list "derived" below
+is what atomos recommends and writes with `init`, never what it fills in.
+The warning for a network the internet reaches into, and for `[]`, stand.
 
 Every single machine of a project that admits an administrator takes
 pushed versions, on the networks its receiver answers on:

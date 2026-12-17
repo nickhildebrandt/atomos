@@ -1,0 +1,209 @@
+# 0100 -- No implicit choices: absence means nothing, never something
+
+**Date:** 2026-12-17 · **Status:** accepted (the owner's decision by voice,
+2026-12-17, Q-518; its two readings below the coordinator's, which the
+owner may overrule) · amends [0098](0098-versions-pushed-without-a-management-server.md)'s
+derived `updates.reachable_from`, Q-496's free feeds and the ZFS research's
+`arc:` (Q-507) · rulebook rewritten (M3.53); the reader, its contract and
+every example to follow (M3.54-M3.57) · **Paragraphs:** §6a, §11b, §11c
+
+## Context
+
+The rulebook's "Defaults and absence" was built on one premise: a field
+whose answer is safe for most has a default, and absence means that
+default. A *choice* was "a setting with a safe answer", *tuning* "atomos's
+measured value, never required", and neither was ever refused where it was
+absent; the examples wrote no default, and a test held them to it.
+
+So a machine's file said less than what the machine does. Of the 36 kinds
+of decision `validate` prints, a share were not consequences of the file
+but values filled in for it -- "the 90 days are atomos's own, as
+`journal.keep` is not written", "`time.servers` is not written", "the
+project's file says nothing of its use, which is taken to be commercial".
+A reader of the file could not tell a decision somebody made from one
+nobody made.
+
+The owner decided on 2026-12-17:
+
+- **Choices** -- anything with a real alternative -- are written explicitly
+  in the YAML. `validate` refuses a missing one and shows the line with the
+  recommended value; `init` and the assistant write them, with a comment.
+- **Consequences**, where there is no alternative without contradicting
+  the file, stay derived.
+- Everything stands at least once and at most once, expressed elegantly
+  and understandably, with no boilerplate.
+
+The research `explicit-choices-and-assistant.md` (2026-12-17, §1) reviewed
+every row of `fields.md` (315), every derivation function of
+`atomos_config::decisions` (27), every `*_or_default` reader of the schema
+and every constant that stands in for a missing field, against that rule.
+
+## Decision
+
+### Five classes
+
+Two words, choice and consequence, do not classify 180 fields without
+either leaving decisions unwritten or filling every file with lines nobody
+chose. Three more classes, each from an earlier rule of the owner's, make
+the rule applicable:
+
+| Class | The test | Absent | Written |
+| --- | --- | --- | --- |
+| **Choice** | Two competent operators who know the same facts would rightly write different values, because their purposes differ | Refused where it applies, with the recommended line | Required where it applies, refused where it does not |
+| **Fact** | A property of the world atomos cannot know (D4, D5, D8) | Derived and said where it can be; else the conservative assumption where one exists; else refused | States the fact |
+| **Standard** | The best answer does not depend on purpose; a norm, an RFC, the cryptography standard or a measurement fixes it | The standard, documented once and placed among the decisions | Only as a deviation, a weakening weighed and acknowledged |
+| **Consequence** | Follows from the files; another value would contradict them | Derived, and printed with the line it follows from | Refused |
+| **Nothing** | The thing does not happen: off, empty, closed, unnarrowed | Nothing happens | Turns it on |
+
+The tool's own behaviour -- a test's patience, a variable command's --
+shapes no machine and stands outside the classes, said wherever it acts.
+
+The rulebook states it in one sentence, **absence means nothing, never
+something**, and three rules: a choice is written exactly where it applies
+(D7), its applicability itself a consequence; the recommendation is the
+old default, moved -- the same ladder chooses it, its context-derived rung
+included (D2); and a recommended value never raises a warning (D6). The
+refusal is the error `choice-not-written`, never acknowledgeable, every
+missing choice at once, each with the line to copy and the command that
+writes it.
+
+### The two readings (the coordinator's)
+
+1. **Protections are atomos's standard**, written only when weakened, with
+   an acknowledgement. The owner's examples of choices are all policy --
+   retention, trust, licence, exposure. `dnssec: true`, `isolation:
+   clients`, `encrypted: true` and the connection limits in every file
+   would record no decision by anyone: `init` would write them and nobody
+   would choose them, against "users never configure anything to make it
+   secure" (best by default, 2026-12-16). Read the other way, each such
+   field becomes a choice whose recommendation is the protection: about
+   eight lines more per machine and two per network.
+2. **The tool's own limits are not machine choices.** Read the other way,
+   `tests.timeout` and its kin become choices at one line per test.
+
+### The choices
+
+Sixteen, each with one home (P1) -- no inheritance and no override, a
+choice whose home is the project refused in a machine's file:
+
+| Choice | Home | Applies | Recommended |
+| --- | --- | --- | --- |
+| `target` | machine | always | `installation`; `vm` for a virtual machine |
+| `keyboard` | machine | always | the layout of the computer that runs `init` |
+| `locale` | machine | always | `C.UTF-8` without a desktop or kiosk, else the computer's |
+| `sleep` | machine | where it provides nothing (else a consequence: it never sleeps) | `allowed` |
+| `journal.keep` | machine | always | `90d` |
+| **`file_cache`** | machine | with a pool | `50%` of the memory left once what the machine runs has its share; M19.21's budget computes it |
+| **`holds: state`** | machine, on one pool | with several pools | the first pool, as the reader takes today |
+| `updates.reachable_from` | machine | a single machine of a project that admits an administrator, and -- once M9.2 builds it -- has no Management Server | decision 0098's rule |
+| `vault.unlock` | machine | where a vault is carried | none until M8.4 seals to the TPM (D2, rung 5) |
+| `networks.wireguard.peers.tunnel` | project | each peer | `split` |
+| `users.shell` | machine | a person's account | `/bin/bash` |
+| `sites`, with a `timezone` | project | at least one, always | the computer's zone; `UTC` for a cloud project |
+| **`time.servers`** | project, moved from the machine | where a machine takes time from the internet | PTB's two and Netnod's two, over NTS |
+| **`threats`** | project | where a machine resolves upstream or forwards | every free feed, each with its licence as its comment; a keyed feed names its vault entry |
+| `backup.every`, `backup.keep` | project | where a pool of the project holds backups | `1d`, `90d` |
+
+### Facts newly required, and the defects they end
+
+Where a fact was guessed with no conservative guess, it is required -- or
+derived where atomos can derive it -- and a written guess no longer stands
+in for it:
+
+- **`dns.tls_name` beside `dns.upstream`: a security defect.** Absent
+  today, every upstream query goes out in the clear on port 53, with no
+  warning -- a default weaker than refusing. The name is derived where
+  atomos knows the resolvers (the owner, 2026-12-15: Quad9, Cloudflare,
+  DNS4EU and their kin), required otherwise; plain DNS is the deviation
+  `tls_name: none`, acknowledged.
+- **`bonds.mode`**: LACP was assumed for a fact about the switch; a wrong
+  guess leaves a bond that never comes up.
+- **`sites.country`**: guessed from the locale -- a person's language, not
+  where a radio is -- after the timezone. Derived only where the zone names
+  one country (IANA `zone1970.tab`), required otherwise; `00` the
+  conservative assumption.
+- **`users.service`**: the default today is the account with more rights,
+  a person's.
+- **`kiosk.display` beside `command`**, and **`outputs` on a `vm`** (the
+  disk format its hypervisor takes).
+
+### Removed, and refused written
+
+- **`journal.size`**: a safety bound of the standard (a tenth of the pool),
+  not a policy; it could cut `keep` short in silence. The run-time
+  analysis warns where the bound would keep fewer days than `keep` says.
+- **`dyndns.every`**: protocol etiquette, the standard's five minutes.
+- **`use`**: withdrawn by Q-496, and still read today by `fields.md`,
+  `Config::usage()` and the `threats` decision -- a stale path.
+- **`dns.feeds_key`, `dns.threat_protection`, `firewall.threat_protection`**:
+  one list, `threats`, in their place. The feed's kind decides where it
+  applies; a keyed feed names its vault entry; a free feed left out, or
+  the list emptied, is a weakening the analysis weighs.
+
+Newly refused as consequences: `sleep` on a machine that provides anything
+(the office example's `sleep: never` goes), `outputs` on an installation.
+Newly refused as the standard written: `dnssec: true`, `isolation:
+clients`, `encrypted: true` and their kin.
+
+### What `validate` prints
+
+`atomos_config::decisions` keeps the consequences and where the standard
+applies; every variant that said a choice was filled in goes ("the days
+are atomos's own", "`time.servers` is not written", "taken to be
+commercial", "`updates.reachable_from` names none", "`outputs` is not
+written", "on UTC, the project names no site"). Its module comment
+becomes "What follows from a configuration".
+
+### Amendments
+
+- **[0098](0098-versions-pushed-without-a-management-server.md)**:
+  `updates.reachable_from` is a choice, written where it applies; the
+  derivation is its recommendation. The rulebook's one exception to
+  "absent, nothing reaches it" goes. Safety never rested on the derivation:
+  an exposed network named still warns.
+- **Q-496** refined: every free feed is recommended and written by `init`,
+  not on unwritten; there is still no `use:` field, and a feed's licence
+  is shown when it is added and carried in its comment.
+- **The ZFS research's `arc:`** (zfs-tuning §10, adopted by Q-507) is
+  `file_cache`: a key names a property, not a program's word (N2), and the
+  value is the file cache's share of what is left after the machine's
+  budget -- the budget M19.21 computes stays derived.
+
+## Alternatives
+
+- **Keep defaults, and print every one.** What validate did: the file
+  still does not say what was decided, and a reader cannot tell a choice
+  from an accident. Rejected by the owner's rule.
+- **A choice made once in the project, inherited by machines.** Breaks
+  "no inheritance, no overrides": a machine's value would live in two files
+  under a precedence rule. One home per choice gives "stated once" without
+  it, and classes bound the repetition.
+- **Every protection written** (reading 1 the other way): boilerplate
+  nobody chose, and every file a place to weaken a protection by editing a
+  line `init` wrote.
+- **A generated file of choices beside the person's** (`nixos-generate-config`'s
+  split): the choices away from the person reading the machine's file.
+  The assistant's surgical edits make the split unnecessary.
+
+## Consequences
+
+- About four to six lines more per machine file and five per project file;
+  one line fewer on a router (`sleep: never`). The examples gain about 34
+  lines and lose 3.
+- The rulebook's D1, D2, D6 and D7 are rewritten; the kinds `tuning` and
+  `settings` retire (a *part* block holds what every machine has);
+  `fields.md` becomes generated from one schema registry (M3.59), and
+  `ci/field-kinds.py` and the shell walk of the schema go with it.
+- The test `no_example_writes_a_default` is inverted: every example writes
+  every choice that applies and nothing the standard says (M3.57).
+- The contract holds the reader to the classes: no default for a choice,
+  the standard read only as its deviation; `Option::unwrap_or` on a field
+  of the schema denied by clippy, with the allowed sites listed (M3.56).
+- A recommendation that depends on other lines (`updates.reachable_from`
+  on the machine's networks) no longer follows them once written: the
+  assistant re-asks the choices whose recommendation an edit changed, and
+  under `--yes` never changes a written one.
+- No migration (Q-452, decision 0082): a file without its choices is
+  refused, naming each.
+- Reversing it is the old rulebook and `*_or_default` again; nothing
+  outside `atomos-config` and the files would change.

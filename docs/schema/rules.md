@@ -27,9 +27,12 @@ every rule below serves:
   names a property of the machine or the network, never a program's option
   or a file's line; atomos derives the how, and says what it derived
   ([Derived, and said](#derived-and-said)).
-- **As little as can be written.** A default where one answer is right for
-  nearly everyone and safe for the rest; nothing written twice; names and
-  values that read without the documentation.
+- **Every choice written, once, and nothing else.** What has a real
+  alternative is written where it applies; what follows from the files, and
+  atomos's standard, are not. Everything stands at least once and at most
+  once, without boilerplate (the owner, 2026-12-17, Q-518;
+  [Defaults and absence](#defaults-and-absence)). Names and values read
+  without the documentation.
 - **One thing, one spelling, everywhere.** The same property is written the
   same way in every block -- `reachable_from` for who may reach a thing,
   `ports` as `tcp/<n>`, a network by its name -- and a block that needs it
@@ -152,6 +155,7 @@ added there.
 | **A size** | a whole number and a binary unit, `B`, `KiB`, `MiB`, `GiB`, `TiB`: `512MiB`, `8GiB` | `8G`, `8GB`, `8 GiB`, a fraction |
 | **A duration** | a whole number and one unit, `ms`, `s`, `min`, `h`, `d`: `30s`, `5min`, `90d` | `5m`, `1h30min`, a number alone |
 | **No limit**, where one may be lifted | `unlimited` | `0`, `-1`, `none` |
+| **A share** of a whole the field names | a whole number from 1 to 100 and `%`: `file_cache: 50%` | `0.5`, `50`, `50 %`, a fraction |
 | **A rate of packets or requests** | a count, `/` and a unit of time, `s`, `min`, `h`: `100/s`, `1000/min` | `100/minute`, `100 per second` |
 | **A rate of bytes** | a size, `/` and a unit of time: `10MiB/s` | `10mbyte/second` |
 | **A line's speed** | `kbit/s`, `Mbit/s` or `Gbit/s`, powers of ten as lines are sold: `100Mbit/s` | `100M`, `100mbps` |
@@ -197,10 +201,12 @@ with one.
   (Q-330, Q-331): `internet: none | outbound | exposed` says what the
   internet is to a network, where a yes/no left "behind somebody else's
   router" unsaid.
-- **Its default is the safe answer** (D2), and its other answer, written, is
-  weighed by the risk analysis (D6).
-- **Where neither answer is safe for everyone, there is no default** and the
-  field is required (D4): `dot_files` on a copied tree, `instances` on a
+- **Where one answer protects, that answer is atomos's standard** and is
+  never written; the other answer, written, is a weakening the risk analysis
+  weighs (D6): `dnssec: false`, `encrypted: false`.
+- **Where neither answer protects more**, the field is a choice or a fact,
+  and written where it applies: `sleep` on a machine that provides nothing,
+  `service` on an account, `dot_files` on a copied tree, `instances` on a
   machine.
 - **An enumeration, not a yes/no**, where the two answers are not "with" and
   "without" one thing, or where a third answer is conceivable:
@@ -209,125 +215,216 @@ with one.
 
 ## Defaults and absence
 
-Every field is of exactly one kind, and its kind decides what leaving it out
-means. [Every field](fields.md) is a row of one table, with its kind and
-what its absence means, and the contract stage holds the table to the
-schema: a field without its row, a kind the rules do not have, a required
-field that does not say why, or a field whose kind always has an answer
-marked required, each fails.
+**Absence means nothing, never something** (the owner, 2026-12-17; Q-518,
+[decision 0100](../decisions/0100-no-implicit-choices.md)). What makes a
+machine do something is written in its files, follows from what is
+written, or is atomos's standard. A default -- a value filled in where
+nothing is written -- does not exist: what was one is now the
+*recommendation*, which `atomos init` and the assistant write and
+`validate`'s refusal proposes, and which nothing fills in.
 
-| Kind | Examples | Absent means |
+Every field is of exactly one class, and its class decides what writing it
+and leaving it out mean:
+
+| Class | The test | Absent | Written |
+| --- | --- | --- | --- |
+| **Choice** | Two competent operators who know the same facts would rightly write different values, because their purposes or priorities differ: retention, trust, licences, exposure, delivery, how memory is split, a person's preference | Refused wherever the choice applies (D7), with the recommended line to copy | Required exactly where it applies; refused where it does not (§11b) |
+| **Fact** | A property of the world atomos cannot know: wiring, an address, a disk count, how the switch is set | Derived from the project where it can be, and said (D8); else assumed conservatively where one assumption is (D5); else refused (D4) | States the fact; refused where it contradicts what is derived |
+| **Standard** | The best answer does not depend on purpose: a norm, an RFC, the cryptography standard or a measurement fixes it -- DNSSEC, NTS, clients kept apart, encrypted pools, the connection limits | The standard, documented once, on its module's page and in [what every image has](../build/what-every-image-has.md); where it applies is printed among the decisions | Only as a deviation, a weakening the risk analysis weighs and an acknowledgement answers where it asks ([below](#acknowledging-a-deviation)). The standard itself written is refused: it states nothing |
+| **Consequence** | Follows from what the files say; another value would contradict them | Derived, and printed among the decisions with the line it follows from ([Derived, and said](#derived-and-said)) | Refused: it follows from a line that is there |
+| **Nothing** | The thing does not happen: a feature not turned on, a list with no entries, an opening not made, a narrowing not applied, nothing replaced, nothing shaped | Nothing happens, and the file says so by being silent | Turns the thing on. A protection whose absence would be weaker is never of this class; it is the standard |
+
+Outside the classes is **the tool's own behaviour**: how long a test or a
+variable's command may take, the status a test expects, where a command
+runs. It shapes no machine, only atomos's verdict, so it is no machine's
+choice: absent, it is atomos's own limit, said wherever it acts ("timed out
+after 10 s, the test's limit").
+
+### The kinds
+
+[Every field](fields.md) is a row of one table, with its kind, and the
+contract stage holds the table to the schema. The kinds are the classes
+named for what a field does:
+
+| Kind | Class | Examples |
 | --- | --- | --- |
-| **Identity** | `name`: a pool's, a dataset's, a test's, a service's | Never absent: required |
-| **Fact of the world**, which atomos cannot know | `disks`, `range`, `vlan`, `instances`, a machine's `address`, its `site` and its `way_out`, a virtual machine's pool's `capacity`, `internet` on a network nobody of the project provides | What atomos derives of it from the rest of the project, where it can (D8: a provider's address, a single machine's from its name, its way out where it has one); else the conservative assumption, where one exists (D5); otherwise required (D4) |
-| **Choice with a safe answer** | `mirrored`, `dnssec`, `tunnel`, `role` (`consumer`) | The safe answer |
-| **Opening** | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` | Nothing is reached |
-| **Narrowing of an opening** | a route's `ports`, an allowance's `networks` | No narrowing of what its own entry opened (D3) |
-| **Derived** | the host name, a machine's clock and country from its site, a network's subdomain, the backup's hub, the machines it pulls and their keys | The derivation, printed among the decisions (D8) |
-| **Tuning** | `journal.keep`, rates | atomos's measured value; never required |
+| **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
+| **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `time.servers`, `threats`, `backup.every` and `backup.keep` |
+| **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections` |
+| **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
+| **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |
+| **narrowing** | Nothing | a route's `ports`, an allowance's `networks` (D3) |
+| **tool** | the tool's own | a test's `timeout`, `status` and `network`, a variable's `timeout` and `working_directory` |
 
-A field that holds others is a *list* of one noun, a *feature* block that
-turns something on, or a *settings* block whose fields all have defaults;
-what atomos's own commands write and sign -- the administrators, the
-recovery key -- is a *record*, never written by hand. A key the language
-once had and whose function left it altogether -- `postgres`, when
-PostgreSQL went to CloudNativePG in k3s (Q-362), and `client_groups`, when
-atomos came to manage networks alone (the owner, 2026-12-16) -- is
-*removed*: never
-written, so its absence is nothing, and written it is refused at its line,
-naming the decision that took it and what follows it. A key whose meaning
-went to another key is no such row: it is a key nobody knows, refused with
-the keys its block takes, its successor among them (Q-331).
+A field that holds others is a *list* of one noun, absent none; a *feature*
+block that turns something on, absent off; or a *part*, a block for what
+every machine has whether it is written or not -- the `journal`, the
+`firewall`, the project's `time` and `backup` -- which holds that part's
+own fields and is written where one of them is. What atomos's own commands
+write and sign -- the administrators, the recovery key -- is a *record*,
+never written by hand. A key the language once had and whose function left
+it altogether -- `postgres`, when PostgreSQL went to CloudNativePG in k3s
+(Q-362); `client_groups`, when atomos came to manage networks alone (the
+owner, 2026-12-16); `use`, when every free feed became recommended (Q-496, Q-518);
+`journal.size` and `dyndns.every`, when each became a bound of the
+standard (Q-518) -- is *removed*: never written, so its absence is nothing,
+and written it is refused at its line, naming the decision that took it
+and what follows it. A key whose meaning went to another key is no such
+row: it is a key nobody knows, refused with the keys its block takes, its
+successor among them (Q-331).
 
 **One word, one kind** (N1): a leaf name is of one kind wherever a file
 writes it -- `reachable_from` an opening on SSH as on a service,
 `address` a fact. A word that holds others in one place does so
 everywhere: `users` is a list wherever it is written. An opening and its
 narrowing count as one, the two sides of who reaches what (a service's
-`ports` open, a route's narrow). Apart are a record, as no person writes
-one; a removed key, which names nothing there is; a test's kind key, which names the property the test asks of
-(`tests.dhcp`) rather than setting it (`networks.dhcp`); and a reference
-named, by P3, for the list it refers to in a block that encloses it (an
-allowance's `networks`, the names of the file's `networks`). An
-identity is always required; an opening never is, but as its block's one
-field; no field of a settings block is. A choice, a derived field, a
-narrowing or a tuning is never refused where it is absent, anywhere: one
-atomos cannot always answer is a fact (a machine's `site`, refused where
-the project has several). The contract stage holds [the table](fields.md)
-to each of these.
+`ports` open, a route's narrow). A field that is a choice or a fact where
+it applies and a consequence elsewhere is of the first kind, and where it
+applies is part of its row: `sleep`, free on a machine that provides
+nothing and following from `role: provider` on one that does, is a choice;
+`outputs`, the disk format a virtual machine's hypervisor takes and
+following from `target: installation` on an installation, is a fact. Apart are a record, as no
+person writes one; a removed key, which names nothing there is; a test's
+kind key, which names the property the test asks of (`tests.dhcp`) rather
+than setting it (`networks.dhcp`); and a reference named, by P3, for the
+list it refers to in a block that encloses it (an allowance's `networks`,
+the names of the file's `networks`). An identity is always required; a
+choice exactly where it applies; a fact where atomos can neither derive
+nor conservatively assume it (a machine's `site`, refused where the project
+has several); an opening never, but as its block's one field; a standard,
+a consequence, a narrowing and the tool's own never.
 
-- **D1. Absence means the field's one default**, named in [the
-  table](fields.md) and in the reference. A feature block (`ssh`, `kiosk`,
-  `dyndns`, `dns`, `vault`) absent means the feature
-  is off; a settings block (`journal`, `time`, `firewall`, the project's
-  `backup`) absent means its
-  defaults; a
-  list absent means none. A block or list written empty is refused -- the
-  absent field with more letters -- except where emptiness says something
-  of its own: `reachable: []`, no port answers. `null` is refused. A
-  default is never weaker than refusing would be (the owner, 2026-12-14):
-  where every answer atomos could fill in weakens the machine without a line
-  that says so, the field is required.
-- **D2. Choosing a default: the ladder.** The first rung that applies:
-  1. One answer safe in every context is the default.
-  2. One answer safe everywhere but inconvenient for some is the default;
+### The rules
+
+- **D1. Absence means nothing, never something.** A feature absent is off;
+  a list absent has no entries; an opening absent opens nothing; a
+  narrowing absent narrows nothing within what its entry opened (D3); a
+  part absent holds the standard and what follows from the files. A block
+  or list written empty is refused -- the absent field with more letters --
+  except where emptiness says something of its own: `reachable: []`, no
+  port answers; `updates.reachable_from: []`, versions by stick alone.
+  `null` is refused. Nothing that makes a machine do something is filled in
+  where it is not written: a choice is written where it applies (D7), a
+  fact where atomos can neither derive nor assume it (D4), and the
+  standard only to depart from it (D6).
+- **D2. Choosing the recommendation: the ladder.** What was a default is
+  now the recommendation: the best answer, chosen by the first rung that
+  applies:
+  1. One answer best in every context is recommended.
+  2. One answer best everywhere but inconvenient for some is recommended;
      those it does not suit write the other, and the risk analysis judges
      what they wrote.
-  3. Where the safe answer depends on context atomos knows, the default is
-     derived from it and printed (Q-344): a provider's address is its
-     range's first host, a single machine's on a network its project
-     provides follows from its name, the machines a backup hub pulls follow from its site, the backup's keys are atomos's own.
-  4. Where the convenient answer is right for nearly everyone but unsafe in a
-     context atomos *can be told*, the convenient answer is the default, and
-     a fact field (D5) carries that context, so that the analysis warns
-     exactly where the default is unsafe.
-  5. Otherwise the field is required (D4). How the vault opens is: the
-     one regular way, the TPM (Q-405), opens nothing at boot until the
-     installer seals a vault to it (M8.4), and a default that opened
-     nothing would make the host key anew at every boot, fall back to plain
-     NTP and leave an encrypted pool shut -- without a line that says so.
+  3. Where the best answer depends on context atomos knows, the
+     recommendation is derived from it and says so (Q-344): the networks a
+     machine takes pushed versions on from the networks of the project it
+     is on (decision 0098), the file cache's share from the memory budget
+     of what the machine runs (M19.21), a site's timezone from the computer
+     `init` runs on.
+  4. Where the convenient answer is right for nearly everyone but unsafe in
+     a context atomos *can be told*, the convenient answer is recommended,
+     and a fact (D5) carries that context, so that the analysis warns
+     exactly where it is unsafe.
+  5. Otherwise nothing is recommended: the refusal names the answers and
+     what each costs. How the vault opens is such a choice until the
+     installer seals a vault to the TPM (M8.4): the TPM, the one regular
+     way (Q-405), opens nothing at boot before then.
 - **D3. A narrowing never opens.** An absent narrowing -- a route's `ports`,
   a kiosk's `deny` -- leaves what its own entry deliberately
   opened as it is. It is the single case where absence means "more", and
   only within what that entry opened.
-- **D4. A field is required only where all three hold:** atomos can neither
-  know nor derive it; no answer is safe for everyone; and a wrong default
-  would change what the thing *is* -- its identity, its data, its security --
-  without a line that says so. `instances` is: a wrong `one` silently
-  clones identities, a wrong `many` silently renames and re-addresses a
-  server. So is `dot_files`, and a pool's `disks`. A field is never required
-  merely to force a decision the analysis could weigh. Within a block the
-  file writes, the block's one field is required to say what it was written
-  for (`vault.unlock`) -- but in a settings block, whose
-  absence is its defaults: `time` written without `servers` is `time` empty,
-  refused as every empty block is.
+- **D4. A fact is required where atomos can neither know nor derive it,
+  and no assumption about it is conservative**: where a wrong guess would
+  change what the thing *is* -- its identity, its data, its security -- or
+  leave it not working, without a line that says so. `instances` is: a
+  wrong `one` silently clones identities, a wrong `many` silently renames
+  and re-addresses a server. So are `dot_files`, a pool's `disks`, a bond's
+  `mode` (a wrong guess of LACP leaves a bond that never comes up), an
+  account's `service` (person or program), a kiosk's `display` beside a
+  `command`, a virtual machine's `outputs` (the disk format its hypervisor
+  takes), and the name upstream resolvers prove over TLS beside
+  `dns.upstream` where atomos does not know the resolvers -- plain DNS is
+  the deviation `tls_name: none`, acknowledged. Within a block the file
+  writes, the block's one field is required to say what it was written for
+  (`vault.unlock`).
 - **D5. A fact of the world that is not written is assumed conservatively:**
   the assumption that makes the analysis stricter. Every warning that rests
   on such an assumption says so -- "absent, assumed …" -- and names both
   remedies: state the fact, or take the safe setting.
-- **D6. Defaults and the risk analysis** (Q-338). A default never raises a
-  warning by itself, but under D5. A written value that weakens the machine
-  is weighed by its path's factors: it builds silently, warns, or must be
-  acknowledged ([below](#acknowledging-a-deviation)). *Required* is for what
-  cannot be guessed; *a default that warns* for what can be guessed
-  conservatively. The analysis never turns a field into a required one.
-- **D7. Writing a default is allowed** and means the same as leaving it out.
-  The examples write none -- a test holds every example to [the
-  table](fields.md) -- and the reference writes them only to teach.
-- **D8. A derived value is its field's default.** Writing the field states
-  the value; that is no override, and is accepted -- a machine's `way_out`
-  on the network the project derives it for -- where writing another value
-  is refused at its line. A default that rests on what the file says
-  elsewhere is said where it is taken, at the line that asked for it: the
-  backup's keys atomos makes are said at the hub's `holds` and at the
-  pulled machine's `site`, and a refusal of them points there.
+- **D6. The recommendation and the risk analysis** (Q-338). A recommended
+  value never raises a warning by itself, but under D5. A written value
+  that weakens the machine -- a choice away from its recommendation, a
+  deviation from the standard -- is weighed by its path's factors: it
+  builds silently, warns, or must be acknowledged
+  ([below](#acknowledging-a-deviation)); one that strengthens it is never
+  warned of. *Written* is for what is somebody's to decide or to know; the
+  analysis judges what was written, and never turns a field into a
+  required one.
+- **D7. A choice is written exactly where it applies.** Where it applies
+  is itself a consequence of the files: `file_cache` on a machine with a
+  pool, `sleep` on one that provides nothing, `holds: state` on one with
+  several pools, `updates.reachable_from` on a single machine of a project
+  that admits an administrator, the backup's `every` and `keep` where a
+  pool of the project holds backups. Where a choice applies and is not
+  written, `validate` refuses the file with the error `choice-not-written`
+  -- every missing choice at once, never only the first -- which no
+  acknowledgement answers. Each refusal shows the line to copy, with the
+  recommended value and why, and the command that writes it (the
+  assistant's, M3.61):
+
+  ```text
+  error[choice-not-written] gw01.atomos.yaml: `journal.keep` is not written
+    --> gw01.atomos.yaml, after line 14
+     |
+     | journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+     |
+     = every choice is written where it applies (rules.md, D7); 90d is recommended
+     = or run: atomos machine set gw01 journal.keep=90d
+  ```
+
+  `atomos init` and the assistant write each choice's recommendation with
+  its one-line reason as a comment, beside a line they make and never over
+  a person's. Where a choice applies is never weakened to save a line:
+  a class (`instances: many`) writes its choices once for every device of
+  it, so the lines grow with the variety of a project, not its size.
+  The examples write every choice that applies and nothing the standard
+  says, and the reference writes the same; a test holds each example to
+  it.
+- **D8. A derived fact is said where it is taken.** Writing a fact atomos
+  derives states the value; that is no override, and is accepted -- a
+  machine's `way_out` on the network the project derives it for -- where
+  writing another value is refused at its line. A value that rests on what
+  the file says elsewhere is said where it is taken, at the line that asked
+  for it: the backup's keys atomos makes are said at the hub's `holds` and
+  at the pulled machine's `site`, and a refusal of them points there.
 
 And, for every field:
 
 - **A field that does nothing where it is written is refused** (§11b), never
   read and ignored.
-- **A list names nothing twice.** The second entry is refused, naming the
-  first.
+- **Nothing is said twice.** A list names nothing twice: the second entry
+  is refused, naming the first. A consequence written, the standard
+  written, or a choice written outside its home is refused, naming where it
+  is said.
+- **Every choice has one home, the noun it belongs to** (P1). What is the
+  project's -- whose clocks it trusts (`time.servers`), which threat feeds
+  it takes under whose terms (`threats`), how often its backups run and how
+  long they are kept (`backup`), its sites and their timezones -- is the
+  project file's; what is a machine's -- how its image reaches it, its
+  console's layout, its journal's days, its file cache, where its versions
+  arrive -- is its own file's. Nothing is inherited or overridden: a
+  choice whose home is the project is refused in a machine's file.
+
+**Where the reader stands.** These rules are decided, and the reader does
+not hold all of them yet. Until M3.54 rebuilds it, atomos still fills in a
+value where a choice is not written -- the defaults [the table](fields.md)
+names, under its kinds `choice`, `derived`, `tuning` and `settings`, which
+are the reader's as it stands -- and `validate` prints each among its
+decisions. M3.54 makes every choice required where it applies and removes
+the fields this section names as removed; M3.56 holds the reader to the
+classes; M3.57 brings every example, fixture and listing to them; M3.59
+generates the table from the schema. What is built from now on is built to
+the rules above.
 
 ## References
 
@@ -378,12 +475,13 @@ told apart by the installer.
   the one the internet reaches into among them, which makes the thing public
   (Q-336). On one the internet is behind and
   does not reach into, it is reached from the network's own subnet alone
-  (Q-330). Absent, nothing reaches it -- but for one opening, whose safe
-  answer atomos knows (D2, rung 3): `updates.reachable_from`, the networks
-  the receiver of pushed versions answers on, absent the networks the
-  project runs that the machine is on, but one the internet reaches into
-  or whose clients are kept apart (decision 0098), and written empty, none
-  -- versions by stick alone, a weakening acknowledged.
+  (Q-330). Absent, nothing reaches it, without exception.
+  `updates.reachable_from`, the networks the receiver of pushed versions
+  answers on, is a choice written where it applies (D7), its
+  recommendation derived (D2, rung 3) -- the networks the project runs
+  that the machine is on, but one the internet reaches into or whose
+  clients are kept apart (decision 0098, amended by 0100) -- and written
+  empty, none: versions by stick alone, a weakening acknowledged.
 - **The internet reaches what is named for it** (Q-336), service by service,
   and the build lists it; where that has no business on the internet, the
   build warns with the reason.
@@ -479,7 +577,8 @@ involves.
 | `dataset` | A ZFS dataset of a pool, mounted at its `path` | `subvolume` (but a btrfs filesystem's, which `mounts` names) |
 | `url` | Where something is, as a URL with its scheme: a kiosk's page | `to`, `address` |
 | `reachable` | The ports that answer, in a test | `exposed` |
-| `size` | How much room something may take at most: a journal's | `max_size`, `limit` |
+| `size` | How much room something may take at most: the project's cache's | `max_size`, `limit` |
+| `file_cache` | The share of memory the file cache may take of what is left once what the machine runs has its share: ZFS's adaptive replacement cache, on a machine with a pool | `arc`, `zfs_arc`, `cache` |
 | `capacity` | The room a disk the build makes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |
 | `from`, `to` | Where something starts and where it goes | `source`, `destination`, `src` |
 | `reachable_from` | The networks that reach a thing | `allowed_from`, `expose` |
@@ -501,6 +600,7 @@ And the values, which are words of the language as much as the keys are:
 | `dhcp` | An address a network hands the machine | `auto` |
 | `generate` | A key the build makes, in the field that holds its public half | `auto`, `random` |
 | `installation`, `vm` | How the image reaches its machine | `pxe`, `bare_metal` |
+| `backups`, `state` | What a pool holds: the copies a backup hub pulls, or the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools | `data`, `persistence` |
 | `tpm`, `passphrase`, `hypervisor` | How the vault opens at boot: `tpm` the one regular way (Q-405), a virtual machine's through its vTPM once M8.4 builds it, when `hypervisor` goes and `passphrase` stays the recovery path alone | `auto` |
 
 ## Where each rule is held
@@ -511,9 +611,11 @@ And the values, which are words of the language as much as the keys are:
 | Names' grammar | One reader for every name |
 | Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
 | No former spelling read | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |
-| Every field's kind, what its absence means, and why a required one is; one kind for one word; an identity required; no opening and no settings block's field required | The contract stage: [`fields.md`](fields.md), a section for each file, held to the schema's walk of that file (`check_field_kinds`, `ci/field-kinds.py`), which refuses a table broken each way first |
+| Every field's kind, what its absence means, and why a required one is; one kind for one word; an identity required | The contract stage: [`fields.md`](fields.md), a section for each file, held to the schema's walk of that file (`check_field_kinds`, `ci/field-kinds.py`), which refuses a table broken each way first -- in the reader's kinds as it stands. Not yet: the classes, held by M3.56's contract test over the reader's own types; the table generated from the schema, and `ci/field-kinds.py` gone, by M3.59 |
+| A choice written exactly where it applies, every missing one refused at once with its recommended line (D7); the standard and a consequence refused where written; a choice refused outside its home | Not yet: the reader (M3.54, the error `choice-not-written`), and its contract (M3.56): no default in the reader for a choice, the standard read only as its deviation, each with a breaker |
+| A recommended value raises no warning (D6) | Not yet: a property test over every recommendation (M3.56) |
 | No second dialect | The schema's types: what a person writes is a project file and a machine's file (`project::MachineFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
-| The examples write no default (D7) | A test: every value an example writes is held to the default the table names for its field (`no_example_writes_a_default`), and every one-word default the table names is held to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
+| The examples write every choice that applies and nothing the standard says (D7) | Not yet: until M3.57 inverts it, a test holds every example to the reader's old defaults, which it may not write (`no_example_writes_a_default`), and every one-word default the table names to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
 | Blocks' plurals, one word for one thing | Review: a word's sense is not a program's to judge |
 | Nothing written where nothing is meant | The check, on the text, after every field's own |
 | One type per field, a source per field | The schema's types |

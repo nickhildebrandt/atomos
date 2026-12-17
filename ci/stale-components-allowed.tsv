@@ -100,7 +100,7 @@ docs/planning/the-project-test-world.md	dnsmasq	as dnsmasq gave a name to the le
 docs/schema/fields.md	client groups	`dns.allowances.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
 docs/schema/fields.md	client groups	`firewall.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
 docs/schema/fields.md	client groups	`firewall.routes.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
-docs/schema/rules.md	client groups	and `client_groups`, when atomos came to manage networks alone	the refusal: the removed keys the rulebook names, with the decision that took them
+docs/schema/rules.md	client groups	`client_groups`, when atomos came to manage networks alone	the refusal: the removed keys the rulebook names, with the decision that took them
 docs/unassertable-schema-fields.md	client groups	`firewall.client_groups`, `firewall.routes.client_groups`, `dns.allowances.client_groups` | Removed keys	the refusal: the removed keys, which no machine has a claim of
 docs/planning/roadmap.md	podman	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	caddy	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed

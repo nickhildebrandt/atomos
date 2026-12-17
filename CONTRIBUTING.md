@@ -1413,11 +1413,11 @@ including line and column, so a lost span breaks the build.
 **When in doubt, fail.** Never guess, and never slip in a default where the
 intent is unclear — make the user say what they mean.
 
-The distinction that matters is between a default and a guess:
+The distinction that matters is between a recommendation and a guess:
 
 | | |
 | --- | --- |
-| **A default** | The answer almost everyone wants, stated in the documentation, and visible in the error when it turns out to be wrong. `timezone` defaults to UTC |
+| **A recommendation** | The answer almost everyone wants, with its reason, which `atomos init` writes into the file and a refusal proposes -- never filled in where nothing is written. In the configuration, absence means nothing, never something (the owner, 2026-12-17, [decision 0100](docs/decisions/0100-no-implicit-choices.md)): a choice is written where it applies, and what atomos does without a line is its documented standard or follows from what is written. A site's `timezone` is recommended as the computer's that runs `init` |
 | **A guess** | Picking one of several plausible readings because picking is easier than asking. There is no such thing as a safe one |
 
 A guess is worse than a failure in exactly the way that matters here: the

@@ -7,6 +7,15 @@ with its kind and what a file that does not write it gets. A row that says
 **Refused** is a field that has to be written, and says why: only what
 atomos can neither know, derive nor guess safely is (D4).
 
+**This table is the reader as it stands, not yet the rulebook.** Since the
+owner's decision of 2026-12-17 (Q-518, [decision 0100](../decisions/0100-no-implicit-choices.md))
+absence means nothing, never something: a choice is written where it
+applies, and what a row below calls a choice's or a tuning's default is
+the value the reader still fills in and `validate` prints -- what the
+rulebook now calls its recommendation. M3.54 makes the choices required
+and removes the fields the rulebook names as removed; M3.59 generates this
+page from the schema, and the kinds below give way to the rulebook's.
+
 The contract stage holds the table to the schema (`ci/field-kinds.py`),
 and fails on each of these -- refusing a table broken each way before it is
 trusted with this one:
