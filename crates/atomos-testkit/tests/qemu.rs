@@ -1717,44 +1717,73 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
     theirs
 }
 
+/// The project of [`a_finished_build`]: one site, and the machine `laptop`.
+const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
+                       machines:\n  - name: laptop\n    instances: one\n";
+
+/// The machine `laptop`'s file in [`PROJECT`].
+const LAPTOP: &str = "users:\n  - name: nick\n";
+
+/// The machine `laptop` of [`PROJECT`], read as `atomos build` reads it.
+fn the_laptop() -> atomos_config::schema::Config {
+    let project =
+        atomos_config::project::read(atomos_config::project::FILE, PROJECT).expect("parses");
+    let machine = atomos_config::project::machine("laptop.atomos.yaml", LAPTOP).expect("parses");
+    let (_, _, config) = atomos_config::project::assemble_every(
+        &project,
+        atomos_config::project::FILE,
+        vec![(
+            &project.machines[0],
+            "laptop.atomos.yaml".to_owned(),
+            machine,
+        )],
+    )
+    .expect("assembled")
+    .remove(0);
+    config
+}
+
 /// A finished build of the machine `laptop`, as `atomos build --settings`
 /// leaves one, each file under `build/` by its name: the UKI that starts
 /// the shipped init, whose command line names the system by its root hash,
 /// the system -- a shell for an init -- its verity partition, systemd-boot,
-/// each signed by [`signer`], and the record naming each by its SHA-256 --
-/// and the project it is of under `project/`, its db certificate where
-/// the project keeps the machine's keys.
+/// each signed by [`signer`], and the record naming each by its SHA-256 and
+/// what the image needs of a machine's hardware, begun as the build begins
+/// it ([`atomos_engine::manifest::Manifest::of`]) -- and the project it is
+/// of under `project/`, its db certificate where the project keeps the
+/// machine's keys.
 fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
     let (uki, image, held) = the_shipped_init_s_system(parts);
     let loader = signed(parts.loader.clone());
-    let sha256 = |bytes: &[u8]| {
-        atomos_engine::manifest::digest_of(&mut &bytes[..]).expect("hashed in memory")
-    };
-    let record = format!(
-        "{{\"configuration\": \"laptop\", \"version\": \"{VERSION}\", \"outputs\": [\
-         {{\"format\": \"uki\", \"bytes\": {}, \"sha256\": \"{}\"}}, \
-         {{\"format\": \"root\", \"bytes\": {}, \"sha256\": \"{}\"}}, \
-         {{\"format\": \"root-verity\", \"bytes\": {}, \"sha256\": \"{}\"}}, \
-         {{\"format\": \"loader\", \"bytes\": {}, \"sha256\": \"{}\"}}]}}",
-        uki.len(),
-        sha256(&uki),
-        image.len(),
-        sha256(&image),
-        held.partition.len(),
-        sha256(&held.partition),
-        loader.len(),
-        sha256(&loader),
+    let outputs = [
+        ("uki", &uki),
+        ("root", &image),
+        ("root-verity", &held.partition),
+        ("loader", &loader),
+    ]
+    .map(|(format, bytes)| atomos_engine::manifest::Output {
+        format,
+        bytes: bytes.len() as u64,
+        sha256: atomos_engine::manifest::digest_of(&mut bytes.as_slice())
+            .expect("hashed in memory"),
+    });
+    let record = atomos_engine::manifest::Manifest::of(
+        &the_laptop(),
+        (
+            atomos_engine::moment::of_version(VERSION).expect("a version"),
+            VERSION,
+        ),
+        (&uki, &held.verity),
+        outputs.into(),
     );
     vec![
         (
-            "project/atomos.project.yaml".to_owned(),
-            b"name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
-              - name: laptop\n    instances: one\n"
-                .to_vec(),
+            format!("project/{}", atomos_config::project::FILE),
+            PROJECT.as_bytes().to_vec(),
         ),
         (
             "project/laptop.atomos.yaml".to_owned(),
-            b"users:\n  - name: nick\n".to_vec(),
+            LAPTOP.as_bytes().to_vec(),
         ),
         (
             "project/settings.yaml".to_owned(),
@@ -1764,7 +1793,10 @@ fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
         ("build/laptop.root.raw".to_owned(), image),
         ("build/laptop.root-verity.raw".to_owned(), held.partition),
         ("build/laptop.loader.efi".to_owned(), loader),
-        ("build/laptop.manifest.json".to_owned(), record.into_bytes()),
+        (
+            "build/laptop.manifest.json".to_owned(),
+            record.json().into_bytes(),
+        ),
         (
             "project/atomos.project.keys/laptop/secure-boot-db.crt".to_owned(),
             signing().1.clone().into_bytes(),
@@ -1808,9 +1840,11 @@ fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
 /// Through a mount of the ESP's own partition, a file written and another
 /// deleted: what the whole disk's page cache would hold stale, had the
 /// installation read through it. Mounted, the installation is refused, the
-/// table's hash the same after; unmounted, it installs, `fsck.fat -n` finds
-/// the ESP clean -- its information sector among it -- and a mount of it
-/// finds the file written there, the one deleted still gone, and the UKI.
+/// table's hash the same after; unmounted, it installs, the machine held to
+/// what the build's record says the image needs, as a disk fixed in it is
+/// this machine's (decision 0099). `fsck.fat -n` finds the ESP clean -- its
+/// information sector among it -- and a mount of it finds the file written
+/// there, the one deleted still gone, and the UKI.
 /// Then atomos's boot entry is read back through efivarfs, by its bytes,
 /// and the boot order's first, and the guest starts again: the firmware
 /// starts what that entry names. Where it is started again into this
@@ -1861,6 +1895,8 @@ installed=$?
 echo "PROBE installed $installed"
 $B cat /installed.txt
 $B grep -q "db holds the project's db certificate" /installed.txt && echo "PROBE secure_boot said"
+[ $installed = 0 ] && ! $B grep -q "hardware is not checked here" /installed.txt \
+    && echo "PROBE hardware held"
 /usr/sbin/fsck.fat -n -v /dev/vdb1 > /fsck.txt 2>&1
 echo "PROBE fsck $?"
 $B cat /fsck.txt
@@ -2039,6 +2075,10 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     assert!(
         probe.contains_key("secure_boot"),
         "the summary does not say Secure Boot:\n{said}"
+    );
+    assert!(
+        probe.contains_key("hardware"),
+        "the machine was not held to what the image needs:\n{said}"
     );
     started_by_its_entry(&probe, started, &said);
     assert_eq!(

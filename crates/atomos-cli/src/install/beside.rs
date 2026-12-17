@@ -1220,7 +1220,7 @@ pub(crate) mod tests {
         std::fs::write(directory.join("laptop.root.raw"), &image).expect("written");
         std::fs::write(directory.join("laptop.root-verity.raw"), &written.partition)
             .expect("written");
-        crate::slot::tests::booted_beside(directory, "laptop");
+        crate::slot::tests::booted_beside(directory, "laptop", (&uki, &written.verity));
         (path, uki, image, written)
     }
 

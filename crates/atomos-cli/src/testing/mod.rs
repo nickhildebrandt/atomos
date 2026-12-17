@@ -1213,7 +1213,7 @@ mod tests {
         std::fs::write(directory.join("image.root.raw"), &image).expect("written");
         std::fs::write(directory.join("image.root-verity.raw"), &written.partition)
             .expect("written");
-        crate::slot::tests::booted_beside(directory, "image");
+        crate::slot::tests::booted_beside(directory, "image", (&stub, &written.verity));
         let verity = written.verity;
         let uki_of = move |world: &str| {
             let (mut uki, last) = open(
@@ -1529,7 +1529,7 @@ mod tests {
             &written.partition,
         )
         .expect("written");
-        crate::slot::tests::booted_beside(directory.path(), "gw");
+        crate::slot::tests::booted_beside(directory.path(), "gw", (b"MZ uki", &written.verity));
         let slot = crate::slot::Slot::beside(&path, &line).expect("read");
         let disk =
             super::building::around(directory.path(), "gw", b"MZ uki", (b"", slot.in_its_slot()))

@@ -343,14 +343,23 @@ pub(crate) mod tests {
     }
 
     /// A build at `uki` whose record says `requirements`, tiered by
-    /// `tiering`.
+    /// `tiering`: as a build writes it ([`crate::slot::tests::a_record`]),
+    /// and where either is none, that part taken out of it.
     fn a_build(uki: &Path, requirements: Option<&Requirements>, tiering: Option<&Tiering>) {
-        let mut record = serde_json::json!({});
-        if let Some(requirements) = requirements {
-            record["requirements"] = serde_json::json!(requirements);
-        }
-        if let Some(tiering) = tiering {
-            record["hardware_warnings"] = serde_json::json!(tiering);
+        let begun = crate::slot::tests::a_record_of("machine");
+        let record = atomos_engine::manifest::Manifest {
+            requirements: requirements.cloned().unwrap_or_default(),
+            hardware_warnings: tiering.cloned().unwrap_or(begun.hardware_warnings.clone()),
+            ..begun
+        };
+        let mut record: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        for (field, said) in [
+            ("requirements", requirements.is_some()),
+            ("hardware_warnings", tiering.is_some()),
+        ] {
+            if !said && let Some(fields) = record.as_object_mut() {
+                fields.remove(field);
+            }
         }
         std::fs::write(uki.with_extension("manifest.json"), record.to_string()).expect("record");
     }

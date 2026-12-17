@@ -137,25 +137,23 @@ mod tests {
         }
     }
 
-    fn earlier(atomos: &str, keys: &[&str], state: Option<&str>) -> Recorded {
-        let steps: Vec<serde_json::Value> = keys
-            .iter()
-            .map(|key| serde_json::json!({"module": "files", "summary": "s", "key": key}))
-            .collect();
-        serde_json::from_value(serde_json::json!({
-            "atomos": atomos,
-            "configuration": "c",
-            "base": {"digest": "sha256:00"},
-            "archive": state.map(|state| serde_json::json!({
-                "source": "Debian's archive", "answered": true, "state": state,
-                "releases": [],
-            })),
-            "variables": [],
-            "steps": steps,
-            "packages": [],
-            "initramfs": [],
-        }))
-        .expect("a record")
+    /// The record of a build by atomos `atomos` of the steps `keys`, its
+    /// archive in `state` where it names one: as a build writes it.
+    fn earlier(atomos: &'static str, keys: &[&str], state: Option<&str>) -> Recorded {
+        let record = manifest::Manifest {
+            atomos,
+            archive: state.map(|state| manifest::Archive {
+                source: "Debian's archive".to_owned(),
+                answered: true,
+                state: Some(state.to_owned()),
+                as_of: None,
+                epoch: None,
+                releases: Vec::new(),
+            }),
+            steps: keys.iter().map(|key| step("s", key, false)).collect(),
+            ..manifest::tests::a_record()
+        };
+        Recorded::earlier(&record.json()).expect("a record")
     }
 
     const NOW: &str = crate::recorded::ATOMOS;

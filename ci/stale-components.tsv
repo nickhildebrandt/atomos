@@ -13,6 +13,6 @@ caddy	caddy|caddyfile	Q-314, decision 0047: Traefik is the ingress in k3s, cert-
 podman	podman|quadlet	Q-314, decision 0047: k3s's containerd runs every container, and workloads are declared in the project (Q-396)
 dnsmasq	dnsmasq	decision 0047: Kea hands out addresses, Unbound resolves
 restic	restic	Q-454: ZFS raw sends, pulled by each site's hub
-journal upload	journal upload	decision 0047: the journal stays on the machine, read by atomos-node (Q-366)
+journal upload	journal upload	decision 0047: the journal stays on the machine, read by atomos-ingress (Q-366)
 client groups	client group	the owner, 2026-12-16: atomos manages networks alone; a device's network comes from its 802.1X certificate or its port, and a class of devices that needs other rules gets a network of its own
 native PostgreSQL module	postgres:|vault postgres|mod postgres|mod postgresql|modules postgres|modules postgresql|schema postgres|coherence postgres|expectations postgres|atomos postgres|atomos postgresql|postgres module|postgresql module|postgres databases|postgres clients|postgres logged after|run postgresql md	the owner, 2026-12-16 (Q-362): PostgreSQL runs only through CloudNativePG in k3s, even on one machine (roadmap M5.9)

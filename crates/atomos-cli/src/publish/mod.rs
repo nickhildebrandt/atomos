@@ -746,23 +746,12 @@ mod tests {
             let loader = db.sign(an_image()).expect("signed");
             let into = self.at.join("builds").join(version);
             std::fs::create_dir_all(&into).expect("made");
-            let built = crate::install::finished::tests::a_build(
+            crate::install::finished::tests::a_build(
                 &into,
                 ("gw", "gw"),
                 (&uki, [&system, &written.partition, &loader]),
-            );
-            let record_at = built.with_extension("manifest.json");
-            let record = std::fs::read_to_string(&record_at).expect("the record");
-            std::fs::write(
-                &record_at,
-                record.replacen(
-                    "\"version\": \"20261209T0130Z\"",
-                    &format!("\"version\": \"{version}\", \"release\": \"{release}\""),
-                    1,
-                ),
+                (version, release),
             )
-            .expect("written");
-            built
         }
 
         /// `atomos publish` of the build at `image` to `machine`.

@@ -897,10 +897,11 @@ mod tests {
         let record = |requirements: &atomos_hardware::requirements::Requirements| {
             std::fs::write(
                 built.with_extension("manifest.json"),
-                format!(
-                    "{{\"requirements\": {}}}",
-                    serde_json::to_string(requirements).expect("JSON")
-                ),
+                atomos_engine::manifest::Manifest {
+                    requirements: requirements.clone(),
+                    ..crate::slot::tests::a_record_of("gw")
+                }
+                .json(),
             )
             .expect("written");
         };
@@ -993,11 +994,7 @@ mod tests {
         let built = directory.path().join("gw.efi");
         std::fs::write(
             built.with_extension("manifest.json"),
-            format!(
-                "{{\"requirements\": {}}}",
-                serde_json::to_string(&atomos_hardware::requirements::Requirements::default())
-                    .expect("JSON")
-            ),
+            crate::slot::tests::a_record_of("gw").json(),
         )
         .expect("written");
         let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
@@ -1469,7 +1466,12 @@ mod tests {
             super::command(&asked(name, image, disks), true, &output)
                 .map_err(|error| atomos_journal::said(error.as_ref()))
         };
-        let gw = super::finished::tests::a_build(at, ("gw", "gw"), (&uki, system));
+        let gw = super::finished::tests::a_build(
+            at,
+            ("gw", "gw"),
+            (&uki, system),
+            crate::slot::tests::RECORDED,
+        );
         let onto = || (vec![format!("S1={}", disk.display())], None);
         // A build whose record says nothing of what it needs of a machine:
         // refused before the disk is written.
@@ -1490,7 +1492,12 @@ mod tests {
         assert_eq!(atomos_image::read::image(&disk).expect("read").uki, uki);
         let beside = at.join("beside.raw");
         super::beside::tests::a_disk_beside_another_system(&beside, &[], "Basic data partition");
-        let laptop = super::finished::tests::a_build(at, ("laptop", "laptop"), (&uki, system));
+        let laptop = super::finished::tests::a_build(
+            at,
+            ("laptop", "laptop"),
+            (&uki, system),
+            crate::slot::tests::RECORDED,
+        );
         installed("laptop", laptop, (Vec::new(), Some(beside))).expect("installed beside");
     }
 

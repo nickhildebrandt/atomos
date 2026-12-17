@@ -1113,7 +1113,15 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     under the system's temporary one, and a comment says why ([decision 0052](docs/decisions/0052-tempfile.md)).
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
-    generator sits beside it as `make-fixtures.*`.
+    generator sits beside it as `make-fixtures.*`. A file atomos writes for
+    a program of its own to read is made by the writer the product uses,
+    never written by hand: a build's record is begun with
+    `atomos_engine::manifest::Manifest::of` -- the one way `atomos build`
+    begins it too -- and written with `.json()`, and a test of a reader on
+    what no build writes changes the value so made. A field the writer adds
+    then reaches every test (stage 3 at 0dd5b3f5 found a record written by
+    hand that said nothing of what its image needs, and the installer
+    refused it).
 33. **A test that asks a program** is `#[ignore = "an oracle: needs
     <programs>, and the mechanism stage runs it"]`, word for word, and sits
     with its topic: there is no `*_oracle.rs`. The one other reason is a
@@ -1256,7 +1264,12 @@ an `ignore` reason of neither form that `ci/ignore-reasons.tsv` does not name,
 a `*_oracle.rs`, and a `cfg(feature` below the first item of a file in
 `tests/`; `check_data_places` a file of a crate's `tests/` that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
-proptest's own `*.proptest-regressions`; `check_property_cases` a case count
+proptest's own `*.proptest-regressions`; `check_shared_helpers` a key only a
+build's record has -- `outputs`, `hardware_warnings`, `initramfs`, `steps`,
+`tooling` -- written as a JSON key, in a literal or a `json!`, outside
+atomos-engine's manifest module (rule 32; a record of `requirements` alone
+is beyond it, since the doctor's answer has that key too, and review holds
+it); `check_property_cases` a case count
 set as the struct's field or without its comment; and `check_test_durations`
 a `Duration` literal in a test outside the testkit's categories,
 `atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and

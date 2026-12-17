@@ -341,13 +341,15 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
 #[cfg(test)]
 mod tests {
     /// A record of `version`, its root laid from `release` where it names
-    /// one: what a build writes beside its image, as far as the store reads
-    /// it.
+    /// one: what a build writes beside its image
+    /// ([`crate::slot::tests::a_record`]).
     fn record(version: &str, release: Option<&str>) -> String {
-        release.map_or_else(
-            || format!("{{\"version\": \"{version}\"}}"),
-            |release| format!("{{\"version\": \"{version}\", \"release\": \"{release}\"}}"),
-        )
+        atomos_engine::manifest::Manifest {
+            version: version.to_owned(),
+            release: release.unwrap_or_default().to_owned(),
+            ..crate::slot::tests::a_record_of("gw")
+        }
+        .json()
     }
 
     /// The record of the version kept at `at`, of what it needs of a
@@ -363,7 +365,11 @@ mod tests {
         std::fs::create_dir_all(at).expect("made");
         std::fs::write(
             at.join(super::RECORD),
-            serde_json::json!({ "requirements": requirements }).to_string(),
+            atomos_engine::manifest::Manifest {
+                requirements,
+                ..crate::slot::tests::a_record_of("gw")
+            }
+            .json(),
         )
         .expect("written");
     }

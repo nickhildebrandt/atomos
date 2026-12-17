@@ -180,7 +180,7 @@ pub(crate) mod tests {
             &written.partition,
         )
         .expect("written");
-        booted_beside(directory.path(), "gw");
+        booted_beside(directory.path(), "gw", (&naming, &written.verity));
         let (uki, system) = read(&path).expect("read");
         assert_eq!(uki, naming);
         assert_eq!(system.in_its_slot().held, written.verity);
@@ -231,7 +231,11 @@ pub(crate) mod tests {
                 "{unnamed:#}"
             );
         }
-        booted_beside(directory.path(), "gw");
+        booted_beside(
+            directory.path(),
+            "gw",
+            (&a_uki_of(Section::Cmdline, &line), &written.verity),
+        );
         let slot = Slot::beside(&path, &line).expect("read");
         assert_eq!(slot.in_its_slot().version, "20261209T0130Z");
         assert_eq!(slot.in_its_slot().loader, b"MZ, systemd-boot");
@@ -241,9 +245,50 @@ pub(crate) mod tests {
         assert!(Slot::beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
     }
 
-    /// What a build writes beside a UKI named `name` in `directory` besides
-    /// its system: the boot loader, and the record naming the version.
-    pub(crate) fn booted_beside(directory: &std::path::Path, name: &str) {
+    /// The version a test's finished build is of, and the Debian release
+    /// its root was laid from.
+    pub(crate) const RECORDED: (&str, &str) = ("20261209T0130Z", "trixie");
+
+    /// The record of a finished build of the machine `of` -- a machine
+    /// alone in its project -- of `version` and `release`, its UKI `uki`
+    /// holding its system to `verity`, naming `outputs`: begun as `atomos
+    /// build` begins every record ([`atomos_engine::manifest::Manifest::of`]),
+    /// so that a test's record says all a build's says of the image. Never
+    /// written by hand: stage 3 at 0dd5b3f5 found one that said nothing of
+    /// what its image needs.
+    pub(crate) fn a_record(
+        of: &str,
+        (version, release): (&str, &str),
+        uki: (&[u8], &atomos_image::verity::Verity),
+        outputs: Vec<atomos_engine::manifest::Output>,
+    ) -> atomos_engine::manifest::Manifest {
+        let config = atomos_config::project::alone(&format!("{of}.atomos.yaml"), of, "")
+            .expect("a machine alone");
+        let moment = atomos_engine::moment::of_version(version).expect("a version");
+        atomos_engine::manifest::Manifest {
+            release: release.to_owned(),
+            ..atomos_engine::manifest::Manifest::of(&config, (moment, version), uki, outputs)
+        }
+    }
+
+    /// [`a_record`] of the machine `of` at [`RECORDED`], of a build whose
+    /// UKI is [`an_image`](crate::testing::enrolling::tests::an_image) and
+    /// whose system is its, naming no file: for a test that reads of the
+    /// record what it says of the machine and nothing of the files.
+    pub(crate) fn a_record_of(of: &str) -> atomos_engine::manifest::Manifest {
+        use crate::testing::enrolling::tests::{a_system, an_image};
+        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
+        a_record(of, RECORDED, (&an_image(), &held.verity), Vec::new())
+    }
+
+    /// What a build writes beside the UKI `uki` named `name` in `directory`,
+    /// whose command line holds its system to `verity`, besides the system:
+    /// the boot loader, and the record naming the version.
+    pub(crate) fn booted_beside(
+        directory: &std::path::Path,
+        name: &str,
+        uki: (&[u8], &atomos_image::verity::Verity),
+    ) {
         std::fs::write(
             directory.join(format!("{name}.loader.efi")),
             b"MZ, systemd-boot",
@@ -251,11 +296,7 @@ pub(crate) mod tests {
         .expect("written");
         std::fs::write(
             directory.join(format!("{name}.manifest.json")),
-            format!(
-                "{{\"version\": \"20261209T0130Z\", \"requirements\": {}}}",
-                serde_json::to_string(&atomos_hardware::requirements::Requirements::default())
-                    .expect("JSON")
-            ),
+            a_record(name, RECORDED, uki, Vec::new()).json(),
         )
         .expect("written");
     }

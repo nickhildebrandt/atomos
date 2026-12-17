@@ -639,6 +639,7 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
  "atomos-image",

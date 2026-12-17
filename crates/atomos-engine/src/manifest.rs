@@ -244,6 +244,58 @@ pub struct Kept {
 pub type Versions = std::collections::BTreeMap<(String, String), String>;
 
 impl Manifest {
+    /// The record of a build of the machine `config` describes, as far as
+    /// its image says it: whose build it is, its moment `moment` and
+    /// `version`, the UKI `uki` and the system its command line holds to
+    /// `verity`, every file `outputs` names -- and what the image needs of a
+    /// machine's hardware and how a machine below its recommended level is
+    /// told so, derived here from the configuration and the UKI and nowhere
+    /// else (decision 0099). How it was made -- the release, the archive,
+    /// the variables, the steps, the packages and the warnings -- is the
+    /// build's to add; each is empty here.
+    ///
+    /// The one way a record is begun: `atomos build`'s, and that of every
+    /// test that lays a finished build down without building one, so that
+    /// a field the build adds reaches each of them (stage 3 at 0dd5b3f5
+    /// found a record written by hand that said nothing of what its image
+    /// needs, which the installer refused).
+    #[must_use]
+    pub fn of(
+        config: &atomos_config::schema::Config,
+        (moment, version): (std::time::SystemTime, &str),
+        (uki, verity): (&[u8], &atomos_image::verity::Verity),
+        outputs: Vec<Output>,
+    ) -> Self {
+        let image = Image {
+            bytes: uki.len() as u64,
+            // Hashed already when the UKI is one of the files.
+            sha256: outputs
+                .iter()
+                .find(|file| file.format == atomos_config::schema::Artefact::Uki.word())
+                .map_or_else(|| digest(uki), |file| file.sha256.clone()),
+            root_hash: verity.root_hash(),
+        };
+        Self {
+            atomos: env!("CARGO_PKG_VERSION"),
+            commit: None,
+            configuration: config.name.value.clone(),
+            built: crate::moment::recorded(moment),
+            version: version.to_owned(),
+            image,
+            outputs,
+            release: String::new(),
+            archive: None,
+            variables: Vec::new(),
+            steps: Vec::new(),
+            packages: Vec::new(),
+            tooling: Tooling::default(),
+            initramfs: Vec::new(),
+            warnings: Vec::new(),
+            requirements: needed(config, uki),
+            hardware_warnings: atomos_config::requirements::tiering(config),
+        }
+    }
+
     /// The record as JSON, the way it is written down.
     #[must_use]
     pub fn json(&self) -> String {
@@ -302,6 +354,23 @@ impl Archive {
             }),
         }
     }
+}
+
+/// What the machine `config` describes needs of its hardware, its UKI
+/// `uki` (decision 0099): from the configuration, the UKI and the fixed
+/// share of every boot disk -- what a build records, and signs into the
+/// manifest that proves its version.
+pub(crate) fn needed(
+    config: &atomos_config::schema::Config,
+    uki: &[u8],
+) -> atomos_hardware::requirements::Requirements {
+    atomos_config::requirements::derived(
+        config,
+        &atomos_config::requirements::Image {
+            uki: uki.len() as u64,
+            fixed: atomos_image::disk::BOOT_DISK,
+        },
+    )
 }
 
 /// The version the record `record` names (Q-325), as the names of a slot
@@ -621,10 +690,28 @@ impl Finished {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::Write as _;
 
     use super::{Finished, Hashing, TOGETHER, digest, digest_of};
+
+    /// The record of a build of `gw`, a machine alone in its project, begun
+    /// as a build begins it ([`super::Manifest::of`]) from a UKI and a
+    /// system of a few bytes and naming no file: what a test of a reader of
+    /// records fills with what it reads, never a record written by hand.
+    pub(crate) fn a_record() -> super::Manifest {
+        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
+            .expect("held");
+        let version = "20261209T0130Z";
+        let moment = crate::moment::of_version(version).expect("a version");
+        super::Manifest::of(
+            &config,
+            (moment, version),
+            (b"MZ, the UKI", &held.verity),
+            Vec::new(),
+        )
+    }
 
     #[test]
     fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
@@ -704,6 +791,95 @@ mod tests {
             assert_eq!(super::requirements(without), None, "{without}");
             assert_eq!(super::tiering(without), None, "{without}");
         }
+    }
+
+    #[test]
+    fn a_record_is_begun_with_what_its_image_needs_of_a_machine_and_read_back() {
+        // Decision 0099: the requirements and their tiering are derived where
+        // the record is begun, from the configuration and the UKI, so that
+        // no record of a finished build is without them.
+        let config = atomos_config::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "acknowledge:\n  - warning: below-recommended-memory\n    because: a lab bench machine\n",
+        )
+        .expect("parses");
+        let uki = vec![0x4d; 3 << 20];
+        let system = vec![7; 2 * atomos_image::verity::BLOCK];
+        let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");
+        let moment = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_796_779_859);
+        let root = super::Output {
+            format: "root",
+            bytes: system.len() as u64,
+            sha256: digest(&system),
+        };
+        let begun = super::Manifest::of(
+            &config,
+            (moment, "20261209T0130Z"),
+            (&uki, &held.verity),
+            vec![root.clone()],
+        );
+        let needs = atomos_config::requirements::derived(
+            &config,
+            &atomos_config::requirements::Image {
+                uki: 3 << 20,
+                fixed: atomos_image::disk::BOOT_DISK,
+            },
+        );
+        assert_eq!(begun.requirements, needs);
+        assert_eq!(
+            begun.hardware_warnings,
+            atomos_config::requirements::tiering(&config)
+        );
+        assert!(
+            begun.hardware_warnings.acknowledged["below-recommended-memory"]
+                .starts_with("a lab bench machine"),
+            "{:?}",
+            begun.hardware_warnings
+        );
+        assert_eq!(
+            begun.image,
+            super::Image {
+                bytes: 3 << 20,
+                sha256: digest(&uki),
+                root_hash: held.verity.root_hash(),
+            }
+        );
+        assert_eq!(
+            (begun.configuration.as_str(), begun.version.as_str()),
+            ("gw", "20261209T0130Z")
+        );
+        assert_eq!(begun.built, "2026-12-09T01:30:59Z");
+        assert_eq!(begun.atomos, env!("CARGO_PKG_VERSION"));
+        assert_eq!(begun.outputs, std::slice::from_ref(&root));
+        // How it was made is the build's to add.
+        assert_eq!(begun.commit, None);
+        assert_eq!((begun.release.as_str(), &begun.archive), ("", &None));
+        assert_eq!((&begun.variables, &begun.steps), (&Vec::new(), &Vec::new()));
+        assert_eq!(
+            (&begun.packages, &begun.initramfs),
+            (&Vec::new(), &Vec::new())
+        );
+        assert_eq!(begun.warnings, Vec::new());
+        assert_eq!(begun.tooling, super::Tooling::default());
+        // Written down, it is read back as every reader reads it.
+        let written = begun.json();
+        assert!(written.ends_with("}\n"), "{written}");
+        assert_eq!(super::requirements(&written), Some(needs));
+        assert_eq!(super::tiering(&written), Some(begun.hardware_warnings));
+        assert_eq!(super::version(&written).as_deref(), Some("20261209T0130Z"));
+        let finished = Finished::read(&written).expect("a record");
+        assert_eq!(finished.sha256s(|format| format == "root"), [root.sha256]);
+
+        // A UKI that is one of the files is named by the hash taken of it
+        // there, not hashed again.
+        let named = super::Output {
+            format: "uki",
+            bytes: 3 << 20,
+            sha256: "ab".repeat(32),
+        };
+        let again = super::Manifest::of(&config, (moment, "v"), (&uki, &held.verity), vec![named]);
+        assert_eq!(again.image.sha256, "ab".repeat(32));
     }
 
     #[test]

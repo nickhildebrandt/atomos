@@ -220,20 +220,23 @@ pub(crate) mod tests {
 
     /// A finished build of the machine `of` in `at`, its files named for
     /// `name`: the UKI `uki`, the system, its verity partition and the boot
-    /// loader of `beside` beside it, and the record naming all four and the
-    /// version.
+    /// loader of `beside` beside it, and the record of `recorded`'s version
+    /// and release naming all four ([`crate::slot::tests::a_record`]), the
+    /// system held as the UKI's command line says.
     pub(crate) fn a_build(
         at: &Path,
         (name, of): (&str, &str),
         (uki, beside): (&[u8], [&[u8]; 3]),
+        recorded: (&str, &str),
     ) -> PathBuf {
         let path = at.join(format!("{name}.efi"));
         std::fs::write(&path, uki).expect("written");
-        let sha256 = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::sha256(bytes));
-        let mut outputs = vec![format!(
-            "{{\"format\": \"uki\", \"bytes\": 1, \"sha256\": \"{}\"}}",
-            sha256(uki)
-        )];
+        let output = |format, bytes: &[u8]| atomos_engine::manifest::Output {
+            format,
+            bytes: bytes.len() as u64,
+            sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+        };
+        let mut outputs = vec![output("uki", uki)];
         for ((format, ending), bytes) in [
             ("root", "root.raw"),
             ("root-verity", "root-verity.raw"),
@@ -243,20 +246,15 @@ pub(crate) mod tests {
         .zip(beside)
         {
             std::fs::write(path.with_extension(ending), bytes).expect("written");
-            outputs.push(format!(
-                "{{\"format\": \"{format}\", \"bytes\": 1, \"sha256\": \"{}\"}}",
-                sha256(bytes)
-            ));
+            outputs.push(output(format, bytes));
         }
+        let cmdline = atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline)
+            .expect("a UKI with a command line");
+        let verity = atomos_image::verity::named(&String::from_utf8_lossy(cmdline), beside[1])
+            .expect("a command line that holds the system");
         std::fs::write(
             path.with_extension("manifest.json"),
-            format!(
-                "{{\"configuration\": \"{of}\", \"version\": \"20261209T0130Z\", \
-                 \"outputs\": [{}], \"requirements\": {}}}",
-                outputs.join(", "),
-                serde_json::to_string(&atomos_hardware::requirements::Requirements::default())
-                    .expect("JSON")
-            ),
+            crate::slot::tests::a_record(of, recorded, (uki, &verity), outputs).json(),
         )
         .expect("written");
         path
@@ -266,7 +264,12 @@ pub(crate) mod tests {
     /// `uki` too.
     fn a_laptop_build(at: &Path, of: &str, uki: &[u8]) -> PathBuf {
         let (system, verity) = a_system();
-        a_build(at, ("laptop", of), (uki, [&system, &verity, uki]))
+        a_build(
+            at,
+            ("laptop", of),
+            (uki, [&system, &verity, uki]),
+            crate::slot::tests::RECORDED,
+        )
     }
 
     #[test]
@@ -317,6 +320,7 @@ pub(crate) mod tests {
             at,
             ("laptop", "laptop"),
             (&signed, [&a_system().0, &a_system().1, &an_image()]),
+            crate::slot::tests::RECORDED,
         );
         let loader = refused("an unsigned boot loader");
         assert!(

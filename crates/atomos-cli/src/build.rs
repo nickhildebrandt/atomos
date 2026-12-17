@@ -1804,36 +1804,11 @@ mod tests {
             bytes: 1,
             material: Material::default(),
             manifest: manifest::Manifest {
-                atomos: "0.1.0",
-                commit: None,
-                configuration: "gw".to_owned(),
-                built: "2026-12-11T12:00:00Z".to_owned(),
-                version: "20261211T1200Z".to_owned(),
-                image: manifest::Image {
-                    bytes: 1,
-                    sha256: "ab".repeat(32),
-                    root_hash: "cd".repeat(32),
-                },
-                outputs: Vec::new(),
-                release: "trixie".to_owned(),
-                archive: None,
-                variables: Vec::new(),
                 steps: vec![
                     step("Add users", "1", true),
                     step("Write files", "2", false),
                 ],
-                packages: Vec::new(),
-                tooling: manifest::Tooling::default(),
-                initramfs: Vec::new(),
-                warnings: Vec::new(),
-                requirements: atomos_hardware::requirements::Requirements::default(),
-                hardware_warnings: atomos_config::requirements::Tiering {
-                    weighed: atomos_config::risk::Weighed {
-                        weight: 0,
-                        reasons: Vec::new(),
-                    },
-                    acknowledged: std::collections::BTreeMap::new(),
-                },
+                ..crate::slot::tests::a_record_of("gw")
             },
             outputs: Vec::new(),
             lock: None,
@@ -1848,19 +1823,20 @@ mod tests {
         assert_eq!(first, expected);
 
         let earlier = Recorded::earlier(
-            &serde_json::json!({
-                "atomos": env!("CARGO_PKG_VERSION"),
-                "configuration": "gw",
-                "base": {"digest": "sha256:base"},
-                "variables": [],
-                "steps": [
-                    {"module": "files", "summary": "Add users", "key": "1"},
-                    {"module": "files", "summary": "Write files", "key": "9"},
-                ],
-                "packages": [],
-                "initramfs": [],
-            })
-            .to_string(),
+            &manifest::Manifest {
+                steps: ["Add users", "Write files"]
+                    .into_iter()
+                    .zip(["1", "9"])
+                    .map(|(summary, key)| manifest::Step {
+                        module: "files",
+                        summary: summary.to_owned(),
+                        key: key.to_owned(),
+                        from_cache: false,
+                    })
+                    .collect(),
+                ..crate::slot::tests::a_record_of("gw")
+            }
+            .json(),
         )
         .expect("a record");
         let mut expected = Summary::new("Why steps ran");

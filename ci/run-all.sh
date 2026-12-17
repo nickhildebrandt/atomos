@@ -3931,7 +3931,7 @@ check_error_chains() {
 }
 
 check_shared_helpers() {
-    # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
+    # §5d rules 8, 27, 28 and 32 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
     #
     # - Bytes become hexadecimal through the `hex` crate (decision 0053):
@@ -3948,6 +3948,11 @@ check_shared_helpers() {
     #   and atomos-dyndns's.
     # - Code two build scripts share is in atomos-epoch: a `fn` or a `const`
     #   defined at the top level of two build scripts fails (`main` aside).
+    # - A build's record has one writer, atomos-engine's manifest module
+    #   (§5d rule 32): a key only the record has, written as a JSON key in a
+    #   literal or a `json!` anywhere else, is a record written by hand --
+    #   which stage 3 at 0dd5b3f5 found saying nothing of what its image
+    #   needs.
     have_python "the shared helpers" || return
     local sources=() found
     mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
@@ -3965,6 +3970,21 @@ journalling = ("crates/atomos-keyring/src/", "crates/atomos-dyndns/src/")
 printing = re.compile(r"\beprint(ln)?!")
 say = re.compile(r"\bfn\s+say\s*[(<]")
 top_level = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(fn|const)\s+([A-Za-z0-9_]+)", re.M)
+record_keys = "outputs|hardware_warnings|initramfs|steps|tooling"
+record_key = re.compile(r"\\?\"(" + record_keys + r")\\?\"\s*:")
+record_writer = "crates/atomos-engine/src/manifest.rs"
+
+def record_written(text):
+    # Each key of a build record written as a JSON key: inside a string
+    # literal, or as a literal a `json!` follows with its colon.
+    for m in token.finditer(text):
+        if not m.group(2):
+            continue
+        content = m.group(4) if m.group(4) is not None else m.group(5)
+        for key in record_key.finditer(content):
+            yield m.start(), key.group(1)
+        if re.fullmatch(record_keys, content) and re.match(r"\s*:", text[m.end():]):
+            yield m.start(), content
 
 def masked(text):
     out, literals, last = [], [], 0
@@ -4014,6 +4034,9 @@ for path in paths:
         for at, content in literals:
             if mount_table.fullmatch(content):
                 print(f"TABLE\t{where}\t{line_of(text, at)}\t{content}")
+    if where != record_writer:
+        for at, key in record_written(text):
+            print(f"RECORD\t{where}\t{line_of(text, at)}\t{key}")
     if re.fullmatch(r"crates/[^/]+/build\.rs", where):
         for m in top_level.finditer(code):
             if m.group(2) != "main":
@@ -4035,7 +4058,7 @@ for (kind, name), scripts in sorted(built.items()):
         print(f"BUILT\t{kind} {name}\t0\t{joined}")
 print(len(paths))
 ' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the shared helpers could not be looked for (§5d rules 8, 27, 28)"
+        fail "the shared helpers could not be looked for (§5d rules 8, 27, 28, 32)"
         return
     fi
     local count="${found##*$'\n'}" kind path line what refused=0
@@ -4061,9 +4084,13 @@ print(len(paths))
                 refused=$((refused + 1))
                 fail "$what both define $path (§5d rule 8)"
                 action "write it once, in atomos-epoch, the build scripts' build-dependency crate" ;;
+            RECORD)
+                refused=$((refused + 1))
+                fail "$path:$line writes a build's record by hand, its key \"$what\" (§5d rule 32)"
+                action "begin it with atomos_engine::manifest::Manifest::of and write it with .json(); change what it made where a test needs what no build writes" ;;
         esac
     done <<<"$found"
-    note "$count source(s): bytes to hex, the mount table, journal priorities and the build scripts' code each in one place, $refused found elsewhere"
+    note "$count source(s): bytes to hex, the mount table, journal priorities, the build scripts' code and a build's record each in one place, $refused found elsewhere"
 }
 
 check_attributes() {

@@ -21,7 +21,7 @@ mod updater_units;
 use std::collections::BTreeMap;
 
 use atomos_config::expectations;
-use atomos_config::schema::{Artefact, Config, Target};
+use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::download::Pin;
@@ -566,19 +566,6 @@ fn booting(
     Ok((moment, (version, loader)))
 }
 
-/// What the machine `config` describes needs of its hardware, its UKI
-/// `bootable` (decision 0099): from the configuration, the UKI just made and
-/// the fixed share of every boot disk.
-fn needed(config: &Config, bootable: &[u8]) -> atomos_hardware::requirements::Requirements {
-    atomos_config::requirements::derived(
-        config,
-        &atomos_config::requirements::Image {
-            uki: bootable.len() as u64,
-            fixed: atomos_image::disk::BOOT_DISK,
-        },
-    )
-}
-
 /// `bytes` signed with the build's db key (Q-137).
 fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     delivery.signer.sign(bytes).map_err(Error::from)
@@ -658,7 +645,7 @@ fn held(
         signed(&delivery, bootable)
     })?;
     // What it needs of a machine's hardware: recorded, and signed with it.
-    let requirements = needed(config, &bootable);
+    let requirements = manifest::needed(config, &bootable);
     // And its version proven, for a machine that takes updates, before any
     // disk lays the UKI (decision 0078).
     system.proof = proven(config, delivery.prover, &system, (&bootable, &requirements))?;
@@ -699,11 +686,10 @@ fn held(
         &assembled,
         &said,
         &delivery,
-        recorded_image(&bootable, &files, &system),
+        (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        packages,
-        (tooling, requirements),
+        (packages, tooling),
     );
 
     Ok(Built {
@@ -780,20 +766,6 @@ pub struct System {
     /// the build writes, and written beside the images for an installation
     /// to copy.
     pub proof: Option<String>,
-}
-
-/// The file a machine boots as the record names it, and the root hash of
-/// the system it starts (decision 0061).
-fn recorded_image(bootable: &[u8], files: &[manifest::Output], system: &System) -> manifest::Image {
-    manifest::Image {
-        bytes: bootable.len() as u64,
-        // Hashed already when the UKI is one of the files.
-        sha256: files
-            .iter()
-            .find(|file| file.format == Artefact::Uki.word())
-            .map_or_else(|| manifest::digest(bootable), |file| file.sha256.clone()),
-        root_hash: system.verity.verity.root_hash(),
-    }
 }
 
 impl System {
@@ -922,7 +894,8 @@ fn slotted(
 }
 
 /// The record of a build (§13): what it was built from, every step and whether
-/// it ran, every package, and the image it wrote.
+/// it ran, every package, and the image it wrote -- begun as every record is
+/// ([`Manifest::of`]), its UKI `uki` holding its system to `verity`.
 #[expect(
     clippy::too_many_arguments,
     reason = "every part of the record, and what it was made from"
@@ -932,23 +905,13 @@ fn the_record(
     assembled: &Assembled,
     said: &[Said],
     delivery: &Delivery<'_>,
-    image: manifest::Image,
+    uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    packages: Vec<manifest::Package>,
-    (tooling, requirements): (
-        manifest::Tooling,
-        atomos_hardware::requirements::Requirements,
-    ),
+    (packages, tooling): (Vec<manifest::Package>, manifest::Tooling),
 ) -> Manifest {
     Manifest {
-        atomos: env!("CARGO_PKG_VERSION"),
         commit: delivery.commit.map(str::to_owned),
-        configuration: config.name.value.clone(),
-        version: version.to_owned(),
-        built: crate::moment::recorded(moment),
-        image,
-        outputs,
         release: release.to_owned(),
         archive: manifest::Archive::of(&assembled.upstream),
         variables: delivery
@@ -987,8 +950,7 @@ fn the_record(
                 acknowledged: said.because.clone(),
             })
             .collect(),
-        requirements,
-        hardware_warnings: atomos_config::requirements::tiering(config),
+        ..Manifest::of(config, (moment, version), uki, outputs)
     }
 }
 

@@ -48,28 +48,32 @@ fn project_of(name: &str, machines: &[&str]) -> Workspace {
 
 /// The record of a build of `gw` by `atomos`, which installed nothing and
 /// had no step.
-fn record(at: &Path, atomos: &str) {
+fn record(at: &Path, atomos: &'static str) {
     recorded_by(at, atomos, atomos_version::COMMIT);
 }
 
-/// A record of atomos `atomos`, of the commit `commit`.
-fn recorded_by(at: &Path, atomos: &str, commit: Option<&str>) {
-    std::fs::write(
-        at.join("gw.manifest.json"),
-        serde_json::json!({
-            "atomos": atomos,
-            "commit": commit,
-            "configuration": "gw",
-            "release": "trixie",
-            "archive": null,
-            "variables": [],
-            "steps": [],
-            "packages": [],
-            "initramfs": [],
-        })
-        .to_string(),
-    )
-    .expect("a record");
+/// A record of atomos `atomos`, of the commit `commit`: of the machine
+/// `gw`, as a build begins it ([`atomos_engine::manifest::Manifest::of`]),
+/// its root laid from trixie.
+fn recorded_by(at: &Path, atomos: &'static str, commit: Option<&str>) {
+    let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "users:\n  - name: nick\n")
+        .expect("a machine");
+    let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
+        .expect("held");
+    let version = "20261209T0130Z";
+    let moment = atomos_engine::moment::of_version(version).expect("a version");
+    let record = atomos_engine::manifest::Manifest {
+        atomos,
+        commit: commit.map(str::to_owned),
+        release: "trixie".to_owned(),
+        ..atomos_engine::manifest::Manifest::of(
+            &config,
+            (moment, version),
+            (b"MZ, the UKI", &held.verity),
+            Vec::new(),
+        )
+    };
+    std::fs::write(at.join("gw.manifest.json"), record.json()).expect("a record");
 }
 
 fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
@@ -204,17 +208,16 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
 fn a_record_that_names_a_base_image_is_refused_as_one_of_other_inputs() {
     // Written before Q-375, when every image started from one.
     let at = project_of("based", &["gw"]);
-    std::fs::write(
-        at.join("gw.manifest.json"),
-        format!(
-            "{{\"atomos\": \"{}\", \"configuration\": \"gw\", \"base\": {{\"reference\": \
-             \"debian:trixie-slim\", \"digest\": \"sha256:{}\"}}, \"archive\": null, \
-             \"variables\": [], \"steps\": [], \"packages\": [], \"initramfs\": []}}",
-            env!("CARGO_PKG_VERSION"),
-            "c".repeat(64)
-        ),
-    )
-    .expect("a record");
+    record(&at, env!("CARGO_PKG_VERSION"));
+    let written = at.join("gw.manifest.json");
+    let mut based: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&written).expect("the record"))
+            .expect("JSON");
+    based["base"] = serde_json::json!({
+        "reference": "debian:trixie-slim",
+        "digest": format!("sha256:{}", "c".repeat(64)),
+    });
+    std::fs::write(&written, based.to_string()).expect("a record");
     let (ok, said) = build(
         &at,
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],

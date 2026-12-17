@@ -602,7 +602,6 @@ mod tests {
         }
     }
 
-    /// The record as JSON, after `change` changed it.
     #[test]
     fn the_build_before_is_read_whichever_atomos_wrote_it() {
         let other = written(|value| value["atomos"] = "0.0.1".into());
@@ -613,20 +612,27 @@ mod tests {
         assert_eq!(Recorded::earlier("{}"), None, "no record at all");
     }
 
+    /// The record of [`recorded`]'s build as the build writes it, as JSON,
+    /// after `change` changed it.
     fn written(change: impl FnOnce(&mut serde_json::Value)) -> String {
         let record = recorded();
-        let mut value = serde_json::json!({
-            "atomos": record.atomos,
-            "commit": record.commit,
-            "configuration": record.configuration,
-            "release": "trixie",
-            "archive": record.archive,
-            "variables": record.variables,
-            "steps": [{"module": "packages", "summary": "Install packages: vim", "key": record.steps[0].key, "from_cache": false}],
-            "packages": record.packages,
-            "initramfs": record.initramfs,
-            "warnings": [],
-        });
+        let key = record.steps[0].key.clone();
+        let written = crate::manifest::Manifest {
+            commit: record.commit,
+            release: "trixie".to_owned(),
+            archive: record.archive,
+            variables: record.variables,
+            steps: vec![crate::manifest::Step {
+                module: "packages",
+                summary: "Install packages: vim".to_owned(),
+                key,
+                from_cache: false,
+            }],
+            packages: record.packages,
+            initramfs: record.initramfs,
+            ..crate::manifest::tests::a_record()
+        };
+        let mut value: serde_json::Value = serde_json::from_str(&written.json()).expect("JSON");
         change(&mut value);
         value.to_string()
     }
