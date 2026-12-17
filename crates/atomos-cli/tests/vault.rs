@@ -314,15 +314,19 @@ fn an_entry_that_is_not_there_says_where_to_look() {
 
 #[test]
 fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
-    // A crash, or somebody else, can leave the file the vault is written to
-    // before it is moved into place. Reused, it would keep its own mode; a
-    // link there would take the secrets to wherever it points.
+    // Somebody else -- a repository's commit, another user -- can leave a
+    // file beside the vault under a name of the form the writer gives what
+    // it writes before it is moved into place. Reused, it would keep its own
+    // mode; a link there would take the secrets to wherever it points. None
+    // is the writer's, which seals every name it gives under the user's own
+    // key: each is left as it is -- a link never followed -- and the vault is
+    // written under a name of its own that nobody foresees.
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = project_of_gw("leftover");
     run(&at, &ADA, &[PHRASE, PHRASE]);
 
-    let readable = at.join("atomos.project.vault.new");
+    let readable = at.join(".atomos-edit.999999-0.staged.atomos.project.vault");
     std::fs::write(&readable, "left over").expect("written");
     std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
     let (ok, said) = run(
@@ -331,6 +335,11 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
         &[PHRASE, "hunter2"],
     );
     assert!(ok, "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&readable).expect("left as it was"),
+        "left over",
+        "a file the writer did not write is never reused or taken away"
+    );
     let mode = std::fs::metadata(at.join("atomos.project.vault"))
         .expect("the vault")
         .permissions()
@@ -339,6 +348,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
 
     let elsewhere = at.join("elsewhere");
     std::fs::write(&elsewhere, "not the vault").expect("written");
+    std::fs::remove_file(&readable).expect("removed");
     std::os::unix::fs::symlink(&elsewhere, &readable).expect("a link");
     let (ok, said) = run(
         &at,
@@ -351,6 +361,28 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
         "not the vault",
         "the link was not followed"
     );
+    assert!(
+        std::fs::symlink_metadata(&readable)
+            .expect("still there")
+            .file_type()
+            .is_symlink(),
+        "the link is left as a link"
+    );
+
+    // A link in the vault's own place is refused, never written through,
+    // and the vault it points to stays as it was.
+    let vault = at.join("atomos.project.vault");
+    let moved = at.join("moved.vault");
+    std::fs::rename(&vault, &moved).expect("moved");
+    std::os::unix::fs::symlink(&moved, &vault).expect("a link");
+    let before = std::fs::read(&moved).expect("the vault");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "wlan-guest"],
+        &[PHRASE, "hunter4"],
+    );
+    assert!(!ok && said.contains("is a symbolic link"), "{said}");
+    assert_eq!(std::fs::read(&moved).expect("the vault"), before);
 }
 
 #[test]

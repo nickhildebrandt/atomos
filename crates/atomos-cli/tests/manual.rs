@@ -577,7 +577,7 @@ fn a_transcript_runs_where_its_reader_is_after_atomos_init() {
 #[test]
 fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     // The tutorial's project is what `atomos init` writes in a directory of
-    // its name, up to the administrator it lists, which is each reader's
+    // its name, apart from the administrator it lists, which is each reader's
     // own: the listing goes stale the moment init writes another file.
     let directory = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -595,10 +595,14 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");
     let written = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
     let shown = std::fs::read_to_string(listing.join("atomos.project.yaml")).expect("listed");
+    // The administrator and the recovery key are inserted after the last
+    // entry, above the file's closing comment, which stays the last.
+    let (entries, closing) = shown.rsplit_once("\n\n#").expect("a closing comment");
     assert!(
-        written.starts_with(&format!("{shown}\nadministrators:")),
+        written.starts_with(&format!("{entries}\n\nadministrators:"))
+            && written.ends_with(&format!("\n\n#{closing}")),
         "manual/listings/get-started/first-image/atomos.project.yaml is not what atomos init \
-         writes before the administrator; it writes:\n{written}"
+         writes around the administrator; it writes:\n{written}"
     );
     assert!(project.join("first-image.atomos.yaml").is_file(), "{said}");
 }

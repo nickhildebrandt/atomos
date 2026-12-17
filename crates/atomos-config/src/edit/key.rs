@@ -1,0 +1,675 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The key that tells what the editor wrote for this user from anything else
+//! under its names (decision 0101, "Written whole").
+//!
+//! A project's directory comes from a repository, so whatever is in it --
+//! a journal, a new text beside a file -- may be anyone's: a committed
+//! journal whose digests fit the files would otherwise rewrite them on the
+//! next read, past every review of the commit. So everything the editor
+//! writes there is sealed under a key only the user who runs atomos holds:
+//! every name it writes beside a file carries a seal of the write's number
+//! ([`JournalKey::identity`]), and every journal ends with a seal of its
+//! directory, its write and its text (`Journal::sealed`). What does not
+//! open under the key is not atomos's for this user: recovery leaves it as
+//! it is, reads no further, and says so.
+//!
+//! The seal is the policy's own (`atomos_cryptography::seal`,
+//! AES-256-GCM-SIV, RFC 8452) over nothing, bound to what it vouches for:
+//! the cryptography standard keeps HMAC for the protocols that dictate it,
+//! and atomos's own integrity is an AEAD or a signature. Its random nonce
+//! makes every write's name one no other writer can foresee.
+//!
+//! The key is 32 random bytes from the private generator, in
+//! `$XDG_STATE_HOME/atomos/journal.key` -- or `~/.local/state/atomos`,
+//! each only where it is an absolute path -- made once, at mode `0600`, in
+//! a directory at `0700`: written whole under a name of its own and renamed
+//! into place where nothing is (`RENAME_NOREPLACE`), so that two commands
+//! making it at once end with one key. A key that is a symbolic link, not a
+//! regular file of 32 bytes, not the running user's own or open to anyone
+//! else -- or one in a directory that is any of these -- is refused, named
+//! ([`Refusal`]). Root keeps its own, under its own home, like any user.
+
+use std::ffi::OsString;
+use std::io::{Read as _, Write as _};
+use std::os::unix::fs::{
+    DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
+};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use atomos_cryptography::secret::{self, KEY};
+use atomos_cryptography::{random, seal};
+use secrecy::{ExposeSecret as _, SecretBox};
+
+use super::Error;
+
+/// The key's file, in the directory atomos keeps its state in.
+const FILE: &str = "journal.key";
+
+/// What a seal of a write's number is bound to before the number: no seal
+/// of a journal opens as one of a name, nor the other way.
+const NAME: &[u8] = b"atomos edit name\0";
+
+/// How long a seal is: its nonce and its tag.
+pub(super) const SEALED: usize = seal::NONCE + seal::TAG;
+
+/// The number that makes each write of the process its own within it; the
+/// process's ID makes it its own beside other processes, and the seal's
+/// random nonce beside every writer at all.
+static NUMBERED: AtomicUsize = AtomicUsize::new(0);
+
+/// Why the journal key, or its directory, is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// A symbolic link, which is never followed.
+    #[error("it is a symbolic link")]
+    Linked,
+    /// The key is no regular file, or its directory no directory.
+    #[error("it is not a regular file, or its directory not a directory")]
+    Irregular,
+    /// Another user owns it.
+    #[error("it belongs to user {uid}, and atomos runs as user {running}")]
+    Owner {
+        /// Its owner.
+        uid: u32,
+        /// The user atomos runs as.
+        running: u32,
+    },
+    /// Its permissions are not its owner's alone.
+    #[error("its mode is {mode:04o}, where it is to be {wanted:04o}")]
+    Mode {
+        /// Its permissions.
+        mode: u32,
+        /// What they are to be.
+        wanted: u32,
+    },
+    /// A key of another length than 32 bytes.
+    #[error("it holds {length} bytes, where a key holds {KEY}")]
+    Length {
+        /// How many it holds.
+        length: u64,
+    },
+}
+
+/// The key everything the editor writes beside a file is sealed under:
+/// the running user's own.
+pub struct JournalKey(secret::Key);
+
+impl std::fmt::Debug for JournalKey {
+    /// Nothing of the secret.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("JournalKey { .. }")
+    }
+}
+
+/// What a key could not be read or made for, said as an error.
+fn unkeyed(path: &Path, source: std::io::Error) -> Error {
+    Error::Unkeyed {
+        path: path.display().to_string(),
+        source,
+    }
+}
+
+impl JournalKey {
+    /// A key of 32 bytes from the private generator, held in memory alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsealed`], where the machine produced no randomness.
+    pub fn generated() -> Result<Self, Error> {
+        let mut made = Ok(());
+        let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+            made = random::private(key);
+        });
+        made.map_err(seal::Error::from)?;
+        Ok(Self(key))
+    }
+
+    /// The seal of `about` under this key: its nonce and its tag.
+    pub(super) fn sealed(&self, about: &[u8]) -> Result<Vec<u8>, Error> {
+        Ok(seal::seal(&self.0, &[], about)?)
+    }
+
+    /// Whether `sealed` is a seal of `about` under this key.
+    pub(super) fn opens(&self, sealed: &[u8], about: &[u8]) -> bool {
+        seal::unseal(&self.0, sealed, about).is_ok_and(|plain| plain.expose_secret().is_empty())
+    }
+
+    /// The name of a write of its own, which every name the write gives a
+    /// file beside its place carries: `<pid>-<n>-<seal>`, the seal of
+    /// `<pid>-<n>` under this key in hexadecimal -- 96 random bits and a
+    /// tag of 128 that nobody without the key makes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsealed`], where nothing could be sealed.
+    pub fn identity(&self) -> Result<String, Error> {
+        let number = format!(
+            "{}-{}",
+            std::process::id(),
+            NUMBERED.fetch_add(1, Ordering::Relaxed)
+        );
+        let sealed = self.sealed(&[NAME, number.as_bytes()].concat())?;
+        Ok(format!("{number}-{}", hex::encode(sealed)))
+    }
+
+    /// Whether `id`, the name of a write as a name beside a file carries
+    /// it, is one [`JournalKey::identity`] gave under this key.
+    pub(super) fn owns(&self, id: &[u8]) -> bool {
+        let Some((number, sealed)) = std::str::from_utf8(id)
+            .ok()
+            .and_then(|id| id.rsplit_once('-'))
+        else {
+            return false;
+        };
+        let mut seal = [0; SEALED];
+        hex::decode_to_slice(sealed, &mut seal).is_ok()
+            && self.opens(&seal, &[NAME, number.as_bytes()].concat())
+    }
+}
+
+/// Where the running user's journal key is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keyring {
+    /// The key's file; none where nothing says where the user's state is.
+    file: Option<PathBuf>,
+}
+
+impl Keyring {
+    /// The running user's: `$XDG_STATE_HOME/atomos/journal.key`, or
+    /// `$HOME/.local/state/atomos/journal.key` -- each only where it is an
+    /// absolute path, as the XDG base directory specification says.
+    #[must_use]
+    pub fn of_user() -> Self {
+        Self::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
+    }
+
+    /// The key under the state directory `state`, or `home`'s.
+    fn under(state: Option<OsString>, home: Option<OsString>) -> Self {
+        let absolute =
+            |value: Option<OsString>| value.map(PathBuf::from).filter(|path| path.is_absolute());
+        let state =
+            absolute(state).or_else(|| absolute(home).map(|home| home.join(".local/state")));
+        Self {
+            file: state.map(|state| state.join("atomos").join(FILE)),
+        }
+    }
+
+    /// The key in the file `file`.
+    #[must_use]
+    pub fn at(file: PathBuf) -> Self {
+        Self { file: Some(file) }
+    }
+
+    /// The key, where it is there; none where it is not, or nothing says
+    /// where it would be -- and then nothing was written under it.
+    ///
+    /// # Errors
+    ///
+    /// A key, or its directory, refused ([`Error::Key`]), or one that
+    /// cannot be read ([`Error::Unkeyed`]).
+    pub fn read(&self) -> Result<Option<JournalKey>, Error> {
+        let Some(file) = &self.file else {
+            return Ok(None);
+        };
+        let directory = file.parent().unwrap_or(Path::new("/"));
+        match std::fs::symlink_metadata(directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(unkeyed(directory, error)),
+            Ok(metadata) => checked(directory, &metadata, (false, 0o700))?,
+        }
+        let opened = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(
+                (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK)
+                    .bits()
+                    .cast_signed(),
+            )
+            .open(file);
+        let mut opened = match opened {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) if std::fs::symlink_metadata(file).is_ok_and(|there| there.is_symlink()) => {
+                return Err(refused(file, Refusal::Linked));
+            }
+            opened => opened.map_err(|error| unkeyed(file, error))?,
+        };
+        let metadata = opened.metadata().map_err(|error| unkeyed(file, error))?;
+        checked(file, &metadata, (true, 0o600))?;
+        if metadata.len() != KEY as u64 {
+            return Err(refused(
+                file,
+                Refusal::Length {
+                    length: metadata.len(),
+                },
+            ));
+        }
+        let mut read = Ok(());
+        let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+            read = opened.read_exact(key);
+        });
+        read.map_err(|error| unkeyed(file, error))?;
+        Ok(Some(JournalKey(key)))
+    }
+
+    /// The key, made where it is not there yet.
+    ///
+    /// # Errors
+    ///
+    /// Nothing that says where the user's state is ([`Error::Stateless`]),
+    /// a key or its directory refused ([`Error::Key`]), one that cannot
+    /// be read or made ([`Error::Unkeyed`]), or no randomness to make it of
+    /// ([`Error::Unsealed`]).
+    pub fn made(&self) -> Result<JournalKey, Error> {
+        if let Some(key) = self.read()? {
+            return Ok(key);
+        }
+        let file = self.file.as_ref().ok_or(Error::Stateless)?;
+        let directory = file.parent().unwrap_or(Path::new("/"));
+        made_directory(directory)?;
+        let key = JournalKey::generated()?;
+        let partial = directory.join(format!(
+            ".{FILE}.{}-{}",
+            std::process::id(),
+            hex::encode(random::public_array::<16>().map_err(seal::Error::from)?)
+        ));
+        placed(&key, &partial, file).map_err(|error| unkeyed(file, error))?;
+        let made = self.read()?;
+        made.ok_or_else(|| unkeyed(file, std::io::ErrorKind::NotFound.into()))
+    }
+}
+
+/// `key` written whole to `partial`, a name of its own, synced, and renamed
+/// to `file` where nothing is there -- where another command made one
+/// first, theirs is the key, and `partial` is taken away.
+fn placed(key: &JournalKey, partial: &Path, file: &Path) -> std::io::Result<()> {
+    let written = (|| {
+        let mut made = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(partial)?;
+        // Whatever the umask took away: its owner's to read and write.
+        made.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        made.write_all(key.0.expose_secret())?;
+        made.sync_all()?;
+        match rustix::fs::renameat_with(
+            rustix::fs::CWD,
+            partial,
+            rustix::fs::CWD,
+            file,
+            rustix::fs::RenameFlags::NOREPLACE,
+        ) {
+            Err(rustix::io::Errno::EXIST) => {}
+            renamed => renamed?,
+        }
+        std::fs::File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
+    })();
+    let _ = std::fs::remove_file(partial);
+    written
+}
+
+/// The directory `directory`, made at `0700` where it is not there, its
+/// parents as the XDG specification makes the state directory.
+fn made_directory(directory: &Path) -> Result<(), Error> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true).mode(0o700);
+    builder
+        .create(directory)
+        .map_err(|error| unkeyed(directory, error))?;
+    let metadata =
+        std::fs::symlink_metadata(directory).map_err(|error| unkeyed(directory, error))?;
+    checked(directory, &metadata, (false, 0o700))
+}
+
+/// The refusal `why` of `path`, said as an error.
+fn refused(path: &Path, why: Refusal) -> Error {
+    Error::Key {
+        path: path.display().to_string(),
+        why,
+    }
+}
+
+/// `metadata`, of `path`, held to what the key, or its directory, is: a
+/// regular file where `file`, a directory where not, of the running user's,
+/// at the mode `wanted` -- a directory at no mode that opens it to anyone
+/// else.
+fn checked(
+    path: &Path,
+    metadata: &std::fs::Metadata,
+    (file, wanted): (bool, u32),
+) -> Result<(), Error> {
+    let running = rustix::process::geteuid().as_raw();
+    let mode = metadata.mode() & 0o7777;
+    if metadata.is_symlink() {
+        Err(refused(path, Refusal::Linked))
+    } else if (file && !metadata.is_file()) || (!file && !metadata.is_dir()) {
+        Err(refused(path, Refusal::Irregular))
+    } else if metadata.uid() != running {
+        Err(refused(
+            path,
+            Refusal::Owner {
+                uid: metadata.uid(),
+                running,
+            },
+        ))
+    } else if (file && mode != wanted) || (!file && mode & 0o077 != 0) {
+        Err(refused(path, Refusal::Mode { mode, wanted }))
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    use std::path::{Path, PathBuf};
+
+    use atomos_testkit::timeout::Timeout;
+    use secrecy::ExposeSecret as _;
+
+    use super::{JournalKey, Keyring, Refusal, checked};
+    use crate::edit::Error;
+
+    /// A state directory of the test's own.
+    fn state() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("atomos-edit-key-")
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
+
+    /// What is in `directory`, by name, in order.
+    fn names(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(directory)
+            .expect("read")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The permissions of what is at `path`.
+    fn mode(path: &Path) -> u32 {
+        std::fs::symlink_metadata(path).expect("there").mode() & 0o7777
+    }
+
+    /// The bytes of `key`, as a test compares two.
+    fn bytes(key: &JournalKey) -> [u8; 32] {
+        *key.0.expose_secret()
+    }
+
+    #[test]
+    fn the_key_is_made_once_private_and_read_back_the_same() {
+        let state = state();
+        let file = state.path().join("state/atomos/journal.key");
+        let keyring = Keyring::at(file.clone());
+        // Nothing there: no key, and none made by asking.
+        assert!(keyring.read().expect("nothing").is_none());
+        assert!(!state.path().join("state").exists());
+        let made = keyring.made().expect("made");
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(file.parent().expect("a directory")), 0o700);
+        assert_eq!(std::fs::metadata(&file).expect("there").len(), 32);
+        assert_eq!(names(file.parent().expect("a directory")), ["journal.key"]);
+        let again = keyring.made().expect("read");
+        assert_eq!(bytes(&made), bytes(&again));
+        assert_eq!(
+            bytes(&keyring.read().expect("read").expect("there")),
+            bytes(&made)
+        );
+        assert_ne!(
+            bytes(&JournalKey::generated().expect("a key")),
+            bytes(&made)
+        );
+        // Nothing of it printed.
+        assert_eq!(format!("{made:?}"), "JournalKey { .. }");
+    }
+
+    #[test]
+    fn a_key_made_second_is_not_the_key_and_leaves_nothing() {
+        let state = state();
+        let keyring = Keyring::at(state.path().join("atomos/journal.key"));
+        let first = keyring.made().expect("made");
+        let second = JournalKey::generated().expect("a key");
+        let partial = state.path().join("atomos/.journal.key.second");
+        super::placed(&second, &partial, &state.path().join("atomos/journal.key"))
+            .expect("placed second");
+        assert_eq!(
+            bytes(&keyring.read().expect("read").expect("there")),
+            bytes(&first)
+        );
+        assert_eq!(names(&state.path().join("atomos")), ["journal.key"]);
+    }
+
+    #[test]
+    fn a_key_that_is_not_the_user_s_alone_is_refused_named() {
+        let state = state();
+        let directory = state.path().join("atomos");
+        let file = directory.join("journal.key");
+        let keyring = Keyring::at(file.clone());
+        keyring.made().expect("made");
+        let refused = |keyring: &Keyring, path: &Path, why: Refusal| {
+            for error in [
+                keyring.read().expect_err("refused"),
+                keyring.made().expect_err("refused"),
+            ] {
+                let said = atomos_journal::said(&error);
+                assert!(
+                    matches!(&error, Error::Key { path: at, why: found }
+                        if Path::new(at) == path && *found == why),
+                    "{said}"
+                );
+                assert!(said.contains("0600"), "{said}");
+            }
+        };
+        // Open to its group; too short; a link to a key; a directory.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        refused(
+            &keyring,
+            &file,
+            Refusal::Mode {
+                mode: 0o640,
+                wanted: 0o600,
+            },
+        );
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        let key = std::fs::read(&file).expect("read");
+        std::fs::write(&file, &key[..31]).expect("written");
+        refused(&keyring, &file, Refusal::Length { length: 31 });
+        std::fs::remove_file(&file).expect("removed");
+        let elsewhere = state.path().join("elsewhere");
+        std::fs::write(&elsewhere, &key).expect("written");
+        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        std::os::unix::fs::symlink(&elsewhere, &file).expect("linked");
+        refused(&keyring, &file, Refusal::Linked);
+        std::fs::remove_file(&file).expect("removed");
+        std::fs::create_dir(&file).expect("made");
+        refused(&keyring, &file, Refusal::Irregular);
+        std::fs::remove_dir(&file).expect("removed");
+        // Its directory open to others, a link, or a file.
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        refused(
+            &keyring,
+            &directory,
+            Refusal::Mode {
+                mode: 0o755,
+                wanted: 0o700,
+            },
+        );
+        let linked = Keyring::at(state.path().join("linked/journal.key"));
+        std::os::unix::fs::symlink(&directory, state.path().join("linked")).expect("linked");
+        refused(&linked, &state.path().join("linked"), Refusal::Linked);
+        let filed = Keyring::at(elsewhere.join("journal.key"));
+        refused(&filed, &elsewhere, Refusal::Irregular);
+    }
+
+    #[test]
+    fn a_key_another_user_owns_is_refused() {
+        // Root's own where the test runs as somebody else; where it runs as
+        // root, one given to nobody.
+        let state = state();
+        let running = rustix::process::geteuid().as_raw();
+        let path = if running == 0 {
+            let path = state.path().join("given");
+            std::fs::write(&path, [0; 32]).expect("written");
+            std::os::unix::fs::chown(&path, Some(65_534), Some(65_534)).expect("given away");
+            path
+        } else {
+            PathBuf::from("/etc/hostname")
+        };
+        let metadata = std::fs::metadata(&path).expect("there");
+        let error = checked(&path, &metadata, (true, 0o600)).expect_err("refused");
+        assert!(
+            matches!(&error, Error::Key { why: Refusal::Owner { uid, running: by }, .. }
+                if *uid == metadata.uid() && *by == running),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            atomos_journal::said(&error).contains(&format!(
+                "belongs to user {}, and atomos runs as user {running}",
+                metadata.uid()
+            )),
+            "{}",
+            atomos_journal::said(&error)
+        );
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_read_or_made_is_said() {
+        let state = state();
+        // Its directory below a file.
+        let file = state.path().join("file");
+        std::fs::write(&file, "x").expect("written");
+        let below = Keyring::at(file.join("atomos/journal.key"));
+        for error in [
+            below.read().expect_err("unread"),
+            below.made().expect_err("unmade"),
+        ] {
+            assert!(
+                matches!(&error, Error::Unkeyed { path, .. } if path.ends_with("file/atomos")),
+                "{}",
+                atomos_journal::said(&error)
+            );
+        }
+        // A directory nobody may write to; root writes to it all the same.
+        let closed = state.path().join("closed");
+        std::fs::create_dir(&closed).expect("made");
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("mode");
+        let made = Keyring::at(closed.join("journal.key")).made();
+        let root = rustix::process::geteuid().is_root();
+        assert_eq!(made.is_ok(), root);
+        assert!(
+            made.as_ref().is_ok()
+                || matches!(&made, Err(Error::Unkeyed { path, .. }) if path.ends_with("journal.key")),
+            "{:?}",
+            made.as_ref().err().map(|error| atomos_journal::said(error))
+        );
+        // Nor can its directory be made there.
+        let made = Keyring::at(closed.join("atomos/journal.key")).made();
+        assert_eq!(made.is_ok(), root);
+        assert!(
+            made.as_ref().is_ok()
+                || matches!(&made, Err(Error::Unkeyed { path, .. }) if path.ends_with("closed/atomos")),
+            "{:?}",
+            made.as_ref().err().map(|error| atomos_journal::said(error))
+        );
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        assert_eq!(names(&closed).len(), 2 * usize::from(root));
+    }
+
+    #[test]
+    fn the_key_is_where_the_xdg_base_directories_say_or_nowhere() {
+        let at = |path: &str| Keyring::at(PathBuf::from(path));
+        assert_eq!(
+            Keyring::under(Some("/s".into()), Some("/h".into())),
+            at("/s/atomos/journal.key")
+        );
+        // A path that is not absolute says nothing.
+        assert_eq!(
+            Keyring::under(Some("s".into()), Some("/h".into())),
+            at("/h/.local/state/atomos/journal.key")
+        );
+        let nowhere = Keyring::under(Some(String::new().into()), Some("h".into()));
+        assert_eq!(nowhere, Keyring { file: None });
+        // Nowhere, nothing was written, and nothing can be.
+        assert!(nowhere.read().expect("nothing").is_none());
+        let error = nowhere.made().expect_err("nowhere");
+        assert!(matches!(error, Error::Stateless));
+        assert!(atomos_journal::said(&error).contains("XDG_STATE_HOME nor HOME"));
+        assert_eq!(
+            Keyring::of_user(),
+            Keyring::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
+        );
+    }
+
+    /// The variable that names the state directory a key maker a test
+    /// starts makes the key in: set, the test below is that maker.
+    const MAKER: &str = "ATOMOS_EDIT_KEY_MAKER";
+
+    /// The key made in `state`, once the file `go` is there, and the
+    /// digest of it written to a file of the process's own there.
+    fn made_in(state: Option<PathBuf>) {
+        let Some(state) = state else {
+            return;
+        };
+        let until = std::time::Instant::now() + Timeout::Start.duration();
+        while !state.join("go").exists() {
+            assert!(std::time::Instant::now() < until, "never told to go");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let key = Keyring::at(state.join("atomos/journal.key"))
+            .made()
+            .expect("made");
+        let digest = atomos_cryptography::digest::sha256(&bytes(&key));
+        std::fs::write(
+            state.join(format!("made.{}", std::process::id())),
+            hex::encode(digest),
+        )
+        .expect("written");
+    }
+
+    #[test]
+    fn the_key_maker_a_test_starts_runs_only_where_it_is_asked_to() {
+        made_in(std::env::var_os(MAKER).map(PathBuf::from));
+    }
+
+    #[test]
+    fn commands_that_make_the_key_at_once_end_with_one() {
+        let state = state();
+        let makers: Vec<std::process::Child> = (0..8)
+            .map(|_| {
+                std::process::Command::new(std::env::current_exe().expect("a test"))
+                    .args([
+                        "--exact",
+                        "edit::key::tests::the_key_maker_a_test_starts_runs_only_where_it_is_asked_to",
+                        "--test-threads=1",
+                    ])
+                    .env(MAKER, state.path())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .expect("a maker")
+            })
+            .collect();
+        std::fs::write(state.path().join("go"), "").expect("written");
+        for mut maker in makers {
+            assert!(maker.wait().expect("ended").success());
+        }
+        let key = Keyring::at(state.path().join("atomos/journal.key"))
+            .read()
+            .expect("read")
+            .expect("made");
+        let digest = hex::encode(atomos_cryptography::digest::sha256(&bytes(&key)));
+        let made: Vec<String> = names(state.path())
+            .iter()
+            .filter(|name| name.starts_with("made."))
+            .map(|name| std::fs::read_to_string(state.path().join(name)).expect("read"))
+            .collect();
+        assert_eq!(made, vec![digest; 8]);
+        // Nothing left of the ones that came second.
+        assert_eq!(names(&state.path().join("atomos")), ["journal.key"]);
+    }
+}

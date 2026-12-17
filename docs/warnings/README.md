@@ -154,6 +154,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | no |
 | [`packages-without-checksum`](packages-without-checksum.md) | security | Installed packages are recorded without a checksum | no |
 | [`lock-behind-archive`](lock-behind-archive.md) | security | The lock list is behind the archive: updates published since are not in the image | no |
+| [`write-foreign`](write-foreign.md) | security | A file under a name atomos writes was not written by atomos for this user | no |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | yes |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
@@ -182,3 +183,4 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are older than a day | no |
 | [`package-unit-disabled`](package-unit-disabled.md) | notice | A package's unit is left disabled: a service runs only through a module | no |
 | [`feeds-reproduced`](feeds-reproduced.md) | notice | The scan took the feeds an earlier report names, and fetched none | no |
+| [`write-finished`](write-finished.md) | notice | A write of several files that a crash cut short was finished | no |

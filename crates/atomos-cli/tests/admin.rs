@@ -482,20 +482,24 @@ fn a_renewal_that_fails_leaves_every_file_as_it_was() {
     let at = project_with("renew-fails", "");
     let ada = founded(&at);
     let before = files_of(&at);
-    // What the vault is written beside before it is renamed into place is
-    // a directory: the vault cannot be written, after the project's file
-    // was.
-    let aside = at.join("atomos.project.vault.new");
-    std::fs::create_dir(&aside).expect("in the way");
+    // The project's directory read-only: the project's file and its vault
+    // cannot be written beside themselves, the new key beside the old can.
+    let writable = |mode| {
+        std::fs::set_permissions(&*at, std::os::unix::fs::PermissionsExt::from_mode(mode))
+            .expect("its mode");
+    };
+    // The lock's directory is there, as a command on the project makes it.
+    std::fs::create_dir_all(at.join("atomos.project.keys")).expect("made");
+    writable(0o500);
     let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    writable(0o700);
     assert!(
-        !ok && said.contains("nothing was renewed") && said.contains("to write the vault"),
+        !ok && said.contains("nothing was renewed") && said.contains("could not be written"),
         "{said}"
     );
     assert_eq!(files_of(&at), before);
     assert!(opens(&at, &opened(&ada)));
 
-    std::fs::remove_dir(&aside).expect("out of the way");
     let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
     assert!(ok, "{said}");
     assert!(opens(&at, &opened(&ada)));
@@ -1651,22 +1655,30 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
     let at = project_with("recovery-fails", "");
     founded(&at);
     let before = files_of(&at);
-    let paper = at.join("paper.txt");
+    // The key file in a directory of its own, the project's read-only: the
+    // key file is written, and the project's file and its vault cannot be
+    // written beside themselves after it.
+    let papers = at.join("papers");
+    std::fs::create_dir(&papers).expect("made");
+    let paper = papers.join("paper.txt");
     let paper_text = paper.display().to_string();
-    // What the vault is written beside before it is renamed into place is a
-    // directory: the vault cannot be written, after the key file and the
-    // project's file were.
-    let aside = at.join("atomos.project.vault.new");
-    std::fs::create_dir(&aside).expect("in the way");
+    let writable = |mode| {
+        std::fs::set_permissions(&*at, std::os::unix::fs::PermissionsExt::from_mode(mode))
+            .expect("its mode");
+    };
+    // The lock's directory is there, as a command on the project makes it.
+    std::fs::create_dir_all(at.join("atomos.project.keys")).expect("made");
+    writable(0o500);
     let (ok, said) = run(
         &at,
         &["admin", "recovery-key", "--recovery-key-file", &paper_text],
         &[PHRASE],
     );
+    writable(0o700);
     assert!(
         !ok && said.contains("no recovery key was made")
             && said.contains("was taken away again")
-            && said.contains("to write the vault"),
+            && said.contains("could not be written"),
         "{said}"
     );
     assert!(
@@ -1675,7 +1687,6 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
     );
     assert_eq!(files_of(&at), before);
 
-    std::fs::remove_dir(&aside).expect("out of the way");
     let (ok, said) = run(
         &at,
         &["admin", "recovery-key", "--recovery-key-file", &paper_text],
@@ -2121,7 +2132,7 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     assert!(
         project.contains(
             "    external: true\n    rights:\n      - right: diagnostics\n      - right: lock\n        \
-             sites: [berlin]\n"
+             sites:\n          - berlin\n"
         ),
         "{project}"
     );

@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 85d7a4fe62e18461d1cc7f5fd6d2bd937dfc6c54894cf9a76f21db0de1126244 # shrinks to text = "\n# about a\na: x\n", pick = 4190641777836461312, kind = 10, written = "v"
+cc fd5b698df7d95675c990eeba7756611970d3f3c9c8009858116bea095b8eaa21 # shrinks to text = "\n# about x-y\nx-y: x\n\n# about a\na:\n\n  # about b\n  b: |+\n    kept\n\n  a:\n\n    # about a\n    a: x\n\n# about b\nb:\n\n  # about a\n  a: x\n\n  # about b\n  b:\n\n    # about name\n    name: x\n\n    # about b\n    b: x\n\n  # about key\n  key: x\n\n  # about name\n  name: x\n", pick = 6192104012507132619, kind = 37, written = "v"
+cc 3ad70b1e601dd23da5f52a031e2bfd67baf3cc47e13481d4847afbacc5d12e37 # shrinks to text = "\n# about a\na: |+\n  kept\n\n", pick = 4000555902404207762, kind = 20, written = "v"
+cc 5cdbc9dab1a16bcf7771526678649ae00a784ed8f2696631fd90028af005743c # shrinks to text = "\n# about a\na: |+\n  kept\n\n\n# about b\nb: x\n", pick = 1186678727034934769, kind = 37, written = "v"
+cc b7bdc8e8ea25dd5ffe56826befa41ce9eaf27dda9af253aa296471dc4506db1d # shrinks to text = "\n# about name\nname: |+\n  kept\n\n\n# about a\na: x\n\nkey: x\n", pick = 15177419528550105574, kind = 240, written = "v"
+cc 95476d16b53c8dd659bda4526947a6e0e6578f9e6951345d7d373a9e6e45b37b # shrinks to text = "\n# about a\na:\n  - a: x\n\n# about b\nb:\n- [\n      p, # about p\n      q ]\n- # lone\n", pick = 17141134800360907610, kind = 37, written = "v"
+cc ae021969a82e8872c0b014cedaede0535ee7c67a026a8d5f4b3449b3777a5c28 # shrinks to text = "\n# about zz\nzz: x\n\n# about a\na: # lone\nname: x\nb:\n- # lone\n- x\n- x\n", pick = 6418730159398376778, kind = 72, written = "v"
+cc e6cea6633643051a5a543384675aa2648fa48babaaf341a696e2d7ab276e57e2 # shrinks to text = "\n# about a\na:\n- # lone\n", pick = 2587245220839962507, kind = 177, written = "v"

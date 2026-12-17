@@ -14,6 +14,8 @@ parser boundary):
 | `read_names` | An image reference, a digest, a token challenge | A configuration, a registry |
 | `read_settings` | The settings file | The installer, on the target |
 | `apply_layer` | A step's result as the cache keeps it | A disk |
+| `edit` | A file read as a document to edit, and an operation at any of its places -- set, insert, remove, append, rename, comment -- refused with the document unchanged, or made so that a judge independent of the editor agrees: `serde-saphyr` reads the result as the text before with the change, and the parser's comment events are those before but for what a removal takes and a comment writes; a text the editor reads that the reader refuses, and a result the editor itself finds read otherwise than intended, are crashes | The person writing a file the assistant edits |
+| `read_edit_journal` | The journal of a write of several files a crash cut short, which the next atomos command reads beside a configuration: its seal checked under the user's journal key first -- no bytes open without the key -- then read or refused, never a panic; what it reads written again reads as the same journal, and sealed under the key opens as that text | Anyone who can put a file beside a project's: a repository cloned |
 | `render_config` | A configuration's variables, rendered into it, and the result parsed | The person writing it, and the files and commands it reads |
 | `read_cmdline` | The kernel command line, read by PID 1 | The bootloader, or the person at it |
 | `check_boot_entry` | The entry systemd-boot says it started, read by PID 1 from its EFI variables | Whoever reaches the ESP, who names its files |

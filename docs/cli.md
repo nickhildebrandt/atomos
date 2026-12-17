@@ -301,9 +301,24 @@ list names, in a warning of its own, in capitals --
 A key past the month after its day is refused by them, at its `expires`,
 until another administrator acts.
 
-The project's file is changed as text, line by line, so that its comments
-and its order stay as they were, and read again before it is written:
-nothing is written that does not read as a project.
+The project's file is changed by the configuration editor
+([decision 0101](decisions/0101-the-configuration-editor.md)), so that its
+comments, its order and its indentation stay as they were: each change is
+read again and held to what it was to change, and the file is read as a
+project before it is written -- nothing is written that does not read as
+one. The project's file and its vault are put in place together, or
+neither: a command that fails part of the way leaves both as they were,
+the vault written first. A crash or a kill between the two leaves a
+journal of the write beside them, and the next atomos command that reads
+the project finishes it and says so
+([`write-finished`](warnings/write-finished.md)) -- unless a file of it
+was changed by hand in between, which it refuses, naming the file and the
+journal to remove once the files are put back from the repository. The
+journal is sealed under a key of the user's own, kept outside the project
+in `${XDG_STATE_HOME:-~/.local/state}/atomos/journal.key`: a journal, or a
+file under a name atomos writes, that a repository brings along or another
+user left is never honoured or taken away, and each is said once
+([`write-foreign`](warnings/write-foreign.md)) while the read goes on.
 
 **Whom the vault is encrypted to is the vault's to say.** The project's file
 is anyone's who can write to the repository; the vault's recipients change

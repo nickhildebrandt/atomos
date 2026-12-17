@@ -329,6 +329,7 @@ fn reminded(
         today,
     )?);
     reminders.extend(crate::vault::unanchored(project));
+    reminders.extend(recovery_warnings());
     Ok(reminders)
 }
 
@@ -1064,6 +1065,7 @@ pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[
 /// the standard library says only that there is one somewhere, and a file
 /// saved in another encoding is usually right but for one accented letter.
 pub(crate) fn hand_written(path: &Path) -> Result<String> {
+    finished_beside(path)?;
     let display = path.display();
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
     String::from_utf8(bytes).map_err(|error| {
@@ -1085,6 +1087,84 @@ pub(crate) fn hand_written(path: &Path) -> Result<String> {
              not text at all; save it as UTF-8"
         )
     })
+}
+
+/// What this thread's reads found beside the files they read
+/// ([`finished_beside`]), to be said once among the reading's reminders
+/// ([`recovery_warnings`]): a command reads its configuration on one
+/// thread.
+#[derive(Default)]
+struct Noted {
+    /// The files writes cut short by a crash were finished with.
+    finished: Vec<PathBuf>,
+    /// The files under a name the editor writes that it did not write for
+    /// this user, each once, however often it was found.
+    foreign: BTreeSet<PathBuf>,
+}
+
+thread_local! {
+    /// What this thread's reads found ([`Noted`]).
+    static NOTED: std::cell::RefCell<Noted> = std::cell::RefCell::new(Noted::default());
+}
+
+/// Every write of several files that a crash cut short beside `path`
+/// finished from its journal (`atomos_config::edit::recovered`, decision
+/// 0101) -- before the file is read, so that what is read is the whole of
+/// one write -- each file it finished noted, to be said; and every file
+/// under a name the editor writes that it did not write for this user --
+/// a project's directory comes from a repository -- left as it is, and
+/// noted.
+///
+/// # Errors
+///
+/// A write cut short that cannot be finished, named, with what to do; and
+/// this user's journal key refused or unread.
+pub(crate) fn finished_beside(path: &Path) -> Result<()> {
+    let directory = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let recovered = atomos_config::edit::recovered(directory)
+        .with_context(|| format!("reading {}", path.display()))?;
+    NOTED.with_borrow_mut(|noted| {
+        noted.finished.extend(recovered.finished);
+        noted.foreign.extend(recovered.foreign);
+    });
+    Ok(())
+}
+
+/// What the reads of this command found beside the files they read
+/// ([`finished_beside`]), once: the notice of every file a write cut short
+/// was finished with, and a warning of each file under a name the editor
+/// writes that it did not write for this user.
+pub(crate) fn recovery_warnings() -> Vec<Warning> {
+    let noted = NOTED.with_borrow_mut(std::mem::take);
+    let mut warnings = Vec::new();
+    if !noted.finished.is_empty() {
+        let files: Vec<String> = noted
+            .finished
+            .iter()
+            .map(|file| file.display().to_string())
+            .collect();
+        warnings.push(Warning::new(
+            &atomos_config::warnings::WRITE_FINISHED,
+            format!(
+                "a write that a crash cut short was finished as its journal recorded it, before \
+                 anything was read: {} given the text it was to have",
+                files.join(", ")
+            ),
+        ));
+    }
+    warnings.extend(noted.foreign.iter().map(|file| {
+        Warning::new(
+            &atomos_config::warnings::WRITE_FOREIGN,
+            format!(
+                "{}: not written by atomos for this user; ignored, remove it if it is not yours",
+                file.display()
+            ),
+        )
+    }));
+    warnings
 }
 
 /// Whose lines the line numbers in an error are.
@@ -1181,6 +1261,112 @@ mod tests {
         Place, Reading, Saying, assembled, backing_up, cache_size, checked, hand_written, linking,
         named_by_its_file, places, restoring, saying, warned,
     };
+
+    /// The journal of one write, `id`, under `key`, in `directory`: the
+    /// project's file there given `after` where it holds `before`, its new
+    /// text written beside it.
+    fn journal_of(
+        key: &atomos_config::edit::JournalKey,
+        (directory, id): (&Path, &str),
+        (before, after): (&str, &str),
+    ) {
+        let project = directory.join("atomos.project.yaml");
+        let staged = format!(".atomos-edit.{id}.joined.atomos.project.yaml");
+        std::fs::write(directory.join(&staged), after).expect("written");
+        let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+        let text = format!(
+            "atomos edit journal 2\n{} {} {} {}\n",
+            hex::encode(project.as_os_str().as_encoded_bytes()),
+            hex::encode(&staged),
+            digest(before),
+            digest(after),
+        );
+        let journal = atomos_config::edit::Journal::read(Path::new("journal"), text.as_bytes())
+            .expect("a journal")
+            .sealed(key, directory, id)
+            .expect("sealed");
+        std::fs::write(
+            directory.join(format!(".atomos-edit.{id}.journal")),
+            journal,
+        )
+        .expect("written");
+    }
+
+    #[test]
+    fn a_write_cut_short_beside_a_file_is_finished_before_it_is_read_and_said_once() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-reading-finished-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = std::fs::canonicalize(at.path()).expect("a directory");
+        let project = directory.join("atomos.project.yaml");
+        std::fs::write(&project, "name: before\n").expect("written");
+        // The user's own journal key, as every write of theirs makes it.
+        let key = atomos_config::edit::Keyring::of_user()
+            .made()
+            .expect("this user's journal key");
+        let id = key.identity().expect("a write's name");
+        journal_of(&key, (&directory, &id), ("name: before\n", "name: after\n"));
+        assert_eq!(hand_written(&project).expect("read"), "name: after\n");
+        let said = super::recovery_warnings();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].entry.id, "write-finished");
+        assert!(
+            said[0].text.contains(&project.display().to_string()),
+            "{}",
+            said[0].text
+        );
+        assert_eq!(super::recovery_warnings(), Vec::new());
+        // A journal planted with digests that fit the file, sealed under a
+        // key that is not this user's, and one that is no journal at all:
+        // the file stays as it is, the read goes on, and each file is said
+        // once, however often it is read past, and left.
+        let planted = atomos_config::edit::JournalKey::generated().expect("another key");
+        let planted_id = planted.identity().expect("a write's name");
+        journal_of(
+            &planted,
+            (&directory, &planted_id),
+            ("name: after\n", "name: planted\n"),
+        );
+        let malformed = directory.join(".atomos-edit.1-2.journal");
+        std::fs::write(&malformed, "no journal\n").expect("written");
+        for _ in 0..2 {
+            assert_eq!(hand_written(&project).expect("read"), "name: after\n");
+        }
+        let said = super::recovery_warnings();
+        let foreign = [
+            malformed,
+            directory.join(format!(
+                ".atomos-edit.{planted_id}.joined.atomos.project.yaml"
+            )),
+            directory.join(format!(".atomos-edit.{planted_id}.journal")),
+        ];
+        assert_eq!(said.len(), foreign.len(), "{said:?}");
+        for (said, file) in said.iter().zip(&foreign) {
+            assert_eq!(said.entry.id, "write-foreign");
+            assert_eq!(
+                said.text,
+                format!(
+                    "{}: not written by atomos for this user; ignored, remove it if it is not \
+                     yours",
+                    file.display()
+                )
+            );
+            assert!(file.exists(), "{}", file.display());
+        }
+        // One of the user's own that cannot be finished -- the file was
+        // changed after the crash -- refuses the read, naming it.
+        let id = key.identity().expect("a write's name");
+        journal_of(&key, (&directory, &id), ("name: other\n", "name: new\n"));
+        let refused = hand_written(&project).expect_err("refused");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(
+            said.contains(&format!(".atomos-edit.{id}.journal records a write")),
+            "{said}"
+        );
+        // A bare name is a file of the working directory.
+        super::finished_beside(Path::new("atomos.project.yaml")).expect("nothing cut short");
+    }
 
     #[test]
     fn a_file_of_no_project_caps_no_cache() {

@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A value written as YAML text: a key, a single value, a block in the
+//! file's indentation, or a flow collection. Text is written plain where it
+//! reads back as the same text, single-quoted where it has no line break and
+//! nothing a quote cannot hold, as a literal block where it has several
+//! lines in a block, and double-quoted otherwise.
+
+use std::fmt::Write as _;
+
+use super::layout::Style;
+use super::meaning::{is_null, reads_as_text};
+use super::{Scalar, Value};
+
+/// Where a value is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Context {
+    /// In a block: after `key: `, after `- `, or as the document.
+    Block,
+    /// Inside a flow collection, `[...]` or `{...}`.
+    Flow,
+}
+
+/// A single value, written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Form {
+    /// On its line.
+    Inline(String),
+    /// A literal block: its indicator, and its lines without indentation.
+    Literal(&'static str, Vec<String>),
+}
+
+/// Why a value cannot be written.
+pub(super) type Unwritable = &'static str;
+
+/// The longest key YAML reads as one written on its line (YAML 1.2,
+/// 7.4.2: an implicit key is at most 1024 characters long).
+const KEY_CHARACTERS: usize = 1024;
+
+/// Refused where `text` holds what the template engine reads as a statement
+/// or a comment of its own, `{%` or `{#`, anywhere in a file: the file
+/// would be no YAML as written, and the editor would not read it again.
+pub(super) fn templated(text: &str) -> Result<(), Unwritable> {
+    if super::layout::TEMPLATE_STATEMENTS
+        .iter()
+        .any(|opening| text.contains(opening))
+    {
+        return Err(
+            "a template's statement or comment, `{%` or `{#`, is not written: the file \
+                    would be no YAML as written",
+        );
+    }
+    Ok(())
+}
+
+/// The key `key`, written in `context`: plain wherever that reads as its
+/// characters but a null and the merge key -- a key is matched by its text,
+/// and the reference writes `on:` -- and quoted otherwise.
+pub(super) fn key(key: &str, context: Context) -> Result<String, Unwritable> {
+    if key.contains(['\n', '\r']) {
+        return Err("a key of several lines is not written");
+    }
+    if key.chars().count() > KEY_CHARACTERS {
+        return Err(
+            "a key longer than 1024 characters is not written: YAML reads none on its line",
+        );
+    }
+    templated(key)?;
+    // A null is no key, and `<<` a merge key: each is quoted.
+    if plain(key, context) && !is_null(key) && key != "<<" {
+        return Ok(key.to_owned());
+    }
+    Ok(inline_text(key, context))
+}
+
+/// The single value `scalar`, written in `context`: text of several lines
+/// in a block as a literal block, where it can be one.
+pub(super) fn scalar(scalar: &Scalar, context: Context) -> Result<Form, Unwritable> {
+    let (Scalar::Text(text) | Scalar::Plain(text)) = scalar;
+    templated(text)?;
+    if context == Context::Block
+        && let Scalar::Text(text) = scalar
+        && let Some((indicator, lines)) = literal(text)
+    {
+        return Ok(Form::Literal(indicator, lines));
+    }
+    inline(scalar, context).map(Form::Inline)
+}
+
+/// The single value `scalar` on one line, in `context`.
+pub(super) fn inline(scalar: &Scalar, context: Context) -> Result<String, Unwritable> {
+    let (Scalar::Text(text) | Scalar::Plain(text)) = scalar;
+    templated(text)?;
+    match scalar {
+        Scalar::Plain(text) if plain(text, context) => Ok(text.clone()),
+        Scalar::Plain(_) => Err("a plain value that would not read as written: give it as text"),
+        Scalar::Text(text) => Ok(inline_text(text, context)),
+    }
+}
+
+/// `text` on one line: plain where it reads back as the same text, quoted
+/// otherwise.
+fn inline_text(text: &str, context: Context) -> String {
+    if plain(text, context) && reads_as_text(text) {
+        return text.to_owned();
+    }
+    if text.chars().all(|character| {
+        !character.is_control() && !matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}')
+    }) {
+        return format!("'{}'", text.replace('\'', "''"));
+    }
+    double_quoted(text)
+}
+
+/// Whether `text` can be written plain in `context` and read back as these
+/// characters: no white space at either end, no control character, no
+/// indicator first but a dash, question mark or colon before a character
+/// that is no space, no `: ` or ` #`, and in a flow collection no
+/// indicator of one.
+fn plain(text: &str, context: Context) -> bool {
+    let mut characters = text.chars();
+    let (Some(first), second) = (characters.next(), characters.next()) else {
+        return false;
+    };
+    let flow_indicator = |character: char| matches!(character, ',' | '[' | ']' | '{' | '}');
+    let first_allowed = match first {
+        '-' | '?' | ':' => second.is_some_and(|second| {
+            second != ' ' && !(context == Context::Flow && flow_indicator(second))
+        }),
+        ',' | '[' | ']' | '{' | '}' | '#' | '&' | '*' | '!' | '|' | '>' | '\'' | '"' | '%'
+        | '@' | '`' => false,
+        _ => true,
+    };
+    first_allowed
+        && !text.starts_with(char::is_whitespace)
+        && !text.ends_with(char::is_whitespace)
+        && !text.ends_with(':')
+        && !text.contains(": ")
+        && !text.contains(" #")
+        && !text.starts_with("---")
+        && !text.starts_with("...")
+        && !text.chars().any(|character| {
+            character.is_control()
+                || matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}')
+                || (context == Context::Flow && flow_indicator(character))
+        })
+}
+
+/// `text` double-quoted, every character a double-quoted scalar cannot hold
+/// as it is escaped.
+fn double_quoted(text: &str) -> String {
+    let mut written = String::with_capacity(text.len() + 2);
+    written.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => written.push_str("\\\""),
+            '\\' => written.push_str("\\\\"),
+            '\n' => written.push_str("\\n"),
+            '\t' => written.push_str("\\t"),
+            _ if character.is_control()
+                || matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}') =>
+            {
+                let _ = write!(written, "\\u{:04X}", u32::from(character));
+            }
+            _ => written.push(character),
+        }
+    }
+    written.push('"');
+    written
+}
+
+/// `text` as a literal block, where it is one: a line break in it -- a
+/// line ending in one, or several lines -- the first line beginning with
+/// no white space and not empty, no control character but tabs, and at
+/// most one final line break -- `|` with it, `|-` without.
+fn literal(text: &str) -> Option<(&'static str, Vec<String>)> {
+    let (body, indicator) = match text.strip_suffix('\n') {
+        Some(body) => (body, "|"),
+        None => (text, "|-"),
+    };
+    let fits = (body.contains('\n') || indicator == "|")
+        && !body.is_empty()
+        && !body.ends_with('\n')
+        && !body.starts_with(char::is_whitespace)
+        && !body.chars().any(|character| {
+            (character.is_control() && !matches!(character, '\n' | '\t'))
+                || matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}')
+        });
+    fits.then(|| (indicator, body.split('\n').map(str::to_owned).collect()))
+}
+
+/// The lines of a literal block's `lines`, indented by `indent`.
+pub(super) fn indented(lines: &[String], indent: usize) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| {
+            if line.is_empty() {
+                String::new()
+            } else {
+                format!("{}{line}", " ".repeat(indent))
+            }
+        })
+        .collect()
+}
+
+/// The lines of the entry `key: value` of a block mapping whose keys stand
+/// at `indent`.
+pub(super) fn entry(
+    key: &str,
+    value: &Value,
+    indent: usize,
+    style: Style,
+) -> Result<Vec<String>, Unwritable> {
+    let head = format!("{}{}:", " ".repeat(indent), self::key(key, Context::Block)?);
+    Ok(match value {
+        Value::Scalar(scalar) => match self::scalar(scalar, Context::Block)? {
+            Form::Inline(text) => vec![format!("{head} {text}")],
+            Form::Literal(indicator, lines) => {
+                let mut written = vec![format!("{head} {indicator}")];
+                written.extend(indented(&lines, indent + style.step));
+                written
+            }
+        },
+        Value::Mapping(entries) if entries.is_empty() => vec![format!("{head} {{}}")],
+        Value::Sequence(items) if items.is_empty() => vec![format!("{head} []")],
+        Value::Mapping(entries) => {
+            let mut written = vec![head];
+            written.extend(mapping(entries, indent + style.step, style)?);
+            written
+        }
+        Value::Sequence(items) => {
+            let mut written = vec![head];
+            written.extend(sequence(items, indent + style.dashes, style)?);
+            written
+        }
+    })
+}
+
+/// The lines of the entries of a block mapping whose keys stand at
+/// `indent`.
+pub(super) fn mapping(
+    entries: &[(String, Value)],
+    indent: usize,
+    style: Style,
+) -> Result<Vec<String>, Unwritable> {
+    let mut written = Vec::new();
+    for (key, value) in entries {
+        written.extend(entry(key, value, indent, style)?);
+    }
+    Ok(written)
+}
+
+/// The lines of the items of a block list whose dashes stand at `dash`.
+pub(super) fn sequence(
+    items: &[Value],
+    dash: usize,
+    style: Style,
+) -> Result<Vec<String>, Unwritable> {
+    let mut written = Vec::new();
+    for value in items {
+        written.extend(item(value, dash, style)?);
+    }
+    Ok(written)
+}
+
+/// The lines of the item `value` of a block list whose dashes stand at
+/// `dash`: its text two deeper, a block's first line after the dash.
+pub(super) fn item(value: &Value, dash: usize, style: Style) -> Result<Vec<String>, Unwritable> {
+    let pad = " ".repeat(dash);
+    let content = dash + 2;
+    Ok(match value {
+        Value::Scalar(scalar) => match self::scalar(scalar, Context::Block)? {
+            Form::Inline(text) => vec![format!("{pad}- {text}")],
+            Form::Literal(indicator, lines) => {
+                let mut written = vec![format!("{pad}- {indicator}")];
+                written.extend(indented(&lines, content));
+                written
+            }
+        },
+        Value::Mapping(entries) if entries.is_empty() => vec![format!("{pad}- {{}}")],
+        Value::Sequence(items) if items.is_empty() => vec![format!("{pad}- []")],
+        Value::Mapping(entries) => after_dash(&pad, mapping(entries, content, style)?, content),
+        Value::Sequence(items) => after_dash(&pad, sequence(items, content, style)?, content),
+    })
+}
+
+/// `lines`, whose text stands at `content`, with the first's after a dash
+/// at `pad`.
+fn after_dash(pad: &str, mut lines: Vec<String>, content: usize) -> Vec<String> {
+    lines[0] = format!("{pad}- {}", &lines[0][content..]);
+    lines
+}
+
+/// `value` as a flow collection or a value inside one.
+pub(super) fn flow(value: &Value) -> Result<String, Unwritable> {
+    Ok(match value {
+        Value::Scalar(scalar) => inline(scalar, Context::Flow)?,
+        Value::Mapping(entries) => {
+            let mut written = Vec::new();
+            for (key, value) in entries {
+                written.push(format!(
+                    "{}: {}",
+                    self::key(key, Context::Flow)?,
+                    flow(value)?
+                ));
+            }
+            format!("{{{}}}", written.join(", "))
+        }
+        Value::Sequence(items) => {
+            let mut written = Vec::new();
+            for value in items {
+                written.push(flow(value)?);
+            }
+            format!("[{}]", written.join(", "))
+        }
+    })
+}

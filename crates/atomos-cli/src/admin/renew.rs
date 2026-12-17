@@ -33,14 +33,16 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_config::edit::Replacement;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::{self, Administrator, PrivateKey, PublicKey};
 use atomos_vault::project;
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use super::{
-    Recipient, admitted_in, directory_of, file_name, public_file, read, readable, recipients_of,
-    recovery, renewed_in, same_recipients, today, unchanged, without_renewals,
+    PRIVATE, READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name,
+    public_file, read, readable, recipients_of, recovery, renewed_in, same_recipients, taken_away,
+    today, without_renewals,
 };
 use crate::vault::{self, Asking};
 
@@ -62,123 +64,11 @@ fn beside(file: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// How a file a renewal changes is written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// One anybody may read: the project's file, a public key.
-    Readable,
-    /// One its owner alone reads: a private key.
-    Private,
-    /// The project's vault.
-    Vault,
-}
-
-/// One file a renewal changes: what it held -- nothing, where it was not
-/// there -- and what it is to hold.
-pub(super) struct Change {
-    /// The file.
-    path: PathBuf,
-    /// How it is written.
-    kind: Kind,
-    /// What it held.
-    before: Option<String>,
-    /// What it is to hold.
-    after: String,
-}
-
-impl Change {
-    /// The file at `path`, as it is now, to hold `after`.
-    pub(super) fn of(path: &Path, kind: Kind, after: String) -> Result<Self> {
-        let before = match std::fs::read_to_string(path) {
-            Ok(before) => Some(before),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(error).with_context(|| format!("reading {}", path.display()));
-            }
-        };
-        Ok(Self {
-            path: path.to_owned(),
-            kind,
-            before,
-            after,
-        })
-    }
-}
-
-/// `contents` written at `path` as `kind` is -- beside it first, and renamed
-/// over it -- or, for none, the file at `path` taken away.
-pub(super) fn written(kind: Kind, path: &Path, contents: Option<&str>) -> Result<()> {
-    let Some(contents) = contents else {
-        return match std::fs::remove_file(path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                Err(error).with_context(|| format!("taking {} away", path.display()))
-            }
-            _ => Ok(()),
-        };
-    };
-    let (directory, name) = (directory_of(path), file_name(path));
-    match kind {
-        Kind::Readable => crate::material::replace_file(directory, &name, contents, 0o644),
-        Kind::Private => crate::material::replace_file(directory, &name, contents, 0o600),
-        Kind::Vault => vault::write_text(path, contents),
-    }
-}
-
-/// What a run whose changes failed says: what it did not do, where every
-/// file was put back, and how to go on, where not all were.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Undoing {
-    /// What was not done, every file put back: "nothing was renewed".
-    pub(super) nothing: &'static str,
-    /// What to do where a file could not be put back.
-    pub(super) again: &'static str,
-}
-
 /// What a renewal that fails says.
 const RENEWAL: Undoing = Undoing {
     nothing: "nothing was renewed",
     again: "`atomos admin renew` run again finishes the renewal, or begins it anew",
 };
-
-/// Every one of `changes` made, in order, by `write` -- and, where one
-/// fails, every one made before it undone, the last first, so that the files
-/// say what they said before -- said as `undoing` says it.
-///
-/// # Errors
-///
-/// The change that failed, saying whether what was made before was put back.
-pub(super) fn applied(
-    changes: &[Change],
-    undoing: Undoing,
-    write: impl Fn(Kind, &Path, Option<&str>) -> Result<()>,
-) -> Result<()> {
-    for (done, change) in changes.iter().enumerate() {
-        let Err(error) = write(change.kind, &change.path, Some(&change.after)) else {
-            continue;
-        };
-        let not_undone: Vec<String> = changes[..done]
-            .iter()
-            .rev()
-            .filter_map(|change| {
-                write(change.kind, &change.path, change.before.as_deref())
-                    .err()
-                    .map(|failed| format!("{}: {failed:#}", change.path.display()))
-            })
-            .collect();
-        if not_undone.is_empty() {
-            return Err(error.context(format!(
-                "{}: every file written before it says again what it said",
-                undoing.nothing
-            )));
-        }
-        return Err(error.context(format!(
-            "and what was written before could not all be put back -- {}: {}",
-            not_undone.join("; "),
-            undoing.again
-        )));
-    }
-    Ok(())
-}
 
 /// The key at `path`, opened with `passphrase`, where there is one.
 ///
@@ -306,7 +196,7 @@ pub(crate) fn renew(
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     match listing {
         Listed::Current if held.in_place()? => {
-            written(Kind::Private, &renewing, None)?;
+            taken_away(&renewing)?;
             said(
                 project,
                 (&record, &record),
@@ -318,16 +208,13 @@ pub(crate) fn renew(
         Listed::Current => {
             // A key left by a run cut short before the project named it was
             // never anybody's: it goes, and the renewal begins anew.
-            written(Kind::Private, &renewing, None)?;
+            taken_away(&renewing)?;
             let new = PrivateKey::generate().context("making the new key")?;
             let renewed = renewed(project, &read, &record, (&held.current, &new))?;
             let kept = new
                 .written(&held.passphrase)
                 .context("encrypting the new key")?;
-            let mut changes = vec![Change::of(project, Kind::Readable, renewed.source)?];
-            if let Some(vault) = renewed.vault {
-                changes.push(Change::of(&path, Kind::Vault, vault)?);
-            }
+            let mut changes = renewed.replacements(project, &path)?;
             changes.extend(put_in_place(&held, kept.expose_secret(), &new.public()?)?);
             // The new key, kept before anything names it: what finishes a
             // run cut short.
@@ -337,9 +224,8 @@ pub(crate) fn renew(
                 kept.expose_secret(),
                 0o600,
             )?;
-            let done = unchanged(project, &renewed.original)
-                .and_then(|()| applied(&changes, RENEWAL, written));
-            let cleared = written(Kind::Private, &renewing, None);
+            let done = applied(&changes, RENEWAL);
+            let cleared = taken_away(&renewing);
             done?;
             cleared?;
             said(
@@ -355,13 +241,13 @@ pub(crate) fn renew(
             if owner(project, &read, &record)
                 && let Some(vault) = finished_vault(project, &read, (&held.current, &new))?
             {
-                changes.push(Change::of(&path, Kind::Vault, vault)?);
+                changes.push(Replacement::of(&path, Some(vault), PRIVATE)?);
             }
             let reading = format!("reading {}", renewing.display());
             let kept = std::fs::read_to_string(&renewing).context(reading)?;
             changes.extend(put_in_place(&held, &kept, &new.public()?)?);
-            applied(&changes, RENEWAL, written)?;
-            written(Kind::Private, &renewing, None)?;
+            applied(&changes, RENEWAL)?;
+            taken_away(&renewing)?;
             said(
                 project,
                 (&record, &record),
@@ -372,12 +258,7 @@ pub(crate) fn renew(
         }
         Listed::Previous(previous) => {
             let renewed = renewed(project, &read, &record, (&previous, &held.current))?;
-            let mut changes = vec![Change::of(project, Kind::Readable, renewed.source)?];
-            if let Some(vault) = renewed.vault {
-                changes.push(Change::of(&path, Kind::Vault, vault)?);
-            }
-            unchanged(project, &renewed.original)?;
-            applied(&changes, RENEWAL, written)?;
+            applied(&renewed.replacements(project, &path)?, RENEWAL)?;
             said(
                 project,
                 (&record, &renewed.next),
@@ -433,7 +314,7 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
         matches!(listing, Listed::Current) && held.renewing.is_none(),
         unfinished
     );
-    written(Kind::Private, &previous, None)?;
+    taken_away(&previous)?;
     let mut summary = Summary::new("Key before forgotten");
     summary.row(["Taken away", &previous.display().to_string()]);
     summary.row([
@@ -467,6 +348,27 @@ struct Renewed {
     vault: Option<String>,
     /// The administrator's entry, with the new key.
     next: Administrator,
+}
+
+impl Renewed {
+    /// The project's file, at `project`, and -- an owner's -- the vault at
+    /// `path`, as the renewal writes them.
+    ///
+    /// # Errors
+    ///
+    /// A vault that cannot be read.
+    fn replacements(&self, project: &Path, path: &Path) -> Result<Vec<Replacement>> {
+        let mut changes = vec![Replacement {
+            path: project.to_owned(),
+            before: Some(self.original.clone()),
+            after: Some(self.source.clone()),
+            mode: READABLE,
+        }];
+        if let Some(vault) = &self.vault {
+            changes.push(Replacement::of(path, Some(vault.clone()), PRIVATE)?);
+        }
+        Ok(changes)
+    }
 }
 
 /// `record`, the entry of the person at the keyboard in the project whose
@@ -645,17 +547,17 @@ fn finished_vault(
 /// # Errors
 ///
 /// A file that cannot be read.
-fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Change>> {
+fn put_in_place(held: &Held, kept: &str, public: &PublicKey) -> Result<Vec<Replacement>> {
     let reading = format!("reading {}", held.file.display());
     let old = std::fs::read_to_string(&held.file).context(reading)?;
     Ok(vec![
-        Change::of(&previous_file(&held.file), Kind::Private, old)?,
-        Change::of(
+        Replacement::of(&previous_file(&held.file), Some(old), PRIVATE)?,
+        Replacement::of(
             &public_file(&held.file),
-            Kind::Readable,
-            format!("{public}\n"),
+            Some(format!("{public}\n")),
+            READABLE,
         )?,
-        Change::of(&held.file, Kind::Private, kept.to_owned())?,
+        Replacement::of(&held.file, Some(kept.to_owned()), PRIVATE)?,
     ])
 }
 
@@ -736,7 +638,7 @@ mod tests {
     use atomos_vault::project::Vault;
     use secrecy::{ExposeSecret as _, SecretBox};
 
-    use super::{Change, Kind, RENEWAL, alike, applied, beside, opened_beside, written};
+    use super::{alike, beside, opened_beside};
 
     fn directory() -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -745,124 +647,8 @@ mod tests {
             .expect("a directory of the test's own")
     }
 
-    /// Three files, two there and one not, each to be changed.
-    fn three(at: &Path) -> Vec<Change> {
-        std::fs::write(at.join("one"), "one before").expect("written");
-        std::fs::write(at.join("two"), "two before").expect("written");
-        ["one", "two", "three"]
-            .into_iter()
-            .map(|name| {
-                Change::of(&at.join(name), Kind::Readable, format!("{name} after")).expect("read")
-            })
-            .collect()
-    }
-
-    fn held(at: &Path) -> Vec<Option<String>> {
-        ["one", "two", "three"]
-            .into_iter()
-            .map(|name| std::fs::read_to_string(at.join(name)).ok())
-            .collect()
-    }
-
     #[test]
-    fn every_change_is_made_in_order_when_none_fails() {
-        let at = directory();
-        let changes = three(at.path());
-        applied(&changes, RENEWAL, written).expect("applied");
-        assert_eq!(
-            held(at.path()),
-            [
-                Some("one after".to_owned()),
-                Some("two after".to_owned()),
-                Some("three after".to_owned())
-            ]
-        );
-    }
-
-    #[test]
-    fn a_change_that_fails_leaves_every_file_as_it_was() {
-        for failing in 0..3 {
-            let at = directory();
-            let changes = three(at.path());
-            let writes = std::cell::Cell::new(0);
-            let failed = applied(&changes, RENEWAL, |kind, path, contents| {
-                writes.set(writes.get() + 1);
-                if contents.is_some_and(|contents| contents.ends_with("after"))
-                    && path.ends_with(["one", "two", "three"][failing])
-                {
-                    anyhow::bail!("the disk is full");
-                }
-                written(kind, path, contents)
-            })
-            .expect_err("failed");
-            let said = atomos_journal::said(failed.as_ref());
-            assert!(
-                said.starts_with("nothing was renewed") && said.contains("the disk is full"),
-                "{said}"
-            );
-            assert_eq!(
-                held(at.path()),
-                [
-                    Some("one before".to_owned()),
-                    Some("two before".to_owned()),
-                    None
-                ],
-                "failing at {failing}"
-            );
-            assert_eq!(writes.get(), failing * 2 + 1);
-        }
-    }
-
-    #[test]
-    fn a_change_that_cannot_be_undone_is_said_with_how_to_finish() {
-        let at = directory();
-        let changes = three(at.path());
-        let failed = applied(&changes, RENEWAL, |kind, path, contents| {
-            if path.ends_with("three") || contents.is_some_and(|text| text.ends_with("before")) {
-                anyhow::bail!("the disk is gone");
-            }
-            written(kind, path, contents)
-        })
-        .expect_err("failed");
-        let said = atomos_journal::said(failed.as_ref());
-        assert!(
-            said.contains("could not all be put back")
-                && said.contains("one: the disk is gone")
-                && said.contains("`atomos admin renew` run again"),
-            "{said}"
-        );
-    }
-
-    #[test]
-    fn a_file_is_written_as_its_kind_is_and_taken_away_for_nothing() {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        let at = directory();
-        let mode = |name: &str| {
-            std::fs::metadata(at.path().join(name))
-                .expect("there")
-                .permissions()
-                .mode()
-                & 0o777
-        };
-        written(Kind::Private, &at.path().join("key"), Some("secret")).expect("written");
-        written(Kind::Readable, &at.path().join("key.pub"), Some("public")).expect("written");
-        written(
-            Kind::Vault,
-            &at.path().join("atomos.project.vault"),
-            Some("v"),
-        )
-        .expect("written");
-        assert_eq!(
-            (mode("key"), mode("key.pub"), mode("atomos.project.vault")),
-            (0o600, 0o644, 0o600)
-        );
-        written(Kind::Private, &at.path().join("key"), None).expect("taken away");
-        written(Kind::Private, &at.path().join("key"), None).expect("not there, and so done");
-        assert!(!at.path().join("key").exists());
-        std::fs::create_dir(at.path().join("directory")).expect("made");
-        assert!(written(Kind::Private, &at.path().join("directory"), None).is_err());
-        assert!(Change::of(&at.path().join("directory"), Kind::Readable, String::new()).is_err());
+    fn a_key_kept_beside_another_is_named_after_it() {
         assert_eq!(
             beside(Path::new("/home/a/.ssh/id_atomos"), ".previous"),
             Path::new("/home/a/.ssh/id_atomos.previous")

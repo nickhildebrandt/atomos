@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_config::edit::{self, Replacement};
 use atomos_output::{Output, Summary};
 
 /// Make a project in `directory`.
@@ -62,10 +63,18 @@ pub(crate) fn init(
     let mail = crate::admin::mail_of(mail)?;
     crate::admin::recovery::free(recovery_key_file)?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
-    std::fs::write(&project, project_file(&name))
-        .with_context(|| format!("writing {}", project.display()))?;
-    std::fs::write(&machine, machine_file(&name))
-        .with_context(|| format!("writing {}", machine.display()))?;
+    // Both, or neither -- each only where nothing is there (decision 0101).
+    let made = |path: &Path, text: String| Replacement {
+        path: path.to_owned(),
+        before: None,
+        after: Some(text),
+        mode: 0o644,
+    };
+    edit::replaced(&[
+        made(&project, project_file(&name)),
+        made(&machine, machine_file(&name)),
+    ])
+    .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
     // The first administrator, and the vault encrypted to their key; then
     // the project's recovery key (Q-384), which they vouch for and the vault
     // is encrypted to as well. The files taken back out where either cannot
@@ -228,13 +237,14 @@ fn file_name(path: &Path) -> String {
 /// say yet added at its end, and said.
 fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
     let file: PathBuf = directory.join(".gitignore");
-    let mut said = match std::fs::read_to_string(&file) {
-        Ok(said) => said,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+    let before = match std::fs::read_to_string(&file) {
+        Ok(said) => Some(said),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => {
             return Err(error).with_context(|| format!("reading {}", file.display()));
         }
     };
+    let mut said = before.clone().unwrap_or_default();
     let added: Vec<String> = lines
         .iter()
         .filter(|line| !said.lines().any(|there| there.trim() == line.as_str()))
@@ -251,7 +261,13 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
         said.push_str(line);
         said.push('\n');
     }
-    std::fs::write(&file, said).with_context(|| format!("writing {}", file.display()))?;
+    edit::replaced(&[Replacement {
+        path: file.clone(),
+        before,
+        after: Some(said),
+        mode: 0o644,
+    }])
+    .with_context(|| format!("writing {}", file.display()))?;
     Ok(added)
 }
 

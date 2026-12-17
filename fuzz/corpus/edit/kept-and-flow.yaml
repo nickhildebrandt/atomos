@@ -1,0 +1,11 @@
+	# a file
+name: gw
+list: [a, b]
+map: {}
+kept: |+
+  text
+
+next:
+  - x
+  # about y
+  - y

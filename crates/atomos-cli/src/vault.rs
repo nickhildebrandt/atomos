@@ -26,10 +26,11 @@
 //! is what a script should be using anyway.
 
 use std::collections::BTreeMap;
-use std::io::{IsTerminal as _, Write as _};
+use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_config::edit::Replacement;
 use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::PrivateKey;
@@ -227,6 +228,9 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey> {
         return Ok(key.clone());
     }
     let file = key_file()?;
+    // A renewal cut short by a crash, whose journal is beside the key,
+    // finished before the key is read.
+    crate::reading::finished_beside(&file)?;
     let written = match std::fs::read_to_string(&file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => anyhow::bail!(
             "there is no administrator key at {}: `atomos admin init <your name>` makes one, \
@@ -396,32 +400,27 @@ pub(crate) fn anchor_now(project: &Path) -> Result<project::Anchor> {
 }
 
 /// The vault beside `project`, sealed under a passphrase -- asked, or kept
-/// from before in the command -- moved to `administrators`' keys, opened
-/// again with `key`: every entry put into a vault for them, that vault
-/// opened again and every entry held to the old one's, and only then
-/// written in the old one's place, in one step, so that a run cut short
-/// leaves the old one as it was.
+/// from before in the command -- moved to `administrators`' keys and to
+/// keep `anchor`, opened again with `key`: every entry put into a vault for
+/// them, that vault opened again and every entry held to the old one's.
+/// Answers it and its text, which the caller writes in the old one's place,
+/// in one step, so that a run cut short leaves the old one as it was.
 ///
 /// # Errors
 ///
 /// A passphrase that does not open it, a key that does not open the moved
-/// one, an entry that differs, or a file that cannot be written.
+/// one, or an entry that differs.
 pub(crate) fn moved_to(
     project: &Path,
     administrators: &[atomos_vault::administrator::PublicKey],
     key: &PrivateKey,
     asking: &Asking,
-) -> Result<project::Vault> {
+    anchor: &project::Anchor,
+) -> Result<(project::Vault, String)> {
     let path = beside(project);
     let written = read_vault(&path)?;
     let passphrase = Asking::kept(&asking.before, BEFORE_PASSPHRASE)?;
-    moved(
-        (&path, &anchor_now(project)?),
-        &written,
-        &passphrase,
-        administrators,
-        key,
-    )
+    moved((&path, anchor), &written, &passphrase, administrators, key)
 }
 
 /// `atomos vault move`: the vault beside `config`, sealed under a passphrase
@@ -466,7 +465,8 @@ pub(crate) fn move_to_administrators(
     let key = administrator_key(asking)?;
     let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
     let _lock = locked(&path, LOCK_WAIT)?;
-    let vault = moved_to(config, &keys, &key, asking)?;
+    let (vault, sealed) = moved_to(config, &keys, &key, asking, &anchor_now(config)?)?;
+    write_text(&path, &sealed)?;
 
     let mut summary = Summary::new("Vault moved");
     summary.row(["Vault", &path.display().to_string()]);
@@ -484,15 +484,15 @@ pub(crate) fn move_to_administrators(
 }
 
 /// The vault `written` at `path`, sealed under `passphrase`, moved to
-/// `administrators`' keys, keeping `anchor`, and checked with `key` before
-/// it is written.
+/// `administrators`' keys, keeping `anchor`, and checked with `key`: answers
+/// it and the text to write.
 fn moved(
     (path, anchor): (&Path, &project::Anchor),
     written: &str,
     passphrase: &SecretBox<str>,
     administrators: &[atomos_vault::administrator::PublicKey],
     key: &PrivateKey,
-) -> Result<project::Vault> {
+) -> Result<(project::Vault, String)> {
     let mut migrated = project::Vault::migrated(written, passphrase, administrators)
         .with_context(|| format!("moving {} to its administrators' keys", path.display()))?;
     migrated.anchored(anchor)?;
@@ -505,8 +505,7 @@ fn moved(
         .or_else(|_| Vault::converted(written, passphrase))
         .context("opening the vault as it was")?;
     held_alike(&old, &reopened, &Vault::names(written)?).context(left)?;
-    write_text(path, &new)?;
-    Ok(reopened)
+    Ok((reopened, new))
 }
 
 /// Whether `moved` holds each of `names` as `old` does.
@@ -1435,37 +1434,21 @@ pub(crate) fn write(path: &Path, vault: &Vault) -> Result<()> {
     write_text(path, &vault.written().context("sealing the vault")?)
 }
 
-/// Write a vault's text out, with the mode a file full of secrets has.
+/// Write a vault's text out, for its owner alone: whole, by the one writer
+/// of every file atomos replaces (`atomos_config::edit::replaced`) --
+/// written beside it under a name of its own, synced and renamed over it,
+/// so that a vault is never half-written and a crash leaves the old one.
+/// A file a crash left beside it is taken away, never reused; a link in
+/// the vault's place is refused, never followed.
+///
+/// # Errors
+///
+/// The vault cannot be read or written, or is a link.
 pub(crate) fn write_text(path: &Path, written: &str) -> Result<()> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-
-    // Written to a new file and moved into place, so that a vault is never
-    // half-written: a crash between two writes would otherwise leave a file
-    // that opens and is missing entries.
-    let beside = path.with_extension("vault.new");
-    // Made new, never reused: a file already there -- left by a crash, or put
-    // there -- keeps the mode and the owner it has when it is opened, and a
-    // link there is followed, so the secrets would land where it points. What
-    // is there goes first, and the new file is created exclusively, which
-    // does not follow a link.
-    match std::fs::remove_file(&beside) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            return Err(error)
-                .with_context(|| format!("cannot clear {} to write the vault", beside.display()));
-        }
-        _ => {}
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&beside)
-        .with_context(|| format!("cannot write {}", beside.display()))?;
-    file.write_all(written.as_bytes())
-        .and_then(|()| file.sync_all())
-        .with_context(|| format!("cannot write {}", beside.display()))?;
-    std::fs::rename(&beside, path)
-        .with_context(|| format!("cannot move {} into place", beside.display()))
+    let writing = || format!("writing the vault at {}", path.display());
+    let replacement =
+        Replacement::of(path, Some(written.to_owned()), 0o600).with_context(writing)?;
+    atomos_config::edit::replaced(&[replacement]).with_context(writing)
 }
 
 /// Whether two secrets are the same, without saying how they differ.
@@ -1485,9 +1468,9 @@ mod tests {
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{
-        Asking, MACHINE_VAULT, Reason, beside, held_alike, held_to, is_before, key_file_from,
-        locked, moved, moved_to, names, of_the_machine, opened, passphrase_of, shadow, write,
-        write_project,
+        Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_alike, held_to, is_before,
+        key_file_from, locked, moved, moved_to, names, of_the_machine, opened, passphrase_of,
+        shadow, write, write_project, write_text,
     };
 
     fn secret(text: &str) -> SecretBox<Vec<u8>> {
@@ -1834,10 +1817,14 @@ mod tests {
         // A passphrase that does not open it: the vault left as it was.
         let public = [key.public().expect("public")];
         let wrong = Asking::holding(key.clone(), Some("not the passphrase"));
-        assert!(moved_to(&project, &public, &key, &wrong).is_err());
+        let anchor = anchor_now(&project).expect("an anchor");
+        assert!(moved_to(&project, &public, &key, &wrong, &anchor).is_err());
         assert!(is_before(&path));
 
-        let moved = moved_to(&project, &public, &key, &asking).expect("moved");
+        let (moved, sealed) = moved_to(&project, &public, &key, &asking, &anchor).expect("moved");
+        // Moved, and not written: the caller writes it.
+        assert!(is_before(&path));
+        write_text(&path, &sealed).expect("written");
         assert!(!is_before(&path));
         assert_eq!(
             moved.get("isp").expect("held").expose_secret().as_slice(),
