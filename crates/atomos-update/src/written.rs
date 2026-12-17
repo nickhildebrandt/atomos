@@ -99,6 +99,9 @@ pub enum Newest {
         text: String,
         /// Who signed it.
         signer: String,
+        /// What the machine's hardware says of it, to be said as it is
+        /// written.
+        hardware: Hardware,
     },
     /// The version that runs.
     Running {
@@ -149,11 +152,26 @@ pub enum Newest {
     },
 }
 
+/// What the machine's hardware says of a version that is written
+/// (decision 0099): where the machine falls short of what it recommends, a
+/// warning each, and -- at the highest priority -- what it was read to lack
+/// of what the version that runs needs, and why it was not read at all.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Hardware {
+    /// The version held to the machine, beyond what runs.
+    pub held: atomos_hardware::judged::Update,
+    /// Why the hardware's record was not read, where it was not: the
+    /// version is then held to what the version that runs needs.
+    pub unread: Option<String>,
+}
+
 /// What was written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
     /// The version, now in the free slot.
     pub version: String,
+    /// What the machine's hardware says of it.
+    pub hardware: Hardware,
     /// Who signed it.
     pub signer: String,
     /// Where its partitions are.
@@ -331,14 +349,24 @@ pub fn newest(
     let verifier = Ed25519 {
         administrators: &administrators,
     };
-    let runs = Running {
+    // What the hardware's unit recorded last: none where it could not read
+    // the machine, which then is held to what the version that runs needs
+    // -- proven by the manifest beside its UKI -- and said why.
+    let hardware = machine.hardware();
+    let judging = Running {
         version: believed,
         root_hash: &root_hash,
         floor: machine.minimum(today)?.enforced(),
+        hardware: hardware.as_ref().ok(),
+        proven: runs.proof.as_ref().ok().map(|proof| &proof.minimum),
     };
-    match judged(&signed, &verifier, (&settings, runs), today)? {
+    match judged(&signed, &verifier, (&settings, judging), today)? {
         Verdict::Running => Ok(Newest::Running { version: running }),
-        Verdict::Newer { manifest, signer } => {
+        Verdict::Newer {
+            manifest,
+            signer,
+            hardware: held,
+        } => {
             if esp.failed(&manifest.version)? {
                 return Ok(Newest::Failed {
                     version: manifest.version,
@@ -382,6 +410,10 @@ pub fn newest(
                 manifest,
                 text: signed.text(),
                 signer,
+                hardware: Hardware {
+                    held,
+                    unread: hardware.err().map(|error| atomos_journal::said(&error)),
+                },
             })
         }
     }
@@ -477,12 +509,13 @@ pub fn written(
     if slot != free {
         return Err(Error::Running { slot, free });
     }
-    let (manifest, text, signer) = match newest(machine, source, (today, delivery))? {
+    let (manifest, text, signer, hardware) = match newest(machine, source, (today, delivery))? {
         Newest::Newer {
             manifest,
             text,
             signer,
-        } => (manifest, text, signer),
+            hardware,
+        } => (manifest, text, signer, hardware),
         Newest::Unranked {
             version,
             signer,
@@ -534,18 +567,7 @@ pub fn written(
     for ((part, device), path) in parts.into_iter().zip(&devices).zip(&paths) {
         part_written((device, path), &manifest, part, source).inspect_err(undone)?;
     }
-    let uki = asked(source, &manifest, Part::Uki)
-        .and_then(|mut reader| {
-            esp.stage(&manifest.version, manifest.uki, &mut *reader)
-                .map_err(|error| match error {
-                    crate::esp::Error::Asked(source) => Error::Asked {
-                        asked: Part::Uki.file(&manifest.version),
-                        source,
-                    },
-                    error => Error::Esp(error),
-                })
-        })
-        .inspect_err(undone)?;
+    let uki = uki_staged(&esp, source, &manifest).inspect_err(undone)?;
     starts_its_system(&uki, &manifest).inspect_err(|error| {
         esp.unstaged(&manifest.version);
         undone(error);
@@ -578,6 +600,7 @@ pub fn written(
         })?;
     Ok(Written {
         version: manifest.version,
+        hardware,
         signer,
         system: paths[0].clone(),
         uki: placed,
@@ -608,8 +631,10 @@ fn ranked(
         .find_map(|(of, path)| (of == version).then_some(path))
         .unwrap_or_default();
     let [system, _] = slot.links().map(|link| machine.link(&link));
+    // Judged when it was written, and said then.
     Ok(Written {
         version,
+        hardware: Hardware::default(),
         signer,
         system,
         uki,
@@ -727,6 +752,26 @@ fn opened(path: &Path) -> Result<std::fs::File, Error> {
         .custom_flags(flags.bits().cast_signed())
         .open(path)
         .map_err(device_failed("opening", path))
+}
+
+/// The UKI of `manifest`, asked of `source` and staged on `esp` beside
+/// the UKIs there, held to its size and SHA-256: its bytes.
+///
+/// # Errors
+///
+/// [`Error::Asked`] for a UKI `source` could not give, [`Error::Esp`] for
+/// one that does not hold or could not be staged.
+fn uki_staged(esp: &Esp, source: &dyn Source, manifest: &Manifest) -> Result<Vec<u8>, Error> {
+    asked(source, manifest, Part::Uki).and_then(|mut reader| {
+        esp.stage(&manifest.version, manifest.uki, &mut *reader)
+            .map_err(|error| match error {
+                crate::esp::Error::Asked(source) => Error::Asked {
+                    asked: Part::Uki.file(&manifest.version),
+                    source,
+                },
+                error => Error::Esp(error),
+            })
+    })
 }
 
 /// What `source` hands over for `part` of `manifest`.

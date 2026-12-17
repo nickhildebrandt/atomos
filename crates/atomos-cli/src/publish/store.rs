@@ -23,6 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_hardware::requirements::Requirements;
 use atomos_update::manifest::{Held, Manifest, Part};
 use atomos_vault::administrator::Day;
 
@@ -49,8 +50,9 @@ pub(crate) struct Kept {
     pub(crate) release: String,
 }
 
-/// One push of a chain: a version, and the version a machine is to run at
-/// least to take it -- none for a version of the first generation kept.
+/// One push of a chain: a version, the version a machine is to run at
+/// least to take it -- none for a version of the first generation kept --
+/// and the version the chain ends at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Hop {
     /// The version pushed.
@@ -58,6 +60,10 @@ pub(crate) struct Hop {
     /// The barrier the machine runs already, or a later version: what the
     /// manifest says it requires.
     pub(crate) requires: Option<String>,
+    /// The version the chain ends at: the one asked for, whose hardware's
+    /// requirements every hop is held to as well as its own (decision
+    /// 0099), so that no machine takes a barrier it cannot leave.
+    pub(crate) target: String,
 }
 
 impl Store {
@@ -186,12 +192,17 @@ impl Store {
 
     /// The manifest of the kept `hop` of the machine `machine` of `project`:
     /// the root hash the UKI's command line names of the verity partition,
-    /// and each file's size and SHA-256, as kept -- taken until `expires`.
+    /// each file's size and SHA-256, as kept, and what it needs of the
+    /// machine's hardware -- its own build's requirements raised to those of
+    /// the version the chain ends at, so that a machine that cannot carry
+    /// that version refuses the first hop, never strands on a barrier
+    /// (decision 0099) -- taken until `expires`.
     ///
     /// # Errors
     ///
-    /// A file that cannot be read, or a UKI whose command line names no
-    /// system its verity partition holds.
+    /// A file that cannot be read, a UKI whose command line names no system
+    /// its verity partition holds, or a record of the hop's or the
+    /// target's that says nothing of the requirements.
     pub(crate) fn described(
         &self,
         (project, machine): (&str, &str),
@@ -215,17 +226,44 @@ impl Store {
                     verity_at.display()
                 )
             })?;
+        let [system, verity, uki] = [&system_at, &verity_at, &uki].map(|path| held(path));
+        let (system, verity, uki) = (system?, verity?, uki?);
+        let [own, last] = [&hop.version, &hop.target].map(|version| self.required(version));
+        let (own, last) = (own?, last?);
+        let requirements = Requirements::new(
+            &own.minimum.at_least(&last.minimum),
+            &own.recommended.at_least(&last.recommended),
+        );
         Ok(Manifest {
             project: project.to_owned(),
             machine: machine.to_owned(),
             version: hop.version.clone(),
             requires: hop.requires.clone(),
+            requirements,
             root_hash,
-            system: held(&system_at)?,
-            verity: held(&verity_at)?,
-            uki: held(&uki)?,
+            system,
+            verity,
+            uki,
             expires,
             purpose: atomos_update::manifest::Purpose::Update,
+        })
+    }
+
+    /// What the kept `version` needs of a machine's hardware, as its build's
+    /// record says.
+    ///
+    /// # Errors
+    ///
+    /// A record that cannot be read, or says nothing of the requirements.
+    fn required(&self, version: &str) -> Result<Requirements> {
+        let at = self.at.join(version).join(RECORD);
+        let record =
+            std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
+        atomos_engine::manifest::requirements(&record).with_context(|| {
+            format!(
+                "{} says nothing of what the version needs of a machine's hardware",
+                at.display()
+            )
         })
     }
 }
@@ -281,6 +319,7 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
     // the barrier of the generation before.
     let hop = |version: &str| Hop {
         version: version.to_owned(),
+        target: target.to_owned(),
         requires: barriers
             .iter()
             .rposition(|barrier| barrier.version.as_str() <= version)
@@ -311,14 +350,33 @@ mod tests {
         )
     }
 
+    /// The record of the version kept at `at`, of what it needs of a
+    /// machine: `memory` at the minimum, and `cores` recommended.
+    fn needing(at: &std::path::Path, memory: u64, cores: u32) {
+        let level = |cores| atomos_hardware::requirements::Level {
+            memory,
+            cores,
+            ..atomos_hardware::requirements::Level::default()
+        };
+        let requirements =
+            atomos_hardware::requirements::Requirements::new(&level(1), &level(cores));
+        std::fs::create_dir_all(at).expect("made");
+        std::fs::write(
+            at.join(super::RECORD),
+            serde_json::json!({ "requirements": requirements }).to_string(),
+        )
+        .expect("written");
+    }
+
     #[test]
     fn a_manifest_is_described_of_files_that_hold_together_and_never_of_others() {
         use atomos_update::manifest::Part;
         let directory = tempfile::tempdir().expect("a directory");
         let store = super::Store::at(directory.path().join("published")).expect("made");
-        let hop = super::Hop {
+        let mut hop = super::Hop {
             version: "20240101T0000Z".to_owned(),
             requires: None,
+            target: "20240101T0000Z".to_owned(),
         };
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let described = || {
@@ -352,12 +410,61 @@ mod tests {
         )
         .expect("written");
         let why = described().expect_err("the system is not there");
-        assert!(why.starts_with("reading "), "{why}");
+        assert!(
+            why.starts_with("reading ") && why.contains(&hop.version) && !why.contains("record"),
+            "{why}"
+        );
         std::fs::write(file(Part::System), &system).expect("written");
+        let why = described().expect_err("no record");
+        assert!(
+            why.starts_with("reading ") && why.contains("record.json"),
+            "{why}"
+        );
+        std::fs::write(version.join(super::RECORD), "{}").expect("written");
+        let why = described().expect_err("no requirements");
+        assert!(
+            why.ends_with("says nothing of what the version needs of a machine's hardware"),
+            "{why}"
+        );
+        needing(&version, 1 << 30, 2);
         let manifest = described().expect("described");
         assert_eq!(
             (manifest.version.as_str(), manifest.system.bytes),
             ("20240101T0000Z", system.len() as u64)
+        );
+        assert_eq!(
+            (
+                manifest.requirements.minimum.memory,
+                manifest.requirements.recommended.cores
+            ),
+            (1 << 30, 2)
+        );
+        // A barrier on the way to a version that needs more: held to what
+        // that version needs as well, so that a machine that cannot carry
+        // it refuses the barrier and is never left on it.
+        hop.target = "20250101T0000Z".to_owned();
+        let why = {
+            let hop = hop.clone();
+            store
+                .described(("office", "gw"), &hop, today)
+                .map_err(|error| atomos_journal::said(error.as_ref()))
+                .expect_err("no target kept")
+        };
+        assert!(why.contains("20250101T0000Z"), "{why}");
+        needing(
+            &directory.path().join("published").join(&hop.target),
+            2 << 30,
+            1,
+        );
+        let manifest = store
+            .described(("office", "gw"), &hop, today)
+            .expect("described");
+        assert_eq!(
+            (
+                manifest.requirements.minimum.memory,
+                manifest.requirements.recommended.cores
+            ),
+            (2 << 30, 2)
         );
     }
 
@@ -484,10 +591,11 @@ mod tests {
             .collect()
     }
 
-    fn hop(version: &str, requires: Option<&str>) -> Hop {
+    fn hop(version: &str, requires: Option<&str>, target: &str) -> Hop {
         Hop {
             version: version.to_owned(),
             requires: requires.map(str::to_owned),
+            target: target.to_owned(),
         }
     }
 
@@ -509,16 +617,24 @@ mod tests {
         // the first.
         assert_eq!(
             chain(&kept, "20260115T0000Z", "20260201T0000Z").expect("a chain"),
-            [hop("20260201T0000Z", None)]
+            [hop("20260201T0000Z", None, "20260201T0000Z")]
         );
         // The next generation, from anywhere in the one before.
         assert_eq!(
             chain(&kept, "20260115T0000Z", "20270201T0000Z").expect("a chain"),
-            [hop("20270201T0000Z", Some("20260101T0000Z"))]
+            [hop(
+                "20270201T0000Z",
+                Some("20260101T0000Z"),
+                "20270201T0000Z"
+            )]
         );
         assert_eq!(
             chain(&kept, "20270115T0000Z", "20290201T0000Z").expect("a chain"),
-            [hop("20290201T0000Z", Some("20270101T0000Z"))]
+            [hop(
+                "20290201T0000Z",
+                Some("20270101T0000Z"),
+                "20290201T0000Z"
+            )]
         );
     }
 
@@ -528,16 +644,16 @@ mod tests {
         assert_eq!(
             chain(&kept, "20260115T0000Z", "20290201T0000Z").expect("a chain"),
             [
-                hop("20270101T0000Z", Some("20260101T0000Z")),
-                hop("20290201T0000Z", Some("20270101T0000Z")),
+                hop("20270101T0000Z", Some("20260101T0000Z"), "20290201T0000Z"),
+                hop("20290201T0000Z", Some("20270101T0000Z"), "20290201T0000Z"),
             ]
         );
         // The barrier asked for itself: no hop twice.
         assert_eq!(
             chain(&kept, "20260115T0000Z", "20290101T0000Z").expect("a chain"),
             [
-                hop("20270101T0000Z", Some("20260101T0000Z")),
-                hop("20290101T0000Z", Some("20270101T0000Z")),
+                hop("20270101T0000Z", Some("20260101T0000Z"), "20290101T0000Z"),
+                hop("20290101T0000Z", Some("20270101T0000Z"), "20290101T0000Z"),
             ]
         );
         // A machine installed from a build older than every version kept:
@@ -545,13 +661,13 @@ mod tests {
         assert_eq!(
             chain(&kept, "20250101T0000Z", "20270201T0000Z").expect("a chain"),
             [
-                hop("20260101T0000Z", None),
-                hop("20270201T0000Z", Some("20260101T0000Z")),
+                hop("20260101T0000Z", None, "20270201T0000Z"),
+                hop("20270201T0000Z", Some("20260101T0000Z"), "20270201T0000Z"),
             ]
         );
         assert_eq!(
             chain(&kept, "20250101T0000Z", "20260201T0000Z").expect("a chain"),
-            [hop("20260201T0000Z", None)]
+            [hop("20260201T0000Z", None, "20260201T0000Z")]
         );
     }
 

@@ -16,6 +16,9 @@ path = "src/main.rs"
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }
+# What each part of a machine adds to what its image needs of the hardware,
+# which the manual's requirements page ends with (Q-318).
+atomos-config = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }
@@ -50,9 +53,6 @@ serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The configuration a module of the tests' own is given, which describes the
-# engine's test archive to pin the oracles' packages from.
-atomos-config = { workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }

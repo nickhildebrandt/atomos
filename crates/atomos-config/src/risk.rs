@@ -278,7 +278,9 @@ pub const REQUIRED: u8 = 2;
 
 /// One warning, weighed by the factors on its own path -- never by the
 /// machine's level, which mixes what has nothing to do with it (Q-338).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Carried in a build's record for the warnings a machine's hardware raises
+/// after the build (decision 0099), which `atomos doctor` tiers by it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Weighed {
     /// What its factors add up to.
     pub weight: u8,
@@ -359,6 +361,13 @@ pub mod weights {
     #[must_use]
     pub fn state_in_memory(places: u8) -> u8 {
         places.saturating_mul(2)
+    }
+
+    /// A machine below what its image recommends: what runs short with it
+    /// -- the traffic it carries for others, and the data it keeps.
+    #[must_use]
+    pub fn below_recommended(traffic: u8, data: u8) -> u8 {
+        traffic + data
     }
 }
 
@@ -505,6 +514,22 @@ pub fn reached_from_the_internet(config: &Config, database: bool) -> Weighed {
     }
 }
 
+/// A machine below what its image recommends in a dimension of its
+/// hardware (`below-recommended-*`, decision 0099), weighed: a machine short
+/// of memory, processors or ports runs short under load, and what runs
+/// short with it is the traffic it carries for others and the data it
+/// keeps -- so a router that keeps a pool is required to acknowledge it,
+/// and a machine that does neither is warned.
+#[must_use]
+pub fn below_recommended(config: &Config) -> Weighed {
+    let traffic = traffic(config);
+    let data = data(config);
+    Weighed {
+        weight: weights::below_recommended(traffic.weight, data.weight),
+        ..Weighed::of(vec![(traffic.weight, traffic.why), (data.weight, data.why)])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Level, assess};
@@ -621,9 +646,15 @@ mod tests {
             encrypted: bool,
         ) {
             use super::weights::{
-                on_external_disks, reached_from_the_internet, root_over_ssh, state_in_memory,
-                without_dnssec, without_integrity,
+                below_recommended, on_external_disks, reached_from_the_internet, root_over_ssh,
+                state_in_memory, without_dnssec, without_integrity,
             };
+            proptest::prop_assert!(
+                below_recommended(traffic + more, data) >= below_recommended(traffic, data)
+            );
+            proptest::prop_assert!(
+                below_recommended(traffic, data + more) >= below_recommended(traffic, data)
+            );
             proptest::prop_assert!(root_over_ssh(reach + more, data) >= root_over_ssh(reach, data));
             proptest::prop_assert!(root_over_ssh(reach, data + more) >= root_over_ssh(reach, data));
             proptest::prop_assert!(
@@ -651,9 +682,16 @@ mod tests {
     fn each_warning_is_required_where_its_own_factors_weigh_two() {
         use super::REQUIRED;
         use super::weights::{
-            on_external_disks, reached_from_the_internet, root_over_ssh, state_in_memory,
-            without_dnssec, without_integrity,
+            below_recommended, on_external_disks, reached_from_the_internet, root_over_ssh,
+            state_in_memory, without_dnssec, without_integrity,
         };
+        // Below the recommended hardware: a warning where the machine
+        // carries others' traffic or keeps data, required where it does
+        // both.
+        assert!(below_recommended(0, 0) < REQUIRED);
+        assert!(below_recommended(1, 0) < REQUIRED);
+        assert!(below_recommended(0, 1) < REQUIRED);
+        assert!(below_recommended(1, 1) >= REQUIRED);
         // Root over SSH: from the LAN, or through WireGuard with no data, a
         // warning; from the internet, or through WireGuard to data, required.
         assert!(root_over_ssh(0, 1) < REQUIRED);

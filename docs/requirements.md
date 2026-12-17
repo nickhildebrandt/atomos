@@ -19,5 +19,62 @@ machine is the same PC, delivered as a disk image instead of through the
 installer (the `vm` target); the installer medium is a boot disk like any
 other, and so 20 GB at least as well.
 
-The build and the installer refuse a target that falls short, and
-`atomos doctor` says which requirement a machine misses (roadmap M8.12).
+## What one machine's image needs
+
+Beyond the machine type, each image needs what its configuration asks of
+the hardware: the **memory** to boot and run, the **processors**, the
+**capabilities** of the processor and the platform -- x86-64-v3, AES-NI
+with PCLMULQDQ, VT-x or AMD-V and an IOMMU, TPM 2.0, UEFI, Secure Boot --
+the **disks**, how many and how large, and the **network ports**. The build
+derives them, at a minimum and a recommended level, and shows both in its
+summary; they are recorded beside the image and signed into every update's
+manifest ([decision 0099](decisions/0099-hardware-requirements-per-image.md)).
+Each is held to the machine with one comparison, in three places:
+
+- **the installer**, before it writes anything, holds the machine the
+  disks are for -- this one only where every disk is a device fixed in it;
+  a disk that is a file, one anybody can take out, or
+  `--for-another-machine` leave it to the machine's updates and `atomos
+  doctor`. Below the minimum it refuses the machine; below the recommended
+  level it refuses where the risk analysis requires the warning
+  acknowledged (`acknowledge:`, the warnings `below-recommended-*`) and
+  the configuration does not;
+- **every update**, on the machine, before the version is written: a
+  version that needs more than the machine has -- beyond what the version
+  it runs needs, which it carries -- is refused, said in the journal and
+  counted as every refusal is, and the running version stays;
+- **`atomos doctor --image <uki>`**, on the machine, which says each
+  dimension's shortfall ([the command line](cli.md#atomos-doctor)).
+
+The machine's own hardware is read from its kernel and its processor: the
+memory blocks online in `/sys/devices/system/memory` -- what the firmware
+hands over, as QEMU's `-m` and the installed modules say it, not
+`MemTotal`, which the kernel's own share is taken from --, the processors
+online, the processor's capabilities by CPUID, whether the kernel
+registered `kvm`, the IOMMU groups, the TPM's version, Secure Boot's state
+from the firmware's `SecureBoot` and `SetupMode` variables, the disks in
+`/sys/block` that are a device's and are not carried by what anybody takes
+out, and the wired Ethernet ports in `/sys/class/net`. On an installed
+machine, Secure Boot off or in setup mode is said at the highest priority,
+at every start and by `atomos doctor`; it refuses no update.
+
+<!-- Generated from atomos_config::requirements::CONTRIBUTORS: `ATOMOS_BLESS=1 cargo test -p atomos-config` writes it again. -->
+
+## What each part of a machine needs
+
+Every build derives what its image needs of a machine from the machine's configuration and from what it built, records it beside the image and signs it into every update's manifest: a **minimum**, below which the installer refuses the machine before it writes anything and the machine refuses an update that asks more than the version it runs, and a **recommended** level, below which each dimension is a warning (`below-recommended-*`) the risk analysis tiers as every warning. Each part below adds to it; a part whose need is not measured yet, or that is not built yet, adds nothing, and names the roadmap row that brings its number.
+
+| Part | What it adds, and where each number comes from | Known |
+| --- | --- | --- |
+| the system | Memory: the boot image three times at the boot's peak -- the firmware's copy, the stub's copy of its initrd, the archive the kernel unpacks -- derived, and a gibibyte to run in, measured for the configurations `atomos test` boots, each in exactly this, every built module's claims held there (Q-289); in quarters of a gibibyte. One processor, measured the same way. x86-64-v3, which everything atomos compiles assumes (CONTRIBUTING §5); AES-NI with PCLMULQDQ, as a table-driven AES -- the kernel's `aes-generic`, OpenZFS's own -- leaks its key through the cache's timing, and every x86-64-v3 processor known has both; TPM 2.0, UEFI and Secure Boot, which every device needs (Q-343, decision 0063). Nothing recommended beyond it until a measurement shows a cost | yes |
+| storage | Disks, derived exactly, one rule for every target: each disk holds the partition table, the ESP and both slots, and the least of each pool's member it carries -- the journal's, the runtime vault's and the services' state reserved on the first pool's (Q-287) -- and never less than 20 GB (Q-405, decision 0063); without a pool, one such disk; with pools, each pool's disks; a virtual machine's one disk carrying a member of each pool, laid out by its build at that size, sparse | yes |
+| networks | Network ports, derived exactly: each socket the configuration names, a bond's each, and one where a wired network's socket is the settings' alone | yes |
+| the services of each network | Kea's and Unbound's memory for each network the machine serves, beyond the gibibyte measured with the networks `atomos test` serves: to be measured as each service's peak in the acceptance runs | built, not measured yet: roadmap M3.14 |
+| the packet filter | nftables' sets and the XDP program's maps, by the rules and the feeds' entries: to be measured as their peak in the acceptance runs | built, not measured yet: roadmap M3.14 |
+| ZFS | The ARC's floor and each pool's metadata, by its size: to be measured on a pool of the configurations `atomos test` builds | built, not measured yet: roadmap M3.14 |
+| the journal, the vault and the updater | journald's, the keyring's and `atomos-update`'s memory: to be measured as each one's peak in the acceptance runs | built, not measured yet: roadmap M3.14 |
+| the IDS | Suricata's memory and processors, per network it watches: measured on the router's hardware when it is built | not built yet: roadmap M5.58 |
+| containers | k3s's memory and processors: measured when the module is built | not built yet: roadmap M5.1 |
+| virtual machines | VT-x or AMD-V and an IOMMU the kernel uses (`intel_iommu=on` on Intel) at the minimum, and each guest's memory and processors: KubeVirt in k3s | not built yet: roadmap M11.1 |
+| Ceph | Three machines, each OSD's disk and memory: measured when Rook/Ceph is built | not built yet: roadmap M5.10 |
+| monitoring | VictoriaMetrics', VictoriaLogs' and Grafana's memory, by what they keep: measured when they are built | not built yet: roadmap M7.6 |

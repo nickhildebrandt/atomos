@@ -27,6 +27,8 @@ pub struct Built<'a> {
     pub verity: &'a [u8],
     /// The UKI, signed for Secure Boot: the bytes the firmware starts.
     pub uki: &'a [u8],
+    /// What it needs of a machine's hardware, which the manifest signs.
+    pub requirements: &'a atomos_hardware::requirements::Requirements,
 }
 
 /// Why a version could not be proven.

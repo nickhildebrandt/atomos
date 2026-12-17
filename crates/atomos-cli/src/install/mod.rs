@@ -134,7 +134,13 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
             let spools = written_beside(cache.as_ref())?;
             self::beside::finished(prepared, &built, (yes, &spools), output)
         }
-        None => install(place, &asked, (disks, yes), given.as_deref(), output),
+        None => install(
+            place,
+            &asked,
+            (disks, yes, *for_another_machine),
+            given.as_deref(),
+            output,
+        ),
     }
 }
 
@@ -165,7 +171,8 @@ pub(crate) fn image(
 /// Install the machine `place` describes, bound by the settings at
 /// `settings`, onto its disks -- found by their serials, or as `named` names
 /// them (`<serial>=<path>`) -- from the finished build at `given`, verified
-/// already, or one built here.
+/// already, or one built here; for `another` machine where the command
+/// says so, whose hardware is not held to the image here ([`destination`]).
 ///
 /// # Errors
 ///
@@ -175,7 +182,7 @@ pub(crate) fn image(
 pub(crate) fn install(
     place: &reading::Place,
     asked: &Where<'_>,
-    (named, yes): (&[String], bool),
+    (named, yes, another): (&[String], bool, bool),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<()> {
@@ -210,6 +217,21 @@ pub(crate) fn install(
     // the UKI and its command line names (decision 0061).
     let (uki, slot) = crate::slot::read(&built)?;
     let (config, _) = reading::assembled(project, name)?;
+    // The machine held to what the image needs before anything is written.
+    let here = Machine::this();
+    let devices = Path::new(DEVICES);
+    let carried = targets.iter().map(|target| {
+        (
+            target.device,
+            external(&here, (target.device, target.numbers), devices),
+        )
+    });
+    hardware_held(
+        &config,
+        &built,
+        (&destination(another, carried), this_machine()),
+        output,
+    )?;
     // With the manifest that proves its version, for a machine that takes
     // updates: copied onto every disk, never signed here (decision 0078).
     let proof = proof_beside(&config, &built, &uki, slot.in_its_slot().version)?;
@@ -220,11 +242,7 @@ pub(crate) fn install(
     let id = fresh_machine_id()?;
     let settings_text =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
-    let listed = listed(
-        &config,
-        (&targets, &Machine::this(), Path::new(DEVICES)),
-        &machine,
-    )?;
+    let listed = listed(&config, (&targets, &here, devices), &machine)?;
     let beside = [
         atomos_image::fat::File {
             path: ID_ON_THE_ESP,
@@ -250,6 +268,104 @@ pub(crate) fn install(
     }
     read_back(&targets, &uki, &machine, output)?;
     output.summary(&installed(&machine, &id, &targets));
+    Ok(())
+}
+
+/// Whose hardware an installation is held to (decision 0099): this
+/// machine's, read under its root, only where every disk written is a
+/// device fixed in it; another machine's, never judged here, where the
+/// command says so, a disk is a file -- an image written onto a disk later
+/// -- or a disk is carried by what anybody takes to another machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Destination {
+    /// This machine, every disk a device fixed in it.
+    This,
+    /// Another machine, for the reason said.
+    Another(String),
+}
+
+/// A machine whose hardware is read: its root, and what its processor has.
+type Hardware<'a> = (
+    &'a Path,
+    std::collections::BTreeSet<atomos_hardware::capability::Capability>,
+);
+
+/// This machine, as its hardware is read: from its root, and its
+/// processor's by CPUID.
+fn this_machine() -> Hardware<'static> {
+    (Path::new("/"), atomos_hardware::cpuid::capabilities())
+}
+
+/// Whose hardware an installation onto `disks` is held to -- each a device
+/// or a file, with what carries it where that is anything anybody takes
+/// out ([`atomos_hardware::transport::external`]) -- `another` where the
+/// command says it is for another machine (`--for-another-machine`).
+pub(super) fn destination(
+    another: bool,
+    disks: impl IntoIterator<Item = (bool, Option<&'static str>)>,
+) -> Destination {
+    if another {
+        return Destination::Another(
+            "the command says the disks are for another machine (--for-another-machine)".to_owned(),
+        );
+    }
+    for (device, carried) in disks {
+        if !device {
+            return Destination::Another(
+                "a disk is a file, an image written onto a disk later".to_owned(),
+            );
+        }
+        if let Some(carried) = carried {
+            return Destination::Another(format!(
+                "{carried}, and a disk anybody can take out is another machine's -- give \
+                 --disk a disk fixed in this machine to have this one held to the image"
+            ));
+        }
+    }
+    Destination::This
+}
+
+/// The machine an installation is for held to what the build at `built`
+/// needs of its hardware, as the record beside it says (the owner's
+/// decision of 2026-12-16), before anything is written: where it is this
+/// machine ([`Destination::This`]), its hardware read under `root` and its
+/// processor's as `processor` says, refused below the minimum, and below the
+/// recommended level where the risk analysis weighs a shortfall and
+/// `config` does not acknowledge it ([`atomos_config::requirements::held`]).
+/// Another machine's is said to be checked by nothing here, and why: by its
+/// own updates, which refuse what it cannot carry, and `atomos doctor` on
+/// it. Its build is held to saying what it needs all the same.
+///
+/// # Errors
+///
+/// A record that says nothing of the requirements, hardware that does not
+/// read, or a machine that falls short: each with nothing written.
+fn hardware_held(
+    config: &atomos_config::schema::Config,
+    built: &Path,
+    (destination, (root, processor)): (&Destination, Hardware<'_>),
+    output: &Output,
+) -> Result<()> {
+    let requirements = crate::doctor::required(built)
+        .context("before anything is written, and nothing has been written")?;
+    if let Destination::Another(why) = destination {
+        output.note(&format!(
+            "The machine's hardware is not checked here: {why}. Its updates refuse what it \
+             cannot carry, and `atomos doctor` on it says whether it carries the image"
+        ));
+        return Ok(());
+    }
+    let inventory = atomos_hardware::inventory::Inventory::of(root, processor).context(
+        "reading this machine's hardware, which the image is held to before anything is \
+                 written: nothing has been written",
+    )?;
+    let judgement = atomos_hardware::judged::judged(&requirements, &inventory);
+    let said = atomos_config::requirements::held(
+        &atomos_config::requirements::tiering(config),
+        &judgement,
+    )
+    .context("this machine does not carry the image, and nothing has been written")?;
+    reading::warned(output, &said);
     Ok(())
 }
 
@@ -298,17 +414,28 @@ fn transport_of(
     target: &Target,
     devices: &Path,
 ) -> atomos_image::disk::Transport {
-    let (major, minor) = target.numbers;
-    let name = target
-        .device
-        .then(|| std::fs::read_link(devices.join(format!("{major}:{minor}"))).ok())
-        .flatten()
-        .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()));
-    match name.and_then(|name| atomos_pools::transport(machine, &machine.block.join(&name), &name))
-    {
+    match external(machine, (target.device, target.numbers), devices) {
         Some(_) => atomos_image::disk::Transport::External,
         None => atomos_image::disk::Transport::Internal,
     }
+}
+
+/// What carries the disk opened as `numbers` where it is a `device` and
+/// anybody can take it out -- USB, a card reader, Thunderbolt, IEEE 1394, a
+/// removable medium -- as the kernel on `machine` says of the device its
+/// numbers name in `devices`; nothing for a file, numbers the kernel has no
+/// name for, or a disk fixed in the machine.
+fn external(
+    machine: &Machine,
+    (device, (major, minor)): (bool, (u32, u32)),
+    devices: &Path,
+) -> Option<&'static str> {
+    let name = device
+        .then(|| std::fs::read_link(devices.join(format!("{major}:{minor}"))).ok())
+        .flatten()
+        .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()))?;
+    let disk = machine.block.join(name);
+    atomos_hardware::transport::external(&disk, &disk)
 }
 
 /// The manifest the build at `built` wrote beside its UKI, `uki` of
@@ -752,6 +879,145 @@ mod tests {
     use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at};
 
     #[test]
+    fn a_machine_is_held_to_its_image_before_anything_is_written() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let output = atomos_output::Output::new(false);
+        let config = |acknowledged: &str| {
+            atomos_config::project::alone("gw.atomos.yaml", "gw", acknowledged).expect("parses")
+        };
+        let built = at.join("gw.efi");
+        let needs = atomos_config::requirements::derived(
+            &config(""),
+            &atomos_config::requirements::Image {
+                uki: 40 << 20,
+                fixed: atomos_image::disk::BOOT_DISK,
+            },
+        );
+        let record = |requirements: &atomos_hardware::requirements::Requirements| {
+            std::fs::write(
+                built.with_extension("manifest.json"),
+                format!(
+                    "{{\"requirements\": {}}}",
+                    serde_json::to_string(requirements).expect("JSON")
+                ),
+            )
+            .expect("written");
+        };
+        let here = super::Destination::This;
+        let held = |config: &atomos_config::schema::Config,
+                    destination: &super::Destination,
+                    machine: &std::path::Path| {
+            super::hardware_held(
+                config,
+                &built,
+                (destination, (machine, crate::doctor::tests::processor())),
+                &output,
+            )
+            .map_err(|error| atomos_journal::said(error.as_ref()))
+        };
+        // No record, and one of no requirements: refused, nothing written,
+        // whatever machine it is for.
+        let machine = at.join("machine");
+        let elsewhere = super::Destination::Another("a disk is a file".to_owned());
+        let why = held(&config(""), &elsewhere, &machine).expect_err("no record");
+        assert!(why.starts_with("before anything is written"), "{why}");
+        let why = held(&config(""), &here, &machine).expect_err("no record");
+        assert!(why.starts_with("before anything is written"), "{why}");
+        std::fs::write(built.with_extension("manifest.json"), "{}").expect("written");
+        let why = held(&config(""), &here, &machine).expect_err("no record");
+        assert!(
+            why.contains("says nothing of what the image needs"),
+            "{why}"
+        );
+        // Four processors recommended, which the machine's one falls short
+        // of.
+        let needs = atomos_hardware::requirements::Requirements::new(
+            &needs.minimum,
+            &atomos_hardware::requirements::Level {
+                cores: 4,
+                ..needs.recommended.clone()
+            },
+        );
+        record(&needs);
+        // Disks written for another machine: nothing here to hold it to.
+        assert_eq!(held(&config(""), &elsewhere, &machine), Ok(()));
+        // Hardware that does not read.
+        let why = held(&config(""), &here, &machine).expect_err("unread");
+        assert!(why.starts_with("reading this machine's hardware"), "{why}");
+        // Eight blocks are a gibibyte, short of the image's minimum.
+        crate::doctor::tests::a_machine(&machine, 8);
+        let why = held(&config(""), &here, &machine).expect_err("short");
+        assert!(
+            why.starts_with("this machine does not carry the image, and nothing has been written")
+                && why.contains("memory:")
+                && why.contains("and the machine has 1024 MiB"),
+            "{why}"
+        );
+        // Enough memory, and fewer processors than recommended, on a machine
+        // that carries no other machine's traffic and keeps no data: the
+        // risk analysis weighs it a warning, said, and not refused (the
+        // tiers themselves are atomos-config's to test).
+        crate::doctor::tests::a_machine(&machine, 32);
+        assert_eq!(held(&config(""), &here, &machine), Ok(()));
+    }
+
+    #[test]
+    fn a_machine_is_held_here_only_where_every_disk_is_fixed_in_it() {
+        // Decision 0099: what the installer holds to the image is the
+        // machine the disks are for, which is this one only where every disk
+        // is a device fixed in it and the command does not say otherwise.
+        let fixed = (true, None);
+        assert_eq!(
+            super::destination(false, [fixed, fixed]),
+            super::Destination::This
+        );
+        assert_eq!(super::destination(false, []), super::Destination::This);
+        let another = |destination| match destination {
+            super::Destination::Another(why) => why,
+            super::Destination::This => panic!("held here"),
+        };
+        assert!(another(super::destination(true, [fixed])).contains("--for-another-machine"));
+        assert!(another(super::destination(false, [fixed, (false, None)])).contains("a file"));
+        let why = another(super::destination(
+            false,
+            [fixed, (true, Some("its disk is on USB"))],
+        ));
+        assert!(
+            why.starts_with("its disk is on USB, and a disk anybody can take out is another"),
+            "{why}"
+        );
+        // A stick in this machine's USB port: its hardware never judged, the
+        // note saying why and what checks it instead.
+        let directory = tempfile::tempdir().expect("a directory");
+        let built = directory.path().join("gw.efi");
+        std::fs::write(
+            built.with_extension("manifest.json"),
+            format!(
+                "{{\"requirements\": {}}}",
+                serde_json::to_string(&atomos_hardware::requirements::Requirements::default())
+                    .expect("JSON")
+            ),
+        )
+        .expect("written");
+        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let nothing = directory.path().join("no hardware here");
+        assert_eq!(
+            super::hardware_held(
+                &config,
+                &built,
+                (
+                    &super::destination(false, [(true, Some("its disk is on USB"))]),
+                    (&nothing, crate::doctor::tests::processor())
+                ),
+                &atomos_output::Output::new(false),
+            )
+            .map_err(|error| error.to_string()),
+            Ok(())
+        );
+    }
+
+    #[test]
     fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() {
         // Q-370: the machine creates the pool on exactly the members its
         // configuration says it has, and waits for every one.
@@ -857,6 +1123,11 @@ mod tests {
             super::transport_of(&machine, &target(numbers, device), &devices).word()
         };
         assert_eq!(carried((8, 0), true), "external");
+        assert_eq!(
+            super::external(&machine, (true, (8, 0)), &devices),
+            Some("its disk is removable")
+        );
+        assert_eq!(super::external(&machine, (false, (8, 0)), &devices), None);
         assert_eq!(carried((259, 0), true), "internal");
         assert_eq!(carried((8, 0), false), "internal");
         assert_eq!(
@@ -977,7 +1248,10 @@ mod tests {
             ("office", "gw"),
             version,
             [3; 32],
-            [held(b"system"), held(b"verity"), held(&uki)],
+            (
+                [held(b"system"), held(b"verity"), held(&uki)],
+                atomos_hardware::requirements::Requirements::default(),
+            ),
             "2026-12-14".parse().expect("a day"),
         )
         .signed(&key)
@@ -1191,23 +1465,33 @@ mod tests {
                 }
             };
         let output = atomos_output::Output::new(false);
+        let installed = |name: &str, image, disks| {
+            super::command(&asked(name, image, disks), true, &output)
+                .map_err(|error| atomos_journal::said(error.as_ref()))
+        };
         let gw = super::finished::tests::a_build(at, ("gw", "gw"), (&uki, system));
-        super::command(
-            &asked("gw", gw, (vec![format!("S1={}", disk.display())], None)),
-            true,
-            &output,
-        )
-        .expect("installed onto its disk");
+        let onto = || (vec![format!("S1={}", disk.display())], None);
+        // A build whose record says nothing of what it needs of a machine:
+        // refused before the disk is written.
+        let record = gw.with_extension("manifest.json");
+        let kept = std::fs::read_to_string(&record).expect("the record");
+        let mut without: serde_json::Value = serde_json::from_str(&kept).expect("JSON");
+        if let Some(fields) = without.as_object_mut() {
+            fields.remove("requirements");
+        }
+        std::fs::write(&record, without.to_string()).expect("written");
+        let why = installed("gw", gw.clone(), onto()).expect_err("no requirements");
+        assert!(
+            why.contains("says nothing of what the image needs"),
+            "{why}"
+        );
+        std::fs::write(&record, kept).expect("restored");
+        installed("gw", gw, onto()).expect("installed onto its disk");
         assert_eq!(atomos_image::read::image(&disk).expect("read").uki, uki);
         let beside = at.join("beside.raw");
         super::beside::tests::a_disk_beside_another_system(&beside, &[], "Basic data partition");
         let laptop = super::finished::tests::a_build(at, ("laptop", "laptop"), (&uki, system));
-        super::command(
-            &asked("laptop", laptop, (Vec::new(), Some(beside))),
-            true,
-            &output,
-        )
-        .expect("installed beside");
+        installed("laptop", laptop, (Vec::new(), Some(beside))).expect("installed beside");
     }
 
     #[test]

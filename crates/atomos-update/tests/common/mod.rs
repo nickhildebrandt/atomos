@@ -149,6 +149,59 @@ pub(crate) fn running_uki() -> Vec<u8> {
     ))
 }
 
+/// The hardware of the machine the tests run on: four gibibytes, two
+/// processors, x86-64-v3 and the platform every device has, Secure Boot on,
+/// a disk and two ports -- no AES-NI.
+pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inventory> =
+    std::sync::LazyLock::new(|| {
+        use atomos_hardware::capability::Capability;
+        atomos_hardware::inventory::Inventory {
+            memory: 4 << 30,
+            cores: 2,
+            capabilities: [
+                Capability::MicroarchitectureLevel3,
+                Capability::Tpm2,
+                Capability::Uefi,
+                Capability::SecureBoot,
+            ]
+            .into(),
+            secure_boot: atomos_hardware::sysfs::SecureBoot::On,
+            disks: vec![atomos_hardware::inventory::Disk {
+                name: "vda".to_owned(),
+                bytes: 32 << 30,
+            }],
+            ports: vec!["enp0s2".to_owned(), "enp0s3".to_owned()],
+        }
+    });
+
+/// What every version of the tests needs: a gibibyte and a quarter, one
+/// processor, the platform every device has, one disk of 20 GB and a port
+/// -- AES-NI recommended, which the machine lacks.
+pub(crate) fn requirements() -> atomos_hardware::requirements::Requirements {
+    use atomos_hardware::capability::Capability;
+    use atomos_hardware::requirements::{Level, Requirements};
+    Requirements::new(
+        &Level {
+            boot: 120 << 20,
+            memory: 1280 << 20,
+            cores: 1,
+            capabilities: [
+                Capability::MicroarchitectureLevel3,
+                Capability::Tpm2,
+                Capability::Uefi,
+                Capability::SecureBoot,
+            ]
+            .into(),
+            disks: vec![20_000_000_000],
+            ports: 1,
+        },
+        &Level {
+            capabilities: [Capability::Aes].into(),
+            ..Level::default()
+        },
+    )
+}
+
 /// The manifest an administrator signed for the version that runs, as the
 /// writer took it: [`running_uki`]'s bytes, [`RUNNING_ROOT`].
 pub(crate) fn running_manifest() -> Manifest {
@@ -165,6 +218,7 @@ pub(crate) fn running_manifest() -> Manifest {
         system: held(b"the system that runs"),
         verity: held(b"its verity"),
         uki: held(&running_uki()),
+        requirements: requirements(),
         expires: "2026-12-31".parse().expect("a day"),
         purpose: Purpose::Update,
     }
@@ -203,6 +257,7 @@ impl Update {
             system: held(&system),
             verity: held(&verity),
             uki: held(&uki),
+            requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
             purpose: Purpose::Update,
         };
@@ -557,6 +612,19 @@ impl Machine {
         );
     }
 
+    /// `inventory`, as `atomos-update hardware` records the machine's
+    /// hardware for the writer.
+    pub(crate) fn hardware(&self, inventory: &atomos_hardware::inventory::Inventory) {
+        self.write(
+            &format!(
+                "{}/{}",
+                atomos_hardware::inventory::RECORDED.trim_start_matches('/'),
+                atomos_hardware::inventory::RECORD
+            ),
+            inventory.lines(),
+        );
+    }
+
     /// The count alone, as `tpm2_nvread` leaves it.
     pub(crate) fn floor_count(&self, count: u64) {
         use atomos_image::floor::{COUNT, DIRECTORY};
@@ -598,6 +666,9 @@ impl Machine {
         self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
         // The system it was verified against, as atomos-init records it.
         self.booted(&RUNNING_ROOT);
+        // Its hardware, as `atomos-update hardware` records it: more than
+        // any version of the tests needs.
+        self.hardware(&HARDWARE);
         // And the manifest that proves it, as the writer kept it once it
         // took it (decision 0078).
         self.proven_by(&running_manifest());

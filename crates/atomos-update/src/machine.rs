@@ -70,6 +70,18 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The record of the machine's hardware does not read.
+    #[error("{} is no record of the machine's hardware", path.display())]
+    Hardware {
+        /// The record.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_hardware::inventory::Error,
+    },
+    /// The machine's hardware could not be read where it can be seen.
+    #[error("the machine's hardware")]
+    Unread(#[from] atomos_hardware::inventory::Unread),
     /// The update's settings do not read.
     #[error("the update's settings")]
     Settings(#[from] crate::settings::Error),
@@ -240,6 +252,68 @@ impl Machine {
     fn text(&self, relative: &str) -> Result<String, Error> {
         let path = self.path(relative);
         std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })
+    }
+
+    /// The hardware the machine has, as `atomos-update hardware` recorded it
+    /// last ([`atomos_hardware::inventory::RECORDED`]): a directory of its
+    /// unit's, which the writer -- confined from the processor's flags and
+    /// the machine's network interfaces -- is shown read-only (the owner's
+    /// decision of 2026-12-16).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`], or [`Error::Hardware`] for a record that does not
+    /// read: a machine whose hardware is not known is held to no version.
+    pub fn hardware(&self) -> Result<atomos_hardware::inventory::Inventory, Error> {
+        let path = self
+            .recorded_hardware()
+            .join(atomos_hardware::inventory::RECORD);
+        let text = std::fs::read_to_string(&path).map_err(|source| Error::Read {
+            path: path.clone(),
+            source,
+        })?;
+        atomos_hardware::inventory::read(&text).map_err(|source| Error::Hardware { path, source })
+    }
+
+    /// The hardware the machine has, read from what its kernel says under
+    /// the root and what its processor answers, `processor`, and recorded in
+    /// [`atomos_hardware::inventory::RECORDED`] for the writer: the last
+    /// record taken away first, so that a reading that fails leaves none --
+    /// never one of an earlier reading the machine no longer matches -- and
+    /// the new one put in place whole, by a rename.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where the last record cannot be taken away,
+    /// [`Error::Unread`] for hardware that could not be read, or
+    /// [`Error::Write`].
+    pub fn record_hardware(
+        &self,
+        processor: std::collections::BTreeSet<atomos_hardware::capability::Capability>,
+    ) -> Result<atomos_hardware::inventory::Inventory, Error> {
+        let at = self
+            .recorded_hardware()
+            .join(atomos_hardware::inventory::RECORD);
+        match std::fs::remove_file(&at) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Error::Write {
+                    path: at,
+                    source: error,
+                });
+            }
+            _ => {}
+        }
+        let read = atomos_hardware::inventory::Inventory::of(&self.root, processor)?;
+        let next = at.with_extension("next");
+        let written =
+            std::fs::write(&next, read.lines()).and_then(|()| std::fs::rename(&next, &at));
+        written.map_err(|source| Error::Write { path: at, source })?;
+        Ok(read)
+    }
+
+    /// Where the machine's hardware is recorded, under the root.
+    fn recorded_hardware(&self) -> PathBuf {
+        self.path(atomos_hardware::inventory::RECORDED.trim_start_matches('/'))
     }
 
     /// What the build told the updater.

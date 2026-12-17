@@ -18,6 +18,7 @@
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, then each file, as it asks the fetcher -- and says its verdict on the connection last: 0 where it wrote; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial; 1 where writing failed |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
+//! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first; then holds it to what the version that runs needs, as the manifest that proves it signs it: 0 where it holds; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to what the version that runs needs alone -- where Secure Boot is off or in setup mode, or where the machine was read to lack what the version that runs needs: a reader misread it, or the machine changed, and no update is refused for it |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 
 use std::ffi::OsString;
@@ -119,13 +120,14 @@ pub fn run_with(
         [Some("trial")] => trial(&machine),
         [Some("floor"), Some("record")] => floor_record(&machine, context.today),
         [Some("floor"), Some("raise")] => floor_raise(&machine, context.today, output),
+        [Some("hardware")] => hardware(&machine),
         _ => {
             say(
                 Priority::Error,
                 format_args!(
                     "asked {rest:?}: atomos-update is started as `free <slot>`, `newer`, \
                      `write <slot>`, `take <slot>`, `report`, `receive`, `fetch`, `floor held`, \
-                     `floor record`, `floor raise` or `trial` by its units, and as \
+                     `floor record`, `floor raise`, `hardware` or `trial` by its units, and as \
                      `slot-of <device>` by udev"
                 ),
             );
@@ -164,6 +166,49 @@ fn free(machine: &Machine, slot: &str) -> u8 {
     1
 }
 
+/// What the machine's hardware says of `version` as it is written
+/// (decision 0099): why its record was not read, and each thing it was
+/// read to lack of what the version that runs needs as well, at the
+/// highest priority -- a reader of atomos's that misread it, or a platform
+/// changed under it, which refusing would leave unpatched for good -- and
+/// each dimension in which it falls short of what `version` recommends, a
+/// warning.
+fn said_hardware(version: &str, hardware: &written::Hardware) {
+    let held = &hardware.held;
+    match &hardware.unread {
+        Some(unread) => say(
+            Priority::Critical,
+            format_args!(
+                "the machine's hardware was not read -- {unread} -- and {version} is held to \
+                 what the version that runs needs alone, which it is written past: see the unit \
+                 atomos-update-hardware.service and `atomos doctor`"
+            ),
+        ),
+        None => {
+            for contradicted in &held.contradicted {
+                say(
+                    Priority::Critical,
+                    format_args!(
+                        "{version} is written, and the machine was read to lack what the \
+                         version that runs needs as well -- {contradicted} -- so a reader of \
+                         atomos's misread it, or the machine changed under it: see `atomos \
+                         doctor`"
+                    ),
+                );
+            }
+        }
+    }
+    for shortfall in &held.judgement.shortfalls {
+        say(
+            Priority::Warning,
+            format_args!(
+                "{version} recommends more of this machine than it has -- {shortfall} -- and is \
+                 written all the same: it runs, as the minimum is met"
+            ),
+        );
+    }
+}
+
 /// `newer`: whether a newer version is signed for the machine -- a minimum
 /// version ahead of the clock said first, at the highest priority, as the
 /// writer then holds a version to the one that runs alone.
@@ -184,8 +229,12 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
     }
     match written::newest(machine, fetcher, (today, Delivery::Fetched)) {
         Ok(Newest::Newer {
-            manifest, signer, ..
+            manifest,
+            signer,
+            hardware,
+            ..
         }) => {
+            said_hardware(&manifest.version, &hardware);
             say(
                 Priority::Notice,
                 format_args!(
@@ -266,6 +315,100 @@ fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
             255
         }
     }
+}
+
+/// `hardware`: the hardware the machine has, read where it can be seen --
+/// the processor's answer to CPUID, the kernel's files -- recorded for the
+/// writer, which holds a version to it, and held itself to what the
+/// version that runs needs, as the manifest that proves it signs it
+/// (decision 0099): 0 where it holds; 1 where it was not read, where
+/// Secure Boot is off on the machine, or where the machine was read to lack
+/// what the version that runs needs -- each said at the highest priority,
+/// as no update is refused for it.
+fn hardware(machine: &Machine) -> u8 {
+    let read = match machine.record_hardware(atomos_hardware::cpuid::capabilities()) {
+        Ok(read) => read,
+        Err(error) => {
+            say(
+                Priority::Critical,
+                format_args!(
+                    "{}: nothing is recorded for the writer, which holds each version to what \
+                     the version that runs needs alone",
+                    atomos_journal::said(&error)
+                ),
+            );
+            return 1;
+        }
+    };
+    say(
+        Priority::Info,
+        format_args!(
+            "the machine has {} MiB of memory, {} processors, {} disks and {} wired ports, \
+             recorded for the writer",
+            read.memory >> 20,
+            read.cores,
+            read.disks.len(),
+            read.ports.len()
+        ),
+    );
+    let mut held = true;
+    if matches!(
+        read.secure_boot,
+        atomos_hardware::sysfs::SecureBoot::Off | atomos_hardware::sysfs::SecureBoot::SetupMode
+    ) {
+        held = false;
+        say(
+            Priority::Critical,
+            format_args!(
+                "Secure Boot is {} in this machine's firmware: nothing it starts is held to the \
+                 project's signature. Its updates are written all the same, as refusing them \
+                 would leave it unpatched -- turn Secure Boot on in the firmware's setup",
+                read.secure_boot
+            ),
+        );
+    }
+    match machine.runs() {
+        Ok(runs) => match runs.proof {
+            Ok(proof) => {
+                let needs = atomos_hardware::requirements::Requirements::new(
+                    &proof.minimum,
+                    &proof.minimum,
+                );
+                let judgement = atomos_hardware::judged::judged(&needs, &read);
+                for shortfall in judgement.below(atomos_hardware::requirements::Bound::Minimum) {
+                    held = false;
+                    say(
+                        Priority::Critical,
+                        format_args!(
+                            "the machine was read to lack what {}, which runs here, needs -- \
+                             {shortfall} -- so a reader of atomos's misread it, or the machine \
+                             changed under it: updates are written all the same, each held to \
+                             what it needs beyond {}",
+                            runs.version, runs.version
+                        ),
+                    );
+                }
+            }
+            Err(unproven) => say(
+                Priority::Notice,
+                format_args!(
+                    "{}: what it needs of the machine is not known, and not compared",
+                    atomos_journal::said(&unproven)
+                ),
+            ),
+        },
+        Err(error) => {
+            held = false;
+            say(
+                Priority::Critical,
+                format_args!(
+                    "{}: what the version that runs needs of the machine is not compared",
+                    atomos_journal::said(&error)
+                ),
+            );
+        }
+    }
+    u8::from(!held)
 }
 
 /// `trial`: whether the machine is to start again, the boot that runs on
@@ -756,6 +899,7 @@ fn connection() -> std::io::Result<std::os::unix::net::UnixStream> {
 /// What a writer said once it wrote, `delivery` as the version came: what
 /// it left untidy, and the version it wrote and where.
 fn said_written(written: &written::Written, delivery: Delivery) {
+    said_hardware(&written.version, &written.hardware);
     for untidy in &written.untidy {
         say(Priority::Warning, untidy);
     }

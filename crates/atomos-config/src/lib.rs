@@ -31,6 +31,7 @@ pub mod machine;
 pub mod near;
 pub mod openings;
 pub mod project;
+pub mod requirements;
 pub mod risk;
 pub mod schema;
 pub mod state;

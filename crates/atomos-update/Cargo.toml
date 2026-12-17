@@ -11,6 +11,9 @@ description = "A newer version of the machine written into its free slot (decisi
 [dependencies]
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# What a version needs of a machine's hardware and what this machine has,
+# and the one comparison of the two (Q-318): a leaf.
+atomos-hardware = { workspace = true }
 # The manifest fetched over HTTPS, as atomos-dyndns asks its provider:
 # OpenSSL with the machine's own trust store (Q-237).
 atomos-https = { workspace = true }

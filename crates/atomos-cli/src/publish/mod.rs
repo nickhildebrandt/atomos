@@ -580,6 +580,10 @@ mod tests {
                         version: Some(&state.version),
                         root_hash: &[0; 32],
                         floor: None,
+                        // A machine that carries what it is pushed: the
+                        // hardware it has as its version proves it.
+                        hardware: None,
+                        proven: Some(&signed.manifest.requirements.minimum),
                     },
                 ),
                 Day::of(std::time::SystemTime::now()),

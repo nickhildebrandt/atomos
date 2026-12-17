@@ -54,8 +54,6 @@ use crate::{Wanted, Where};
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
-/// What a build says of the memory its image needs to boot and run in (Q-289).
-pub(crate) use plan::memory_said;
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;

@@ -162,6 +162,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-engine",
  "atomos-feeds",
+ "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",
@@ -190,6 +191,7 @@ dependencies = [
  "roff",
  "rustix",
  "secrecy",
+ "serde",
  "serde_json",
  "snapbox",
  "tempfile",
@@ -203,6 +205,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-feeds",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-node",
  "atomos-testkit",
@@ -255,6 +258,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-epoch",
+ "atomos-hardware",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
@@ -306,6 +310,18 @@ dependencies = [
  "tempfile",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-hardware"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -496,6 +512,7 @@ name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-hardware",
  "atomos-init",
  "atomos-journal",
  "atomos-testkit",
@@ -650,6 +667,7 @@ name = "atomos-update"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",

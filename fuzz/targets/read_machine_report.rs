@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos publish` reads from a machine (decision 0096, §7: every
+//! What `atomos publish` reads from a machine (decision 0098, §7: every
 //! parser boundary), the first byte picking the reader: the machine's
 //! report, read before anything is pushed and after each hop; a writer's
 //! verdict, the line it ends a push with; and the writer's questions,

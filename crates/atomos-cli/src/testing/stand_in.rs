@@ -138,11 +138,13 @@ fn blank(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
-/// How large each disk of a pool is at the least: room for the pool's
-/// least, ZFS's own reserve and what the image keeps there in a run --
-/// more where the pool reserves more ([`member_bytes`]). Sparse, so the host
+/// How large each disk of a pool is at the least: as large as a disk of
+/// atomos's is held to be (decision 0099), so that the machine under test
+/// carries what its image needs of its disks -- far more than the pool's
+/// least, ZFS's own reserve and what the image keeps there in a run; more
+/// where the pool reserves more ([`member_bytes`]). Sparse, so the host
 /// keeps only what is written.
-const MEMBER_SIZE: u64 = 1 << 30;
+const MEMBER_SIZE: u64 = atomos_config::requirements::BOOT_DISK;
 
 /// What a member's disk holds beside its partition: the mebibyte before it
 /// and the backup table after it, within a second mebibyte.
@@ -549,8 +551,12 @@ mod tests {
             .zip([("data", 1), ("data", 2), ("logs", 1)])
             .zip(&listed)
         {
-            let bytes = std::fs::read(disk).expect("the disk");
-            assert_eq!(bytes.len() as u64, MEMBER_SIZE);
+            // The table's front and where the labels go, alone, read: the
+            // disk is sparse and large.
+            let mut file = std::fs::File::open(disk).expect("the disk");
+            assert_eq!(file.metadata().expect("its size").len(), MEMBER_SIZE);
+            let mut bytes = vec![0; (1 << 20) + (512 << 10)];
+            std::io::Read::read_exact(&mut file, &mut bytes).expect("its table");
             let entry =
                 atomos_pools::entry(&bytes[1024..1024 + 128 * 128], 128, 1).expect("an entry");
             assert_eq!(entry.kind, atomos_pools::MEMBER_TYPE_STORED);
@@ -613,30 +619,33 @@ mod tests {
         let carried =
             atomos_pools::members::read("data:1 0f0e0d0c-0b0a-0908-0706-050403020100 internal\n")
                 .expect("a list");
-        let pools = [pool("data", 2, 512 << 20), pool("logs", 1, 1285 << 20)];
+        // A member whose least is beyond the 20 GB every disk is at the
+        // least (decision 0099): its disk is that partition and its table.
+        let more = 20_480 << 20;
+        let pools = [pool("data", 2, 512 << 20), pool("logs", 1, more)];
         let drawn = super::drawn(&pools, &carried).expect("drawn");
         let named: Vec<(&str, u32, u64)> = drawn
             .iter()
             .map(|member| (member.pool.as_str(), member.number, member.bytes))
             .collect();
-        // Q-287: a member that must keep more than a gibibyte's pool holds
-        // is the least partition that keeps it, and its table around it.
+        // Q-287: a member that must keep more than a disk's least holds is
+        // the least partition that keeps it, and its table around it.
         assert_eq!(
             named,
-            [
-                ("data", 2, MEMBER_SIZE),
-                ("logs", 1, (1285 << 20) + (2 << 20))
-            ]
+            [("data", 2, MEMBER_SIZE), ("logs", 1, more + (2 << 20))]
         );
         let scratch = scratch("reserving");
         let disks = members(scratch.path(), &drawn).expect("made");
-        let disk = std::fs::read(&disks[1]).expect("the disk");
-        assert_eq!(disk.len() as u64, (1287 << 20));
+        // The table's front alone, read: the disk is sparse and large.
+        let mut file = std::fs::File::open(&disks[1]).expect("the disk");
+        assert_eq!(file.metadata().expect("its size").len(), more + (2 << 20));
+        let mut disk = vec![0; 1024 + 128];
+        std::io::Read::read_exact(&mut file, &mut disk).expect("its table");
         // The entry's first and last sectors, as a GPT stores them.
         let sector = |at: usize| {
             u64::from_le_bytes(disk[1024 + at..1024 + at + 8].try_into().expect("eight"))
         };
-        assert!((sector(40) - sector(32) + 1) * 512 >= 1285 << 20);
+        assert!((sector(40) - sector(32) + 1) * 512 >= more);
         // A pool every member of which the image carries stands in none,
         // and one no disk holds is said.
         assert_eq!(

@@ -22,7 +22,7 @@ use atomos_output::{Output, Route, Summary, size};
 
 use crate::cache::Caching;
 use crate::reading::{self, Place, Read, Reading};
-use crate::{Inputs, Wanted, Where, material, peers, placing, testing};
+use crate::{Inputs, Wanted, Where, material, peers, placing};
 
 /// `atomos-pools`, for a machine with a pool, which it creates at its first
 /// start with the program that looks at its disks (Q-370): nothing for one
@@ -1161,7 +1161,12 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
-    summary.row(["Memory", &testing::memory_said(built.bytes)]);
+    // What the image needs of a machine's hardware, at its minimum and where
+    // it recommends more: the profile the record carries and the manifest
+    // signs (Q-289, Q-318).
+    for row in built.manifest.requirements.rows() {
+        summary.row(row);
+    }
     summary.row([
         "Secure Boot",
         &format!("signed with the db key in {}", kept_in.display()),
@@ -1307,6 +1312,38 @@ mod tests {
         Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
         sized, testable, version_asked, why_ran,
     };
+
+    /// The office's gateway's requirements as its build's summary shows
+    /// them in docs/cli.md, of the boot image that transcript shows: held
+    /// here, so that the page moves with the derivation.
+    #[test]
+    fn the_office_gateway_needs_what_its_summary_shows() {
+        let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/office/atomos.project.yaml");
+        let (config, _) = crate::reading::assembled(&project, "gw01").expect("assembled");
+        let requirements = atomos_config::requirements::derived(
+            &config,
+            &atomos_config::requirements::Image {
+                uki: 48_822_936,
+                fixed: atomos_image::disk::BOOT_DISK,
+            },
+        );
+        let rows: Vec<String> = requirements
+            .rows()
+            .iter()
+            .map(|[name, said]| format!("{name}: {said}"))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                "Memory: 1280 MiB to boot and run, 140 MiB of it the boot's at its peak",
+                "Processors: 1",
+                "Capabilities: x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot",
+                "Disks: 2 of at least 20.0 GB each",
+                "Network ports: 1",
+            ]
+        );
+    }
 
     #[test]
     fn a_version_asked_for_is_a_minute_written_as_one_or_refused() {
@@ -1763,6 +1800,14 @@ mod tests {
                 tooling: manifest::Tooling::default(),
                 initramfs: Vec::new(),
                 warnings: Vec::new(),
+                requirements: atomos_hardware::requirements::Requirements::default(),
+                hardware_warnings: atomos_config::requirements::Tiering {
+                    weighed: atomos_config::risk::Weighed {
+                        weight: 0,
+                        reasons: Vec::new(),
+                    },
+                    acknowledged: std::collections::BTreeMap::new(),
+                },
             },
             outputs: Vec::new(),
             lock: None,

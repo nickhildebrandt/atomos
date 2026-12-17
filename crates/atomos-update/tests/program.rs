@@ -201,6 +201,188 @@ fn the_writer_writes_what_the_fetcher_fetched_over_https_and_says_so() {
 }
 
 #[test]
+fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
+    let identity = identity();
+    let machine = Machine::new(None);
+    let mut update = Update::of(NEWER);
+    update.manifest.requirements.minimum.memory = 64 << 30;
+    update.manifest.requirements.recommended.memory = 64 << 30;
+    for (name, bytes) in update.served(&machine.key) {
+        machine.write(&format!("published/gw/{name}"), bytes);
+    }
+    let published = Published::start(&machine.path("published"), &identity);
+    let context = context(&machine, &published, &identity);
+    let _fetcher = fetcher_behind_the_socket(context.clone());
+    // The machine's four gibibytes are short of the version's 64: refused
+    // with an alarm, the unit failed, and the version that runs stays.
+    assert_eq!(ran(&context, &["newer"]), 255, "refused");
+    assert_eq!(ran(&context, &["write", "b"]), 1, "nothing written");
+    assert!(
+        !machine
+            .path(&format!("efi/{}", disk::boot_image(NEWER)))
+            .exists()
+    );
+    assert_eq!(published.fetched(&format!("gw/{NEWER}.root.raw")), 0);
+    // A machine whose hardware was not recorded, or whose record does not
+    // read, is held to what the version that runs needs alone: a version
+    // that asks no more is written, said at the highest priority -- never
+    // refused, which would keep the reader's fault on the machine for good.
+    let relative = format!(
+        "{}/{}",
+        atomos_hardware::inventory::RECORDED.trim_start_matches('/'),
+        atomos_hardware::inventory::RECORD
+    );
+    std::fs::remove_file(machine.path(&relative)).expect("taken away");
+    let fits = Update::of(NEWER);
+    machine.write(
+        "published/gw/manifest",
+        fits.manifest.signed(&machine.key).expect("signed"),
+    );
+    assert_eq!(ran(&context, &["newer"]), 0, "not known, held to what runs");
+    machine.write(&relative, "memory x\n");
+    assert_eq!(ran(&context, &["newer"]), 0, "no record, held to what runs");
+    // The version that asks more, and the machine unread: refused.
+    machine.write(
+        "published/gw/manifest",
+        update.manifest.signed(&machine.key).expect("signed"),
+    );
+    assert_eq!(ran(&context, &["newer"]), 255, "more than what runs");
+    // Recorded without the TPM the version that runs needs as well: a
+    // reader's fault, said, and written.
+    let mut misread = common::HARDWARE.clone();
+    misread
+        .capabilities
+        .remove(&atomos_hardware::capability::Capability::Tpm2);
+    machine.hardware(&misread);
+    machine.write(
+        "published/gw/manifest",
+        fits.manifest.signed(&machine.key).expect("signed"),
+    );
+    assert_eq!(ran(&context, &["newer"]), 0, "contradicted, and written");
+    // Recorded again, it carries the one that fits: written.
+    machine.hardware(&common::HARDWARE);
+    machine.write(
+        "published/gw/manifest",
+        fits.manifest.signed(&machine.key).expect("signed"),
+    );
+    assert_eq!(ran(&context, &["newer"]), 0, "a newer version it carries");
+}
+
+/// The kernel's files of a machine of `blocks` memory blocks of 128 MiB,
+/// one processor, UEFI with Secure Boot `secure_boot` -- the variable's
+/// data byte -- a TPM 2.0, a disk of 32 GiB and a wired port, under the
+/// root of `machine`.
+fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
+    machine.write("sys/devices/system/cpu/online", "0\n");
+    machine.write("sys/devices/system/memory/block_size_bytes", "8000000\n");
+    for block in 0..blocks {
+        machine.write(
+            &format!("sys/devices/system/memory/memory{block}/online"),
+            "1\n",
+        );
+    }
+    machine.write("sys/class/tpm/tpm0/tpm_version_major", "2\n");
+    machine.write(
+        "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c",
+        [6, 0, 0, 0, secure_boot],
+    );
+    machine.write("sys/block/vda/device/vendor", "0x1af4\n");
+    machine.write("sys/block/vda/size", "67108864\n");
+    machine.write("sys/block/vda/removable", "0\n");
+    machine.write("sys/class/net/enp0s2/device/vendor", "0x1af4\n");
+    machine.write("sys/class/net/enp0s2/type", "1\n");
+}
+
+#[test]
+fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
+    let machine = Machine::new(None);
+    let context = Context {
+        root: machine.root().to_path_buf(),
+        agent: atomos_update::fetch::agent(),
+        today: today(),
+        idle: Timeout::Answer.duration(),
+        credentials: None,
+    };
+    // Two gibibytes, and everything else the version that runs needs: held,
+    // and recorded -- the processor's capabilities as CPUID answers here.
+    kernel_of(&machine, 16, 1);
+    let (status, said) = answered(&context, &["hardware"]);
+    assert_eq!((status, said.as_str()), (0, ""), "held");
+    let recorded = machine.updater().hardware().expect("recorded");
+    assert_eq!(
+        recorded,
+        atomos_hardware::inventory::Inventory {
+            memory: 2 << 30,
+            cores: 1,
+            capabilities: atomos_hardware::cpuid::capabilities()
+                .into_iter()
+                .chain([
+                    atomos_hardware::capability::Capability::Tpm2,
+                    atomos_hardware::capability::Capability::Uefi,
+                    atomos_hardware::capability::Capability::SecureBoot,
+                ])
+                .collect(),
+            secure_boot: atomos_hardware::sysfs::SecureBoot::On,
+            disks: vec![atomos_hardware::inventory::Disk {
+                name: "vda".to_owned(),
+                bytes: 32 << 30,
+            }],
+            ports: vec!["enp0s2".to_owned()],
+        }
+    );
+    // Half a gibibyte, short of what the version that runs needs: a
+    // reader's fault or a changed machine, the unit failed -- and recorded
+    // all the same, for the writer.
+    for block in 4..16 {
+        std::fs::remove_dir_all(machine.path(&format!("sys/devices/system/memory/memory{block}")))
+            .expect("taken away");
+    }
+    assert_eq!(ran(&context, &["hardware"]), 1, "contradicted");
+    assert_eq!(
+        machine.updater().hardware().expect("recorded").memory,
+        512 << 20
+    );
+    // Secure Boot turned off: said, the unit failed, recorded.
+    kernel_of(&machine, 16, 0);
+    assert_eq!(ran(&context, &["hardware"]), 1, "Secure Boot off");
+    assert_eq!(
+        machine.updater().hardware().expect("recorded").secure_boot,
+        atomos_hardware::sysfs::SecureBoot::Off
+    );
+    // A version nobody proves is compared to nothing.
+    kernel_of(&machine, 16, 1);
+    let proof = machine.path(&format!("efi/{}", disk::boot_manifest(common::RUNNING)));
+    let kept = std::fs::read(&proof).expect("the proof");
+    std::fs::remove_file(&proof).expect("taken away");
+    assert_eq!(ran(&context, &["hardware"]), 0, "nothing to compare");
+    std::fs::write(&proof, kept).expect("put back");
+    // What cannot be read is said, and the last record taken away: no
+    // record of a machine it no longer is.
+    std::fs::remove_file(machine.path("sys/devices/system/cpu/online")).expect("taken away");
+    assert_eq!(ran(&context, &["hardware"]), 1, "unread");
+    assert!(
+        machine.updater().hardware().is_err(),
+        "the last record gone"
+    );
+    machine.write("sys/devices/system/cpu/online", "0\n");
+    // A record that cannot be taken away, nor a directory to record in.
+    let directory = machine.path(atomos_hardware::inventory::RECORDED.trim_start_matches('/'));
+    std::fs::create_dir_all(directory.join(atomos_hardware::inventory::RECORD).join("x"))
+        .expect("made");
+    assert_eq!(
+        ran(&context, &["hardware"]),
+        1,
+        "a record that is a directory"
+    );
+    std::fs::remove_dir_all(&directory).expect("gone");
+    assert_eq!(ran(&context, &["hardware"]), 1, "nowhere to record it");
+    // The machine's own facts unread: nothing compared, the unit failed.
+    std::fs::create_dir_all(&directory).expect("made again");
+    std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("taken away");
+    assert_eq!(ran(&context, &["hardware"]), 1, "no settings");
+}
+
+#[test]
 fn an_address_out_of_reach_or_a_part_not_all_there_yet_is_tried_again() {
     let identity = identity();
     let machine = Machine::new(None);

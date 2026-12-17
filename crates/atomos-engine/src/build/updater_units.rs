@@ -10,12 +10,13 @@
 //! with.
 
 use atomos_config::schema::update::{
-    CLOCK, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, MARKED_GOOD, PROGRAM, RAISE, RAISE_TIMEOUT,
-    REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, RECEIVER_SOCKET, REPORT_SOCKET,
-    REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS, STILL_ON_TRIAL, TAKE_REFUSED, push_socket,
-    pushed_at, writer,
+    CLOCK, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, MARKED_GOOD, PROGRAM, RAISE,
+    RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, RECEIVER_SOCKET,
+    REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS, STILL_ON_TRIAL, TAKE_REFUSED,
+    push_socket, pushed_at, writer,
 };
 use atomos_config::schema::vault::GIVE;
+use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
 use super::KEYRING_UNIT;
 
@@ -98,7 +99,7 @@ DevicePolicy=closed
 ";
 
 /// The updater's units, by file name under the units' directory, and what
-/// each says: the fallback's and the minimum's, and -- where the machine's
+/// each says: the fallback's, the minimum's and the hardware's, and -- where the machine's
 /// receiver runs, versions `pushed` and not taken by stick alone -- the
 /// receiver's socket and the receiver, each slot's socket and writer, the
 /// clock's, the reboot, and the report's socket and reporter.
@@ -112,6 +113,7 @@ pub(crate) fn updater_units(pushed: bool) -> Vec<(String, String)> {
     }
     units.extend(fallback_units());
     units.extend(floor_units());
+    units.push(hardware_unit());
     units
 }
 
@@ -144,6 +146,46 @@ fn clock_unit() -> (String, String) {
              RuntimeDirectoryPreserve=yes\n\
              ExecStart=+/bin/sh -c '{clock}'\n\
              PrivateNetwork=yes\n\
+             IPAddressDeny=any\n\
+             RestrictAddressFamilies=AF_UNIX\n\
+             {ROOT_ALONE}\n\
+             {UPDATE_CONFINED}"
+        ),
+    )
+}
+
+/// The unit that reads the hardware the machine has and records it in
+/// [`atomos_hardware::inventory::RECORDED`] for the writer, which it is
+/// shown read-only, then holds it to what the version that runs needs
+/// (`atomos-update hardware`, decision 0099): the writer sees neither the
+/// machine's network interfaces, which its own network namespace hides,
+/// nor the inventory whole. At every start -- a reader's fault, or Secure
+/// Boot turned off, said at the highest priority on every machine, pushed
+/// to or not -- and again before each of the writer's instances. Root's,
+/// after the minimum's unit, whose record names the version that runs, and
+/// confined as every unit of the updater's -- `ProcSubset=pid` kept, as the
+/// processor's capabilities are read with CPUID -- with no capability and
+/// no network: no address family but `AF_UNIX`, no address, in the
+/// machine's network namespace, whose interfaces it lists and never opens.
+/// It runs to its end, holding no socket.
+fn hardware_unit() -> (String, String) {
+    let runtime = HARDWARE_RECORDED.trim_start_matches("/run/");
+    (
+        HARDWARE.to_owned(),
+        format!(
+            "[Unit]\n\
+             Description=Record the hardware this machine has, and hold it to the version that runs\n\
+             After={FLOOR}\n\
+             # Started again by every writer a push starts and by each claim\n\
+             # that asks it, a oneshot that runs to its end: never held back\n\
+             # by systemd's limit of five starts in ten seconds.\n\
+             StartLimitIntervalSec=0\n\
+             \n\
+             [Service]\n\
+             Type=oneshot\n\
+             ExecStart={PROGRAM} hardware\n\
+             RuntimeDirectory={runtime}\n\
+             RuntimeDirectoryPreserve=yes\n\
              IPAddressDeny=any\n\
              RestrictAddressFamilies=AF_UNIX\n\
              {ROOT_ALONE}\n\
@@ -535,6 +577,10 @@ fn writer_units() -> Vec<(String, String)> {
                  # and an administrator's key by, and refuses to judge without.\n\
                  Wants={CLOCK}\n\
                  After=boot-complete.target systemd-bless-boot.service {FLOOR} {RAISE} {CLOCK}\n\
+                 # The hardware the machine has, read again where it is seen and\n\
+                 # recorded for the writer, which holds a version to it.\n\
+                 Wants={HARDWARE}\n\
+                 After={HARDWARE}\n\
                  # The machine started again into what it wrote, by a unit that can\n\
                  # ask systemd -- a refusal ends {TAKE_REFUSED}, a success too, and starts nothing.\n\
                  OnSuccess={reboot}\n\
@@ -566,6 +612,9 @@ fn writer_units() -> Vec<(String, String)> {
                  # What atomos-init recorded of the system it verified: what the\n\
                  # manifest of the version that runs is held to.\n\
                  BindReadOnlyPaths=-{BOOTED}\n\
+                 # The hardware the machine has, as its unit recorded it: no version\n\
+                 # is written where it is not there.\n\
+                 BindReadOnlyPaths=-{HARDWARE_RECORDED}\n\
                  ReadWritePaths=/efi\n\
                  {WRITER_ALONE}\n\
                  {UPDATE_CONFINED}"

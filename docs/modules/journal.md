@@ -355,7 +355,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
 | After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file no package ships | The package step keeps to the rule |
 | A pool, a vault opened at boot and keys to escrow to: `Seal=yes`, the recipients listed, and the sealing unit early, root, no socket, before the flush | Sealed from the first file on the pool |
-| The sealing unit lacks `ProcSubset=` alone of the baseline, says why, and is the one unit of the image the baseline confines without it | §15.13, and no wider |
+| The sealing unit lacks `ProcSubset=` alone of the baseline, says why and declares it (`X-AtomosWholeProc=`), and is the one unit of the image the module confines without it; the build's audit holds every other unit of every image to it | §15.13, and no wider |
 | Where it seals, a step installs `libgcrypt20`; where it does not, none does | systemd 257 opens it only when asked to seal |
 | No keyring, or nobody to escrow to: no `Seal=`, no unit, no list | Nothing sealed with a key nobody can verify with |
 | `atomos-keyring escrow`, over a pipe: the escrow opens with each recipient's key and no other, the key is nowhere in it in the clear, `fss` made `0600`; what is no key leaves `fss` alone; a key not escrowed takes `fss` away | The key leaves the machine encrypted, or the pair goes |

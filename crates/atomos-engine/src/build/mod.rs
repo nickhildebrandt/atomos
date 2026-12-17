@@ -565,6 +565,19 @@ fn booting(
     Ok((moment, (version, loader)))
 }
 
+/// What the machine `config` describes needs of its hardware, its UKI
+/// `bootable` (decision 0099): from the configuration, the UKI just made and
+/// the fixed share of every boot disk.
+fn needed(config: &Config, bootable: &[u8]) -> atomos_hardware::requirements::Requirements {
+    atomos_config::requirements::derived(
+        config,
+        &atomos_config::requirements::Image {
+            uki: bootable.len() as u64,
+            fixed: atomos_image::disk::BOOT_DISK,
+        },
+    )
+}
+
 /// `bytes` signed with the build's db key (Q-137).
 fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     delivery.signer.sign(bytes).map_err(Error::from)
@@ -643,9 +656,11 @@ fn held(
         // (Q-137, decision 0061).
         signed(&delivery, bootable)
     })?;
+    // What it needs of a machine's hardware: recorded, and signed with it.
+    let requirements = needed(config, &bootable);
     // And its version proven, for a machine that takes updates, before any
     // disk lays the UKI (decision 0078).
-    system.proof = proven(config, delivery.prover, &system, &bootable)?;
+    system.proof = proven(config, delivery.prover, &system, (&bootable, &requirements))?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
          {:.1?}",
@@ -687,7 +702,7 @@ fn held(
         files.clone(),
         &release,
         packages,
-        tooling,
+        (tooling, requirements),
     );
 
     Ok(Built {
@@ -717,7 +732,7 @@ fn proven(
     config: &Config,
     prover: Option<&dyn crate::proof::Prover>,
     system: &System,
-    uki: &[u8],
+    (uki, requirements): (&[u8], &atomos_hardware::requirements::Requirements),
 ) -> Result<Option<String>, Error> {
     let prover = match (config.published.is_some(), prover) {
         (true, Some(prover)) => prover,
@@ -731,6 +746,7 @@ fn proven(
             system: &system.image,
             verity: &system.verity.partition,
             uki,
+            requirements,
         })
         .map(Some)
         .map_err(Error::Proof)
@@ -919,7 +935,10 @@ fn the_record(
     outputs: Vec<manifest::Output>,
     release: &str,
     packages: Vec<manifest::Package>,
-    tooling: manifest::Tooling,
+    (tooling, requirements): (
+        manifest::Tooling,
+        atomos_hardware::requirements::Requirements,
+    ),
 ) -> Manifest {
     Manifest {
         atomos: env!("CARGO_PKG_VERSION"),
@@ -967,6 +986,8 @@ fn the_record(
                 acknowledged: said.because.clone(),
             })
             .collect(),
+        requirements,
+        hardware_warnings: atomos_config::requirements::tiering(config),
     }
 }
 
@@ -1831,12 +1852,13 @@ mod tests {
         impl Prover for Proving {
             fn proof(&self, built: &Built<'_>) -> Result<String, Unsigned> {
                 Ok(format!(
-                    "{} {} {} {} {}",
+                    "{} {} {} {} {} {}",
                     built.version,
                     hex::encode(built.root_hash),
                     built.system.len(),
                     built.verity.len(),
-                    String::from_utf8_lossy(built.uki)
+                    String::from_utf8_lossy(built.uki),
+                    built.requirements.minimum.cores
                 ))
             }
         }
@@ -1856,8 +1878,16 @@ mod tests {
         )
         .expect("slotted");
         assert_eq!(system.proof, None);
+        // What the version needs of a machine's hardware is signed with it.
+        let requirements = atomos_hardware::requirements::Requirements::new(
+            &atomos_hardware::requirements::Level {
+                cores: 3,
+                ..atomos_hardware::requirements::Level::default()
+            },
+            &atomos_hardware::requirements::Level::default(),
+        );
         let proven = |config: &atomos_config::schema::Config, prover: Option<&dyn Prover>| {
-            super::proven(config, prover, &system, b"MZ, the UKI")
+            super::proven(config, prover, &system, (b"MZ, the UKI", &requirements))
         };
         assert_eq!(proven(&config, None).expect("none asked"), None);
         let refused = proven(&config, Some(&Proving)).expect_err("takes none");
@@ -1883,7 +1913,7 @@ mod tests {
         assert_eq!(
             proof,
             format!(
-                "20261214T0517Z {} {} {} MZ, the UKI",
+                "20261214T0517Z {} {} {} MZ, the UKI 3",
                 system.verity.verity.root_hash(),
                 system.image.len(),
                 system.verity.partition.len()

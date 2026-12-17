@@ -252,8 +252,10 @@ pub(crate) mod tests {
             path.with_extension("manifest.json"),
             format!(
                 "{{\"configuration\": \"{of}\", \"version\": \"20261209T0130Z\", \
-                 \"outputs\": [{}]}}",
-                outputs.join(", ")
+                 \"outputs\": [{}], \"requirements\": {}}}",
+                outputs.join(", "),
+                serde_json::to_string(&atomos_hardware::requirements::Requirements::default())
+                    .expect("JSON")
             ),
         )
         .expect("written");

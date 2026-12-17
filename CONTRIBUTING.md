@@ -378,13 +378,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All thirty-five crates are created on day one, even while empty. Cutting a grown
+All thirty-six crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -419,7 +419,12 @@ with the network and nothing else, and [decision
 0086](docs/decisions/0086-xdp-and-the-dhcp-limit.md), which made the one
 process that holds `CAP_BPF` -- the loader of the XDP program in front of
 the network stack, and the agent every machine runs (Q-319) -- a program of
-its own, on the target, with no socket at all).
+its own, on the target, with no socket at all, and [decision
+0099](docs/decisions/0099-hardware-requirements-per-image.md), which made
+what an image needs of a machine's hardware, what a machine has as its
+kernel says it and the one comparison of the two a leaf both the build and
+the updater on the target reach, so that what the installer refuses, the
+updater and `atomos doctor` refuse).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -465,6 +470,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -486,8 +492,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   nothing from the build side. They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
-  it reads every disk's with, and on `atomos-journal`. It runs on the target,
-  as the units that create and import a pool ask it.
+  it reads every disk's with, on `atomos-hardware`, whose one definition of
+  what carries a disk it holds a member to (decision 0099), and on
+  `atomos-journal`. It runs on the target, as the units that create and
+  import a pool ask it.
 - `atomos-image` depends on `atomos-init`, whose code reads and writes an
   ESP in place -- FAT32, its long names, the disk it goes through: PID 1
   repairs the ESP it booted from with it before it mounts the volume, and
@@ -568,6 +576,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   buttons and cables are worked over -- and two sides start one: `atomos
   test` (§15.9) and the harness.
   The product holds it, and the harness uses it (§5d rule 3).
+- `atomos-hardware` depends on nothing of this project. The build derives
+  requirements into it (`atomos-config`, `atomos-engine`), the command line
+  and the updater on the target judge a machine with it (`atomos-cli`,
+  `atomos-update`), the installer and the pools tell by it what carries a
+  disk (`atomos-cli`, `atomos-pools`), and the updater carries none of the
+  configuration's dependencies for it (§5d rule 28).
 - `atomos-journal`, `atomos-mounts` and `atomos-world` depend on nothing of this project.
   Both sides need them and no crate both may reach holds what they hold (§5d
   rule 28): the programs inside an image say their journal lines with the
@@ -945,8 +959,8 @@ only shrinks: four files that read another crate's source as source), and a
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: config, cryptography, dyndns, engine, image,
-    init, keyring, modulekit, modules, oci, qemu, scan, testkit. A crate with
+    only what `lib.rs` defines: config, cryptography, dyndns, engine, hardware,
+    image, init, keyring, modulekit, modules, oci, qemu, scan, testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame`, revision's `directive` and vault's `authority` are `pub` beside a
@@ -3116,7 +3130,11 @@ runtime directories (`ReadWritePaths=`, `BindPaths=`) or open `/dev/zfs`
 root's given a credential by the keyring that may open a socket of the
 family `AF_UNIX`, as systemd reads `RestrictAddressFamilies=`; and a unit of
 root's written for the machine in the machine's PID namespace that says
-nothing of why. The unit module writes `PrivatePIDs=yes` for every case of
+nothing of why; and a unit written for the machine that keeps the baseline
+(`NoNewPrivileges=yes`) and sees more of `/proc` than its own processes
+without saying so (`X-AtomosWholeProc=`), which the unit module writes
+beside a granted exception of §15 that lifts `ProcSubset=` and nowhere else
+(decision 0099). The unit module writes `PrivatePIDs=yes` for every case of
 root and refuses root of a kind that keeps running; the claim
 `hardening:root_in_its_own_pids` asks systemd the same on the running
 machine. A
@@ -4041,8 +4059,10 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
     is made without it. Nothing else is lifted -- `ProtectProc=invisible`
     and `ProtectKernelTunables` stay, so `/proc/sys` is read-only to it --
     and it runs once, to its end, holds no socket and is no service that
-    keeps running. A test holds that it is the one unit of an image that
-    lifts it. Granted 2026-12-15 by the coordinator's decision on the
+    keeps running. The build's audit holds every unit of every image to
+    it: one that keeps the baseline and lifts `ProcSubset` without the
+    declaration the unit module writes beside this case and §15.6's alone
+    fails the build (§12b, decision 0099). Granted 2026-12-15 by the coordinator's decision on the
     question this block raised.
 
 14. **Withdrawn** with atomos's own verifier of a sealed journal (decision

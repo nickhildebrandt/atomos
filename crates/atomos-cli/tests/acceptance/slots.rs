@@ -743,14 +743,19 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
         SIGNED_FOR,
         version,
         root_hash,
-        [
-            held_of("root.raw"),
-            held_of("root-verity.raw"),
-            Held {
-                bytes: fitted.len() as u64,
-                sha256: atomos_cryptography::digest::sha256(fitted),
-            },
-        ],
+        (
+            [
+                held_of("root.raw"),
+                held_of("root-verity.raw"),
+                Held {
+                    bytes: fitted.len() as u64,
+                    sha256: atomos_cryptography::digest::sha256(fitted),
+                },
+            ],
+            // What the build derived, as `atomos publish` signs it.
+            serde_json::from_value(record["requirements"].clone())
+                .expect("the record says what the image needs"),
+        ),
         atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
     );
     manifest.signed(&administrator_key()).expect("signed")
@@ -1937,6 +1942,13 @@ pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
             "updates:receiver_sees_its_sockets",
             "updates:receive_reached",
             "updates:units",
+            // The machine held to what the version it runs needs of its
+            // hardware, at every start (decision 0099).
+            "updates:hardware",
+            "updates:hardware_secure_boot",
+            "updates:hardware_disks",
+            "updates:hardware_memory",
+            "updates:hardware_confined",
         ],
     );
     held(said, claims);

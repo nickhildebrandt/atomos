@@ -115,7 +115,9 @@ under the newer version. What says a version is a signed statement held
 outside the image -- the update's **manifest**
 ([decision 0067](0067-atomos-writes-its-own-updates.md)), which an
 administrator signs over the project, the machine, the version, the root
-hash and each part's size and SHA-256, the UKI's among them. It lies
+hash and each part's size and SHA-256, the UKI's among them -- and, since
+[decision 0099](0099-hardware-requirements-per-image.md), what the version
+needs of a machine's hardware, two lines before `expires`. It lies
 beside the UKI on the ESP, `EFI/Linux/atomos_<version>.manifest`
 (`atomos_image::disk::boot_manifest`), which systemd-boot, taking `.efi`
 files alone, leaves be -- and **no UKI is laid without it**:

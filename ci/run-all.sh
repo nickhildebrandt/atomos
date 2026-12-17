@@ -584,7 +584,9 @@ check_dependency_direction() {
         # every program says one (§5d rule 39).
         # And the agent every machine runs, which it ships and whose layout
         # the delivery names (decision 0086).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world"
+        # And what an image needs of a machine's hardware and what this
+        # machine has, which the installer and doctor hold it to (Q-318).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -594,10 +596,14 @@ check_dependency_direction() {
         # from (decision 0089). And the XDP program's attachments and
         # budgets, read as atomos-node reads them, which the configuration
         # derives a machine's from (decision 0086).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-node"
+        # And what an image needs of a machine's hardware, which each part
+        # of a configuration contributes to (Q-318): a leaf both sides reach.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-node atomos-hardware"
         # And where atomos-node lies on a machine, which the build puts it
         # at (decision 0086).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world atomos-node"
+        # And what an image needs of a machine's hardware, which the record
+        # carries and the proof signs (Q-318).
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world atomos-node atomos-hardware"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -632,14 +638,18 @@ check_dependency_direction() {
         "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography"
         "atomos-init: atomos-journal atomos-version"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
-        # own reader, and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography"
+        # own reader, what carries a disk by the one definition the
+        # installer and the inventory read (atomos-hardware's leaf, decision
+        # 0099), and nothing from the build side.
+        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
         # the HTTPS client it fetches over, the vault's reader of keys and
         # signatures, the policy's SHA-256, and PID 1's reader of
         # systemd-boot's variables; nothing from the build side.
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init"
+        # And what a version needs of the machine's hardware, which it is
+        # held to before anything is written (Q-318): a leaf.
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware"
         # The TLS checker's handshake (Q-249): the basics in the policy's
         # crate, the judging in the daemon; and a failure to accept a
         # connection, waited out and said as every program that serves a
@@ -687,9 +697,11 @@ check_dependency_direction() {
         # program's is (§5d rule 39); the oracles' Debian packages pinned
         # and laid out by the engine's resolver, archive and extractor, from
         # the archive the modules describe (decision 0077), a laid-out
-        # environment named by the policy's digest (decision 0074). Nothing
-        # depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography"
+        # environment named by the policy's digest (decision 0074); the
+        # requirements page ends with what each part of a machine adds to
+        # what its image needs, from the configuration's one list (Q-318).
+        # Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -713,6 +725,11 @@ check_dependency_direction() {
         "atomos-journal:"
         "atomos-mounts:"
         "atomos-world:"
+        # What an image needs of a machine's hardware and what a machine has,
+        # read from its kernel, and the one comparison of the two (Q-318):
+        # the build derives the one, the installer, the updater and doctor
+        # hold a machine to it. A leaf, depending on nothing of this project.
+        "atomos-hardware:"
         # What the build scripts share (§5d rule 8): only ever a build
         # dependency, of atomos-engine and atomos-modules.
         "atomos-epoch:"
@@ -5949,6 +5966,7 @@ oracle_groups() {
         # network, no socket but a Unix one, of /run its sockets alone --
         # held in a namespace of the test's own and failed outside it.
         "atomos-config:bash grep find sort tr unshare:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
+        "atomos-config:bash sh tr:the_hardware_claim_starts_the_unit_and_says_why_it_failed"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"

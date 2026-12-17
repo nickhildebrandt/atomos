@@ -67,6 +67,18 @@ pub struct Manifest {
     /// What a person had to be told about this build — the same warnings the
     /// build said, each by its identifier (§6a, decision 0042).
     pub warnings: Vec<Warning>,
+    /// What the image needs of a machine's hardware, at its minimum and its
+    /// recommended level, as its configuration and its UKI derive it
+    /// (`atomos_config::requirements`): what `atomos publish` signs into
+    /// the manifest of the version, and what `atomos install` holds the
+    /// machine to before it writes.
+    pub requirements: atomos_hardware::requirements::Requirements,
+    /// How a machine below the recommended level is told so: the risk
+    /// analysis's weight of it and each shortfall the configuration
+    /// acknowledges, with its reason -- what `atomos doctor`, which reads
+    /// the record and no configuration, says them by as the installer does
+    /// (decision 0099).
+    pub hardware_warnings: atomos_config::requirements::Tiering,
 }
 
 /// A warning the build raised.
@@ -314,6 +326,23 @@ pub fn release(record: &str) -> Option<String> {
         .as_str()
         .filter(|release| !release.is_empty())
         .map(str::to_owned)
+}
+
+/// What the image of the record `record` needs of a machine's hardware.
+/// Nothing where the text is no record, or carries no requirements.
+#[must_use]
+pub fn requirements(record: &str) -> Option<atomos_hardware::requirements::Requirements> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    serde_json::from_value(record.get("requirements")?.clone()).ok()
+}
+
+/// How the record `record` says a machine below its image's recommended
+/// level is told so ([`Manifest::hardware_warnings`]). Nothing where the
+/// text is no record, or carries none.
+#[must_use]
+pub fn tiering(record: &str) -> Option<atomos_config::requirements::Tiering> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    serde_json::from_value(record.get("hardware_warnings")?.clone()).ok()
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
@@ -649,6 +678,31 @@ mod tests {
         );
         for unreleased in ["{}", "not JSON", r#"{"release": ""}"#, r#"{"release": 13}"#] {
             assert_eq!(super::release(unreleased), None, "{unreleased}");
+        }
+        // What the image needs, and how a machine below it is told so: read
+        // back as written, nothing from a record without them.
+        let tiering = atomos_config::requirements::Tiering {
+            weighed: atomos_config::risk::Weighed {
+                weight: 2,
+                reasons: vec!["traffic from the internet".to_owned()],
+            },
+            acknowledged: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
+        };
+        let requirements = atomos_hardware::requirements::Requirements::default();
+        let record = serde_json::json!({
+            "requirements": requirements,
+            "hardware_warnings": tiering,
+        })
+        .to_string();
+        assert_eq!(super::requirements(&record), Some(requirements));
+        assert_eq!(super::tiering(&record), Some(tiering));
+        for without in [
+            "{}",
+            "not JSON",
+            r#"{"requirements": 1, "hardware_warnings": 1}"#,
+        ] {
+            assert_eq!(super::requirements(without), None, "{without}");
+            assert_eq!(super::tiering(without), None, "{without}");
         }
     }
 

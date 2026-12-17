@@ -378,10 +378,11 @@ pub struct Layout<'a> {
     pub system: Option<System<'a>>,
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,
-    /// The whole disk, in sectors, where it is a real one and larger than
-    /// what is laid out on it: the backup table goes at its last sector, as
-    /// firmware looks for it there. Nothing where the disk is as large as its
-    /// layout -- a virtual machine's.
+    /// The whole disk, in sectors, where it is larger than what is laid out
+    /// on it -- a real one, or a virtual machine's made as large as a disk
+    /// of atomos's is held to be: the backup table goes at its last sector,
+    /// as firmware looks for it there. Nothing where the disk is as large as
+    /// its layout.
     pub whole: Option<u64>,
 }
 

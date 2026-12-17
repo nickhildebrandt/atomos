@@ -117,6 +117,7 @@ mod tests {
             system: held,
             verity: held,
             uki: held,
+            requirements: atomos_hardware::requirements::Requirements::default(),
             expires: "2027-01-12".parse().expect("a day"),
             purpose: crate::manifest::Purpose::Update,
         }

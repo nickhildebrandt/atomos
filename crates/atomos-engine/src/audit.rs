@@ -113,7 +113,7 @@
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
-use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
 use atomos_config::schema::vault::{EARLY_GIVE, GIVE};
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
@@ -316,6 +316,21 @@ pub enum Carries {
          the machine's process numbers, as {MACHINE_PIDS}="
     )]
     RootSharesProcesses {
+        /// The unit, as the image keys its file.
+        unit: String,
+    },
+
+    /// A unit written for the machine that keeps the baseline and sees the
+    /// whole of `/proc`, and says nothing of why.
+    #[error(
+        "{unit:?} in the finished image keeps the baseline of every service (§12) and lifts \
+         ProcSubset=pid, so it sees what /proc says beside its own processes -- the kernel's \
+         settings, every processor's and the memory's state -- which only an exception \
+         CONTRIBUTING §15 grants does, and says as {WHOLE_PROC}= (decision 0099). Read what it \
+         needs elsewhere -- the processor's capabilities with CPUID, the rest from sysfs -- or \
+         have the exception granted"
+    )]
+    WholeProc {
         /// The unit, as the image keys its file.
         unit: String,
     },
@@ -524,7 +539,8 @@ pub fn who_the_services_run_as(image: &Rootfs) -> Result<(), Carries> {
     let services = services(image);
     no_user_of_the_moment_leaves_anything(&services)?;
     no_root_asks_the_keyring(&services)?;
-    no_root_shares_the_machines_processes(&services)
+    no_root_shares_the_machines_processes(&services)?;
+    no_unit_sees_the_whole_of_proc_unsaid(&services)
 }
 
 /// The first file, in path order, that holds a private key.
@@ -862,6 +878,35 @@ fn no_root_shares_the_machines_processes(services: &[Loaded]) -> Result<(), Carr
             .is_some_and(|why| !why.trim().is_empty());
         if !own && !declared {
             return Err(Carries::RootSharesProcesses {
+                unit: unit.path.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The tenth rule: every service unit written for the machine that keeps the
+/// baseline (§12) -- `NoNewPrivileges=yes` -- keeps `ProcSubset=pid` of it,
+/// or says why it lifts it, as only an exception §15 grants does (decision
+/// 0099): held of every unit of every image, the engine's own among them,
+/// rather than of the units one module writes.
+fn no_unit_sees_the_whole_of_proc_unsaid(services: &[Loaded]) -> Result<(), Carries> {
+    let written = format!("/{WRITTEN}");
+    for unit in services {
+        let keeps_the_baseline = unit
+            .service
+            .last("NoNewPrivileges")
+            .is_some_and(crate::units::yes);
+        if !unit.path.starts_with(&written) || !keeps_the_baseline {
+            continue;
+        }
+        let own = unit.service.last("ProcSubset") == Some("pid");
+        let declared = unit
+            .service
+            .last(WHOLE_PROC)
+            .is_some_and(|why| !why.trim().is_empty());
+        if !own && !declared {
+            return Err(Carries::WholeProc {
                 unit: unit.path.clone(),
             });
         }

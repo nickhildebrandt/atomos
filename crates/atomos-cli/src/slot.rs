@@ -251,7 +251,11 @@ pub(crate) mod tests {
         .expect("written");
         std::fs::write(
             directory.join(format!("{name}.manifest.json")),
-            br#"{"version": "20261209T0130Z"}"#,
+            format!(
+                "{{\"version\": \"20261209T0130Z\", \"requirements\": {}}}",
+                serde_json::to_string(&atomos_hardware::requirements::Requirements::default())
+                    .expect("JSON")
+            ),
         )
         .expect("written");
     }

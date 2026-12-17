@@ -35,7 +35,7 @@ pub const FILE: &str = "/efi/EFI/atomos/members.id";
 /// What carries a member's disk: `internal`, fixed in the machine -- ATA,
 /// NVM Express, SCSI, `virtio` -- or `external`, one anybody can put in or take out
 /// -- USB, an MMC or SD card, Thunderbolt, IEEE 1394, behind a port the
-/// firmware calls external, or removable ([`crate::transport`]).
+/// firmware calls external, or removable ([`atomos_hardware::transport::external`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
     /// Fixed in the machine.

@@ -162,12 +162,16 @@ pub enum Command {
         #[arg(long, value_name = "DISK", conflicts_with = "disks")]
         beside: Option<PathBuf>,
 
-        /// With `--beside`, the disk is for another machine: where the
-        /// fallback path is the other system's, the boot entry that starts
-        /// atomos is said, never written into this machine's firmware.
-        /// Without it, a disk of this machine whose ESP no boot entry of its
-        /// firmware names, and whose root is elsewhere, is refused.
-        #[arg(long, requires = "beside")]
+        /// The disks are for another machine: its hardware is not held to
+        /// the image here, which its updates and `atomos doctor` on it do
+        /// (decision 0099). A disk that is a file, or carried by what
+        /// anybody takes out, is another machine's without it. With
+        /// `--beside`, where the fallback path is the other system's, the
+        /// boot entry that starts atomos is said, never written into this
+        /// machine's firmware; without it, a disk of this machine whose ESP
+        /// no boot entry of its firmware names, and whose root is
+        /// elsewhere, is refused.
+        #[arg(long)]
         for_another_machine: bool,
 
         /// A finished build to install, rather than building one: the UKI
@@ -408,6 +412,18 @@ pub enum Command {
     /// whole with the pool's key, starts again and puts them in place,
     /// keeping what they replace aside until `--confirm`.
     Restore(RestoreArguments),
+
+    /// Hold this machine's hardware to what an image needs (Q-318): each
+    /// dimension of it -- memory, processors, capabilities, disks, network
+    /// ports -- as its kernel says it, beside the image's minimum and its
+    /// recommended level.
+    ///
+    /// Asked on the machine an image is for, as `atomos install` asks it
+    /// before it writes. Below the minimum it fails, as the installer
+    /// refuses the machine and the machine an update; below the recommended
+    /// level it warns, as the installer does until the machine's
+    /// configuration acknowledges it.
+    Doctor(DoctorArguments),
 
     /// A machine's journal, off the machine (decisions 0093 and 0095).
     Journal {
@@ -920,6 +936,21 @@ pub struct PublishArguments {
     /// versions published.
     #[arg(long)]
     pub keys: Option<PathBuf>,
+}
+
+/// What `atomos doctor` is told.
+#[derive(Debug, clap::Args)]
+pub struct DoctorArguments {
+    /// A finished build, as `atomos install --image` takes it: the record
+    /// beside it says what its image needs. Without one, what every image
+    /// needs at the least.
+    #[arg(long)]
+    pub image: Option<PathBuf>,
+
+    /// Answer with what the machine has, what the image needs and every
+    /// shortfall as JSON on standard output, in place of the table.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// What `atomos restore` is told.

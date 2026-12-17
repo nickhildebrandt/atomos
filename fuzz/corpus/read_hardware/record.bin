@@ -1,0 +1,7 @@
+memory 4294967296
+cores 2
+capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+secure-boot on
+disk vda 34359738368
+port enp0s2
+port enp0s3

@@ -16,7 +16,7 @@
 //! derives it from the machine's own key and the installer draws it at
 //! random -- and what carried its disk as it was marked, internal or
 //! external. A GUID is no secret against whoever holds the disk, so a
-//! member is taken only where it is carried as listed ([`transport`]) and
+//! member is taken only where it is carried as listed ([`atomos_hardware::transport::external`]) and
 //! its GUID is on no other partition: a copy of it, on a stick or another
 //! disk, refuses the pool, each partition named and none read. Whether a
 //! member may be external at all -- on USB, an SD card, behind a port the
@@ -298,7 +298,7 @@ impl Passed {
 }
 
 /// A member of the pool whose disk is one anybody can put in or take out
-/// ([`transport`]), of a pool that says `external`: taken, as the list on
+/// ([`atomos_hardware::transport::external`]), of a pool that says `external`: taken, as the list on
 /// the ESP names it, and said, as a machine whose pool is on a disk on USB
 /// is one somebody may carry its pool away from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -307,7 +307,7 @@ pub struct Transported {
     pub number: u32,
     /// Its device, as `/dev` names it.
     pub device: String,
-    /// What carries its disk, as [`transport`] says it.
+    /// What carries its disk, as [`atomos_hardware::transport::external`] says it.
     pub how: &'static str,
 }
 
@@ -539,49 +539,6 @@ fn hostid_in(path: &Path) -> Option<u32> {
     Some(u32::from_ne_bytes(bytes)).filter(|hostid| *hostid != 0)
 }
 
-/// The buses a disk anybody can put in hangs off, by the subsystem sysfs
-/// names: USB, an MMC or SD card's, Thunderbolt's, and IEEE 1394's under
-/// either name the kernel gave it. What each makes a disk, as it is said.
-const TRANSPORTS: [(&str, &str); 5] = [
-    ("usb", "its disk is on USB"),
-    ("mmc", "its disk is an MMC or SD card"),
-    ("thunderbolt", "its disk is on Thunderbolt"),
-    ("firewire", "its disk is on FireWire"),
-    ("ieee1394", "its disk is on FireWire"),
-];
-
-/// What carries the disk `disk` of the partition `here`, where it is one
-/// anybody can put in or take out: a device among those it hangs off, as
-/// sysfs nests them, of such a bus -- USB, MMC, Thunderbolt, IEEE 1394 -- or
-/// one the kernel says is behind a port the firmware calls external -- a
-/// PCI device's `removable`, as a disk on Thunderbolt's tunnel is -- or the
-/// disk itself removable. Nothing for a disk fixed in the machine.
-///
-/// A reason to refuse a member of a pool that does not say `external`, and
-/// said of one that does: a machine started from a USB stick, or a small one
-/// whose one disk is an SD card, keeps its pool there, as its configuration
-/// says.
-pub fn transport(machine: &Machine, here: &Path, disk: &str) -> Option<&'static str> {
-    let real = std::fs::canonicalize(here).ok()?;
-    for above in real.ancestors() {
-        let subsystem = std::fs::read_link(above.join("subsystem")).ok();
-        let named = subsystem
-            .as_deref()
-            .and_then(Path::file_name)
-            .and_then(|name| TRANSPORTS.iter().find(|(bus, _)| name == *bus));
-        if let Some((_, why)) = named {
-            return Some(why);
-        }
-        if std::fs::read_to_string(above.join("removable"))
-            .is_ok_and(|said| said.trim() == "removable")
-        {
-            return Some("its disk is behind a port the firmware says is external");
-        }
-    }
-    (number_in(&machine.block.join(disk).join("removable")) == Some(1))
-        .then_some("its disk is removable")
-}
-
 /// Why the disks could not be looked at.
 #[derive(Debug, thiserror::Error)]
 #[error("{}", path.display())]
@@ -631,7 +588,7 @@ fn copied(shown: &[Shown], pool: &str, listed: &[members::Listed]) -> Option<Str
 /// The members of `pool` the machine shows now, `listed` the members the
 /// list on its ESP gives the pool: every partition whose GUID is listed,
 /// whose GPT entry has [`MEMBER_TYPE`] and the [`member`]'s name the list
-/// says, on a disk carried as the list says ([`transport`]), with what it
+/// says, on a disk carried as the list says ([`atomos_hardware::transport::external`]), with what it
 /// holds -- and of those, each on a disk anybody can put in or take out.
 /// Passed over, never read: a partition marked as one of the pool's and not
 /// listed. And each listed partition whose type, name or transport is other
@@ -700,7 +657,7 @@ fn checked(
                 continue;
             }
         };
-        let how = transport(machine, &here, &disk);
+        let how = atomos_hardware::transport::external(&here, &machine.block.join(&disk));
         if let Some(how) = how.filter(|_| !external) {
             found.unlike.push(foreign(&name, (pool, member), how));
             continue;

@@ -449,7 +449,10 @@ fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
         ("office", "gw"),
         RUNNING,
         running.root_hash,
-        [running.system, running.verity, running.uki],
+        (
+            [running.system, running.verity, running.uki],
+            running.requirements.clone(),
+        ),
         signed_on,
     );
     assert_eq!(
@@ -481,6 +484,8 @@ fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
                     version: Some("20261101T0800Z"),
                     root_hash: &[0; 32],
                     floor: None,
+                    hardware: Some(&common::HARDWARE),
+                    proven: None,
                 },
             ),
             today.parse().expect("a day"),

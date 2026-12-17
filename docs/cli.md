@@ -310,13 +310,22 @@ hold is explained by the record of the build before, beside the image:
 | the archive moved | the keys are the same, and the archive is in another state |
 | the same step, its result let go from the cache | the key is the same, and the result is gone: let go to keep the cache in its bounds, or removed |
 
-Every build's summary says the **memory** the machine needs to boot and run
-(Q-289), rounded up to a quarter of a gibibyte: the boot image three times --
-the firmware's copy, the initrd, the archive unpacked -- and a gibibyte to run
-in, since every machine reads its system from its slot (decisions
+Every build's summary says what the machine needs of its hardware, at the
+**minimum** and the **recommended** level, as the build's record and the
+signed update manifest carry it ([the requirements](requirements.md),
+[decision 0099](decisions/0099-hardware-requirements-per-image.md)): the
+**memory** to boot and run (Q-289), rounded up to a quarter of a gibibyte --
+the boot image three times, the firmware's copy, the initrd and the archive
+unpacked, and a gibibyte to run in, since every machine reads its system from
+its slot (decisions
 [0061](decisions/0061-the-system-on-partitions-of-its-own.md),
-[0063](decisions/0063-one-machine-type.md)). Every acceptance test boots its
-image in exactly that.
+[0063](decisions/0063-one-machine-type.md)) --, the **processors**, the
+**capabilities** of the processor and the platform, the **disks** and the
+**network ports**. Every acceptance test boots its image in exactly that
+memory. The installer refuses a machine below the minimum before it writes
+anything, and every update the machine is offered before it is staged;
+below the recommended level it warns, and the installer holds the
+configuration to acknowledging it.
 
 Validating a project's machines together ends with one more box, **what the
 internet reaches, across the project**: each machine with a network the
@@ -941,9 +950,11 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │                  SHA-256                                                                         │
 │ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
 │ Boot image       46.6 MiB (48822936 bytes)                                                       │
-│ Memory           1280 MiB to boot and run: the boot image three times -- the firmware's copy,    │
-│                  the initrd, the archive unpacked -- and a gibibyte to run in; the system is     │
-│                  read from its slot                                                              │
+│ Memory           1280 MiB to boot and run, 140 MiB of it the boot's at its peak                  │
+│ Processors       1                                                                               │
+│ Capabilities     x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                │
+│ Disks            2 of at least 20.0 GB each                                                      │
+│ Network ports    1                                                                               │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             15.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
@@ -2125,6 +2136,17 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
+- **The machine the disks are for is held to what the image needs of its
+  hardware** before anything is written ([decision
+  0099](decisions/0099-hardware-requirements-per-image.md)): refused below
+  the image's minimum, and below its recommended level where the risk
+  analysis requires the warning acknowledged and the configuration does
+  not. That machine is this one only where every disk is a device fixed in
+  it. A disk that is a file, one carried by what anybody takes out -- USB,
+  an SD card, Thunderbolt, FireWire, a removable medium -- or
+  **`--for-another-machine`**, on either path, make it another machine's,
+  whose hardware is not judged here: the installation says so, and that the
+  machine's updates and `atomos doctor` on it check it.
 - **Each is held to what it must hold** before any is written -- its
   partition table, an ESP of a gibibyte, the two slots and the least a pool
   is (decision 0061) -- and a disk too small is refused, naming what it holds
@@ -2294,6 +2316,61 @@ one's replaced datasets are kept unconfirmed.
 | `--at <moment>` | The moment, `YYYYMMDDTHHMMSSZ` in UTC, as a backup's snapshot names it; the newest the hub holds of every dataset where none is named |
 | `--confirm` | Confirms the restore ordered last: what it kept aside is destroyed |
 | `--keys <dir>` | The machine's keys directory, where it is not the project's |
+
+## `atomos doctor`
+
+Holds the machine it runs on to what an image needs of its hardware (Q-318,
+[the requirements](requirements.md), [decision
+0099](decisions/0099-hardware-requirements-per-image.md)): the memory, the
+processors, the capabilities of the processor and the platform, Secure
+Boot's state, the disks and the network ports -- the processor's
+capabilities as CPUID says them, everything else as the kernel does:
+`/sys/devices/system/memory`, `/sys/devices/system/cpu/online`, `kvm`, the
+IOMMU groups, the TPM, the firmware's `SecureBoot` and `SetupMode`
+variables, the disks fixed in the machine and the wired ports. Beside them,
+the image's minimum and its recommended level, read from the record beside
+the build `--image` names. The comparison is the one the installer makes
+before it writes and the machine's updater before it writes a version: what
+they refuse, the doctor says is missing. Run without `--image`, it says
+what the machine has and holds it to nothing but Secure Boot.
+
+```
+$ atomos doctor --image build/gw.efi
+┌─ This machine ───────────────────────────────────────────────────────────────────────────────────┐
+│ Memory         2048 MiB                                                                          │
+│ Processors     2                                                                                 │
+│ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI, Secure Boot                                     │
+│ Secure Boot    off                                                                               │
+│ Disks          vda of 21.4 GB                                                                    │
+│ Network ports  enp0s2                                                                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
+│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Processors     1, 4 recommended                                                                  │
+│ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
+│ Disks          2 of at least 20.0 GB each                                                        │
+│ Network ports  1                                                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+warning[below-recommended-processors] acknowledged: a household's traffic, measured light enough here
+error: Secure Boot is off: the firmware starts whatever it is given, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
+error: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of 21.4 GB
+note: the machine falls short of the image's minimum, which the installer and every update refuse: it exits with 4
+```
+
+**It exits with 0 where the machine meets the image's minimum and its
+firmware enforces Secure Boot, with 4 where it falls short of the minimum
+or its firmware has Secure Boot off or in setup mode** -- the code a
+subject that is wrong exits with (roadmap M3.42); 1 is hardware or a record
+that could not be read, and 2 a usage error. Each dimension below the
+recommended level alone is a warning of the catalogue's
+`below-recommended-*`, weighed by the risk analysis and said grey with its
+reason where the configuration acknowledged it, as the build's record
+carries both -- as the installer says it ([warnings](warnings/README.md)).
+
+| Option | Meaning |
+| --- | --- |
+| `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record `<machine>.manifest.json` beside it, as `atomos install --image` takes it |
+| `--json` | What the machine has, what the image needs and every shortfall as JSON on standard output, in the versioned envelope of roadmap M3.19: `{"version": 1, "result": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}]}, "warnings": [{"id": ..., "text": ..., "acknowledged": ...}]}`; `requirements` is `null` without `--image`, and `acknowledged` is there only where the configuration acknowledged the warning |
 
 ## `atomos cache <verb>`
 

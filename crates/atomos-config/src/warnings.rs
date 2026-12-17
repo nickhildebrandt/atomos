@@ -33,6 +33,13 @@ pub enum Category {
     /// What the build machine could not do for this build: the archive, the
     /// cache. About the build, not the configuration.
     Build,
+    /// A machine's hardware below what its image recommends: raised where
+    /// the hardware is known -- by the installer, by `atomos doctor` and on
+    /// the machine before an update -- never by a build, which knows no
+    /// machine's hardware and so never says an acknowledgement of one
+    /// answers nothing; tiered by the risk analysis, and refused by the
+    /// installer where it is required and not acknowledged (decision 0099).
+    Hardware,
     /// What a test could not show.
     Test,
     /// What a vulnerability scan could not show: a scan that holds no
@@ -52,6 +59,7 @@ impl std::fmt::Display for Category {
             Self::Sense => "configuration sense",
             Self::Unbuilt => "not built yet",
             Self::Build => "the build",
+            Self::Hardware => "the hardware",
             Self::Test => "the test",
             Self::Scan => "the scan",
             Self::Notice => "notice",
@@ -316,6 +324,22 @@ entries! {
     /// and the mark does not show the changes beneath it to be the same.
     RECORD_OF_A_DIRTY_BUILD = "record-of-a-dirty-build", Build, false, false,
         "The record was built by an atomos whose tree was not its commit";
+    /// A machine with less memory than its image recommends (the owner's
+    /// decision of 2026-12-16).
+    BELOW_RECOMMENDED_MEMORY = "below-recommended-memory", Hardware, true, true,
+        "The machine has less memory than its image recommends";
+    /// A machine with fewer processors than its image recommends.
+    BELOW_RECOMMENDED_PROCESSORS = "below-recommended-processors", Hardware, true, true,
+        "The machine has fewer processors than its image recommends";
+    /// A machine without a capability its image recommends.
+    BELOW_RECOMMENDED_CAPABILITIES = "below-recommended-capabilities", Hardware, true, true,
+        "The machine lacks a capability its image recommends";
+    /// A machine with fewer or smaller disks than its image recommends.
+    BELOW_RECOMMENDED_DISKS = "below-recommended-disks", Hardware, true, true,
+        "The machine has fewer or smaller disks than its image recommends";
+    /// A machine with fewer network ports than its image recommends.
+    BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, true, true,
+        "The machine has fewer network ports than its image recommends";
     /// `build --test` built the image and could not test it (Q-185).
     NOT_TESTED = "not-tested", Test, false, false,
         "The image was built and not tested";
@@ -418,6 +442,8 @@ pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -
                 !raised
                     .iter()
                     .any(|warning| warning.id() == acknowledged.warning.value)
+                    && entry(&acknowledged.warning.value)
+                        .is_none_or(|known| known.category != Category::Hardware)
             })
             .map(|acknowledged| {
                 Warning::new(

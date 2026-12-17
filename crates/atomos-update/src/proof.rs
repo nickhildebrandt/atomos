@@ -105,6 +105,10 @@ pub struct Proof {
     /// The day the version it proves was built on; none for a version of
     /// no day.
     pub built: Option<Day>,
+    /// The least the version needs of a machine's hardware, as the manifest
+    /// signs it: what the machine it runs on is proven to have, which an
+    /// update is held to beyond (decision 0099).
+    pub minimum: atomos_hardware::requirements::Level,
 }
 
 impl Proof {
@@ -348,6 +352,7 @@ pub fn proven(
         purpose: manifest.purpose,
         expires: manifest.expires,
         built: crate::floor::day_of(&manifest.version),
+        minimum: manifest.requirements.minimum,
     })
 }
 
@@ -413,8 +418,8 @@ fn names_the_system(
 
 /// The manifest a build signs on `today` for the version it built,
 /// `version` of the machine `machine` of `project`, its root hash
-/// `root_hash` and its parts `held` -- the system, its verity partition and
-/// the UKI: a proof and no update ([`crate::manifest::Purpose::Proof`]),
+/// `root_hash`, its parts `held` -- the system, its verity partition and
+/// the UKI -- and what it needs of a machine's hardware: a proof and no update ([`crate::manifest::Purpose::Proof`]),
 /// which no machine takes as one ([`crate::judged`]) -- publishing a
 /// version is `atomos publish`'s -- expiring that day, the days its
 /// signer's key must meet, and proving the version for good, as a proof is
@@ -424,7 +429,10 @@ pub fn of_a_build(
     (project, machine): (&str, &str),
     version: &str,
     root_hash: [u8; 32],
-    [system, verity, uki]: [crate::manifest::Held; 3],
+    ([system, verity, uki], requirements): (
+        [crate::manifest::Held; 3],
+        atomos_hardware::requirements::Requirements,
+    ),
     today: Day,
 ) -> crate::manifest::Manifest {
     crate::manifest::Manifest {
@@ -436,6 +444,7 @@ pub fn of_a_build(
         system,
         verity,
         uki,
+        requirements,
         expires: today,
         purpose: crate::manifest::Purpose::Proof,
     }

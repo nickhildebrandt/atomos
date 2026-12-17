@@ -363,7 +363,8 @@ fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
 /// named for its version, the system in slot A, and beside it `listed` --
 /// the partitions the machine may create its pools on, where it has any
 /// (Q-370) -- written by the build's own disk writer as a machine's own disk
-/// is (decision 0061), and named after the machine.
+/// is (decision 0061), as large as a disk of atomos's is held to be
+/// (decision 0099), and named after the machine.
 pub(super) fn around(
     run: &Path,
     machine: &str,
@@ -390,7 +391,7 @@ pub(super) fn around(
             beside: &beside,
             system: Some(system),
             data: Vec::new(),
-            whole: None,
+            whole: Some(atomos_engine::outputs::held_whole(&[])),
         },
         &mut file,
     )

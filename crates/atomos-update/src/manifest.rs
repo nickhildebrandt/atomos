@@ -17,6 +17,8 @@
 //! system 734003200 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
 //! verity 6332416 fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9
 //! uki 41943040 baa5a0964d3320fbc0c6a922140453c8513ea24ab8fd0577034804a967248096
+//! hardware-minimum boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! hardware-recommended boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! expires 2027-01-12
 //! signature ed25519
 //! -----BEGIN SSH SIGNATURE-----
@@ -37,12 +39,17 @@
 //! versions in between first (decision 0098); the root hash its UKI's
 //! command line names, which `atomos-init`
 //! finds the slot holding it by; each part's size and SHA-256, held to the
-//! bytes as they are written; and the day it expires, after which no
-//! machine takes it -- what makes an update address that is frozen, or that
-//! offers an old version to some machines, show as such (see
-//! [`crate::judged`]). Each signature is over the ten lines, as they are
-//! read: the reader takes only the one way of writing each, so what is
-//! checked is what is believed.
+//! bytes as they are written; what the version needs of a machine's
+//! hardware, at its minimum and its recommended level, each line keyed
+//! `hardware-` so that none is taken for `requires`
+//! ([`atomos_hardware::requirements`], decision 0099), which a machine
+//! refuses it by before anything is written where it asks more than the
+//! machine has beyond what the version that runs asks; and the day it
+//! expires, after which no machine takes it -- what makes an update address
+//! that is frozen, or that offers an old version to some machines, show as
+//! such (see [`crate::judged`]). Each signature is over the twelve lines, as
+//! they are read: the reader takes only the one way of writing each, so
+//! what is checked is what is believed.
 //!
 //! A list, each of its scheme, rather than one signature: which schemes a
 //! machine requires, and of whom, is [`crate::verifier`]'s to say, and a
@@ -187,6 +194,8 @@ pub struct Manifest {
     pub verity: Held,
     /// The UKI.
     pub uki: Held,
+    /// What the version needs of a machine's hardware.
+    pub requirements: atomos_hardware::requirements::Requirements,
     /// The last day it is taken on.
     pub expires: Day,
     /// What it is signed as: an update, or a build's proof.
@@ -226,6 +235,7 @@ impl Manifest {
                 hex::encode(held.sha256)
             );
         }
+        text.push_str(&self.requirements.lines());
         let _ = writeln!(text, "expires {}", self.expires);
         text
     }
@@ -325,12 +335,65 @@ pub enum Error {
     /// A signature that does not read.
     #[error("the manifest's signature does not read")]
     Signature(#[source] administrator::Error),
+    /// The requirements' lines, which do not read.
+    #[error("line {line} of the manifest is not what the version needs of a machine's hardware")]
+    Requirements {
+        /// Its number, from one.
+        line: usize,
+        /// Why.
+        #[source]
+        source: atomos_hardware::requirements::Error,
+    },
     /// A signature of a scheme no atomos signs with.
     #[error("line {line} of the manifest names a scheme of signing atomos does not know")]
     Scheme {
         /// Its number, from one.
         line: usize,
     },
+}
+
+/// What the manifest whose first line is `first` is for.
+///
+/// # Errors
+///
+/// [`Error::Line`] for a first line that names neither purpose.
+fn purpose(first: Option<&str>) -> Result<Purpose, Error> {
+    [Purpose::Update, Purpose::Proof]
+        .into_iter()
+        .find(|purpose| first == Some(purpose.first_line()))
+        .ok_or_else(|| Error::Line {
+            line: 1,
+            expected: format!(
+                "{:?} or {:?}",
+                Purpose::Update.first_line(),
+                Purpose::Proof.first_line()
+            ),
+        })
+}
+
+/// What the version needs of a machine's hardware, as `lines` say it at
+/// the numbers `first` and `last`, from one: each line read by its key in
+/// the reader of its own, a line it refuses named by its number in the
+/// manifest.
+///
+/// # Errors
+///
+/// [`Error::Requirements`].
+fn hardware(
+    lines: &[&str],
+    [first, last]: [usize; 2],
+) -> Result<atomos_hardware::requirements::Requirements, Error> {
+    let text: String = lines
+        .get(first - 1..last.min(lines.len()))
+        .unwrap_or_default()
+        .concat();
+    atomos_hardware::requirements::read(&text).map_err(|source| {
+        let line = match source {
+            atomos_hardware::requirements::Error::Line { line, .. } => first - 1 + line,
+            _ => last,
+        };
+        Error::Requirements { line, source }
+    })
 }
 
 /// The manifest `bytes` hold, and its signatures.
@@ -360,26 +423,30 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             .ok_or_else(refused)
             .map(|value| (value, refused()))
     };
-    let first = lines.first().and_then(|line| line.strip_suffix('\n'));
-    let purpose = [Purpose::Update, Purpose::Proof]
-        .into_iter()
-        .find(|purpose| first == Some(purpose.first_line()))
-        .ok_or_else(|| Error::Line {
-            line: 1,
-            expected: format!(
-                "{:?} or {:?}",
-                Purpose::Update.first_line(),
-                Purpose::Proof.first_line()
-            ),
-        })?;
-    let project = named(line(2, "project", "the project's name, `project <name>`")?)?;
-    let machine = named(line(3, "machine", "the machine's name, `machine <name>`")?)?;
-    let (version, refused) = line(4, "version", "the version, `version <moment>`")?;
+    let purpose = purpose(lines.first().and_then(|line| line.strip_suffix('\n')))?;
+    // Each line after the first in its order, its number counted rather
+    // than written down, so that a line added is a line read in its place.
+    let mut number = 1;
+    let mut next = || {
+        number += 1;
+        number
+    };
+    let project = named(line(
+        next(),
+        "project",
+        "the project's name, `project <name>`",
+    )?)?;
+    let machine = named(line(
+        next(),
+        "machine",
+        "the machine's name, `machine <name>`",
+    )?)?;
+    let (version, refused) = line(next(), "version", "the version, `version <moment>`")?;
     if !is_version(version) {
         return Err(refused);
     }
     let (requires, refused) = line(
-        5,
+        next(),
         "requires",
         "the oldest version it is taken from, `requires <moment>` or `requires none`",
     )?;
@@ -389,30 +456,38 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         _ => return Err(refused),
     };
     let (root_hash, refused) = line(
-        6,
+        next(),
         "root-hash",
         "the root hash, `root-hash <64 hexadecimal digits>`",
     )?;
     let root_hash = sha256(root_hash).ok_or(refused)?;
     let mut held = Vec::with_capacity(Part::ALL.len());
-    for (number, part) in (7..).zip(Part::ALL) {
+    for part in Part::ALL {
         let expected = format!(
             "the {}'s size and SHA-256, `{} <bytes, at most {}> <64 hexadecimal digits>`",
             part.word(),
             part.word(),
             part.largest()
         );
-        let (value, refused) = line(number, part.word(), &expected)?;
+        let (value, refused) = line(next(), part.word(), &expected)?;
         held.push(sized(value, part.largest()).ok_or(refused)?);
     }
-    let (expires, refused) = line(10, "expires", "the day it expires, `expires <yyyy-mm-dd>`")?;
+    let requirements = hardware(
+        &lines,
+        atomos_hardware::requirements::Bound::ALL.map(|_| next()),
+    )?;
+    let (expires, refused) = line(
+        next(),
+        "expires",
+        "the day it expires, `expires <yyyy-mm-dd>`",
+    )?;
     let expires = expires
         .parse::<Day>()
         .ok()
         .filter(|day| day.to_string() == expires)
         .ok_or(refused)?;
-    let statement: usize = lines[..10].iter().map(|line| line.len()).sum();
-    let signatures = signatures(&text[statement..], 11)?;
+    let statement: usize = lines[..number].iter().map(|line| line.len()).sum();
+    let signatures = signatures(&text[statement..], number + 1)?;
     if signatures.is_empty() {
         return Err(Error::Unsigned);
     }
@@ -426,6 +501,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             system: held[0],
             verity: held[1],
             uki: held[2],
+            requirements,
             expires,
             purpose,
         },
@@ -538,9 +614,30 @@ mod tests {
                 bytes: 512,
                 sha256: [3; 32],
             },
+            requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
             purpose: Purpose::Update,
         }
+    }
+
+    /// What a router's version needs: a gibibyte and a quarter, two ports.
+    fn requirements() -> atomos_hardware::requirements::Requirements {
+        use atomos_hardware::capability::Capability;
+        use atomos_hardware::requirements::{Level, Requirements};
+        Requirements::new(
+            &Level {
+                boot: 120 << 20,
+                memory: 1280 << 20,
+                cores: 1,
+                capabilities: [Capability::MicroarchitectureLevel3, Capability::Tpm2].into(),
+                disks: vec![20_000_000_000],
+                ports: 2,
+            },
+            &Level {
+                capabilities: [Capability::Aes].into(),
+                ..Level::default()
+            },
+        )
     }
 
     #[test]
@@ -646,9 +743,9 @@ mod tests {
         let written = manifest().signed(&key).expect("signed");
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
         let said = read(unknown.as_bytes()).expect_err("unknown");
-        assert!(matches!(said, Error::Scheme { line: 11 }), "{said:?}");
+        assert!(matches!(said, Error::Scheme { line: 13 }), "{said:?}");
         assert!(
-            said.to_string().contains("line 11"),
+            said.to_string().contains("line 13"),
             "{}",
             atomos_journal::said(&said)
         );
@@ -663,7 +760,7 @@ mod tests {
         let open = written.replacen("-----END SSH SIGNATURE-----\n", "", 1);
         assert!(matches!(
             read(open.as_bytes()),
-            Err(Error::Line { line: 11, .. })
+            Err(Error::Line { line: 13, .. })
         ));
         // A last line with no end.
         let cut = format!("{written}signature ed25519");
@@ -764,13 +861,13 @@ mod tests {
         assert_eq!(refused("uki 512", "uki 268435457"), 9);
         assert_eq!(refused("uki 512", "kernel 512"), 9);
         assert_eq!(refused("0303\n", "03\n"), 9);
-        assert_eq!(refused("expires 2027-01-12", "expires 2027-1-12"), 10);
-        assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 10);
-        assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 10);
-        assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 10);
+        assert_eq!(refused("expires 2027-01-12", "expires 2027-1-12"), 12);
+        assert_eq!(refused("expires 2027-01-12", "expires 2027-02-30"), 12);
+        assert_eq!(refused("expires 2027-01-12", "expires tomorrow"), 12);
+        assert_eq!(refused("expires 2027-01-12", "expiry 2027-01-12"), 12);
         // A line more, or one cut short, before the signature.
-        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 11);
-        assert_eq!(refused("signature ed25519", "signatures ed25519"), 11);
+        assert_eq!(refused("signature ed25519", "extra\nsignature ed25519"), 13);
+        assert_eq!(refused("signature ed25519", "signatures ed25519"), 13);
         let cut = written.replacen("0303\n", "0303", 1);
         assert!(matches!(
             read(cut.as_bytes()),
@@ -782,6 +879,55 @@ mod tests {
         assert!(said.contains("the machine's name"), "{said}");
         assert!(matches!(read(&[0xff, 0xfe]), Err(Error::Text)));
         assert!(matches!(read(b""), Err(Error::Line { line: 1, .. })));
+    }
+
+    #[test]
+    fn the_hardware_lines_are_read_by_their_keys_each_in_its_one_way() {
+        let key = PrivateKey::generate().expect("a key");
+        let written = manifest().signed(&key).expect("signed");
+        // The requirements, each line in its one way, the recommended never
+        // below the minimum.
+        let hardware = |from: &str, to: &str| {
+            let changed = written.replacen(from, to, 1);
+            assert_ne!(changed, written, "{from:?} is in the manifest");
+            match read(changed.as_bytes()) {
+                Err(Error::Requirements { line, .. }) => line,
+                other => panic!("{from:?} to {to:?}: {other:?}"),
+            }
+        };
+        assert_eq!(
+            hardware("hardware-minimum boot", "hardware-minimum boots"),
+            10
+        );
+        assert_eq!(
+            hardware(
+                "ports 2 capabilities x86-64-v3,tpm",
+                "ports 02 capabilities x86-64-v3,tpm"
+            ),
+            10
+        );
+        assert_eq!(
+            hardware("hardware-recommended boot", "hardware-recommended  boot"),
+            11
+        );
+        assert_eq!(
+            hardware(
+                "recommended boot 125829120 memory 1342177280 cores 1",
+                "recommended boot 125829120 memory 1342177280 cores 0"
+            ),
+            11
+        );
+        let said = read(
+            written
+                .replacen("hardware-minimum boot", "hardware-minimum boots", 1)
+                .as_bytes(),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert_eq!(
+            said,
+            "line 10 of the manifest is not what the version needs of a machine's hardware"
+        );
     }
 
     proptest::proptest! {
@@ -806,5 +952,28 @@ mod tests {
             let signed = read(written.as_bytes()).expect("read");
             proptest::prop_assert_eq!(signed.manifest, manifest);
         }
+    }
+
+    /// The fuzz target's seeds reach their signatures: a proof's statement
+    /// read whole and no signature after it, an update's up to a signature
+    /// that does not read -- so that its runs start past the statement,
+    /// the requirements' lines among it, not at a refusal of it.
+    #[test]
+    fn the_fuzzers_seeds_reach_their_signatures() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/read_update_manifest/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("a seed")
+        };
+        let proof = read(&seed("proof.txt")).expect_err("no signature after it");
+        assert!(
+            matches!(proof, Error::Unsigned),
+            "{}",
+            atomos_journal::said(&proof)
+        );
+        let update = read(&seed("unsigned.txt")).expect_err("its signature is no signature");
+        assert_eq!(update.to_string(), "the manifest's signature does not read");
     }
 }

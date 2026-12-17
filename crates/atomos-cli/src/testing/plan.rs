@@ -456,31 +456,11 @@ pub(crate) fn world(
     world
 }
 
-/// What a machine runs in beyond the copies of its boot image (Q-289): a
-/// gibibyte.
-const TO_RUN_IN: u64 = 1 << 30;
-
-/// How many mebibytes an image of a UKI of `uki` bytes gets, rounded up to
-/// a quarter of a gibibyte: what the system needs (Q-289), its boot image
-/// three times -- the firmware's copy, the stub's copy of its initrd, the
-/// archive the kernel unpacks -- and a gibibyte to run in. The system is
-/// read from its slot (decision 0061) and takes no memory of its own.
+/// How many mebibytes an image of a UKI of `uki` bytes gets: the memory
+/// every image needs at its minimum (`atomos_config::requirements`), so
+/// that every test boots an image in exactly that.
 pub(crate) fn memory(uki: u64) -> u64 {
-    uki.saturating_mul(3)
-        .saturating_add(TO_RUN_IN)
-        .div_ceil(256 << 20)
-        * 256
-}
-
-/// What a build's summary says of the [`memory`] an image of a UKI of
-/// `uki` bytes needs to boot and run in (Q-289).
-pub(crate) fn memory_said(uki: u64) -> String {
-    format!(
-        "{} MiB to boot and run: the boot image three times -- the firmware's copy, the \
-         initrd, the archive unpacked -- and a gibibyte to run in; the system is read from \
-         its slot",
-        memory(uki)
-    )
+    atomos_config::requirements::memory(uki) >> 20
 }
 
 /// The first slot of the first bus that is free: QEMU's PC has its host
@@ -532,8 +512,8 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, disk_slot, for_the_prober, memory, memory_said, networks, radios, segments,
-        wires, wires_beside, world,
+        Placed, World, disk_slot, for_the_prober, memory, networks, radios, segments, wires,
+        wires_beside, world,
     };
 
     #[test]
@@ -881,16 +861,6 @@ mod tests {
     }
 
     #[test]
-    fn a_build_says_the_memory_its_image_boots_and_runs_in() {
-        assert_eq!(
-            memory_said(40_100_000),
-            "1280 MiB to boot and run: the boot image three times -- the firmware's copy, the \
-             initrd, the archive unpacked -- and a gibibyte to run in; the system is read from \
-             its slot"
-        );
-    }
-
-    #[test]
     fn an_image_gets_its_uki_three_times_and_a_gibibyte_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
         // kernel, a small initramfs and a command line.
@@ -898,6 +868,10 @@ mod tests {
         assert_eq!(memory(1), 1280, "anything at all is another quarter");
         assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");
         assert_eq!(memory(150_000_000), 1536, "at the plausible worst");
-        assert_eq!(memory(u64::MAX), 1 << 44, "saturated, never wrapped round");
+        assert_eq!(
+            memory(u64::MAX),
+            (1 << 44) - 1,
+            "saturated, never wrapped round"
+        );
     }
 }

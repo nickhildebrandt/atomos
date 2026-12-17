@@ -1,0 +1,249 @@
+# 0099 -- What an image needs of a machine's hardware, derived, signed and held everywhere
+
+**Date:** 2026-12-16 · **Status:** accepted 2026-12-16, the owner's decision
+by voice (extending Q-289, Q-318 and Q-343, M8.12); revised 2026-12-17
+after its review -- the reader by key, the machine an installation is for,
+an update refused only for what it adds, the processor by CPUID, Secure
+Boot's state, one disk rule, the risk analysis's tiers; built by the
+builder · **Paragraphs:** §3, §7, §12, §13, §15
+
+## Context
+
+Until now a build said one requirement, the memory to boot and run
+(Q-289), in its summary alone; nothing held a machine to it. The floor of
+the one machine type (Q-343, Q-405, [decision 0063](0063-one-machine-type.md))
+was written in [the requirements](../requirements.md) by hand. The owner
+decided on 2026-12-16 that every image carries what it needs of a machine,
+derived and never written by hand, at two levels, in its signed manifest,
+and that the installer, every update and `atomos doctor` hold a machine to
+it with the same code.
+
+## Decision
+
+### One record, derived
+
+- **Five dimensions**: memory (to boot, the peak, and to run), logical
+  processors, capabilities, disks (a size each, largest first) and wired
+  network ports. The capabilities are x86-64-v3; AES-NI with PCLMULQDQ,
+  the carry-less multiplication AES-GCM's GHASH needs; VT-x or AMD-V; an
+  IOMMU; TPM 2.0; UEFI; Secure Boot.
+- **Two levels**: the *minimum*, refused; the *recommended*, below which
+  each dimension is the warning `below-recommended-<dimension>` (category
+  *the hardware*).
+- **What every image needs at its minimum**: x86-64-v3, AES-NI with
+  PCLMULQDQ, TPM 2.0, UEFI and Secure Boot, one processor, memory derived
+  from the UKI, and a disk by the one rule below. Every processor of
+  x86-64-v3 known has AES-NI; it is required all the same, said rather
+  than assumed. The SHA extensions are no capability: nothing measured
+  that atomos needs them.
+- **One disk rule** for every disk of a machine: the larger of 20 GB
+  (Q-405) and the fixed share of a boot disk -- the table, the ESP, both
+  slots -- plus the smallest member a pool keeps on the disk. The `vm`
+  target lays its one disk out at that size, the space beyond what it
+  holds a hole in the file, so a virtual machine is held to the rule it
+  was built by.
+- **Derived in one place**, `atomos_config::requirements`: each part of a
+  machine is a contributor -- a function of the configuration and of what
+  the build made (the UKI's size, the fixed share of a boot disk) -- with
+  the basis of each of its numbers said beside it. A part whose numbers
+  wait for a measurement names the row that takes it (M3.14); a part not
+  built yet contributes nothing and names its roadmap row (the IDS M5.58,
+  containers M5.1, virtual machines M11.1, Ceph M5.10, monitoring M7.6): no
+  number nobody measured. `docs/requirements.md` and the manual's
+  requirements page end with the list, generated from it.
+- **Its own crate**, `atomos-hardware`, a leaf: the requirements, the
+  machine's hardware as its kernel and its processor say it
+  (`Inventory::of`, `cpuid`), what carries a disk (`transport`), and the
+  one comparison (`judged`). The updater on the device reads and compares
+  with it, and it has none of the configuration's dependencies.
+
+### The recommended level, tiered by the risk analysis
+
+A shortfall of the recommended level is a warning of the catalogue, and
+how it is said is the risk analysis's (Q-338), as for every warning: one
+mechanism. Its weight is what runs short with the machine -- the traffic
+it carries for others, and the data it keeps (`risk::below_recommended`).
+Where the weight requires it, the installer refuses until the
+configuration acknowledges the warning with a reason; below that it is
+said, and installed.
+
+The build's record carries the weight and every acknowledgement of the
+hardware's warnings, with its reason (`hardware_warnings`), so that
+`atomos doctor`, which reads the record and no configuration, says them as
+the installer does -- grey, with the reason, where acknowledged.
+
+A newer version that raises its recommended level is written with each
+new shortfall said as a warning nobody acknowledged: the acknowledgements
+are the configuration's at the build, and a machine cannot tell a raised
+level from one its configuration answered. The warning says so; the
+installer and doctor, which read the configuration's record, tell the two
+apart.
+
+### Signed
+
+- The build's record (`<machine>.manifest.json`) carries `requirements`,
+  and the build's summary shows both levels.
+- The **update manifest** carries them as two lines after the UKI's and
+  before `expires`, each named by its key -- `hardware-minimum boot <bytes>
+  memory <bytes> cores <n> disks <bytes,...> ports <n> capabilities
+  <word,...>`, then `hardware-recommended ...` -- under the signature, in
+  both of decision 0078's purposes: the build's proof and `atomos
+  publish`'s update. The reader takes each line by its key in its place,
+  never by an absolute number, so a line added before them moves nothing.
+  Each line has one way of being written; anything else is refused, and
+  the recommended level below the minimum anywhere is refused.
+- **A barrier on the way** ([decision 0098](0098-versions-pushed-without-a-management-server.md)):
+  `atomos publish` signs each hop of a chain with its own requirements
+  raised, in every dimension, to those of the version the chain ends at.
+  A machine that cannot carry the version asked for refuses the first hop
+  and stays where it was; it is never left on an intermediate barrier it
+  can neither leave nor be told to leave.
+
+### Held in three places, by the same comparison
+
+- **The installer**, before it writes anything, holds *the machine the
+  disks are for*. That is this machine only where every disk it writes is
+  a device fixed in it; a disk that is a file, a disk carried by what
+  anybody takes out -- USB, a card reader, Thunderbolt, FireWire, a
+  removable medium, as `atomos_hardware::transport` reads it, the one
+  definition the pools' check of their members reads (Q-370) -- or a
+  command that says `--for-another-machine`, on either install path, makes
+  it another machine's. Another machine's hardware is not judged here,
+  and the installer says why and that its updates and `atomos doctor` on
+  it check it. This machine below the minimum is refused; below the
+  recommended level, as the risk analysis tiers it.
+- **Every update, before it is written**, is refused only for a shortfall
+  it *adds*: the machine as it is read, raised to the minimum the running
+  version's proof signs -- the machine is running that version, so it
+  carries it -- and judged against the new version. A reader that reads
+  wrongly, or a record that could not be made, can then never lock a
+  machine out of the update that fixes the reader. Where the reading
+  contradicts the running version's minimum, or cannot be read, that is
+  said at the highest priority -- the unit that reads fails, an alarm --
+  and the update is written. One below its recommended level alone is
+  written, each shortfall said as a warning. A refusal is said in the
+  journal and counted as every refusal is, the running version untouched.
+- **`atomos doctor --image <uki>`**, on the machine: what it has beside
+  what the image needs; exit 4 below the minimum; `--json`, its envelope
+  the command's own (version 1).
+- **At build time** a machine is checked only where its inventory is known;
+  none is recorded yet (M17.3), so the build shows the profile alone.
+
+### The unit that reads, on every image
+
+`atomos-update-hardware.service` runs at every start on every image that
+has administrators -- a machine that takes no push included, since what it
+says is the machine's own. It removes the last record, reads the hardware
+into `/run/atomos-update-hardware/inventory`, and holds the reading to the
+minimum of the version that runs, as its proof signs it. A shortfall
+there, Secure Boot not enforced, a record it could not write or a version
+nothing proves is said; each but the last fails the unit, an alarm.
+
+Every instance of each slot's writer, `atomos-update-push-<slot>@.service`,
+wants the unit, starts after it and is shown the record read only. The writer
+keeps decision 0063's confinement whole: it reads no hardware itself.
+
+The unit itself keeps the baseline's `ProcSubset=pid`. Nothing in `/proc`
+is read: the processor's capabilities come from the processor, by CPUID.
+`std::is_x86_feature_detected!` is not used, since the build's
+`target-cpu=x86-64-v3` folds it to true. The bits are the psABI's list for
+x86-64-v3, OSXSAVE standing for the operating system's support of AVX.
+XCR0 is not read, since `xgetbv` is unsafe and atomos-hardware has no
+`unsafe`, and a kernel of atomos's enables AVX's state on every processor
+that has it.
+
+Five claims of level 2 hold the unit on every booted image, each with a
+breaker: the record is made and the machine held (`updates:hardware`,
+broken by hiding the TPMs), Secure Boot's state read
+(`updates:hardware_secure_boot`), the disks (`updates:hardware_disks`), the
+memory (`updates:hardware_memory`), and the unit confined as decided
+(`updates:hardware_confined`, broken by lifting `ProcSubset`). A processor
+cannot be broken by a drop-in, and no claim pretends to.
+
+### Seeing the whole of /proc is said, and audited
+
+The build's audit has a tenth rule: a unit of an image that keeps the
+baseline (`NoNewPrivileges=yes`) has `ProcSubset=pid`, or says
+`X-AtomosWholeProc=` -- which the systemd module writes only beside a
+granted exception of CONTRIBUTING §15 that lifts it (the browser, the
+journal's sealing). A new unit that lifts it unsaid fails the build.
+
+### The machine's hardware, as its kernel and processor say it
+
+- **Memory** is the memory blocks online (`/sys/devices/system/memory`)
+  times their size: what the firmware hands over, as QEMU's `-m` and the
+  installed modules say it. `MemTotal` is less by the kernel's own share,
+  and would refuse a machine of exactly the size asked for. The reading
+  overcounts in two cases and never undercounts. A virtio balloon without
+  deflate-on-OOM shrinks `MemTotal` and not the blocks, so a ballooned
+  virtual machine passes. With memory blocks of 2 GiB (machines of more
+  than 64 GiB), a block only partly populated counts whole.
+- **Processors** are `/sys/devices/system/cpu/online`.
+- **The processor's capabilities** come by CPUID, as above.
+- **The platform's capabilities**:
+  - virtualisation: the kernel registered `kvm` (`/sys/class/misc/kvm`). It
+    does not where the firmware disables VT-x or AMD-V, which `vmx` and
+    `svm` in `/proc/cpuinfo` do not say alike.
+  - an IOMMU: a group in `/sys/kernel/iommu_groups`. Debian's kernel
+    enables Intel's only with `intel_iommu=on`, which images that run
+    virtual machines add (M11.1).
+  - a TPM of `tpm_version_major` 2, and `/sys/firmware/efi`.
+- **Secure Boot** is one of four states, read from the data bytes of the
+  firmware's `SecureBoot` and `SetupMode` variables:
+  - *absent*: no variable;
+  - *setup mode*: no platform key, anybody's keys enrolled;
+  - *off*;
+  - *on*.
+
+  The capability is the firmware having it, in any state: an installation
+  is how the project's keys are enrolled, which takes setup mode. On an
+  installed machine any state but *on* is said at the highest priority, by
+  the unit that reads and by `atomos doctor`, and updates are not refused
+  for it (the owner, 2026-12-17).
+- **Disks** are the block devices that are a device's and are not carried
+  by what anybody takes out, by the definition above.
+- **Ports** are the interfaces that are a device's and are Ethernet. Not
+  counted: a radio (`wireless`, `phy80211`), a modem (`DEVTYPE=wwan`), a
+  virtual function (`device/physfn`), or a switch's conduit (`dsa`).
+  Their names are recorded with every byte that is not printable ASCII,
+  and the backslash, escaped as `\xNN`, since the kernel allows any bytes
+  but `/`, `:` and white space.
+- Each reader of text is fuzzed: `read_hardware` (the sysfs fields, the
+  processor list, the record), `read_requirements` and
+  `read_update_manifest`.
+
+## Alternatives
+
+- **The requirements beside the manifest, unsigned**: whoever stands between
+  the update address and the machine could lower them and have a machine
+  stage a version it cannot run. Signed with the rest, they cost two lines.
+- **`MemTotal`** for memory: simpler, and wrong by the kernel's share, which
+  varies with the kernel and the machine.
+- **A second acknowledgement for hardware**: the warnings' mechanism and
+  the risk analysis already say, tier, record and hold a reason; a second
+  would be patchwork.
+- **`/proc/cpuinfo` for the processor**: it needs `ProcSubset` lifted, a
+  §15 exception nobody granted, for what CPUID says without it.
+- **Refusing every update below the minimum as read**: a reader that
+  misreads -- a kernel that names a file anew -- would hold every machine
+  on the version whose reader is wrong, the fix included. The version
+  that runs proves the machine carries its minimum.
+- **Refusing updates with Secure Boot off**: it would leave an exposed
+  machine on an old version as well; the owner chose the alarm.
+- **Judging the machine `atomos install` runs on** for every disk it
+  writes: a stick written on a workstation for a gateway would be held to
+  the workstation.
+
+## Consequences
+
+- A build of an atomos before this one has no requirements in its record;
+  `atomos publish` and `atomos install` refuse it and ask for a build again
+  (no compatibility before 1.0). A machine running a version from before
+  the manifest's two lines cannot take one that has them: it is installed
+  again, not updated.
+- A manifest of twelve lines before its signatures.
+- The recommended level is the minimum's in every dimension until
+  measurements raise it; each contributor's basis says where its numbers
+  come from, and those that wait for a measurement say for which.
+- A machine whose firmware has Secure Boot and does not enforce it runs
+  with an alarm, never silently.

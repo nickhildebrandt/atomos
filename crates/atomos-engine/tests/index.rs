@@ -222,6 +222,14 @@ fn record() -> atomos_engine::manifest::Manifest {
                 static_built_using: Vec::new(),
             }],
             warnings: Vec::new(),
+            requirements: atomos_hardware::requirements::Requirements::default(),
+            hardware_warnings: atomos_config::requirements::Tiering {
+                weighed: atomos_config::risk::Weighed {
+                    weight: 0,
+                    reasons: Vec::new(),
+                },
+                acknowledged: std::collections::BTreeMap::new(),
+            },
         }
     }
 }

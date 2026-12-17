@@ -84,6 +84,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-feeds",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-node",
  "atomos-vault",
@@ -125,6 +126,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-epoch",
+ "atomos-hardware",
  "atomos-image",
  "atomos-journal",
  "atomos-modulekit",
@@ -177,6 +179,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-feeds",
+ "atomos-hardware",
  "atomos-image",
  "atomos-init",
  "atomos-jinja",
@@ -197,6 +200,14 @@ dependencies = [
  "atomos-vault",
  "atomos-world",
  "flate2",
+]
+
+[[package]]
+name = "atomos-hardware"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -283,6 +294,7 @@ name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-hardware",
  "atomos-init",
  "atomos-journal",
  "atomos-version",
@@ -390,6 +402,7 @@ name = "atomos-update"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-hardware",
  "atomos-https",
  "atomos-image",
  "atomos-init",

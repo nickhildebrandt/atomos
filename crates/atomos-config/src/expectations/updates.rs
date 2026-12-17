@@ -106,7 +106,7 @@ use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, PROVEN_INDEX, RAISE,
+    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, HARDWARE, PROVEN_INDEX, RAISE,
     RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT,
     SLOT_LINKS, SLOTS, TAKE_REFUSED, push_socket, pushed_at, writer,
 };
@@ -168,6 +168,7 @@ fn resolved(chronyc: &str) -> String {
         FALLBACK,
         FLOOR,
         RAISE,
+        HARDWARE,
     ]
     .into_iter()
     .map(str::to_owned)
@@ -340,7 +341,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         claims.extend(receiver_claims(&origin));
         claims.push(units(origin.clone()));
     }
-    claims.push(recorded(origin));
+    claims.push(recorded(origin.clone()));
+    claims.extend(hardware_claims(&origin));
     claims
 }
 
@@ -466,6 +468,82 @@ fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
         ));
     }
     out
+}
+
+/// The claims of the hardware's unit (`atomos-update hardware`, decision
+/// 0099), on every machine that carries the updater, pushed to or not: the
+/// unit, started again, records the machine's hardware and holds it to
+/// what the version that runs needs, as the manifest that proves it signs
+/// it -- the comparison of the installer, the writer and `atomos doctor`,
+/// made in full on every booted image, where a reader's false negative
+/// would refuse no update but be said at the highest priority. One claim a
+/// reader, each broken by a drop-in that makes its reader see nothing --
+/// no TPM, no firmware variable, no disk -- which the comparison must then
+/// find short, and by hiding the memory blocks, which the reader must then
+/// refuse to read; the processor's capabilities are CPUID's, which no
+/// drop-in hides, and its unit tests hold. And its confinement, as
+/// `systemctl show` says it, broken by lifting `ProcSubset=pid`.
+fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
+    let held = |id: &str, hidden: &str| Expectation {
+        breaker: super::dropped_in(HARDWARE, super::Section::Service, hidden),
+        id: id.to_owned(),
+        level: Level::Two,
+        origin: origin.clone(),
+        check: bash(&recorded_and_held(&format!(
+            "{}/{}",
+            atomos_hardware::inventory::RECORDED,
+            atomos_hardware::inventory::RECORD
+        ))),
+    };
+    vec![
+        held(
+            "updates:hardware",
+            "TemporaryFileSystem=/sys/class/tpm:ro\n",
+        ),
+        held(
+            "updates:hardware_secure_boot",
+            "TemporaryFileSystem=/sys/firmware/efi/efivars:ro\n",
+        ),
+        held(
+            "updates:hardware_disks",
+            "TemporaryFileSystem=/sys/block:ro\n",
+        ),
+        held(
+            "updates:hardware_memory",
+            "InaccessiblePaths=/sys/devices/system/memory\n",
+        ),
+        confined(
+            "updates:hardware_confined",
+            (HARDWARE, HARDWARE),
+            HARDWARE_CONFINED,
+            "ProcSubset=all\n",
+            origin.clone(),
+        ),
+    ]
+}
+
+/// What the hardware's unit is confined by, as `systemctl show` says it:
+/// no capability and none to gain, its own processes alone of `/proc` --
+/// the processor's capabilities read with CPUID -- Unix sockets alone, in a
+/// PID namespace of its own, no device.
+const HARDWARE_CONFINED: &[&str] = &[
+    "CapabilityBoundingSet=",
+    "NoNewPrivileges=yes",
+    "ProcSubset=pid",
+    "RestrictAddressFamilies=AF_UNIX",
+    "PrivatePIDs=yes",
+    "DevicePolicy=closed",
+];
+
+/// The script of the hardware's claims: its unit started again -- a
+/// oneshot, so `systemctl start` waits for its end -- and the record at
+/// `record` there after it; where either does not hold, what the unit said
+/// last, on one line.
+fn recorded_and_held(record: &str) -> String {
+    format!(
+        "systemctl start {HARDWARE} && [ -s {record} ] || {{ journalctl -b -o cat -n 8 -u \
+         {HARDWARE} | tr '\\n' ' '; exit 1; }}"
+    )
 }
 
 /// Which half of the minimum a claim holds to the day of the version that
@@ -1208,7 +1286,12 @@ mod tests {
                 "updates:floor",
                 "updates:checks_ordered",
                 "updates:checks_fall_back",
-                "updates:recorded"
+                "updates:recorded",
+                "updates:hardware",
+                "updates:hardware_secure_boot",
+                "updates:hardware_disks",
+                "updates:hardware_memory",
+                "updates:hardware_confined"
             ]
         );
         let stick = &claims[3];
@@ -1885,7 +1968,12 @@ mod tests {
                 "updates:floor",
                 "updates:checks_ordered",
                 "updates:checks_fall_back",
-                "updates:recorded"
+                "updates:recorded",
+                "updates:hardware",
+                "updates:hardware_secure_boot",
+                "updates:hardware_disks",
+                "updates:hardware_memory",
+                "updates:hardware_confined"
             ]
         );
         let claims = super::derive(&receiving());
@@ -1928,7 +2016,7 @@ mod tests {
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 19);
+        assert_eq!(claims.len(), 24);
     }
 
     #[test]
@@ -2041,6 +2129,7 @@ mod tests {
             "atomos-update-fallback.service",
             "atomos-update-floor.service",
             "atomos-update-raise.service",
+            "atomos-update-hardware.service",
             "atomos-update-push-a.socket",
             "atomos-update-push-b.socket",
             "atomos-update-push-a@claim.service",
@@ -2174,7 +2263,7 @@ mod tests {
         // record written a day lower under this start's policy, and mended
         // by what it held written back (the review of 2026-12-16, finding
         // 5).
-        assert_eq!(claims.len(), 19);
+        assert_eq!(claims.len(), 24);
         let recorded = &claims[18];
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {
@@ -2220,7 +2309,8 @@ mod tests {
                 "for unit in atomos-update-receive.socket atomos-update-report.socket \
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
-                 atomos-update-receive@claim.service atomos-update-push-a.socket \
+                 atomos-update-hardware.service atomos-update-receive@claim.service \
+                 atomos-update-push-a.socket \
                  atomos-update-push-b.socket atomos-update-push-a@claim.service \
                  atomos-update-push-b@claim.service \
                  atomos-update-reboot@atomos-update-push-a-claim.service \
@@ -2485,5 +2575,121 @@ echo '{said}'
                 (false, format!("/run/atomos-update/push-a is {other}\n"))
             );
         }
+    }
+
+    #[test]
+    fn the_hardware_is_claimed_held_to_what_runs_with_a_breaker_for_each_reader() {
+        let claims = super::derive(&receiving());
+        let hardware: Vec<&super::Expectation> = claims
+            .iter()
+            .filter(|claim| claim.id.starts_with("updates:hardware"))
+            .collect();
+        let broken: Vec<(&str, String)> = hardware
+            .iter()
+            .map(|claim| {
+                let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                    panic!("{:?}", claim.breaker);
+                };
+                (claim.id.as_str(), breaks.clone())
+            })
+            .collect();
+        for (id, hidden) in [
+            ("updates:hardware", "TemporaryFileSystem=/sys/class/tpm:ro"),
+            (
+                "updates:hardware_secure_boot",
+                "TemporaryFileSystem=/sys/firmware/efi/efivars:ro",
+            ),
+            (
+                "updates:hardware_disks",
+                "TemporaryFileSystem=/sys/block:ro",
+            ),
+            (
+                "updates:hardware_memory",
+                "InaccessiblePaths=/sys/devices/system/memory",
+            ),
+            ("updates:hardware_confined", "ProcSubset=all"),
+        ] {
+            let Some((_, breaks)) = broken.iter().find(|(named, _)| *named == id) else {
+                panic!("{id} in {broken:?}");
+            };
+            assert!(
+                breaks.contains("atomos-update-hardware.service.d")
+                    && breaks.contains(&format!("{hidden}\n")),
+                "{id}: {breaks}"
+            );
+        }
+        let Check::CommandSucceeds { argv } = &hardware[0].check else {
+            panic!("{:?}", hardware[0].check);
+        };
+        assert!(
+            argv[2].ends_with(
+                "systemctl start atomos-update-hardware.service && [ -s \
+                 /run/atomos-update-hardware/inventory ] || { journalctl -b -o cat -n 8 -u \
+                 atomos-update-hardware.service | tr '\\n' ' '; exit 1; }"
+            ),
+            "{}",
+            argv[2]
+        );
+        let Check::CommandSucceeds { argv } = &hardware[4].check else {
+            panic!("{:?}", hardware[4].check);
+        };
+        assert!(
+            argv[2].contains(
+                "--property=CapabilityBoundingSet,NoNewPrivileges,ProcSubset,\
+                 RestrictAddressFamilies,PrivatePIDs,DevicePolicy atomos-update-hardware.service"
+            ),
+            "{}",
+            argv[2]
+        );
+    }
+
+    /// What a hardware claim says where `systemctl start` ends with
+    /// `started` and the record holds `recorded`.
+    fn hardware_asked(started: u8, recorded: &str) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!("#!/bin/sh\nexit {started}\n"),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("journalctl"),
+            "#!/bin/sh\nprintf 'the machine was read to lack TPM 2.0\\nunit failed\\n'\n",
+            0o755,
+        );
+        let record = at.join("inventory");
+        std::fs::write(&record, recorded).expect("written");
+        let out = Command::new("bash")
+            .args([
+                "-c",
+                &super::recorded_and_held(&record.display().to_string()),
+            ])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash and tr, and the mechanism stage runs it"]
+    fn the_hardware_claim_starts_the_unit_and_says_why_it_failed() {
+        assert_eq!(hardware_asked(0, "memory 1\n"), (true, String::new()));
+        let failed = (
+            false,
+            "the machine was read to lack TPM 2.0 unit failed ".to_owned(),
+        );
+        assert_eq!(hardware_asked(1, "memory 1\n"), failed);
+        assert_eq!(hardware_asked(0, ""), failed);
     }
 }

@@ -69,6 +69,10 @@ atomos-engine = { workspace = true }
 # fetches them, read by its readers, and a name as they read one (decision
 # 0089).
 atomos-feeds = { workspace = true }
+# What an image needs of a machine's hardware and what this machine has:
+# the summary's profile, the installer's check before it writes, and
+# `atomos doctor` (Q-318).
+atomos-hardware = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a
 # machine's hypervisor to disturb it (Q-187): its cables, its reset button
 # and what a reboot does, over QMP.
@@ -86,9 +90,9 @@ atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
 atomos-output = { workspace = true }
-# What carries a disk `atomos install` writes, read as the machine reads it
-# again when it takes the disk's member (Q-370): one reading of sysfs on
-# both sides.
+# The machine's view of its disks (Q-370): what carries a disk `atomos
+# install` writes is read where the machine reads it again when it takes the
+# disk's member, through atomos-hardware -- one reading on both sides.
 atomos-pools = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
@@ -122,6 +126,10 @@ hex = { workspace = true }
 roff = { workspace = true }
 rustix = { workspace = true, features = ["fs", "process"] }
 secrecy = { workspace = true }
+# `atomos doctor --json`: the answer's envelope, the command's own, around
+# what atomos-hardware says of the machine (decision 0099).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 # The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
 # it and names it in what it takes: kept, not made, here.
 ureq = { workspace = true }
@@ -141,9 +149,6 @@ openssl = { workspace = true }
 # mdBook renders with, with its extensions -- by the one reader of the
 # manual's blocks its tests share (decision 0072).
 pulldown-cmark = { workspace = true }
-# The acceptance test reads the record a build writes, as anything reading it
-# would. Already in the build through atomos-engine.
-serde_json = { workspace = true }
 # The manual's transcripts: each command a page shows run, under a time
 # limit, and what it says held to what the page shows, `[..]` and `...`
 # standing for what changes from run to run (decision 0072).

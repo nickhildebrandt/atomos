@@ -16,6 +16,9 @@ atomos-config = { path = "../crates/atomos-config" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
+# A machine's hardware as its kernel says it and the record of it
+# (`read_hardware`), and what an image needs of it (`read_requirements`).
+atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
@@ -247,6 +250,14 @@ path = "targets/relay_push.rs"
 [[bin]]
 name = "judge_admission"
 path = "targets/judge_admission.rs"
+
+[[bin]]
+name = "read_hardware"
+path = "targets/read_hardware.rs"
+
+[[bin]]
+name = "read_requirements"
+path = "targets/read_requirements.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

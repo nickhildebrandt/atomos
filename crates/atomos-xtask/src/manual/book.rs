@@ -26,6 +26,10 @@ const GLOSSARY: &str = "reference/glossary.md";
 /// The chapter the configuration reference is put under.
 const CONFIGURATION: &str = "reference/configuration.md";
 
+/// The chapter that ends with what each part of a machine adds to what
+/// its image needs, as `docs/requirements.md` does.
+const REQUIREMENTS: &str = "overview/requirements.md";
+
 /// What the preprocessor found and did, for the build to say.
 #[derive(Debug, Default)]
 struct Found {
@@ -83,6 +87,13 @@ impl Preprocessor for Atomos {
                 Some(CONFIGURATION) => configuration::pages(),
                 Some(GLOSSARY) => {
                     chapter.content.push_str(&terminology::glossary(&terms));
+                    BTreeMap::new()
+                }
+                Some(REQUIREMENTS) => {
+                    chapter.content.push('\n');
+                    chapter
+                        .content
+                        .push_str(&atomos_config::requirements::documented());
                     BTreeMap::new()
                 }
                 _ => BTreeMap::new(),

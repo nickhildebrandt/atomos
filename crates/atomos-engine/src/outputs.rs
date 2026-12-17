@@ -303,7 +303,8 @@ fn layout<'a>(
 ) -> Result<disk::Layout<'a>, Error> {
     let named = Named(config.name.value.clone());
     let mut data = Vec::new();
-    if config.target_or_default() == Target::Vm {
+    let virtual_machine = config.target_or_default() == Target::Vm;
+    if virtual_machine {
         for pool in &config.pools {
             let bytes = pool
                 .capacity
@@ -322,9 +323,21 @@ fn layout<'a>(
         uki,
         beside: &[],
         system: Some(system),
+        whole: virtual_machine.then(|| held_whole(&data)),
         data,
-        whole: None,
     })
+}
+
+/// How many sectors a disk laid out with `data` is made, where nobody's
+/// disk decides it -- a virtual machine's, a test's: what is laid out on
+/// it, and never less than a disk of atomos's is held to be (decision
+/// 0099), so that the machine started from it carries its image. The rest
+/// is a hole in the file, as every format keeps it.
+#[must_use]
+pub fn held_whole(data: &[disk::Data]) -> u64 {
+    disk::place(data)
+        .sectors
+        .max(atomos_config::requirements::BOOT_DISK.div_ceil(atomos_image::sparse::SECTOR))
 }
 
 /// The key the GUIDs of a virtual machine's members are derived with
@@ -738,6 +751,12 @@ pools:
         );
         assert_eq!(layout.data[0].bytes, 8 << 30);
         assert_eq!(layout.data[1].bytes, 1 << 30);
+        // More than 20 GB laid out: the disk is as large as its layout.
+        assert_eq!(
+            layout.whole,
+            Some(atomos_image::disk::place(&layout.data).sectors)
+        );
+        assert!(layout.whole > Some(20_000_000_000 / 512));
         // Each listed for the ESP, by its name and its partition's GUID, on a
         // disk fixed in the machine (Q-370).
         assert_eq!(
@@ -921,11 +940,9 @@ pools:
             .replace("target: vm\n", "")
             .replace("    capacity: 8GiB\n", "")
             .replace("    capacity: 1GiB\n", "");
-        assert!(
-            layout(&config(&installed), b"a uki", system())
-                .data
-                .is_empty()
-        );
+        let layout = layout(&config(&installed), b"a uki", system());
+        assert!(layout.data.is_empty());
+        assert_eq!(layout.whole, None, "as large as its layout, a disk image");
     }
 
     #[test]
@@ -959,6 +976,11 @@ pools:
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp_and_its_slots() {
         let layout = layout(&config("target: vm\n"), b"a uki", system());
         assert!(layout.data.is_empty());
+        // As large as a disk of atomos's is held to be (decision 0099): 20
+        // GB, its slots and its ESP a part of it, the rest a hole.
+        assert_eq!(layout.whole, Some(20_000_000_000 / 512));
+        let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
+        assert_eq!(laid.sectors(), 20_000_000_000 / 512);
         let system = layout.system.expect("the system in slot A");
         assert_eq!(system.held, self::system().held);
     }

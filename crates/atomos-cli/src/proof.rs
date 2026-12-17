@@ -110,7 +110,10 @@ impl Prover for Proving {
             (project, machine),
             built.version,
             built.root_hash,
-            [held(built.system), held(built.verity), held(built.uki)],
+            (
+                [held(built.system), held(built.verity), held(built.uki)],
+                built.requirements.clone(),
+            ),
             self.today,
         );
         let signed = manifest.signed(&self.key)?;
@@ -194,6 +197,7 @@ mod tests {
             system: b"the system",
             verity: b"its verity",
             uki: &uki,
+            requirements: &atomos_hardware::requirements::Requirements::default(),
         };
         // Handed to the build as what signs, and nothing where none signs.
         assert!(super::handed(None).is_none());

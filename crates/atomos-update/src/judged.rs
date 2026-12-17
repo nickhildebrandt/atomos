@@ -40,13 +40,26 @@
 //!   refused -- the minute the TPM's day does not tell apart. Where the
 //!   version that runs is not proven ([`crate::proof`]), no version is
 //!   believed to run, and the minimum alone holds: what is written proves
-//!   itself by its own manifest on its trial.
+//!   itself by its own manifest on its trial;
 //! - **the version that runs** is no older than the one the manifest
 //!   requires (decision 0098): a version past a barrier -- a component
 //!   that steps one generation at a time -- is taken only from the barrier
 //!   or later, so that a machine further behind takes the barrier first,
 //!   each its own hop and its own trial. A machine whose version nobody
-//!   proves takes no version that requires one.
+//!   proves takes no version that requires one;
+//! - **the hardware** this machine has meets what the version needs at its
+//!   minimum beyond what the version that runs needs
+//!   ([`atomos_hardware::judged::for_an_update`], decision 0099): a version
+//!   that asks more than the machine has is refused before anything is
+//!   written, and the version that runs stays. What the version that runs
+//!   needs as well, and the machine was read to lack, is no refusal -- the
+//!   running version proves the machine has it, so a reader misread it or
+//!   the platform changed (Secure Boot turned off) -- and is said at the
+//!   highest priority as the version is written: refusing it would keep the
+//!   machine on the version that misreads it, unpatched, for good. Below
+//!   the recommended level alone it is written, and each shortfall said as
+//!   a warning -- one the configuration acknowledged when the machine was
+//!   installed, or one a newer version raised since, which nobody did.
 //!
 //! What it does not check yet, and where each goes (decision 0067): the
 //! machine key's scope (M18.30) and the revocation list a Management Server
@@ -73,6 +86,13 @@ pub struct Running<'a> {
     /// it is ahead of the clock ([`crate::floor::Minimum::Ahead`]), and a
     /// manifest is held to the version that runs alone.
     pub floor: Option<Day>,
+    /// The hardware the machine has, as it was read where it can be seen
+    /// ([`crate::machine::Machine::hardware`]): none where it was not.
+    pub hardware: Option<&'a atomos_hardware::inventory::Inventory>,
+    /// What the version that runs needs at its minimum, as the manifest that
+    /// proves it signs it: none where nothing proves it, and a version is
+    /// then held to the machine as it was read alone.
+    pub proven: Option<&'a atomos_hardware::requirements::Level>,
 }
 
 /// What a manifest brings this machine, once it holds.
@@ -84,6 +104,9 @@ pub enum Verdict {
         manifest: Box<Manifest>,
         /// Who signed it.
         signer: String,
+        /// Where this machine falls short of the level it recommends, and
+        /// what it was read to lack of what runs: said as it is written.
+        hardware: atomos_hardware::judged::Update,
     },
     /// The version that runs: nothing to do.
     Running,
@@ -189,6 +212,17 @@ pub enum Refusal {
         /// proven.
         running: String,
     },
+    /// More than this machine's hardware has, at the minimum.
+    #[error(
+        "the manifest brings {version}, which needs more than this machine has -- {shortfalls} \
+         -- so it would not run here: the version that runs stays, and nothing is written"
+    )]
+    Hardware {
+        /// The version it brings.
+        version: String,
+        /// Each shortfall, said.
+        shortfalls: String,
+    },
     /// Older than what runs.
     #[error(
         "the manifest brings {version}, which is older than {running}, the version that runs: \
@@ -259,9 +293,23 @@ pub fn judged(
         return Ok(Verdict::Running);
     }
     let newer = || {
+        let hardware = atomos_hardware::judged::for_an_update(
+            &manifest.requirements,
+            running.hardware,
+            running
+                .proven
+                .unwrap_or(&atomos_hardware::requirements::Level::default()),
+        );
+        if hardware.judgement.refuses() {
+            return Err(Refusal::Hardware {
+                version: manifest.version.clone(),
+                shortfalls: hardware.judgement.said(),
+            });
+        }
         Ok(Verdict::Newer {
             manifest: Box::new(manifest.clone()),
             signer: administrator.name.clone(),
+            hardware,
         })
     };
     if let Some(requires) = &manifest.requires
@@ -278,22 +326,24 @@ pub fn judged(
                 .to_owned(),
         });
     }
-    let Some(running) = running.version else {
+    let Some(version) = running.version else {
         return newer();
     };
     // A version is written so that it sorts as it reads (Q-325).
-    match manifest.version.as_str().cmp(running) {
+    match manifest.version.as_str().cmp(version) {
         std::cmp::Ordering::Greater => newer(),
         std::cmp::Ordering::Equal => Ok(Verdict::Running),
         std::cmp::Ordering::Less => Err(Refusal::Older {
             version: manifest.version.clone(),
-            running: running.to_owned(),
+            running: version.to_owned(),
         }),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_hardware::inventory::Inventory;
+    use atomos_hardware::requirements::{Level, Requirements};
     use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
     use super::{Refusal, Running, Verdict};
@@ -303,6 +353,16 @@ mod tests {
 
     /// The root hash of the system that runs.
     const RUNNING_ROOT: [u8; 32] = [0x11; 32];
+
+    /// The machine judged on: two gibibytes and two processors.
+    static MACHINE: Inventory = Inventory {
+        memory: 2 << 30,
+        cores: 2,
+        capabilities: std::collections::BTreeSet::new(),
+        secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
+        disks: Vec::new(),
+        ports: Vec::new(),
+    };
 
     /// The day of the minimum version the TPM holds: the version that runs,
     /// `20261201T0800Z`, was marked good.
@@ -320,6 +380,8 @@ mod tests {
             version: Some(version),
             root_hash: &RUNNING_ROOT,
             floor: Some(FLOOR.parse().expect("a day")),
+            hardware: Some(&MACHINE),
+            proven: None,
         };
         super::judged(
             signed,
@@ -343,6 +405,14 @@ mod tests {
             system: held,
             verity: held,
             uki: held,
+            requirements: Requirements::new(
+                &Level {
+                    memory: 1 << 30,
+                    cores: 1,
+                    ..Level::default()
+                },
+                &Level::default(),
+            ),
             expires: "2027-01-12".parse().expect("a day"),
             purpose: Purpose::Update,
         }
@@ -391,6 +461,7 @@ mod tests {
             Verdict::Newer {
                 manifest: Box::new(manifest("20261213T1200Z")),
                 signer: "nick".to_owned(),
+                hardware: atomos_hardware::judged::Update::default(),
             }
         );
         // The version that runs is nothing to do.
@@ -518,6 +589,8 @@ mod tests {
                     version: None,
                     root_hash: &RUNNING_ROOT,
                     floor: Some(FLOOR.parse().expect("a day")),
+                    hardware: Some(&MACHINE),
+                    proven: None,
                 },
             ),
             today(),
@@ -636,6 +709,8 @@ mod tests {
             version: Some("20261101T0000Z"),
             root_hash: &RUNNING_ROOT,
             floor: None,
+            hardware: Some(&MACHINE),
+            proven: None,
         };
         assert!(matches!(
             super::judged(
@@ -647,6 +722,110 @@ mod tests {
                 today(),
             ),
             Ok(Verdict::Newer { .. })
+        ));
+    }
+
+    #[test]
+    fn a_version_this_machine_falls_short_of_is_refused_and_one_it_carries_warned() {
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let mut larger = manifest("20261213T1200Z");
+        larger.requirements = Requirements::new(
+            &Level {
+                memory: 4 << 30,
+                cores: 4,
+                ..Level::default()
+            },
+            &Level::default(),
+        );
+        let refused = judged(
+            &signed(&larger, &key),
+            &list,
+            (&settings(), "20261201T0800Z"),
+            today(),
+        )
+        .expect_err("refused");
+        assert!(matches!(refused, Refusal::Hardware { .. }), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "the manifest brings 20261213T1200Z, which needs more than this machine has -- \
+             memory: 4096 MiB at the minimum, and the machine has 2048 MiB; processors: 4 \
+             processors at the minimum, and the machine has 2 processors -- so it would not run \
+             here: the version that runs stays, and nothing is written"
+        );
+        // Below the recommended level alone: written, each shortfall kept to
+        // be said.
+        let mut recommends = manifest("20261213T1200Z");
+        recommends.requirements = Requirements::new(
+            &Level::default(),
+            &Level {
+                memory: 8 << 30,
+                ..Level::default()
+            },
+        );
+        let Verdict::Newer { hardware, .. } = judged(
+            &signed(&recommends, &key),
+            &list,
+            (&settings(), "20261201T0800Z"),
+            today(),
+        )
+        .expect("written") else {
+            panic!("a newer version");
+        };
+        assert_eq!(hardware.judgement.shortfalls.len(), 1);
+        assert_eq!(
+            hardware.judgement.shortfalls[0].to_string(),
+            "memory: 8192 MiB at the recommended, and the machine has 2048 MiB"
+        );
+        assert_eq!(hardware.contradicted, []);
+        // The version that runs needs as much as the larger one: the
+        // machine is proven to have it, the reader is contradicted, and the
+        // larger one is written -- refused for nothing it does not add.
+        let proven = larger.requirements.minimum.clone();
+        let running = Running {
+            version: Some("20261201T0800Z"),
+            root_hash: &RUNNING_ROOT,
+            floor: Some(FLOOR.parse().expect("a day")),
+            hardware: Some(&MACHINE),
+            proven: Some(&proven),
+        };
+        let Ok(Verdict::Newer { hardware, .. }) = super::judged(
+            &signed(&larger, &key),
+            &Ed25519 {
+                administrators: &list,
+            },
+            (&settings(), running),
+            today(),
+        ) else {
+            panic!("written");
+        };
+        assert_eq!(hardware.contradicted.len(), 2, "{hardware:?}");
+        // Its hardware not read: held to what runs, and written.
+        let unread = Running {
+            hardware: None,
+            ..running
+        };
+        assert!(matches!(
+            super::judged(
+                &signed(&larger, &key),
+                &Ed25519 {
+                    administrators: &list,
+                },
+                (&settings(), unread),
+                today(),
+            ),
+            Ok(Verdict::Newer { .. })
+        ));
+        // The version that runs, whatever it needs, is nothing to write.
+        larger.root_hash = RUNNING_ROOT;
+        assert!(matches!(
+            judged(
+                &signed(&larger, &key),
+                &list,
+                (&settings(), "20261201T0800Z"),
+                today(),
+            ),
+            Ok(Verdict::Running)
         ));
     }
 
@@ -782,6 +961,8 @@ mod tests {
                         version: None,
                         root_hash: &RUNNING_ROOT,
                         floor: Some(FLOOR.parse().expect("a day")),
+                        hardware: Some(&MACHINE),
+                        proven: None,
                     },
                 ),
                 today(),

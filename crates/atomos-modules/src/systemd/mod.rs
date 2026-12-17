@@ -1462,6 +1462,15 @@ fn what_was_decided(out: &mut String, service: &Service) {
             "\n# Excepted from the baseline (§12, §5a): this unit {}.",
             exception.because()
         );
+        // Said where the build's audit reads it: the one way a unit of an
+        // image sees the whole of /proc.
+        if exception.lifts("ProcSubset") {
+            let _ = writeln!(
+                out,
+                "{}=a granted exception of CONTRIBUTING §15",
+                atomos_config::accounts::WHOLE_PROC
+            );
+        }
     }
 }
 

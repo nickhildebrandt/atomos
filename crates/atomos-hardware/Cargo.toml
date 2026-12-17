@@ -1,0 +1,25 @@
+[package]
+name = "atomos-hardware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099)"
+
+[dependencies]
+# The requirements in a build's record, which is JSON (§13).
+serde = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+proptest = { workspace = true }
+# The requirements as a build's record carries them, read back.
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

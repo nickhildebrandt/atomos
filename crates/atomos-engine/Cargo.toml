@@ -29,6 +29,9 @@ atomos-config = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# What an image needs of a machine's hardware, which the record carries and
+# the proof signs (Q-318): a leaf.
+atomos-hardware = { workspace = true }
 atomos-image = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }

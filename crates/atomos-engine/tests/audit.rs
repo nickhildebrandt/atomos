@@ -1004,6 +1004,62 @@ fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
 }
 
 #[test]
+fn a_unit_that_keeps_the_baseline_sees_its_own_processes_alone_or_says_why() {
+    // The updater's hardware unit lifted ProcSubset ungranted, and the one
+    // test that held "one unit lifts it" saw no unit the engine writes
+    // (the review of 2026-12-17, H4): the audit holds every unit of every
+    // image.
+    let unit = format!("{WRITTEN}/atomos-update-hardware.service");
+    let said = |lines: &str| {
+        audit::who_the_services_run_as(&unit_files(&[(
+            &unit,
+            &format!(
+                "[Unit]\nDescription=x\n\n[Service]\nPrivatePIDs=yes\nNoNewPrivileges=yes\n\
+                 {lines}"
+            ),
+        )]))
+    };
+    for lines in [
+        "",
+        "ProcSubset=all\n",
+        "ProcSubset=pid\nProcSubset=all\n",
+        "X-AtomosWholeProc=  \n",
+        "[Install]\nProcSubset=pid\n",
+    ] {
+        let Err(audit::Carries::WholeProc { unit: named }) = said(lines) else {
+            panic!("{lines}: refused");
+        };
+        assert_eq!(named, unit, "{lines}");
+    }
+    let refused = said("").expect_err("refused").to_string();
+    assert!(refused.contains("X-AtomosWholeProc="), "{refused}");
+    assert!(refused.contains("CPUID"), "{refused}");
+    for lines in [
+        "ProcSubset=pid\n",
+        "X-AtomosWholeProc=a granted exception of CONTRIBUTING §15\n",
+    ] {
+        assert!(said(lines).is_ok(), "{lines}");
+    }
+    // A unit outside the baseline, and a package's, are their own.
+    let outside = format!("{WRITTEN}/atomos-testd.service");
+    assert!(
+        audit::who_the_services_run_as(&unit_files(&[(
+            &outside,
+            "[Service]\nPrivatePIDs=yes\nNoNewPrivileges=no\n"
+        )]))
+        .is_ok()
+    );
+    let packaged = format!("{SHIPPED}/systemd-journald.service");
+    assert!(
+        audit::who_the_services_run_as(&unit_files(&[(
+            &packaged,
+            "[Service]\nNoNewPrivileges=yes\n"
+        )]))
+        .is_ok()
+    );
+}
+
+#[test]
 fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() {
     // kill(-1) from root reaches every process of root's: the keyring, and
     // PID 1, which reboots on SIGINT.

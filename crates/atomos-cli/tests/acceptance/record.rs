@@ -187,6 +187,13 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
         "{}",
         report_line(said, "Memory")
     );
+    // And the rest of what it needs of a machine, the floor of every one
+    // (Q-343): one processor at the least, and the platform's capabilities.
+    assert_eq!(report_line(said, "Processors"), "1");
+    let capabilities = report_line(said, "Capabilities");
+    for floor in ["x86-64-v3", "TPM 2.0", "UEFI", "Secure Boot"] {
+        assert!(capabilities.contains(floor), "{capabilities}");
+    }
     // `18706 paths, 234.4 MiB (245833728 bytes)`
     let root = bytes_in(&report_line(said, "Root filesystem"));
     assert!(

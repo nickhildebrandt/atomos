@@ -63,6 +63,7 @@ that did.
 | configuration sense | The configuration says something it likely does not mean, or that the machine cannot keep |
 | not built yet | What the configuration says and nothing builds yet |
 | the build | What the build machine could not do for this build: the archive, the cache |
+| the hardware | A machine's hardware below what its image recommends: raised where the hardware is known -- by `atomos install`, `atomos doctor` and the machine before an update -- never by a build; weighed by the risk analysis, and where it is required `atomos install` writes nothing until it is acknowledged |
 | the test | What a test could not show |
 | the scan | What a vulnerability scan could not show: a verdict it does not hold on all of an image |
 | notice | What a build or a scan did that the operator may not expect: information, not a warning |
@@ -87,7 +88,9 @@ grey, as acknowledged, with its reason -- `warning[<id>] acknowledged:
 <because>` -- so that what is deliberate stays in sight without standing where
 what is not stands, and the record keeps both. One that nothing
 raises is a warning of its own,
-[`acknowledged-but-not-raised`](acknowledged-but-not-raised.md). An error is
+[`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) -- but for
+one of the hardware, which only a place that knows the machine's hardware
+raises, and a build never does. An error is
 never a warning, and cannot be acknowledged.
 
 **Each file acknowledges what is raised at its own lines.** The project's
@@ -164,6 +167,11 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`indexes-unread`](indexes-unread.md) | the build | The archive's package indexes could not be read | no |
 | [`not-kept`](not-kept.md) | the build | Something built was not kept in the cache | no |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the build | The record was built by an atomos whose tree was not its commit | no |
+| [`below-recommended-memory`](below-recommended-memory.md) | the hardware | The machine has less memory than its image recommends | yes, required |
+| [`below-recommended-processors`](below-recommended-processors.md) | the hardware | The machine has fewer processors than its image recommends | yes, required |
+| [`below-recommended-capabilities`](below-recommended-capabilities.md) | the hardware | The machine lacks a capability its image recommends | yes, required |
+| [`below-recommended-disks`](below-recommended-disks.md) | the hardware | The machine has fewer or smaller disks than its image recommends | yes, required |
+| [`below-recommended-ports`](below-recommended-ports.md) | the hardware | The machine has fewer network ports than its image recommends | yes, required |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | no |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | no |
 | [`not-assessed`](not-assessed.md) | the scan | Part of an image could not be assessed for vulnerabilities | no |

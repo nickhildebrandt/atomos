@@ -7,7 +7,7 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    CHECK_FALLS_BACK, FALLBACK_TIMER, FLOOR, ON_TRIAL, PROGRAM, RAISE, RECEIVER_SOCKET,
+    CHECK_FALLS_BACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, PROGRAM, RAISE, RECEIVER_SOCKET,
     REPORT_SOCKET, RESCUED_ON_TRIAL, SLOT_LINKS, SLOT_RULES, SLOTS, push_socket,
 };
 use atomos_modulekit::rootfs::Rootfs;
@@ -70,7 +70,8 @@ pub(crate) fn written(
     // for the vault, which the timers' target is not to. The minimum
     // version's units on every boot -- the one that reads it a check of
     // `boot-complete.target` too (decision 0078), as `systemctl enable`
-    // makes a unit's `RequiredBy=` -- and, where the receiver runs, its
+    // makes a unit's `RequiredBy=` -- the hardware's (decision 0099), and,
+    // where the receiver runs, its
     // socket and each socket it hands a push or a report to, with the
     // sockets'.
     let sockets = SLOTS
@@ -84,6 +85,7 @@ pub(crate) fn written(
         ("multi-user.target.wants", FLOOR),
         ("boot-complete.target.requires", FLOOR),
         ("multi-user.target.wants", RAISE),
+        ("multi-user.target.wants", HARDWARE),
     ]
     .map(|(wanted, unit)| (wanted, unit.to_owned()))
     .into_iter()
@@ -1044,6 +1046,66 @@ mod tests {
             atomos_config::schema::update::FLOOR_EPOCH_DAY,
             atomos_image::floor::EPOCH_DAY
         );
+    }
+
+    #[test]
+    fn the_hardware_is_read_where_it_is_seen_and_shown_the_writer_read_only() {
+        // The writer sees none of the machine's network interfaces: a unit
+        // of its own, in the machine's network namespace with no address
+        // family but AF_UNIX and the whole baseline kept -- ProcSubset=pid
+        // among it, as CPUID answers what /proc/cpuinfo would (the review of
+        // 2026-12-17, H4) -- records them, on every machine, pushed to or
+        // not, and every writer wants it and reads its record read-only.
+        for pushed in [false, true] {
+            let units = crate::build::updater_units(pushed);
+            let unit = |name: &str| {
+                units
+                    .iter()
+                    .find(|(written, _)| written == name)
+                    .map(|(_, text)| text.clone())
+                    .expect(name)
+            };
+            let hardware = unit("atomos-update-hardware.service");
+            assert!(
+                hardware.contains("\nAfter=atomos-update-floor.service\n"),
+                "{hardware}"
+            );
+            // Started by every claim that asks it, one after the other.
+            assert!(
+                hardware.contains("\nStartLimitIntervalSec=0\n\n"),
+                "{hardware}"
+            );
+            assert!(
+                hardware.contains(
+                    "\nType=oneshot\nExecStart=/usr/lib/atomos/atomos-update hardware\n\
+                     RuntimeDirectory=atomos-update-hardware\nRuntimeDirectoryPreserve=yes\n\
+                     IPAddressDeny=any\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"
+                ),
+                "{hardware}"
+            );
+            assert!(!hardware.contains("PrivateNetwork"), "{hardware}");
+            assert!(hardware.ends_with(UPDATE_CONFINED), "{hardware}");
+            assert!(hardware.contains("\nProcSubset=pid\n"), "{hardware}");
+            if pushed {
+                for slot in atomos_config::schema::update::SLOTS {
+                    let writer = unit(&atomos_config::schema::update::writer(slot));
+                    assert!(
+                        writer.contains(
+                            "\nWants=atomos-update-hardware.service\n\
+                             After=atomos-update-hardware.service\n"
+                        ),
+                        "{writer}"
+                    );
+                    assert!(
+                        writer.contains(&format!(
+                            "\nBindReadOnlyPaths=-{}\n",
+                            atomos_hardware::inventory::RECORDED
+                        )),
+                        "{writer}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

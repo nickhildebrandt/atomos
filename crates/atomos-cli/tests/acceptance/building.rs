@@ -151,7 +151,20 @@ pub(crate) fn built(
     test: bool,
     settings: Option<&Path>,
 ) -> Vec<u8> {
-    built_answering(at, configuration, (test, settings), &[])
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    built_answering(at, configuration, (test, settings), signing(&source))
+}
+
+/// What a build of the configuration at `source` is typed: the
+/// administrator key's passphrase, for a machine that takes updates, whose
+/// version a manifest the build signs proves (decision 0078); nothing
+/// otherwise.
+fn signing(source: &Path) -> &'static [&'static str] {
+    if takes_updates(source) {
+        &[super::vaulted::PASSPHRASE]
+    } else {
+        &[]
+    }
 }
 
 /// [`built`], with `typed` on standard input, a line each, under `--yes`:
@@ -176,12 +189,7 @@ pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8>
     // the build signs with the administrator's key, its passphrase asked
     // (decision 0078).
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    let typed: &[&str] = if takes_updates(&source) {
-        &[super::vaulted::PASSPHRASE]
-    } else {
-        &[]
-    };
-    built_by(build, at, false, typed)
+    built_by(build, at, false, signing(&source))
 }
 
 /// Whether the machine of the configuration at `source` is of a project
@@ -433,7 +441,8 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
                 proof: None,
             }),
             data: Vec::new(),
-            whole: None,
+            // As large as a disk of atomos's is held to be (decision 0099).
+            whole: Some(atomos_engine::outputs::held_whole(&[])),
         },
         &mut file,
     )

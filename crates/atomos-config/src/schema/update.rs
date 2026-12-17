@@ -180,6 +180,13 @@ pub const FALLBACK_TIMER: &str = "atomos-update-fallback.timer";
 /// minimum, which no update is written without, falls back.
 pub const FLOOR: &str = "atomos-update-floor.service";
 
+/// The unit that reads the hardware the machine has and records it for the
+/// writer, which is confined from the processor's flags and the machine's
+/// network interfaces (the owner's decision of 2026-12-16): wanted by each
+/// writer's instance and started before it, so that a version is held to
+/// what the machine has at the moment it would be written.
+pub const HARDWARE: &str = "atomos-update-hardware.service";
+
 /// The unit that raises the minimum to the version that runs, once
 /// `systemd-bless-boot` marked it good: on every boot that is not on trial.
 pub const RAISE: &str = "atomos-update-raise.service";

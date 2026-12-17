@@ -25,6 +25,7 @@ mod build;
 mod cache;
 mod derived;
 mod dns;
+mod doctor;
 mod git_signing;
 mod init;
 mod install;
@@ -136,6 +137,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Journal { what } => return journal::command(what, cli.yes, output),
         Command::Lock { what } => return lock::command(what, cli.yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
+        Command::Doctor(arguments) => return doctor::command(arguments, output),
         Command::Publish(arguments) => publish::command(arguments, cli.yes, output),
         Command::Restore(arguments) => restore::command(arguments, output),
     };

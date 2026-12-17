@@ -614,6 +614,7 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     let rendered = directives(&unit);
     assert!(!rendered.contains_key("MemoryDenyWriteExecute"), "{unit}");
     assert!(!rendered.contains_key("ProcSubset"), "{unit}");
+    assert!(rendered.contains_key("X-AtomosWholeProc"), "{unit}");
     assert_eq!(rendered["RestrictNamespaces"], "user pid net");
     assert!(
         unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=chroot\n"),
@@ -648,8 +649,16 @@ fn the_journal_s_sealing_is_a_case_with_one_difference_and_no_call_more() {
         unit.contains("has ProcSubset lifted, because journalctl --setup-keys reads the boot"),
         "{unit}"
     );
+    // Said where the build's audit reads it (decision 0099): the one way a
+    // unit sees the whole of /proc.
+    let mut rendered = rendered;
+    assert_eq!(
+        rendered.remove("X-AtomosWholeProc").as_deref(),
+        Some("a granted exception of CONTRIBUTING §15")
+    );
     let mut baseline = directives(&unit_of(&plain()));
     baseline.remove("ProcSubset");
+    assert!(!baseline.contains_key("X-AtomosWholeProc"));
     assert_eq!(rendered, baseline);
 }
 

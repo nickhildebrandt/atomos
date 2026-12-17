@@ -131,6 +131,10 @@ pub(super) struct Prepared {
     ours: Ours,
     /// How the firmware starts atomos from the disk.
     starting: Starting,
+    /// Whose hardware the disk is held to: this machine's, where the disk
+    /// is a device fixed in it; another's where it is a file, carried by
+    /// what anybody takes out, or the command says so.
+    hardware: super::Destination,
 }
 
 /// The machine `atomos install --beside` runs on, as it stands to the disk:
@@ -238,6 +242,17 @@ pub(super) fn prepared(
         config,
         ours,
         starting,
+        hardware: super::destination(
+            machine_here.another,
+            [(
+                device,
+                super::external(
+                    &atomos_pools::Machine::this(),
+                    (device, opened.numbers),
+                    devices,
+                ),
+            )],
+        ),
     })
 }
 
@@ -419,8 +434,10 @@ pub(super) fn finished(
         config,
         ours,
         starting,
+        hardware,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
+    super::hardware_held(&config, built, (&hardware, super::this_machine()), output)?;
     let proof = super::proof_beside(&config, built, &uki, slot.in_its_slot().version)?;
     let system = slot.in_its_slot();
     let disk = Direct::over(&file);
@@ -1313,7 +1330,10 @@ pub(crate) mod tests {
             ("office", "laptop"),
             "20261209T0130Z",
             written.verity.root,
-            [held(&image), held(&written.partition), held(&uki)],
+            (
+                [held(&image), held(&written.partition), held(&uki)],
+                atomos_hardware::requirements::Requirements::default(),
+            ),
             "2026-12-14".parse().expect("a day"),
         )
         .signed(&key)

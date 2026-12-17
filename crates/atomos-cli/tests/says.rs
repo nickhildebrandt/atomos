@@ -555,6 +555,9 @@ fn every_command_runs_to_its_end_without_a_person() {
             "--escrow-sha256",
             "SHA256:x",
         ],
+        // Ends at the record of the build it is to hold the machine to,
+        // which is not there, before any hardware is read.
+        &["doctor", "--image", "gw.efi"],
         // Ends at the configuration, a machine of no project: a version is
         // published to a machine of a project, refused before any key is
         // asked for or the machine reached.
