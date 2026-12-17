@@ -56,7 +56,7 @@
 // come from (§5d rule 33). The `effect` stage turns both on.
 #![cfg(all(feature = "qemu", feature = "network"))]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
@@ -70,7 +70,10 @@ use atomos_image::squashfs::{
 use atomos_image::uki::{self, Payload, Section};
 use atomos_oci::archive::Archive;
 use atomos_oci::digest::{Digest, verified};
-use atomos_testkit::qemu::{Beside, Disk, Firmware, Machine, plain, workspace};
+use atomos_qemu::machine::{self, Bus};
+use atomos_testkit::qemu::{
+    Firmware, Machine, beside, booted_from, described, esp, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
@@ -828,7 +831,15 @@ fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) -> P
 
 /// Boot the disk and return everything the guest said on the serial line.
 fn boot(at: &Path, disk: &Path) -> String {
-    let mut machine = Machine::boot_disk(&firmware(at), Disk::of(disk), at, 2048);
+    let mut machine = Machine::start(
+        &firmware(at),
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(disk)],
+            ..described(at)
+        },
+    );
     // This guest powers itself off when its script is done, so what is waited
     // for is the machine stopping rather than a line in the log.
     let said = plain(&machine.finished(Timeout::Boot.duration()));
@@ -1335,7 +1346,15 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     // while busybox, started under its own name, printed its help and ended
     // -- which, as PID 1, is a kernel panic. Its prompt ends no line, so it
     // is waited for at the end of what the machine said.
-    let machine = Machine::with_memory(&firmware(&at), &at.join("esp"), &at, 1024);
+    let machine = Machine::start(
+        &firmware(&at),
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![esp(&at.join("esp"))],
+            ..described(&at)
+        },
+    );
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
@@ -1379,7 +1398,15 @@ fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
 /// the first of them is a test that reads half a message and asserts something
 /// about the half it did not read.
 fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
-    let machine = Machine::with_memory(&firmware(at), &at.join("esp"), at, 1024);
+    let machine = Machine::start(
+        &firmware(at),
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![esp(&at.join("esp"))],
+            ..described(at)
+        },
+    );
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
     plain(&machine.until_any(until, Timeout::Boot.duration()))
@@ -1430,7 +1457,15 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         }],
     );
 
-    let mut machine = Machine::boot_disk(&firmware(&at), Disk::of(&disk), &at, 1024);
+    let mut machine = Machine::start(
+        &firmware(&at),
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
     let said = plain(&machine.finished(Timeout::Boot.duration()));
     let probe = reported(&said);
 
@@ -1582,12 +1617,14 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
     let device = at.join("device.raw");
     std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
 
-    let mut machine = Machine::boot_disk_beside(
+    let mut machine = Machine::start(
         &firmware(&at),
-        Disk::of(&disk),
-        &[Beside::Virtio(&device)],
         &at,
-        1024,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![booted_from(&disk), beside(&device, Bus::Virtio, 0)],
+            ..described(&at)
+        },
     );
     let said = plain(&machine.finished(Timeout::Boot.duration()));
     // Stopped before the device is read: the bytes are the ones a machine
@@ -2036,12 +2073,14 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     let disk = at.join("disk.raw");
     let theirs = another_system_s_disk(&disk);
 
-    let mut machine = Machine::boot_disk_beside(
+    let mut machine = Machine::start(
         &firmware(&at),
-        Disk::of(&booted),
-        &[Beside::Virtio(&disk)],
         &at,
-        2048,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(&booted), beside(&disk, Bus::Virtio, 0)],
+            ..described(&at)
+        },
     );
     // Two starts: the guest that installs, and atomos after it, which
     // powers the machine off when its init is done.
@@ -2121,31 +2160,345 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
 
 #[test]
 fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
-    // What every machine reached over ssh rests on, asked of QEMU with no
-    // machine to boot: its user network makes the forwarded port's socket
-    // in QEMU's own process, listening at the address it is told -- which
+    // What every machine reached over ssh rests on, asked of QEMU with
+    // nothing to boot: a machine held before its first instruction, on QEMU's
+    // user network, has the forwarded port's socket made in QEMU's own
+    // process, listening at the address it is told -- which
     // `listening::started` proves, as `kept::with_ssh_forwarded` has it --
     // and a client then reaches QEMU there.
-    let (mut qemu, port) = atomos_testkit::listening::started(
+    let at = workspace("forwarded");
+    let firmware = firmware(&at);
+    let (machine, port) = atomos_testkit::listening::started(
         atomos_testkit::listening::Transport::Tcp,
         |port| {
-            std::process::Command::new(atomos_qemu::QEMU)
-                .args(["-machine", "none", "-nodefaults", "-S"])
-                .args(["-display", "none", "-monitor", "none", "-netdev"])
-                .arg(format!(
-                    "user,id=net,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22"
-                ))
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .expect("QEMU runs; the effect stage checks that it is installed")
+            Machine::start(
+                &firmware,
+                &at,
+                &machine::Machine {
+                    start: machine::Start::Held,
+                    cards: vec![atomos_testkit::qemu::card(
+                        atomos_testkit::qemu::NETWORK_CARD,
+                        None,
+                        machine::Network::User {
+                            forwards: vec![machine::Forward {
+                                host: port,
+                                guest: 22,
+                            }],
+                        },
+                    )],
+                    ..described(&at)
+                },
+            )
         },
-        std::process::Child::id,
+        Machine::pid,
     )
     .expect("QEMU forwards a port of its own");
     let reached = std::net::TcpStream::connect(("127.0.0.1", port));
-    let _ = qemu.kill();
-    let _ = qemu.wait();
+    drop(machine);
     assert!(reached.is_ok(), "{reached:?}");
+}
+
+/// The disks of `kinds` in `at`, each file made: each its kind -- a
+/// qcow2 on virtio, a directory, a raw file on SATA, on `NVMe` or on
+/// virtio -- whether what the machine writes is thrown away, whether it is
+/// first in the firmware's order, and whether it is bound to a slot of its
+/// own, from 0x18 up, where its bus has slots.
+fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
+    use machine::{Disk, Format, Written};
+    // A file of each disk's own: QEMU locks an image against a second
+    // writer, as it does a second machine's.
+    let raw = |index: usize| {
+        let path = at.join(format!("{index}.raw"));
+        std::fs::File::create(&path)
+            .and_then(|file| file.set_len(64 << 20))
+            .expect("a file of the test's own");
+        path
+    };
+    let qcow2 = |index: usize| {
+        let path = at.join(format!("{index}.qcow2"));
+        let created = std::process::Command::new("qemu-img")
+            .args(["create", "-q", "-f", "qcow2"])
+            .arg(&path)
+            .arg("64M")
+            .status()
+            .expect("qemu-img runs; the effect stage checks that it is installed");
+        assert!(created.success(), "qemu-img created no disk: {created}");
+        path
+    };
+    let directory = |index: usize| {
+        let path = at.join(format!("esp{index}"));
+        std::fs::create_dir_all(&path).expect("a directory");
+        path
+    };
+    kinds
+        .iter()
+        .enumerate()
+        .map(|(index, (kind, discarded, first, bound))| {
+            let (file, format, bus) = match kind % 5 {
+                0 => (qcow2(index), Format::Qcow2, Bus::Virtio),
+                1 => (directory(index), Format::Directory, Bus::Sata),
+                2 => (raw(index), Format::Raw, Bus::Sata),
+                3 => (raw(index), Format::Raw, Bus::Nvme),
+                _ => (raw(index), Format::Raw, Bus::Virtio),
+            };
+            Disk {
+                file,
+                format,
+                bus,
+                slot: (*bound && bus != Bus::Sata)
+                    .then(|| 0x18 + u8::try_from(index).expect("few")),
+                serial: (bus == Bus::Nvme || index % 2 == 0)
+                    .then(|| atomos_testkit::qemu::serial_number(&format!("ATOMOS-{index}"))),
+                written: if *discarded {
+                    Written::Discarded
+                } else {
+                    Written::Kept
+                },
+                // QEMU takes a boot index once.
+                boot_order: (*first && index == 0).then_some(0),
+            }
+        })
+        .collect()
+}
+
+/// Cards bound to the slots `bound` and on networks of `unbound`'s kinds
+/// in `at`: QEMU's own, a wire it listens on, a switch's port -- each other
+/// one's frames kept.
+fn cards_in(at: &Path, bound: &BTreeSet<u8>, unbound: &[u8]) -> Vec<machine::Card> {
+    use machine::{Capture, Card, Network};
+    bound
+        .iter()
+        .map(|slot| (0, Some(*slot)))
+        .chain(unbound.iter().map(|kind| (*kind, None)))
+        .enumerate()
+        .map(|(index, (kind, slot))| Card {
+            address: machine::HardwareAddress([
+                0x52,
+                0x54,
+                0,
+                0,
+                0,
+                u8::try_from(index).expect("few"),
+            ]),
+            slot,
+            network: match kind % 3 {
+                0 => Network::User {
+                    forwards: Vec::new(),
+                },
+                1 => Network::Stream {
+                    socket: at.join(format!("wire{index}.sock")),
+                    listens: true,
+                },
+                _ => Network::Datagram {
+                    local: at.join(format!("card{index}.sock")),
+                    remote: at.join(format!("switch{index}.sock")),
+                },
+            },
+            capture: (index % 2 == 1).then(|| Capture {
+                file: at.join(format!("card{index}.pcap")),
+                length: 128,
+            }),
+        })
+        .collect()
+}
+
+/// What a machine's firmware hands it in `at`: a file, and a credential
+/// from a file and one by its value, with a comma.
+fn handed_in(at: &Path) -> (Vec<machine::Handed>, Vec<machine::Credential>) {
+    let claims = at.join("claims");
+    std::fs::write(&claims, "claims").expect("a file");
+    let credential = at.join("credential");
+    std::fs::write(&credential, "io.systemd.credential:atomos.test=1").expect("a credential");
+    (
+        vec![machine::Handed {
+            name: "claims".to_owned(),
+            file: claims,
+        }],
+        vec![
+            machine::Credential::File(credential),
+            atomos_testkit::qemu::credential("atomos.failing", "a:b, c:d"),
+        ],
+    )
+}
+
+/// What QEMU says is in each slot of the first bus, by `query-pci`'s
+/// `answer`: the vendor and the device of each device's first function.
+fn in_slots(answer: &str) -> BTreeMap<u8, (u16, u16)> {
+    let answer: serde_json::Value = serde_json::from_str(answer).expect("QMP answers JSON");
+    answer["return"][0]["devices"]
+        .as_array()
+        .expect("the first bus's devices")
+        .iter()
+        .filter(|device| device["function"] == 0)
+        .map(|device| {
+            let number = |value: &serde_json::Value| value.as_u64().expect("a number");
+            (
+                u8::try_from(number(&device["slot"])).expect("a slot"),
+                (
+                    u16::try_from(number(&device["id"]["vendor"])).expect("a vendor"),
+                    u16::try_from(number(&device["id"]["device"])).expect("a device"),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// What each slot holds as [`machine::Machine::slots`] places `described`'s
+/// devices, by vendor and device -- the board's own beside them: the host
+/// bridge, and the chipset's LPC bridge in its last.
+fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
+    const VIRTIO: u16 = 0x1af4;
+    let slots = described.slots().expect("placed");
+    let mut placed = BTreeMap::from([(0x00, (0x8086, 0x29c0)), (0x1f, (0x8086, 0x2918))]);
+    for place in &slots.disks {
+        match place {
+            machine::Place::Virtio(slot) => placed.insert(*slot, (VIRTIO, 0x1001)),
+            machine::Place::Nvme(slot) => placed.insert(*slot, (0x1b36, 0x0010)),
+            machine::Place::Sata(_) => None,
+        };
+    }
+    placed.extend(slots.cards.iter().map(|slot| (*slot, (VIRTIO, 0x1000))));
+    placed.extend(slots.ports.map(|slot| (slot, (VIRTIO, 0x1003))));
+    placed.extend(slots.watchdog.map(|slot| (slot, (0x8086, 0x25ab))));
+    placed.extend(slots.display.map(|slot| (slot, (0x1234, 0x1111))));
+    placed
+}
+
+proptest::proptest! {
+    // Each case starts QEMU and swtpm: a few dozen are what a run of the
+    // acceptance stage affords, against proptest's 256.
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot(
+        (accelerator, processors, bench, reboot) in (
+            proptest::prop_oneof![
+                proptest::strategy::Just(machine::Accelerator::Kvm),
+                proptest::strategy::Just(machine::Accelerator::Emulated),
+            ],
+            1_u32..4,
+            proptest::prelude::any::<bool>(),
+            proptest::prop_oneof![
+                proptest::strategy::Just(machine::Reboot::Restarts),
+                proptest::strategy::Just(machine::Reboot::Ends),
+            ],
+        ),
+        disks in proptest::collection::vec(
+            (
+                0_u8..5,
+                proptest::prelude::any::<bool>(),
+                proptest::prelude::any::<bool>(),
+                proptest::prelude::any::<bool>(),
+            ),
+            1..6,
+        ),
+        bound in proptest::collection::btree_set(0x10_u8..0x18, 0..3),
+        unbound in proptest::collection::vec(0_u8..3, 0..3),
+        // Where its clock starts: a day every month has, and a minute far
+        // enough from the hour's end that the clock, running from it while
+        // the machine is held, is still in it when asked.
+        clock in proptest::option::of((1970_u32..2100, 1_u32..13, 1_u32..29, 0_u32..24, 0_u32..50)),
+        (listens, ports, display) in (
+            proptest::prelude::any::<bool>(),
+            0_usize..3,
+            proptest::prop_oneof![
+                proptest::strategy::Just(machine::Display::None),
+                proptest::strategy::Just(machine::Display::Vga),
+            ],
+        ),
+    ) {
+        // The description's own refusals are its unit tests'; here every
+        // machine is one it tells, and QEMU is asked whether it takes it --
+        // every file of it in a directory whose name holds what QEMU reads
+        // a key, a value or a protocol by, which QEMU itself then judges.
+        let workspace = workspace("accepted");
+        let at = workspace.join("a,b=c d:e");
+        std::fs::create_dir_all(&at).expect("a directory");
+        let (handed, credentials) = handed_in(&at);
+        let described = machine::Machine {
+            accelerator,
+            processors: std::num::NonZeroU32::new(processors).expect("one at least"),
+            memory: machine::mebibytes(256),
+            identity: if bench {
+                atomos_testkit::qemu::bench(&at)
+            } else {
+                machine::Identity::Virtual
+            },
+            reboot,
+            start: machine::Start::Held,
+            clock: clock.map(|(year, month, day, hour, minute)| {
+                format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:00")
+                    .parse()
+                    .expect("a moment")
+            }),
+            // A line QEMU listens on, or one it connects to, again and
+            // again, where nothing listens yet: QEMU says so, and runs.
+            serial: machine::Serial::Socket {
+                socket: at.join("serial.sock"),
+                log: at.join("serial.log"),
+                listens,
+            },
+            disks: disks_in(&at, &disks),
+            cards: cards_in(&at, &bound, &unbound),
+            handed,
+            credentials,
+            ports: (0..ports)
+                .map(|index| machine::Port {
+                    name: format!("org.atomos.port{index}"),
+                    socket: at.join(format!("port{index}.sock")),
+                })
+                .collect(),
+            display,
+            ..described(&at)
+        };
+        // The ends of its switch ports that are not QEMU's own.
+        let _switches: Vec<std::os::unix::net::UnixDatagram> = described
+            .cards
+            .iter()
+            .filter_map(|card| match &card.network {
+                machine::Network::Datagram { remote, .. } => {
+                    Some(std::os::unix::net::UnixDatagram::bind(remote).expect("the switch's end"))
+                }
+                _ => None,
+            })
+            .collect();
+        let machine = Machine::start(&firmware(&workspace), &at, &described);
+        let mut asked = atomos_qemu::monitor::Qmp::connect(&described.monitor)
+            .unwrap_or_else(|why| panic!("QEMU took no question: {}", atomos_journal::said(&why)));
+        let status = asked.asked(r#"{"execute":"query-status"}"#);
+        proptest::prop_assert!(
+            status.as_ref().is_ok_and(|status| status.contains("\"prelaunch\"")),
+            "QEMU did not take {:?}: {:?}",
+            described.arguments(),
+            status
+        );
+        // Each device where the description put it, and nothing else on the
+        // first bus: QEMU's own word for the slots.
+        let pci = asked
+            .asked(r#"{"execute":"query-pci"}"#)
+            .unwrap_or_else(|why| panic!("QEMU listed no devices: {}", atomos_journal::said(&why)));
+        proptest::prop_assert_eq!(in_slots(&pci), placed(&described));
+        // Its real-time clock where the description starts it: the PC's
+        // own word for it, the time its CMOS holds.
+        if let Some((year, month, day, hour, minute)) = clock {
+            let time = asked
+                .asked(r#"{"execute":"qom-get","arguments":{"path":"/machine","property":"rtc-time"}}"#)
+                .unwrap_or_else(|why| panic!("QEMU said no time: {}", atomos_journal::said(&why)));
+            let time: serde_json::Value = serde_json::from_str(&time).expect("QMP answers JSON");
+            let field = |name: &str| time["return"][name].as_u64().expect("a field of the time");
+            proptest::prop_assert_eq!(
+                (field("tm_year") + 1900, field("tm_mon") + 1, field("tm_mday"), field("tm_hour")),
+                (u64::from(year), u64::from(month), u64::from(day), u64::from(hour)),
+                "{}",
+                time
+            );
+            proptest::prop_assert!(
+                (u64::from(minute)..u64::from(minute) + 10).contains(&field("tm_min")),
+                "{}",
+                time
+            );
+        }
+        let _ = asked.execute(r#"{"execute":"quit"}"#);
+        drop(machine);
+    }
 }

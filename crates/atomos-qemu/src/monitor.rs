@@ -120,6 +120,17 @@ impl Qmp {
     /// [`Error`] when QEMU cannot be asked, refuses the command, or closes
     /// the connection before answering it.
     pub fn execute(&mut self, command: &str) -> Result<(), Error> {
+        self.asked(command).map(drop)
+    }
+
+    /// Send one command and wait for its answer, as [`Self::execute`]
+    /// does: the line that holds it, `{"return": ...}`, for what QEMU
+    /// answers to be read -- the devices `query-pci` lists, say.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::execute`].
+    pub fn asked(&mut self, command: &str) -> Result<String, Error> {
         writeln!(self.writer, "{command}").map_err(|why| Error::Unusable { why })?;
         loop {
             let mut line = String::new();
@@ -136,7 +147,7 @@ impl Qmp {
                 });
             }
             if line.contains("\"return\"") {
-                return Ok(());
+                return Ok(line.trim().to_owned());
             }
             if line.contains("\"error\"") {
                 return Err(Error::Refused {
@@ -207,7 +218,68 @@ pub fn cable(socket: &Path, netdev: &str, plugged: bool) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cable, reset};
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::os::unix::net::UnixListener;
+
+    use super::{Error, Qmp, cable, reset};
+
+    #[test]
+    fn a_command_is_answered_past_the_events_between_or_refused_or_left_unanswered() {
+        // QEMU's side, played: its greeting, the negotiation answered, then
+        // an event before an answer, a refusal, and the connection closed.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut heard = Vec::new();
+            for answer in [
+                "{\"return\": {}}\n",
+                "{\"event\": \"RESUME\"}\n{\"return\": {\"status\": \"running\"}}\n",
+                "{\"error\": {\"class\": \"CommandNotFound\"}}\n",
+            ] {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                heard.push(line);
+                writer.write_all(answer.as_bytes()).expect("said");
+            }
+            heard
+        });
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        assert_eq!(
+            qmp.asked(r#"{"execute":"query-status"}"#)
+                .expect("answered"),
+            r#"{"return": {"status": "running"}}"#
+        );
+        let refused = qmp
+            .execute(r#"{"execute":"nothing"}"#)
+            .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            r#"QMP refused {"execute":"nothing"}: {"error": {"class": "CommandNotFound"}}"#
+        );
+        let heard = qemu.join().expect("QEMU's side");
+        assert_eq!(
+            heard,
+            [
+                "{\"execute\":\"qmp_capabilities\"}\n",
+                "{\"execute\":\"query-status\"}\n",
+                "{\"execute\":\"nothing\"}\n",
+            ]
+        );
+        // Its side gone: what is asked now is said unanswered.
+        let closed = qmp.execute(r#"{"execute":"quit"}"#).expect_err("closed");
+        assert!(
+            matches!(closed, Error::Closed { .. } | Error::Unusable { .. }),
+            "{}",
+            atomos_journal::said(&closed)
+        );
+    }
 
     #[test]
     fn a_socket_that_never_opens_is_said_by_its_path() {

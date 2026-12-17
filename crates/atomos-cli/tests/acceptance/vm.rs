@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_testkit::qemu::{Beside, Disk, Machine, plain};
+use atomos_qemu::machine::{self, Disk};
+use atomos_testkit::qemu::{Machine, bench, booted_from, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
@@ -200,7 +201,7 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 23] = [
 /// A machine built as a disk, booted once more from a disk around the image
 /// made from it to break what it claims (Q-230), with the disks `beside` it:
 /// each claim that held broken, asked, mended and asked again, as it should.
-pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
+pub(crate) fn broken_again(file: &Path, beside: &[Disk], at: &Path) {
     let breaking = at.join("breaking.qcow2");
     around(
         &breaking,
@@ -223,12 +224,15 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
         &listed_on(file),
         Starting::Disk(file),
     );
-    let machine = Machine::boot_disk_on_a_bench(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), at),
-        Disk::of(&breaking),
-        beside,
         at,
-        2048,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            identity: bench(at),
+            disks: [vec![booted_from(&breaking)], beside.to_vec()].concat(),
+            ..described(at)
+        },
     );
     // As its holding boot is held: every claim, every unit.
     broke_as_it_should(

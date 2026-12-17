@@ -2,11 +2,13 @@
 
 //! A machine to log in to over SSH, and what a login may hold.
 
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Card, Disk, Machine, plain};
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
@@ -65,17 +67,17 @@ pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (
 /// in -- and root, by the key its build made it: the machine, the port its
 /// SSH is reached at, and `ada`'s key.
 pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
-    a_machine_of_its_project_to_log_in_to(at, 1024, |_| ())
+    a_machine_of_its_project_to_log_in_to(at, machine::mebibytes(1024), |_| ())
 }
 
-/// [`a_machine_to_log_in_to`], booted with `memory` MiB, its project in `at`
+/// [`a_machine_to_log_in_to`], booted with `memory`, its project in `at`
 /// changed by `told` before the build: what else it holds -- a machine
 /// beside, its administrators. A machine of a project with an administrator
 /// is held to the memory its image needs (decision 0099), which a gibibyte
 /// is less than.
 pub(crate) fn a_machine_of_its_project_to_log_in_to(
     at: &Path,
-    memory: u32,
+    memory: NonZeroU64,
     told: impl FnOnce(&Path),
 ) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
@@ -96,17 +98,17 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
 
     // Not restricted: a restricted user network hands out no name server,
     // and the machine claims it was told one.
-    let (machine, port) = with_ssh_forwarded(|netdev| {
-        Machine::boot_disk_wired(
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
-            Disk::of(&started_from(at)).asked(at),
             at,
-            memory,
-            &[Card {
-                mac: "52:54:00:00:04:02",
-                netdev,
-                slot: Some(0x10),
-            }],
+            &machine::Machine {
+                memory,
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
+                ports: vec![asked(at)],
+                ..described(at)
+            },
         )
     });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));

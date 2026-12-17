@@ -22,6 +22,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_qemu::machine::Network;
 
 /// How long a port waits for a frame before it looks whether it is to stop.
 const LOOKING: Duration = Duration::from_millis(100);
@@ -35,8 +36,8 @@ type Address = [u8; 6];
 
 /// One segment's switch, running until it is dropped.
 pub(crate) struct Switch {
-    netdevs: Vec<String>,
-    sockets: Vec<PathBuf>,
+    /// Each port's ends: the card's, which QEMU binds, and the switch's.
+    ends: Vec<(PathBuf, PathBuf)>,
     stop: Arc<AtomicBool>,
     workers: Vec<JoinHandle<()>>,
 }
@@ -45,7 +46,7 @@ impl std::fmt::Debug for Switch {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Switch")
-            .field("ports", &self.netdevs.len())
+            .field("ports", &self.ends.len())
             .finish_non_exhaustive()
     }
 }
@@ -100,8 +101,7 @@ impl Switch {
     pub(crate) fn start(at: &Path, name: &str, ports: usize) -> std::io::Result<Self> {
         let mut sockets = Vec::with_capacity(ports);
         let mut cards = Vec::with_capacity(ports);
-        let mut netdevs = Vec::with_capacity(ports);
-        let mut paths = Vec::with_capacity(ports * 2);
+        let mut ends = Vec::with_capacity(ports);
         for port in 0..ports {
             let ours = at.join(format!("{name}-{port}.switch.sock"));
             let card = at.join(format!("{name}-{port}.card.sock"));
@@ -109,8 +109,7 @@ impl Switch {
             let _ = std::fs::remove_file(&ours);
             let _ = std::fs::remove_file(&card);
             let socket = UnixDatagram::bind(&ours)?;
-            netdevs.push(netdev(&card, &ours));
-            paths.extend([ours, card.clone()]);
+            ends.push((card.clone(), ours));
             sockets.push(socket);
             cards.push(card);
         }
@@ -144,16 +143,20 @@ impl Switch {
             })
             .collect();
         Ok(Self {
-            netdevs,
-            sockets: paths,
+            ends,
             stop,
             workers,
         })
     }
 
-    /// The QEMU network of the card on `port`.
-    pub(crate) fn netdev(&self, port: usize) -> &str {
-        &self.netdevs[port]
+    /// What the card on `port` is plugged into: its end, sending to the
+    /// switch's.
+    pub(crate) fn network(&self, port: usize) -> Network {
+        let (card, ours) = &self.ends[port];
+        Network::Datagram {
+            local: card.clone(),
+            remote: ours.clone(),
+        }
     }
 }
 
@@ -163,22 +166,11 @@ impl Drop for Switch {
         for worker in self.workers.drain(..) {
             let _ = worker.join();
         }
-        for socket in &self.sockets {
-            let _ = std::fs::remove_file(socket);
+        for (card, ours) in &self.ends {
+            let _ = std::fs::remove_file(card);
+            let _ = std::fs::remove_file(ours);
         }
     }
-}
-
-/// The QEMU network of a card whose end is `local`, talking to `remote`:
-/// each path with its commas doubled, which is how a comma that ends no
-/// option is written to QEMU.
-fn netdev(local: &Path, remote: &Path) -> String {
-    let quoted = |path: &Path| path.display().to_string().replace(',', ",,");
-    format!(
-        "dgram,local.type=unix,local.path={},remote.type=unix,remote.path={}",
-        quoted(local),
-        quoted(remote)
-    )
 }
 
 #[cfg(test)]
@@ -188,6 +180,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_qemu::machine::Network;
     use atomos_testkit::timeout::Timeout;
 
     use super::Switch;
@@ -255,12 +248,13 @@ mod tests {
             .expect("a directory of the test's own");
         let at = temporary.path();
         let switch = Switch::start(at, "lan", 3).expect("a switch");
-        assert!(
-            switch
-                .netdev(0)
-                .starts_with("dgram,local.type=unix,local.path=")
+        assert_eq!(
+            switch.network(2),
+            Network::Datagram {
+                local: at.join("lan-2.card.sock"),
+                remote: at.join("lan-2.switch.sock"),
+            }
         );
-        assert!(switch.netdev(2).contains("lan-2.switch.sock"));
         let cards: Vec<Card> = (0..3).map(|port| Card::on(at, "lan", port)).collect();
 
         // A broadcast from A, an ARP request's: to B and to C, not back.

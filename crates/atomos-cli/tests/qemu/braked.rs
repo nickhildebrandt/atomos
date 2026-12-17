@@ -242,7 +242,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     let (newest, image) = update.published_again();
     let ahead = std::time::SystemTime::now() + std::time::Duration::from_hours(48);
     let base = atomos_engine::moment::versioned(ahead);
-    // 20261218T0900Z as QEMU takes it: 2026-12-18T09:00:00.
+    // 20261218T0900Z as a machine's clock is set to it: 2026-12-18T09:00:00.
     let base = format!(
         "{}-{}-{}T{}:{}:00",
         &base[0..4],
@@ -250,7 +250,9 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         &base[6..8],
         &base[9..11],
         &base[11..13]
-    );
+    )
+    .parse::<atomos_qemu::machine::Moment>()
+    .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let (published, publication) = update

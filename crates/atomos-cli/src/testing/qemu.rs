@@ -14,6 +14,10 @@
 //! ([`atomos_qemu::tpm`]), by `swtpm_setup` and the certificate authority it
 //! has certify the TPM's keys -- Debian's as well, started from here alone.
 //!
+//! What QEMU is told of a machine is [`atomos_qemu::machine`]'s to say, from
+//! the description [`Machine::described`] makes: this file says which
+//! machine, and starts it.
+//!
 //! Nothing the image is given is written back to it: its disk is attached
 //! with `snapshot=on`, so what the machine writes goes to a file QEMU throws
 //! away -- and its TPM, as fresh as its disk at every start, is taken away
@@ -23,6 +27,7 @@
 
 use std::fs::File;
 use std::io::Write as _;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -30,8 +35,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_journal::said;
+use atomos_qemu::machine::{
+    self, Accelerator, Bus, Card, Credential, Disk, Display, Format, Handed, Identity, Port, QEMU,
+    QEMU_PACKAGE, Reboot, Serial, Start, TESTD_PORT, Written,
+};
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
-use atomos_qemu::{QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 /// Where KVM is.
@@ -42,22 +51,6 @@ const KVM: &str = "/dev/kvm";
 /// is for a host under load. The host's clock is the one it keeps,
 /// whatever the machine's.
 const MANUFACTURING: Duration = Duration::from_secs(60);
-
-/// How every machine is started: with KVM and the processor of the machine
-/// running it, because everything atomos compiles assumes x86-64-v3, which
-/// QEMU's default processor does not have; with nothing QEMU would add by
-/// itself and no configuration of the host's own. The machine QEMU emulates
-/// is its firmware's to say ([`Firmware`]).
-const MACHINE: [&str; 8] = [
-    "-enable-kvm",
-    "-cpu",
-    "host",
-    "-display",
-    "none",
-    "-nodefaults",
-    "-no-user-config",
-    "-no-reboot",
-];
 
 /// How the machines of a run keep time (Q-266): on the processor of the
 /// machine running them, with KVM -- or, for the long run, on QEMU's virtual
@@ -95,21 +88,12 @@ impl Clock {
         }
     }
 
-    /// How QEMU is told to keep it, in place of the first of [`MACHINE`]:
-    /// KVM and the host's processor, or the virtual clock and the emulated
-    /// processor QEMU calls `max`, which has x86-64-v3 -- on one host
-    /// thread, which `icount` needs.
-    fn accelerated(self) -> &'static [&'static str] {
+    /// How a machine keeping it is given its processors: KVM and the
+    /// host's, or emulated on the virtual clock.
+    fn accelerator(self) -> Accelerator {
         match self {
-            Self::Real => &MACHINE[..3],
-            Self::Virtual => &[
-                "-accel",
-                "tcg,thread=single",
-                "-icount",
-                "shift=auto,sleep=off",
-                "-cpu",
-                "max",
-            ],
+            Self::Real => Accelerator::Kvm,
+            Self::Virtual => Accelerator::Emulated,
         }
     }
 
@@ -143,7 +127,7 @@ pub(crate) struct Firmware {
 /// and what manufactures it, and the firmware with the variables it starts
 /// from.
 const NEEDED: [(&str, &str); 6] = [
-    (QEMU, "qemu-system-x86"),
+    (QEMU, QEMU_PACKAGE),
     (SWTPM, "swtpm"),
     (SWTPM_SETUP, "swtpm-tools"),
     (SWTPM_LOCALCA, "swtpm-tools"),
@@ -185,33 +169,6 @@ pub(crate) fn missing() -> Vec<String> {
     missing
 }
 
-/// A card of a machine, on a wire.
-#[derive(Debug, Clone)]
-pub(crate) struct Card {
-    /// Its hardware address.
-    pub(crate) address: String,
-    /// The slot of the first bus it goes in, or wherever QEMU puts it.
-    pub(crate) slot: Option<u8>,
-    /// The QEMU network it is on, as `-netdev` takes one but for its name:
-    /// one end of a wire ([`wire`]), or a provider's card.
-    pub(crate) network: String,
-    /// Where every frame through it is kept, in pcap's format, where the
-    /// run looks through what crossed the wires: the first bytes of each,
-    /// as many as [`super::traffic::KEPT`].
-    pub(crate) dump: Option<PathBuf>,
-}
-
-/// One end of a wire between the two machines: a Unix socket in the run's
-/// own directory, which the end that `listens` makes and the other connects
-/// to.
-pub(crate) fn wire(socket: &Path, listens: bool) -> String {
-    format!(
-        "stream,server={},addr.type=unix,addr.path={}",
-        if listens { "on" } else { "off" },
-        quoted(socket)
-    )
-}
-
 /// A machine to start.
 #[derive(Debug)]
 pub(crate) struct Machine<'a> {
@@ -220,14 +177,13 @@ pub(crate) struct Machine<'a> {
     /// Its disk, the one it has: a qcow2 -- written around a UKI, or over a
     /// disk image -- which it starts from, as a machine starts from its own.
     pub(crate) disk: &'a Path,
-    /// The slot its disk goes in.
-    pub(crate) disk_slot: u8,
     /// How much memory it gets, in mebibytes.
-    pub(crate) memory: u64,
+    pub(crate) memory: NonZeroU64,
     /// The clock it keeps.
     pub(crate) clock: Clock,
     /// The firmware it starts in.
     pub(crate) firmware: &'a Firmware,
+    /// Its cards, in the order QEMU names them `card<n>` in.
     pub(crate) cards: Vec<Card>,
     /// Files handed to it through QEMU's firmware configuration device, by
     /// the name it finds each under `opt/org.atomos/`.
@@ -238,17 +194,13 @@ pub(crate) struct Machine<'a> {
     /// each `io.systemd.credential:<name>=<value>`: systemd keeps them under
     /// `/run/credentials/@system` (the claims a run leaves out, Q-187).
     pub(crate) credentials: Vec<PathBuf>,
-    /// The slot of the line to its daemon, where it has one: a port of
-    /// QEMU's virtio console the daemon is asked on (docs/boot/testd.md,
-    /// "Asked on its line").
-    pub(crate) asked: Option<u8>,
+    /// Whether it has a line to its daemon: a port of QEMU's virtio console
+    /// the daemon is asked on (docs/boot/testd.md, "Asked on its line").
+    pub(crate) asked: bool,
     /// The blank disks the test stands in for the file systems it mounts by
     /// label or UUID (M3.24): raw files of the run's own, which it writes.
     pub(crate) stood_in: Vec<PathBuf>,
 }
-
-/// The port's name, which the daemon looks for.
-const ASKED_PORT: &str = "org.atomos.testd";
 
 /// What a machine's hypervisor or a person at its console would hand its
 /// vault at boot, handed by the test instead: the passphrase of the copy the
@@ -337,40 +289,45 @@ impl Machine<'_> {
     /// not started.
     pub(crate) fn start(&self, at: &Path) -> Result<Running> {
         let readied = self.readied(at)?;
-        let serial = at.join(format!("{}.serial.log", self.name));
-        let socket = at.join(format!("{}.serial.sock", self.name));
-        let asked = at.join(format!("{}.asked.sock", self.name));
+        let described = self.described(at, &readied.variables, &readied.emulator.tpm);
+        let arguments = described
+            .arguments()
+            .map_err(|why| anyhow!("{}: {why}", self.name))?;
         let errors = at.join(format!("{}.qemu.log", self.name));
-        let qmp = at.join(format!("{}.qmp.sock", self.name));
         let said =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
         let guest = Command::new(QEMU)
-            .args(self.clock.accelerated())
-            .args(&MACHINE[3..])
-            .args(self.arguments(&readied, (&serial, &socket), (&asked, &qmp)))
+            .args(arguments)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(said)
             .spawn()
             .with_context(|| format!("starting {QEMU} for {}", self.name))?;
+        let asked = described
+            .port(TESTD_PORT)
+            .map(|port| (port.socket.clone(), None));
+        let (serial, socket) = match described.serial {
+            Serial::Socket { socket, log, .. } => (log, Some(socket)),
+            Serial::Logged { log } => (log, None),
+        };
         Ok(Running {
             name: self.name.to_owned(),
             guest,
             tpm: readied.emulator,
             serial,
             errors,
-            qmp,
-            typing: match self.vault {
-                Some(Opened::Typed(line)) => Some(Typing {
+            qmp: described.monitor,
+            typing: match (self.vault, socket) {
+                (Some(Opened::Typed(line)), Some(socket)) => Some(Typing {
                     socket,
                     stream: None,
                     line: SecretBox::new(Box::from(line.expose_secret())),
                     answered: 0,
                     asked: None,
                 }),
-                Some(Opened::Credential(_)) | None => None,
+                _ => None,
             },
-            asked: self.asked.map(|_| (asked, None)),
+            asked,
             clock: self.clock,
         })
     }
@@ -393,136 +350,77 @@ impl Machine<'_> {
         })
     }
 
-    /// Everything QEMU is told beyond [`MACHINE`]: what it was `readied`
-    /// with, its firmware's variables and its TPM; what it says on its
-    /// serial line goes to `serial`, and to a socket as well where it is
-    /// typed at.
-    fn arguments(
-        &self,
-        readied: &Readied,
-        (serial, socket): (&Path, &Path),
-        (asked, qmp): (&Path, &Path),
-    ) -> Vec<String> {
-        let line = match self.vault {
-            Some(Opened::Typed(_)) => format!(
-                "socket,id=serial,path={},server=on,wait=off,logfile={}",
-                quoted(socket),
-                quoted(serial)
-            ),
-            Some(Opened::Credential(_)) | None => format!("file,id=serial,path={}", quoted(serial)),
+    /// What it is, its files in `at`, on the `variables` and the `tpm` it
+    /// was readied with: started from its one disk, never written, first in
+    /// its firmware's order, and the disks the test stands in for its mounts
+    /// after it; its cards; a reboot it asks for ending QEMU (a disturbance
+    /// starts it again in place); its serial line a socket as well where its
+    /// passphrase is typed at it.
+    pub(super) fn described(&self, at: &Path, variables: &Path, tpm: &Tpm) -> machine::Machine {
+        let file = |kind: &str| at.join(format!("{}.{kind}", self.name));
+        let log = file("serial.log");
+        let mut credentials: Vec<Credential> = Vec::new();
+        if let Some(Opened::Credential(file)) = self.vault {
+            credentials.push(Credential::File(file.to_owned()));
+        }
+        credentials.extend(self.credentials.iter().cloned().map(Credential::File));
+        let disk = |file: &Path, format, written, boot_order| Disk {
+            file: file.to_owned(),
+            format,
+            bus: Bus::Virtio,
+            slot: None,
+            serial: None,
+            written,
+            boot_order,
         };
-        let mut arguments = Vec::from(atomos_qemu::firmware());
-        arguments.extend([
-            "-m".to_owned(),
-            self.memory.to_string(),
+        let mut disks = vec![disk(self.disk, Format::Qcow2, Written::Discarded, Some(0))];
+        disks.extend(
+            self.stood_in
+                .iter()
+                .map(|stood_in| disk(stood_in, Format::Raw, Written::Kept, None)),
+        );
+        machine::Machine {
+            accelerator: self.clock.accelerator(),
+            processors: NonZeroU32::MIN,
+            memory: self.memory,
+            identity: Identity::Virtual,
+            reboot: Reboot::Ends,
+            start: Start::Running,
+            clock: None,
+            variables: variables.to_owned(),
+            tpm: tpm.clone(),
+            serial: match self.vault {
+                Some(Opened::Typed(_)) => Serial::Socket {
+                    socket: file("serial.sock"),
+                    log,
+                    listens: true,
+                },
+                Some(Opened::Credential(_)) | None => Serial::Logged { log },
+            },
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
-            "-qmp".to_owned(),
-            format!("unix:{},server=on,wait=off", quoted(qmp)),
-            "-drive".to_owned(),
-            format!(
-                "if=pflash,format=raw,unit=1,file={}",
-                quoted(&readied.variables)
-            ),
-            "-chardev".to_owned(),
-            line,
-            "-serial".to_owned(),
-            "chardev:serial".to_owned(),
-        ]);
-        // Its TPM (decision 0063).
-        arguments.extend(readied.emulator.tpm.attached());
-        arguments.extend([
-            // What it writes goes to a file QEMU throws away; the image
-            // beneath an overlay is QEMU's backing file, opened read-only.
-            "-drive".to_owned(),
-            format!(
-                "if=none,id=disk,format=qcow2,snapshot=on,file={}",
-                quoted(self.disk)
-            ),
-            // First in the firmware's order of what to start from: no disk
-            // stood in for a mount is tried before it.
-            "-device".to_owned(),
-            format!(
-                "virtio-blk-pci,drive=disk,bootindex=0,addr={:#04x}",
-                self.disk_slot
-            ),
-        ]);
-        arguments.extend(self.devices());
-        for (name, file) in &self.handed {
-            arguments.extend([
-                "-fw_cfg".to_owned(),
-                format!("name=opt/org.atomos/{name},file={}", quoted(file)),
-            ]);
+            monitor: file("qmp.sock"),
+            disks,
+            cards: self.cards.clone(),
+            handed: self
+                .handed
+                .iter()
+                .map(|(name, file)| Handed {
+                    name: (*name).to_owned(),
+                    file: file.clone(),
+                })
+                .collect(),
+            credentials,
+            ports: if self.asked {
+                vec![Port {
+                    name: TESTD_PORT.to_owned(),
+                    socket: file("asked.sock"),
+                }]
+            } else {
+                Vec::new()
+            },
+            display: Display::None,
         }
-        if let Some(Opened::Credential(file)) = self.vault {
-            arguments.extend([
-                "-smbios".to_owned(),
-                format!("type=11,path={}", quoted(file)),
-            ]);
-        }
-        for file in &self.credentials {
-            arguments.extend([
-                "-smbios".to_owned(),
-                format!("type=11,path={}", quoted(file)),
-            ]);
-        }
-        if let Some(slot) = self.asked {
-            arguments.extend([
-                "-chardev".to_owned(),
-                format!("socket,id=asked,path={},server=on,wait=off", quoted(asked)),
-                "-device".to_owned(),
-                format!("virtio-serial-pci,addr={slot:#04x}"),
-                "-device".to_owned(),
-                format!("virtserialport,chardev=asked,name={ASKED_PORT}"),
-            ]);
-        }
-        arguments
-    }
-
-    /// Its cards and the disks the test stands in for its mounts, as QEMU
-    /// is given them.
-    fn devices(&self) -> Vec<String> {
-        let mut arguments = Vec::new();
-        // The cards bound to a slot first: QEMU puts a card without one in the
-        // first slot free when it reaches it, which must not be one a later
-        // card is bound to.
-        let mut cards: Vec<(usize, &Card)> = self.cards.iter().enumerate().collect();
-        cards.sort_by_key(|(_, card)| card.slot.is_none());
-        for (index, card) in cards {
-            arguments.extend([
-                "-netdev".to_owned(),
-                format!("{},id=card{index}", card.network),
-                "-device".to_owned(),
-                // With a speed and a duplex, as a real card has: a bond in
-                // LACP aggregates no link that cannot say either.
-                format!(
-                    "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
-                    card.address,
-                    card.slot
-                        .map_or_default(|slot| format!(",addr={slot:#04x}"))
-                ),
-            ]);
-            if let Some(dump) = &card.dump {
-                arguments.extend([
-                    "-object".to_owned(),
-                    format!(
-                        "filter-dump,id=dump{index},netdev=card{index},maxlen={},file={}",
-                        super::traffic::KEPT,
-                        quoted(dump)
-                    ),
-                ]);
-            }
-        }
-        // After the cards, so that none takes a slot a card is bound to.
-        for (index, disk) in self.stood_in.iter().enumerate() {
-            arguments.extend([
-                "-drive".to_owned(),
-                format!("if=none,id=standin{index},format=raw,file={}", quoted(disk)),
-                "-device".to_owned(),
-                format!("virtio-blk-pci,drive=standin{index}"),
-            ]);
-        }
-        arguments
     }
 }
 
@@ -831,12 +729,6 @@ fn ended(started: std::io::Result<Child>, log: &Path, patience: Duration) -> Res
 /// more is said and QEMU, not asked to end, goes on running it.
 const HALTED: &str = "reboot: System halted";
 
-/// A path as QEMU takes it in an option: a comma in it written twice, since
-/// one ends the option.
-fn quoted(path: &Path) -> String {
-    path.display().to_string().replace(',', ",,")
-}
-
 /// The last lines of something said, under a label, for an error; nothing if
 /// nothing was said.
 fn said_last(said: &str, label: &str) -> String {
@@ -855,24 +747,18 @@ fn said_last(said: &str, label: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
 
+    use atomos_qemu::machine::{
+        Accelerator, Bus, Capture, Card, Credential, Disk, Display, Format, Handed, Identity,
+        Network, Place, Port, Reboot, Serial, Start, Written, mebibytes,
+    };
+    use atomos_qemu::tpm::Tpm;
     use atomos_testkit::timeout::Timeout;
     use secrecy::SecretBox;
 
-    use super::{ASKED, Card, Emulator, Machine, Opened, Running, Typing, said_last};
-
-    /// What a machine is readied with: its variables at `/run`, as the
-    /// arguments are asserted, and its TPM a stand-in whose state is named
-    /// in a directory of the test's own -- it is taken away with it.
-    fn readied() -> (tempfile::TempDir, super::Readied) {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
-        let readied = super::Readied {
-            variables: PathBuf::from("/run/gw.vars.fd"),
-            emulator: stand_in_tpm(at.path()),
-        };
-        (at, readied)
-    }
+    use super::{ASKED, Emulator, Machine, Opened, Running, Typing, said_last};
 
     /// A process to stand for a machine's TPM, its state named in `at`.
     fn stand_in_tpm(at: &Path) -> Emulator {
@@ -912,12 +798,8 @@ mod tests {
         assert_eq!(Clock::named(Some("virtual")), Ok(Clock::Virtual));
         let why = Clock::named(Some("fast")).expect_err("no such clock");
         assert!(why.contains("\"fast\""), "{why}");
-        assert!(Clock::Real.accelerated().contains(&"-enable-kvm"));
-        assert!(
-            Clock::Virtual
-                .accelerated()
-                .contains(&"shift=auto,sleep=off")
-        );
+        assert_eq!(Clock::Real.accelerator(), Accelerator::Kvm);
+        assert_eq!(Clock::Virtual.accelerator(), Accelerator::Emulated);
         assert_eq!(Clock::Real.slower(), 1);
         // Twenty times on the virtual clock (measurement 0061).
         assert_eq!(Clock::Virtual.slower(), 20);
@@ -928,193 +810,196 @@ mod tests {
         variables: Vec::new(),
     };
 
-    #[test]
-    fn a_machine_s_disk_is_never_written_and_its_bound_cards_go_in_first() {
-        let machine = Machine {
+    /// A card on the wire `socket`, bound to `slot` where it is.
+    fn card(address: &str, slot: Option<u8>, socket: &str) -> Card {
+        Card {
+            address: address.parse().expect("a hardware address"),
+            slot,
+            network: Network::Stream {
+                socket: PathBuf::from(socket),
+                listens: false,
+            },
+            capture: None,
+        }
+    }
+
+    /// A machine called `gw` with nothing but its disk, in 1.5 GiB.
+    fn gateway(firmware: &super::Firmware) -> Machine<'_> {
+        Machine {
             name: "gw",
             disk: Path::new("/run/gw,1.disk.qcow2"),
-            disk_slot: 0x02,
-            memory: 1536,
+            memory: mebibytes(1536),
             clock: super::Clock::Real,
-            firmware: &FIRMWARE,
-            cards: vec![
-                Card {
-                    address: "52:54:00:00:30:01".to_owned(),
-                    slot: None,
-                    network: super::wire(Path::new("/run/wire0.sock"), false),
-                    dump: Some(PathBuf::from("/run/card0.pcap")),
-                },
-                Card {
-                    address: "52:54:00:a0:00:00".to_owned(),
-                    slot: Some(0x10),
-                    network: super::wire(Path::new("/run/wire1.sock"), false),
-                    dump: None,
-                },
-            ],
-            handed: vec![("claims", PathBuf::from("/run/claims"))],
+            firmware,
+            cards: Vec::new(),
+            handed: Vec::new(),
             vault: None,
             credentials: Vec::new(),
+            asked: false,
+            stood_in: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
+        let mut capturing = card("52:54:00:00:30:01", None, "/run/wire0.sock");
+        capturing.capture = Some(Capture {
+            file: PathBuf::from("/run/card0.pcap"),
+            length: super::super::traffic::KEPT,
+        });
+        let machine = Machine {
+            cards: vec![
+                capturing,
+                card("52:54:00:a0:00:00", Some(0x10), "/run/wire1.sock"),
+            ],
+            handed: vec![("claims", PathBuf::from("/run/claims"))],
             stood_in: vec![PathBuf::from("/run/standin0.raw")],
-            asked: Some(0x1d),
+            asked: true,
+            ..gateway(&FIRMWARE)
         };
-        let (_at, readied) = readied();
-        let arguments = machine
-            .arguments(
-                &readied,
-                (
-                    Path::new("/run/gw.serial.log"),
-                    Path::new("/run/gw.serial.sock"),
-                ),
-                (
-                    Path::new("/run/gw.asked.sock"),
-                    Path::new("/run/gw.qmp.sock"),
-                ),
-            )
-            .join(" ");
-        assert!(
-            arguments.contains("-qmp unix:/run/gw.qmp.sock,server=on,wait=off"),
-            "its hypervisor, which a disturbance asks: {arguments}"
-        );
-        assert!(
-            arguments
-                .contains("if=none,id=disk,format=qcow2,snapshot=on,file=/run/gw,,1.disk.qcow2"),
-            "{arguments}"
-        );
-        // Started from it, its one disk, as a machine starts from its own:
-        // no second disk the firmware names instead.
-        assert!(arguments.contains("virtio-blk-pci,drive=disk,bootindex=0,addr=0x02 "));
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        let described = machine.described(Path::new("/run"), Path::new("/run/gw.vars.fd"), &tpm);
         assert_eq!(
-            arguments.matches("virtio-blk-pci,drive=").count(),
-            2,
-            "{arguments}"
+            described,
+            atomos_qemu::machine::Machine {
+                accelerator: Accelerator::Kvm,
+                processors: NonZeroU32::MIN,
+                memory: mebibytes(1536),
+                identity: Identity::Virtual,
+                // A disturbance asks for a reboot in place where it wants one.
+                reboot: Reboot::Ends,
+                start: Start::Running,
+                // Its clock the host's, in UTC: `atomos test` sets none.
+                clock: None,
+                variables: PathBuf::from("/run/gw.vars.fd"),
+                // With its TPM (decision 0063), as the harness's.
+                tpm,
+                serial: Serial::Logged {
+                    log: PathBuf::from("/run/gw.serial.log")
+                },
+                monitor: PathBuf::from("/run/gw.qmp.sock"),
+                disks: vec![
+                    // Its one disk, never written, and first in the
+                    // firmware's order: no disk stood in for a mount is
+                    // tried before it.
+                    Disk {
+                        file: PathBuf::from("/run/gw,1.disk.qcow2"),
+                        format: Format::Qcow2,
+                        bus: Bus::Virtio,
+                        slot: None,
+                        serial: None,
+                        written: Written::Discarded,
+                        boot_order: Some(0),
+                    },
+                    // The disk standing for a file system it mounts by its
+                    // label, written.
+                    Disk {
+                        file: PathBuf::from("/run/standin0.raw"),
+                        format: Format::Raw,
+                        bus: Bus::Virtio,
+                        slot: None,
+                        serial: None,
+                        written: Written::Kept,
+                        boot_order: None,
+                    },
+                ],
+                cards: machine.cards.clone(),
+                handed: vec![Handed {
+                    name: "claims".to_owned(),
+                    file: PathBuf::from("/run/claims")
+                }],
+                credentials: Vec::new(),
+                // A line to its daemon.
+                ports: vec![Port {
+                    name: "org.atomos.testd".to_owned(),
+                    socket: PathBuf::from("/run/gw.asked.sock")
+                }],
+                display: Display::None,
+            }
         );
-        let bound = arguments
-            .find("mac=52:54:00:a0:00:00,speed=1000,duplex=full,addr=0x10")
-            .expect("the bound card");
-        let anywhere = arguments
-            .find("mac=52:54:00:00:30:01,speed=1000,duplex=full ")
-            .or_else(|| arguments.find("mac=52:54:00:00:30:01,speed=1000,duplex=full"))
-            .expect("the other");
-        assert!(bound < anywhere, "the card bound to a slot is put in first");
-        // The disk standing for a file system it mounts by its label, after
-        // every card, in no slot of its own, and written.
-        let standin = arguments
-            .find(
-                "-drive if=none,id=standin0,format=raw,file=/run/standin0.raw -device \
-                   virtio-blk-pci,drive=standin0 ",
-            )
-            .expect("the stand-in disk");
-        assert!(anywhere < standin, "{arguments}");
-        assert!(
-            arguments
-                .contains("stream,server=off,addr.type=unix,addr.path=/run/wire1.sock,id=card1")
-        );
-        assert!(arguments.contains("-fw_cfg name=opt/org.atomos/claims,file=/run/claims"));
+        // Its disk in the first slot, the stand-in after it, the bound card
+        // in its slot, the other card after the disks, and the line where no
+        // disk or card goes.
+        let slots = described.slots().expect("placed");
+        assert_eq!(slots.disks, [Place::Virtio(0x02), Place::Virtio(0x03)]);
+        assert_eq!(slots.cards, [0x04, 0x10]);
+        assert_eq!(slots.ports, Some(0x1e));
         // Every frame of the card the run looks through kept, as far as its
-        // first bytes; none of the other's.
-        assert!(
-            arguments.contains(
-                "-object filter-dump,id=dump0,netdev=card0,maxlen=128,file=/run/card0.pcap"
-            ),
-            "{arguments}"
-        );
-        assert!(!arguments.contains("id=dump1"), "{arguments}");
-        assert!(arguments.contains("-m 1536"));
-        // On its firmware, its variables its own.
-        assert!(arguments.starts_with(&atomos_qemu::firmware().join(" ")));
-        assert!(arguments.contains("-drive if=pflash,format=raw,unit=1,file=/run/gw.vars.fd"));
-        assert!(arguments.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
-        // With its TPM (decision 0063): every machine, as the harness's.
-        assert!(
-            arguments.contains(&readied.emulator.tpm.attached().join(" ")),
-            "{arguments}"
-        );
-        assert!(!arguments.contains("-smbios"));
-        // A line to its daemon, in the slot it was given.
-        assert!(
-            arguments.contains(
-                "-chardev socket,id=asked,path=/run/gw.asked.sock,server=on,wait=off -device \
-                 virtio-serial-pci,addr=0x1d -device \
-                 virtserialport,chardev=asked,name=org.atomos.testd"
-            ),
-            "{arguments}"
+        // first bytes.
+        assert_eq!(
+            described.cards[0].capture,
+            Some(Capture {
+                file: PathBuf::from("/run/card0.pcap"),
+                length: 128
+            })
         );
     }
 
     #[test]
+    fn a_machine_whose_slots_clash_is_not_started() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let firmware = super::Firmware {
+            variables: b"the store".to_vec(),
+        };
+        let machine = Machine {
+            cards: vec![
+                card("52:54:00:00:30:01", Some(0x10), "/run/wire0.sock"),
+                card("52:54:00:00:30:02", Some(0x10), "/run/wire1.sock"),
+            ],
+            ..gateway(&firmware)
+        };
+        let refused = machine
+            .start(temporary.path())
+            .expect_err("two cards in one slot")
+            .to_string();
+        assert_eq!(refused, "gw: card 0 and card 1 are both bound to slot 0x10");
+    }
+
+    #[test]
     fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
-        let machine = |vault| Machine {
-            name: "gw",
-            disk: Path::new("/images/gw.qcow2"),
-            disk_slot: 0x02,
-            memory: 1536,
-            clock: super::Clock::Real,
-            firmware: &FIRMWARE,
-            cards: Vec::new(),
-            handed: Vec::new(),
-            vault: Some(vault),
-            credentials: Vec::new(),
-            stood_in: Vec::new(),
-            asked: None,
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        let described = |vault, credentials: Vec<PathBuf>| {
+            Machine {
+                vault: Some(vault),
+                credentials,
+                ..gateway(&FIRMWARE)
+            }
+            .described(Path::new("/run"), Path::new("/run/gw.vars.fd"), &tpm)
         };
-        let (_at, readied) = readied();
-        let arguments = |vault| {
-            machine(vault)
-                .arguments(
-                    &readied,
-                    (
-                        Path::new("/run/gw.serial.log"),
-                        Path::new("/run/gw.serial.sock"),
-                    ),
-                    (
-                        Path::new("/run/gw.asked.sock"),
-                        Path::new("/run/gw.qmp.sock"),
-                    ),
-                )
-                .join(" ")
-        };
-        // And a credential of the run's own beside it: the claims left out
-        // (Q-187), from a file as well.
-        let mut leaving = machine(Opened::Credential(Path::new("/run/vault.credential")));
-        leaving.credentials = vec![std::path::PathBuf::from("/run/left-out.credential")];
-        let both = leaving
-            .arguments(
-                &readied,
-                (
-                    Path::new("/run/gw.serial.log"),
-                    Path::new("/run/gw.serial.sock"),
-                ),
-                (
-                    Path::new("/run/gw.asked.sock"),
-                    Path::new("/run/gw.qmp.sock"),
-                ),
-            )
-            .join(" ");
-        assert!(
-            both.contains(
-                "-smbios type=11,path=/run/vault.credential -smbios \
-                 type=11,path=/run/left-out.credential"
-            ),
-            "{both}"
-        );
         // The passphrase in a file only this user reads, never on the
-        // command line every user of the machine can.
-        let credited = arguments(Opened::Credential(Path::new("/run/vault.credential")));
-        assert!(
-            credited.contains("-smbios type=11,path=/run/vault.credential"),
-            "{credited}"
+        // command line every user of the machine can -- and a credential of
+        // the run's own beside it, the claims left out (Q-187), from a file
+        // as well.
+        let credited = described(
+            Opened::Credential(Path::new("/run/vault.credential")),
+            vec![PathBuf::from("/run/left-out.credential")],
         );
-        assert!(credited.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
+        assert_eq!(
+            credited.credentials,
+            [
+                Credential::File(PathBuf::from("/run/vault.credential")),
+                Credential::File(PathBuf::from("/run/left-out.credential"))
+            ]
+        );
+        assert_eq!(
+            credited.serial,
+            Serial::Logged {
+                log: PathBuf::from("/run/gw.serial.log")
+            }
+        );
         let line = SecretBox::new(Box::from("the run's passphrase"));
-        let typed = arguments(Opened::Typed(&line));
-        assert!(
-            typed.contains(
-                "-chardev socket,id=serial,path=/run/gw.serial.sock,server=on,wait=off,\
-                 logfile=/run/gw.serial.log"
-            ),
-            "{typed}"
+        let typed = described(Opened::Typed(&line), Vec::new());
+        assert_eq!(
+            typed.serial,
+            Serial::Socket {
+                socket: PathBuf::from("/run/gw.serial.sock"),
+                log: PathBuf::from("/run/gw.serial.log"),
+                listens: true,
+            }
         );
-        assert!(!typed.contains("the run's passphrase") && !typed.contains("-smbios"));
+        assert_eq!(typed.credentials, []);
+        let told = typed.arguments().expect("told").join(" ");
+        assert!(!told.contains("the run's passphrase"), "{told}");
     }
 
     #[test]
@@ -1215,17 +1100,7 @@ mod tests {
         };
         let named = |name| Machine {
             name,
-            disk: Path::new("/images/gw.qcow2"),
-            disk_slot: 0x02,
-            memory: 1536,
-            clock: super::Clock::Real,
-            firmware: &firmware,
-            cards: Vec::new(),
-            handed: Vec::new(),
-            vault: None,
-            credentials: Vec::new(),
-            stood_in: Vec::new(),
-            asked: None,
+            ..gateway(&firmware)
         };
         let machine = named("gw");
         // What a start of the same machine before left of its TPM: a
@@ -1322,7 +1197,7 @@ mod tests {
         let (there, gone) = (there.display().to_string(), gone.display().to_string());
         assert_eq!(
             super::absent(&[
-                (&there, "qemu-system-x86"),
+                (&there, atomos_qemu::machine::QEMU_PACKAGE),
                 (&gone, "swtpm"),
                 // A directory is no program.
                 (&directory, "ovmf"),
@@ -1337,7 +1212,10 @@ mod tests {
         assert_eq!(
             super::NEEDED,
             [
-                (atomos_qemu::QEMU, "qemu-system-x86"),
+                (
+                    atomos_qemu::machine::QEMU,
+                    atomos_qemu::machine::QEMU_PACKAGE
+                ),
                 (atomos_qemu::tpm::SWTPM, "swtpm"),
                 (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
                 (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),

@@ -544,6 +544,7 @@ name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-qemu",
  "atomos-testkit",
  "openssl",
  "proptest",
@@ -556,6 +557,7 @@ name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "hex",
  "proptest",
  "tempfile",
  "thiserror",
@@ -665,7 +667,9 @@ dependencies = [
  "atomos-oci",
  "atomos-qemu",
  "liblzma",
+ "proptest",
  "rustix",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tracing",

@@ -9,7 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::qemu::{Card, Disk, Machine, plain};
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, plain};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, ESCROW};
@@ -44,18 +45,18 @@ fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
         &[PASSPHRASE],
     );
     let own = vault_secret(at, "passphrase_pooled");
-    let (machine, port) = with_ssh_forwarded(|netdev| {
-        Machine::boot_disk_credited(
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
-            Disk::of(&started_from(at)).asked(at),
             at,
-            2048,
-            &[Card {
-                mac: "52:54:00:00:04:03",
-                netdev,
-                slot: Some(0x10),
-            }],
-            &[("atomos.vault", own.as_str())],
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
+                credentials: vec![credential("atomos.vault", &own)],
+                ports: vec![asked(at)],
+                ..described(at)
+            },
         )
     });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));

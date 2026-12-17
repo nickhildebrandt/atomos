@@ -342,6 +342,19 @@ pub(crate) fn pool_listed(pool: &str, disks: u32) -> String {
     atomos_image::disk::members_list(&members)
 }
 
+/// The disks of a machine started from `disk` with the pool members
+/// `members` beside it ([`pool_disks`]), each a virtio disk after its own.
+pub(crate) fn beside_its_own(
+    disk: &std::path::Path,
+    members: &[std::path::PathBuf],
+) -> Vec<atomos_qemu::machine::Disk> {
+    std::iter::once(atomos_testkit::qemu::booted_from(disk))
+        .chain(members.iter().enumerate().map(|(n, member)| {
+            atomos_testkit::qemu::beside(member, atomos_qemu::machine::Bus::Virtio, n)
+        }))
+        .collect()
+}
+
 /// A disk for each of the `disks` members of the pool `pool`, in `at`: as
 /// the installer marks a disk beside the one that boots -- one partition of
 /// atomos's member type named `<pool>:<n>`, and nothing else -- which the

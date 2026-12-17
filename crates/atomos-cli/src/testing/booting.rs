@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::schema::vault::Unlock;
 use atomos_output::Output;
+use atomos_qemu::machine::{Capture, Card, HardwareAddress, Network};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use super::building::{fitted_for_a_test, over};
@@ -20,8 +21,8 @@ use super::telling::{
     Counting, Telling, answer_told, answered_by_the_machines, asked_once, last_said, operators_step,
 };
 use super::{
-    ANSWERING, Beside, Besides, Boot, Carried, PROBER_DISK_SLOT, PROBER_MEMORY, PROBING, STANDING,
-    Shadow, Wiring, disturbing, plan, qemu, report, switch,
+    ANSWERING, Beside, Besides, Boot, Carried, PROBER_MEMORY, PROBING, STANDING, Shadow, Wiring,
+    disturbing, plan, qemu, report, switch,
 };
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
@@ -126,7 +127,7 @@ impl Boot<'_> {
             all.push((neighbour.name.as_str(), wires));
         }
         let segments = plan::segments(&all, &mut taken).map_err(|why| anyhow!(why))?;
-        let mut cards: Vec<Vec<Option<qemu::Card>>> = all[1..]
+        let mut cards: Vec<Vec<Option<Card>>> = all[1..]
             .iter()
             .map(|(_, wires)| vec![None; wires.len()])
             .collect();
@@ -164,33 +165,29 @@ impl Boot<'_> {
                     "{}\t{}\tuntagged",
                     segment.name, segment.prober
                 );
-                besides.world_cards.push(qemu::Card {
-                    address: segment.prober.clone(),
+                besides.world_cards.push(Card {
+                    address: address(&segment.prober)?,
                     slot: None,
-                    network: switch.netdev(prober).to_owned(),
-                    dump: None,
+                    network: switch.network(prober),
+                    capture: None,
                 });
             }
             for (port, (machine, wire)) in segment.ports.iter().enumerate() {
                 if *machine == 0 {
-                    besides.overrides.insert(
-                        *wire,
-                        (
-                            switch.netdev(port).to_owned(),
-                            switch.netdev(prober).to_owned(),
-                        ),
-                    );
+                    besides
+                        .overrides
+                        .insert(*wire, (switch.network(port), switch.network(prober)));
                     continue;
                 }
                 let on = &all[*machine].1[*wire];
-                cards[machine - 1][*wire] = Some(qemu::Card {
-                    address: on.card.clone(),
+                cards[machine - 1][*wire] = Some(Card {
+                    address: address(&on.card)?,
                     slot: match on.placed {
                         plan::Placed::Slot(slot) => Some(slot),
                         plan::Placed::Anywhere => None,
                     },
-                    network: switch.netdev(port).to_owned(),
-                    dump: None,
+                    network: switch.network(port),
+                    capture: None,
                 });
             }
             besides.switches.push(switch);
@@ -200,7 +197,6 @@ impl Boot<'_> {
             .map(|cards| cards.into_iter().flatten().collect())
             .collect();
         besides.provided = self.provided(&all);
-        besides.wires = all.into_iter().skip(1).map(|(_, wires)| wires).collect();
         (besides.world, besides.certified) = self.worlds();
         Ok(besides)
     }
@@ -456,12 +452,7 @@ impl Boot<'_> {
     /// its files in `at`, a directory of their own ([`beside`]).
     fn neighbours_started(&self, at: &Path, besides: &Besides) -> Result<Vec<qemu::Running>> {
         let mut running = Vec::with_capacity(self.neighbours.len());
-        for ((neighbour, wires), cards) in self
-            .neighbours
-            .iter()
-            .zip(&besides.wires)
-            .zip(&besides.cards)
-        {
+        for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
             let carried = &neighbour.carried;
             // As its own test boots it: made for a test, which trusts the
             // world the prober signs and certifies -- a router as it ships
@@ -475,7 +466,6 @@ impl Boot<'_> {
                     self.testd,
                 )?)?
             };
-            let disk_slot = plan::disk_slot(wires).map_err(|why| anyhow!(why))?;
             let disk = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.passphrase) {
@@ -508,7 +498,6 @@ impl Boot<'_> {
             let machine = qemu::Machine {
                 name: &neighbour.name,
                 disk: &disk,
-                disk_slot,
                 memory: carried.memory,
                 clock: qemu::Clock::under_test(),
                 firmware: neighbour.enrolled.firmware(),
@@ -520,7 +509,7 @@ impl Boot<'_> {
                 // under test is given them: its pools wait a minute at boot
                 // for the members its ESP lists, where none come.
                 stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
-                asked: None,
+                asked: false,
             };
             running.push(
                 machine
@@ -602,28 +591,46 @@ fn probers_cards(
         beyond,
     }: &Wiring<'_>,
     wire: &dyn Fn(usize) -> PathBuf,
-) -> Vec<qemu::Card> {
+) -> Result<Vec<Card>> {
     carried
         .wires
         .iter()
         .enumerate()
-        .map(|(index, on)| qemu::Card {
-            address: on.prober.clone(),
-            slot: None,
-            network: overrides.get(&index).map_or_else(
-                || {
-                    providers
-                        .iter()
-                        .find(|(at, _)| *at == index)
-                        .and_then(|(_, provider)| provider.beyond_netdev())
-                        .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned)
-                },
-                |(_, theirs)| theirs.clone(),
-            ),
-            dump: None,
+        .map(|(index, on)| {
+            Ok(Card {
+                address: address(&on.prober)?,
+                slot: None,
+                network: overrides.get(&index).map_or_else(
+                    || {
+                        providers
+                            .iter()
+                            .find(|(at, _)| *at == index)
+                            .and_then(|(_, provider)| provider.beyond())
+                            .map_or_else(
+                                || Network::Stream {
+                                    socket: wire(index),
+                                    listens: true,
+                                },
+                                Clone::clone,
+                            )
+                    },
+                    |(_, theirs)| theirs.clone(),
+                ),
+                capture: None,
+            })
         })
-        .chain(beyond.iter().cloned())
+        .chain(beyond.iter().cloned().map(Ok))
         .collect()
+}
+
+/// A card's hardware address as the plan writes one, which it drew or
+/// found in the settings as the description takes one.
+///
+/// # Errors
+///
+/// It is none: a plan of another rule than the description's.
+fn address(written: &str) -> Result<HardwareAddress> {
+    Ok(written.parse()?)
 }
 
 /// The image under test, booted from `disk` with a card on each wire, and
@@ -646,7 +653,7 @@ fn machines<'a>(
         memory,
         asked,
         capture,
-    ): (Wiring<'_>, Option<u64>, bool, bool),
+    ): (Wiring<'_>, Option<std::num::NonZeroU64>, bool, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
     // A wire a provider stands on is two: the image's card on the provider's,
@@ -657,11 +664,9 @@ fn machines<'a>(
             .find(|(on, _)| *on == index)
             .map(|(_, provider)| provider)
     };
-    let disk_slot = plan::disk_slot(&carried.wires).map_err(|why| anyhow!(why))?;
     let image = qemu::Machine {
         name: "image",
         disk,
-        disk_slot,
         memory: memory.unwrap_or(carried.memory),
         clock: qemu::Clock::under_test(),
         firmware,
@@ -669,39 +674,43 @@ fn machines<'a>(
             .wires
             .iter()
             .enumerate()
-            .map(|(index, on)| qemu::Card {
-                address: on.card.clone(),
-                slot: match on.placed {
-                    plan::Placed::Slot(slot) => Some(slot),
-                    plan::Placed::Anywhere => None,
-                },
-                // A switch's port where another machine shares the wire.
-                network: overrides.get(&index).map_or_else(
-                    || {
-                        provider(index).map_or_else(
-                            || qemu::wire(&wire(index), false),
-                            |provider| provider.netdev().to_owned(),
-                        )
+            .map(|(index, on)| {
+                Ok(Card {
+                    address: address(&on.card)?,
+                    slot: match on.placed {
+                        plan::Placed::Slot(slot) => Some(slot),
+                        plan::Placed::Anywhere => None,
                     },
-                    |(ours, _)| ours.clone(),
-                ),
-                dump: capture.then(|| run.join(format!("card{index}.pcap"))),
+                    // A switch's port where another machine shares the wire.
+                    network: overrides.get(&index).map_or_else(
+                        || {
+                            provider(index).map_or_else(
+                                || Network::Stream {
+                                    socket: wire(index),
+                                    listens: false,
+                                },
+                                |provider| provider.card().clone(),
+                            )
+                        },
+                        |(ours, _)| ours.clone(),
+                    ),
+                    capture: capture.then(|| Capture {
+                        file: run.join(format!("card{index}.pcap")),
+                        length: super::traffic::KEPT,
+                    }),
+                })
             })
-            .collect(),
+            .collect::<Result<_>>()?,
         handed: Vec::new(),
         vault,
         credentials,
         stood_in: Vec::new(),
-        asked: asked
-            .then(|| plan::asked_slot(&carried.wires, &[disk_slot]))
-            .transpose()
-            .map_err(|why| anyhow!(why))?,
+        asked,
     };
     let prober = match prober {
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
             name: "prober",
             disk,
-            disk_slot: PROBER_DISK_SLOT,
             memory: PROBER_MEMORY,
             clock: qemu::Clock::Real,
             firmware,
@@ -713,7 +722,7 @@ fn machines<'a>(
                     beyond,
                 },
                 &wire,
-            ),
+            )?,
             handed: handed(run, carried, asking, keys)?,
             vault: None,
             credentials: Vec::new(),
@@ -721,7 +730,7 @@ fn machines<'a>(
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
             stood_in: Vec::new(),
-            asked: Some(plan::asked_slot(&[], &[PROBER_DISK_SLOT]).map_err(|why| anyhow!(why))?),
+            asked: true,
         }),
         None => None,
     };
@@ -886,6 +895,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
+    use atomos_qemu::machine::{Card, Network};
+    use secrecy::SecretBox;
+
     use super::super::tests::{wire, wired};
 
     #[test]
@@ -928,12 +940,16 @@ mod tests {
                 wire("52:54:00:00:00:04", "lan"),
             ],
         );
-        let overrides = BTreeMap::from([(1, ("ours".to_owned(), "theirs".to_owned()))]);
-        let beyond = [super::qemu::Card {
-            address: "52:54:00:00:00:06".to_owned(),
+        let switched = |port: &str| Network::Datagram {
+            local: PathBuf::from(format!("/run/{port}.card.sock")),
+            remote: PathBuf::from(format!("/run/{port}.switch.sock")),
+        };
+        let overrides = BTreeMap::from([(1, (switched("ours"), switched("theirs")))]);
+        let beyond = [Card {
+            address: super::address("52:54:00:00:00:06").expect("an address"),
             slot: None,
-            network: "beyond".to_owned(),
-            dump: None,
+            network: switched("beyond"),
+            capture: None,
         }];
         let cards = super::probers_cards(
             &carried,
@@ -943,27 +959,166 @@ mod tests {
                 beyond: &beyond,
             },
             &|index| PathBuf::from(format!("/run/wire{index}.sock")),
-        );
-        let seen: Vec<(&str, &str)> = cards
+        )
+        .expect("the plan's addresses");
+        let seen: Vec<(String, &Network)> = cards
             .iter()
-            .map(|card| (card.address.as_str(), card.network.as_str()))
+            .map(|card| (card.address.to_string(), &card.network))
             .collect();
         assert_eq!(
             seen,
             [
                 (
-                    "52:54:00:00:00:02",
-                    super::qemu::wire(Path::new("/run/wire0.sock"), true).as_str()
+                    "52:54:00:00:00:02".to_owned(),
+                    &Network::Stream {
+                        socket: PathBuf::from("/run/wire0.sock"),
+                        listens: true
+                    }
                 ),
-                ("52:54:00:00:00:04", "theirs"),
-                ("52:54:00:00:00:06", "beyond"),
+                ("52:54:00:00:00:04".to_owned(), &switched("theirs")),
+                ("52:54:00:00:00:06".to_owned(), &switched("beyond")),
             ]
         );
         assert!(
             cards
                 .iter()
-                .all(|card| card.slot.is_none() && card.dump.is_none())
+                .all(|card| card.slot.is_none() && card.capture.is_none())
         );
+        // A plan of another rule than the description's: said.
+        let refused = atomos_journal::said(
+            super::address("52:54:00:00:00:0G")
+                .expect_err("no address")
+                .as_ref(),
+        );
+        assert!(
+            refused.starts_with("\"52:54:00:00:00:0G\" is no hardware address"),
+            "{refused}"
+        );
+    }
+
+    /// What `machine` tells QEMU, one argument a line and its run's
+    /// directory `run` said as `<run>`, held to the golden copy `case` in
+    /// `tests/golden/machine/`; with `ATOMOS_BLESS=1` written as it is
+    /// instead, for its diff to be read. What each copy changed of the
+    /// command lines before the description is in that directory's README.
+    fn golden(case: &str, run: &Path, machine: &atomos_qemu::machine::Machine) {
+        let run = run.display().to_string();
+        let mut written = machine
+            .arguments()
+            .expect("a machine QEMU can be told of")
+            .join("\n")
+            .replace(&run, "<run>");
+        written.push('\n');
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/machine")
+            .join(case);
+        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+            std::fs::write(&path, written).expect("the golden copy");
+            return;
+        }
+        let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+            panic!(
+                "{} is not there: write it with ATOMOS_BLESS=1 and read it",
+                path.display()
+            )
+        });
+        assert!(
+            expected == written,
+            "what QEMU is told of {case} is other than {} holds; if that is meant, \
+             ATOMOS_BLESS=1 writes it again, for its diff to be read\n{written}",
+            path.display()
+        );
+    }
+
+    #[test]
+    fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
+        // As a run describes them: the image on a wire it is bound to by
+        // its card's address and one bound to a slot, which another machine
+        // shares through a switch; every frame of its cards kept; its vault
+        // opened by a credential, the claims left out another; a line to its
+        // daemon; a disk stood in for a file system it mounts. And the
+        // prober on the other end of each wire, handed what it asks by.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let mut carried = wired(
+            "",
+            "",
+            vec![
+                wire("52:54:00:a1:00:00", "wan"),
+                super::plan::Wire {
+                    placed: super::plan::Placed::Slot(0x10),
+                    card: "52:54:00:a0:00:00".to_owned(),
+                    ..wire("52:54:00:a1:00:01", "lan")
+                },
+            ],
+        );
+        carried.mounts = vec![atomos_config::expectations::wire::StandIn {
+            by_uuid: false,
+            name: "atomos-work".to_owned(),
+            subvolume: None,
+            path: "/srv/work".to_owned(),
+        }];
+        let switched = |port: &str| Network::Datagram {
+            local: run.join(format!("lan-{port}.card.sock")),
+            remote: run.join(format!("lan-{port}.switch.sock")),
+        };
+        let overrides = BTreeMap::from([(1, (switched("0"), switched("1")))]);
+        let firmware = super::qemu::Firmware {
+            variables: Vec::new(),
+        };
+        let (image_disk, prober_disk) =
+            (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
+        let credential = run.join("vault.credential");
+        let (image, prober) = super::machines(
+            &carried,
+            (run, &firmware),
+            (
+                &image_disk,
+                Some(super::qemu::Opened::Credential(&credential)),
+                vec![run.join("left-out.credential")],
+            ),
+            Some((&prober_disk, &firmware, "image", super::Beside::default())),
+            (
+                super::Wiring {
+                    providers: &[],
+                    overrides: &overrides,
+                    beyond: &[],
+                },
+                None,
+                true,
+                true,
+            ),
+        )
+        .expect("both machines");
+        let mut image = image;
+        image.clock = super::qemu::Clock::Real;
+        image.stood_in = carried
+            .stood_in(run, "image", "the image")
+            .expect("its stand-in");
+        let described = |machine: &super::qemu::Machine<'_>| {
+            let tpm = atomos_qemu::tpm::Tpm::named(run, &format!("{}.tpm", machine.name))
+                .expect("a name");
+            machine.described(run, &run.join(format!("{}.vars.fd", machine.name)), &tpm)
+        };
+        golden("image-under-test", run, &described(&image));
+        golden("prober", run, &described(&prober.expect("a prober")));
+        // A machine of the project's beside it is told as the image is,
+        // from what it is: on the virtual clock, its passphrase typed at its
+        // console, nothing of its frames kept, and no line to its daemon.
+        let line = SecretBox::new(Box::from("its passphrase"));
+        let neighbour = super::qemu::Machine {
+            name: "files",
+            clock: super::qemu::Clock::Virtual,
+            vault: Some(super::qemu::Opened::Typed(&line)),
+            credentials: Vec::new(),
+            asked: false,
+            cards: vec![Card {
+                capture: None,
+                ..image.cards[1].clone()
+            }],
+            ..image
+        };
+        golden("neighbour", run, &described(&neighbour));
     }
 
     #[test]

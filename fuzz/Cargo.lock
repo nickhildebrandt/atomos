@@ -321,6 +321,7 @@ name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-qemu",
  "openssl",
  "secrecy",
 ]
@@ -329,6 +330,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "thiserror",
 ]
 

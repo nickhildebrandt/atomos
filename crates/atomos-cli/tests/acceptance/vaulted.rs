@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_pppoe::{Concentrator, Proof, Terms};
-use atomos_testkit::qemu::Card;
+use atomos_qemu::machine::Card;
+use atomos_testkit::qemu::{card, user_network};
 
 use super::atomos_test::{FIREWALL_ANSWERS, atomos_test_told};
 use super::building::built_answering;
@@ -24,19 +25,15 @@ const VAULTED_CONFIGURATION: &str = "data/machines/vaulted/vaulted.atomos.yaml";
 /// Its one card, in the slot its configuration names: on QEMU's own network
 /// where nothing is to answer it, as for a machine that halts before its
 /// network comes up.
-pub(crate) const VAULTED_CARD: Card<'static> = Card {
-    mac: "52:54:00:00:03:01",
-    netdev: "user,ipv6=off",
-    slot: Some(0x10),
-};
+pub(crate) fn vaulted_card() -> Card {
+    card("52:54:00:00:03:01", Some(0x10), user_network())
+}
 
 /// The vaulted machine's office, which nothing but the machine is on: what
 /// its `WireGuard` access beside the wire is asked about is the machine's.
-pub(crate) const VAULTED_OFFICE: Card<'static> = Card {
-    mac: "52:54:00:00:03:02",
-    netdev: "user,ipv6=off",
-    slot: Some(0x11),
-};
+pub(crate) fn vaulted_office() -> Card {
+    card("52:54:00:00:03:02", Some(0x11), user_network())
+}
 
 /// The provider its PPPoE session dials: the account the fixture names, and
 /// the password the test puts in its vault -- the only ones it lets in, by

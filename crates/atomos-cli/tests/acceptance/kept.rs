@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use atomos_qemu::machine::{Forward, Network};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
 
@@ -76,10 +77,17 @@ pub(crate) const KEPT_CLAIMS: &[&str] = &[
 /// and that port, once QEMU's own socket listens on it
 /// (`atomos_testkit::listening`): a port found free can be another's by the
 /// time QEMU binds it, and QEMU then ends and is started again on another.
-pub(crate) fn with_ssh_forwarded(boot: impl Fn(&str) -> Machine) -> (Machine, u16) {
+pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
     listening::started(
         Transport::Tcp,
-        |port| boot(&format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22")),
+        |port| {
+            boot(Network::User {
+                forwards: vec![Forward {
+                    host: port,
+                    guest: 22,
+                }],
+            })
+        },
         Machine::pid,
     )
     .expect("QEMU forwards a port of its own to the machine's sshd")

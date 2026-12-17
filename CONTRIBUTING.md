@@ -471,7 +471,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns` and `atomos-scan` ask over |
-| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, every machine's TPM, manufactured as a PC's, where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
@@ -581,15 +581,28 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   checker's handshake (Q-249), which offers what the policy refuses, is not
   in it but in `atomos-testd`'s program, which no crate can link.
 - `atomos-pppoe` depends on nothing of this project but
-  `atomos-cryptography`'s randomness. It is the world outside an
-  image, simulated (§7): a test stands it in front of a network the image
-  dials, and nothing it does reaches into what it tests.
+  `atomos-cryptography`'s randomness and `atomos-qemu`'s description of a
+  machine, by which it says what a card is plugged into to reach it. It is
+  the world outside an image, simulated (§7): a test stands it in front of
+  a network the image dials, and nothing it does reaches into what it
+  tests.
 - `atomos-qemu` depends on nothing of this project. It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
-  installs them, the variables that firmware starts with, a project's db
+  installs them, the machine described once (`machine`: its processors,
+  memory, disks, cards, slots and identity) and told to QEMU by one
+  function, the variables that firmware starts with, a project's db
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
   buttons and cables are worked over -- and two sides start one: `atomos
-  test` (§15.9) and the harness.
+  test` (§15.9) and the harness. Neither writes a word of QEMU's command
+  line of its own, and nothing else in the project does: a switch or a
+  provider a card is plugged into hands what the card is plugged into, as
+  the description says it, and the description tells QEMU. The `contract`
+  stage holds it (`check_one_hypervisor_command_line`): no source but
+  `atomos_qemu::machine` names an option of QEMU's command line or starts
+  QEMU by its program's name, tests and CI scripts among them, but those
+  `ci/qemu-command-lines.tsv` lists with why -- the CI's Debian cloud host,
+  which is no atomos machine, and an operator's error message -- a list
+  that only shrinks.
   The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-hardware` depends on nothing of this project. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
@@ -4048,9 +4061,10 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
    its TPM emulator with what manufactures it, one file --
    `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
    `SWTPM_SETUP` and nothing else, as the contract stage holds it -- whose
-   paths, and what QEMU, `swtpm` and `swtpm_setup` are told of a TPM, are
-   named once, in `atomos-qemu`, by which the acceptance tests' harness
-   starts its machines too; and the command says what is
+   paths, what QEMU is told of a machine and what `swtpm` and
+   `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
+   (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'
+   harness starts its machines too; and the command says what is
    missing, and that KVM is, before it builds anything. No build starts
    QEMU: an image is built without it.
 
