@@ -55,19 +55,30 @@ writes into the project's repository.
 ## Joining and leaving
 
 ```
-ada$  atomos init --administrator ada          # the project, ada its first
-anna$ atomos admin init anna                   # anna asks; commit and push
-ada$  atomos admin add anna                    # ada admits her; commit and push
-ada$  atomos admin remove anna                 # anna leaves
+ada$  atomos init --administrator ada --mail ada@example.org   # ada its first, `full`
+anna$ atomos admin init anna --mail anna@example.org           # anna asks; commit and push
+ada$  atomos admin add anna --right full                       # ada admits her; commit and push
+ada$  atomos admin rights anna --right diagnostics             # ada narrows what anna holds
+ada$  atomos admin remove anna                                 # anna leaves
 ```
 
-`add` is the admitter's key signing the new entry, and the vault encrypted
-to the new key as well; `--key` lists and admits a person in one step from
+Each administrator holds rights of atomos's fixed catalogue ([decision
+0096](../decisions/0096-the-administrators-rights.md)): `full`, which the
+first administrator holds, or any of `rollout`, `enrol`, `diagnostics` and
+`lock`, each for the whole project or `:machines=` or `:sites=` and their
+names. Only an administrator who holds `full` -- an owner -- admits,
+re-appoints and removes another, publishes and opens the vault.
+
+`add` is the admitter's key signing the new entry and then its appointment
+-- mail, `--external`, every `--right` -- and, where it grants `full`, the
+vault encrypted to the new key as well; `--key` lists and admits a person in one step from
 the public key they sent. `remove` takes the entry out, re-signs with the
 remover's key every admission the removed one made (the remover becomes
 the first where the removed one was), encrypts the vault anew to a new key
 for those who stay, and lists every entry of the vault with how it is made
-anew. An administrator is removed by another.
+anew. An administrator is removed by an owner; one who admitted nobody,
+founded nothing and signed nothing of the recovery key may remove
+themselves, at once.
 
 ## Renewing a key
 
@@ -195,10 +206,10 @@ administrator is gone: a key lost, a person who left, a laptop wiped. The
 vault is encrypted to it, and it admits an administrator.
 
 ```
-ada$  atomos init --administrator ada         # prints the recovery key, once
+ada$  atomos init --administrator ada --mail ada@example.org   # prints the recovery key, once
       ...every administrator gone...
-bert$ atomos admin init bert                  # bert asks; commit and push
-bert$ atomos admin add --recovery bert        # the paper typed in: bert admitted
+bert$ atomos admin init bert --mail bert@example.org           # bert asks; commit and push
+bert$ atomos admin add --recovery bert --right full            # the paper typed in: bert admitted
 bert$ atomos admin remove ada                 # the key that was lost, taken out
 ```
 

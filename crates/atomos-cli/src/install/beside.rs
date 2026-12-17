@@ -1283,7 +1283,10 @@ pub(crate) mod tests {
             expires: "2027-12-01".parse().expect("a day"),
         };
         let signature = nick
-            .admitted_by(&key)
+            .admitted_by(
+                &key,
+                &atomos_vault::administrator::Appointment::owner("nick@example.org"),
+            )
             .expect("signed")
             .to_string()
             .lines()
@@ -1292,9 +1295,10 @@ pub(crate) mod tests {
             at.join("atomos.project.yaml"),
             format!(
                 "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
-                 - name: laptop\n    instances: one\nadministrators:\n  - name: nick\n    key: \
-                 {}\n    created: 2026-12-01\n    expires: 2027-12-01\n    admitted:\n      by: \
-                 nick\n      signature: |\n{signature}",
+                 - name: laptop\n    instances: one\nadministrators:\n  - name: nick\n    mail: \
+                 nick@example.org\n    key: {}\n    created: 2026-12-01\n    expires: 2027-12-01\n    \
+                 rights:\n      - right: full\n    admitted:\n      by: nick\n      signature: \
+                 |\n{signature}",
                 nick.key
             ),
         )

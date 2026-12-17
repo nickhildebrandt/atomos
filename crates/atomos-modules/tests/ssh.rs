@@ -1156,6 +1156,53 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     ] {
         assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
     }
+    // The diagnostics principal (decision 0096), included as Debian's
+    // sshd_config includes the fragment, where a Match block ends with the
+    // file: its keys and no terminal for the principal, and for nobody else.
+    let image = common::build_config(&administered(Some("berlin")), &OpensshPackaging::default());
+    let drop_ins = directory.join("sshd_config.d");
+    std::fs::create_dir(&drop_ins).expect("a directory");
+    std::fs::write(drop_ins.join("10-atomos.conf"), text(&image, CONFIGURATION)).expect("written");
+    let main = directory.join("sshd_config");
+    std::fs::write(
+        &main,
+        format!("Include {}/*.conf\nPermitTTY yes\n", drop_ins.display()),
+    )
+    .expect("written");
+    let read_for = |user: &str| {
+        let effective = Command::new("/usr/sbin/sshd")
+            .args([
+                "-T",
+                "-C",
+                &format!("user={user},host=client,addr=192.168.10.20"),
+                "-f",
+            ])
+            .arg(&main)
+            .arg("-h")
+            .arg(&key)
+            .output()
+            .expect("sshd is installed");
+        assert!(effective.status.success(), "{effective:?}");
+        String::from_utf8_lossy(&effective.stdout).to_lowercase()
+    };
+    let principal = read_for("atomos-diagnostics");
+    for line in [
+        &format!("authorizedkeysfile {DIAGNOSTICS_KEYS}"),
+        "permittty no",
+        "allowusers atomos-diagnostics",
+        "disableforwarding yes",
+        "allowtcpforwarding no",
+        "permittunnel no",
+    ] {
+        assert!(
+            principal.lines().any(|said| said == line),
+            "{line:?}:\n{principal}"
+        );
+    }
+    let nick = read_for("nick");
+    for line in ["authorizedkeysfile .ssh/authorized_keys", "permittty yes"] {
+        assert!(nick.lines().any(|said| said == line), "{line:?}:\n{nick}");
+    }
 }
 
 /// A command line of a unit as systemd splits it into words: at blanks,
@@ -1575,4 +1622,261 @@ fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
         assert!(out.status.success(), "over {AGENT_EXPOSURE}: {score}");
         eprintln!("{score}");
     }
+}
+
+// --- the administrators' principals (decision 0096) ----------------------
+
+/// [`GRANTED`] as the machine `gw` at `site` knows the project's
+/// administrators: ada holding `full`, dora `diagnostics` at `berlin` alone.
+fn administered(site: Option<&str>) -> atomos_config::schema::Config {
+    use atomos_config::error::Location;
+    use atomos_config::schema::administrators::Appointed;
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::administrator::rights::{Grant, Grants, Place, Right, Scope};
+    let mut config = common::on(PROJECT, GRANTED);
+    let place = Place {
+        machine: "gw",
+        site,
+    };
+    for (line, name, grant) in [
+        (
+            3,
+            "ada",
+            Grant {
+                right: Right::Full,
+                scope: Scope::Project,
+            },
+        ),
+        (
+            11,
+            "dora",
+            Grant {
+                right: Right::Diagnostics,
+                scope: Scope::Sites(["berlin".to_owned()].into()),
+            },
+        ),
+    ] {
+        config.administrators.push(Appointed {
+            name: name.to_owned(),
+            key: PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+            held: Grants::new(vec![grant]).expect("granted").on(place),
+            expires: "2027-12-13".parse().expect("a day"),
+            external: None,
+            defined: Location { line, column: 5 },
+        });
+    }
+    config
+}
+
+const DIAGNOSTICS_KEYS: &str = "/etc/atomos/ssh/atomos-diagnostics";
+const DIAGNOSE: &str = "/usr/lib/atomos/diagnose";
+
+#[test]
+fn whoever_holds_diagnostics_here_reaches_the_machine_as_its_principal_and_nothing_more() {
+    // At berlin, ada -- `full` -- and dora reach gw as `atomos-diagnostics`:
+    // their keys alone, from a file of root's, no terminal, until the day
+    // each key expires, and the account's shell the report.
+    let config = administered(Some("berlin"));
+    let image = common::build_config(&config, &OpensshPackaging::default());
+    let keys = text(&image, DIAGNOSTICS_KEYS);
+    for appointed in &config.administrators {
+        assert!(
+            keys.contains(&format!(
+                "restrict,expiry-time=\"20271213Z\" {} {}\n",
+                appointed.key, appointed.name
+            )),
+            "{keys}"
+        );
+    }
+    assert_eq!(
+        Some(keys.clone()),
+        config.principal_keys(atomos_vault::administrator::rights::Principal::Diagnostics)
+    );
+    let entry = image.entry(DIAGNOSTICS_KEYS).expect("written");
+    assert_eq!((entry.mode, entry.owner), (0o644, Owner::ROOT), "root's");
+    let written = text(&image, CONFIGURATION);
+    assert!(
+        written.contains("AllowUsers nick\nAllowUsers atomos-diagnostics\n"),
+        "{written}"
+    );
+    assert!(
+        written.ends_with(&format!(
+            "Match User atomos-diagnostics\n    AuthorizedKeysFile {DIAGNOSTICS_KEYS}\n    \
+             PermitTTY no\n"
+        )),
+        "the Match block last, where it ends with the file:\n{written}"
+    );
+    let passwd = text(&image, "/etc/passwd");
+    let account = passwd
+        .lines()
+        .find(|line| line.starts_with("atomos-diagnostics:"))
+        .expect("the principal's account");
+    assert!(account.ends_with(&format!(":{DIAGNOSE}")), "{account}");
+    assert_eq!(image.entry(DIAGNOSE).expect("the program").mode, 0o755);
+    let registry = atomos_modules::registry().expect("it registers");
+    let planned = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let said: Vec<String> = plan::steps_of(&planned, "ssh")
+        .iter()
+        .map(|step| step.step.summary.clone())
+        .collect();
+    assert!(
+        said.contains(&"Let administrators diagnose: ada, dora".to_owned()),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn an_administrator_whose_scope_is_elsewhere_has_no_key_here_and_nobody_no_account() {
+    // Away from berlin dora holds nothing on gw: ada alone reaches it.
+    let config = administered(None);
+    let image = common::build_config(&config, &OpensshPackaging::default());
+    let keys = text(&image, DIAGNOSTICS_KEYS);
+    assert!(keys.contains(" ada\n") && !keys.contains(" dora"), "{keys}");
+    // And where nobody holds it -- ada gone -- no account, no key, nobody
+    // allowed in as it.
+    let mut config = administered(None);
+    config
+        .administrators
+        .retain(|appointed| appointed.name == "dora");
+    let image = common::build_config(&config, &OpensshPackaging::default());
+    assert!(!image.exists(DIAGNOSTICS_KEYS));
+    assert!(!image.exists(DIAGNOSE));
+    assert!(!text(&image, "/etc/passwd").contains("atomos-diagnostics"));
+    let written = text(&image, CONFIGURATION);
+    assert!(
+        !written.contains("atomos-diagnostics") && !written.contains("Match"),
+        "{written}"
+    );
+    // A machine without SSH has no principal, whoever holds the right.
+    let mut config = administered(Some("berlin"));
+    config.ssh = None;
+    assert_eq!(
+        config.principal_keys(atomos_vault::administrator::rights::Principal::Diagnostics),
+        None
+    );
+}
+
+#[test]
+fn a_directory_where_the_principal_s_file_goes_fails_the_build_by_that_file_s_name() {
+    // The image holds a directory where the principal's program or its keys
+    // go: the step refuses to turn it into a file, and says which.
+    for (path, named) in [
+        (DIAGNOSE, "the diagnostics principal's program"),
+        (DIAGNOSTICS_KEYS, "the diagnostics principal's keys"),
+    ] {
+        let config = administered(Some("berlin"));
+        let mut image = common::image();
+        image
+            .put(path, Entry::directory(0o755))
+            .expect("a directory in the way");
+        let registry = atomos_modules::registry().expect("it registers");
+        let mut auxiliary = Auxiliary::new();
+        auxiliary.pin(atomos_feeds::floor::NAME, common::sandboxes::month_pinned());
+        let plan = plan::derive(&config, &registry, &auxiliary).expect("a plan");
+        let error = run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &Sources::new("/nonexistent"),
+            &OpensshPackaging::default(),
+            &Cache::none(),
+        )
+        .expect_err("a directory is not replaced");
+        let said = atomos_journal::said(&error);
+        assert!(said.contains(named), "{path}: {said}");
+    }
+}
+
+#[test]
+fn the_principal_is_claimed_where_it_is_served_and_refused_where_it_is_not() {
+    use atomos_config::expectations::{Breaker, Check, Level, derive};
+    let claims = derive(&administered(Some("berlin")));
+    let keys = claims
+        .iter()
+        .find(|claim| claim.id == "ssh:principal_keys/atomos-diagnostics")
+        .expect("the keys claimed");
+    assert_eq!(keys.level, Level::One);
+    assert_eq!(keys.breaker, Breaker::OfItsKind);
+    assert!(
+        matches!(&keys.check, Check::FileEquals { path, content }
+            if path == DIAGNOSTICS_KEYS && content.contains(" dora")),
+        "{:?}",
+        keys.check
+    );
+    assert!(keys.origin.in_project && keys.origin.line == Some(3));
+    for id in [
+        "ssh:principal/atomos-diagnostics",
+        "ssh:principal_program/atomos-diagnostics",
+    ] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(claim.level, Level::Two, "{id}");
+        assert!(matches!(claim.breaker, Breaker::Commands { .. }), "{id}");
+    }
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id.starts_with("ssh:principal_refused/"))
+    );
+    let mut config = administered(None);
+    config
+        .administrators
+        .retain(|appointed| appointed.name == "dora");
+    let claims = derive(&config);
+    let refused = claims
+        .iter()
+        .find(|claim| claim.id == "ssh:principal_refused/atomos-diagnostics")
+        .expect("refused where nobody holds it");
+    assert!(
+        matches!(&refused.check, Check::CommandSucceeds { argv }
+            if argv[2].contains("! printf") && argv[2].contains("allowusers atomos-diagnostics")),
+        "{:?}",
+        refused.check
+    );
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id == "ssh:principal_keys/atomos-diagnostics")
+    );
+}
+
+#[test]
+fn the_report_says_the_machine_s_state_and_refuses_every_command() {
+    // The program as the image carries it, run as sshd runs a login's shell:
+    // with no argument, the report; with `-c` and a command, refused.
+    let image = common::build_config(&administered(Some("berlin")), &OpensshPackaging::default());
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-diagnose-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let program = temporary.path().join("diagnose");
+    std::fs::write(&program, text(&image, DIAGNOSE)).expect("written");
+    let report = std::process::Command::new("sh")
+        .arg(&program)
+        .output()
+        .expect("sh runs");
+    let said = String::from_utf8_lossy(&report.stdout);
+    assert!(report.status.success(), "{said}");
+    for label in [
+        "machine", "version", "kernel", "up", "load", "memory", "state",
+    ] {
+        assert!(
+            said.lines()
+                .any(|line| line.starts_with(&format!("{label:<8} "))),
+            "{label}: {said}"
+        );
+    }
+    let asked = std::process::Command::new("sh")
+        .arg(&program)
+        .args(["-c", "id"])
+        .output()
+        .expect("sh runs");
+    assert_eq!(asked.status.code(), Some(2));
+    assert_eq!(String::from_utf8_lossy(&asked.stdout), "");
+    assert!(String::from_utf8_lossy(&asked.stderr).starts_with("refused: a command"));
 }

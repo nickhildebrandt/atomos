@@ -39,6 +39,8 @@ fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
             "init".as_ref(),
             at.as_os_str(),
             "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
         ],
         &[PASSPHRASE, PASSPHRASE],
     );

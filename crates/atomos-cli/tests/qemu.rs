@@ -62,7 +62,9 @@ use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
 };
-use acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
+use acceptance::login::{
+    a_machine_of_its_project_to_log_in_to, a_machine_to_log_in_to, logged_in, logged_in_as,
+};
 use acceptance::manual::every_page_followed;
 use acceptance::pooled::{
     loads_the_openzfs_its_build_signed, seals_its_journal_against_a_changed_file,
@@ -80,6 +82,7 @@ use acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
     the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
 };
+use acceptance::rights::{DIAGNOSTICS, PRINCIPAL_CLAIMS, admitted_to_diagnose, refused_by_key};
 use acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
@@ -591,7 +594,14 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            named,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
@@ -1157,6 +1167,92 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
     drop(machine);
 }
 
+// --- the administrators' rights --------------------------------------------
+
+#[test]
+fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
+    // Decision 0096 on a running machine: tester holds `full`, dora
+    // `diagnostics` on `bounded`, erin `diagnostics` on `elsewhere` alone.
+    // Logged in as the diagnostics principal, dora is told the machine's
+    // state, and refused the command she asks for and a terminal; erin,
+    // whose right reaches another machine, is let in neither as the
+    // principal nor as anybody; ada, a user of the machine with no right,
+    // is not let in as the principal. The principal's claims answered at
+    // boot here are each broken and mended in the gateway's breaking run.
+    let at = workspace("rights-diagnostics");
+    let mut diagnosing = None;
+    let (machine, port, ada) = a_machine_of_its_project_to_log_in_to(&at, |project| {
+        diagnosing = Some(admitted_to_diagnose(project));
+    });
+    let diagnosing = diagnosing.expect("the administrators admitted");
+    let said = plain(&machine.said());
+    for claim in PRINCIPAL_CLAIMS {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+
+    // dora: the state, said by the principal's program and nothing else.
+    let (ended, state) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "");
+    assert!(ended, "dora was not told the state: {state}");
+    assert!(
+        state
+            .lines()
+            .any(|line| line.split_whitespace().eq(["machine", "bounded"])),
+        "{state}"
+    );
+    // A command she asks for is refused by the program, whatever it is.
+    let (ended, refused) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "id -u");
+    assert!(
+        !ended && refused.contains("refused: a command"),
+        "{refused}"
+    );
+    assert!(!refused.lines().any(|line| line.trim() == "0"), "{refused}");
+    // And no terminal: asked for one, sshd says so and gives none.
+    let tty = Command::new("ssh")
+        .args(["-tt", "-i"])
+        .arg(&diagnosing.here)
+        .args([
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-p",
+            &port.to_string(),
+            &format!("{DIAGNOSTICS}@127.0.0.1"),
+        ])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    let told = String::from_utf8_lossy(&tty.stderr);
+    assert!(told.contains("PTY allocation request failed"), "{told}");
+
+    // erin, whose right is held on another machine: no key of hers is here.
+    for user in [DIAGNOSTICS, "ada", "root"] {
+        assert!(
+            refused_by_key(user, port, &diagnosing.elsewhere),
+            "erin was not refused as {user}"
+        );
+    }
+    // ada, a user of the machine and no administrator, is herself alone.
+    assert!(
+        refused_by_key(DIAGNOSTICS, port, &ada),
+        "ada was not refused as the principal"
+    );
+    // And dora is let in still: the refusals were sshd's, of those keys.
+    let (ended, state) = logged_in_as(DIAGNOSTICS, port, &diagnosing.here, "");
+    assert!(ended, "dora was not let in after them: {state}");
+    drop(machine);
+}
+
 // --- the prober ------------------------------------------------------------
 
 #[test]
@@ -1442,9 +1538,11 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // among them the two whose breakers no boot without a world can bite
     // (stage 3 at 0ee0371e): the world's forged answer refused, which must
     // first come through with checking disabled, and Kea serving nothing on
-    // the network the gateway only joins, while it serves the others.
+    // the network the gateway only joins, while it serves the others; and
+    // the diagnostics principal's, its administrator's `full` holding the
+    // right (decision 0096).
     let bitten = ["dns:refuses_forgeries", "networks:serves_nothing/uplink"];
-    broken_and_mended(&said, &bitten);
+    broken_and_mended(&said, &[&bitten[..], PRINCIPAL_CLAIMS].concat());
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
@@ -1789,7 +1887,14 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            named,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
@@ -1872,6 +1977,8 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
             "init".as_ref(),
             configuration.as_os_str(),
             "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
         ],
         &[PASSPHRASE, PASSPHRASE],
     );
@@ -2340,7 +2447,14 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // whose root the build makes into the vault.
     let vault = project.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            vault,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     let (said, passed) = atomos_test_told(
@@ -2491,7 +2605,14 @@ fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() 
     }
     let vault = project.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            vault,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     // Time alone: every other disturbance and the breaking run are the
@@ -2538,7 +2659,14 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     }
     let vault = project.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            vault,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     let (said, passed) = atomos_test_told(

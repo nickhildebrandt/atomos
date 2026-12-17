@@ -116,7 +116,14 @@ pub(crate) fn booted(
     if config.vault.is_some() {
         let named = configuration.as_os_str();
         atomos_typed(
-            &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
+            &[
+                "admin".as_ref(),
+                "init".as_ref(),
+                named,
+                "tester".as_ref(),
+                "--mail".as_ref(),
+                "tester@example.org".as_ref(),
+            ],
             &[PASSPHRASE, PASSPHRASE],
         );
         let entries: std::collections::BTreeSet<String> = config

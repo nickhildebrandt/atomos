@@ -605,6 +605,42 @@ pub fn name_expected(longest: usize) -> String {
     )
 }
 
+/// The longest mail address: what a path of SMTP carries, less its angle
+/// brackets (RFC 5321 4.5.3.1.3).
+pub const MAIL: usize = 254;
+
+/// Whether `text` is a mail address as the configuration writes one: a
+/// local part of RFC 5322's atoms joined by single dots, 64 characters at
+/// most, `@`, and a domain of two labels or more in lowercase letters,
+/// digits and hyphens -- ASCII alone, no display name, no quotes, no
+/// comment, [`MAIL`] characters at most.
+#[must_use]
+pub fn is_mail(text: &str) -> bool {
+    let atom = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&byte))
+    };
+    let label = |part: &str| {
+        !part.is_empty()
+            && part.len() <= NAME
+            && !part.starts_with('-')
+            && !part.ends_with('-')
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    };
+    let Some((local, domain)) = text.split_once('@') else {
+        return false;
+    };
+    text.len() <= MAIL
+        && local.len() <= 64
+        && local.split('.').all(atom)
+        && domain.contains('.')
+        && domain.split('.').all(label)
+}
+
 /// The longest name of an account: what `useradd` takes.
 pub const ACCOUNT_NAME: usize = 32;
 
@@ -646,9 +682,54 @@ pub fn named(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counted, Duration, Limit, Malformed, NAME, NETWORK_NAME, Per, Rate, Size, Speed, TimeOfDay,
-        is_name,
+        Counted, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Size, Speed,
+        TimeOfDay, is_mail, is_name,
     };
+
+    #[test]
+    fn a_mail_address_is_atoms_at_a_domain_in_ascii_and_nothing_around_it() {
+        for good in [
+            "nick@example.org",
+            "first.last+atomos@mail.example.co.uk",
+            "o'brien@example.org",
+            "x@a-b.example",
+        ] {
+            assert!(is_mail(good), "{good}");
+        }
+        let label = "c".repeat(NAME);
+        let longest = format!(
+            "{}@{label}.{label}.{}",
+            "a".repeat(64),
+            "c".repeat(MAIL - 64 - 1 - 2 * (NAME + 1))
+        );
+        assert_eq!(longest.len(), MAIL);
+        assert!(is_mail(&longest));
+        for bad in [
+            "nick",
+            "nick@",
+            "@example.org",
+            "nick@localhost",
+            "nick@Example.org",
+            "nick@exa_mple.org",
+            "nick@-example.org",
+            "nick@example-.org",
+            "nick@example..org",
+            ".nick@example.org",
+            "nick.@example.org",
+            "ni..ck@example.org",
+            "\"nick\"@example.org",
+            "Nick <nick@example.org>",
+            "nick @example.org",
+            "nick@example.org\nright: full",
+            "nick@b\u{fc}ro.example",
+            "a@b@example.org",
+        ] {
+            assert!(!is_mail(bad), "{bad:?}");
+        }
+        assert!(!is_mail(&format!("{}@example.org", "a".repeat(65))));
+        assert!(!is_mail(&format!("{longest}x")));
+        assert!(!is_mail(&format!("a@{}.example", "b".repeat(NAME + 1))));
+    }
 
     #[test]
     fn text_that_is_no_value_of_its_kind_says_what_the_kind_is() {

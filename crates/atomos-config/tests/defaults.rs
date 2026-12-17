@@ -419,6 +419,14 @@ fn of_the_project(out: &mut Defaults) {
     let backup: schema::backup::Settings = block("{}\n");
     default_of(out, p, "backup.every", format!("{}d", backup.days()));
     default_of(out, p, "backup.keep", format!("{}d", backup.kept()));
+    let administrator: schema::administrators::Administrator =
+        block("name: ada\nmail: ada@example.org\nkey: k\ncreated: d\nexpires: d\n");
+    default_of(
+        out,
+        p,
+        "administrators.external",
+        administrator.is_external().to_string(),
+    );
     let alone =
         atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("a machine of nothing");
     default_of(out, p, "use", alone.usage().word().to_owned());

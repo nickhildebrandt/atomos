@@ -1,0 +1,230 @@
+name: reference
+description: "Every field of the configuration, edition {{ edition }} of {{ generated }}, kept by {{ maintainer }}; questions to {{ contacts.desk }}"
+variables:
+  edition:
+    value: 2026.12
+  maintainer:
+    file: maintainer.txt
+  generated:
+    command: [/usr/bin/printf, "%s", "2026-12-13"]
+    working_directory: .
+    timeout: 10s
+  contacts:
+    file: contacts.yaml
+    parse: yaml
+domain: reference.example.com
+use: not_for_profit
+dns:
+  allowances:
+    - name: calendar.partner.example.net
+      because: the partner's shared calendar, which a feed listed by mistake
+      networks: [lan]
+  threat_protection: true
+firewall:
+  threat_protection: true
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: vaduz
+    timezone: Europe/Zurich
+    country: LI
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    isolation: clients
+    dhcp: 192.168.20.100-192.168.20.250
+  - name: fibre
+    internet: exposed
+    vlan: 7
+  - name: lte
+    internet: exposed
+  - name: shopfloor
+    internet: none
+    wifi:
+      ssid: Shop Floor 5GHz
+      passphrase: vault:shopfloor-wifi
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      port: 51821
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+          tunnel: full
+  - name: vaduz-lan
+    range: 192.168.30.0/24
+    vlan: 30
+    dhcp: 192.168.30.100-192.168.30.200
+  - name: vaduz-uplink
+    internet: exposed
+machines:
+  - name: gateway
+    file: reference.atomos.yaml
+    site: berlin
+    instances: one
+  - name: branch
+    site: vaduz
+    instances: one
+  - name: desk
+    site: berlin
+    instances: many
+links:
+  - name: berlin-vaduz
+    between: [gateway, branch]
+    port: 51822
+backup:
+  every: 1d
+  keep: 180d
+update:
+  from: https://images.reference.example.com/
+cache:
+  size: 80GiB
+tests:
+  - name: gateway-closes-telnet
+    on: gateway
+    port: tcp/23
+    from: lan
+    holds: false
+  - name: desks-reach-the-gateway
+    on: gateway
+    port: tcp/22
+    by: desk
+acknowledge:
+  - warning: clients-isolated-on-a-wire
+    because: the switch keeps every port of the guests' VLAN apart
+  - warning: external-administrator
+    because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
+administrators:
+  - name: ada
+    mail: ada@example.org
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIENeDd/4ZDYrWoRFa0epgQzF9CXAZrjw4Gy8LNyoDNc6
+    created: 2026-12-16
+    expires: 2027-12-16
+    rights:
+      - right: full
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg3KVt/Ctywr1f+KHxPX6lA7p1JB
+        vMoqRBwzH0OwUJAmAAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABASvMytHnbxhgThJHS7HWNWSQMH8xDUzNzovqhE9iZ3e
+        bCA+GJAo+qGTs3qtskhah+1yhHdP8FLEBxHcaVyjtrCg==
+        -----END SSH SIGNATURE-----
+    renewed:
+      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINylbfwrcsK9X/ih8T1+pQO6dSQbzKKkQcMx9DsFCQJg
+        created: 2026-12-16
+        expires: 2027-12-16
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg3KVt/Ctywr1f+KHxPX6lA7p1JB
+          vMoqRBwzH0OwUJAmAAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmVuZXdhbAAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEAta61sfrYbMdHRlPqLgCjo4aBw8/n9VA
+          TtFWp7axRIn9lthiWgFCNoEk/CJCmPXc/0uXN06g+fTjgimmGf6j4I
+          -----END SSH SIGNATURE-----
+  - name: bert
+    mail: bert@example.org
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqYaaqJ8hxlbyCQprW4uOM7iuwzrHZ7aSHTrAjtaXF7
+    created: 2026-12-16
+    expires: 2027-12-16
+    rights:
+      - right: full
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgQ14N3/hkNitahEVrR6mBDMX0Jc
+        BmuPDgbLws3KgM1zoAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAPa/1pNxOWvU7/jCkX4W4394Uj1WrMm8t9rdR7r4xyW
+        yNfRagUYCLEZxSUO3Tp9afpF7LrGLyZXekhw2lUu+GBw==
+        -----END SSH SIGNATURE-----
+  - name: carl
+    mail: carl@example.org
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF4XunqG0u6gtFLtGRZJ89rDpWBYojlOwsTiV0a1s2cf
+    created: 2026-12-16
+    expires: 2027-12-16
+    rights:
+      - right: rollout
+        machines: [gateway]
+    admitted:
+      by: recovery
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUrnO60rczxoFyqjW1PbDB1nO2X
+        zGfd7HiB4NU5lwaLkAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAcXnuj4gCGnhO6ePSIiSaahydWnGSWr7vHyLjVAKVke
+        0N7a2OW/MXOX7cWWAlI5WP/H+o1MRDCzKQjFW+3DDWAA==
+        -----END SSH SIGNATURE-----
+  - name: dora
+    mail: dora@service.example.net
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAztJ6O6xFro/TsreuKwj1mtJp7joW3FZm6fcX7DCnqO
+    created: 2026-12-16
+    expires: 2027-12-16
+    external: true
+    rights:
+      - right: diagnostics
+      - right: lock
+        sites: [berlin]
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgQ14N3/hkNitahEVrR6mBDMX0Jc
+        BmuPDgbLws3KgM1zoAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABADuFqkixG3gcMz+G/dI9SHrGU6eyB2uh4rt3Sc7c1ji
+        LhW9CsdUnQk19DuICVK19irbNps3FPcC6YSCnG1yawDA==
+        -----END SSH SIGNATURE-----
+recovery:
+  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBoHUzaWZ8qW2AAdmb6SAgBDUajOzKcWdeTNstUrlaw0
+  created: 2026-12-16
+  made:
+    by: ada
+    signature: |
+      -----BEGIN SSH SIGNATURE-----
+      U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgQ14N3/hkNitahEVrR6mBDMX0Jc
+      BmuPDgbLws3KgM1zoAAAATYXRvbW9zLXJlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
+      UwAAAAtzc2gtZWQyNTUxOQAAAECJE5qYW3cLpYjVBLi2B3Axl2ecFlyoy+bkXL9zVsf5s+
+      P/trVgiT7Mf4vAf/NryjcNUUKAvitM9EFmQXWG5WwJ
+      -----END SSH SIGNATURE-----
+  used:
+    - on: 2026-12-16
+      admitted: carl
+      fingerprint: SHA256:2aBUSOPHIyug1JNAmjnQhUyUpgQXOj9Vjpcsl2wlxP0
+      admission: SHA256:mdLxM0TLLBCdeT1AYnX8WHksqtPZxjhR95iw0oqI0sc
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgUrnO60rczxoFyqjW1PbDB1nO2X
+        zGfd7HiB4NU5lwaLkAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
+        UwAAAAtzc2gtZWQyNTUxOQAAAEA9tuiuY79TSg0ayw7O7FvG8QEmGZUKRAVlMlgZTLxm+e
+        D8kIvMh6TXohE4vNEMFtKoncagILcbaELvdIIfECUB
+        -----END SSH SIGNATURE-----
+      acknowledged:
+        by: bert
+        because: 'ada was away for a month, and nobody else could admit carl in time'
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgqphpqonyHGVvIJCmtbi44zuK7D
+          OsdntpIdOsCO1pcXsAAAAfYXRvbW9zLXJlY292ZXJ5LWFja25vd2xlZGdlbWVudAAAAAAA
+          AAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEAepb2UZnAXBeBA0MHrqiHwh9EVsL
+          TvwcukwEQm/v9/lFp/CQaqfXoLRF5IQ4N6CfaGsve6nATNlTcOBCLBHy0J
+          -----END SSH SIGNATURE-----
+  rotated:
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFK5zutK3M8aBcqo1tT2wwdZztl8xn3ex4geDVOZcGi5
+      created: 2026-12-16
+      replaced: 2026-12-16
+      uses: 1
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgQ14N3/hkNitahEVrR6mBDMX0Jc
+        BmuPDgbLws3KgM1zoAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQKSWx0SCsiNjwpxa3Sevap6Z/zgyARbzvaMENF
+        8LafshYL8I1JK/48ADnyERgEUshPtQxvNpY7nJ8TY96hbvdAM=
+        -----END SSH SIGNATURE-----

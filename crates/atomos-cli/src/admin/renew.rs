@@ -324,10 +324,10 @@ pub(crate) fn renew(
             let kept = new
                 .written(&held.passphrase)
                 .context("encrypting the new key")?;
-            let mut changes = vec![
-                Change::of(project, Kind::Readable, renewed.source)?,
-                Change::of(&path, Kind::Vault, renewed.vault)?,
-            ];
+            let mut changes = vec![Change::of(project, Kind::Readable, renewed.source)?];
+            if let Some(vault) = renewed.vault {
+                changes.push(Change::of(&path, Kind::Vault, vault)?);
+            }
             changes.extend(put_in_place(&held, kept.expose_secret(), &new.public()?)?);
             // The new key, kept before anything names it: what finishes a
             // run cut short.
@@ -352,7 +352,9 @@ pub(crate) fn renew(
         }
         Listed::Renewing(new) => {
             let mut changes = Vec::new();
-            if let Some(vault) = finished_vault(project, &read, (&held.current, &new))? {
+            if owner(project, &read, &record)
+                && let Some(vault) = finished_vault(project, &read, (&held.current, &new))?
+            {
                 changes.push(Change::of(&path, Kind::Vault, vault)?);
             }
             let reading = format!("reading {}", renewing.display());
@@ -370,10 +372,10 @@ pub(crate) fn renew(
         }
         Listed::Previous(previous) => {
             let renewed = renewed(project, &read, &record, (&previous, &held.current))?;
-            let changes = [
-                Change::of(project, Kind::Readable, renewed.source)?,
-                Change::of(&path, Kind::Vault, renewed.vault)?,
-            ];
+            let mut changes = vec![Change::of(project, Kind::Readable, renewed.source)?];
+            if let Some(vault) = renewed.vault {
+                changes.push(Change::of(&path, Kind::Vault, vault)?);
+            }
             unchanged(project, &renewed.original)?;
             applied(&changes, RENEWAL, written)?;
             said(
@@ -443,14 +445,26 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
     Ok(())
 }
 
+/// Whether `record`, an administrator of the project whose file is
+/// `project` -- which reads as `read` -- holds `full`, and so the vault.
+fn owner(project: &Path, read: &atomos_config::project::Project, record: &Administrator) -> bool {
+    atomos_config::schema::administrators::owners(
+        &project.display().to_string(),
+        &read.administrators,
+    )
+    .iter()
+    .any(|owner| owner.key == record.key)
+}
+
 /// What a renewal writes, made and checked.
 struct Renewed {
     /// The project's file as it was read.
     original: String,
     /// The project's file, with the renewal.
     source: String,
-    /// The vault, encrypted to the new key in place of the old.
-    vault: String,
+    /// The vault, encrypted to the new key in place of the old -- an
+    /// owner's alone, as no other right holds it (decision 0096).
+    vault: Option<String>,
     /// The administrator's entry, with the new key.
     next: Administrator,
 }
@@ -493,20 +507,34 @@ fn renewed(
             continue;
         }
         let theirs = atomos_config::schema::administrators::read(&display, entry)?;
-        let admission = theirs.admitted_by(new)?.to_string();
-        source = admitted_in(&source, &theirs.name, &record.name, &admission)?;
+        let admission = theirs
+            .admitted_by(new, &read.appointment(&display, entry)?)?
+            .to_string();
+        source = admitted_in(&source, &theirs.name, (&record.name, &admission), None)?;
         source = without_renewals(&source, &theirs.name)?;
     }
     // The recovery key, where the person vouched for it, vouched for again
     // by the new key.
     source = recovery::vouched_again(source, (project, read), &record.name, (&record.name, new))?;
     readable(project, &source)?;
-
+    if !owner(project, read, record) {
+        return Ok(Renewed {
+            original,
+            source,
+            vault: None,
+            next,
+        });
+    }
     let opened = vault::opened_with(project, old)?;
     let before = recipients_of(project, read)?;
     same_recipients(project, &opened, &before)?;
     let anchor = vault::anchor_for(project, &source)?;
-    let vault = rekeyed(&opened, (&before, &anchor), (&record.key, &next.key), new)?;
+    let vault = Some(rekeyed(
+        &opened,
+        (&before, &anchor),
+        (&record.key, &next.key),
+        new,
+    )?);
     Ok(Renewed {
         original,
         source,
@@ -662,12 +690,17 @@ fn said(
                 before.expires
             ),
         ]);
+        let owned = read(project).is_ok_and(|read| owner(project, &read, next));
         summary.row([
-            "Vault",
-            &format!(
-                "{}, encrypted anew, to the new key in place of the old",
-                vault::beside(project).display()
-            ),
+            "Vault".to_owned(),
+            if owned {
+                format!(
+                    "{}, encrypted anew, to the new key in place of the old",
+                    vault::beside(project).display()
+                )
+            } else {
+                "not theirs: it is the owners' alone (decision 0096)".to_owned()
+            },
         ]);
     }
     if let Some(config) = crate::git_signing::config_of_project(project)

@@ -298,10 +298,11 @@ pub(crate) fn admitted(
     project: &Path,
     name: &str,
     (key, fingerprints): (Option<&str>, &[String]),
-    file: Option<&Path>,
+    (granting, file): (super::Granting<'_>, Option<&Path>),
     asking: &Asking,
     output: &Output,
 ) -> Result<()> {
+    let rights = granting.grants()?;
     let display = project.display().to_string();
     let before = read(project)?;
     let Some(recovery) = &before.recovery else {
@@ -312,14 +313,15 @@ pub(crate) fn admitted(
     };
     let theirs = atomos_config::schema::recovery::read(&display, recovery)?;
     let original = crate::reading::hand_written(project)?;
-    let (entry, source) = admittee(
+    let (entry, mail, source) = admittee(
         project,
         (&before, &original),
         name,
-        (key, fingerprints),
+        (key, fingerprints, granting.mail),
         asking,
         output,
     )?;
+    let appointment = granting.appointment(&mail, rights);
     let recovery_key = typed(file, asking)?;
     let given = recovery_key.public()?;
     anyhow::ensure!(
@@ -328,8 +330,13 @@ pub(crate) fn admitted(
         given.fingerprint(),
         theirs.key.fingerprint()
     );
-    let admission = entry.admitted_by(recovery_key.key())?;
-    let mut changed = admitted_in(&source, name, BY, &admission.to_string())?;
+    let admission = entry.admitted_by(recovery_key.key(), &appointment)?;
+    let mut changed = admitted_in(
+        &source,
+        name,
+        (BY, &admission.to_string()),
+        Some(&appointment),
+    )?;
     let used = RecoveryUse {
         on: today(),
         admitted: name.to_owned(),
@@ -343,7 +350,9 @@ pub(crate) fn admitted(
     let mut opened = vault::opened_with(project, recovery_key.key())?;
     same_recipients(project, &opened, &recipients_of(project, &before)?)?;
     readable(project, &changed)?;
-    opened.admit(&entry.key)?;
+    if appointment.rights.is_full() {
+        opened.admit(&entry.key)?;
+    }
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
     let sealed = opened.written().context("sealing the vault")?;
     let files = [
@@ -356,13 +365,18 @@ pub(crate) fn admitted(
     let mut summary = Summary::new("Administrator admitted by the recovery key");
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
+    summary.row(["Rights", &super::appointment::said(&appointment)]);
     summary.row([
         "Admitted by".to_owned(),
         format!("{RECOVERY}, {}", theirs.key.fingerprint()),
     ]);
     summary.row([
-        "Vault",
-        &format!("{}, encrypted to their key as well", path.display()),
+        "Vault".to_owned(),
+        if appointment.rights.is_full() {
+            format!("{}, encrypted to their key as well", path.display())
+        } else {
+            format!("{}, not theirs: the owners' alone", path.display())
+        },
     ]);
     summary.section("Recorded");
     summary.row([

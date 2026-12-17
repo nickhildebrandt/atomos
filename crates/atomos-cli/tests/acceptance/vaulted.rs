@@ -148,6 +148,8 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
             "init".as_ref(),
             project,
             "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
         ],
         &[PASSPHRASE, PASSPHRASE],
     );

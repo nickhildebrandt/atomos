@@ -151,20 +151,7 @@ pub(crate) fn built(
     test: bool,
     settings: Option<&Path>,
 ) -> Vec<u8> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    built_answering(at, configuration, (test, settings), signing(&source))
-}
-
-/// What a build of the configuration at `source` is typed: the
-/// administrator key's passphrase, for a machine that takes updates, whose
-/// version a manifest the build signs proves (decision 0078); nothing
-/// otherwise.
-fn signing(source: &Path) -> &'static [&'static str] {
-    if takes_updates(source) {
-        &[super::vaulted::PASSPHRASE]
-    } else {
-        &[]
-    }
+    built_answering(at, configuration, (test, settings), &[])
 }
 
 /// [`built`], with `typed` on standard input, a line each, under `--yes`:
@@ -176,7 +163,12 @@ pub(crate) fn built_answering(
     (test, settings): (bool, Option<&Path>),
     typed: &[&str],
 ) -> Vec<u8> {
-    built_by(atomos_build(at, configuration, settings), at, test, typed)
+    built_by(
+        atomos_build(at, configuration, settings),
+        at,
+        test,
+        passphrase_typed(configuration, typed),
+    )
 }
 
 /// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
@@ -185,11 +177,21 @@ pub(crate) fn built_answering(
 pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8> {
     let mut build = atomos_build(at, configuration, None);
     build.env("ATOMOS_BUILD_VERSION", version);
-    // A machine that takes updates has its version proven by a manifest
-    // the build signs with the administrator's key, its passphrase asked
-    // (decision 0078).
+    built_by(build, at, false, passphrase_typed(configuration, &[]))
+}
+
+/// What a build of `configuration` is typed: `typed`, or -- where nothing
+/// is and its project admits an administrator -- the administrator key's
+/// passphrase, as a machine that takes updates has its version proven by a
+/// manifest the build signs with that key (decision 0078). Read from the
+/// project as it is built, which a test may have admitted somebody to.
+fn passphrase_typed<'a>(configuration: &str, typed: &'a [&'a str]) -> &'a [&'a str] {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    built_by(build, at, false, signing(&source))
+    if typed.is_empty() && takes_updates(&source) {
+        &[super::vaulted::PASSPHRASE]
+    } else {
+        typed
+    }
 }
 
 /// Whether the machine of the configuration at `source` is of a project

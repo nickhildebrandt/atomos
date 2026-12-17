@@ -42,6 +42,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(updates_by_stick_alone(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
+    out.extend(external_administrators(config));
     // The project's machines trust its own root, and it is not made.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
         out.push(Warning::new(
@@ -433,6 +434,35 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
         }
     }
     out
+}
+
+/// Each administrator the project's file says is external (decision 0096):
+/// a contractor or a service provider, whose leaving nothing of the
+/// organisation's own records -- no contract ends in its directory, no
+/// account is disabled -- so that their key stays an administrator's until
+/// somebody remembers to remove it. Allowed, as an acknowledged deviation.
+fn external_administrators(config: &Config) -> Vec<Warning> {
+    config
+        .administrators
+        .iter()
+        .filter_map(|appointed| {
+            let location = appointed.external?;
+            Some(
+                Warning::new(
+                    &warnings::EXTERNAL_ADMINISTRATOR,
+                    format!(
+                        "{} is an administrator and none of the organisation's staff \
+                         (administrators.external, line {}): their leaving ends no contract \
+                         and disables no account atomos sees, so their key administers until \
+                         `atomos admin remove {}` -- grant them the narrowest rights the work \
+                         needs, and a key that expires with the engagement",
+                        appointed.name, location.line, appointed.name
+                    ),
+                )
+                .at("administrators.external", location),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

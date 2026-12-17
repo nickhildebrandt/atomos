@@ -183,6 +183,8 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
             "init".as_ref(),
             at.as_os_str(),
             "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
         ],
         &[PASSPHRASE, PASSPHRASE],
     );

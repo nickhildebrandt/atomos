@@ -25,9 +25,11 @@
 //! read before is what [`Vault::rekeyed`]'s caller lists for rotation.
 //!
 //! The vault also keeps an [`Anchor`], sealed with its key on a line of its
-//! own after the recipients (`anchor <sealed>`): the founder, the
-//! administrators admitted and the recovery key with its generation, as the
-//! project's file said when a holder of the key last wrote the vault. The
+//! own after the recipients (`anchor <sealed>`): the founder, the owners --
+//! the administrators admitted to `full` -- every other administrator
+//! admitted with what they were appointed to, and the recovery key with its
+//! generation, as the project's file said when a holder of the key last
+//! wrote the vault. The
 //! project's file is anyone's who commits; the anchor is only a key holder's,
 //! so that a list or a recovery block put back or written by hand differs
 //! from it.
@@ -54,35 +56,52 @@ const ANCHOR: &str = "anchor ";
 const ANCHORED: &[u8] = b"atomos project vault anchor";
 
 /// Who the project's administrators are, as the vault keeps it: the
-/// founder's key, every admitted administrator's, and the recovery key with
-/// its generation -- how many times it was replaced -- each by fingerprint.
-/// What the project's file says of them is held to it wherever the vault is
-/// opened.
+/// founder's key, every owner's, every other admitted administrator's with
+/// what they were appointed to, and the recovery key with its generation --
+/// how many times it was replaced -- each by fingerprint. What the project's
+/// file says of them is held to it wherever the vault is opened.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Anchor {
     /// The fingerprint of the first administrator's key, who admitted
     /// themselves.
     pub founder: Option<String>,
-    /// The fingerprints of every admitted administrator's key.
+    /// The fingerprints of every owner's key: the administrators admitted to
+    /// `full`, to whom the vault is encrypted.
     pub administrators: std::collections::BTreeSet<String>,
+    /// Every other administrator admitted, by the fingerprint of the key
+    /// their admission is over -- which their own renewals leave as it is --
+    /// with their appointment's [`line`]: an admission removed or narrowed
+    /// and put back again differs from it (decision 0096).
+    ///
+    /// [`line`]: crate::administrator::Appointment::line
+    pub appointed: BTreeMap<String, String>,
     /// The recovery key's fingerprint, and its generation.
     pub recovery: Option<(String, usize)>,
 }
 
 impl Anchor {
-    /// Its lines: `founder`, each `administrator`, and `recovery` with its
-    /// generation, a fingerprint a line.
+    /// Its lines: `founder`, each `administrator`, each `appointed` with its
+    /// appointment, and `recovery` with its generation, a fingerprint a
+    /// line.
     fn lines(&self) -> String {
         let founder = self.founder.iter().map(|key| format!("founder {key}\n"));
         let administrators = self
             .administrators
             .iter()
             .map(|key| format!("administrator {key}\n"));
+        let appointed = self
+            .appointed
+            .iter()
+            .map(|(key, appointment)| format!("appointed {key} {appointment}\n"));
         let recovery = self
             .recovery
             .iter()
             .map(|(key, generation)| format!("recovery {key} {generation}\n"));
-        founder.chain(administrators).chain(recovery).collect()
+        founder
+            .chain(administrators)
+            .chain(appointed)
+            .chain(recovery)
+            .collect()
     }
 
     /// The anchor `lines` say.
@@ -92,6 +111,20 @@ impl Anchor {
         };
         let mut anchor = Self::default();
         for line in lines.lines() {
+            if let Some(appointed) = line.strip_prefix("appointed ") {
+                let (key, appointment) = appointed
+                    .split_once(' ')
+                    .filter(|(key, appointment)| {
+                        !key.is_empty()
+                            && !appointment.is_empty()
+                            && !anchor.appointed.contains_key(*key)
+                    })
+                    .ok_or_else(|| damaged(line))?;
+                anchor
+                    .appointed
+                    .insert(key.to_owned(), appointment.to_owned());
+                continue;
+            }
             let words: Vec<&str> = line.split(' ').collect();
             match words.as_slice() {
                 ["founder", key] if anchor.founder.is_none() => {
@@ -109,7 +142,10 @@ impl Anchor {
     }
 
     /// Where `said`, what the project's file says, differs from this, what
-    /// the vault keeps: each difference, said. None where they agree.
+    /// the vault keeps: each difference, said. None where they agree -- and
+    /// where the file only lacks an administrator without `full` whom this
+    /// keeps: one who removed themselves, which needs no holder of the
+    /// vault's key (decision 0096), and which grants nobody anything.
     #[must_use]
     pub fn differences(&self, said: &Self) -> Vec<String> {
         let mut out = Vec::new();
@@ -129,6 +165,19 @@ impl Anchor {
             out.push(format!(
                 "{key}, whom the vault admits and the project's file does not"
             ));
+        }
+        for (key, appointment) in &said.appointed {
+            match self.appointed.get(key) {
+                Some(kept) if kept == appointment => {}
+                Some(kept) => out.push(format!(
+                    "{key}: the vault keeps them appointed as {kept:?}, the project's file \
+                     says {appointment:?}"
+                )),
+                None => out.push(format!(
+                    "{key}, appointed as {appointment:?} by the project's file and by the vault \
+                     not at all"
+                )),
+            }
         }
         if self.recovery != said.recovery {
             let told = |recovery: &Option<(String, usize)>| {
@@ -978,6 +1027,26 @@ mod tests {
             ) {
                 let _ = read(&lines.join("\n"));
             }
+
+            #[test]
+            fn every_anchor_reads_back_as_it_was_written(
+                founder in proptest::option::of("SHA256:[A-Za-z0-9+/]{1,8}"),
+                administrators in prop::collection::btree_set("SHA256:[A-Za-z0-9+/]{1,8}", 0..4),
+                appointed in prop::collection::btree_map(
+                    "SHA256:[A-Za-z0-9+/]{1,8}",
+                    "[a-z]{1,6}(: [a-z@. ]{1,12})?(; [a-z]{1,6}: [a-z ]{1,12}){0,3}",
+                    0..4,
+                ),
+                recovery in proptest::option::of(("SHA256:[A-Za-z0-9+/]{1,8}", 0..9usize)),
+            ) {
+                let anchor = crate::project::Anchor {
+                    founder,
+                    administrators,
+                    appointed,
+                    recovery,
+                };
+                prop_assert_eq!(crate::project::Anchor::read(&anchor.lines()).ok(), Some(anchor));
+            }
         }
     }
 
@@ -989,6 +1058,12 @@ mod tests {
         Anchor {
             founder: Some(fingerprints[0].clone()),
             administrators: fingerprints.into_iter().collect(),
+            appointed: [(
+                "SHA256:scoped".to_owned(),
+                "mail: anna@example.org; external: yes; right: lock sites berlin".to_owned(),
+            )]
+            .into_iter()
+            .collect(),
             recovery: Some((recovery.public().expect("public").fingerprint(), generation)),
         }
     }
@@ -1078,18 +1153,28 @@ mod tests {
 
     #[test]
     fn an_anchor_reads_only_what_it_writes_and_says_each_difference() {
+        let written = "founder a\nadministrator a\nadministrator b\nappointed d right: lock\n\
+                       recovery r 1\n";
+        let anchor = Anchor::read(written).expect("reads");
         assert_eq!(
-            Anchor::read("founder a\nadministrator a\nadministrator b\nrecovery r 1\n")
-                .expect("reads"),
+            anchor,
             Anchor {
                 founder: Some("a".to_owned()),
                 administrators: ["a", "b"].map(str::to_owned).into_iter().collect(),
+                appointed: [("d".to_owned(), "right: lock".to_owned())]
+                    .into_iter()
+                    .collect(),
                 recovery: Some(("r".to_owned(), 1)),
             }
         );
+        assert_eq!(anchor.lines(), written);
         for wrong in [
             "founder a\nfounder b\n",
             "administrator a\nadministrator a\n",
+            "appointed d\n",
+            "appointed  right: lock\n",
+            "appointed d \n",
+            "appointed d right: lock\nappointed d right: full\n",
             "recovery r one\n",
             "recovery r 1\nrecovery r 2\n",
             "somebody a\n",
@@ -1116,6 +1201,32 @@ mod tests {
         assert!(
             none[0].contains("keeps none") && none.last().expect("one").contains("keeps none"),
             "{none:?}"
+        );
+    }
+
+    #[test]
+    fn an_appointment_put_back_or_widened_differs_and_one_removed_does_not() {
+        let kept =
+            Anchor::read("administrator a\nappointed d right: diagnostics\n").expect("reads");
+        // Removed by themselves: the file lacks them, and nothing is granted.
+        let removed = Anchor::read("administrator a\n").expect("reads");
+        assert_eq!(kept.differences(&removed), Vec::<String>::new());
+        // Their admission of before put back, wider than the vault keeps it.
+        let widened = Anchor::read("administrator a\nappointed d right: rollout\n").expect("reads");
+        let differences = kept.differences(&widened);
+        assert!(
+            differences.len() == 1
+                && differences[0].contains("keeps them appointed as \"right: diagnostics\"")
+                && differences[0].contains("says \"right: rollout\""),
+            "{differences:?}"
+        );
+        // One the vault never kept, or removed by an owner who wrote it.
+        let differences = removed.differences(&kept);
+        assert!(
+            differences.len() == 1
+                && differences[0]
+                    .contains("d, appointed as \"right: diagnostics\" by the project's file"),
+            "{differences:?}"
         );
     }
 

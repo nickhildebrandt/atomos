@@ -92,6 +92,25 @@ pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) 
     (code == Some(0), said)
 }
 
+/// `atomos admin init <name> --mail <name>@example.org` in `at`, as the
+/// person whose key is to be at `key`, under `phrase`: their entry, asking
+/// to be admitted -- or, in a project with no administrator yet, its first.
+pub(crate) fn asks(at: &Path, key: &Path, name: &str, phrase: &str) {
+    let (ok, said) = run_as(
+        at,
+        key,
+        &[
+            "admin",
+            "init",
+            name,
+            "--mail",
+            &format!("{name}@example.org"),
+        ],
+        &[phrase, phrase],
+    );
+    assert!(ok, "{said}");
+}
+
 /// [`run_as`], with the code it exited with where a signal did not end it:
 /// for a command whose codes say more than whether it succeeded.
 pub(crate) fn exited_as(

@@ -617,12 +617,15 @@ fn the_administrators_a_project_admits_are_whom_its_machines_escrow_to() {
             expires: "2027-12-12".parse().expect("a day"),
         };
         let mut entry = format!(
-            "  - name: {name}\n    key: {}\n    created: 2026-12-12\n    expires: 2027-12-12\n",
+            "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: \
+             2026-12-12\n    expires: 2027-12-12\n",
             record.key
         );
         if admit {
-            let signature = record.admitted_by(key).expect("signed").to_string();
-            entry += "    admitted:\n      by: ";
+            let owner =
+                atomos_vault::administrator::Appointment::owner(&format!("{name}@example.org"));
+            let signature = record.admitted_by(key, &owner).expect("signed").to_string();
+            entry += "    rights:\n      - right: full\n    admitted:\n      by: ";
             entry += name;
             entry += "\n      signature: |\n";
             for line in signature.lines() {

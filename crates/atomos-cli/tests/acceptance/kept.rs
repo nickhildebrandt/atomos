@@ -35,6 +35,8 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
             "init".as_ref(),
             at.as_os_str(),
             "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
         ],
         &[PASSPHRASE, PASSPHRASE],
     );

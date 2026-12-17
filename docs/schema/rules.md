@@ -168,6 +168,7 @@ added there.
 | **A path on the machine** | absolute: `/srv/backup` | relative, `~` |
 | **A path on the build machine** | relative to the file that names it, or absolute | `~`, a variable of the shell |
 | **A URL** | absolute, with its scheme: `https://intranet.example.com/` | a host alone |
+| **A mail address** | RFC 5322's plain form: a dot-atom local part, `@`, a domain of two labels or more in lower-case letters, digits and hyphens -- `ada@example.org`, 254 characters at most | a display name, a quoted local part, an address literal, a capital in the domain |
 | **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
 | **A secret** | a reference, `vault:<entry>` | the secret itself |
 | **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
@@ -590,6 +591,8 @@ involves.
 | `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |
 | `keep` | How long something is kept | `retention`, `max_age` |
 | `description` | Text for a human reader | `comment`, `summary` |
+| `mail` | A person's mail address | `email`, `e-mail`, `contact` |
+| `right` | One of atomos's fixed rights an administrator holds: `full`, `rollout`, `enrol`, `diagnostics`, `lock` | `role`, `permission`, `scope` |
 
 And the values, which are words of the language as much as the keys are:
 

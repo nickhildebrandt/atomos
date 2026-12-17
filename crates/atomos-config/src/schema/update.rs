@@ -283,16 +283,17 @@ pub const RESCUED_ON_TRIAL: &str = "/usr/lib/atomos/rescued-on-trial.conf";
 pub const TRIAL_WINDOW: &str = "15min";
 
 /// What a machine of the project is told of its updates, from the project
-/// file it is assembled with: present where the project admits an
-/// administrator, who can sign a version.
+/// file it is assembled with: present where the project admits an owner,
+/// who can sign a version (decision 0096).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Published {
     /// The project's name, which a manifest is signed for.
     pub project: String,
     /// Where the project file lists its administrators.
     pub at: crate::error::Location,
-    /// The administrators the project admits, whose signature a version is
-    /// taken under, and whose certificate the receiver admits.
+    /// The project's owners, the administrators it admits with `full`
+    /// (decision 0096): whose signature a version is taken under, and whose
+    /// certificate the receiver admits.
     pub administrators: Vec<atomos_vault::administrator::Administrator>,
 }
 
@@ -371,12 +372,24 @@ mod tests {
             expires: "2027-12-12".parse().expect("a day"),
         };
         let mut entry = format!(
-            "  - name: nick\n    key: {}\n    created: 2026-12-12\n    expires: 2027-12-12\n",
+            "  - name: nick\n    mail: nick@example.org\n    key: {}\n    created: 2026-12-12\n    \
+             expires: 2027-12-12\n",
             record.key
         );
         if admitted {
-            let signature = record.admitted_by(&key).expect("signed").to_string();
-            entry.push_str("    admitted:\n      by: nick\n      signature: |\n");
+            let owner = atomos_vault::administrator::Appointment {
+                mail: "nick@example.org".to_owned(),
+                external: false,
+                rights: atomos_vault::administrator::rights::Grants::full(),
+            };
+            let signature = record
+                .admitted_by(&key, &owner)
+                .expect("signed")
+                .to_string();
+            entry.push_str(
+                "    rights:\n      - right: full\n    admitted:\n      by: nick\n      signature: \
+                 |\n",
+            );
             for line in signature.lines() {
                 entry.push_str("        ");
                 entry.push_str(line);

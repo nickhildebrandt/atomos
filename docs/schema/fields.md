@@ -256,13 +256,19 @@ row of each.
 | `administrators.admitted.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.created` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.expires` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.external` | record | false: staff, a person of the organisation's own; written by atomos's admin commands and signed by the admission |
 | `administrators.key` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.mail` | record | Refused: written by atomos's admin commands and signed by the admission; never by hand |
 | `administrators.name` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed` | record | none: never renewed |
 | `administrators.renewed.created` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed.expires` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed.key` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.renewed.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.rights` | record | none, for a person who asked and is not admitted yet; Refused for an administrator: written by atomos's admin commands and signed by the admission |
+| `administrators.rights.machines` | record | every machine of the project, where `sites` is not written either |
+| `administrators.rights.right` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.rights.sites` | record | every machine of the project, where `machines` is not written either |
 | `backup` | settings | a backup every day, kept 90 days, where a pool of the project holds the backups |
 | `backup.every` | tuning | 1d |
 | `backup.keep` | tuning | 90d |

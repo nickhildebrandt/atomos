@@ -151,25 +151,34 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
     match what {
         Administrators::Init {
             words,
+            mail,
             sign_commits,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
-            admin::init(&config, &words[0], *sign_commits, &asking, output)
+            admin::init(
+                &config,
+                (&words[0], mail.as_deref()),
+                *sign_commits,
+                &asking,
+                output,
+            )
         }
         Administrators::Add {
             words,
+            appointing,
             key,
             fingerprint,
             recovery,
             recovery_key_file,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
+            let granting = admin::Granting::from(appointing);
             if *recovery {
                 return admin::recovery::admitted(
                     &config,
                     &words[0],
                     (key.as_deref(), fingerprint),
-                    recovery_key_file.as_deref(),
+                    (granting, recovery_key_file.as_deref()),
                     &asking,
                     output,
                 );
@@ -178,9 +187,20 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 &config,
                 &words[0],
                 (key.as_deref(), fingerprint),
+                granting,
                 &asking,
                 output,
             )
+        }
+        Administrators::Rights {
+            words,
+            right,
+            external,
+            staff,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            let external = (*external || *staff).then_some(*external);
+            admin::appointment::rights(&config, &words[0], (right, external), &asking, output)
         }
         Administrators::RecoveryKey {
             config,
@@ -610,6 +630,7 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> 
         arguments.directory.as_deref(),
         (
             arguments.administrator.as_deref(),
+            arguments.mail.as_deref(),
             arguments.recovery_key_file.as_deref(),
         ),
         yes,

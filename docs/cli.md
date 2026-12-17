@@ -48,7 +48,8 @@ and hyphens, in lower case, a name by [the rules](schema/rules.md#names) --
 with one site and one machine of the same name; that machine's file,
 `<name>.atomos.yaml`, every block commented out, the schema's own words; its
 first administrator, the person running it, as `atomos admin init` lists one
-(below) -- named `--administrator`, or after the login where that is a name;
+(below) -- named `--administrator`, or after the login where that is a name,
+with the mail address `--mail` names, holding `full`;
 the project's one recovery key (Q-384), which they vouch for and which is
 printed once, to be kept on paper -- or, with `--recovery-key-file <path>`,
 written to that file alone, which must not be there -- and kept nowhere else
@@ -72,11 +73,13 @@ directory that holds a project or a configuration already is refused, and an
 administrator's key that cannot be made leaves nothing behind.
 
 ```
-$ mkdir office && cd office && atomos init --administrator ada
+$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org
 a passphrase for your new administrator key:
 the same passphrase again:
 ┌─ Administrator ──────────────────────────────────────────────────────────────────────────────────┐
 │ Name         ada                                                                                 │
+│ Mail         ada@example.org                                                                     │
+│ Rights       full: the project's owner                                                           │
 │ Key          /home/ada/.ssh/id_atomos, made now                                                  │
 │ Public key   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGYjmK9wPvfr8PY2yvbuC9zknKIo4t9Hz1GCG4HsHDjv    │
 │ Fingerprint  SHA256:CZeI4hikx7PaSAMSJxJfic/N/6VsJ9Ga70HhgNZQWZE                                  │
@@ -116,43 +119,67 @@ the same passphrase again:
 The project's administrators ([decision 0057](decisions/0057-the-administrators-trust-model.md),
 [the model as built](planning/administrators.md)): each a person listed in
 the project's file with a key of their own, which signs -- Git's commits
-among what it signs -- and to which the project's vault is encrypted. The
-project's file is the one list of who is one.
+among what it signs -- their mail address, and the rights they hold, of
+atomos's fixed catalogue ([decision 0096](decisions/0096-the-administrators-rights.md)):
+`full`, or any of `rollout`, `enrol`, `diagnostics` and `lock`. The
+project's file is the one list of who is one. The vault is encrypted to
+those who hold `full` -- the owners -- and only an owner admits, appoints,
+removes another, publishes and releases.
+
+A right is named with `--right` as the file writes it, and where it is held
+after a colon: `--right full`, `--right diagnostics` for every machine,
+`--right lock:sites=berlin,hamburg`, `--right rollout:machines=gw,nas`. One
+the catalogue lacks, a right twice, one beside `full`, `full` narrowed, or a
+scope naming nothing or a machine or site the project lacks is refused.
 
 | Verb | |
 | --- | --- |
-| `init <name>` | List yourself: your key, made where you have none -- at `ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos` beside OpenSSH's own keys, under a passphrase asked twice and held to twelve characters at least, not one or two repeated -- and your entry in the project's file, its public key, the day it was made and the day it expires, a year later (Q-389). One key for the person, whatever project they administer: where it is there, its passphrase is asked once and nothing is made. Where the project has no administrator yet, you are its first, admitted by yourself, and its vault is made for your key -- or, sealed under a passphrase as a project's vault was before, moved to it, which asks that passphrase once. Otherwise the entry asks to be admitted: commit it, and an administrator runs `add`. With `--sign-commits`, the project's Git repository is told to sign every commit and tag with the key (`gpg.format ssh`, `user.signingKey`, `commit.gpgSign`, `tag.gpgSign`), written into its configuration -- a worktree's, its repository's -- and found before anything is made |
-| `add <name>` | Admit one who asked: their key as the file lists it said by its fingerprint, and vouched for before anything is signed -- `yes` typed on the terminal, or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` as they read it to you; a key swapped into their entry is refused there -- then your key signs their entry, and the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …'`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired |
-| `add --recovery <name>` | Admit one with the project's recovery key, where no administrator is left to (Q-384): the key typed in as it was printed -- on one line or several, in either case; a mistyped character is refused by its checksum -- or read from `--recovery-key-file <path>`, and refused where it is not the project's. Who is admitted, and how their fingerprint is vouched for, as for `add`; then the recovery key signs their entry (`admitted.by: recovery`), the vault -- opened with it, no administrator's key asked -- is encrypted to their key as well, and the use is recorded under `recovery.used`, signed by the key and naming the admission by its digest: `validate`, `build` and `test` say it until another administrator acknowledges it, with `recovery-key --acknowledge` |
+| `init <name> --mail <address>` | List yourself, with your mail address: your key, made where you have none -- at `ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos` beside OpenSSH's own keys, under a passphrase asked twice and held to twelve characters at least, not one or two repeated -- and your entry in the project's file, its public key, the day it was made and the day it expires, a year later (Q-389). One key for the person, whatever project they administer: where it is there, its passphrase is asked once and nothing is made. Where the project has no administrator yet, you are its first, admitted by yourself and holding `full`, and its vault is made for your key -- or, sealed under a passphrase as a project's vault was before, moved to it, which asks that passphrase once. Otherwise the entry asks to be admitted: commit it, and an administrator runs `add`. With `--sign-commits`, the project's Git repository is told to sign every commit and tag with the key (`gpg.format ssh`, `user.signingKey`, `commit.gpgSign`, `tag.gpgSign`), written into its configuration -- a worktree's, its repository's -- and found before anything is made |
+| `add <name> --right <right>…` | Admit one who asked, to the rights each `--right` names, `--external` where they are of another organisation ([`external-administrator`](warnings/external-administrator.md)): their key as the file lists it said by its fingerprint, and vouched for before anything is signed -- `yes` typed on the terminal, or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` as they read it to you; a key swapped into their entry is refused there -- then your key signs their entry and then their appointment, mail, `external` and rights, and, where they hold `full`, the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …' --mail <address>`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired, and for you where you do not hold `full` |
+| `add --recovery <name> --right <right>…` | Admit one with the project's recovery key, to the rights named, where no administrator is left to (Q-384): the key typed in as it was printed -- on one line or several, in either case; a mistyped character is refused by its checksum -- or read from `--recovery-key-file <path>`, and refused where it is not the project's. Who is admitted, and how their fingerprint is vouched for, as for `add`; then the recovery key signs their entry and appointment (`admitted.by: recovery`), the vault -- opened with it, no administrator's key asked -- is encrypted to their key as well where they hold `full`, and the use is recorded under `recovery.used`, signed by the key and naming the admission by its digest: `validate`, `build` and `test` say it until another administrator acknowledges it, with `recovery-key --acknowledge` |
 | `recovery-key` | Make the project's recovery key, for a project made before `atomos init` made one: your key vouches for it, the vault is encrypted to it as well, and it is printed once -- or written to `--recovery-key-file <path>` alone, never over a file that is there, and taken away again where the project's file or vault cannot be written, both put back as they were. Refused where the project has one. With `--rotate`, replace it: the new key vouched for by you, the old one kept under `recovery.rotated` with the day, your name, how many uses stood and your signature over the old key, the new and those uses -- what the old key signs is taken only where the replacement covers it; the vault encrypted anew, to a new key of its own, for the administrators and the new recovery key; and every entry of the vault said with how it is made anew, for where the old paper may have been seen |
 | `recovery-key --acknowledge <name> --because <why>` | Acknowledge the oldest use of the recovery key that admitted `<name>` and waits: your signature over the use and the reason, on one line, written under that use's `acknowledged` -- and the use said no more. Refused where it admitted you, or your admission leads back through the one it admitted or through another use nobody acknowledged: nobody vouches for their own admission, nor by way of another. Where nobody can, the use stays said, and says why. An acknowledgement is its administrator's word: removed, they take it with them, and the use is said again |
 | `renew` | Renew your key (Q-389), before it expires or within the month after: a new key under the same passphrase, its entry signed by the old key and the old kept under `renewed`; every admission you made signed again by the new key; the vault encrypted anew, to the new key in place of the old -- its recipients the file's list first, and no fingerprint to vouch for, since the key is the one just made. The key before is kept as `<key>.previous`, and `renew` in each other project you administer carries the new key there, signed by it. Everything is checked before anything is written, each file is written beside itself and renamed, and a failure puts back what was written before it; a run cut short is finished by the next. Where the repository signs commits with the key's file, it goes on doing so. Refused past the month after the key's day: another administrator admits a new one then ([renewing a key](planning/administrators.md#renewing-a-key)). With `--forget-previous`, nothing is renewed and the key before is taken away, once every other project is renewed -- refused where this one still lists it. A key believed stolen is not renewed: another administrator removes its holder and admits them again, as a renewal is signed by the very key that was stolen |
-| `list` | Every administrator the project lists, with no passphrase asked: who admitted them, how often their key was renewed, its fingerprint, and when it expires -- or since when it has, and until when it renews itself; you marked as yourself |
-| `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos vault rotate`, a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An administrator is removed by another, never by themselves. Who vouched for the recovery key may hold its paper: they are removed only with `--rotate-recovery`, which replaces the key first -- printed, or written to `--recovery-key-file` -- and every other removal says, under *To rotate*, to replace it where they ever saw it. What they signed of the recovery key, its replacements, is signed again by you; their acknowledgements leave with them |
+| `rights <name> --right <right>…` | Appoint an administrator anew: the rights named take the place of theirs, `--external` or `--staff` changes whether they are of another organisation, and your key signs their admission again over the new appointment. Gaining `full` encrypts the vault to their key as well; losing it encrypts the vault anew, to a new key, without them, and says every entry as `remove` does. Yours alone where you hold `full` |
+| `list` | Every administrator the project lists, with no passphrase asked: their mail address and what they hold, who admitted them, how often their key was renewed, its fingerprint, and when it expires -- or since when it has, and until when it renews itself; you marked as yourself |
+| `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos vault rotate`, a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An owner removes another; an administrator removes themselves only where they admitted nobody, did not found the project, and signed nothing of the recovery key, and nobody else's key is asked. The vault is encrypted anew only where the one leaving held `full`. Who vouched for the recovery key may hold its paper: they are removed only with `--rotate-recovery`, which replaces the key first -- printed, or written to `--recovery-key-file` -- and every other removal says, under *To rotate*, to replace it where they ever saw it. What they signed of the recovery key, its replacements, is signed again by you; their acknowledgements leave with them |
 
 ```
-$ atomos admin init anna --sign-commits
+$ atomos admin init anna --mail anna@example.org --sign-commits
 a passphrase for your new administrator key:
 the same passphrase again:
 ┌─ Administrator asked for ────────────────────────────────────────────────────────────────────────┐
 │ Name         anna                                                                                │
+│ Mail         anna@example.org                                                                    │
 │ Key          /home/anna/.ssh/id_atomos, made now                                                 │
 │ Public key   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5osusUa99xJpyzfoU/O5Y1zWZ7EjVCZ6nLyjRUbW2h    │
 │ Fingerprint  SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                  │
 │ Good         from 2026-12-12 to the day before 2027-12-12                                        │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
-│ An administrator   runs `atomos admin add anna` on this entry, once it is committed              │
+│ An administrator   runs `atomos admin add anna --right …` on this entry, once it is committed    │
 │ Git signs with it  ./.git/config                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-$ atomos admin add anna
+$ atomos admin add anna --right diagnostics --right lock:machines=office
 anna will be admitted with anna (SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw). Is each fingerprint the one its holder has? Type yes to go on: yes
 the passphrase of your administrator key:
 ┌─ Administrator admitted ─────────────────────────────────────────────────────────────────────────┐
 │ Name         anna                                                                                │
 │ Fingerprint  SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                  │
+│ Rights       diagnostics; lock on office                                                         │
 │ Admitted by  ada                                                                                 │
-│ Vault        atomos.project.vault, encrypted to their key as well                                │
+│ Vault        atomos.project.vault, not theirs: it is encrypted to the owners alone, and no right │
+│              but `full` reads a secret (decision 0096)                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+$ atomos admin rights anna --right full
+the passphrase of your administrator key:
+┌─ Administrator appointed anew ───────────────────────────────────────────────────────────────────┐
+│ Name       anna                                                                                  │
+│ Was        diagnostics; lock on office                                                           │
+│ Is         full                                                                                  │
+│ Signed by  ada                                                                                   │
+│ Vault      atomos.project.vault, encrypted to their key as well                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 $ atomos admin remove anna
@@ -188,20 +215,25 @@ the passphrase of your administrator key:
 $ atomos admin list
 ┌─ Administrators of atomos.project.yaml ──────────────────────────────────────────────────────────┐
 │ ada (you)  expires 2028-12-01, in 366 days                                                       │
+│            ada@example.org                                                                       │
+│            full                                                                                  │
 │            SHA256:iIZYrNbB59mp4SZLuiwhi5zQU8oBcJqvkT6WZwvFG94                                    │
 │            the first, admitted by themselves, renewed once                                       │
 │ anna       expired 2027-11-30; renews itself until the day before 2027-12-30                     │
+│            anna@example.org                                                                      │
+│            full                                                                                  │
 │            SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                    │
 │            admitted by ada                                                                       │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ```
-$ atomos admin add --recovery bert --fingerprint SHA256:SlrFizBD3rj46oGZO5qg2kFd2lTuS/XOmeGd11/HxwY
+$ atomos admin add --recovery bert --right full --fingerprint SHA256:SlrFizBD3rj46oGZO5qg2kFd2lTuS/XOmeGd11/HxwY
 the recovery key, as it was printed:
 ┌─ Administrator admitted by the recovery key ─────────────────────────────────────────────────────┐
 │ Name         bert                                                                                │
 │ Fingerprint  SHA256:SlrFizBD3rj46oGZO5qg2kFd2lTuS/XOmeGd11/HxwY                                  │
+│ Rights       full                                                                                │
 │ Admitted by  the recovery key, SHA256:IJK2yqm/qYmEXhcAxXCTtTOB4X9P0j8d8CTA5BuQw6s                │
 │ Vault        atomos.project.vault, encrypted to their key as well                                │
 ├─ Recorded ───────────────────────────────────────────────────────────────────────────────────────┤
@@ -413,7 +445,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  280                                                                                │
+│ Expectations  281                                                                                │
 │ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │

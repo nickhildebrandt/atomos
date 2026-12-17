@@ -969,6 +969,102 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
 }
 
 #[test]
+fn every_machine_of_the_reference_takes_a_version_from_its_owners_alone() {
+    // Decision 0096: publishing is `full`'s. What each machine is told of
+    // its updates -- whose signature it takes a version under, whose
+    // certificate its receiver admits (decision 0098) -- names ada and bert,
+    // who hold `full`, and neither carl (`rollout`) nor dora (`diagnostics`,
+    // `lock`), though the project admits both.
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
+    let text = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
+    let read = project::read(project::FILE, &text).expect("the reference reads");
+    let machines = read
+        .machines
+        .iter()
+        .map(|entry| {
+            let source = std::fs::read_to_string(directory.join(entry.file())).expect("readable");
+            let machine = project::machine(&entry.file(), &source).expect("the machine reads");
+            (entry, entry.file(), machine)
+        })
+        .collect();
+    let assembled = project::assemble_every(&read, project::FILE, machines).expect("assembled");
+    assert!(!assembled.is_empty());
+    for (entry, _, config) in &assembled {
+        let published = config.published.as_ref().expect("told of its updates");
+        let names: Vec<&str> = published
+            .administrators
+            .iter()
+            .map(|administrator| administrator.name.as_str())
+            .collect();
+        assert_eq!(names, ["ada", "bert"], "{}", entry.name.value);
+        assert_eq!(
+            published.at.line,
+            administrators_line(&text),
+            "{}",
+            entry.name.value
+        );
+    }
+}
+
+/// The line, from one, of the reference's first administrator's name.
+fn administrators_line(text: &str) -> u64 {
+    let index = text
+        .lines()
+        .position(|line| line == "  - name: ada")
+        .expect("ada is listed");
+    u64::try_from(index + 1).expect("a line")
+}
+
+#[test]
+fn a_cosigner_is_competent_where_the_reference_grants_the_right_used_or_full() {
+    // The velocity brake's question of rights (decisions 0096, 0097), asked
+    // of the reference's administrators: ada and bert hold `full`, carl
+    // `rollout` on the gateway, dora `diagnostics` everywhere and `lock` at
+    // berlin -- where the gateway and the desk are, and the branch is not.
+    use atomos_vault::administrator::rights::Right;
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(REFERENCE)
+        .join(project::FILE);
+    let text = std::fs::read_to_string(&file).expect("readable");
+    let mut read = project::read(project::FILE, &text).expect("the reference reads");
+    let cosigns =
+        |read: &Project, name, used, machine| read.cosigns(project::FILE, name, used, machine);
+    for owner in ["ada", "bert"] {
+        for right in Right::ALL {
+            assert!(cosigns(&read, owner, right, "branch"), "{owner} {right}");
+        }
+    }
+    assert!(cosigns(&read, "carl", Right::Rollout, "gateway"));
+    assert!(!cosigns(&read, "carl", Right::Rollout, "branch"));
+    assert!(!cosigns(&read, "carl", Right::Full, "gateway"));
+    assert!(!cosigns(&read, "carl", Right::Lock, "gateway"));
+    assert!(cosigns(&read, "dora", Right::Diagnostics, "branch"));
+    assert!(cosigns(&read, "dora", Right::Lock, "desk"));
+    assert!(!cosigns(&read, "dora", Right::Lock, "branch"));
+    assert!(!cosigns(&read, "dora", Right::Rollout, "desk"));
+    // Nobody the list names, and no machine the project has, co-sign nothing.
+    assert!(!cosigns(&read, "erin", Right::Diagnostics, "gateway"));
+    assert!(!cosigns(&read, "ada", Right::Diagnostics, "printer"));
+    // Nor one asking to be admitted, whose rights no admission granted.
+    let carl = read
+        .administrators
+        .iter_mut()
+        .find(|entry| entry.name.value == "carl")
+        .expect("carl");
+    carl.admitted = None;
+    assert!(!cosigns(&read, "carl", Right::Rollout, "gateway"));
+    // Nor a list the project's check would refuse: a right the catalogue
+    // lacks is nobody's.
+    let dora = read
+        .administrators
+        .iter_mut()
+        .find(|entry| entry.name.value == "dora")
+        .expect("dora");
+    dora.rights[0].right.value = "everything".to_owned();
+    assert!(!cosigns(&read, "dora", Right::Diagnostics, "branch"));
+}
+
+#[test]
 fn the_walk_finds_a_field_added_to_a_block() {
     // A block of the walk's own, read as the schema's are: its fields, a
     // list of blocks, a variable's map and a value of its own reader each

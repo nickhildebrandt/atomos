@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's administrators (decision 0057, Q-349): the one list of who
-//! is one. Each is a person with a public key, the day it was made and the
-//! day it expires, and -- once admitted -- the signature of the
-//! administrator who admitted them. Identity never decides who is an
-//! administrator, and nothing but this list does (Q-392).
+//! is one, and what each may do. Each is a person with a mail address and a
+//! public key, the day it was made and the day it expires, and -- once
+//! admitted -- the rights of the fixed catalogue they hold and the
+//! signature of the administrator who admitted them to those rights
+//! (decision 0096). Identity never decides who is an administrator or what
+//! they may do, and nothing but this list does (Q-392).
 //!
 //! ```yaml
 //! administrators:
 //!   - name: nick
+//!     mail: nick@example.org
 //!     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
 //!     created: 2026-12-12
 //!     expires: 2027-12-12
+//!     rights:
+//!       - right: full
 //!     admitted:
 //!       by: nick
 //!       signature: |
@@ -21,11 +26,34 @@
 //! ```
 //!
 //! An entry without `admitted` is a person who asked to be one, by `atomos
-//! admin init`, and is not yet: their key signs nothing and the vault is not
-//! theirs until an administrator admits them with `atomos admin add`. The
-//! project's first administrator admits themselves, and only they may: every
-//! other admission is another administrator's, whose own admission leads back
-//! to the first.
+//! admin init`, and is not yet: they hold no right, their key signs nothing,
+//! and the vault is not theirs until an administrator admits them with
+//! `atomos admin add`, granting their rights. The project's first
+//! administrator admits themselves, to `full`, and only they may: every
+//! other admission is by an administrator who holds `full`, whose own
+//! admission leads back to the first. A right other than `full` may be held
+//! on named machines or sites alone:
+//!
+//! ```yaml
+//!   - name: anna
+//!     mail: anna@example.org
+//!     external: true
+//!     key: ssh-ed25519 AAAA...
+//!     created: 2026-12-13
+//!     expires: 2027-12-13
+//!     rights:
+//!       - right: diagnostics
+//!       - right: lock
+//!         sites: [berlin]
+//!     admitted:
+//!       by: nick
+//!       signature: |
+//!         ...
+//! ```
+//!
+//! `external` says the person is none of the organisation's staff -- a
+//! contractor, a service provider -- which the project acknowledges
+//! (`external-administrator`).
 //!
 //! A key expires (Q-389), and its holder renews it with `atomos admin renew`
 //! before it does, or within [`GRACE`] days after: the entry takes the new
@@ -57,7 +85,8 @@
 //! key, or stands in for one removed -- signs that entry as it is now, and
 //! its `renewed` goes: the chain is theirs to vouch for from then.
 
-use atomos_vault::administrator::{self, Day, GRACE, PublicKey, Signature};
+use atomos_vault::administrator::rights::{Grant, Grants, Held, Place, Refused, Right, Scope};
+use atomos_vault::administrator::{self, Appointment, Day, GRACE, PublicKey, Signature};
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
@@ -77,14 +106,25 @@ pub const REMINDED: i64 = 30;
 pub struct Administrator {
     /// Their name in the project.
     pub name: Spanned<String>,
+    /// Their mail address: where they are told what needs them.
+    pub mail: Spanned<String>,
+    /// Whether they are none of the organisation's staff: a contractor, a
+    /// service provider. Acknowledged by the project where it is so.
+    #[serde(default)]
+    pub external: Option<Spanned<bool>>,
     /// Their public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.
     pub key: Spanned<String>,
     /// The day the key was made, `YYYY-MM-DD`.
     pub created: Spanned<String>,
     /// The day it expires: it signs until the day before.
     pub expires: Spanned<String>,
-    /// Who admitted them, and their signature over this entry -- over the
-    /// first of `renewed`, where the key was renewed since.
+    /// The rights of the fixed catalogue they hold, each where it is held
+    /// (decision 0096): granted by their admission, and none before it.
+    #[serde(default)]
+    pub rights: Vec<Granted>,
+    /// Who admitted them to those rights, and their signature over this
+    /// entry -- over the first of `renewed`, where the key was renewed
+    /// since.
     #[serde(default)]
     pub admitted: Option<Admission>,
     /// The keys before this one, oldest first, each with its signature
@@ -107,6 +147,43 @@ pub struct Renewal {
     /// Its signature over the entry of the next key, armoured as `ssh-keygen
     /// -Y sign -n atomos-administrator-renewal` writes it.
     pub signature: Spanned<String>,
+}
+
+impl Administrator {
+    /// Whether the entry says the person is external: `external: true`, and
+    /// staff where it is not written.
+    #[must_use]
+    pub fn is_external(&self) -> bool {
+        self.external
+            .as_ref()
+            .is_some_and(|external| external.value)
+    }
+}
+
+/// One right granted to an administrator, and where it is held: on every
+/// machine of the project, on the machines named, or at the sites named.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Granted {
+    /// The right, a word of the catalogue: `full`, `rollout`, `enrol`,
+    /// `diagnostics` or `lock`.
+    pub right: Spanned<String>,
+    /// The machines it is held on, by their names in the project.
+    #[serde(default)]
+    pub machines: Option<Spanned<Vec<Spanned<String>>>>,
+    /// The sites at whose machines it is held.
+    #[serde(default)]
+    pub sites: Option<Spanned<Vec<Spanned<String>>>>,
+}
+
+/// The machines and sites of the project, by name: what a right's scope may
+/// name.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Places<'a> {
+    /// The machines' names.
+    pub machines: &'a [&'a str],
+    /// The sites' names.
+    pub sites: &'a [&'a str],
 }
 
 /// An administrator's admission of another: who, and their signature.
@@ -182,6 +259,159 @@ pub fn renewed(
         .collect()
 }
 
+/// What `entry`'s admission vouches for beside its key (decision 0096): its
+/// mail address, whether it is external, and its rights, each scope's names
+/// those of `places`.
+///
+/// # Errors
+///
+/// [`Error`] at the field that is wrong: a mail that is no address, a right
+/// the catalogue lacks, a scope of machines and sites both, a name no
+/// machine or site has or one named twice, and grants the catalogue refuses
+/// -- a right twice, `full` narrowed or beside another, a right on nothing.
+pub fn appointment(
+    path: &str,
+    entry: &Administrator,
+    places: Places<'_>,
+) -> Result<Appointment, Error> {
+    if !units::is_mail(&entry.mail.value) {
+        return Err(invalid(
+            path,
+            at(&entry.mail),
+            "administrators.mail",
+            (
+                "not a mail address",
+                "local@domain: atoms joined by dots, `@`, and a domain of two labels or more in \
+                 lowercase ASCII",
+            ),
+            format!("{:?}", entry.mail.value),
+            "the address alone, as `nick@example.org`: no name around it, no quotes, no \
+             comment",
+        ));
+    }
+    let mut grants = Vec::with_capacity(entry.rights.len());
+    for granted in &entry.rights {
+        let right = Right::read(&granted.right.value).ok_or_else(|| {
+            invalid(
+                path,
+                at(&granted.right),
+                "administrators.rights.right",
+                (
+                    "not a right of atomos's catalogue",
+                    "full, rollout, enrol, diagnostics or lock",
+                ),
+                format!("{:?}", granted.right.value),
+                "atomos defines the rights, and a project grants them: it defines none of its own \
+                 (decision 0096)",
+            )
+        })?;
+        let scope = match (&granted.machines, &granted.sites) {
+            (None, None) => Scope::Project,
+            (Some(machines), None) => Scope::Machines(scoped(
+                path,
+                machines,
+                ("administrators.rights.machines", "machine"),
+                places.machines,
+            )?),
+            (None, Some(sites)) => Scope::Sites(scoped(
+                path,
+                sites,
+                ("administrators.rights.sites", "site"),
+                places.sites,
+            )?),
+            (Some(_), Some(sites)) => {
+                return Err(invalid(
+                    path,
+                    at(sites),
+                    "administrators.rights.sites",
+                    (
+                        "a right held on machines and on sites at once",
+                        "`machines` or `sites`, or neither for every machine",
+                    ),
+                    format!("{} on machines and on sites", granted.right.value),
+                    "a right is held on the machines named, or on every machine at the sites \
+                     named: grant it once, with one of them",
+                ));
+            }
+        };
+        grants.push(Grant { right, scope });
+    }
+    let rights = Grants::new(grants)
+        .map_err(|refused| refusal(path, &entry.rights[refused.index()], &refused))?;
+    Ok(Appointment {
+        mail: entry.mail.value.clone(),
+        external: entry.is_external(),
+        rights,
+    })
+}
+
+/// The names `written` gives a right's scope, each one of `known` -- the
+/// project's machines or sites -- and once.
+fn scoped(
+    path: &str,
+    written: &Spanned<Vec<Spanned<String>>>,
+    (field, kind): (&str, &str),
+    known: &[&str],
+) -> Result<std::collections::BTreeSet<String>, Error> {
+    let mut names = std::collections::BTreeSet::new();
+    for name in &written.value {
+        if !known.contains(&name.value.as_str()) {
+            return Err(invalid(
+                path,
+                at(name),
+                field,
+                (
+                    "nothing of the project's",
+                    &format!("a {kind} of the project"),
+                ),
+                if known.is_empty() {
+                    format!("{:?}, where the project declares no {kind}", name.value)
+                } else {
+                    format!(
+                        "{:?}, where the project has {}",
+                        name.value,
+                        known.join(", ")
+                    )
+                },
+                &format!("a right is held where the project says: name a {kind} it declares"),
+            ));
+        }
+        if !names.insert(name.value.clone()) {
+            return Err(invalid(
+                path,
+                at(name),
+                field,
+                ("a name twice", "each once"),
+                format!("{:?}", name.value),
+                "nothing is written twice",
+            ));
+        }
+    }
+    Ok(names)
+}
+
+/// What the catalogue's refusal of `entry`'s grants says, at the grant it
+/// is about.
+fn refusal(path: &str, granted: &Granted, refused: &Refused) -> Error {
+    let (location, field) = match (refused, granted.machines.as_ref(), granted.sites.as_ref()) {
+        (Refused::Nowhere(..), Some(names), _) => (at(names), "administrators.rights.machines"),
+        (Refused::Nowhere(..), None, Some(names)) => (at(names), "administrators.rights.sites"),
+        _ => (at(&granted.right), "administrators.rights.right"),
+    };
+    invalid(
+        path,
+        location,
+        field,
+        (
+            "grants the catalogue refuses",
+            "each right once, `full` alone and everywhere",
+        ),
+        refused.to_string(),
+        "`full` holds every right on every machine; the others are granted once each, where \
+         they are wanted (decision 0096)",
+    )
+}
+
 /// A record of `name`'s key and days, as the fields under `prefix` write
 /// them.
 fn record(
@@ -251,15 +481,18 @@ fn record(
     Ok(record)
 }
 
-/// An entry read: the key it names, and those it held before, oldest first.
-struct Keys {
+/// An entry read: the key it names, those it held before, oldest first, and
+/// what its admission appoints it to.
+struct Entry {
     /// The key it names now.
     current: administrator::Administrator,
     /// The keys before, oldest first.
     before: Vec<administrator::Administrator>,
+    /// Its mail, whether it is external, and its rights.
+    appointment: Appointment,
 }
 
-impl Keys {
+impl Entry {
     /// The entry as it was admitted: its first key's.
     fn first(&self) -> &administrator::Administrator {
         self.before.first().unwrap_or(&self.current)
@@ -279,6 +512,7 @@ pub fn validate(
     path: &str,
     list: &[Administrator],
     recovery: Option<&super::recovery::Recovery>,
+    places: Places<'_>,
 ) -> Result<(), Error> {
     let mut read_entries = Vec::with_capacity(list.len());
     for entry in list {
@@ -303,13 +537,19 @@ pub fn validate(
                  person otherwise",
             ));
         }
-        read_entries.push(Keys {
+        let appointment = appointment(path, entry, places)?;
+        granted(path, entry)?;
+        read_entries.push(Entry {
             current: read(path, entry)?,
             before: renewed(path, entry)?,
+            appointment,
         });
     }
     let names: Vec<Spanned<String>> = list.iter().map(|entry| entry.name.clone()).collect();
     super::once(path, &names, "administrators.name", "administrator")?;
+    // One person, one entry: a mail address is one person's, as a key is.
+    let mails: Vec<Spanned<String>> = list.iter().map(|entry| entry.mail.clone()).collect();
+    super::once(path, &mails, "administrators.mail", "mail address")?;
     // Each key once in the whole list, held now or before: a key renewed to
     // two successors, a chain written anew beside the one signed, or one
     // person's key in another's entry is refused at its second place,
@@ -354,7 +594,7 @@ pub fn validate(
 
 /// Every renewal of `entry`, whose keys `keys` are, checked: each the key
 /// before's signature over the next entry, made on a day it renewed on.
-fn renewals(path: &str, entry: &Administrator, keys: &Keys) -> Result<(), Error> {
+fn renewals(path: &str, entry: &Administrator, keys: &Entry) -> Result<(), Error> {
     if let (Some(first), None) = (entry.renewed.first(), &entry.admitted) {
         return Err(invalid(
             path,
@@ -390,6 +630,39 @@ fn renewals(path: &str, entry: &Administrator, keys: &Keys) -> Result<(), Error>
     Ok(())
 }
 
+/// Refused where `entry`'s rights and its admission disagree: an admitted
+/// administrator holds a right or more, and a person who asks holds none,
+/// as rights are what an admission grants.
+fn granted(path: &str, entry: &Administrator) -> Result<(), Error> {
+    match (&entry.admitted, entry.rights.first()) {
+        (Some(admission), None) => Err(invalid(
+            path,
+            at(&admission.by),
+            "administrators.rights",
+            (
+                "an administrator admitted to no right",
+                "a right or more under `rights`",
+            ),
+            format!("{:?}", entry.name.value),
+            "an admission grants rights: `atomos admin add --right` writes them and signs them; \
+             one who should hold none is removed with `atomos admin remove`",
+        )),
+        (None, Some(first)) => Err(invalid(
+            path,
+            at(&first.right),
+            "administrators.rights",
+            (
+                "rights of a person not admitted",
+                "no rights before the admission",
+            ),
+            format!("{:?}, who asks to be admitted", entry.name.value),
+            "rights are granted by an admission: an administrator who holds `full` grants them \
+             with `atomos admin add --right`, and signs them",
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Every admission in `list`, whose entries `read` are, checked: over the
 /// entry as it was admitted, by the admitter's key as it is now -- or, for
 /// the first administrator, by that entry's own, and for one the recovery
@@ -397,7 +670,7 @@ fn renewals(path: &str, entry: &Administrator, keys: &Keys) -> Result<(), Error>
 fn admissions(
     path: &str,
     list: &[Administrator],
-    read: &[Keys],
+    read: &[Entry],
     recovery: Option<&super::recovery::Recovery>,
 ) -> Result<(), Error> {
     let mut founder: Option<&Spanned<String>> = None;
@@ -407,17 +680,22 @@ fn admissions(
         };
         let record = keys.first();
         if admission.by.value == super::recovery::BY {
-            super::recovery::admitted(path, recovery, (entry, record), admission)?;
+            super::recovery::admitted(
+                path,
+                recovery,
+                (entry, record, &keys.appointment),
+                admission,
+            )?;
             continue;
         }
         let admitter = if admission.by.value == entry.name.value {
-            Some(record)
+            Some((record, &keys.appointment))
         } else {
             read.iter()
-                .map(|other| &other.current)
-                .find(|other| other.name == admission.by.value)
+                .find(|other| other.current.name == admission.by.value)
+                .map(|other| (&other.current, &other.appointment))
         };
-        let Some(admitter) = admitter else {
+        let Some((admitter, appointed)) = admitter else {
             return Err(invalid(
                 path,
                 at(&admission.by),
@@ -448,8 +726,23 @@ fn admissions(
             }
             founder = Some(&entry.name);
         }
+        if !appointed.rights.is_full() {
+            return Err(invalid(
+                path,
+                at(&admission.by),
+                "administrators.admitted.by",
+                (
+                    "an admission by an administrator who does not hold `full`",
+                    "an administrator who holds `full`",
+                ),
+                format!("{:?}, for {:?}", admission.by.value, entry.name.value),
+                "managing the administrators is `full`'s alone (decision 0096): the project's \
+                 first administrator holds it, and an administrator who holds it admits every \
+                 other with `atomos admin add`",
+            ));
+        }
         let signature = Signature::read(&admission.signature.value)
-            .and_then(|signature| record.is_admitted(&signature, admitter))
+            .and_then(|signature| record.is_admitted(&signature, admitter, &keys.appointment))
             .map_err(|error| {
                 invalid(
                     path,
@@ -539,18 +832,97 @@ pub fn admitted(path: &str, list: &[Administrator]) -> Vec<administrator::Admini
         .collect()
 }
 
-/// Who the project's administrators are, as its vault keeps it ([`Anchor`]):
-/// the first administrator's key -- the one who admitted themselves -- every
-/// admitted administrator's key, and the recovery key with how many times
-/// it was replaced, each by fingerprint. Read from a list [`validate`]
-/// passed: what the vault is held to wherever it is opened, and what it is
-/// given wherever it is written.
+/// The administrators of `list` who are admitted and hold `full`, as
+/// atomos's record of them (decision 0096): whom the vault is encrypted to,
+/// whose signature a new version of the project and a machine's update are
+/// taken under, and who admits and removes the others. Read from a list
+/// [`validate`] passed.
+#[must_use]
+pub fn owners(path: &str, list: &[Administrator]) -> Vec<administrator::Administrator> {
+    list.iter()
+        .filter(|entry| entry.admitted.is_some() && holds_full(entry))
+        .filter_map(|entry| read(path, entry).ok())
+        .collect()
+}
+
+/// Whether `entry` is granted `full`: what [`validate`] holds to be the
+/// whole of its rights where it is.
+#[must_use]
+pub fn holds_full(entry: &Administrator) -> bool {
+    entry
+        .rights
+        .iter()
+        .any(|granted| granted.right.value == Right::Full.word())
+}
+
+/// An administrator of the project as one of its machines knows them
+/// (decision 0096): their name and key, the rights they hold on the machine,
+/// and -- where the project's file says they are external -- where it says
+/// so, the line the warning of it is raised at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Appointed {
+    /// Their name in the project.
+    pub name: String,
+    /// Their key.
+    pub key: PublicKey,
+    /// What they hold on the machine.
+    pub held: Held,
+    /// The day their key expires: it opens nothing from then (Q-389).
+    pub expires: Day,
+    /// Where `external: true` is written for them.
+    pub external: Option<crate::error::Location>,
+    /// Where the list names them.
+    pub defined: crate::error::Location,
+}
+
+/// Every administrator of `list` who is admitted, as the machine at `place`
+/// knows them, scopes read against `places`. Read from a list [`validate`]
+/// passed.
+#[must_use]
+pub fn appointed(
+    path: &str,
+    list: &[Administrator],
+    places: Places<'_>,
+    place: Place<'_>,
+) -> Vec<Appointed> {
+    list.iter()
+        .filter(|entry| entry.admitted.is_some())
+        .filter_map(|entry| {
+            let record = read(path, entry).ok()?;
+            let appointment = appointment(path, entry, places).ok()?;
+            Some(Appointed {
+                name: record.name,
+                key: record.key,
+                held: appointment.rights.on(place),
+                expires: record.expires,
+                external: entry
+                    .external
+                    .as_ref()
+                    .filter(|external| external.value)
+                    .map(at),
+                defined: at(&entry.name),
+            })
+        })
+        .collect()
+}
+
+/// Who the project's administrators are, as its vault keeps it
+/// ([`Anchor`]): the first administrator's key -- the one who admitted
+/// themselves -- the key of every admitted administrator who holds `full`,
+/// every other admitted administrator's appointment by the key their
+/// admission is over, and the recovery key with how many times it was
+/// replaced, each by fingerprint, scopes read against `places`. Read from a
+/// list [`validate`] passed: what the vault is held to wherever it is
+/// opened, and what it is given wherever it is written -- so that an
+/// administrator's `full`, or another's admission removed or narrowed, put
+/// back by hand from an admission of before, differs from it.
 ///
 /// [`Anchor`]: atomos_vault::project::Anchor
 #[must_use]
 pub fn anchor(
     path: &str,
     list: &[Administrator],
+    places: Places<'_>,
     recovery: Option<&super::recovery::Recovery>,
 ) -> atomos_vault::project::Anchor {
     let admitted: Vec<(&Administrator, administrator::Administrator)> = list
@@ -558,8 +930,10 @@ pub fn anchor(
         .filter(|entry| entry.admitted.is_some())
         .filter_map(|entry| Some((entry, read(path, entry).ok()?)))
         .collect();
+    let (owners, others): (Vec<_>, Vec<_>) =
+        admitted.iter().partition(|(entry, _)| holds_full(entry));
     atomos_vault::project::Anchor {
-        founder: admitted
+        founder: owners
             .iter()
             .find(|(entry, _)| {
                 entry
@@ -568,9 +942,18 @@ pub fn anchor(
                     .is_some_and(|admission| admission.by.value == entry.name.value)
             })
             .map(|(_, record)| record.key.fingerprint()),
-        administrators: admitted
+        administrators: owners
             .iter()
             .map(|(_, record)| record.key.fingerprint())
+            .collect(),
+        appointed: others
+            .iter()
+            .filter_map(|(entry, record)| {
+                let admitted = renewed(path, entry).ok()?.into_iter().next();
+                let key = admitted
+                    .map_or_else(|| record.key.fingerprint(), |first| first.key.fingerprint());
+                Some((key, appointment(path, entry, places).ok()?.line()))
+            })
             .collect(),
         recovery: recovery.and_then(|recovery| {
             let key = super::recovery::read(path, recovery).ok()?.key;
@@ -701,10 +1084,20 @@ pub fn reminders(
 
 #[cfg(test)]
 mod tests {
-    use atomos_vault::administrator::{self, PrivateKey};
+    use atomos_vault::administrator::rights::Grants;
+    use atomos_vault::administrator::{self, Appointment, PrivateKey};
 
-    use super::{admitted, reminders, renewed, validate};
+    use super::{Places, admitted, reminders, renewed, validate};
     use crate::project::{Project, read};
+
+    /// The project's places in [`project`]: its one machine and its site.
+    const PLACES: Places<'static> = Places {
+        machines: &["gw"],
+        sites: &["office"],
+    };
+
+    /// What an owner's entry writes of their rights.
+    const FULL: &str = "    rights:\n      - right: full\n";
 
     /// A key, and its entry admitted by `by` with `admitter`'s key.
     struct Person {
@@ -717,6 +1110,15 @@ mod tests {
             Self {
                 key: PrivateKey::generate().expect("a key"),
                 name,
+            }
+        }
+
+        /// Their appointment as the project's owner, at their own mail.
+        fn owner(&self) -> Appointment {
+            Appointment {
+                mail: format!("{}@example.org", self.name),
+                external: false,
+                rights: Grants::full(),
             }
         }
 
@@ -744,13 +1146,15 @@ mod tests {
                 .to_string();
             let admission = self
                 .record(before.0, before.1)
-                .admitted_by(&by.key)
+                .admitted_by(&by.key, &self.owner())
                 .expect("signed")
                 .to_string();
             format!(
-                "  - name: {}\n    key: {}\n    created: {}\n    expires: {}\n    admitted:\n      \
-                 by: {}\n      signature: |\n{}\n    renewed:\n      - key: {}\n        created: \
-                 {}\n        expires: {}\n        signature: |\n{}\n",
+                "  - name: {}\n    mail: {}@example.org\n    key: {}\n    created: {}\n    \
+                 expires: {}\n{FULL}    admitted:\n      by: {}\n      signature: |\n{}\n    \
+                 renewed:\n      - key: {}\n        created: {}\n        expires: {}\n        \
+                 signature: |\n{}\n",
+                after.name,
                 after.name,
                 after.key.public().expect("public"),
                 days.0,
@@ -764,19 +1168,34 @@ mod tests {
             )
         }
 
-        /// The entry, admitted by `by` where there is one.
-        fn entry(&self, by: Option<&Self>, (created, expires): (&str, &str)) -> String {
+        /// The entry, admitted by `by` as an owner where there is one.
+        fn entry(&self, by: Option<&Self>, days: (&str, &str)) -> String {
+            self.appointed(by, days, (FULL, &self.owner()))
+        }
+
+        /// The entry, admitted by `by` where there is one to `appointment`,
+        /// whose `rights` and fields after `mail` are `written`.
+        fn appointed(
+            &self,
+            by: Option<&Self>,
+            (created, expires): (&str, &str),
+            (written, appointment): (&str, &Appointment),
+        ) -> String {
             let record = self.record(created, expires);
             let entry = format!(
-                "  - name: {}\n    key: {}\n    created: {created}\n    expires: {expires}\n",
-                self.name, record.key
+                "  - name: {}\n    mail: {}\n    key: {}\n    created: {created}\n    expires: \
+                 {expires}\n",
+                self.name, appointment.mail, record.key
             );
             let Some(by) = by else {
                 return entry;
             };
-            let signature = record.admitted_by(&by.key).expect("signed").to_string();
+            let signature = record
+                .admitted_by(&by.key, appointment)
+                .expect("signed")
+                .to_string();
             format!(
-                "{entry}    admitted:\n      by: {}\n      signature: |\n{}\n",
+                "{entry}{written}    admitted:\n      by: {}\n      signature: |\n{}\n",
                 by.name,
                 signature
                     .lines()
@@ -833,7 +1252,7 @@ mod tests {
             ["nick", "anna"]
         );
         assert_eq!(records[1], anna.record("2026-12-13", "2027-12-13"));
-        validate("atomos.project.yaml", &read.administrators, None).expect("valid");
+        validate("atomos.project.yaml", &read.administrators, None, PLACES).expect("valid");
     }
 
     #[test]
@@ -858,7 +1277,10 @@ mod tests {
             "{said}"
         );
 
-        let again = nick.entry(None, YEAR).replace("name: nick", "name: anna");
+        let again = nick
+            .entry(None, YEAR)
+            .replace("name: nick", "name: anna")
+            .replace("mail: nick@", "mail: anna@");
         let said = refused(&[nick.entry(Some(&nick), YEAR), again]);
         assert!(
             said.contains("administrators.key") && said.contains("the same key twice"),
@@ -1060,7 +1482,7 @@ mod tests {
         // The admission is over the first key's entry, by that key itself.
         let first = nick
             .record(YEAR.0, YEAR.1)
-            .admitted_by(&nick.key)
+            .admitted_by(&nick.key, &nick.owner())
             .expect("signed")
             .to_string();
         let admitted_line = twice.find("      signature: |\n").expect("an admission");
@@ -1135,7 +1557,7 @@ mod tests {
         // Signed with the admission's namespace instead of the renewal's.
         let admission = renewed_nick
             .record(NEXT.0, NEXT.1)
-            .admitted_by(&nick.key)
+            .admitted_by(&nick.key, &nick.owner())
             .expect("signed")
             .to_string();
         let replayed = good.replace(&indented(&renewal, 10), &indented(&admission, 10));
@@ -1159,7 +1581,7 @@ mod tests {
 
         // A renewal of an entry nobody admitted.
         let (admitted_at, renewed_at) = (
-            good.find("    admitted:\n").expect("an admission"),
+            good.find("    rights:\n").expect("an admission's rights"),
             good.find("    renewed:\n").expect("a renewal"),
         );
         let unadmitted = format!("{}{}", &good[..admitted_at], &good[renewed_at..]);
@@ -1170,7 +1592,10 @@ mod tests {
         );
 
         // A key held before, held again by another.
-        let reused = nick.entry(None, YEAR).replace("name: nick", "name: bert");
+        let reused = nick
+            .entry(None, YEAR)
+            .replace("name: nick", "name: bert")
+            .replace("mail: nick@", "mail: bert@");
         let said = refused(&[good, reused]);
         assert!(
             said.contains("administrators.key")
@@ -1222,13 +1647,19 @@ mod tests {
         };
         let records: Vec<_> = keys.iter().map(record).collect();
         let last = records.last().expect("a key");
+        let owner = Appointment {
+            mail: format!("{name}@example.org"),
+            external: false,
+            rights: Grants::full(),
+        };
         let admission = records[0]
-            .admitted_by(keys[0].0)
+            .admitted_by(keys[0].0, &owner)
             .expect("signed")
             .to_string();
         let mut entry = format!(
-            "  - name: {name}\n    key: {}\n    created: {}\n    expires: {}\n    admitted:\n      \
-             by: {name}\n      signature: |\n{}\n    renewed:\n",
+            "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: {}\n    \
+             expires: {}\n{FULL}    admitted:\n      by: {name}\n      signature: |\n{}\n    \
+             renewed:\n",
             last.key,
             last.created,
             last.expires,
@@ -1370,6 +1801,254 @@ mod tests {
         let said = refused(&[rewritten]);
         assert!(said.contains("administrators.renewed.signature"), "{said}");
         project(&[chain]).expect("the chain as it was signed reads");
+    }
+
+    /// A helpdesk person's appointment: diagnostics everywhere and lock at
+    /// the site, external where `external`.
+    fn helpdesk(name: &str, external: bool) -> (String, Appointment) {
+        use atomos_vault::administrator::rights::{Grant, Right, Scope};
+        let written = format!(
+            "{}    rights:\n      - right: lock\n        sites: [office]\n      - right: \
+             diagnostics\n",
+            if external { "    external: true\n" } else { "" }
+        );
+        let appointment = Appointment {
+            mail: format!("{name}@example.org"),
+            external,
+            rights: Grants::new(vec![
+                Grant {
+                    right: Right::Diagnostics,
+                    scope: Scope::Project,
+                },
+                Grant {
+                    right: Right::Lock,
+                    scope: Scope::Sites(["office".to_owned()].into()),
+                },
+            ])
+            .expect("grants"),
+        };
+        (written, appointment)
+    }
+
+    #[test]
+    fn an_owner_admits_another_to_scoped_rights_and_each_machine_knows_what_they_hold() {
+        use atomos_vault::administrator::rights::{Place, Right};
+
+        let nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let (written, appointment) = helpdesk("anna", true);
+        let read = project(&[
+            nick.entry(Some(&nick), YEAR),
+            anna.appointed(Some(&nick), YEAR, (&written, &appointment)),
+        ])
+        .expect("it reads");
+        let path = "atomos.project.yaml";
+        let owners = super::owners(path, &read.administrators);
+        assert_eq!(
+            owners
+                .iter()
+                .map(|owner| owner.name.as_str())
+                .collect::<Vec<_>>(),
+            ["nick"]
+        );
+        assert_eq!(admitted(path, &read.administrators).len(), 2);
+        assert!(super::holds_full(&read.administrators[0]));
+        assert!(!super::holds_full(&read.administrators[1]));
+        assert_eq!(
+            super::appointment(path, &read.administrators[1], PLACES).expect("appointed"),
+            appointment
+        );
+        let gw = Place {
+            machine: "gw",
+            site: Some("office"),
+        };
+        let known = super::appointed(path, &read.administrators, PLACES, gw);
+        assert_eq!(known.len(), 2);
+        assert!(known[0].held.holds(Right::Full) && known[0].external.is_none());
+        assert_eq!(known[1].name, "anna");
+        assert_eq!(known[1].key, anna.key.public().expect("public"));
+        assert!(known[1].held.holds(Right::Lock) && known[1].held.holds(Right::Diagnostics));
+        assert!(!known[1].held.holds(Right::Rollout));
+        assert!(known[1].external.is_some());
+        // Elsewhere, the lock is not hers.
+        let elsewhere = Place {
+            machine: "gw",
+            site: Some("berlin"),
+        };
+        let known = super::appointed(path, &read.administrators, PLACES, elsewhere);
+        assert!(!known[1].held.holds(Right::Lock) && known[1].held.holds(Right::Diagnostics));
+        // A person who asks is known to no machine.
+        let asking =
+            project(&[nick.entry(Some(&nick), YEAR), anna.entry(None, YEAR)]).expect("it reads");
+        assert_eq!(
+            super::appointed(path, &asking.administrators, PLACES, gw).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn rights_the_catalogue_lacks_or_refuses_are_refused_at_their_field() {
+        let nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let owner = nick.entry(Some(&nick), YEAR);
+        let (written, appointment) = helpdesk("anna", false);
+        let good = anna.appointed(Some(&nick), YEAR, (&written, &appointment));
+        let with = |from: &str, to: &str| {
+            let changed = good.replace(from, to);
+            assert_ne!(changed, good, "{from}");
+            refused(&[owner.clone(), changed])
+        };
+        for (from, to, field, says) in [
+            (
+                "right: diagnostics",
+                "right: owner",
+                "administrators.rights.right",
+                "not a right",
+            ),
+            (
+                "sites: [office]",
+                "sites: [berlin]",
+                "administrators.rights.sites",
+                "nothing of",
+            ),
+            (
+                "sites: [office]",
+                "machines: [nas]",
+                "administrators.rights.machines",
+                "a machine of the project",
+            ),
+            (
+                "sites: [office]",
+                "sites: [office, office]",
+                "administrators.rights.sites",
+                "a name twice",
+            ),
+            (
+                "sites: [office]",
+                "machines: [gw]\n        sites: [office]",
+                "administrators.rights.sites",
+                "machines and on sites at once",
+            ),
+            (
+                "sites: [office]",
+                "sites: []",
+                "administrators.rights.sites",
+                "empty list",
+            ),
+            (
+                "sites: [office]",
+                "machines: []",
+                "administrators.rights.machines",
+                "empty list",
+            ),
+            (
+                "right: diagnostics",
+                "right: lock",
+                "administrators.rights.right",
+                "twice",
+            ),
+            (
+                "right: diagnostics",
+                "right: full",
+                "administrators.rights.right",
+                "full",
+            ),
+            (
+                "mail: anna@example.org",
+                "mail: Anna <anna@example.org>",
+                "administrators.mail",
+                "not a mail address",
+            ),
+            (
+                "mail: anna@example.org",
+                "mail: nick@example.org",
+                "administrators.mail",
+                "twice",
+            ),
+        ] {
+            let said = with(from, to);
+            assert!(said.contains(field) && said.contains(says), "{to}: {said}");
+        }
+        // Full granted on chosen machines.
+        let narrowed = owner.replace(
+            "      - right: full\n",
+            "      - right: full\n        machines: [gw]\n",
+        );
+        let said = refused(&[narrowed]);
+        assert!(
+            said.contains("administrators.rights.right") && said.contains("chosen machines"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_site_named_where_the_project_declares_none_is_refused_saying_so() {
+        let nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let owner = nick.entry(Some(&nick), YEAR);
+        let (written, appointment) = helpdesk("anna", false);
+        let good = anna.appointed(Some(&nick), YEAR, (&written, &appointment));
+        let siteless = read(
+            "atomos.project.yaml",
+            &format!(
+                "name: office\nmachines:\n  - name: gw\n    instances: one\nadministrators:\n{owner}{good}"
+            ),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(
+            siteless.contains("\"office\", where the project declares no site"),
+            "{siteless}"
+        );
+    }
+
+    #[test]
+    fn rights_are_an_admission_s_and_only_full_admits() {
+        let nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let bert = Person::new("bert");
+        let owner = nick.entry(Some(&nick), YEAR);
+        let (written, appointment) = helpdesk("anna", false);
+        let helper = anna.appointed(Some(&nick), YEAR, (&written, &appointment));
+
+        // Admitted to nothing, and rights before an admission.
+        let bare = Appointment {
+            rights: Grants::default(),
+            ..bert.owner()
+        };
+        let said = refused(&[
+            owner.clone(),
+            bert.appointed(Some(&nick), YEAR, ("", &bare)),
+        ]);
+        assert!(
+            said.contains("administrators.rights") && said.contains("admitted to no right"),
+            "{said}"
+        );
+        let asking = format!("{}{FULL}", bert.entry(None, YEAR));
+        let said = refused(&[owner.clone(), asking]);
+        assert!(
+            said.contains("administrators.rights") && said.contains("not admitted"),
+            "{said}"
+        );
+
+        // Admitted by one who does not hold full.
+        let said = refused(&[owner.clone(), helper.clone(), bert.entry(Some(&anna), YEAR)]);
+        assert!(
+            said.contains("administrators.admitted.by") && said.contains("does not hold `full`"),
+            "{said}"
+        );
+        // The first, admitting themselves to less than full.
+        let (written, appointment) = helpdesk("nick", false);
+        let said = refused(&[nick.appointed(Some(&nick), YEAR, (&written, &appointment))]);
+        assert!(said.contains("does not hold `full`"), "{said}");
+
+        // Rights changed after the admission: a forgery.
+        let widened = helper.replace("        sites: [office]\n", "");
+        let said = refused(&[owner.clone(), widened]);
+        assert!(said.contains("administrators.admitted.signature"), "{said}");
+        let staff = helper.replace("    rights:", "    external: true\n    rights:");
+        let said = refused(&[owner, staff]);
+        assert!(said.contains("administrators.admitted.signature"), "{said}");
     }
 
     mod properties {

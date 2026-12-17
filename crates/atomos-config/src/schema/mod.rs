@@ -273,6 +273,13 @@ pub struct Config {
     /// project's vault is encrypted to them (decision 0057, Q-384). Never in
     /// a file, taken from the project as the machine is assembled.
     pub recipients: Vec<atomos_vault::administrator::PublicKey>,
+
+    /// The project's administrators as this machine knows them (decision
+    /// 0096): each admitted one's name and key, the rights they hold on this
+    /// machine, and where the project's file says they are external. Never
+    /// in a file, taken from the project's `administrators` as the machine
+    /// is assembled.
+    pub administrators: Vec<administrators::Appointed>,
     /// The project's `firewall` block -- whether it turned the firewall's
     /// threat protection off -- taken from the project as the machine is
     /// assembled (decision 0092).
@@ -404,6 +411,58 @@ impl Config {
             .map(|access| self.tunnel_of(access))
             .chain(self.links.iter().map(|link| link.name.clone()))
             .collect()
+    }
+
+    /// The administrators who reach this machine as `principal` (decision
+    /// 0096): each who holds its right here, `full` among them, in the
+    /// list's order. None where the machine's SSH is off: a principal is an
+    /// account of the SSH server's.
+    #[must_use]
+    pub fn principal(
+        &self,
+        principal: atomos_vault::administrator::rights::Principal,
+    ) -> Vec<&administrators::Appointed> {
+        self.administrators
+            .iter()
+            .filter(|appointed| self.ssh.is_some() && appointed.held.holds(principal.right()))
+            .collect()
+    }
+
+    /// The `authorized_keys` file of `principal` on this machine: a line for
+    /// each administrator who reaches it as the principal, named by the
+    /// line's comment, each `restrict`ed -- no forwarding, no terminal, no
+    /// agent, no `~/.ssh/rc` -- whatever `sshd`'s own settings say, and each
+    /// with its key's `expiry-time`: the day it expires, at UTC, from which
+    /// `sshd` accepts it no more, as the key signs nothing from then (Q-389)
+    /// -- an image built before is held to it as well. None where nobody
+    /// does. One text for the module that writes it and the claim that holds
+    /// the machine to it.
+    #[must_use]
+    pub fn principal_keys(
+        &self,
+        principal: atomos_vault::administrator::rights::Principal,
+    ) -> Option<String> {
+        use std::fmt::Write as _;
+        let holding = self.principal(principal);
+        if holding.is_empty() {
+            return None;
+        }
+        let mut keys = format!(
+            "# Written by atomos: the administrators who hold `{}` on this\n\
+             # machine, each by the project's signed list (decision 0096).\n\
+             # Changes here are replaced on the next build; change the project instead.\n",
+            principal.right().word()
+        );
+        for appointed in holding {
+            let _ = writeln!(
+                keys,
+                "restrict,expiry-time=\"{}Z\" {} {}",
+                appointed.expires.to_string().replace('-', ""),
+                appointed.key,
+                appointed.name
+            );
+        }
+        Some(keys)
     }
 
     /// The pool this machine keeps its runtime vault on (Q-128): its first,

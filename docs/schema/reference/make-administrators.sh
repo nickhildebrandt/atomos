@@ -3,9 +3,11 @@
 #
 # The reference project's administrators and recovery key, written by the
 # commands that write them in every project: ada admits herself and makes
-# the recovery key; bert and carl ask; ada admits bert, and the recovery key
-# admits carl, which bert acknowledges; ada renews her key and replaces the
-# recovery key. The private halves are thrown away with the scratch project.
+# the recovery key; bert, carl and dora ask; ada admits bert as an owner,
+# the recovery key admits carl to roll out the gateway, which bert
+# acknowledges, and ada admits dora, an external, to read the machines'
+# state and lock berlin's devices (decision 0096); ada renews her key and
+# replaces the recovery key. The private halves are thrown away with the scratch project.
 # A key is good for a year at most (Q-389): run it again before the
 # reference's expire, from anywhere, with ATOMOS naming the atomos to run.
 # It replaces everything after the line atomos.project.yaml marks for it.
@@ -33,13 +35,15 @@ fingerprint() {
     ssh-keygen -lf "$work/keys/$1.pub" | cut -d' ' -f2
 }
 
-as ada 2 admin init ada
+as ada 2 admin init ada --mail ada@example.org
 as ada 1 admin recovery-key --recovery-key-file "$work/recovery"
-as bert 2 admin init bert
-as carl 2 admin init carl
-as ada 1 admin add bert --fingerprint "$(fingerprint bert)"
-as ada 0 admin add carl --recovery --recovery-key-file "$work/recovery" --fingerprint "$(fingerprint carl)"
+as bert 2 admin init bert --mail bert@example.org
+as carl 2 admin init carl --mail carl@example.org
+as dora 2 admin init dora --mail dora@service.example.net
+as ada 1 admin add bert --right full --fingerprint "$(fingerprint bert)"
+as ada 0 admin add carl --right rollout:machines=gateway --recovery --recovery-key-file "$work/recovery" --fingerprint "$(fingerprint carl)"
 as bert 1 admin recovery-key --acknowledge carl --because 'ada was away for a month, and nobody else could admit carl in time'
+as ada 1 admin add dora --right diagnostics --right lock:sites=berlin --external --fingerprint "$(fingerprint dora)"
 as ada 3 admin renew
 as ada 1 admin recovery-key --rotate --recovery-key-file "$work/recovery-next"
 

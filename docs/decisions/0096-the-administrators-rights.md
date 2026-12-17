@@ -1,0 +1,189 @@
+# 0096 — The administrators' rights: a fixed catalogue in the signed list
+
+**Date:** 2026-12-16
+**Status:** accepted
+**Paragraphs:** §4, §5, §12, §13
+
+## Context
+
+Until now every administrator of a project could do everything: sign a
+version for every machine, open the whole vault, admit and remove the others
+([decision 0057](0057-the-administrators-trust-model.md),
+[decision 0060](0060-the-administrators-keys.md)). An organisation that lets
+its helpdesk look at a machine at night, or a branch office's technician roll
+out an update there, had to make them owners of everything.
+
+A research design (`research/admin-rights.md`) proposed 23 rights in eight
+roles, change-control classes with seven-day delays, and a quorum memory. The
+owner decided otherwise (2026-12-16, 01:31 and 01:45): **a handful of fixed
+rights, defined by atomos alone; users never define roles; the rights live in
+the one signed administrator list -- name, mail, key, rights -- the same
+whether Identity runs or not; Identity only shows them; every enforcement
+point reads that list; no waiting times anywhere.** The decisions are
+recorded as [Q-482](../QUESTIONS.md#settled) (the catalogue) and
+[Q-483](../QUESTIONS.md#settled) (one person, two credentials; its Identity
+side is roadmap M6.25).
+
+The state of the art agrees on the shape. Active Directory's built-in groups,
+Entra ID's built-in roles, AWS's managed policies and Kubernetes' default
+ClusterRoles each began with a small fixed set and grew custom roles later --
+and each one's incident reports show the custom roles, not the built-in ones,
+as where privilege creeps (NIST INCITS 359 calls this the role-engineering
+problem). A product that decides the catalogue can test every right at every
+enforcement point; one that lets each customer define roles cannot.
+
+## Decision
+
+**Five rights, in `atomos_vault::administrator::rights`, and no other.**
+
+| Right | What it allows | Scope |
+| --- | --- | --- |
+| `full` | Everything: publish (author and sign a new version of the project), admit and remove administrators, the whole vault | The project; never narrowed |
+| `rollout` | Start, pause and advance the rollout of versions already signed, and of security updates | Project, machines or sites |
+| `enrol` | Install a device and admit it to the project | Project, machines or sites |
+| `diagnostics` | Read the machine's state; change nothing | Project, machines or sites |
+| `lock` | Lock a device, and unlock it again | Project, machines or sites |
+
+Where each enforcement point reads the list is drawn in the manual's
+[administrators and their rights](../../manual/src/concepts/administrators-and-rights.md).
+
+- **Written in the list, signed by the admission.** Each entry of
+  `administrators` carries `mail`, `rights` -- each a `right` and optionally
+  `machines` or `sites` it is held on -- and `external: true` for a person of
+  another organisation. The admission signs the entry's key record and then
+  its appointment (mail, external, rights): a right written by hand, or one
+  carried from another entry, is refused where the project is read. Only an
+  administrator who holds `full` admits; the recovery key admits as before
+  (decision 0060), with the rights it writes signed the same way. As the
+  recovery key admits to every right, vouching for it, replacing it and
+  acknowledging a use of it are an owner's signatures too, refused at
+  `recovery.made.by`, `recovery.rotated.by` and
+  `recovery.used.acknowledged.by` from anybody else. Renewal
+  signs the key alone: renewing never changes what one holds.
+  `atomos admin rights <name> --right ...` is an owner appointing anew, the
+  admission re-signed. An admission stands on its admitter's `full`: taking
+  `full` from one who admitted anybody -- the first administrator admitted
+  themselves -- is refused, and they are removed (their admissions signed
+  again by the remover) and admitted anew instead.
+- **The catalogue refuses what makes no sense.** A right named twice; another
+  beside `full`, which holds them all; `full` narrowed to machines or sites; a
+  scope naming nothing, or a machine or site the project lacks. Each refusal
+  points at its field.
+- **Every enforcement point reads the same list.** The CLI lets only an owner
+  admit, remove another, open the vault and publish (`atomos publish`, the
+  one signer since [decision 0098](0098-versions-pushed-without-a-management-server.md)).
+  A device takes an update only as an owner signed it, and its receiver
+  admits only a certificate an owner's key issued: `/etc/atomos/administrators`
+  lists the owners. Each machine's configuration carries every administrator with what
+  they hold *on that machine* (`Config::administrators`), which the modules
+  and the claims read.
+- **The diagnostics principal.** Where a machine's SSH is on and an
+  administrator holds `diagnostics` there -- `full` included -- the build
+  makes the account `atomos-diagnostics`, whose keys are exactly those
+  administrators' in a file of root's (`/etc/atomos/ssh/atomos-diagnostics`),
+  and whose shell is its one program, `/usr/lib/atomos/diagnose`: it says
+  the machine's state -- name, version, kernel, uptime, load, memory,
+  systemd's state and every failed unit -- and refuses any command a client
+  asks for. `sshd` reads those keys for that account alone and gives it no
+  terminal, and each key line carries the key's `expiry-time` (the day it
+  expires, UTC): a key that signs nothing any more (Q-389) opens nothing
+  either, on an image built before it expired too. A machine on which nobody holds the right has no such account,
+  and its claims say that `sshd` allows nobody in as it. This is the second
+  account restricted to a program of its own, after the backup's endpoint
+  (decision 0058), and the account pattern's test names both.
+- **The vault is the owners'.** Today no scoped right needs a secret: the
+  vault's recipients are the administrators who hold `full` and the recovery
+  key, and losing `full` rotates the vault's data key forward as a removal
+  does. An administrator admitted to scoped rights only is never a
+  recipient.
+- **The anchor keeps every admission.** The project's file is anyone's who
+  commits, and an admission removed or narrowed stays validly signed: put
+  back by hand, it would grant again what an owner took away. The vault's
+  anchor therefore names the owners' keys and, for every other admitted
+  administrator, the key their admission is over with the appointment it
+  vouches for (mail, external, each right and scope). Admitting,
+  re-appointing and removing a scoped administrator open the vault and write
+  the anchor -- an owner's acts, whose key opens it under the same
+  passphrase. A scoped administrator's own renewal leaves the admitted key
+  as it is, so it needs no vault; one who removes themselves cannot write
+  it, so a list that only lacks a scoped administrator the anchor keeps is
+  no difference, and the next owner's write keeps the list without them.
+  Until then their own admission put back is not detected -- it grants only
+  what they held, to their own key.
+- **Changes are an owner's, with consent where the brake asks it.** Adding,
+  re-appointing and removing another administrator are an owner's acts.
+  Removing oneself needs nobody, where one admitted nobody, founded nothing
+  and signed nothing of the recovery key. The four-eyes rules -- a second
+  administrator added only with the recovery key or a co-signer, a removal by
+  four eyes where two or more remain, Identity's disabling braked and never
+  below two administrators, unlocking by four eyes -- are the velocity
+  brake's (decision 0097, the velocity brake), which asks this
+  catalogue whether a co-signer may consent -- the one question of rights
+  it asks; whether the co-signer is the actor, or one the actor added
+  lately, is its own:
+  - **Where the project is read** (the CLI): `Project::cosigns(path, name,
+    right, machine)`, true where `name` is admitted and holds the right
+    used on that machine, or `full`; a name not admitted, a machine the
+    project lacks, co-sign nothing. It reads the same signed list, through
+    `Grants::cosigns(right, place)` of `atomos_vault::administrator::rights`,
+    which a caller holding the grants already asks directly. An act on the
+    project itself -- publishing, admitting, removing -- uses `full`; one on
+    several machines asks of each.
+  - **On a machine**: `/etc/atomos/administrators` lists the owners alone,
+    so every approver a machine verifies holds `full`, and the number of
+    administrators the brake counts there to decide whether four eyes are
+    needed is the number of competent co-signers of what a machine takes --
+    a version an owner published. A scoped administrator cannot be a
+    machine's second pair of eyes until a scoped act reaches the machine;
+    the list it then carries names each one's rights there, and the brake
+    asks `Held::holds(right)` of it.
+- **An external administrator is a weakening.** `external: true` raises
+  `external-administrator`, a build error until the project acknowledges it
+  with who the person works for (ISO/IEC 27001:2022 A 5.19 to 5.22).
+- **Mail is part of the list.** Every entry names a mail address -- `atomos
+  init --mail`, `atomos admin init --mail` -- in the plain dot-atom form
+  (RFC 5322) with a lower-case domain, so the list says whom to ask.
+
+## Alternatives
+
+- **The research design's 23 rights in eight roles, and custom roles.**
+  Refused by the owner: every right is a column of every enforcement point's
+  test matrix, and a role a customer defines is one atomos never tested.
+- **Change-control classes with delays, a quorum memory.** Removed: no
+  waiting times anywhere (the owner, 01:45). Four eyes, the brake's hard
+  block and notification protect instead.
+- **Rights in Identity, the list derived from it.** Refused: Identity is one
+  more service that, compromised, would grant; it shows the list and revokes
+  on disable, and never grants (Q-392, amended).
+- **Per-scope vault compartments now.** Deferred: no scoped right needs a
+  secret yet. The first that does -- `enrol`'s enrolment secret, the CA's key
+  -- brings a recipient group per distinct scope, each its own data key
+  wrapped to its holders and the owners, rotated forward on revocation.
+- **A signed revocation list or sequence number in the project's file.**
+  Refused: the vault's anchor already is the owners' sealed record of who
+  the administrators are, held to the file wherever the vault opens; a
+  second record would be a second way to say the same.
+- **SSH certificates for the principals.** Deferred to the atomos CA
+  (M18.11): until it exists, the principal's keys are the administrators'
+  own, written by the build from the signed list. The CA, once built, signs
+  certificates whose principals are `Held::principals()` of the same list.
+
+## Consequences
+
+- Every project file names `mail` and `rights` for each administrator; a
+  project of before is refused until written anew (no compatibility before
+  1.0).
+- `atomos admin add` asks `--right`, and `--mail` with `--key`;
+  `atomos admin rights` re-appoints; `atomos admin list` shows each one's
+  mail and rights. Every one of an owner's changes to the list writes the
+  vault's anchor, a scoped administrator's too.
+- `rollout`, `enrol` and `lock` are in the list and signed, and the brake's
+  co-signing reads them; their enforcement points arrive with what they
+  guard -- the Management Server's rollout, enrolment, the lock command.
+  Until then, only `full` and `diagnostics` reach a machine.
+- The mail address is personal data in a Git history (GDPR Art. 17): a
+  removed administrator's address stays in earlier commits. A functional
+  address (`helpdesk@`) is the remedy for a person who must not be named.
+- Supersedes the research design's roles, delays and quorum memory; amends
+  Q-392 (Identity shows the list, revokes on disable, never grants) and
+  decision 0057 (who signs is an owner, no longer every administrator).

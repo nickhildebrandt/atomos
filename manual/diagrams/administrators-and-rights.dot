@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Administrators and their rights (manual/src/concepts/administrators-and-rights.md):
+// the one signed list, and every place that reads it. A dashed edge is
+// decided and not built yet.
+
+digraph "One signed list of administrators, and every place that reads it" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    subgraph cluster_project {
+        label="In the project's Git repository";
+        list [label="administrators\nname, mail, key, rights\nsigned by an owner's admission", class="accent"];
+        vault [label="The vault\natomos.project.vault"];
+    }
+
+    subgraph cluster_computer {
+        label="On an administrator's computer";
+        cli [label="atomos\nadmit, remove, publish, release"];
+        brake [label="Velocity brake\nwho may co-sign"];
+    }
+
+    subgraph cluster_machine {
+        label="On each machine, built from the list";
+        signers [label="/etc/atomos/administrators\nwho signs an update"];
+        principal [label="atomos-diagnostics\nkeys of those who hold diagnostics here"];
+        services [label="Rollout, enrolment, lock\nwith the Management Server"];
+    }
+
+    identity [label="Identity\nshows the list"];
+
+    list -> cli [label="full acts"];
+    list -> vault [label="full holders\nand the recovery key"];
+    list -> signers [label="full"];
+    list -> principal [label="diagnostics,\nin its scope"];
+    list -> brake [label="the right used,\nor full"];
+    list -> services [label="rollout, enrol, lock,\nplanned", style=dashed];
+    list -> identity [label="shown; disabling\nrevokes, never grants", style=dashed];
+}

@@ -29,7 +29,7 @@ use atomos_output::{Output, Summary};
 /// cannot be written.
 pub(crate) fn init(
     directory: Option<&Path>,
-    (administrator, recovery_key_file): (Option<&str>, Option<&Path>),
+    (administrator, mail, recovery_key_file): (Option<&str>, Option<&str>, Option<&Path>),
     yes: bool,
     output: &Output,
 ) -> Result<()> {
@@ -59,6 +59,7 @@ pub(crate) fn init(
     }
     let name = named(&absolute)?;
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
+    let mail = crate::admin::mail_of(mail)?;
     crate::admin::recovery::free(recovery_key_file)?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     std::fs::write(&project, project_file(&name))
@@ -69,11 +70,17 @@ pub(crate) fn init(
     // the project's recovery key (Q-384), which they vouch for and the vault
     // is encrypted to as well. The files taken back out where either cannot
     // be made, so that init can be run again.
-    let founded =
-        crate::admin::init(&project, &administrator, false, asking, output).and_then(|()| {
-            let own = crate::vault::administrator_key(asking)?;
-            crate::admin::recovery::made_with(&project, &own, recovery_key_file, output)
-        });
+    let founded = crate::admin::init(
+        &project,
+        (&administrator, Some(mail)),
+        false,
+        asking,
+        output,
+    )
+    .and_then(|()| {
+        let own = crate::vault::administrator_key(asking)?;
+        crate::admin::recovery::made_with(&project, &own, recovery_key_file, output)
+    });
     if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);
         let _ = std::fs::remove_file(&machine);

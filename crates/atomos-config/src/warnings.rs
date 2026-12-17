@@ -186,6 +186,11 @@ entries! {
     /// (round 15).
     VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, false, false,
         "The project's vault holds an entry no machine refers to";
+    /// An administrator of the project is none of its organisation's staff
+    /// (decision 0096): a contractor or a service provider, whose leaving
+    /// nothing of the organisation's own records.
+    EXTERNAL_ADMINISTRATOR = "external-administrator", Security, true, true,
+        "An administrator is none of the organisation's staff";
     /// An administrator's key expires within a month (Q-389).
     ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, false, false,
         "An administrator's key expires within a month";

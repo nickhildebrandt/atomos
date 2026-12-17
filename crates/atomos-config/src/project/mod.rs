@@ -497,11 +497,14 @@ impl Project {
         if let Some(backup) = &self.backup {
             crate::schema::backup::validate_settings(path, &backup.value)?;
         }
-        crate::schema::administrators::validate(
-            path,
-            &self.administrators,
-            self.recovery.as_ref(),
-        )?;
+        self.with_places(|places| {
+            crate::schema::administrators::validate(
+                path,
+                &self.administrators,
+                self.recovery.as_ref(),
+                places,
+            )
+        })?;
         if let Some(recovery) = &self.recovery {
             crate::schema::recovery::validate(path, recovery, &self.administrators)?;
         }
@@ -904,6 +907,89 @@ impl Project {
         }
     }
 
+    /// What `act` makes of the project's machines and sites, by name: what
+    /// an administrator's right is held on (decision 0096).
+    pub fn with_places<T>(
+        &self,
+        act: impl FnOnce(crate::schema::administrators::Places<'_>) -> T,
+    ) -> T {
+        let machines: Vec<&str> = self
+            .machines
+            .iter()
+            .map(|entry| entry.name.value.as_str())
+            .collect();
+        let sites: Vec<&str> = self
+            .sites
+            .iter()
+            .map(|site| site.name.value.as_str())
+            .collect();
+        act(crate::schema::administrators::Places {
+            machines: &machines,
+            sites: &sites,
+        })
+    }
+
+    /// What the admission of `entry`, of this project read from `path`,
+    /// appoints them to (decision 0096).
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::schema::administrators::appointment`].
+    pub fn appointment(
+        &self,
+        path: &str,
+        entry: &crate::schema::administrators::Administrator,
+    ) -> Result<atomos_vault::administrator::Appointment, Error> {
+        self.with_places(|places| crate::schema::administrators::appointment(path, entry, places))
+    }
+
+    /// Whether the administrator `name` is a competent co-signer of an act
+    /// that uses `used` on the machine `machine` (decision 0096): admitted,
+    /// and holding that right on it, or `full`. The one question of rights
+    /// the velocity brake asks of a second pair of eyes (decision 0097);
+    /// whether they are the actor, or one the actor added lately, is the
+    /// brake's own. An act on the project itself -- publishing, admitting,
+    /// removing -- uses `full`, which every machine answers alike; one on
+    /// several machines asks of each.
+    ///
+    /// Read from a project its own check passed, read from `path`: a name
+    /// the list lacks or has not admitted, and a machine the project lacks,
+    /// co-sign nothing.
+    #[must_use]
+    pub fn cosigns(
+        &self,
+        path: &str,
+        name: &str,
+        used: atomos_vault::administrator::rights::Right,
+        machine: &str,
+    ) -> bool {
+        let Some(entry) = self
+            .administrators
+            .iter()
+            .find(|entry| entry.name.value == name && entry.admitted.is_some())
+        else {
+            return false;
+        };
+        let Some(at) = self
+            .machines
+            .iter()
+            .find(|entry| entry.name.value == machine)
+        else {
+            return false;
+        };
+        let (Ok(appointment), Ok(site)) = (self.appointment(path, entry), self.site_of(path, at))
+        else {
+            return false;
+        };
+        appointment.rights.cosigns(
+            used,
+            atomos_vault::administrator::rights::Place {
+                machine,
+                site: site.map(|site| site.name.value.as_str()),
+            },
+        )
+    }
+
     /// The project's network of that name.
     #[must_use]
     pub fn network(&self, name: &str) -> Option<&ProjectNetwork> {
@@ -1104,6 +1190,14 @@ fn assemble_one(
         usage: project.usage.clone(),
         project_dns: project.dns.clone(),
         recipients: recipients(project, project_path),
+        administrators: appointed(
+            project,
+            project_path,
+            atomos_vault::administrator::rights::Place {
+                machine: &entry.name.value,
+                site: site.map(|site| site.name.value.as_str()),
+            },
+        ),
         project_firewall: project.firewall.clone(),
     };
     if many {
@@ -1130,16 +1224,15 @@ fn assemble_one(
 }
 
 /// What a machine of `project`, read from `project_path`, is told of its
-/// updates (decision 0098): the project and the administrators it admits,
-/// who sign a version and push it -- nothing where it admits none, as
-/// nobody could sign one.
+/// updates (decision 0098): the project and its owners, the administrators
+/// who hold `full` and alone sign a version and push it (decision 0096) --
+/// nothing where it has none, as nobody could sign one.
 fn published(project: &Project, project_path: &str) -> Option<crate::schema::update::Published> {
     let administrators =
-        crate::schema::administrators::admitted(project_path, &project.administrators);
-    let first = project
-        .administrators
-        .iter()
-        .find(|entry| entry.admitted.is_some())?;
+        crate::schema::administrators::owners(project_path, &project.administrators);
+    let first = project.administrators.iter().find(|entry| {
+        entry.admitted.is_some() && crate::schema::administrators::holds_full(entry)
+    })?;
     (!administrators.is_empty()).then(|| crate::schema::update::Published {
         project: project.name.value.clone(),
         at: at(&first.name),
@@ -1147,16 +1240,35 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
     })
 }
 
+/// The project's administrators as the machine at `place` knows them
+/// (decision 0096): each admitted one with the rights they hold on it, read from a
+/// list the project's own check passed.
+fn appointed(
+    project: &Project,
+    project_path: &str,
+    place: atomos_vault::administrator::rights::Place<'_>,
+) -> Vec<crate::schema::administrators::Appointed> {
+    project.with_places(|places| {
+        crate::schema::administrators::appointed(
+            project_path,
+            &project.administrators,
+            places,
+            place,
+        )
+    })
+}
+
 /// Whom what a machine of `project` makes for its administrators alone is
-/// escrowed to: every administrator it admits, and its recovery key where it
-/// has one -- whom the project's vault is encrypted to. A recovery key that
+/// escrowed to: every administrator it admits who holds `full`, and its
+/// recovery key where it has one -- whom the project's vault is encrypted
+/// to (decision 0096). A recovery key that
 /// does not read is the project's own check's to refuse, and escrows to
 /// nobody here.
 fn recipients(
     project: &Project,
     project_path: &str,
 ) -> Vec<atomos_vault::administrator::PublicKey> {
-    crate::schema::administrators::admitted(project_path, &project.administrators)
+    crate::schema::administrators::owners(project_path, &project.administrators)
         .into_iter()
         .map(|administrator| administrator.key)
         .chain(
@@ -1377,6 +1489,17 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     }
     if let Some(country) = &config.country {
         take(at(country), "country", "sites.country");
+    }
+    for external in config
+        .administrators
+        .iter()
+        .filter_map(|appointed| appointed.external)
+    {
+        take(
+            external,
+            "administrators.external",
+            "administrators.external",
+        );
     }
     for network in &config.networks {
         written_of_the_network(network, &mut take);

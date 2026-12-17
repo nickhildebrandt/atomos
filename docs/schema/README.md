@@ -1804,15 +1804,21 @@ the fields above are ours to check.
 The project's file lists its administrators (decision 0057), and nothing
 else says who is one: Identity never does. Each is a person with a key of
 their own, which `atomos admin init` makes under a passphrase and which
-OpenSSH, and so Git, signs with too. The project's vault is encrypted to every
-administrator's key ([the project's vault](../planning/administrators.md#the-projects-vault)).
+OpenSSH, and so Git, signs with too, with their mail address and the rights
+they hold, of atomos's fixed catalogue ([decision
+0096](../decisions/0096-the-administrators-rights.md)). The project's vault is
+encrypted to every administrator who holds `full` ([the project's
+vault](../planning/administrators.md#the-projects-vault)).
 
 ```
 administrators:
   - name: ada
+    mail: ada@example.org
     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
     created: 2026-12-12
     expires: 2027-12-12
+    rights:
+      - right: full
     admitted:
       by: ada
       signature: |
@@ -1820,7 +1826,22 @@ administrators:
         U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgPoNg9260UXPJM3sN3bU0i2Ze6y
         ...
         -----END SSH SIGNATURE-----
+  - name: dora
+    mail: dora@example.org
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAztJ6O6xFro/TsreuKwj1mtJp7joW3FZm6fcX7DCnqO
+    created: 2026-12-14
+    expires: 2027-12-14
+    external: true
+    rights:
+      - right: diagnostics
+      - right: lock
+        sites: [berlin]
+    admitted:
+      by: ada
+      signature: |
+        ...
   - name: bert
+    mail: bert@example.org
     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFTitnLveJ/fG2MDu/u1p2Kku7hOELB6oRIPr5z4eHM/
     created: 2026-12-14
     expires: 2027-12-14
@@ -1829,10 +1850,13 @@ administrators:
 | Field | What it says |
 | --- | --- |
 | `name` | The administrator's name in the project: a name by the rules, each once |
+| `mail` | Their mail address, each once: a dot-atom local part, `@`, and a domain of two labels or more in lower-case letters, digits and hyphens (RFC 5322's plain form), 254 characters at most -- whom to ask, which the list names beside the key |
+| `external` | `true` for a person of another organisation, which raises [`external-administrator`](../warnings/external-administrator.md), a build error until the project acknowledges it; absent for the organisation's own staff |
+| `rights` | What they hold, each a `right` of the catalogue -- `full`, `rollout`, `enrol`, `diagnostics`, `lock` -- once, and where: every machine of the project, or `machines` or `sites` and the names, each a machine or site of the project, once; `full` alone and never narrowed, as it holds every other. An administrator holds one or more; one who asked holds none yet. Signed by the admission with the mail and `external`: changed only by `atomos admin rights`, which signs it anew |
 | `key` | Their public key as OpenSSH writes it, `ssh-ed25519 <base64>`: an Ed25519 key, each once -- a key is one person's |
 | `created` | The day the key was made, `YYYY-MM-DD`: today or a day before, as `validate`, `build` and `test` judge it |
 | `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` at most (Q-389). Every command that builds or validates says, at this field, a key that expires within thirty days, and refuses one past the thirty days after it, in which it renews itself still |
-| `admitted` | Who admitted them: `by`, an administrator of the list, and `signature`, their key's signature over the entry -- its name, key and days, or, where the key was renewed since, those of the first of `renewed` -- as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves; every other admission leads back to them |
+| `admitted` | Who admitted them: `by`, an administrator of the list who holds `full`, and `signature`, their key's signature over the entry -- its name, key and days, or, where the key was renewed since, those of the first of `renewed` -- and then its `mail`, `external` and `rights`, as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves, holding `full`; every other admission leads back to them |
 | `renewed` | The keys the administrator held before this one, oldest first, as `atomos admin renew` writes them ([renewing a key](../planning/administrators.md#renewing-a-key)): each its `key`, `created` and `expires`, and `signature`, that key's over the entry of the next -- the next of the list, or the entry itself -- as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it, made on a day it renewed on: no earlier than its own `created`, and before its `expires` or within thirty days after. Each key, here or as an entry's `key`, is in the list once: a key renews to one successor |
 
 A renewed entry names the new key, and keeps the old one under `renewed`:
@@ -1860,8 +1884,14 @@ A renewed entry names the new key, and keeps the old one under `renewed`:
 
 An entry without `admitted`, as `bert`'s above, is a person who asked with
 `atomos admin init` and is not an administrator yet: their key signs nothing
-and the vault is not encrypted to it until an administrator runs `atomos admin
-add bert`. Each of these is refused at its field: a key written twice, a key
+and it holds no right until an administrator who holds `full` runs `atomos
+admin add bert --right ...`, which writes and signs them -- the vault
+encrypted to the key only where one of them is `full`. Each of these is
+refused at its field: a mail address written twice or not of the plain form,
+a right the catalogue lacks, written twice, beside `full` or `full`
+narrowed, a scope naming nothing or a machine or site the project lacks,
+rights for a person not admitted, an admission by an administrator who does
+not hold `full`, a key written twice, a key
 that is not an Ed25519 key, a day the calendar does not have, an `expires`
 not after `created`, an admission whose signature is not the admitter's over
 this entry, a second administrator who admits themselves, a key good for longer than a

@@ -69,6 +69,7 @@ prove itself.
 | Lock list of every package an image installs, and a build repeated from an earlier build's record (`atomos lock`) | In progress <!-- roadmap: M15.22 M2.7 --> |
 | Verified boot: Secure Boot keys per project, signed kernel image, two system slots under dm-verity | In progress <!-- roadmap: M20.5 M8.15 M8.5 --> |
 | Secrets: the project vault encrypted to each administrator, a machine's vault sealed to its TPM under a signed PCR policy | In progress <!-- roadmap: M18.25 M8.13 M8.4 --> |
+| Administrators: personal keys that expire, a recovery key, and a fixed catalogue of rights held per machine or site (`atomos admin`) | In progress <!-- roadmap: M18.28 M18.29 M18.43 --> |
 | Image tests in QEMU: every claim checked by a prober on each network, and breakers (`atomos test`) | In progress <!-- roadmap: M3.24 M3.16 --> |
 | Updates pushed to a machine over mutual TLS, with boot counting and rollback (`atomos publish`) | In progress <!-- roadmap: M9.1 M9.19 M9.5 --> |
 | Vulnerability scan of an image's bill of materials (`atomos scan`) | In progress <!-- roadmap: M4.3 --> |
@@ -191,13 +192,15 @@ Create a project with one machine, check it, and build its image:
 
 ```sh
 mkdir office && cd office
-atomos init
+atomos init --mail ada@example.org
 atomos validate
 atomos build
 ```
 
-`atomos init` creates your administrator key, the project's vault and its
-Secure Boot keys, and prints a recovery key once: keep it on paper. The
+`atomos init` creates your administrator key, lists you as the project's
+first administrator with your mail address and the right `full`, makes the
+project's vault and its Secure Boot keys, and prints a recovery key once:
+keep it on paper. The
 tutorial [Your first image](manual/src/get-started/first-image.md) continues
 from here: it describes a virtual machine, builds it, and boots it with
 `atomos test`. Every command and its options are described in

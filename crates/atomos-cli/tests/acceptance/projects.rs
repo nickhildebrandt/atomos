@@ -78,7 +78,14 @@ pub(crate) fn with_its_vault(fixture: &str, files: &[&str], at: &Path) -> PathBu
     }
     let vault = at.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            vault,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     at.to_owned()

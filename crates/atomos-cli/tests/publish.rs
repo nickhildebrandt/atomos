@@ -40,7 +40,11 @@ fn administered_by_ada(name: &str, machines: &[&str]) -> Workspace {
         )
         .expect("a machine");
     }
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     at
 }

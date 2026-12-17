@@ -164,7 +164,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
                     followed.reader = into;
                 }
                 "atomos" => {
-                    let typed = if arguments == ["init"] {
+                    let typed = if arguments.first().is_some_and(|first| first == "init") {
                         format!("{PASSPHRASE}\n{PASSPHRASE}\n")
                     } else {
                         String::new()

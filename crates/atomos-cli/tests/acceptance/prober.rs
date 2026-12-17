@@ -76,7 +76,14 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     .expect("the project, with the tunnel");
     let named = configuration.as_os_str();
     atomos_typed(
-        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            named,
+            "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     configuration
@@ -98,6 +105,8 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
             "init".as_ref(),
             project,
             "tester".as_ref(),
+            "--mail".as_ref(),
+            "tester@example.org".as_ref(),
         ],
         &[PASSPHRASE, PASSPHRASE],
     );

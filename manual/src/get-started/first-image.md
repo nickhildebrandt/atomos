@@ -52,10 +52,12 @@ files:
 ```console,ignore
 $ mkdir first-image
 $ cd first-image
-$ atomos init
+$ atomos init --mail you@example.org
 ...
 ```
 
+`--mail` is your mail address: the project's list of administrators names
+each of them with it, so that whoever reads the list knows whom to ask.
 `atomos init` asks you twice for a passphrase. The passphrase protects your
 administrator key, the key that opens the project's vault. Then it prints the
 project's recovery key, once. Write the recovery key down and keep the paper

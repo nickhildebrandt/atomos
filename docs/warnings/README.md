@@ -116,7 +116,8 @@ rather than left to answer nothing:
 ## Settings that weaken the machine
 
 Some warnings say that a setting makes the machine weaker than it would be
-without it: names passed on without their signatures checked, root over SSH, a service's own port on the internet, a pool that
+without it: names passed on without their signatures checked, root over SSH, an
+administrator who is none of the organisation's staff, a service's own port on the internet, a pool that
 does not repair what it finds. Each is a **build error until the
 configuration acknowledges it**, with its reason (round 15, rule 3.1):
 `atomos validate` and `atomos build` refuse it at the setting's line, saying
@@ -140,6 +141,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | yes, required |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | yes, required |
+| [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | yes, required |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | yes |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
 | [`threat-protection-off`](threat-protection-off.md) | security | The resolver refuses nothing the DNS threat feeds list | yes, required |

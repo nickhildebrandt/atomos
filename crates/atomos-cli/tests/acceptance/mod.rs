@@ -18,6 +18,7 @@ pub(crate) mod prober;
 pub(crate) mod projects;
 pub(crate) mod record;
 pub(crate) mod reproducible;
+pub(crate) mod rights;
 pub(crate) mod router;
 pub(crate) mod slots;
 pub(crate) mod threats;

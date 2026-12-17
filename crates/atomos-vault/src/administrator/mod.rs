@@ -19,6 +19,13 @@
 //! machine admits a connection of `atomos publish` by the certificate an
 //! administrator's key issues for it ([`admission`]). The formats are argued in
 //! [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
+//!
+//! An admission vouches for more than the key: the person's [`Appointment`]
+//! -- their mail, whether they are staff, and the rights of the fixed
+//! catalogue they hold, and where ([`rights`], [decision
+//! 0096](../../../../docs/decisions/0096-the-administrators-rights.md)). A
+//! renewal vouches for the key alone, so that a key renews itself and never
+//! its holder's rights.
 
 pub mod admission;
 mod commit;
@@ -26,6 +33,7 @@ mod day;
 mod key;
 pub(crate) mod recipient;
 mod recovery;
+pub mod rights;
 mod signature;
 mod wire;
 
@@ -202,10 +210,57 @@ pub struct Administrator {
     pub expires: Day,
 }
 
+/// What an admission vouches for beside the key (decision 0096): the
+/// person's mail, whether they are staff of the organisation the project is
+/// or an external, and the rights they hold. Checked where it is read; the
+/// statement writes it as it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Appointment {
+    /// Their mail address.
+    pub mail: String,
+    /// Whether they are no member of the organisation's staff: a contractor,
+    /// a service provider.
+    pub external: bool,
+    /// The rights they hold, and where.
+    pub rights: rights::Grants,
+}
+
+impl Appointment {
+    /// An owner's, at `mail`: `full`, and staff -- what the project's first
+    /// administrator admits themselves to.
+    #[must_use]
+    pub fn owner(mail: &str) -> Self {
+        Self {
+            mail: mail.to_owned(),
+            external: false,
+            rights: rights::Grants::full(),
+        }
+    }
+
+    /// Its lines in an admission's statement: `mail`, `external`, and each
+    /// right.
+    fn said(&self) -> String {
+        format!(
+            "mail: {}\nexternal: {}\n{}",
+            self.mail,
+            if self.external { "yes" } else { "no" },
+            self.rights.said()
+        )
+    }
+
+    /// Its lines in an admission's statement on one, `; ` between them: what
+    /// a project vault's anchor keeps of the appointment of an administrator
+    /// who holds no `full` (decision 0096).
+    #[must_use]
+    pub fn line(&self) -> String {
+        self.said().trim_end().replace('\n', "; ")
+    }
+}
+
 impl Administrator {
-    /// What an admission of this administrator is a signature over: every
-    /// field of the entry, one a line, so that a signature for one entry is
-    /// none for another.
+    /// What a renewal of this administrator's key is a signature over: every
+    /// field of the key's entry, one a line, so that a signature for one
+    /// entry is none for another.
     #[must_use]
     pub fn statement(&self) -> Vec<u8> {
         format!(
@@ -213,6 +268,17 @@ impl Administrator {
             self.name, self.key, self.created, self.expires
         )
         .into_bytes()
+    }
+
+    /// What an admission of this administrator to `appointment` is a
+    /// signature over: [`Self::statement`], then the appointment's lines --
+    /// so that an admission for one appointment is none for another, and a
+    /// right changed is admitted again.
+    #[must_use]
+    pub fn admission(&self, appointment: &Appointment) -> Vec<u8> {
+        let mut statement = self.statement();
+        statement.extend(appointment.said().into_bytes());
+        statement
     }
 
     /// Whether the entry's days are a key's: good for [`YEARS`] at most from
@@ -340,18 +406,23 @@ impl Administrator {
         previous.renews_on(self.created)
     }
 
-    /// This administrator admitted by the holder of `key`: their signature
-    /// over [`Self::statement`].
+    /// This administrator admitted to `appointment` by the holder of `key`:
+    /// their signature over [`Self::admission`].
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] where the key cannot sign.
-    pub fn admitted_by(&self, key: &PrivateKey) -> Result<Signature, Error> {
-        Signature::made(key, ADMISSION, &self.statement())
+    pub fn admitted_by(
+        &self,
+        key: &PrivateKey,
+        appointment: &Appointment,
+    ) -> Result<Signature, Error> {
+        Signature::made(key, ADMISSION, &self.admission(appointment))
     }
 
-    /// Whether `signature` admits this administrator, made by `admitter`:
-    /// their key's, over this entry, on a day their key signed on -- one on
+    /// Whether `signature` admits this administrator to `appointment`, made
+    /// by `admitter`: their key's, over this entry and that appointment, on a
+    /// day their key signed on -- one on
     /// which this entry was there to sign, the day its key was made or the
     /// admitter's own first, whichever is later: an administrator who stands
     /// in for a removed one admits those it admitted on the day they do.
@@ -362,21 +433,36 @@ impl Administrator {
     /// [`Error::Signer`] where another key made it, [`Error::Signature`]
     /// where it is over something else, [`Error::Expired`] where the
     /// admitter's key did not sign then.
-    pub fn is_admitted(&self, signature: &Signature, admitter: &Self) -> Result<(), Error> {
+    pub fn is_admitted(
+        &self,
+        signature: &Signature,
+        admitter: &Self,
+        appointment: &Appointment,
+    ) -> Result<(), Error> {
         self.bounded()?;
         if signature.signer() != &admitter.key {
             return Err(Error::Signer {
                 fingerprint: signature.signer().fingerprint(),
             });
         }
-        signature.verify(ADMISSION, &self.statement())?;
+        signature.verify(ADMISSION, &self.admission(appointment))?;
         admitter.signs_on(self.created.max(admitter.created))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ADMISSION, Administrator, Error, GRACE, PrivateKey, unusable};
+    use super::rights::{Grant, Grants, Right, Scope};
+    use super::{ADMISSION, Administrator, Appointment, Error, GRACE, PrivateKey, unusable};
+
+    /// An owner's appointment, at `mail`.
+    fn owner(mail: &str) -> Appointment {
+        Appointment {
+            mail: mail.to_owned(),
+            external: false,
+            rights: Grants::full(),
+        }
+    }
 
     fn entry(name: &str, key: &PrivateKey, created: &str, expires: &str) -> Administrator {
         Administrator {
@@ -412,40 +498,89 @@ mod tests {
     }
 
     #[test]
+    fn an_admission_names_the_entry_and_then_the_appointment() {
+        let key = PrivateKey::generate().expect("a key");
+        let anna = entry("anna", &key, "2026-12-12", "2027-12-12");
+        let appointed = Appointment {
+            mail: "anna@example.org".to_owned(),
+            external: true,
+            rights: Grants::new(vec![Grant {
+                right: Right::Lock,
+                scope: Scope::Sites(["berlin".to_owned()].into()),
+            }])
+            .expect("grants"),
+        };
+        let said = String::from_utf8(anna.admission(&appointed)).expect("text");
+        assert_eq!(
+            said,
+            format!(
+                "{}mail: anna@example.org\nexternal: yes\nright: lock sites berlin\n",
+                String::from_utf8(anna.statement()).expect("text")
+            )
+        );
+        let staff = String::from_utf8(anna.admission(&owner("anna@example.org"))).expect("text");
+        assert!(staff.ends_with("external: no\nright: full\n"), "{staff}");
+        // The anchor's line is the appointment's lines on one.
+        assert_eq!(
+            appointed.line(),
+            "mail: anna@example.org; external: yes; right: lock sites berlin"
+        );
+    }
+
+    #[test]
     fn an_administrator_admitted_by_another_is_said_to_be_and_no_one_else() {
         let first = PrivateKey::generate().expect("a key");
         let second = PrivateKey::generate().expect("a key");
         let nick = entry("nick", &first, "2026-01-01", "2027-01-01");
         let anna = entry("anna", &second, "2026-06-01", "2027-06-01");
-        let admission = anna.admitted_by(&first).expect("signed");
-        anna.is_admitted(&admission, &nick).expect("admitted");
+        let appointed = owner("anna@example.org");
+        let admission = anna.admitted_by(&first, &appointed).expect("signed");
+        anna.is_admitted(&admission, &nick, &appointed)
+            .expect("admitted");
 
         // Signed by anna herself, or over another entry.
-        let own = anna.admitted_by(&second).expect("signed");
+        let own = anna.admitted_by(&second, &appointed).expect("signed");
         assert!(matches!(
-            anna.is_admitted(&own, &nick),
+            anna.is_admitted(&own, &nick, &appointed),
             Err(Error::Signer { .. })
         ));
         let mut changed = anna.clone();
         changed.expires = "2027-05-01".parse().expect("a day");
         assert!(matches!(
-            changed.is_admitted(&admission, &nick),
+            changed.is_admitted(&admission, &nick, &appointed),
             Err(Error::Signature { .. })
         ));
+        // Another appointment: a mail, a right, or staff said otherwise.
+        let mut elsewhere = appointed.clone();
+        elsewhere.mail = "eve@example.org".to_owned();
+        let mut external = appointed.clone();
+        external.external = true;
+        let mut narrowed = appointed.clone();
+        narrowed.rights = Grants::new(vec![Grant {
+            right: Right::Diagnostics,
+            scope: Scope::Project,
+        }])
+        .expect("grants");
+        for other in [elsewhere, external, narrowed] {
+            assert!(matches!(
+                anna.is_admitted(&admission, &nick, &other),
+                Err(Error::Signature { .. })
+            ));
+        }
         // Good for longer than a year, whoever signed it.
         let mut stretched = anna.clone();
         stretched.expires = "2030-01-01".parse().expect("a day");
-        let admission = stretched.admitted_by(&first).expect("signed");
+        let admission = stretched.admitted_by(&first, &appointed).expect("signed");
         assert!(matches!(
-            stretched.is_admitted(&admission, &nick),
+            stretched.is_admitted(&admission, &nick, &appointed),
             Err(Error::Unbounded { .. })
         ));
 
         // By a key that did not sign on the day anna's was made.
         let late = entry("anna", &second, "2027-02-01", "2028-02-01");
-        let admission = late.admitted_by(&first).expect("signed");
+        let admission = late.admitted_by(&first, &appointed).expect("signed");
         assert!(matches!(
-            late.is_admitted(&admission, &nick),
+            late.is_admitted(&admission, &nick, &appointed),
             Err(Error::Expired { .. })
         ));
     }
@@ -577,7 +712,9 @@ mod tests {
             earlier.is_renewal_of(&earlier.renewed_with(&before).expect("signed"), &previous),
             Err(Error::Expired { .. })
         ));
-        let admission = next.admitted_by(&before).expect("signed");
+        let admission = next
+            .admitted_by(&before, &owner("nick@example.org"))
+            .expect("signed");
         assert!(matches!(
             next.is_renewal_of(&admission, &previous),
             Err(Error::Signature { .. })

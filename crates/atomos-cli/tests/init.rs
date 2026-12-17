@@ -40,7 +40,11 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
         named_directory("a-directory-named-at-such-length-that-no-column-holds-its-paths");
     let at = deep.join("gw");
     std::fs::create_dir(&at).expect("the project's directory");
-    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     // The administrator's key, made in the project's directory: wider than
     // the whole frame, so on a line of its own under its row, past the
@@ -80,7 +84,11 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
 fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let (_parent, at) = named_directory("Office-GW");
     std::fs::write(at.join(".gitignore"), "target/").expect("one there already");
-    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     // A project, and its one machine named after the directory, as a name
     // and a host name both take it.
@@ -109,7 +117,11 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(ok && said.contains("office-gw.atomos.yaml"), "{said}");
     // A second init where there is one is refused.
-    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(
         !ok && said.contains("holds a configuration already"),
         "{said}"
@@ -123,7 +135,11 @@ fn a_vault_there_already_is_refused_and_kept_as_it_is() {
     let (_parent, at) = named_directory("lab");
     let vault = at.join("atomos.project.vault");
     std::fs::write(&vault, "a vault of before").expect("written");
-    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(
         !ok && said.contains("holds a configuration already")
             && said.contains("atomos.project.vault"),
@@ -142,13 +158,21 @@ fn a_vault_there_already_is_refused_and_kept_as_it_is() {
 #[test]
 fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     let (_parent, at) = named_directory("lab");
-    let (ok, said) = run(&at, &["--yes", "init"], &["lab", "lab"]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &["lab", "lab"],
+    );
     assert!(!ok && said.contains("too weak"), "{said}");
     assert!(
         std::fs::read_dir(&at).expect("readable").next().is_none(),
         "nothing left: {said}"
     );
-    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
 }
 
@@ -164,7 +188,11 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     .expect("the operator's alone");
     let gitignore = "/atomos.project.keys/\n";
     std::fs::write(at.join(".gitignore"), gitignore).expect("written");
-    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     assert!(said.contains("said it already"), "{said}");
     assert_eq!(
@@ -173,6 +201,10 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
         "nothing said twice"
     );
     // Named, and not there.
-    let (ok, said) = run(&at, &["--yes", "init", "missing"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org", "missing"],
+        &[PHRASE, PHRASE],
+    );
     assert!(!ok && said.contains("reading missing"), "{said}");
 }

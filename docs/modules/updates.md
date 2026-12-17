@@ -241,7 +241,7 @@ every system file carries:
 | File | What it says |
 | --- | --- |
 | `/etc/atomos/update` | The project and the machine, a line each |
-| `/etc/atomos/administrators` | The administrators the project admits: name, the days their key is good, the key |
+| `/etc/atomos/administrators` | The project's owners, the administrators it admits with `full` ([decision 0096](../decisions/0096-the-administrators-rights.md)): name, the days their key is good, the key |
 | `/etc/atomos/credentials.d/updates` | The keyring's table (`0600`): `give`, to `atomos-update-receive@.service`, the credential `receiver.key`, the vault's entry `receiver_<machine>` -- the key the project made for the machine's receiver, given to each connection's instance of the template |
 | `/etc/passwd`, `/etc/group` | `atomos-receive`, a service account with no home, no shell and no way in, which the receiver runs as and the push and report sockets belong to |
 | `/etc/systemd/system/atomos-update-receive.socket` | Where `atomos publish` reaches the machine: TCP 7443, an instance of the receiver for each connection (`Accept=yes`), 16 at once and 4 from one address at most |

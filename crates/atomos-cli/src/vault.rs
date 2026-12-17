@@ -305,7 +305,9 @@ pub(crate) fn opened_unanchored(project: &Path, key: &PrivateKey) -> Result<proj
 
 /// Refused where `vault`, beside `project`, keeps other administrators than
 /// `said`, as the project's file says them: each difference named. A vault
-/// that keeps none is given `said`.
+/// that keeps none is given `said`, and so is one that keeps an
+/// administrator without `full` whom `said` lacks -- one who removed
+/// themselves (decision 0096) -- so that the next write keeps that too.
 ///
 /// # Errors
 ///
@@ -334,6 +336,9 @@ pub(crate) fn held_to(
         path.display(),
         differences.join("; ")
     );
+    if kept != *said {
+        vault.anchored(said)?;
+    }
     Ok(())
 }
 
@@ -347,11 +352,14 @@ pub(crate) fn anchor_for(project: &Path, source: &str) -> Result<project::Anchor
     let display = project.display().to_string();
     let (_, rendered) = crate::reading::resolved(project, &display, source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
-    Ok(atomos_config::schema::administrators::anchor(
-        &display,
-        &read.administrators,
-        read.recovery.as_ref(),
-    ))
+    Ok(read.with_places(|places| {
+        atomos_config::schema::administrators::anchor(
+            &display,
+            &read.administrators,
+            places,
+            read.recovery.as_ref(),
+        )
+    }))
 }
 
 /// What every command that reads the project whose file is `project` says
@@ -446,7 +454,7 @@ pub(crate) fn move_to_administrators(
         config.display(),
         path.display()
     );
-    anyhow::ensure!(!crate::admin::admitted(config)?.is_empty(), nobody);
+    anyhow::ensure!(!crate::admin::owners(config)?.is_empty(), nobody);
     crate::admin::vouched(
         &format!("{} will be encrypted to", path.display()),
         &administrators,
@@ -809,7 +817,7 @@ pub(crate) fn create(
         );
     }
     anyhow::ensure!(
-        !crate::admin::admitted(config)?.is_empty(),
+        !crate::admin::owners(config)?.is_empty(),
         "{} lists no administrator, and the vault is encrypted to its administrators: `atomos \
          admin init <your name>` makes the first, and the vault with it",
         config.display()
@@ -1556,6 +1564,33 @@ mod tests {
         );
         assert!(
             said.contains("reading what") && said.contains("atomos.project.vault keeps"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_vault_held_to_a_list_one_removed_themselves_from_keeps_that_list() {
+        // An administrator without `full` who removed themselves holds no
+        // key to the vault: the list without them is no difference, and the
+        // vault keeps it from then -- so that their admission put back is.
+        let (_at, project, _, key) = a_project_s_vault();
+        let mut vault = the_project_s(&project, &key);
+        let with = project::Anchor {
+            appointed: [("SHA256:dora".to_owned(), "right: lock".to_owned())]
+                .into_iter()
+                .collect(),
+            ..project::Anchor::default()
+        };
+        vault.anchored(&with).expect("anchored");
+        let without = project::Anchor::default();
+        held_to(&project, &mut vault, &without).expect("narrower only");
+        assert_eq!(vault.anchor().expect("reads"), Some(without.clone()));
+        let said = format!(
+            "{:#}",
+            held_to(&project, &mut vault, &with).expect_err("put back")
+        );
+        assert!(
+            said.contains("SHA256:dora, appointed as \"right: lock\" by the project's file"),
             "{said}"
         );
     }

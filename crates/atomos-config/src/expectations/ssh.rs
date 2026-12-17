@@ -11,6 +11,14 @@
 //! One more, for `keys: [generate]`: the private key never enters the image. That
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
+//!
+//! And the administrators' principals (decision 0096): where an administrator
+//! holds `diagnostics` on the machine, its principal's keys are exactly theirs,
+//! `sshd` reads them for that account alone and gives it no terminal, and its
+//! one program says the state and refuses a command; where nobody does, `sshd`
+//! lets nobody in as it -- an administrator whose scope is elsewhere included.
+
+use atomos_vault::administrator::rights::Principal;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::firewall::Port;
@@ -43,6 +51,16 @@ pub const SSH_HOST_KEY_AGENT_SOCKET: &str = "/run/atomos-ssh-host-key-agent/sock
 /// first, and said as a failure to load at every start.
 pub const SSH_HOST_KEY: &str = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
 
+/// Where the keys that log in as the diagnostics principal are on a machine
+/// (decision 0096): an `authorized_keys` file of root's, a line for each
+/// administrator who holds `diagnostics` there, named by the line's comment.
+/// One name for the module that writes it and the claims that ask it.
+pub const SSH_DIAGNOSTICS_KEYS: &str = "/etc/atomos/ssh/atomos-diagnostics";
+
+/// The diagnostics principal's one program, and its account's shell: says
+/// the machine's state and changes nothing.
+pub const SSH_DIAGNOSTICS_PROGRAM: &str = "/usr/lib/atomos/diagnose";
+
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 const SSH_PORT: u16 = 22;
@@ -74,7 +92,91 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(root(ssh));
     out.extend(host_key(config));
     out.push(algorithms());
+    out.extend(principals(config));
     out
+}
+
+/// The diagnostics principal (decision 0096), where an administrator holds
+/// its right on this machine: its keys exactly theirs, read by `sshd` for its
+/// account alone, without a terminal; its program saying the machine's state
+/// as the account, and refusing a command. Where nobody holds it here --
+/// whatever they hold elsewhere -- `sshd` allows nobody in as it.
+fn principals(config: &Config) -> Vec<Expectation> {
+    let principal = Principal::Diagnostics;
+    let account = principal.account();
+    let holding = config.principal(principal);
+    let (Some(first), Some(keys)) = (holding.first(), config.principal_keys(principal)) else {
+        return vec![Expectation {
+            breaker: first_said(&format!("AllowUsers {account}\n")),
+            id: format!("ssh:principal_refused/{account}"),
+            level: Level::Two,
+            origin: Origin::defaulted("administrators"),
+            check: Check::CommandSucceeds {
+                argv: allows(account, false),
+            },
+        }];
+    };
+    let origin = Origin::in_the_project("administrators.rights", Some(first.defined.line));
+    vec![
+        Expectation {
+            // A key nobody holds the right with, added at the end.
+            breaker: Breaker::OfItsKind,
+            id: format!("ssh:principal_keys/{account}"),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileEquals {
+                path: SSH_DIAGNOSTICS_KEYS.to_owned(),
+                content: keys.trim().to_owned(),
+            },
+        },
+        Expectation {
+            // The account's own `authorized_keys` read first, where anybody
+            // with a key of their own in its home would log in.
+            breaker: first_said(&format!(
+                "Match User {account}\nAuthorizedKeysFile .ssh/authorized_keys\n"
+            )),
+            id: format!("ssh:principal/{account}"),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "read=$(sshd -T -C user={account}) && \
+                         printf '%s\\n' \"$read\" | grep -qx 'allowusers {account}' && \
+                         printf '%s\\n' \"$read\" | \
+                         grep -qx 'authorizedkeysfile {SSH_DIAGNOSTICS_KEYS}' && \
+                         printf '%s\\n' \"$read\" | grep -qx 'permittty no' && \
+                         printf '%s\\n' \"$read\" | grep -qx 'disableforwarding yes'"
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            // A shell where the program was: the command a client asks
+            // for runs.
+            breaker: Breaker::Commands {
+                breaks: format!("mount --bind /bin/sh {SSH_DIAGNOSTICS_PROGRAM}"),
+                mends: format!("umount {SSH_DIAGNOSTICS_PROGRAM}"),
+            },
+            id: format!("ssh:principal_program/{account}"),
+            level: Level::Two,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "getent passwd {account} | grep -q ':{SSH_DIAGNOSTICS_PROGRAM}$' && \
+                         runuser -u {account} -- {SSH_DIAGNOSTICS_PROGRAM} | grep -q '^machine ' \
+                         && {{ runuser -u {account} -- {SSH_DIAGNOSTICS_PROGRAM} -c true \
+                         >/dev/null 2>&1; test $? -eq 2; }}"
+                    ),
+                ],
+            },
+        },
+    ]
 }
 
 /// Root, as `sshd` reads its configuration for root: by key alone where

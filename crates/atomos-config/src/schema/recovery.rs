@@ -358,8 +358,10 @@ fn signer<'a>(
     }
 }
 
-/// The administrator `by` names, as atomos's record of their key: one the
-/// list admits.
+/// The administrator `by` names, as atomos's record of their key: an owner
+/// the list admits, who holds `full` (decision 0096) -- the recovery key
+/// admits administrators, `full` among them, so whoever vouches for it,
+/// replaces it or acknowledges its use holds every right already.
 fn administrator_named(
     path: &str,
     list: &[Administrator],
@@ -381,6 +383,20 @@ fn administrator_named(
             remedy,
         ));
     };
+    if !super::administrators::holds_full(entry) {
+        return Err(invalid(
+            path,
+            at(by),
+            name,
+            (
+                "an administrator who holds no `full`",
+                "an owner of the project, who holds `full` (decision 0096)",
+            ),
+            format!("{:?}", by.value),
+            "the recovery key admits administrators to every right, so it is an owner's to \
+             vouch for, replace and acknowledge: an owner signs it anew",
+        ));
+    }
     super::administrators::read(path, entry)
 }
 
@@ -730,7 +746,11 @@ pub fn dependent(
 pub fn admitted(
     path: &str,
     recovery: Option<&Recovery>,
-    (entry, first): (&Administrator, &administrator::Administrator),
+    (entry, first, appointment): (
+        &Administrator,
+        &administrator::Administrator,
+        &administrator::Appointment,
+    ),
     admission: &Admission,
 ) -> Result<(), Error> {
     let Some(recovery) = recovery else {
@@ -779,7 +799,7 @@ pub fn admitted(
         ));
     };
     (if signature.signer() == recorded.signer() {
-        signer(&keys, &signature, index).and_then(|key| key.admits(first, &signature))
+        signer(&keys, &signature, index).and_then(|key| key.admits(first, appointment, &signature))
     } else {
         Err(administrator::Error::Signer {
             fingerprint: signature.signer().fingerprint(),
@@ -880,9 +900,10 @@ pub fn notices(
 
 #[cfg(test)]
 mod tests {
+    use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::{
-        Acknowledgement, Administrator, PrivateKey, Recovery, RecoveryKey, RecoveryUse, Rotation,
-        Signature, covered,
+        Acknowledgement, Administrator, Appointment, PrivateKey, Recovery, RecoveryKey,
+        RecoveryUse, Rotation, Signature, covered,
     };
 
     use super::{notices, read};
@@ -911,7 +932,14 @@ mod tests {
     /// The admission of `name`, whose key is `key`, by `signer`: Ed25519
     /// signs alike every time, so this is the one the entry holds.
     fn admission(name: &str, key: &PrivateKey, signer: &PrivateKey) -> Signature {
-        record_of(name, key).admitted_by(signer).expect("signed")
+        let owner = Appointment {
+            mail: format!("{name}@example.org"),
+            external: false,
+            rights: Grants::full(),
+        };
+        record_of(name, key)
+            .admitted_by(signer, &owner)
+            .expect("signed")
     }
 
     /// The entry of `name`, whose key is `key`, admitted by `by` -- a name and
@@ -919,15 +947,44 @@ mod tests {
     fn entry(name: &str, key: &PrivateKey, by: Option<(&str, &PrivateKey)>) -> String {
         let record = record_of(name, key);
         let listed = format!(
-            "  - name: {name}\n    key: {}\n    created: {}\n    expires: {}\n",
+            "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: {}\n    \
+             expires: {}\n",
             record.key, YEAR.0, YEAR.1
         );
         let Some((by, signer)) = by else {
             return listed;
         };
         format!(
-            "{listed}    admitted:\n      by: {by}\n      signature: |\n{}",
+            "{listed}    rights:\n      - right: full\n    admitted:\n      by: {by}\n      \
+             signature: |\n{}",
             indented(&admission(name, key, signer).to_string(), 8)
+        )
+    }
+
+    /// The entry of `name`, whose key is `key`, admitted by ada, whose key is
+    /// `ada`, to `diagnostics` alone.
+    fn diagnosing(name: &str, key: &PrivateKey, ada: &PrivateKey) -> String {
+        use atomos_vault::administrator::rights::{Grant, Right, Scope};
+        let appointment = Appointment {
+            mail: format!("{name}@example.org"),
+            external: false,
+            rights: Grants::new(vec![Grant {
+                right: Right::Diagnostics,
+                scope: Scope::Project,
+            }])
+            .expect("granted"),
+        };
+        let signature = record_of(name, key)
+            .admitted_by(ada, &appointment)
+            .expect("signed");
+        format!(
+            "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: {}\n    \
+             expires: {}\n    rights:\n      - right: diagnostics\n    admitted:\n      by: \
+             ada\n      signature: |\n{}",
+            record_of(name, key).key,
+            YEAR.0,
+            YEAR.1,
+            indented(&signature.to_string(), 8)
         )
     }
 
@@ -1288,6 +1345,20 @@ mod tests {
             &block((&it.key, YEAR.0), ("bert", &it.bert), &[], ""),
         );
         assert!(said.contains("recovery.made.by"), "{said}");
+        // By an administrator the list admits to a right short of `full`:
+        // the recovery key admits to every right, so it is an owner's
+        // (decision 0096).
+        let scoped = [entries[0].clone(), diagnosing("carl", &it.bert, &it.ada)];
+        let said = refused(
+            &scoped,
+            &block((&it.key, YEAR.0), ("carl", &it.bert), &[], ""),
+        );
+        assert!(
+            said.contains("recovery.made.by")
+                && said.contains("an administrator who holds no `full`")
+                && said.contains("\"carl\""),
+            "{said}"
+        );
         // Signed by another key, or over another day.
         let said = refused(
             &entries,

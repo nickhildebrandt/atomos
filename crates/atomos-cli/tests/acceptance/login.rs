@@ -64,6 +64,15 @@ pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (
 /// in -- and root, by the key its build made it: the machine, the port its
 /// SSH is reached at, and `ada`'s key.
 pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
+    a_machine_of_its_project_to_log_in_to(at, |_| ())
+}
+
+/// [`a_machine_to_log_in_to`], its project in `at` changed by `told` before
+/// the build: what else it holds -- a machine beside, its administrators.
+pub(crate) fn a_machine_of_its_project_to_log_in_to(
+    at: &Path,
+    told: impl FnOnce(&Path),
+) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
     let made = Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "bounded@test", "-f"])
@@ -75,6 +84,7 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         edited(&fixture, EXAMPLE_KEY, public.trim())
     });
+    told(at);
     let disk = build_from(at, &configuration.display().to_string());
     let file = at.join("bounded.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");

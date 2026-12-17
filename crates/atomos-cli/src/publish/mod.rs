@@ -210,24 +210,25 @@ fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin> {
     })
 }
 
-/// The name of the administrator whose key `key` is, among those the
-/// project at `project` admits, on a day it signs on.
+/// The name of the owner whose key `key` is, among those the project at
+/// `project` admits with `full` (decision 0096), on a day it signs on.
 ///
 /// # Errors
 ///
-/// A key the project does not admit, or one past its days.
+/// A key no owner of the project holds, or one past its days.
 fn signer(project: &Path, key: &PrivateKey) -> Result<String> {
     let public = key
         .public()
         .context("the public half of the administrator's key")?;
-    let admitted = crate::admin::admitted(project)?;
-    let administrator = admitted
+    let owners = crate::admin::owners(project)?;
+    let administrator = owners
         .iter()
         .find(|administrator| administrator.key == public)
         .with_context(|| {
             format!(
-                "the administrator key is none {} admits, and a machine takes a version only as \
-                 one of the project's administrators signed it: `atomos admin add` admits it",
+                "the administrator key is no owner's {} admits, and a machine takes a version \
+                 only as one of the project's owners signed it: publishing a version is \
+                 `full`'s (decision 0096), which `atomos admin add --right full` grants",
                 project.display()
             )
         })?;
@@ -625,6 +626,35 @@ mod tests {
         }
     }
 
+    /// `record`'s entry in the project's administrators' list, holding
+    /// `right` on every machine, admitted by nick, whose key `nick` is.
+    fn entry(record: &Administrator, nick: &PrivateKey, right: &str) -> String {
+        let appointment = atomos_vault::administrator::Appointment {
+            mail: format!("{}@example.org", record.name),
+            external: false,
+            rights: atomos_vault::administrator::rights::Grants::new(vec![
+                atomos_vault::administrator::rights::Grant {
+                    right: atomos_vault::administrator::rights::Right::read(right)
+                        .expect("a right"),
+                    scope: atomos_vault::administrator::rights::Scope::Project,
+                },
+            ])
+            .expect("granted"),
+        };
+        let signature: String = record
+            .admitted_by(nick, &appointment)
+            .expect("signed")
+            .to_string()
+            .lines()
+            .fold(String::new(), |text, line| text + "        " + line + "\n");
+        format!(
+            "  - name: {}\n    mail: {}\n    key: {}\n    created: {}\n    expires: {}\n    \
+             rights:\n      - right: {right}\n    admitted:\n      by: nick\n      signature: \
+             |\n{signature}",
+            record.name, appointment.mail, record.key, record.created, record.expires
+        )
+    }
+
     /// The machine `gw`'s file: a vault that opens at boot, so that its
     /// receiver answers with the key its project made.
     const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
@@ -659,21 +689,14 @@ mod tests {
                 created,
                 expires,
             };
-            let signature: String = record
-                .admitted_by(&key)
-                .expect("signed")
-                .to_string()
-                .lines()
-                .fold(String::new(), |text, line| text + "        " + line + "\n");
             std::fs::write(
                 at.join("atomos.project.yaml"),
                 format!(
                     "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                      Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-                     vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: one\nadministrators:\n  - name: nick\n    key: {}\n    \
-                     created: {}\n    expires: {}\n    admitted:\n      by: nick\n      \
-                     signature: |\n{signature}",
-                    record.key, record.created, record.expires
+                     vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
+                     one\nadministrators:\n{}",
+                    entry(&record, &key, "full")
                 ),
             )
             .expect("a project");
@@ -925,7 +948,36 @@ mod tests {
                 .published(&image, &machine)
                 .expect_err("not admitted")
         );
-        assert!(refused.contains("is none"), "{refused}");
+        assert!(refused.contains("is no owner's"), "{refused}");
+        // Nor does one the project admits to a right short of `full`:
+        // publishing a version is an owner's (decision 0096).
+        let carl = PrivateKey::generate().expect("a key");
+        let record = Administrator {
+            name: "carl".to_owned(),
+            key: carl.public().expect("public"),
+            ..project.administrators[0].clone()
+        };
+        let file = project.at.join("atomos.project.yaml");
+        let listed = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, listed + &entry(&record, &project.key, "rollout"))
+            .expect("carl appointed");
+        let rollout = Project {
+            _directory: tempfile::tempdir().expect("a directory"),
+            at: project.at.clone(),
+            key: carl,
+            administrators: project.administrators.clone(),
+        };
+        let refused = format!(
+            "{:#}",
+            rollout
+                .published(&image, &machine)
+                .expect_err("not an owner")
+        );
+        assert!(
+            refused.contains("is no owner's") && refused.contains("decision 0096"),
+            "{refused}"
+        );
+        assert_eq!(machine.written(), []);
     }
 
     #[test]

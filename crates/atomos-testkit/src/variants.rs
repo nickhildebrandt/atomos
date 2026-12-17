@@ -685,6 +685,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          variant is a machine of a project that admits nobody, and the updater's own tests and \
          stage 3 vary it (decision 0098)",
     ),
+    (
+        "administrators",
+        "taken from the administrators a project admits as it is assembled, never written; a \
+         variant is a machine of a project that admits nobody, and the ssh module's tests \
+         hold each holder of a right and none",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's

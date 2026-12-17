@@ -619,20 +619,28 @@ pub enum Administrators {
         /// directory is a project's -- and your name in it.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
         words: Vec<String>,
+        /// Your mail address, as the list names you with it: required.
+        #[arg(long)]
+        mail: Option<String>,
         /// Tell the project's Git repository to sign every commit and tag
         /// with the key.
         #[arg(long)]
         sign_commits: bool,
     },
     /// Admit one who asked with `atomos admin init`, or whose public key is
-    /// given: your key signs their entry, and the vault is encrypted to
-    /// theirs as well.
+    /// given, to the rights of atomos's catalogue each `--right` names: your
+    /// key -- an owner's, which holds `full` -- signs their entry and its
+    /// rights, and the vault is encrypted to theirs as well where they are
+    /// granted `full`.
     #[command(override_usage = "atomos admin add [OPTIONS] [CONFIG] <NAME>")]
     Add {
         /// The project, or one of its machines -- left out where the working
         /// directory is a project's -- and their name.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
         words: Vec<String>,
+        /// What they are appointed to.
+        #[command(flatten)]
+        appointing: AppointingArguments,
         /// Their public key, `ssh-ed25519 <base64>`, where they are not listed
         /// yet.
         #[arg(long)]
@@ -677,8 +685,30 @@ pub enum Administrators {
         #[arg(long, requires = "acknowledge")]
         because: Option<String>,
     },
-    /// Remove an administrator: the vault encrypted anew to those who stay,
-    /// and every secret they could read said, to be changed.
+    /// Appoint an administrator anew: the rights each `--right` names in
+    /// place of theirs, signed by your key, an owner's. The vault follows
+    /// `full`: encrypted to their key as well where they gain it, and anew
+    /// without it where they lose it.
+    #[command(override_usage = "atomos admin rights [OPTIONS] [CONFIG] <NAME>")]
+    Rights {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and their name.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
+        words: Vec<String>,
+        /// A right they hold, as `atomos admin add` names it. Once for each
+        /// right, once at least; the rights not named they hold no more.
+        #[arg(long, value_name = "RIGHT")]
+        right: Vec<String>,
+        /// They are none of the organisation's staff from now.
+        #[arg(long, conflicts_with = "staff")]
+        external: bool,
+        /// They are of the organisation's staff from now.
+        #[arg(long)]
+        staff: bool,
+    },
+    /// Remove an administrator -- an owner removing another, or anyone
+    /// themselves: where they held the vault, it is encrypted anew to those
+    /// who stay, and every secret they could read said, to be changed.
     #[command(override_usage = "atomos admin remove [CONFIG] <NAME>")]
     Remove {
         /// The project, or one of its machines -- left out where the working
@@ -859,10 +889,32 @@ pub struct InitArguments {
     /// hyphens. The login's name where none is given.
     #[arg(long)]
     pub administrator: Option<String>,
+    /// Your mail address as the project's first administrator, where you are
+    /// told what needs you.
+    #[arg(long)]
+    pub mail: Option<String>,
     /// Write the project's recovery key to this file, which must not be
     /// there, rather than print it: it is kept nowhere else.
     #[arg(long)]
     pub recovery_key_file: Option<PathBuf>,
+}
+
+/// What `atomos admin add` appoints the one it admits to (decision 0096).
+#[derive(Debug, clap::Args)]
+pub struct AppointingArguments {
+    /// A right they hold: `full`, `rollout`, `enrol`, `diagnostics` or
+    /// `lock`, on every machine -- or, but `full`, on machines or sites
+    /// named after a colon: `lock:sites=berlin,hamburg`,
+    /// `rollout:machines=gw`. Once for each right, once at least.
+    #[arg(long, value_name = "RIGHT")]
+    pub right: Vec<String>,
+    /// Their mail address, where their public key is given with `--key`.
+    #[arg(long, requires = "key")]
+    pub mail: Option<String>,
+    /// They are none of the organisation's staff: a contractor, a service
+    /// provider. The project acknowledges it.
+    #[arg(long)]
+    pub external: bool,
 }
 
 /// What `atomos publish` is told.

@@ -68,6 +68,7 @@
   - [Floods and forged senders](concepts/floods-and-forgeries.md)
   - [Expectations and claims](concepts/expectations-and-claims.md)
   - [Trust and keys](concepts/trust-and-keys.md)
+  - [Administrators and their rights](concepts/administrators-and-rights.md)
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
   - [Rate limits and floods](concepts/rate-limits-and-floods.md)
   - [Backups](concepts/backups.md)

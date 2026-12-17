@@ -101,16 +101,22 @@ fn with_a_tunnel(at: &Path) {
 
 const PHRASE: &str = "a passphrase for a test";
 
+/// `atomos admin init` of ada, the first administrator, in a machine's
+/// project.
+const ADA: [&str; 5] = [
+    "admin",
+    "init",
+    "gw.atomos.yaml",
+    "ada",
+    "--mail=ada@example.org",
+];
+
 #[test]
 fn a_vault_is_made_filled_and_listed() {
     let at = project_of_gw("round-trip");
 
     // The first administrator, and the vault encrypted to their key.
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     assert!(
         said.contains("Administrator") && said.contains("encrypted to your key"),
@@ -142,11 +148,7 @@ fn a_vault_file_is_readable_by_nobody_else() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = project_of_gw("permissions");
-    run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    run(&at, &ADA, &[PHRASE, PHRASE]);
 
     let mode = std::fs::metadata(at.join("atomos.project.vault"))
         .expect("it is there")
@@ -159,11 +161,7 @@ fn a_vault_file_is_readable_by_nobody_else() {
 #[test]
 fn two_passphrases_that_differ_make_no_vault() {
     let at = project_of_gw("mistyped");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, "something else"],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, "something else"]);
     assert!(!ok, "{said}");
     assert!(said.contains("not the same"), "{said}");
     assert!(
@@ -179,11 +177,7 @@ fn two_passphrases_that_differ_make_no_vault() {
 fn a_second_vault_where_one_exists_is_refused() {
     // It would take every secret in the old one with no way back.
     let at = project_of_gw("twice");
-    run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    run(&at, &ADA, &[PHRASE, PHRASE]);
     let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("it is there");
 
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[]);
@@ -195,7 +189,7 @@ fn a_second_vault_where_one_exists_is_refused() {
         "and the one that was there is untouched"
     );
     // And one name is one administrator.
-    let (ok, said) = run(&at, &["admin", "init", "gw.atomos.yaml", "ada"], &[PHRASE]);
+    let (ok, said) = run(&at, &ADA, &[PHRASE]);
     assert!(
         !ok && said.contains("lists an administrator called \"ada\" already"),
         "{said}"
@@ -205,11 +199,7 @@ fn a_second_vault_where_one_exists_is_refused() {
 #[test]
 fn another_passphrase_does_not_open_it() {
     let at = project_of_gw("wrong-passphrase");
-    run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    run(&at, &ADA, &[PHRASE, PHRASE]);
 
     let (ok, said) = run(
         &at,
@@ -241,11 +231,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     );
 
     // With a vault that does not hold it: an error, with the line.
-    run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    run(&at, &ADA, &[PHRASE, PHRASE]);
     pushed_on(&at, "gw", "wan");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
@@ -294,7 +280,7 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
 fn an_empty_passphrase_makes_no_key() {
     // A script with nothing on its standard input, or Enter pressed twice.
     let at = project_of_gw("empty");
-    let (ok, said) = run(&at, &["admin", "init", "gw.atomos.yaml", "ada"], &[]);
+    let (ok, said) = run(&at, &ADA, &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("empty passphrase"), "{said}");
     assert!(!at.join("atomos.project.vault").exists());
@@ -313,11 +299,7 @@ fn a_vault_for_a_configuration_that_is_not_there_is_refused() {
 #[test]
 fn an_entry_that_is_not_there_says_where_to_look() {
     let at = project_of_gw("unknown-entry");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(
         &at,
@@ -339,11 +321,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = project_of_gw("leftover");
-    run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    run(&at, &ADA, &[PHRASE, PHRASE]);
 
     let readable = at.join("atomos.project.vault.new");
     std::fs::write(&readable, "left over").expect("written");
@@ -381,11 +359,7 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
     // Standard input that ends where the secret should be: an empty entry
     // would reach the machine as its secret, and fail there.
     let at = project_of_gw("empty-secret");
-    run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    run(&at, &ADA, &[PHRASE, PHRASE]);
     let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
 
     let (ok, said) = run(
@@ -406,11 +380,7 @@ fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
     // Nothing on standard input: had it asked for the passphrase first, the
     // refusal would have been about an empty passphrase.
     let at = project_of_gw("bad-name");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(&at, &["vault", "set", "gw.atomos.yaml", "not a name"], &[]);
     assert!(!ok, "{said}");
@@ -425,11 +395,7 @@ fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
     // same way.
     let at = project_of_gw("crlf");
     let crlf = format!("{PHRASE}\r");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[&crlf, &crlf],
-    );
+    let (ok, said) = run(&at, &ADA, &[&crlf, &crlf]);
     assert!(ok, "{said}");
     let (ok, said) = run(
         &at,
@@ -499,11 +465,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
          key_name: office-update.example.net\n  key: vault:tsig\n",
     )
     .expect("a configuration");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     let (ok, said) = run(
@@ -580,11 +542,7 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
          vault:\n  unlock: passphrase\n",
     )
     .expect("a configuration");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     at
 }
@@ -686,7 +644,11 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
          [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a router");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let arguments = |command| {
@@ -879,7 +841,11 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
          datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("a machine it pulls");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     let public = at.join("atomos.project.keys/backup-pull-keeper.pub");
     let mut halves = Vec::new();
@@ -908,7 +874,11 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
 #[test]
 fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     let at = project_of_gw("nothing-derived");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     // gw with a vault, an administrator admitted: its receiver's key is the
@@ -946,7 +916,11 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
          hardware: [wifi]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine on it");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
@@ -985,7 +959,11 @@ machines:
 ",
     )
     .expect("a machine");
-    let (ok, said) = run(&at, &["admin", "init", ".", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", ".", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     assert!(at.join("atomos.project.vault").is_file(), "{said}");
     let (ok, said) = run(
@@ -1004,11 +982,7 @@ machines:
 /// A vault with the configuration's one entry in it, `pppoe-isp`.
 fn filled(name: &str) -> Workspace {
     let at = project_of_gw(name);
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &[PHRASE, PHRASE],
-    );
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(
         &at,
@@ -1194,7 +1168,10 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
     let as_anna = |arguments: &[&str], typed: &[&str]| common::run_as(&at, &anna, arguments, typed);
 
     // Anna asks, and is no administrator until Ada admits her.
-    let (ok, said) = as_anna(&["admin", "init", "anna"], &[PHRASE, PHRASE]);
+    let (ok, said) = as_anna(
+        &["admin", "init", "anna", "--mail", "anna@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok && said.contains("atomos admin add anna"), "{said}");
     let (ok, said) = as_anna(&["vault", "check"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
@@ -1203,6 +1180,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1216,6 +1194,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1230,6 +1209,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1244,13 +1224,19 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
             "admin",
             "add",
             "bert",
+            "--right=full",
+            "--mail=bert@example.org",
             "--key",
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk",
         ],
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["admin", "add", "nobody"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "add", "nobody", "--right", "full"],
+        &[PHRASE],
+    );
     assert!(
         !ok && said.contains("lists nobody called \"nobody\""),
         "{said}"
@@ -1275,7 +1261,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
         "Ada's key opens it still"
     );
     let (ok, said) = run(&at, &["admin", "remove", "ada"], &[PHRASE]);
-    assert!(!ok && said.contains("removed by another"), "{said}");
+    assert!(!ok && said.contains("another owner removes you"), "{said}");
     let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
     assert!(
         !ok && said.contains("lists nobody called \"anna\""),
@@ -1287,14 +1273,14 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
 fn the_first_administrator_removed_leaves_the_remover_first() {
     let at = filled("founder");
     let anna = at.join("anna/id_atomos");
-    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &anna, "anna", PHRASE);
     let (ok, said) = run(
         &at,
         &[
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1328,11 +1314,7 @@ fn a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphra
     assert!(!ok, "{said}");
     // Q-223: whoever comes by the key's file can try passphrases against it.
     let weak = project_of_gw("weak");
-    let (ok, said) = run(
-        &weak,
-        &["admin", "init", "gw.atomos.yaml", "ada"],
-        &["abc123", "abc123"],
-    );
+    let (ok, said) = run(&weak, &ADA, &["abc123", "abc123"]);
     assert!(!ok && said.contains("too weak"), "{said}");
 }
 
@@ -1368,7 +1350,11 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
          username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     for entry in ["isp", "stale"] {
@@ -1527,7 +1513,11 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         )
         .expect("a machine");
     }
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     // Before the keys are made, each end names its own, which the build makes.
     let (ok, said) = run(&at, &["validate"], &[]);
@@ -1612,7 +1602,11 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
          passphrase\n",
     )
     .expect("a machine");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     // Before its key is made, the router names a secret the build makes --
     // and the root its clock's NTS is served with (Q-263).
@@ -1652,7 +1646,11 @@ fn a_vault_sealed_under_a_passphrase_is_moved_to_its_first_administrator_s_key()
     let (ok, said) = run(&at, &["vault", "set", "token"], &[PHRASE, "a secret"]);
     assert!(!ok, "{said}");
     assert!(said.contains("`atomos vault move"), "{said}");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE, "not it"]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE, "not it"],
+    );
     assert!(!ok, "{said}");
     assert!(
         !std::fs::read_to_string(at.join("atomos.project.yaml"))
@@ -1660,7 +1658,11 @@ fn a_vault_sealed_under_a_passphrase_is_moved_to_its_first_administrator_s_key()
             .contains("administrators:"),
         "the list as it was, where the vault is"
     );
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, phrase]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, phrase],
+    );
     assert!(ok, "{said}");
     assert_eq!(
         revealed(&at, "pppoe-isp", PHRASE),
@@ -1675,22 +1677,21 @@ fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admit
     let at = filled("orphaned");
     let anna = at.join("anna/id_atomos");
     let bert = at.join("bert/id_atomos");
-    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &anna, "anna", PHRASE);
     let (ok, said) = run(
         &at,
         &[
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let (ok, said) = common::run_as(&at, &bert, &["admin", "init", "bert"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &bert, "bert", PHRASE);
     let (ok, said) = common::run_as(
         &at,
         &anna,
@@ -1698,6 +1699,7 @@ fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admit
             "admin",
             "add",
             "bert",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&bert),
         ],
@@ -1724,6 +1726,8 @@ fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admit
             "admin",
             "add",
             "bert",
+            "--right=full",
+            "--mail=bert@example.org",
             "--key",
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk",
         ],
@@ -1737,7 +1741,12 @@ fn a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administra
     let at = filled("unlisted");
     std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("the list taken out");
     let eve = at.join("eve/id_atomos");
-    let (ok, said) = common::run_as(&at, &eve, &["admin", "init", "eve"], &[PHRASE, PHRASE]);
+    let (ok, said) = common::run_as(
+        &at,
+        &eve,
+        &["admin", "init", "eve", "--mail", "eve@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(!ok && said.contains("admits none"), "{said}");
     assert!(!eve.exists(), "and nothing was made");
 }
@@ -1745,7 +1754,11 @@ fn a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administra
 #[test]
 fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out() {
     let at = project_of_gw("made-for-the-list");
-    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
     assert!(ok, "{said}");
     std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
     let (ok, said) = run(&at, &["vault", "init"], &[]);
@@ -1779,14 +1792,14 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
 
     // The last administrator removed leaves a vault with nothing to rotate.
     let anna = at.join("anna/id_atomos");
-    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &anna, "anna", PHRASE);
     let (ok, said) = run(
         &at,
         &[
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1805,7 +1818,13 @@ fn admin_init_tells_the_repository_to_sign_with_the_key() {
     std::fs::create_dir(at.join(".git")).expect("a repository");
     let (ok, said) = run(
         &at,
-        &["admin", "init", "ada", "--sign-commits"],
+        &[
+            "admin",
+            "init",
+            "ada",
+            "--mail=ada@example.org",
+            "--sign-commits",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(ok && said.contains("Git signs with it"), "{said}");
@@ -1850,7 +1869,7 @@ fn a_vault_sealed_under_a_passphrase_moves_only_to_a_list_vouched_for() {
     let (ok, said) = common::run_as(
         &elsewhere,
         &eve,
-        &["admin", "init", "eve"],
+        &["admin", "init", "eve", "--mail", "eve@example.org"],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
@@ -1897,19 +1916,21 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
     let at = filled("swapped-key");
     let anna = at.join("anna/id_atomos");
     let eve = at.join("eve/id_atomos");
-    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &anna, "anna", PHRASE);
     let asked = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
 
     // Nobody there to ask, with or without --yes, and no fingerprint.
-    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(&at, &["admin", "add", "anna", "--right", "full"], &[PHRASE]);
     assert!(!ok && said.contains("--fingerprint"), "{said}");
-    let (ok, said) = run(&at, &["--yes", "admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "admin", "add", "anna", "--right", "full"],
+        &[PHRASE],
+    );
     assert!(!ok && said.contains("--fingerprint"), "{said}");
 
     // Eve's key put into Anna's entry: Anna's fingerprint does not match.
-    let (ok, said) = common::run_as(&at, &eve, &["admin", "init", "eve"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &eve, "eve", PHRASE);
     let eve_s = std::fs::read_to_string(eve.with_extension("pub")).expect("eve's key");
     let anna_s = std::fs::read_to_string(anna.with_extension("pub")).expect("anna's key");
     std::fs::write(
@@ -1923,6 +1944,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1940,6 +1962,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
             "--fingerprint",
@@ -1957,6 +1980,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
             "admin",
             "add",
             "anna",
+            "--right=full",
             "--fingerprint",
             &fingerprint_of(&anna),
         ],
@@ -1971,13 +1995,19 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
     let at = filled("swapped-list");
     let anna = at.join("anna/id_atomos");
-    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
-    assert!(ok, "{said}");
+    common::asks(&at, &anna, "anna", PHRASE);
     let anna_s = fingerprint_of(&anna);
     let without_anna = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
     let (ok, said) = run(
         &at,
-        &["admin", "add", "anna", "--fingerprint", &anna_s],
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--right=full",
+            "--fingerprint",
+            &anna_s,
+        ],
         &[PHRASE],
     );
     assert!(ok, "{said}");
@@ -1986,7 +2016,19 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
     // vault neither keeps her nor is encrypted to her.
     let with_anna = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
     std::fs::write(at.join("atomos.project.vault"), &without_anna).expect("put back");
-    let (ok, said) = run(&at, &["admin", "add", "bert", "--key", BERT], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "bert",
+            "--right=full",
+            "--mail=bert@example.org",
+            "--key",
+            BERT,
+        ],
+        &[PHRASE],
+    );
     assert!(
         !ok && said.contains(&format!(
             "{anna_s}, whom the project's file admits and the vault does not"
@@ -1994,7 +2036,19 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
         "{said}"
     );
     std::fs::write(at.join("atomos.project.vault"), &with_anna).expect("as it is");
-    let (ok, said) = run(&at, &["admin", "add", "bert", "--key", BERT], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "bert",
+            "--right=full",
+            "--mail=bert@example.org",
+            "--key",
+            BERT,
+        ],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
 
     // Anna's entry taken out of the file, the vault still encrypted to her.
@@ -2010,13 +2064,21 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
     let (ok, said) = common::run_as(
         &elsewhere,
         &eve,
-        &["admin", "init", "eve"],
+        &["admin", "init", "eve", "--mail", "eve@example.org"],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
     let eve_s = std::fs::read_to_string(eve.with_extension("pub")).expect("eve's key");
     for arguments in [
-        &["admin", "add", "eve", "--key", eve_s.trim()][..],
+        &[
+            "admin",
+            "add",
+            "eve",
+            "--right=full",
+            "--mail=eve@example.org",
+            "--key",
+            eve_s.trim(),
+        ][..],
         &["admin", "remove", "bert"][..],
     ] {
         let (ok, said) = run(&at, arguments, &[PHRASE]);

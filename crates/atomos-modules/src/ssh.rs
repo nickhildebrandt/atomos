@@ -90,6 +90,23 @@
 //! keyword, and the include is the first line of Debian's file, so what this
 //! writes wins without anything being overwritten.
 //!
+//! ## The administrators' principals
+//!
+//! An administrator reaches a machine with the rights they hold on it
+//! ([decision 0096]) as a principal: an account of its own, whose keys are
+//! those of the administrators who hold its right on this machine -- `full`
+//! among them -- in a file of root's that the project's signed list is the
+//! only source of, and whose shell is its one program, which does what the
+//! right allows and refuses every command a client asks for. Today there is
+//! one, `atomos-diagnostics`, for `diagnostics`: its program says the
+//! machine's state and changes nothing. An administrator whose rights do not
+//! reach this machine has no key here at all, and a machine nobody holds
+//! the right on has no such account. A `Match` block at the end of
+//! `/etc/ssh/sshd_config.d/10-atomos.conf` points `sshd` at the keys and takes the terminal away;
+//! the account is allowed beside `ssh.users`.
+//!
+//! [decision 0096]: ../../../docs/decisions/0096-the-administrators-rights.md
+//!
 //! **The port is not configurable.** A non-standard port is obscurity, and the
 //! firewall already decides who may reach it — `reachable_from` is a firewall
 //! statement and is read by [`crate::firewall`], not here.
@@ -97,7 +114,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CIPHERS, SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS,
+    SSH_CIPHERS, SSH_DIAGNOSTICS_KEYS, SSH_DIAGNOSTICS_PROGRAM, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
+    SSH_HOST_KEY_AGENT_SOCKET, SSH_KEX, SSH_MACS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -106,7 +124,9 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_vault::administrator::rights::Principal;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
     self, Changed, Conditions, Daemon, Kind, Limits, Network, Restart, Service, Stopped,
@@ -283,7 +303,7 @@ impl Module for Ssh {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[systemfile::ID, systemd::ID, apt::ID]
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
     /// openssh-server's server and the unit that makes its host key, which this
@@ -306,11 +326,19 @@ impl Module for Ssh {
             .map(|granted| granted.user.value.as_str())
             .collect();
 
+        let diagnosing = config.principal(Principal::Diagnostics);
+        let principals = if diagnosing.is_empty() {
+            ""
+        } else {
+            Principal::Diagnostics.account()
+        };
+
         // Two steps: the server, which is the same for every configuration
         // that has one, and who may log in, which is what an operator edits --
         // a step of its own the plan can put last, so that letting somebody
-        // else in does not install the server again (Q-106).
-        Ok(vec![
+        // else in does not install the server again (Q-106). A third where
+        // an administrator reaches the machine as its diagnostics principal.
+        let mut steps = vec![
             apt::installing(
                 Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
                 [PACKAGE],
@@ -325,13 +353,44 @@ impl Module for Ssh {
             .reads_nothing()
             .writes(Place::path(CONFIGURATION))
             .with("users", allowed.join(&SEPARATOR.to_string()))
+            .with("principals", principals)
             .declared("ssh.users", Some(at(&ssh.users))),
-        ])
+        ];
+        if let Some(first) = diagnosing.first() {
+            let names: Vec<&str> = diagnosing
+                .iter()
+                .map(|appointed| appointed.name.as_str())
+                .collect();
+            let step = account::DATABASES
+                .iter()
+                .fold(
+                    Step::new(
+                        ID,
+                        format!("Let administrators diagnose: {}", names.join(", ")),
+                        crate::limits::WRITES,
+                    ),
+                    |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
+                )
+                .writes(Place::path(SSH_DIAGNOSTICS_KEYS))
+                .writes(Place::path(SSH_DIAGNOSTICS_PROGRAM))
+                .with(
+                    DIAGNOSTICS,
+                    config
+                        .principal_keys(Principal::Diagnostics)
+                        .unwrap_or_default(),
+                )
+                .declared("administrators.rights", Some(first.defined));
+            steps.push(step);
+        }
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        // The step that names who may log in writes that; the other installs
-        // the server.
+        // The step that names who may log in writes that; the principal's
+        // makes its account; the other installs the server.
+        if let Some(keys) = step.inputs.get(DIAGNOSTICS) {
+            return diagnosing(build, keys);
+        }
         let Some(allowed) = step.inputs.get("users") else {
             let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
             return install_the_server(build, kept);
@@ -359,6 +418,16 @@ impl Module for Ssh {
         for account in allowed.split(SEPARATOR).filter(|name| !name.is_empty()) {
             let _ = writeln!(contents, "AllowUsers {account}");
         }
+        let principals: Vec<&str> = step
+            .inputs
+            .get("principals")
+            .map_or("", String::as_str)
+            .split(SEPARATOR)
+            .filter(|name| !name.is_empty())
+            .collect();
+        for account in &principals {
+            let _ = writeln!(contents, "AllowUsers {account}");
+        }
         let _ = writeln!(
             contents,
             "\n# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd\n\
@@ -366,6 +435,21 @@ impl Module for Ssh {
              # it never holds the private half.\nHostKey {SSH_HOST_KEY}\nHostKeyAgent \
              {SSH_HOST_KEY_AGENT_SOCKET}"
         );
+        if !principals.is_empty() {
+            let _ = writeln!(
+                contents,
+                "\n# The administrators' principals (decision 0096): the keys of those who\n\
+                 # hold the right on this machine, in a file of root's, and no terminal.\n\
+                 # Last in the file, where a Match block ends."
+            );
+            for account in &principals {
+                let _ = writeln!(
+                    contents,
+                    "Match User {account}\n    AuthorizedKeysFile {SSH_DIAGNOSTICS_KEYS}\n    \
+                     PermitTTY no"
+                );
+            }
+        }
 
         systemfile::install(
             build.image,
@@ -382,6 +466,70 @@ impl Module for Ssh {
 /// The account every image has, which logs in only where `ssh.users` names
 /// it (Q-178).
 const ROOT: &str = "root";
+
+/// The input the diagnostics principal's step carries its keys in, as
+/// [`Config::principal_keys`] writes them.
+const DIAGNOSTICS: &str = "diagnostics";
+
+/// The diagnostics principal (decision 0096): its account, whose shell is
+/// its one program, the program, and the keys that log in to it, in a file
+/// of root's each administrator's line names them in.
+fn diagnosing(build: &mut Build<'_>, keys: &str) -> Result<(), Error> {
+    account::install(
+        build.image,
+        &Account::service(Principal::Diagnostics.account()).restricted_to(SSH_DIAGNOSTICS_PROGRAM),
+    )?;
+    build
+        .image
+        .write(SSH_DIAGNOSTICS_PROGRAM, DIAGNOSE.as_bytes(), 0o755)
+        .map_err(|error| Error::tree(ID, "the diagnostics principal's program", error))?;
+    build
+        .image
+        .write(SSH_DIAGNOSTICS_KEYS, keys.as_bytes(), 0o644)
+        .map_err(|error| Error::tree(ID, "the diagnostics principal's keys", error))
+}
+
+/// The diagnostics principal's program: the machine's name, its version and
+/// kernel, how long it has run, its load, its memory, systemd's word for its
+/// state and every unit that failed -- each read where any account reads it,
+/// none changed. `sshd` runs it as the account's shell: with no argument for
+/// a login, and with `-c` and the command a client asked for, which it
+/// refuses.
+const DIAGNOSE: &str = r#"#!/bin/sh
+# Written by atomos: the diagnostics principal's one program, and its
+# account's shell -- says the machine's state and changes nothing
+# (decision 0096). Whatever a client asks, this is what runs.
+# Changes here are replaced on the next build; change the configuration instead.
+set -euf
+refused() { echo "refused: $*" >&2; exit 2; }
+[ "$#" -eq 0 ] || refused "a command, where the machine's state alone is said"
+read -r machine < /proc/sys/kernel/hostname
+read -r kernel < /proc/sys/kernel/osrelease
+version=unknown
+while IFS='=' read -r key value; do
+    if [ "$key" = IMAGE_VERSION ]; then
+        value=${value#'"'}
+        version=${value%'"'}
+    fi
+done < /etc/os-release
+read -r up _ < /proc/uptime
+up=${up%.*}
+read -r one five fifteen _ < /proc/loadavg
+total=0 available=0
+while read -r key value _; do
+    case $key in
+        MemTotal:) total=$((value / 1024)) ;;
+        MemAvailable:) available=$((value / 1024)) ;;
+    esac
+done < /proc/meminfo
+state=$(systemctl is-system-running 2>/dev/null) || :
+printf '%-8s %s
+'     machine "$machine"     version "$version"     kernel "$kernel"     up "$((up / 86400)) days $((up % 86400 / 3600)) hours $((up % 3600 / 60)) minutes"     load "$one $five $fifteen"     memory "$available of $total MiB available"     state "${state:-unknown}"
+systemctl --failed --plain --no-legend --no-pager 2>/dev/null | while read -r unit _; do
+    printf '%-8s %s
+' failed "$unit"
+done
+"#;
 
 /// The server -- its host keys, which its script made in the sandbox, taken
 /// out by the package facility -- the unit that makes a machine's own key --

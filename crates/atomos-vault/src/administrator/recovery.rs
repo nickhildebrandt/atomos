@@ -31,7 +31,7 @@
 use secrecy::{ExposeSecret as _, SecretString};
 
 use super::key::ED25519;
-use super::{ADMISSION, Administrator, Day, Error, PrivateKey, PublicKey, Signature};
+use super::{ADMISSION, Administrator, Appointment, Day, Error, PrivateKey, PublicKey, Signature};
 
 /// The namespace an administrator's signature over a recovery key is made
 /// for: the administrator who made it vouching for it, as the first
@@ -200,23 +200,29 @@ impl Recovery {
         )
     }
 
-    /// Whether `signature` admits `entry`, made by this key: over the entry,
-    /// for [`ADMISSION`], as an administrator's admission is -- the key good
-    /// for a year at most, as every administrator's.
+    /// Whether `signature` admits `entry` to `appointment`, made by this
+    /// key: over the entry and the appointment, for [`ADMISSION`], as an
+    /// administrator's admission is -- the key good for a year at most, as
+    /// every administrator's.
     ///
     /// # Errors
     ///
     /// [`Error::Unbounded`] for an entry good longer than a key is,
     /// [`Error::Signer`] where another key made it, [`Error::Signature`]
     /// where it is over something else.
-    pub fn admits(&self, entry: &Administrator, signature: &Signature) -> Result<(), Error> {
+    pub fn admits(
+        &self,
+        entry: &Administrator,
+        appointment: &Appointment,
+        signature: &Signature,
+    ) -> Result<(), Error> {
         entry.bounded()?;
         if signature.signer() != &self.key {
             return Err(Error::Signer {
                 fingerprint: signature.signer().fingerprint(),
             });
         }
-        signature.verify(ADMISSION, &entry.statement())
+        signature.verify(ADMISSION, &entry.admission(appointment))
     }
 }
 
@@ -652,7 +658,17 @@ mod tests {
     use secrecy::ExposeSecret as _;
 
     use super::{Acknowledgement, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
-    use crate::administrator::{Administrator, Error, PrivateKey, Signature};
+    use crate::administrator::rights::Grants;
+    use crate::administrator::{Administrator, Appointment, Error, PrivateKey, Signature};
+
+    /// An owner's appointment.
+    fn owner() -> Appointment {
+        Appointment {
+            mail: "bert@example.org".to_owned(),
+            external: false,
+            rights: Grants::full(),
+        }
+    }
 
     fn entry(name: &str, key: &PrivateKey, created: &str, expires: &str) -> Administrator {
         Administrator {
@@ -796,7 +812,7 @@ mod tests {
             Err(Error::Expired { .. })
         ));
         // An admission is no vouching for it, nor the other way.
-        let admission = admin.admitted_by(&ada).expect("signed");
+        let admission = admin.admitted_by(&ada, &owner()).expect("signed");
         assert!(matches!(
             recovery.is_made(&admission, &admin),
             Err(Error::Signature { .. })
@@ -813,29 +829,48 @@ mod tests {
         };
         let bert = PrivateKey::generate().expect("a key");
         let entry = entry("bert", &bert, "2027-03-01", "2028-03-01");
-        let admission = entry.admitted_by(key.key()).expect("signed");
-        recovery.admits(&entry, &admission).expect("admitted");
-        // Signed by bert himself, over another entry, for another purpose,
-        // or for longer than a year.
+        let appointed = owner();
+        let admission = entry.admitted_by(key.key(), &appointed).expect("signed");
+        recovery
+            .admits(&entry, &appointed, &admission)
+            .expect("admitted");
+        // Signed by bert himself, over another entry or appointment, for
+        // another purpose, or for longer than a year.
         assert!(matches!(
-            recovery.admits(&entry, &entry.admitted_by(&bert).expect("signed")),
+            recovery.admits(
+                &entry,
+                &appointed,
+                &entry.admitted_by(&bert, &appointed).expect("signed")
+            ),
             Err(Error::Signer { .. })
         ));
         let mut changed = entry.clone();
         changed.name = "eve".to_owned();
         assert!(matches!(
-            recovery.admits(&changed, &admission),
+            recovery.admits(&changed, &appointed, &admission),
+            Err(Error::Signature { .. })
+        ));
+        let external = Appointment {
+            external: true,
+            ..appointed.clone()
+        };
+        assert!(matches!(
+            recovery.admits(&entry, &external, &admission),
             Err(Error::Signature { .. })
         ));
         let renewal = entry.renewed_with(key.key()).expect("signed");
         assert!(matches!(
-            recovery.admits(&entry, &renewal),
+            recovery.admits(&entry, &appointed, &renewal),
             Err(Error::Signature { .. })
         ));
         let mut longer = entry.clone();
         longer.expires = "2030-01-01".parse().expect("a day");
         assert!(matches!(
-            recovery.admits(&longer, &longer.admitted_by(key.key()).expect("signed")),
+            recovery.admits(
+                &longer,
+                &appointed,
+                &longer.admitted_by(key.key(), &appointed).expect("signed")
+            ),
             Err(Error::Unbounded { .. })
         ));
     }
