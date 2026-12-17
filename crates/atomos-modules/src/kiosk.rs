@@ -33,7 +33,8 @@
 //! - **Confined as far as it goes**: the baseline every unit of atomos's
 //!   carries, and for a browser the one case it is
 //!   ([`systemd::Exception::Browser`]). It reaches the network, writes in a
-//!   state directory of its own, opens the graphics card's render node when
+//!   state directory of its own -- in memory of its own, rebuilt at every
+//!   start (decision 0094) -- opens the graphics card's render node when
 //!   `drivers` names one, and holds no other device: the screen and the input
 //!   are logind's to hand over.
 //! - **Waits for the network**, which a page is shown from.
@@ -47,7 +48,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::schema::kiosk::{Display, Listed, UNIT};
+use atomos_config::schema::kiosk::{Display, Listed, STATE, UNIT};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -85,13 +86,14 @@ const WESTON: &str = "/etc/xdg/weston/weston.ini";
 /// Chromium's policy: what Debian's build reads as the administrator's.
 const POLICY: &str = "/etc/chromium/policies/managed/atomos-kiosk.json";
 
-/// Where Chromium keeps its profile: a state directory of the unit's, which is
-/// memory on a machine that keeps nothing (Q-093).
-const STATE: &str = "atomos-kiosk";
-
 /// What the state directory may hold, as a share of the memory: a file
 /// system of its own, like every other writer's in memory (Q-229). The
 /// browser sizes its cache to what it finds there.
+///
+/// In memory on every machine, a pool or none: the state model has it
+/// rebuilt (decision 0094, `atomos_config::state::REBUILT`), so that every
+/// start shows the page from a clean profile and nothing a passer-by left in
+/// the browser outlives it.
 const STATE_SHARE: u8 = 10;
 
 /// The console the session is on.

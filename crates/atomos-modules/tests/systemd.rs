@@ -199,8 +199,6 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
         directories: Directories {
             state: vec!["thing".to_owned()],
             operator_service: true,
-            cache: vec!["thing".to_owned()],
-            logs: vec!["thing".to_owned()],
             runtime: vec!["thing".to_owned()],
             runtime_preserved: false,
             runtime_shared: false,
@@ -211,8 +209,6 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
     let rendered = directives(&unit_of(&service));
     for directive in [
         "StateDirectory",
-        "CacheDirectory",
-        "LogsDirectory",
         "RuntimeDirectory",
         "ConfigurationDirectory",
     ] {
@@ -1141,7 +1137,7 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         (
             Service {
                 directories: Directories {
-                    cache: vec!["a\"b".to_owned()],
+                    state: vec!["a\"b".to_owned()],
                     ..Directories::default()
                 },
                 ..plain()
@@ -1472,8 +1468,6 @@ fn every_shape() -> Vec<Service> {
             directories: Directories {
                 state: vec!["app".to_owned()],
                 operator_service: false,
-                cache: vec!["app".to_owned()],
-                logs: vec!["app".to_owned()],
                 runtime: vec!["app".to_owned()],
                 runtime_preserved: false,
                 runtime_shared: false,

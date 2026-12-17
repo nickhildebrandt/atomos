@@ -64,8 +64,6 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     let directories = &service.directories;
     let named = [
         &directories.state,
-        &directories.cache,
-        &directories.logs,
         &directories.runtime,
         &directories.configuration,
     ];

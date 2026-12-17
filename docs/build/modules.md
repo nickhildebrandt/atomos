@@ -141,9 +141,19 @@ levels a configuration takes it at — left out, and one or two ways in — and
 writes rows that between them hold every pair of levels of every two factors:
 a couple of dozen configurations for some twenty factors, where every
 combination would be hundreds of millions. `crates/atomos-modules/tests/pairwise.rs` reads each one, plans it,
-builds it in process as the golden cases do and derives its claims, and holds
+builds it in process as the golden cases do, asks the tree the image audit's
+state rule ([decision 0094](../decisions/0094-one-state-model.md),
+`audit::every_state_is_classified`), derives its claims, and holds
 what each came to — its steps, its claims and the warnings it raised — to
 `tests/golden/pairwise/outcomes.txt`.
+
+The same rule is asked of one configuration in which every module of the
+registry plans a step, the base modules aside
+(`crates/atomos-modules/tests/state.rs`): a module added without that
+configuration growing to it fails the test, so no module's units reach an
+image unasked. Stage 2 builds no image of every kind, and a kiosk's state
+directory the model did not know was first refused in stage 3 (finding K,
+2026-12-17).
 
 Every row builds. Two levels the schema refuses together — a pool of two
 disks on a virtual machine, a vault a TPM opens on a machine nothing installs

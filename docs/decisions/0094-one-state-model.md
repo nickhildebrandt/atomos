@@ -10,6 +10,13 @@ kept places in the early key's domain) · **Paragraphs:** §5, §7, §12b, §13
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
+**Completed 2026-12-17 (stage 3's finding K at `bfa79853`):** the kiosk's
+state directory, `/var/lib/atomos-kiosk`, was in no list, and every image
+with a kiosk was refused by the audit; it is rebuilt (below). The fault reached
+stage 3 because no image stage 2 builds has a kiosk, so the audit's rule is
+now also asked, in process, of the units every module writes ("Held before
+an image is built", below).
+
 ## Context
 
 atomos boots a verified root -- a squashfs under dm-verity -- with a writable
@@ -97,7 +104,12 @@ and holds each kept place's unit to the owner and mode the model writes.**
   makes again at its next start is **rebuilt**, kept nowhere, and listed
   with why (`state::REBUILT`): the lease names Unbound is told, systemd's
   backlight, rfkill, linger and network directories, capsules, a desktop's
-  services -- and chrony's cookies and drift. chrony's are rebuilt because
+  services, the kiosk browser's profile and cache -- and chrony's cookies and
+  drift. The kiosk's is rebuilt by intent, not for want of a pool: it is a
+  file system in memory of its own on every machine (Q-229, the claim
+  `kiosk:kept`), so that every start shows the page from a clean profile and
+  nothing a passer-by left in the browser -- a session, a cookie, what a form
+  remembered -- outlives it. chrony's are rebuilt because
   a kept place is a hard dependency: systemd requires the mount a
   `StateDirectory=` is on, so a pool that did not import would keep chrony
   from starting at all, and the floor's check, TLS and the updater stand on
@@ -271,6 +283,17 @@ is what an attacker who can take the record away can rewrite as well.
   beside it, each the day of the version that runs, marked good -- claims of
   their own, so that each breaker bites one: an `os-release` of another day,
   and the record written a day lower under its own policy.
+
+### Held before an image is built
+
+The audit's rule, `atomos_engine::audit::every_state_is_classified`, is
+asked of every finished image. It is asked as well, in process and before
+any image, of the tree the modules write: by the modules' test of the state
+model (`crates/atomos-modules/tests/state.rs`), of one configuration in
+which every module of the registry plans a step -- a module added without
+the configuration growing to it fails that test -- and by the pairwise test,
+of each variant. Debian's own units come into a tree only with their
+packages, so theirs are held by the audit of a real build alone.
 
 ## Alternatives
 

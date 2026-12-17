@@ -17,7 +17,7 @@
 use super::hardening::BASELINE_AS_SYSTEMD_SHOWS;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::Config;
-use crate::schema::kiosk::{Display, Kiosk, UNIT};
+use crate::schema::kiosk::{Display, Kiosk, STATE, UNIT};
 
 /// What a browser is, against the baseline, as systemd shows it: its scripts
 /// compiled while it runs, `/proc` read beyond the processes, and the three
@@ -159,7 +159,7 @@ fn what_it_may_open(text: bool) -> Expectation {
 /// where on the writable layer it would be bounded by nothing but the layer
 /// (Q-229). Broken by making it as large as the layer, for a moment.
 fn kept_in_memory_of_its_own() -> Expectation {
-    let state = "/var/lib/atomos-kiosk";
+    let state = format!("/var/lib/{STATE}");
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mount -o remount,size=80% {state}"),

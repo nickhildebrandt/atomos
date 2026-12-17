@@ -423,15 +423,24 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     no_log_of_its_own(image)?;
     every_service_starts_what_the_image_has(image)?;
     who_the_services_run_as(image)?;
-    every_state_is_classified(image, &services(image))
+    every_state_is_classified(image)
 }
 
-/// The eleventh rule: every state directory a service unit of `image` names
-/// is one the state model knows (decision 0094), and the unit of each kept
-/// place keeps it as the model writes it.
-fn every_state_is_classified(image: &Rootfs, services: &[Loaded]) -> Result<(), Carries> {
+/// The eleventh rule, alone: every state directory a service unit of `image`
+/// names -- of any writer's, with every drop-in over it -- is one the state
+/// model knows (decision 0094), and the unit of each kept place keeps it as
+/// the model writes it. What [`fit_to_ship`] asks of the finished image, and
+/// what the modules' test of the state model asks of the units every module
+/// writes, so that a unit no image of the tests' builds is caught before an
+/// image is.
+///
+/// # Errors
+///
+/// [`Carries::Unclassified`] or [`Carries::Unkept`], naming the first such
+/// unit in the order of their names.
+pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
     use atomos_config::state::{OPERATOR_SERVICE, PLACES, class_in};
-    for unit in services {
+    for unit in &services(image) {
         let named = unit.service.listed("StateDirectory");
         let file = unit.path.rsplit('/').next().unwrap_or_default();
         let marked = unit.service.last(OPERATOR_SERVICE);

@@ -113,8 +113,13 @@ The session:
   tmpfs of a tenth of the memory, mounted at boot before the kiosk starts
   (Q-229). On the writable layer it would be bounded by nothing but the layer,
   which is most of the memory; here the browser sizes its cache to what it
-  finds, and what fills it is told the disk is full. Gone at the next boot, as
-  it was.
+  finds, and what fills it is told the disk is full. Gone at the next boot,
+  on a machine with a pool as well: the state model has it **rebuilt**
+  ([decision 0094](../decisions/0094-one-state-model.md), `state::REBUILT`),
+  so that every start shows the page from a clean profile and nothing a
+  passer-by left in the browser — a session, a cookie, what a form
+  remembered — outlives it. What the page needs, it fetches from its origin
+  again.
 - **Its own runtime directory**, `/run/atomos-kiosk`, mode 0700, made by systemd
   before the confinement exists. The one logind makes under `/run/user` comes
   after it and is not there inside it.

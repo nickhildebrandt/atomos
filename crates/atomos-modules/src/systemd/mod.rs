@@ -725,10 +725,17 @@ impl SystemCalls {
 /// The right way to give a service somewhere to write: systemd makes them with
 /// the right owner and mode, they survive what they should survive, and none
 /// of them needs `ProtectSystem` relaxed.
+///
+/// No logs directory: what a service of atomos's says is the journal's
+/// (§12d). And no cache directory: what a service keeps that it can make
+/// again is in its state directory, which the state model names as rebuilt
+/// (decision 0094), so that one list says what of a machine outlives a start.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Directories {
-    /// Under `/var/lib`. Survives a reboot where a dataset is mounted there;
-    /// on the writable layer, which is memory, it goes with the rest (Q-093).
+    /// Under `/var/lib`, one the state model knows
+    /// (`atomos_config::state::class`, decision 0094): kept on the pool where
+    /// it is one of its places and the machine has one; on the writable
+    /// layer, which is memory, otherwise, and gone at every start.
     pub state: Vec<String>,
     /// Whether the state directory is a service's the operator declares
     /// (`services:`), its own name: said in its unit as
@@ -736,10 +743,6 @@ pub struct Directories {
     /// build's audit reads -- a gap the state model names
     /// ([`atomos_config::state::OPERATORS`], decision 0094).
     pub operator_service: bool,
-    /// Under `/var/cache`. May be thrown away.
-    pub cache: Vec<String>,
-    /// Under `/var/log`.
-    pub logs: Vec<String>,
     /// Under `/run`. Gone at reboot.
     pub runtime: Vec<String>,
     /// Whether what is under `/run` outlasts each run of the service
@@ -1063,8 +1066,6 @@ fn what_it_is(out: &mut String, service: &Service) {
 fn directories(out: &mut String, service: &Service) {
     for (directive, paths) in [
         ("StateDirectory", &service.directories.state),
-        ("CacheDirectory", &service.directories.cache),
-        ("LogsDirectory", &service.directories.logs),
         ("RuntimeDirectory", &service.directories.runtime),
         ("ConfigurationDirectory", &service.directories.configuration),
     ] {

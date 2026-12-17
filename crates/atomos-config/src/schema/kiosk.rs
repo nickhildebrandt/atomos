@@ -35,6 +35,12 @@ use crate::error::Error;
 /// that writes it and the claims that ask the machine about it.
 pub const UNIT: &str = "atomos-kiosk";
 
+/// The kiosk's state directory under `/var/lib`, its unit's `StateDirectory=`
+/// and the browser's `HOME`: named once, for the module that writes the unit,
+/// the claim that asks what holds it and the state model that says it is
+/// rebuilt ([`crate::state::REBUILT`], decision 0094).
+pub const STATE: &str = "atomos-kiosk";
+
 /// The kiosk.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

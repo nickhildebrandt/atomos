@@ -174,7 +174,7 @@ pub struct Unkept {
 
 /// Every state directory kept nowhere, made again by its service at every
 /// start or run by no image, with why.
-pub const REBUILT: [Unkept; 10] = [
+pub const REBUILT: [Unkept; 11] = [
     Unkept {
         directory: crate::expectations::NAMING,
         because: "what it told the resolver, which the resolver forgets at its own every start \
@@ -223,6 +223,14 @@ pub const REBUILT: [Unkept; 10] = [
     Unkept {
         directory: "upower",
         because: "a battery's history, which every start begins again",
+    },
+    Unkept {
+        directory: crate::schema::kiosk::STATE,
+        because: "the kiosk browser's profile and cache, its HOME, in a file system in memory of \
+                  its own (Q-229) on every machine, a pool or none: every start shows the page \
+                  from a clean profile, so that nothing a passer-by left in it -- a session, a \
+                  cookie, what a form remembered -- outlives the start, and what the page needs \
+                  it fetches from its origin again",
     },
 ];
 
@@ -425,6 +433,11 @@ mod tests {
         );
         // The clock starts whether the pool imported or not.
         assert_eq!(class("chrony"), Some(Class::Rebuilt(&REBUILT[1])));
+        // The kiosk starts clean, in memory of its own even beside a pool.
+        assert_eq!(
+            class(crate::schema::kiosk::STATE),
+            Some(Class::Rebuilt(&REBUILT[10]))
+        );
         assert_eq!(
             class("postgresql"),
             Some(Class::OwnDataset(&OWN_DATASETS[0]))

@@ -479,7 +479,9 @@ pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
     built_config(config, &nothing_to_read())
 }
 
-fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {
+/// A configuration already read, built as [`built`] builds a case, with
+/// what it copies read from `sources`.
+pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,

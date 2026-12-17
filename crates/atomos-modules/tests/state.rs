@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The state model ([decision 0094]) asked of the units every module writes,
+//! in process, before any image is built.
+//!
+//! The image's audit refuses a unit whose `StateDirectory=` the model does not
+//! know (`atomos_engine::audit::every_state_is_classified`), and it asks that
+//! of a finished image -- so a module's unit no image of the tests' builds
+//! was first refused in stage 3: every kiosk image, at `bfa79853`. Here the
+//! same rule, the audit's own function, is asked of the tree one
+//! configuration builds in which every module of the registry plans a step,
+//! the kiosk among them; a module added without the configuration growing to
+//! it fails this test, so that no module's units go unasked. Debian's own
+//! units come into a tree only with their packages, in a real build, where
+//! the audit asks them.
+//!
+//! [decision 0094]: ../../../docs/decisions/0094-one-state-model.md
+
+mod common;
+
+use atomos_modulekit::rootfs::{Content, Rootfs};
+
+/// The project of the machine that runs everything: a site, a network it
+/// hands addresses out on, an uplink, a `WireGuard` network, and a second
+/// machine whose pool holds the backups.
+const PROJECT: &str = "\
+name: studio
+domain: studio.example.com
+sites:
+  - name: hamburg
+    timezone: Europe/Berlin
+networks:
+  - name: staff
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.199
+  - name: uplink
+    internet: exposed
+  - name: remote
+    range: 10.20.0.0/24
+    wireguard:
+      peers:
+        - name: laptop
+          address: 10.20.0.11
+          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+machines:
+  - name: gw
+    instances: one
+  - name: keeper
+    instances: one
+";
+
+/// The machine that runs everything: a router with a pool, a kiosk on its
+/// screen, a service of the operator's, its accounts, keys and name.
+const EVERYTHING: &str = "\
+keyboard: de
+locale: de_DE.UTF-8
+sleep: never
+hardware: [intel_graphics, audio, wifi]
+packages: [htop]
+networks:
+  - network: staff
+    role: provider
+  - network: remote
+    role: provider
+  - network: uplink
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+pools:
+  - name: data
+    disks: 2
+    encrypted: true
+    datasets:
+      - name: srv
+        path: /srv
+users:
+  - name: lena
+    groups: [sudo]
+  - name: kiosk
+    service: true
+ssh:
+  reachable_from: [staff]
+  users:
+    - user: lena
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+dyndns:
+  dyndns2: https://dyndns.example.net/nic/update
+  username: studio
+  password: vault:dyndns-password
+kiosk:
+  user: kiosk
+  url: https://intranet.studio.example.com/
+services:
+  - name: echo
+    command: [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]
+    ports: [tcp/7000]
+    reachable_from: [staff]
+files:
+  - from: ./motd
+    to: /etc/motd
+";
+
+/// The modules that plan no step of their own: base modules, which the
+/// module that knows why asks through Rust (`kea::hand_out`,
+/// `systemd::install`), so that what they write is in the tree of the steps
+/// of others -- each with why.
+const BASE: &[(&str, &str)] = &[
+    (
+        "system-file",
+        "files are asked for through systemfile::install",
+    ),
+    ("account", "accounts are asked for through account::install"),
+    (
+        "systemd-unit",
+        "units are asked for through systemd::install",
+    ),
+    (
+        "networkmanager",
+        "the networks' module asks for the backend",
+    ),
+    (
+        "unbound",
+        "the networks' module asks for a served network's names",
+    ),
+    ("kea", "the networks' module asks for a network's addresses"),
+];
+
+/// The root of the project's internal authority, as the build that made it
+/// wrote it beside the project: a stand-in, as the trust module's golden
+/// case has it -- what is asked here is the units, not the certificate.
+const ROOT: &str = "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n";
+
+/// The machine whose pool holds [`EVERYTHING`]'s backups.
+const KEEPER: &str = "\
+networks:
+  - network: staff
+    address: 192.168.10.2
+vault:
+  unlock: passphrase
+pools:
+  - name: backups
+    disks: 2
+    holds: backups
+";
+
+/// The public half of each of the backup's keys, as the build reads it from
+/// beside the project.
+const PUBLIC: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+/// [`EVERYTHING`], assembled in its project, with what the build reads from
+/// beside the project bound, and built in process, what it copies read from
+/// `tests/fixtures/state/`.
+fn everything() -> common::Built {
+    let mut config = common::projects::every(PROJECT, &[EVERYTHING, KEEPER])
+        .unwrap_or_else(|error| panic!("assembled: {}", atomos_journal::said(&error)))
+        .swap_remove(0);
+    let backup = config.backup.as_mut().expect("the machine is backed up");
+    let hub = backup.to.as_mut().expect("to the keeper");
+    hub.key = Some(PUBLIC.to_owned());
+    hub.host_key = Some(PUBLIC.to_owned());
+    backup.signer = Some(PUBLIC.to_owned());
+    config
+        .trust
+        .as_mut()
+        .expect("the keeper's clock is of the internal authority")
+        .root = Some(ROOT.to_owned());
+    let sources = atomos_modulekit::sources::Sources::new(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/state"),
+    );
+    common::built_config(config, &sources)
+}
+
+/// Every directory a service unit atomos wrote into `image` names in
+/// `StateDirectory=`, without the link a `name:link` names: the links that
+/// enable a unit are passed over, as the unit is read where it is.
+fn state_directories(image: &Rootfs) -> Vec<String> {
+    let mut named: Vec<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            path.starts_with("etc/systemd/system/")
+                && path.ends_with(".service")
+                && matches!(entry.content, Content::File(_))
+        })
+        .flat_map(|(path, _)| {
+            common::files::text(image, &format!("/{path}"))
+                .lines()
+                .filter_map(|line| line.strip_prefix("StateDirectory="))
+                .flat_map(|listed| listed.split(' ').map(str::to_owned).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        })
+        .map(|directory| directory.split(':').next().unwrap_or_default().to_owned())
+        .collect();
+    named.sort();
+    named.dedup();
+    named
+}
+
+#[test]
+fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
+    let built = everything();
+
+    // Every module of the registry planned a step, but the base modules,
+    // which plan none of their own: a module added without this
+    // configuration growing to it is a module whose units go unasked.
+    let registry = atomos_modules::registry().expect("the registry");
+    let (base, planning): (Vec<&str>, Vec<&str>) = registry
+        .ordered()
+        .expect("ordered")
+        .iter()
+        .map(|module| module.id())
+        .partition(|id| BASE.iter().any(|(base, _)| base == id));
+    assert_eq!(
+        base.len(),
+        BASE.len(),
+        "a base module that is none: {BASE:?}"
+    );
+    let planned = |id: &str| built.plan.steps.iter().any(|step| step.module == id);
+    let idle: Vec<&str> = planning.into_iter().filter(|id| !planned(id)).collect();
+    assert!(
+        idle.is_empty(),
+        "modules that plan no step for the machine that runs everything, whose units this test \
+         does not see: {idle:?}"
+    );
+    for (id, why) in BASE {
+        assert!(
+            !planned(id),
+            "{id} plans a step of its own, and is no base module: {why}"
+        );
+    }
+
+    // The tree holds a unit of each class the model has: what is kept on the
+    // pool, what is rebuilt -- the kiosk's among it -- and a gap named.
+    let named = state_directories(&built.image);
+    for directory in [
+        atomos_config::threats::ACCOUNT,
+        atomos_config::expectations::NAMING,
+        atomos_config::schema::kiosk::STATE,
+        "echo",
+    ] {
+        assert!(
+            named.iter().any(|name| name == directory),
+            "no unit names {directory} as its state directory: {named:?}"
+        );
+    }
+
+    // And the audit's own rule holds every one of them, as it holds a
+    // finished image.
+    atomos_engine::audit::every_state_is_classified(&built.image).unwrap_or_else(|error| {
+        panic!(
+            "{}\nthe units' state directories: {named:?}",
+            atomos_journal::said(&error)
+        )
+    });
+}

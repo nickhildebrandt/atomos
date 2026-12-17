@@ -94,6 +94,11 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         &atomos_engine::progress::Silent,
     )
     .map_err(|error| format!("the build: {}", atomos_journal::said(&error)))?;
+    // What the image's audit asks of the units the modules wrote, before an
+    // image: a state directory the state model does not know refused every
+    // kiosk variant in stage 3 (decision 0094).
+    atomos_engine::audit::every_state_is_classified(&image)
+        .map_err(|error| format!("the state model: {}", atomos_journal::said(&error)))?;
     let claims = atomos_config::expectations::derive(&config);
     if claims != atomos_config::expectations::derive(&config) {
         return Err("its claims are not the same twice".to_owned());
