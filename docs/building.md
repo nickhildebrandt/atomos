@@ -59,7 +59,8 @@ sudo bash ci/host-setup.sh
   and group ids for the user who ran it, where the account has none
   ([decision 0055](decisions/0055-packages-extracted-and-installed-by-dpkg.md));
 - what the tests and the measurements ask: OVMF and swtpm, which every
-  machine a test starts runs on
+  machine a test starts runs on, with swtpm-tools, which manufactures its
+  TPM
   ([decision 0063](decisions/0063-one-machine-type.md)), tpm2-tools,
   systemd-boot-efi -- Debian's UEFI stub and boot manager, the files alone,
   installed on no boot partition of the host -- the network tools the

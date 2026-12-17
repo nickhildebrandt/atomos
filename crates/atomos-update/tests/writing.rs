@@ -1615,3 +1615,32 @@ fn a_slot_is_cleared_at_both_ends_and_no_further() {
         assert!(written::cleared(&device).is_err());
     }
 }
+
+#[test]
+fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says() {
+    // The report says what the machine runs whatever its TPM (`minimum
+    // unread`); the writer believes no version without the minimum, and
+    // asks for nothing: a TPM whose owner another system set, whose unit
+    // recorded the refusal, and one whose unit has not run.
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
+    let machine = Machine::new(None);
+    machine.write(
+        &failed,
+        "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
+    );
+    let handing = Handing::of(Update::of(NEWER).served(&machine.key));
+    let refused = written::newest(&machine.updater(), &handing, (today(), Delivery::Fetched))
+        .expect_err("no minimum");
+    assert!(matches!(refused, Error::Machine(_)), "{refused:?}");
+    assert!(handing.names().is_empty(), "{:?}", handing.names());
+    std::fs::remove_dir_all(machine.path(directory)).expect("removed");
+    let refused = written::newest(&machine.updater(), &handing, (today(), Delivery::Fetched))
+        .expect_err("no minimum");
+    assert!(
+        atomos_journal::said(&refused).contains(atomos_image::floor::DIRECTORY),
+        "{}",
+        atomos_journal::said(&refused)
+    );
+    assert!(handing.names().is_empty(), "{:?}", handing.names());
+}

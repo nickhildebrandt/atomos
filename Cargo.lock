@@ -542,6 +542,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 

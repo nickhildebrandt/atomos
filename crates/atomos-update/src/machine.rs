@@ -223,6 +223,17 @@ pub struct Disk {
     pub slots: [Slot; 2],
 }
 
+/// What the report says of the version the machine runs
+/// ([`Machine::stated`]): its name, and whether its manifest proves it --
+/// no proof, and nothing a version could be believed by without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stated {
+    /// The name of the UKI systemd-boot started.
+    pub(crate) version: String,
+    /// Whether the manifest beside it proves it.
+    pub(crate) proven: bool,
+}
+
 /// The version the machine runs, and what proves it (decision 0078).
 #[derive(Debug)]
 pub struct Runs {
@@ -371,11 +382,38 @@ impl Machine {
     /// [`Machine::root_hash`] refuse: what a proof is asked of, not the
     /// proof.
     pub fn runs(&self) -> Result<Runs, Error> {
+        let floor = self.floor()?;
+        self.runs_under(floor.anchored().then(|| crate::floor::day(floor)))
+    }
+
+    /// The version the machine runs, and whether the manifest beside its
+    /// UKI proves it, as [`Machine::runs`] asks it -- what the report says
+    /// of a machine whatever its TPM, whose minimum it says beside, read or
+    /// not ([`crate::report`]). Whether a manifest proves the version does
+    /// not hang on the minimum: where none is there, the minimum only
+    /// decides whether the version's name is believed without one, which
+    /// only [`Machine::runs`] answers, and only where the minimum was read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::runs`], but for [`Machine::floor`].
+    pub(crate) fn stated(&self) -> Result<Stated, Error> {
+        let Runs { version, proof } = self.runs_under(None)?;
+        Ok(Stated {
+            version,
+            proven: proof.is_ok(),
+        })
+    }
+
+    /// The version the machine runs and its proof, where the minimum is
+    /// `anchored` at that day or not anchored.
+    fn runs_under(
+        &self,
+        anchored: Option<atomos_vault::administrator::Day>,
+    ) -> Result<Runs, Error> {
         let version = self.version()?;
         let settings = self.settings()?;
         let administrators = self.administrators()?;
-        let floor = self.floor()?;
-        let anchored = floor.anchored().then(|| crate::floor::day(floor));
         let booted = self.root_hash()?;
         let proof = crate::proof::proven(
             &crate::proof::Started {

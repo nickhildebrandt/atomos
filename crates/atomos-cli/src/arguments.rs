@@ -277,8 +277,8 @@ pub enum Command {
         /// Then test it, as `atomos test` does: boot it as the image made from
         /// it for a test, beside the prober, and ask every claim it carries.
         /// The image the build placed is what ships either way; the one made
-        /// for the test stays in the cache. Without QEMU, its firmware and
-        /// KVM, it is built and not tested, and the build says so.
+        /// for the test stays in the cache. Without QEMU, its firmware, swtpm
+        /// and KVM, it is built and not tested, and the build says so.
         #[arg(long = "test")]
         for_a_test: bool,
 
@@ -370,7 +370,8 @@ pub enum Command {
     /// image made from it for a test: its root, its kernel, everything it
     /// carries, with the daemon that answers from inside laid over it, kept in
     /// the cache under the image's digest; a disk is beside it, with its pools.
-    /// Nothing is written to the image. Needs QEMU, its firmware and KVM; the
+    /// Nothing is written to the image. Needs QEMU, its firmware, swtpm for
+    /// every machine's TPM, and KVM; the
     /// machine on the other end of the wires, the prober, is built the first
     /// time.
     Test(TestArguments),

@@ -2250,17 +2250,38 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
-    // On a disk around it, the system in its slot (decision 0061).
+    // On a disk around it, the system in its slot (decision 0061), started
+    // as the flagship that holds every claim is
+    // (`a_configuration_becomes_a_machine_that_starts`): its pool `system`
+    // on the two disks the installer marks and lists, which the machine
+    // creates at its first start (Q-370) -- what keeps Kea's leases, the
+    // journal and the fetcher's state -- so that every claim which holds
+    // there is broken here, and nothing fails here that holds there.
+    let members = pool_disks(&at, "system", 2);
+    let beside: Vec<Beside<'_>> = members.iter().map(|disk| Beside::Virtio(disk)).collect();
     let disk = at.join("breaking.qcow2");
-    around(&disk, &fitted, b"", Starting::Built(&output(&at, "efi")));
-    let machine = Machine::boot_disk(
+    around(
+        &disk,
+        &fitted,
+        pool_listed("system", 2).as_bytes(),
+        Starting::Built(&output(&at, "efi")),
+    );
+    let machine = Machine::boot_disk_beside(
         &enrolled_firmware(&at.join("keys"), &at),
         Disk::of(&disk),
+        &beside,
         &at,
         MEMORY,
     );
     let said = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
-    broke_as_it_should(&said);
+    // What the holding flagship fails, for the reasons it is excused there,
+    // and nothing else: its pool created, the fetcher started.
+    assert!(
+        said.contains("creating the pool system on mirror "),
+        "the pool was not created on its two disks:\n{}",
+        tail(&said)
+    );
+    broke_as_it_should(&said, NOT_BUILT_YET);
 }
 
 // --- the pairwise variants ---------------------------------------------------

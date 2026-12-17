@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The hypervisor a machine under test runs on: where Debian installs QEMU
-//! and its firmware, the [`variables`] that firmware starts with, and the
-//! [`monitor`] it is asked over, QMP.
+//! and its firmware, the [`variables`] that firmware starts with, the
+//! [`tpm`] every machine has, and the [`monitor`] it is asked over, QMP.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -12,14 +12,15 @@
 //! harness (§5d rule 3), so what both need is the product's, here, and the
 //! harness uses it. It depends on nothing of this project.
 //!
-//! It starts nothing: the one file that starts QEMU for `atomos test` is
-//! `atomos-cli`'s, and the harness's driver is the harness's. Both start it
-//! by the absolute path below and never along `PATH`.
+//! It starts nothing: the one file that starts QEMU and its TPM for `atomos
+//! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
+//! start them by the absolute paths here and never along `PATH`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod monitor;
+pub mod tpm;
 pub mod variables;
 
 /// QEMU, where Debian's `qemu-system-x86` installs it.

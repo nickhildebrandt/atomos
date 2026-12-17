@@ -18,7 +18,7 @@ crates/atomos-cli/src/testing/disturbing.rs	220
 crates/atomos-cli/src/testing/handing.rs	186
 crates/atomos-cli/src/testing/mod.rs	186
 crates/atomos-cli/src/testing/plan.rs	16
-crates/atomos-cli/src/testing/qemu.rs	87
+crates/atomos-cli/src/testing/qemu.rs	81
 crates/atomos-cli/src/testing/report.rs	6
 crates/atomos-cli/src/testing/running.rs	193
 crates/atomos-cli/src/testing/switch.rs	8

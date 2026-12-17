@@ -7,7 +7,8 @@ Acknowledgeable: No: it is about one build, not about the configuration.
 
 `atomos build --test` built the image and placed it, and could not test it:
 this machine lacks what starting the machines of a test takes -- QEMU, its
-firmware, KVM -- or the build wrote no file a machine starts from. The
+firmware, swtpm and swtpm-tools for each machine's TPM, KVM -- or the build
+wrote no file a machine starts from. The
 warning names which.
 
 ## Why it warns

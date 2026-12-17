@@ -1021,9 +1021,12 @@ fn refused(error: &written::Error) -> bool {
 fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
     let read = || -> Result<crate::report::Report, written::Error> {
         let settings = machine.settings()?;
-        let runs = machine.runs()?;
+        // The report all the same where the minimum was not read -- a TPM
+        // out of reach, or one whose owner another system set: `minimum
+        // unread`, which the administrator is shown.
+        let stated = machine.stated()?;
         let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-        let boot = if esp.on_trial(&runs.version)? {
+        let boot = if esp.on_trial(&stated.version)? {
             crate::report::Boot::OnTrial
         } else {
             crate::report::Boot::Good
@@ -1031,8 +1034,8 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         Ok(crate::report::Report {
             project: settings.project,
             machine: settings.machine,
-            proven: runs.proof.is_ok(),
-            version: runs.version,
+            proven: stated.proven,
+            version: stated.version,
             root_hash: machine.root_hash()?,
             boot,
             minimum: machine.floor().ok().map(crate::floor::day),

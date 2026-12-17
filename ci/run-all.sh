@@ -1525,11 +1525,16 @@ check_no_external_commands() {
     # is a visible diff here.
     local resolution_path="crates/atomos-engine/src/variables.rs"
 
-    # The ninth granted exception (§15.9): `atomos test` starts QEMU, at the
-    # path Debian installs it, for the image under test and the prober -- the
-    # one file that does. A build never does. One path, so widening it is a
+    # The ninth granted exception (§15.9): `atomos test` starts QEMU, swtpm
+    # as each machine's TPM and swtpm_setup, which manufactures it, at the
+    # paths Debian installs them, for the image under test and the machines
+    # beside it -- the one file that does, and those three programs alone,
+    # each by the constant atomos-qemu names it by: any other start in the
+    # file's code outside its tests is refused as anywhere else. A build
+    # never does. One path and three programs, so widening either is a
     # visible diff here.
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
+    local testing_programs='Command::new\((QEMU|SWTPM|SWTPM_SETUP)\)'
 
     local build_paths=0
     while IFS= read -r file; do
@@ -1545,10 +1550,14 @@ check_no_external_commands() {
         [ "$relpath" = "$writer_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
         [ "$relpath" = "$resolution_path" ] && continue
-        [ "$relpath" = "$testing_path" ] && continue
         # Inside a #[cfg(test)] module the same exemption applies.
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue
+            # Its three programs started, in the one file of §15.9:
+            # nothing else there.
+            if [ "$relpath" = "$testing_path" ]; then
+                printf '%s' "$text" | grep -qE "$testing_programs" && continue
+            fi
             fail "$relpath:$line invokes an external command (§3)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "do it in the binary; a build must not depend on another program being installed"
@@ -5935,6 +5944,10 @@ oracle_groups() {
         # The manual pages clap_mangen writes, read by mandoc's lint and by
         # groff, the two readers of man(7) on a Debian machine (decision 0071).
         "atomos-cli:mandoc groff:mandoc_and_groff_read"
+        # Every test machine's TPM manufactured as the TCG PC Client
+        # profile's (decision 0063), as tpm2-tools read it: its PCR banks,
+        # its endorsement keys and their certificates.
+        "atomos-cli:/usr/bin/swtpm /usr/bin/swtpm_setup tpm2_getcap tpm2_nvreadpublic tpm2_nvread:every_machine_s_tpm_is_manufactured_as_a_pc_s"
         # The signed PCR policy (decision 0065): held byte for byte to
         # systemd-measure's on Debian's own stub, and to a software TPM opening
         # what systemd-creds sealed to it, and refusing it after sysinit,
@@ -6327,12 +6340,16 @@ stage_outstanding() {
 # is running, so this is every test cargo can execute here.
 stage_mechanism() {
     # What the unit tests start of this machine's: swtpm, the TPM of every
-    # machine a test starts (decision 0063), which atomos-testkit's tests
-    # start one of. Required, not skipped: ci/host-setup.sh installs it.
-    if [ ! -x /usr/bin/swtpm ]; then
-        fail "L1-L2 tests: swtpm (/usr/bin/swtpm) is not installed, and atomos-testkit's unit tests start one: run ci/host-setup.sh"
-        return 1
-    fi
+    # machine a test starts (decision 0063), and swtpm_setup, which
+    # manufactures it, which atomos-testkit's and atomos test's own unit
+    # tests start. Required, not skipped: ci/host-setup.sh installs them.
+    local program
+    for program in /usr/bin/swtpm /usr/bin/swtpm_setup; do
+        if [ ! -x "$program" ]; then
+            fail "L1-L2 tests: $program is not installed, and the unit tests of atomos-testkit and atomos test start it: run ci/host-setup.sh"
+            return 1
+        fi
+    done
     cargo_test_step "L1-L2 tests" "no crate has a test yet" \
         cargo test --workspace --lib --bins --tests
 
@@ -7043,6 +7060,9 @@ stage_effect() {
         # A machine's TPM: every PC atomos runs on has one, and every machine
         # a test starts has swtpm for one (decision 0063).
         "/usr/bin/swtpm:swtpm, a TPM for a virtual machine"
+        # And what manufactures it as a PC's TPM is: its endorsement keys,
+        # their certificates and its PCR banks.
+        "/usr/bin/swtpm_setup:swtpm-tools' swtpm_setup, to manufacture a virtual machine's TPM"
         # The relay QEMU starts for each connection a machine opens to the
         # address it takes its updates from (decision 0067).
         "/usr/bin/socat:socat, to carry a machine's connection to the test's update server"

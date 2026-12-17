@@ -222,15 +222,8 @@ fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
 fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
     let machine = Machine::new(None);
     let context = pushed_context(&machine);
-    let mut output = Vec::new();
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut output,
-    );
+    let (status, report, _) = reported(&context);
     assert_eq!(status, 0);
-    let report = atomos_update::report::read(&output).expect("a report");
     assert_eq!(
         (
             report.project.as_str(),
@@ -241,19 +234,13 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
     );
     assert!(report.proven);
     assert_eq!(report.boot, Boot::Good);
+    assert!(report.minimum.is_some(), "{report:?}");
     assert!(report.settled_on(RUNNING));
     // On trial: its UKI still counting its boots.
     let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
     let counted = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}+2-1.efi"));
     std::fs::rename(&running, &counted).expect("counted");
-    let mut output = Vec::new();
-    run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut output,
-    );
-    let report = atomos_update::report::read(&output).expect("a report");
+    let (_, report, _) = reported(&context);
     assert_eq!(report.boot, Boot::OnTrial);
     assert!(!report.settled_on(RUNNING));
     // A connection that ended before the report was said: it fails.
@@ -274,6 +261,63 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
         &mut output,
     );
     assert_eq!((status, output.len()), (1, 0));
+}
+
+/// What `atomos-update report` says in `context`: its status, the report
+/// read, and what it said.
+fn reported(context: &Context) -> (u8, atomos_update::report::Report, String) {
+    let mut output = Vec::new();
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        context,
+        &mut &b""[..],
+        &mut output,
+    );
+    let said = String::from_utf8_lossy(&output).into_owned();
+    let report = atomos_update::report::read(&output).unwrap_or_else(|why| panic!("{why}: {said}"));
+    (status, report, said)
+}
+
+#[test]
+fn the_machine_reports_its_version_where_its_minimum_is_unread() {
+    let machine = Machine::new(None);
+    let context = pushed_context(&machine);
+    // A TPM whose owner another system set refused the floor's unit: the
+    // report is said all the same, its minimum unread -- what the
+    // administrator is shown before the writer names the cause -- and the
+    // version still proven by its manifest, which hangs on no minimum.
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
+    machine.write(
+        &failed,
+        "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
+    );
+    let (status, unread, said) = reported(&context);
+    assert_eq!(status, 0);
+    assert_eq!(unread.minimum, None, "{unread:?}");
+    assert!(said.ends_with("\nminimum unread\n"), "{said}");
+    assert!(unread.proven && unread.settled_on(RUNNING), "{unread:?}");
+    // Without its manifest, unproven -- anchored or not, as the minimum is
+    // unread.
+    let manifest = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.manifest"));
+    let kept = std::fs::read(&manifest).expect("its manifest");
+    std::fs::remove_file(&manifest).expect("removed");
+    let (_, unproven, _) = reported(&context);
+    assert!(
+        !unproven.proven && unproven.minimum.is_none(),
+        "{unproven:?}"
+    );
+    std::fs::write(&manifest, kept).expect("put back");
+    std::fs::remove_file(machine.path(&failed)).expect("removed");
+    // And a TPM whose floor's unit has not run yet -- nothing it reads
+    // there at all: the report as well, its minimum unread.
+    std::fs::remove_dir_all(machine.path(directory)).expect("taken away");
+    let (status, unfloored, _) = reported(&context);
+    assert_eq!(status, 0);
+    assert!(
+        unfloored.minimum.is_none() && unfloored.proven && unfloored.settled_on(RUNNING),
+        "{unfloored:?}"
+    );
 }
 
 /// The receiver of a machine, as the project made it: where the keyring

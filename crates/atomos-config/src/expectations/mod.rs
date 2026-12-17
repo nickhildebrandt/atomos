@@ -1328,6 +1328,12 @@ fn dropped_at(unit: &str, name: &str) -> String {
 /// starts the loader at once for a request already there -- what a path
 /// unit that only watched a file being written would not do, and so not
 /// what a list fetched while the loader ran would get either.
+///
+/// The directory is the fetcher's runtime directory, which systemd makes
+/// at its first start -- the boot starts it -- and keeps past each run
+/// (`RuntimeDirectoryPreserve=yes`). The breaker writes the request into
+/// it and makes nothing: where the fetcher never started, there is no
+/// directory, and the claim cannot be broken, which says so.
 fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expectation {
     let path = format!("{}/{request}", atomos_feeds::program::REQUESTS);
     let place = quoted(&path);

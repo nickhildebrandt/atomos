@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use atomos_pppoe::{Concentrator, Proof};
 
-use super::booted::{reported, tail};
+use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
 use super::building::{every_machine_keyed, shipped, signing_keys};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
@@ -455,10 +455,24 @@ pub(crate) fn the_prober_held_its_own_claims(said: &str) {
     );
 }
 
-/// That a machine booted to break what it claims (Q-230) said so of each, and
-/// as it should: none held while broken, none was left unmended, and none
-/// was without a breaker -- a claim its module says is unbreakable says why.
-pub(crate) fn broke_as_it_should(said: &str) {
+/// That a machine booted to break what it claims (Q-230) held first what it
+/// should, as the same machine booted to hold them does: every claim it
+/// makes about itself but those `not_built` excuses, each with its reason
+/// ([`every_claim_it_makes_about_itself`]), and nothing failed to start
+/// ([`nothing_failed_to_start`]) -- a claim that failed there is one no
+/// breaker is asked of, and a unit that failed takes what hangs on it out
+/// of the run unseen. Then that it said so of each, and as it should: none
+/// held while broken, none was left unmended, and none was without a
+/// breaker -- a claim its module says is unbreakable says why.
+pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
+    // What it said until its daemon's first summary: the boot, and every
+    // claim asked once before anything was broken.
+    let holding = said
+        .find("TESTD summary ")
+        .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
+        .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
+    every_claim_it_makes_about_itself(holding, not_built, 20);
+    nothing_failed_to_start(holding);
     // Once each: the journal says on the console again what the daemon said.
     let lines: Vec<&str> = reported(said)
         .into_iter()

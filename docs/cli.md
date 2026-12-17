@@ -1145,8 +1145,8 @@ test boots is made from it and kept in the cache, never beside it, and no
 command builds a test image alone. Every file the build placed is there, so
 every claim that it wrote one holds.
 
-Without what starting the machines of a test takes — QEMU, its firmware, KVM —
-the image is built and placed and not tested, and the build says so with
+Without what starting the machines of a test takes — QEMU, its firmware,
+swtpm and what manufactures each machine's TPM, KVM — the image is built and placed and not tested, and the build says so with
 [`warning[not-tested]`](warnings/not-tested.md), naming what is missing: the
 image is fine to ship, and a pass nobody earned is not one. A claim that does
 not hold fails the command, as `atomos test` does, after the files are in
@@ -2015,9 +2015,10 @@ that is removed.
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
 | `--keyring`, `--dyndns`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
-**What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
-exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
-builds anything. For a file system the image mounts by its label or its
+**What it needs** is QEMU, Debian's OVMF firmware, swtpm for every machine's
+TPM and swtpm-tools' `swtpm_setup`, which manufactures it as a PC's TPM is,
+and KVM — the ninth exception of [§15](../CONTRIBUTING.md) — and it says what
+is missing before it builds anything. For a file system the image mounts by its label or its
 UUID, the test stands in a disk of its own making ([the world's
 disks](boot/testd.md#the-worlds-disks)). What a virtual machine cannot be wired the way the image
 expects is refused before anything starts, naming the network: one bound to no

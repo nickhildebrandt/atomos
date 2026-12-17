@@ -13,9 +13,10 @@
 //! running holds a gigabyte of somebody's memory until they notice.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
 
 /// Why a machine could not be stopped by its power button.
@@ -112,10 +113,6 @@ pub struct Card<'a> {
 /// QEMU's first, said rather than left to its default, because a settings
 /// file binds a network to it.
 pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
-
-/// Where Debian's `swtpm` puts the TPM emulator a machine's vTPM is (decision
-/// 0063): by its absolute path, as QEMU is started, never along PATH.
-const SWTPM: &str = "/usr/bin/swtpm";
 
 /// A machine's disk, the one it starts from -- for an image tested as the
 /// image made from it for a test (Q-184), an overlay of its own that holds
@@ -877,38 +874,142 @@ fn socket_opened(program: &str, socket: &Path, patience: Duration) {
     }
 }
 
-/// A TPM 2.0 of a machine's own: `swtpm`, its state in `workspace`, on a
-/// socket QEMU connects to -- the emulator, and what QEMU is told of it, a
-/// TPM on the CRB interface, as a PC's firmware TPM is. It ends with the
+/// The TPM of the machine of `workspace`, manufactured as a PC's is
+/// ([`atomos_qemu::tpm`]) the first time and kept there, as the machine's
+/// disk is, for its next start: told as `atomos test` tells its machines'
+/// ([`Tpm`]), by the workspace's own manufacturer. What its manufacture
+/// says goes to its log.
+///
+/// # Panics
+///
+/// Where the workspace is not writable, or `swtpm_setup` does not start, or
+/// does not manufacture it within an answer's patience.
+#[must_use]
+pub fn manufactured(workspace: &Path) -> Tpm {
+    let tpm = Tpm::named(workspace, "tpm").expect("a name of the TPM's own");
+    tpm.readied().expect("a writable workspace");
+    let setup = Command::new(SWTPM_SETUP)
+        .args(tpm.manufacture())
+        .current_dir(tpm.directory())
+        .env_clear()
+        .envs(MANUFACTURING_ENVIRONMENT)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(logged(&tpm))
+        .spawn()
+        .expect(
+            "swtpm_setup, which manufactures every machine's TPM, starts: ci/host-setup.sh \
+             installs swtpm-tools",
+        );
+    let status = waited(setup, crate::timeout::Timeout::Answer.duration());
+    assert!(
+        status.is_some_and(|status| status.success()),
+        "swtpm_setup did not manufacture {} ({status:?}, none where it did not end in time):\n{}",
+        tpm.state().display(),
+        std::fs::read_to_string(tpm.log()).unwrap_or_default()
+    );
+    tpm
+}
+
+/// How `program` ended, waited for at most `patience`: nothing where it did
+/// not end by then, and it is stopped.
+fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitStatus> {
+    let until = Instant::now() + patience;
+    loop {
+        if let Some(status) = program.try_wait().expect("asked whether it ended") {
+            return Some(status);
+        }
+        if Instant::now() > until {
+            stopped(&mut program);
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The log of `tpm`, open to be added to.
+fn logged(tpm: &Tpm) -> std::fs::File {
+    std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(tpm.log())
+        .expect("a writable workspace")
+}
+
+/// A TPM 2.0 of a machine's own: `swtpm` on the state [`manufactured`] in
+/// `workspace`, on the socket bound for it, and what QEMU is told of it.
+/// What it says goes to its log, not to the test's output. It ends with the
 /// connection, and is killed with the machine where it did not.
 fn tpm(workspace: &Path) -> (Child, Vec<String>) {
-    let state = workspace.join("tpm");
-    std::fs::create_dir_all(&state).expect("a writable workspace");
-    let socket = workspace.join("tpm.sock");
-    let _ = std::fs::remove_file(&socket);
-    let tpm = Command::new(SWTPM)
-        .args(["socket", "--tpm2", "--terminate"])
-        .arg("--tpmstate")
-        .arg(format!("dir={}", state.display()))
-        .arg("--ctrl")
-        .arg(format!("type=unixio,path={}", socket.display()))
+    let tpm = manufactured(workspace);
+    let listening = tpm.listening().expect("a writable workspace");
+    let emulator = Command::new(SWTPM)
+        .args(tpm.emulator())
+        .current_dir(tpm.directory())
+        .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
+        .stdout(Stdio::null())
+        .stderr(logged(&tpm))
         .spawn()
         .expect(
             "swtpm, every machine's TPM (decision 0063), starts: ci/host-setup.sh installs it, \
              and the mechanism, coverage and effect stages run what starts it",
         );
-    socket_opened(SWTPM, &socket, Duration::from_secs(10));
-    let attached = [
-        "-chardev",
-        &format!("socket,id=tpm,path={}", socket.display()),
-        "-tpmdev",
-        "emulator,id=tpm0,chardev=tpm",
-        "-device",
-        "tpm-crb,tpmdev=tpm0",
-    ]
-    .map(str::to_owned)
-    .to_vec();
-    (tpm, attached)
+    (emulator, tpm.attached().to_vec())
+}
+
+/// A TPM served to tools rather than to a machine ([`Tpm::served`]):
+/// `tpm2-tools` ask it through [`Served::tool`]. Stopped when dropped.
+#[derive(Debug)]
+pub struct Served {
+    process: Child,
+    tpm: Tpm,
+}
+
+impl Served {
+    /// `tpm` served -- its state manufactured or not -- once both its
+    /// sockets are there.
+    ///
+    /// # Panics
+    ///
+    /// Where `swtpm` does not start, or does not open its sockets within
+    /// an answer's patience.
+    #[must_use]
+    pub fn of(tpm: &Tpm) -> Self {
+        for socket in tpm.served_sockets() {
+            let _ = std::fs::remove_file(socket);
+        }
+        let process = Command::new(SWTPM)
+            .args(tpm.served())
+            .current_dir(tpm.directory())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(logged(tpm))
+            .spawn()
+            .expect("swtpm starts: ci/host-setup.sh installs it");
+        for socket in tpm.served_sockets() {
+            socket_opened(SWTPM, &socket, crate::timeout::Timeout::Answer.duration());
+        }
+        Self {
+            process,
+            tpm: tpm.clone(),
+        }
+    }
+
+    /// `program` of `tpm2-tools`, to ask it, started in its directory.
+    #[must_use]
+    pub fn tool(&self, program: &str) -> Command {
+        let mut tool = Command::new(program);
+        tool.current_dir(self.tpm.directory())
+            .env("TPM2TOOLS_TCTI", self.tpm.served_by());
+        tool
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
 }
 
 /// What the serial line has carried so far, as text.
@@ -1187,12 +1288,37 @@ fn credential(name: &str, value: &str) -> [String; 2] {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::time::Duration;
 
+    use atomos_qemu::tpm::Tpm;
+
     use super::{
-        Card, Disk, Firmware, Machine, connected, heard, named_for, plain, socket_opened, stopped,
-        tpm, whole_lines, with_a_screen,
+        Card, Disk, Firmware, Machine, Served, connected, heard, manufactured, named_for, plain,
+        socket_opened, stopped, tpm, waited, whole_lines, with_a_screen,
     };
+
+    #[test]
+    fn a_program_waited_for_ends_or_is_stopped_once_its_patience_is_spent() {
+        let started = |program: &str, arguments: &[&str]| {
+            std::process::Command::new(program)
+                .args(arguments)
+                .spawn()
+                .expect("it runs")
+        };
+        let ended = waited(
+            started("true", &[]),
+            crate::timeout::Timeout::Answer.duration(),
+        );
+        assert!(ended.is_some_and(|status| status.success()), "{ended:?}");
+        let sleeping = started("sleep", &["60"]);
+        let pid = sleeping.id();
+        assert_eq!(waited(sleeping, Duration::ZERO), None);
+        assert!(
+            !Path::new(&format!("/proc/{pid}")).exists(),
+            "stopped and waited for"
+        );
+    }
 
     /// A process of the test's own that ends at once -- this test binary,
     /// asked for its list of tests -- standing for a QEMU that ended before
@@ -1307,6 +1433,10 @@ mod tests {
             socket.display()
         );
         assert!(at.join("tpm").is_dir(), "its state in the workspace");
+        // Manufactured as a PC's TPM is, what it said in its log.
+        let said = std::fs::read_to_string(at.join("tpm.log")).expect("its log");
+        assert!(said.contains("Successfully authored TPM state."), "{said}");
+        let seeds = std::fs::read(at.join("tpm/tpm2-00.permall")).expect("manufactured");
         assert_eq!(
             attached,
             [
@@ -1322,6 +1452,33 @@ mod tests {
         assert!(
             emulator.try_wait().expect("asked").is_some(),
             "gone once stopped"
+        );
+        // Started again, as the machine is: the TPM it had, not made again.
+        let (mut again, _) = tpm(at);
+        assert_eq!(
+            std::fs::read(at.join("tpm/tpm2-00.permall")).expect("kept"),
+            seeds
+        );
+        stopped(&mut again);
+        // Served to a tool instead: both its sockets there, and the tool
+        // started in its directory, told where to ask it.
+        let served = Served::of(&manufactured(at));
+        let [commands, control] = Tpm::named(at, "tpm").expect("a name").served_sockets();
+        assert!(commands.exists() && control.exists());
+        let asked = served
+            .tool("sh")
+            .args(["-c", "printf '%s %s' \"$TPM2TOOLS_TCTI\" \"$(pwd)\""])
+            .output()
+            .expect("sh runs");
+        assert_eq!(
+            String::from_utf8_lossy(&asked.stdout),
+            format!("swtpm:path=tpm.served {}", at.display())
+        );
+        let pid = served.process.id();
+        drop(served);
+        assert!(
+            !Path::new(&format!("/proc/{pid}")).exists(),
+            "stopped with it"
         );
 
         // A machine with a screen: its disk, its card, a VGA card.

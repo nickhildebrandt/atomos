@@ -244,9 +244,11 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
         at,
         2048,
     );
-    broke_as_it_should(&plain(
-        &machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()),
-    ));
+    // As its holding boot is held: every claim, every unit.
+    broke_as_it_should(
+        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
+        &[],
+    );
 }
 
 /// Wait until root logs in to `machine` at `port` by `key`: once sshd

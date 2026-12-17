@@ -362,7 +362,7 @@ impl Boot<'_> {
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
         keys.unasked = breaking;
-        let neighbours = self.neighbours_started(at, &besides)?;
+        let neighbours = self.neighbours_started(&beside(at)?, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
@@ -431,9 +431,29 @@ impl Boot<'_> {
     }
 }
 
+/// The directory in the run's `at` the project's other machines keep their
+/// files in -- disks, firmware variables, TPMs, serial lines -- only this
+/// user's, as the run's is: a machine of the project may be called what the
+/// image or the prober is, and none of its files is theirs.
+///
+/// # Errors
+///
+/// Where it cannot be made.
+fn beside(at: &Path) -> Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let beside = at.join("beside");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&beside)
+        .with_context(|| format!("making {}", beside.display()))?;
+    Ok(beside)
+}
+
 impl Boot<'_> {
     /// Each of the project's other machines, started on its cards: as it was
-    /// built, its vault opened by its own passphrase, where it opens one.
+    /// built, its vault opened by its own passphrase, where it opens one --
+    /// its files in `at`, a directory of their own ([`beside`]).
     fn neighbours_started(&self, at: &Path, besides: &Besides) -> Result<Vec<qemu::Running>> {
         let mut running = Vec::with_capacity(self.neighbours.len());
         for ((neighbour, wires), cards) in self
@@ -867,6 +887,32 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::super::tests::{wire, wired};
+
+    #[test]
+    fn the_project_s_machines_keep_their_files_apart_from_the_image_and_the_prober() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let beside = super::beside(at).expect("made");
+        assert_eq!(beside, at.join("beside"));
+        let mode = std::fs::metadata(&beside)
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700, "{mode:o}");
+        // A machine of the project called as the image is: its TPM is not
+        // the image's, which the image's start would take away.
+        let tpm = |at: &Path| atomos_qemu::tpm::Tpm::named(at, "image.tpm").expect("a name");
+        assert_ne!(tpm(&beside).state(), tpm(at).state());
+        // Made already: the same.
+        assert_eq!(super::beside(at).expect("there"), beside);
+        // A run whose directory is a file: said.
+        let file = at.join("file");
+        std::fs::write(&file, b"").expect("written");
+        let refused =
+            atomos_journal::said(super::beside(&file).expect_err("no directory").as_ref());
+        assert!(refused.starts_with("making "), "{refused}");
+    }
 
     #[test]
     fn the_prober_has_a_card_on_each_of_the_image_s_wires_and_beyond_them() {

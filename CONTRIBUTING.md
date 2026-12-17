@@ -467,7 +467,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns` and `atomos-scan` ask over |
-| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, every machine's TPM, manufactured as a PC's, where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
@@ -3976,9 +3976,12 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
 
 9. **`atomos test` and `atomos build --test` may start QEMU** -- Debian's
    `qemu-system-x86_64`, on Debian's OVMF firmware built for Secure Boot
-   (decision 0063: no machine starts on any other), from the paths Debian
-   installs them at and never along `PATH` -- and nothing else, from one file
-   (Q-144).
+   (decision 0063: no machine starts on any other), with Debian's `swtpm`
+   as each machine's TPM (decision 0063, Q-343: no machine without one) and
+   `swtpm_setup`, which manufactures it as a PC's TPM is -- its endorsement
+   keys certified by a certificate authority of the run's own, its PCR banks
+   SHA-256 and SHA-384 -- from the paths Debian installs them at and never
+   along `PATH` -- and nothing else, from one file (Q-144).
 
    A test of a machine is a machine started, and a second one on every wire
    to ask what only a network can answer. There is no starting one without a
@@ -3986,12 +3989,20 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
    asks in return: the image under test is never written to -- its disk is a
    snapshot QEMU throws away -- a wire is a Unix socket in a directory only
    the user running the command can open, and both machines are stopped when
-   the command ends, however it ends.
+   the command ends, however it ends. A machine's TPM is as fresh as its
+   disk at every start, manufactured anew, its state in the run's directory,
+   and taken away with the machine. `swtpm_setup` is started with `PATH` set
+   to `/usr/bin` alone and nothing else of the environment: the certificate
+   authority it has certify a TPM's keys, Debian's `swtpm_localca`, finds
+   `certtool` and `swtpm_cert` along it.
 
-   It does not widen: two commands, one program and its firmware, one file --
-   `crates/atomos-cli/src/testing/qemu.rs` -- whose paths are named once, in
-   `atomos-qemu`, by which the acceptance tests' harness starts its
-   machines too; and the command says what is
+   It does not widen: two commands, one hypervisor with its firmware and
+   its TPM emulator with what manufactures it, one file --
+   `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
+   `SWTPM_SETUP` and nothing else, as the contract stage holds it -- whose
+   paths, and what QEMU, `swtpm` and `swtpm_setup` are told of a TPM, are
+   named once, in `atomos-qemu`, by which the acceptance tests' harness
+   starts its machines too; and the command says what is
    missing, and that KVM is, before it builds anything. No build starts
    QEMU: an image is built without it.
 

@@ -35,8 +35,8 @@ You need the following:
 - A build machine with Debian 13 and atomos installed, as
   [Install atomos](install.md) describes.
 - QEMU, its UEFI firmware and a software TPM for the last step. These are the
-  Debian packages `qemu-system-x86`, `ovmf` and `swtpm`, with access to
-  `/dev/kvm`.
+  Debian packages `qemu-system-x86`, `ovmf`, `swtpm` and `swtpm-tools`, with
+  access to `/dev/kvm`.
 - Network access to Debian's archive, and about 10 GB of free disk space for
   the build cache.
 

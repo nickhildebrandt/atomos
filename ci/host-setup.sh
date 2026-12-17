@@ -21,9 +21,10 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # The answers Debian's packages would ask for take their defaults: tshark's
 # dumpcap stays root's, iperf3 runs no daemon. OVMF's variable stores are
 # read by the tests of atomos's own writer of them (roadmap M0.47). swtpm is
-# the TPM of every machine the tests start (decision 0063), and
-# atomos-testkit's own unit tests start
-# one, so the mechanism stage requires it; with tpm2-tools and Debian's stub
+# the TPM of every machine the tests start (decision 0063), swtpm-tools'
+# swtpm_setup manufactures it as a PC's TPM is, and the unit tests of
+# atomos-testkit and atomos test start both, so the mechanism stage
+# requires them; with tpm2-tools and Debian's stub
 # from systemd-boot-efi, it holds the signed PCR policy of an image to a TPM
 # that opens what is sealed to it (decision 0065). socat carries each
 # connection a machine opens to its update address to the test's server
@@ -45,7 +46,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \
-    chromium swtpm tpm2-tools systemd-boot-efi socat \
+    chromium swtpm swtpm-tools tpm2-tools systemd-boot-efi socat \
     cargo-mutants dpkg-dev mmdebstrap mandoc groff graphviz xz-utils acl
 
 # cargo-deb, which makes the release's Debian package, is not one of

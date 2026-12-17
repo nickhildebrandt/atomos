@@ -1696,34 +1696,20 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
 }
 
 /// The TPM of the machine started in `at` -- swtpm, its state in `at`'s
-/// `tpm`, as the test kit keeps it -- given `seed` before the machine first
-/// starts: each a tool of `tpm2-tools` and its arguments, each to succeed.
+/// `tpm`, manufactured as the test kit manufactures a machine's -- given
+/// `seed` before the machine first starts: each a tool of `tpm2-tools` and
+/// its arguments, each to succeed.
 fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
-    let state = at.join("tpm");
-    std::fs::create_dir_all(&state).expect("the TPM's state");
-    let socket = at.join("seeding.sock");
-    let mut tpm = std::process::Command::new("/usr/bin/swtpm")
-        .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
-        .arg(format!("--tpmstate=dir={}", state.display()))
-        .arg(format!("--server=type=unixio,path={}", socket.display()))
-        .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
-        .spawn()
-        .expect("swtpm starts");
-    let until = std::time::Instant::now() + Timeout::Start.duration();
-    while !socket.exists() {
-        assert!(std::time::Instant::now() < until, "swtpm did not listen");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let tpm = atomos_testkit::qemu::manufactured(at);
+    let served = atomos_testkit::qemu::Served::of(&tpm);
     for (tool, arguments) in seed {
-        let out = std::process::Command::new(tool)
+        let out = served
+            .tool(tool)
             .args(*arguments)
-            .env("TPM2TOOLS_TCTI", format!("swtpm:path={}", socket.display()))
             .output()
             .expect("the tool runs");
         assert!(out.status.success(), "{tool}: {out:?}");
     }
-    let _ = tpm.kill();
-    let _ = tpm.wait();
 }
 
 /// The TPM of the machine started in `at` ([`seeded`]), its minimum version
