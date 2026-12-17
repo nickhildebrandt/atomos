@@ -282,6 +282,13 @@ entries! {
     /// image.
     LOCK_BEHIND_ARCHIVE = "lock-behind-archive", Security, false, false,
         "The lock list is behind the archive: updates published since are not in the image";
+    /// A file beside a configuration under a name the editor writes that
+    /// it did not write for the running user -- its seal does not open
+    /// under their journal key, or it is no regular file of theirs -- left
+    /// as it is and never honoured: a project's directory comes from a
+    /// repository (decision 0101).
+    WRITE_FOREIGN = "write-foreign", Security, false, false,
+        "A file under a name atomos writes was not written by atomos for this user";
     /// Two declared accounts whose names lead to one id (Q-125).
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, true, false,
         "An account has another id than its name leads to";
@@ -381,6 +388,11 @@ entries! {
     /// fetched none: a reproduction of that report (decision 0075).
     FEEDS_REPRODUCED = "feeds-reproduced", Notice, false, false,
         "The scan took the feeds an earlier report names, and fetched none";
+    /// A write of several files -- a project's file and its vault -- that a
+    /// crash cut short, finished by this command from its journal (decision
+    /// 0101).
+    WRITE_FINISHED = "write-finished", Notice, false, false,
+        "A write of several files that a crash cut short was finished";
 }
 
 /// A warning as a command says it: with the reason the configuration

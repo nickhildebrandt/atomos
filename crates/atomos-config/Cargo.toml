@@ -39,6 +39,24 @@ atomos-vault = { workspace = true }
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
 atomos-world = { workspace = true }
+# The parser serde-saphyr reads every configuration with, at the version it
+# uses: the editor lays a file out from its events and their places, and
+# reads every edit back with it, so that the editor and `validate` read a
+# file alike (decision 0101, decision 0021).
+granit-parser = { workspace = true }
+# The journal of a write of several files names each file and its digests
+# in hexadecimal, a path holding any byte (decision 0101, "Written whole").
+hex = { workspace = true }
+# Recovery opens a file a journal names -- which a planted journal may
+# choose -- never through a link and never waiting on a pipe or a device
+# (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing
+# is, so that two commands making it at once end with one
+# (`RENAME_NOREPLACE`; decision 0101, "Written whole").
+rustix = { workspace = true, features = ["fs", "process"] }
+# The editor's journal key in a box that wipes it and prints nothing of it:
+# the cryptography crate's secret type, filled where it lives (decision
+# 0101, "Written whole"; decision 0074).
+secrecy = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
@@ -51,6 +69,9 @@ atomos-config = { workspace = true, features = ["recommended"] }
 atomos-testkit = { workspace = true }
 indoc = { workspace = true }
 proptest = { workspace = true }
+# Any YAML read into one type by the configuration's reader: the editor's
+# second judge, beside its own reading (tests/edit.rs).
+serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

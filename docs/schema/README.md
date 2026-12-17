@@ -2032,6 +2032,28 @@ key and its admission's digest on a day its key was made by, and where the
 signature is not the key's that recorded the use, or is one a key replaced
 signs past what its replacement covers.
 
+## A file atomos changes keeps what a person wrote
+
+Where atomos changes a configuration file -- `atomos admin` its list of
+administrators and its recovery key, the assistant's commands their
+blocks -- it changes only the lines the change is about
+([decision 0101](../decisions/0101-the-configuration-editor.md)). The file
+is read by the same parser `validate` reads it with, the change made as
+one replacement of a range of its text in the file's own indentation and
+list style, and the result read again -- by the editor and by `validate`'s
+own reader: what it says has to be what it said with the change, and every
+comment not the change's own has to stand where it stood, or nothing is
+written. A comment beside a value stays beside it, and one above an entry
+at its column stays above it; an entry removed takes the comments directly
+above it at its column, the one beside it, and the comment lines after it
+indented deeper than it -- so a comment about a whole list, written under
+its last item and indented as deep as the items, goes with that item. The
+comments that begin the file are its header, never its first entry's.
+Blank lines, the order of keys and lists written `[a, b]` stay too. Text
+that the reader could take for another type -- `no`, `nULL`, `2026-12-12`
+-- is written quoted. A file whose text is no YAML as written -- a
+template's `{% for %}` -- is not changed, and the refusal names the line.
+
 ## Every field is a claim
 
 A declaration is not only an instruction to the builder. It is a claim about the

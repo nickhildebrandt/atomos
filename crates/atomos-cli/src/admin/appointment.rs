@@ -14,12 +14,19 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
+use atomos_config::edit::Value;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Appointment, PublicKey};
 
-use super::{Recipient, acting, admitted_in, checked_write, read, recipients, same_recipients};
+use super::{Recipient, Undoing, acting, admitted_in, read, recipients, same_recipients, together};
 use crate::vault::{self, Asking};
+
+/// What an appointment that fails says.
+const APPOINTING: Undoing = Undoing {
+    nothing: "nobody was appointed anew",
+    again: "put the project's file and its vault back from the repository, and run it again",
+};
 
 /// The grant `spec` names: a right of the catalogue, alone for every machine
 /// of the project, or with `:machines=` or `:sites=` and the names it is held
@@ -78,25 +85,34 @@ pub(crate) fn grants(specs: &[String]) -> Result<Grants> {
     Ok(Grants::new(grants)?)
 }
 
-/// The lines of `appointment`'s `external` and `rights` under an entry whose
-/// fields stand `field` deep, as the project's file writes them.
-pub(crate) fn lines(field: &str, appointment: &Appointment) -> Vec<String> {
-    let mut lines = Vec::new();
+/// `appointment`'s `external` -- written only for one who is -- and
+/// `rights`, each a field of an administrator's entry as the project's file
+/// writes it.
+pub(crate) fn fields(appointment: &Appointment) -> Vec<(&'static str, Value)> {
+    let mut fields = Vec::new();
     if appointment.external {
-        lines.push(format!("{field}external: true"));
+        fields.push(("external", Value::plain("true")));
     }
-    lines.push(format!("{field}rights:"));
-    for grant in appointment.rights.iter() {
-        lines.push(format!("{field}  - right: {}", grant.right));
-        let (kind, names) = match &grant.scope {
-            Scope::Project => continue,
-            Scope::Machines(names) => ("machines", names),
-            Scope::Sites(names) => ("sites", names),
-        };
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        lines.push(format!("{field}    {kind}: [{}]", names.join(", ")));
-    }
-    lines
+    let rights = appointment
+        .rights
+        .iter()
+        .map(|grant| {
+            let mut granted = vec![("right", Value::text(&grant.right.to_string()))];
+            match &grant.scope {
+                Scope::Project => {}
+                Scope::Machines(names) => granted.push(("machines", names_of(names))),
+                Scope::Sites(names) => granted.push(("sites", names_of(names))),
+            }
+            Value::mapping(granted)
+        })
+        .collect();
+    fields.push(("rights", Value::Sequence(rights)));
+    fields
+}
+
+/// The machines or sites a right is held on, as a list.
+fn names_of(names: &std::collections::BTreeSet<String>) -> Value {
+    Value::Sequence(names.iter().map(|name| Value::text(name)).collect())
 }
 
 /// What `atomos admin list` says of `appointment`: each right and where it
@@ -224,8 +240,7 @@ pub(crate) fn rights(
         }
     };
     written.anchored(&anchor)?;
-    checked_write(project, &original, &changed)?;
-    vault::write_project(&path, &written)?;
+    together(project, (&original, changed), (&path, &written), APPOINTING)?;
     output.summary(&summary);
     Ok(())
 }
@@ -283,10 +298,11 @@ fn without(listed: &[Recipient], leaving: &PublicKey) -> Vec<PublicKey> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_config::edit::Value;
     use atomos_vault::administrator::Appointment;
     use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 
-    use super::{granted, grants, lines, said};
+    use super::{fields, granted, grants, said};
 
     #[test]
     fn a_right_is_named_with_where_it_is_held_after_a_colon() {
@@ -341,16 +357,26 @@ mod tests {
             ])
             .expect("grants"),
         };
+        let grant = |right: &str, scope: Option<(&str, &[&str])>| {
+            let mut granted = vec![("right", Value::text(right))];
+            if let Some((kind, names)) = scope {
+                let names = names.iter().map(|name| Value::text(name)).collect();
+                granted.push((kind, Value::Sequence(names)));
+            }
+            Value::mapping(granted)
+        };
         assert_eq!(
-            lines("    ", &appointment),
+            fields(&appointment),
             [
-                "    external: true",
-                "    rights:",
-                "      - right: rollout",
-                "        machines: [gw]",
-                "      - right: diagnostics",
-                "      - right: lock",
-                "        sites: [berlin, hamburg]",
+                ("external", Value::plain("true")),
+                (
+                    "rights",
+                    Value::Sequence(vec![
+                        grant("rollout", Some(("machines", &["gw"]))),
+                        grant("diagnostics", None),
+                        grant("lock", Some(("sites", &["berlin", "hamburg"]))),
+                    ])
+                ),
             ]
         );
         assert_eq!(
@@ -362,7 +388,10 @@ mod tests {
             external: false,
             rights: Grants::full(),
         };
-        assert_eq!(lines("  ", &owner), ["  rights:", "    - right: full"]);
+        assert_eq!(
+            fields(&owner),
+            [("rights", Value::Sequence(vec![grant("full", None)]))]
+        );
         assert_eq!(said(&owner), "full");
     }
 }

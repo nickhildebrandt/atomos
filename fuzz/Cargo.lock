@@ -101,6 +101,10 @@ dependencies = [
  "atomos-journal",
  "atomos-vault",
  "atomos-world",
+ "granit-parser",
+ "hex",
+ "rustix",
+ "secrecy",
  "serde",
  "serde-saphyr",
  "thiserror",
@@ -213,6 +217,9 @@ dependencies = [
  "atomos-vault",
  "atomos-world",
  "flate2",
+ "granit-parser",
+ "serde-saphyr",
+ "serde_json",
 ]
 
 [[package]]

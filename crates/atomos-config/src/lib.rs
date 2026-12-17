@@ -23,6 +23,7 @@ mod coherence;
 pub mod country;
 pub mod debian;
 pub mod decisions;
+pub mod edit;
 pub mod error;
 pub mod expectations;
 pub mod filtering;
