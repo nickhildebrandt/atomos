@@ -145,7 +145,7 @@ const TESTS: &[(&str, Test)] = &[
         processes_of_its_own,
     ),
     (
-        "a few devices, and the machine's /sys only to read",
+        "a few devices, and an empty /sys of its own only to read, with nothing of the machine's in it",
         devices_of_its_own,
     ),
     (
@@ -1264,14 +1264,18 @@ fn processes_of_its_own(work: &Path) {
 /// `/dev` holds the ordinary devices and nothing that reaches the machine's
 /// disks, terminals or shared memory -- the six consoles are names, so that
 /// what a package writes about them is the same on every build machine;
-/// `/sys` can be read and not written.
+/// `/sys` is an empty filesystem of the sandbox's own, which can be read
+/// and not written: one mount, whatever the machine mounted inside its own
+/// `/sys`, and nothing in it -- neither the machine's devices nor its
+/// network's interfaces.
 fn devices_of_its_own(work: &Path) {
     let produced = run(
         work,
         "set -e
          ls /dev > /devices
          test -f /dev/tty1 && ! test -c /dev/tty1
-         grep ' /sys ' /proc/self/mounts > /sys-mount
+         grep ' /sys[ /]' /proc/self/mountinfo > /sys-mounts
+         ls -A /sys > /sys-holds
          grep ' /dev' /proc/self/mountinfo > /dev-mounts
          if dd if=/dev/zero of=/dev/shm/big bs=1048576 count=65 2>/dev/null
          then echo unbounded > /shm; else echo bounded > /shm; fi
@@ -1328,12 +1332,30 @@ fn devices_of_its_own(work: &Path) {
             "{point} binds {root} of the host's /dev: {mount}"
         );
     }
-    let sys = text("/sys-mount");
-    assert!(
-        sys.split_whitespace()
-            .nth(3)
-            .is_some_and(|options| options.split(',').any(|o| o == "ro")),
-        "{sys}"
+    let sys = text("/sys-mounts");
+    let [mount] = sys.lines().collect::<Vec<_>>()[..] else {
+        panic!("one mount at or below /sys, and nothing of the machine's inside it:\n{sys}");
+    };
+    assert_eq!(
+        mount
+            .split_once(" - ")
+            .and_then(|(_, after)| after.split_whitespace().next()),
+        Some("tmpfs"),
+        "{mount}"
+    );
+    let options: Vec<&str> = mount
+        .split_whitespace()
+        .nth(5)
+        .unwrap_or_default()
+        .split(',')
+        .collect();
+    for option in ["ro", "nosuid", "nodev", "noexec"] {
+        assert!(options.contains(&option), "{option}: {mount}");
+    }
+    assert_eq!(
+        text("/sys-holds"),
+        "",
+        "nothing of the machine's devices, nor of the sandbox's network"
     );
 }
 
@@ -2089,8 +2111,9 @@ fn the_cache_is_handed_back_where_it_is(work: &Path) {
     drop(ran);
 }
 
-/// `/sys` is read-only all the way down -- the cgroups the build runs in
-/// among them -- and the programs have no terminal to reach a person through.
+/// Nothing under `/sys` is writable -- the cgroups the build runs in are not
+/// there at all -- and the programs have no terminal to reach a person
+/// through.
 fn nothing_to_write_to_outside(work: &Path) {
     let produced = run(
         work,

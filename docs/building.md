@@ -113,15 +113,18 @@ and `--from-record` holds no build to one of them.
 path, cargo's and rustup's written as neutral ones, so that no program
 carries the place it was built in or the builder's account. Built with them,
 the same commit gives the same programs wherever it is checked out, which
-the package's check holds it to (section 6):
+the package's check holds it to (section 6). The programs are the Debian
+package's, one list -- the assets it puts in `/usr/lib/atomos` --
+which `release_programs` prints, a package and a program a line, and which
+the effect stage builds, the acceptance tests hand every command they run
+and the release step packs:
 
 ```sh
 . ci/release-flags.sh
 mapfile -t release_config < <(release_build_config "$PWD")
-cargo build --locked --release "${release_config[@]}" \
-    -p atomos-cli -p atomos-init -p atomos-testd \
-    -p atomos-keyring -p atomos-dyndns -p atomos-pools \
-    -p atomos-update -p atomos-feeds -p atomos-ingress
+packages=()
+while read -r package _; do packages+=(-p "$package"); done < <(release_programs "$PWD")
+cargo build --locked --release "${release_config[@]}" "${packages[@]}"
 ```
 
 ## 5. The checks

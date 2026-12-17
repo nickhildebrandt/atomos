@@ -2311,9 +2311,31 @@ Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept under
 `target/test-times/<machine>/`, a line a run, by a key of the machine's id.
 Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
-atomos-cli/qemu -- --exact <name>`. So an acceptance test keeps to its own
+atomos-cli/qemu -- --exact <name>`, once the programs a release ships are
+built as the stage builds them ([`docs/building.md`](docs/building.md#4-the-programs)).
+So an acceptance test keeps to its own
 directory: a wire between two machines is a Unix socket in it, never a port on
-the loopback that a test beside it could take first.
+the loopback that a test beside it could take first; and what tests share is
+made once, whichever comes first -- the administrator's key under a lock
+beside it (`tests/common/administrator.rs`; a `flock`, which threads of one
+process exclude each other by as processes do, but on NFS, where Linux takes
+it as a POSIX lock: `target/` is never on NFS). **The stage builds exactly
+what its tests use, from one list**:
+the programs a release ships are the Debian package's
+(`ci/release-flags.sh`'s `release_programs`), the stage builds every one of
+them as a release does, and the tests hand every one to every command that
+takes it, from one table of which command takes which
+(`tests/common/released.rs`) -- and run an `atomos` copied alone into a
+directory of its own, so that a program not handed is missing on every
+machine: the tests' own `atomos` is a debug build, and a stage that passed
+on a machine where an earlier run had left programs in `target/debug` beside
+it failed on a new one (2026-12-17). `atomos-cli`'s `tests/released.rs`
+holds the table to the package's list, as `release_programs` reads it, and
+to the command line's grammar, and that no acceptance test starts any other
+`atomos`; `tests/validate.rs` holds every fixture of the acceptance tests to
+`atomos validate` as its tests build it -- admitted, but those
+`data/built-without-an-administrator.tsv` lists, and in each form a test
+changes it into (`tests/common/fixtures.rs`).
 
 ### Three stages
 

@@ -21,7 +21,7 @@ use super::building::{
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::logged_in_as;
-use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
@@ -33,17 +33,7 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// the port its SSH is reached at, root's key, and what it said.
 fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            at.as_os_str(),
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
     // Built for a test: the image made from it for one is signed with the
     // same key, as the signed image's test signs its own.
@@ -469,7 +459,7 @@ fn copied_off(port: u16, root: &Path, own: &str, copy: &Path, more: &[(&str, &st
 /// said.
 fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (Option<i32>, String) {
     use std::io::Write as _;
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let mut child = std::process::Command::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .arg("journal")
         .arg("verify")

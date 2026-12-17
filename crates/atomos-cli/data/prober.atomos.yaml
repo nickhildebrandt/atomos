@@ -1,5 +1,6 @@
 # The machine at the other end of every wire (Q-144): Debian with what asks
-# from a network -- nmap, ssh-audit, and busybox's DHCP client -- and the
+# from a network -- nmap, ssh-audit, and busybox's DHCP client and arping,
+# which finds the machine at its fixed address -- and the
 # test daemon, which audits a TLS server itself
 # (Q-249), finds out at boot, from what QEMU hands it, that it is a prober and
 # which machine it asks about, and is also the DHCP server and the listeners. It declares no network:

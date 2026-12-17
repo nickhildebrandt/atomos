@@ -603,7 +603,7 @@ check_dependency_direction() {
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
         # carries and the proof signs (Q-318).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -4276,14 +4276,21 @@ stage_contract() {
 # kept current. ci/readme.py holds what reads the tree -- every path it
 # names there, the steps a new Debian 13 runs (the release tier's readme
 # stage runs them), the clone from the workspace's repository, the programs
-# it builds the release's, and its status table to the roadmap's share done
-# -- and asks itself its FIXED cases first; atomos-cli's tests/readme.rs
-# holds every atomos command it shows to the command line's own grammar.
-# Its links are the docs stage's, as every page's.
+# it builds the release's, ci/release-flags.sh's one list handed it, and
+# its status table to the roadmap's share done -- and asks itself its FIXED
+# cases first; atomos-cli's tests/readme.rs holds every atomos command it
+# shows to the command line's own grammar. Its links are the docs stage's,
+# as every page's.
 check_readme() {
     have_python "the README" || return
-    local found
-    if ! found="$(python3 -I "$REPO_ROOT/ci/readme.py" check "$REPO_ROOT")"; then
+    local found shipped
+    # shellcheck source=ci/release-flags.sh
+    . "$REPO_ROOT/ci/release-flags.sh"
+    if ! shipped="$(release_programs "$REPO_ROOT")"; then
+        fail "the README: the programs a release ships could not be read (ci/release-flags.sh)"
+        return
+    fi
+    if ! found="$(python3 -I "$REPO_ROOT/ci/readme.py" check "$REPO_ROOT" <<<"$shipped")"; then
         local line
         while IFS= read -r line; do
             [[ "$line" == FAIL$'\t'* ]] && fail "the README's check: ${line#FAIL$'\t'}"
@@ -5378,12 +5385,45 @@ check_documented_transcripts() {
 # before every file it records -- and lets Git write it again, rather than
 # switching the checkout away and back, which would build every program and
 # leave the tree elsewhere if the stage were stopped between.
+#
+# The programs asked are the ones a release ships, ci/release-flags.sh's one
+# list, but those that take no --version -- each named here with why, and
+# held to be on the list -- and with those a release carries elsewhere, each
+# named with where.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
-    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update atomos-feeds atomos-ingress)
+    # Shipped, and asked nothing: PID 1's arguments are the kernel's, and it
+    # never exits; it says the same line as the first it writes to the
+    # journal (atomos-init's identity()).
+    local -A unasked=([atomos-init]="PID 1, whose arguments are the kernel's")
+    # Not in the Debian package, and asked all the same: the installer the
+    # installer stick boots carries.
+    local -A elsewhere=([atomos-installer]="atomos-installer")
+    local shipped package program programs=() packages=()
+    # shellcheck source=ci/release-flags.sh
+    . "$REPO_ROOT/ci/release-flags.sh"
+    if ! shipped="$(release_programs "$REPO_ROOT")"; then
+        fail "version identity: the programs a release ships could not be read (ci/release-flags.sh)"
+        return
+    fi
+    for program in "${!unasked[@]}"; do
+        if ! grep -qx "[^ ]* $program" <<<"$shipped"; then
+            fail "version identity: $program is left unasked (${unasked[$program]}), and no release ships it"
+            action "take it out of check_version_identity's unasked programs"
+            return
+        fi
+    done
+    while read -r package program; do
+        [ -n "${unasked[$program]:-}" ] && continue
+        programs+=("$program")
+        packages+=(-p "$package")
+    done <<<"$shipped"
+    for program in "${!elsewhere[@]}"; do
+        programs+=("$program")
+        packages+=(-p "${elsewhere[$program]}")
+    done
     if ! cargo_step "building the programs that say their version" cargo \
-         cargo build --quiet -p atomos-cli -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-installer -p atomos-update -p atomos-feeds -p atomos-ingress; then
+         cargo build --quiet "${packages[@]}"; then
         return
     fi
     local commit
@@ -5432,8 +5472,7 @@ check_version_identity() {
         return
     fi
     printf 'ignored\n' >"$probe"
-    built="$(cargo build --message-format=json -p atomos-cli -p atomos-testd -p atomos-keyring \
-             -p atomos-dyndns -p atomos-pools -p atomos-installer 2>/dev/null)"
+    built="$(cargo build --message-format=json "${packages[@]}" 2>/dev/null)"
     rm -f "$probe"
     if grep -q '"fresh":false' <<<"$built"; then
         fail "a file the repository ignores, new under fuzz/, built programs again (decision 0068)"
@@ -5456,8 +5495,7 @@ check_version_identity() {
         action "find what holds $index.lock, or what keeps Git from refreshing the index"
         return
     fi
-    built="$(cargo build --message-format=json -p atomos-cli -p atomos-testd -p atomos-keyring \
-             -p atomos-dyndns -p atomos-pools -p atomos-installer 2>/dev/null)"
+    built="$(cargo build --message-format=json "${packages[@]}" 2>/dev/null)"
     if grep -q '"fresh":false' <<<"$built"; then
         fail "git status writing the index again built programs again (decision 0068)"
         note "  $(grep -o '"name":"[^"]*"' <<<"$(grep '"fresh":false' <<<"$built")" | sort -u | tr '\n' ' ')"
@@ -5993,6 +6031,12 @@ oracle_groups() {
         # The file a generated WireGuard peer is handed (Q-158), as wg-quick
         # strips it and the kernel's interface takes it, in a namespace.
         "atomos-engine:wg wg-quick ip unshare:wireguard_takes_the_file"
+        # The build sandbox's empty /sys of its own, mounted by the product's
+        # code where a mount below the machine's /sys cannot be entered -- a
+        # tracefs under a debugfs of mode 0700 -- and /sys/firmware is
+        # masked, in two user namespaces of the test's own, the outer one
+        # mapped by newuidmap and newgidmap.
+        "atomos-engine:unshare newuidmap newgidmap mount:a_sys_of_its_own_mounts_where"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"
@@ -7074,28 +7118,31 @@ stage_effect() {
             return
         fi
     done
-    # atomos-init is built here rather than from inside a test: a cargo build
-    # nested in a cargo test waits on the outer run's lock on the target
-    # directory, which made the acceptance tests pass most of the time. And
-    # atomos-testd with it, which the test images carry: one built by hand
-    # some time before is a daemon that answers the claims as it did then.
-    # And atomos-keyring, which an image whose vault opens at boot carries, and
-    # atomos-dyndns, which one that keeps its domain carries beside it, and
-    # atomos-pools, which one with a pool creates it with, atomos-update,
-    # which one that takes its updates writes them with, and atomos-feeds,
-    # which one whose resolver asks upstream fetches the DNS threat feeds
-    # with, and atomos-ingress, which every machine on a network loads its XDP
-    # program with. And atomos itself,
-    # which a guest runs to write an image onto a disk as root, where a loop
-    # device is its own (§5d rule 33). Built as a release ships them, with
-    # ci/release-flags.sh: the release step takes these very bytes.
-    local release_config=()
+    # The programs a release ships, built here rather than from inside a
+    # test: a cargo build nested in a cargo test waits on the outer run's
+    # lock on the target directory, which made the acceptance tests pass most
+    # of the time. Every one, from the one list (ci/release-flags.sh's
+    # release_programs): what the test images carry -- atomos-init,
+    # atomos-testd, the keyring, the pools' and the updates' programs and the
+    # rest -- and atomos itself, which a guest runs to write an image onto a
+    # disk as root, where a loop device is its own (§5d rule 33). The tests
+    # hand each to every command they run, so that the `atomos` cargo builds
+    # for them never looks beside itself in target/debug, where nothing this
+    # stage built is (2026-12-17): the stage is whole on a checkout of its
+    # own. Built as a release ships them, with ci/release-flags.sh's flags:
+    # the release step takes these very bytes.
+    local release_config=() shipped packages=() program
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     mapfile -t release_config < <(release_build_config "$REPO_ROOT")
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update, atomos-feeds, atomos-ingress and atomos, the way they ship" cargo \
-         cargo build --quiet "${release_config[@]}" -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-update -p atomos-feeds -p atomos-ingress -p atomos-cli --release; then
+    if ! shipped="$(release_programs "$REPO_ROOT")" || [ -z "$shipped" ]; then
+        fail "L3-L4 tests: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
+        action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
+        return
+    fi
+    while read -r program _; do packages+=(-p "$program"); done <<<"$shipped"
+    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$shipped" | paste -sd' ')" cargo \
+         cargo build --quiet "${release_config[@]}" "${packages[@]}" --release; then
         return
     fi
 

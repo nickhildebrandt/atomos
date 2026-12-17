@@ -5,8 +5,8 @@
 crates/atomos-cli/src/build.rs	113
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	91
-crates/atomos-cli/src/machine.rs	20
-crates/atomos-cli/src/main.rs	64
+crates/atomos-cli/src/machine.rs	15
+crates/atomos-cli/src/main.rs	62
 crates/atomos-cli/src/material.rs	9
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
@@ -48,7 +48,7 @@ crates/atomos-engine/src/outputs.rs	12
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	186
+crates/atomos-engine/src/sandbox/mod.rs	183
 crates/atomos-engine/src/secure_boot.rs	21
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11
@@ -107,7 +107,7 @@ crates/atomos-testd/src/full.rs	35
 crates/atomos-testd/src/handshake.rs	3
 crates/atomos-testd/src/main.rs	88
 crates/atomos-testd/src/probe/audits.rs	111
-crates/atomos-testd/src/probe/crossing.rs	64
+crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	160
 crates/atomos-testd/src/probe/layout.rs	3
 crates/atomos-testd/src/probe/lookup.rs	75
@@ -116,7 +116,7 @@ crates/atomos-testd/src/probe/pages.rs	54
 crates/atomos-testd/src/probe/ports.rs	75
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62
-crates/atomos-testd/src/probe/standing.rs	236
+crates/atomos-testd/src/probe/standing.rs	223
 crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	72
 crates/atomos-testd/src/probe/tunnels.rs	179

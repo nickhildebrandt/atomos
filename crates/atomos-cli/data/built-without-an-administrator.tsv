@@ -1,0 +1,9 @@
+# The acceptance tests' fixtures whose tests build them with no
+# administrator admitted: a fixture's directory under machines/, the name
+# its project gives itself, and what it is. Every other fixture is built,
+# and read by every crate's tests, with one admitted (M0.58's review, M1):
+# atomos-cli's tests/common/fixtures.rs and atomos-config's
+# tests/common/administrators.rs read this list, and the acceptance tests'
+# `admitted` refuses a project of these names.
+bounded	bounded	a machine its test logs in to, built from its files alone
+installed	box	what `atomos install` writes onto a disk, keyed by its test

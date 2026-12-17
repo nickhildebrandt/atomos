@@ -44,13 +44,14 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, built_as, enrolled_firmware, every_machine_keyed, machine_keys, output,
-    shipped, signed_as_built, the_keys_of,
+    Starting, around, built_as, enrolled_firmware, every_machine_keyed, every_program,
+    machine_keys, output, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
 use super::vm::changed_in_its_project;
 use crate::common::copied;
+use crate::common::fixtures;
 
 /// A virtual machine of nothing else, written as a disk and as its UKI,
 /// whose system a test puts into a slot as it chooses.
@@ -65,22 +66,6 @@ const AFTER: &str = "description: the version after\n";
 
 /// What the third build adds instead: another system again.
 const AFTER_THAT: &str = "description: the version after that\n";
-
-/// What a machine that takes pushed versions is wired with: a card on
-/// QEMU's network, in the slot its network names -- the network its
-/// project declares, which the internet is not on -- and the machine's
-/// attachment to it.
-const WIRED: (&str, &str) = (
-    "networks:\n  - name: lan\n    internet: none\n",
-    "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n",
-);
-
-/// What a machine that takes pushed versions carries besides: a vault its
-/// hypervisor opens, which gives its receiver the key the project made --
-/// the one `atomos publish` accepts it by (decision 0098) -- and QEMU's
-/// network named for the receiver to answer on: nobody of the project runs
-/// it, so nothing is derived there (the review of 2026-12-16, H1).
-const VAULTED: &str = "vault:\n  unlock: hypervisor\nupdates:\n  reachable_from: [lan]\n";
 
 /// A sector, as the medium's table counts them.
 const SECTOR: u64 = 512;
@@ -134,7 +119,7 @@ pub(crate) struct Started {
 impl Updated {
     /// The machine started from its disk in `at`, its one card on QEMU's
     /// network with a port of the loopback forwarded to its receiver, in
-    /// the slot [`WIRED`] names, by firmware that enrols the project's db
+    /// the slot its network names ([`fixtures::flipped_pushed`]), by firmware that enrols the project's db
     /// key.
     pub(crate) fn started(&self, at: &Path) -> Started {
         self.started_failing(at, &[])
@@ -178,7 +163,7 @@ impl Updated {
         let declared = std::fs::read_to_string(&file).expect("the project");
         let one = "machines:\n  - name: flipped\n    instances: one\n";
         let both = format!("{one}  - name: elsewhere\n    instances: one\n");
-        std::fs::write(&file, super::vm::edited(&declared, one, &both)).expect("the project");
+        std::fs::write(&file, fixtures::edited(&declared, one, &both)).expect("the project");
         let elsewhere = self.second.join("elsewhere.atomos.yaml");
         std::fs::copy(self.second.join("flipped.atomos.yaml"), &elsewhere)
             .expect("the other machine's file");
@@ -282,10 +267,11 @@ impl Publishing {
                 .as_nanos()
         ));
         let out = std::fs::File::create(&said).expect("where it says what it does");
-        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_atomos"))
+        let mut child = std::process::Command::new(crate::common::released::alone())
             .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
             .arg("publish")
             .arg(machine)
+            .args(every_program("publish"))
             .arg("--image")
             .arg(image)
             .args(["--at", "127.0.0.1", "--port", &port.to_string()])
@@ -373,17 +359,7 @@ pub(crate) enum Update {
 /// The project in `at`, the acceptance tests' administrator admitted to it:
 /// a machine of it takes the versions they push.
 fn administered(at: &Path) {
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            at.as_os_str(),
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(at.as_os_str());
 }
 
 /// What the hypervisor hands the machine of the project in `at`'s `first`
@@ -424,7 +400,8 @@ struct Fitted {
 }
 
 /// The test image of [`SLOTTED`] with `added` after it, built into `at`
-/// -- [`WIRED`] and [`VAULTED`], of a project that admits an
+/// -- on its network, with its vault and receiver
+/// ([`fixtures::flipped_pushed`]), of a project that admits an
 /// administrator, where `fitted` says so: the first build's project, where
 /// [`one_project`] handed it to `at` -- signed with the build's db key, and
 /// the version its record names.
@@ -433,18 +410,19 @@ fn version_built(at: &Path, added: &str, fitted: Fitted, version: &str) -> (Vec<
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
         let carried = if fitted.pushed {
-            format!("{}{VAULTED}", WIRED.1)
+            fixtures::flipped_pushed(&fixture)
         } else {
-            String::new()
+            fixture
         };
-        format!("{fixture}{carried}{added}")
+        format!("{carried}{added}")
     });
     if fitted.pushed {
         if let Some(declared) = handed {
             std::fs::write(&file, declared).expect("the project handed over");
         } else {
             let declared = std::fs::read_to_string(&file).expect("the project");
-            std::fs::write(&file, format!("{declared}{}", WIRED.0)).expect("the project, wired");
+            std::fs::write(&file, fixtures::flipped_project_wired(&declared))
+                .expect("the project, wired");
             administered(at);
         }
     }
@@ -2035,18 +2013,8 @@ pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, PathBuf, V
     ];
     let cache = at.join("cache");
     arguments.extend(["--cache".as_ref(), cache.as_os_str()]);
-    let programs: Vec<(String, PathBuf)> = ["init", "keyring", "dyndns"]
-        .iter()
-        .map(|program| {
-            (
-                format!("--{program}"),
-                shipped(&format!("atomos-{program}")),
-            )
-        })
-        .collect();
-    for (flag, program) in &programs {
-        arguments.extend([flag.as_ref(), program.as_os_str()]);
-    }
+    let programs = every_program("install");
+    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
     let said = atomos_typed(&arguments, &[]);
     assert!(said.contains("Installed"), "{said}");
     let machine = project

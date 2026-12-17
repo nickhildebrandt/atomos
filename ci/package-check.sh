@@ -65,7 +65,15 @@ WITNESS_WITHIN=1800
 # link (libdbus-1-3 is atomos-keyring's). cargo-deb leaves libgcc-s1 out,
 # which libc6 depends on. A library linked anew changes this list on purpose.
 DEPENDS="libc6 libjemalloc2 liblzma5 libssl3t64 libzstd1 zlib1g"
-PROGRAMS=(atomos atomos-dyndns atomos-init atomos-keyring atomos-pools atomos-ingress atomos-testd atomos-feeds atomos-update)
+# The programs, by their names: ci/release-flags.sh's one list.
+# shellcheck source=ci/release-flags.sh
+. "$REPO_ROOT/ci/release-flags.sh"
+shipped="$(release_programs "$REPO_ROOT")" || {
+    echo "package-check: the programs a release ships could not be read" >&2
+    exit 1
+}
+PROGRAMS=()
+while read -r _ program; do PROGRAMS+=("$program"); done <<<"$shipped"
 
 say() { printf '  %s\n' "$*"; }
 FAILED=0

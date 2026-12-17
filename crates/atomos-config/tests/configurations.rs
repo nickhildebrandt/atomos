@@ -12,6 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
+mod common;
+
 /// Every configuration under `directory`, its subdirectories included: a
 /// project's directory, or a `*.atomos.yaml` outside one.
 fn configurations(directory: &Path, found: &mut Vec<PathBuf>) {
@@ -37,10 +39,18 @@ fn configurations(directory: &Path, found: &mut Vec<PathBuf>) {
 }
 
 /// Every machine of the project whose file is `path`, assembled and held to
-/// the settings that weaken a machine, as `atomos validate` reads them.
+/// the settings that weaken a machine, as `atomos validate` reads them -- an
+/// acceptance test's fixture with an administrator admitted, as its tests
+/// build it ([`common::administrators::admitted`]).
 fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> {
     use atomos_config::project;
-    let read = project::read(shown, &std::fs::read_to_string(path).expect("readable"))?;
+    let mut source = std::fs::read_to_string(path).expect("readable");
+    if shown.starts_with("crates/atomos-cli/data/machines/")
+        && common::administrators::admitted_in_its_tests(path)
+    {
+        source = common::administrators::admitted(&source);
+    }
+    let read = project::read(shown, &source)?;
     let directory = path.parent().expect("a directory");
     let mut machines = Vec::new();
     for entry in &read.machines {

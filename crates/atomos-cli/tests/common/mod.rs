@@ -2,7 +2,11 @@
 
 //! What the cli's tests share.
 
+pub(crate) mod administrator;
+pub(crate) mod fixtures;
+pub(crate) mod guarding;
 pub(crate) mod manual;
+pub(crate) mod released;
 pub(crate) mod summary;
 pub(crate) mod transcript;
 

@@ -9,13 +9,11 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::crossing::received;
-use super::dhcp::leases;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, on_the_host_s_time, zone};
 use super::{
-    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, card, itself, port, run,
+    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
 use crate::answer::start;
 use crate::asked::Service;
@@ -44,6 +42,7 @@ impl Prober {
             leased: BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
+            absent: BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
@@ -274,29 +273,37 @@ impl Prober {
         }
     }
 
-    /// Wait until the machine has taken the address it is handed on every
-    /// network the prober runs -- or until it has had long enough, and what
-    /// is asked of it there fails saying it is not there.
+    /// Wait until the machine is there on every network it is asked on --
+    /// or until it has had long enough, and what is asked of it there fails
+    /// saying it is not there ([`arrival`]): on a network the prober runs,
+    /// once it has taken the address it is handed; beside it, at its fixed
+    /// address, once it answers for that address on the wire.
     ///
     /// Beyond a provider, the machine's session is up when anything arrives:
     /// the provider puts nothing on the world's wire until the session
     /// carries something, and a machine asks the world for a name or the
     /// time within seconds of being on it.
-    fn taken(&self) {
-        let started = std::time::Instant::now();
-        for side in &self.sides {
-            let arrived = || match side.stand {
-                Stand::Server { .. } => !std::fs::read_to_string(leases(&side.namespace))
-                    .unwrap_or_default()
-                    .trim()
-                    .is_empty(),
-                Stand::Beyond { .. } => received(&side.namespace) > 0,
-                _ => true,
-            };
-            while started.elapsed() < ARRIVING && !arrived() {
-                std::thread::sleep(Duration::from_secs(1));
-            }
-        }
+    ///
+    /// [`arrival`]: super::arrival
+    fn taken(&mut self) {
+        let (sides, targets) = (&self.sides, &self.targets);
+        let absent = arrival::waited(
+            sides.iter().map(|side| {
+                (
+                    side.network.name.as_str(),
+                    targets.get(&side.network.name).copied(),
+                )
+            }),
+            |network| {
+                sides
+                    .iter()
+                    .filter(|side| side.network.name == network)
+                    .all(|side| arrival::arrived(side, targets.get(network).copied()))
+            },
+            &crate::settling::Monotonic,
+            ARRIVING,
+        );
+        self.absent = absent;
     }
 
     /// From every namespace, every other network through the machine.
@@ -431,6 +438,41 @@ mod tests {
                 "{handed}"
             );
         }
+    }
+
+    #[test]
+    fn a_machine_there_on_every_network_at_once_is_said_absent_on_none() {
+        // Where another machine runs each network, the prober waits for
+        // nothing of its own: the machine is there on each at once, and what
+        // was said absent before is said no longer.
+        use super::super::layout::{networks, plan, provided};
+        use super::super::tests::{ROUTER, standing};
+        use super::super::{Stand, Wire};
+
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let mut sides = plan(
+            &networks(ROUTER).expect("read"),
+            &[wire("uplink"), wire("private")],
+            &provided("uplink\trouter\n").expect("read"),
+        )
+        .expect("planned");
+        for side in &mut sides {
+            side.stand = Stand::Leased;
+        }
+        let mut prober = standing(sides);
+        prober.targets.insert(
+            "uplink".to_owned(),
+            "10.9.0.20".parse().expect("an address"),
+        );
+        prober
+            .absent
+            .insert("private".to_owned(), "not there before".to_owned());
+        prober.taken();
+        assert!(prober.absent.is_empty(), "{:?}", prober.absent);
     }
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {

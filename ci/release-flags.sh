@@ -31,3 +31,46 @@ release_build_config() {
     printf 'target.x86_64-unknown-linux-gnu.rustflags=["--remap-path-prefix=%s=/atomos", "--remap-path-prefix=%s=/cargo", "--remap-path-prefix=%s=/rustup", "--remap-path-prefix=%s/lib/rustlib/src/rust=/rustc/%s"]\n' \
         "$checkout" "$cargo_home" "$rustup_home" "$sysroot" "$commit"
 }
+
+# The programs a release ships, one a line: the package that builds each and
+# its name. One list, the Debian package's -- every program of the
+# workspace's own its assets put in /usr/lib/atomos (crates/atomos-cli's
+# [package.metadata.deb], decision 0069) -- which the effect stage builds,
+# the acceptance tests hand each command (atomos-cli's tests/released.rs
+# holds their table to it), the identity check asks for its version, the
+# README's check holds its `cargo build` to and the release step packs. An asset is cargo-deb's either way, a list of three or
+# a table with its `source`. Exit 1 where an asset names a program no
+# package of the workspace builds, or where the list comes out empty: every
+# consumer reads the same refusal.
+#
+#   . ci/release-flags.sh; release_programs <checkout>
+release_programs() {
+    python3 -I - "$1" <<'PYTHON'
+import pathlib, sys, tomllib
+
+root = pathlib.Path(sys.argv[1])
+built = {}
+for manifest in sorted(root.glob("crates/*/Cargo.toml")):
+    read = tomllib.loads(manifest.read_text())
+    package = read["package"]["name"]
+    names = [target["name"] for target in read.get("bin", [])]
+    if not names and (manifest.parent / "src" / "main.rs").is_file():
+        names = [package]
+    for name in names:
+        built[name] = package
+deb = tomllib.loads((root / "crates/atomos-cli/Cargo.toml").read_text())
+shipped = []
+for asset in deb["package"]["metadata"]["deb"]["assets"]:
+    source = asset[0] if isinstance(asset, list) else asset.get("source", "")
+    name = source.removeprefix("target/release/")
+    if name == source or "/" in name:
+        continue
+    if name not in built:
+        sys.exit(f"the Debian package ships {source}, which no package of the workspace builds")
+    shipped.append((built[name], name))
+if not shipped:
+    sys.exit("the Debian package's assets name no program the workspace builds")
+for package, name in shipped:
+    print(package, name)
+PYTHON
+}

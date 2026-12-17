@@ -265,7 +265,6 @@ dependencies = [
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
- "atomos-mounts",
  "atomos-oci",
  "atomos-pools",
  "atomos-template",

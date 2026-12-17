@@ -1561,6 +1561,32 @@ mod tests {
     }
 
     #[test]
+    fn a_program_not_found_names_the_option_that_says_where_it_is() {
+        // Beside this program, the test binary, where no release is.
+        for (program, option) in [
+            (crate::POOLS, "--pools"),
+            (crate::THREATS, "--threats"),
+            (crate::INGRESS, "--ingress"),
+        ] {
+            let error = crate::shipped_program(None, program).expect_err("not beside a test");
+            let said = atomos_journal::said(error.as_ref());
+            assert!(
+                said.contains(&format!("cannot read {program} at "))
+                    && said.contains(&format!("or {option} says where it is")),
+                "{said}"
+            );
+        }
+        // A program no command takes an option for: no option named.
+        let error =
+            crate::shipped_program(None, "atomos-elsewhere").expect_err("not beside a test");
+        let said = atomos_journal::said(error.as_ref());
+        assert!(
+            said.contains("--release`") && !said.contains("says where it is"),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn a_machine_that_takes_updates_is_built_with_atomos_update_and_one_without_is_not() {
         let bare = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let mut published =

@@ -13,6 +13,7 @@ use super::record::{
     every_file_is_the_one_the_record_names, the_build_said_what_it_built,
     the_record_is_of_this_build, the_rescue_shell_runs, the_sbom_is_the_records,
 };
+use crate::common::released;
 
 /// The flagship example: two networks, a firewall with a route, packages, an
 /// account, SSH, and a clock. If anything in this project does not survive
@@ -41,6 +42,19 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
         path.display()
     );
     path
+}
+
+/// `--<option> <program>` for every program a release puts beside `atomos`
+/// that `atomos <command>` is handed ([`released::every_program`]), each as
+/// it ships ([`shipped`]). Every program, whatever the machine carries: what
+/// a machine needs of them is the command's to work out, and one not handed
+/// is looked for beside the tests' `atomos` -- alone in a directory of its
+/// own ([`released::alone`]), where there is none.
+pub(crate) fn every_program(command: &str) -> Vec<std::ffi::OsString> {
+    released::every_program(command)
+        .into_iter()
+        .flat_map(|(option, program)| [format!("--{option}").into(), shipped(program).into()])
+        .collect()
 }
 
 /// Build the flagship example as it ships, and the image made from it for a
@@ -145,6 +159,10 @@ pub(crate) fn output(at: &Path, ending: &str) -> PathBuf {
 /// test`: what it asks of a machine -- a passphrase on the serial line, a
 /// credential from the hypervisor, a provider on a wire -- is more than a
 /// test of an image asks.
+///
+/// A machine of a project that admits an administrator is built with the
+/// administrator's passphrase typed ([`passphrase_typed`]): its manifest is
+/// signed as it is built.
 pub(crate) fn built(
     at: &Path,
     configuration: &str,
@@ -469,44 +487,13 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     let image = at.join("image");
     // Every build signs with its project's db key (Q-405): the test's own.
     signing_keys(&at.join("keys"));
-    let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
+    let mut build = Command::new(released::alone());
     build.env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY);
-    build.arg("build").arg(&source);
-    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
-        build.arg("--keyring").arg(shipped("atomos-keyring"));
-    }
-    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
-        build.arg("--dyndns").arg(shipped("atomos-dyndns"));
-    }
-    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nstorage:")) {
-        build.arg("--pools").arg(shipped("atomos-pools"));
-    }
-    // A machine of a project an administrator pushes versions to
-    // (decision 0098).
-    if takes_updates(&source) {
-        build.arg("--update").arg(shipped("atomos-update"));
-    }
-    // A machine whose resolver asks upstream, which fetches the DNS threat
-    // feeds (decision 0089).
-    if [
-        source.clone(),
-        source.with_file_name(atomos_config::project::FILE),
-    ]
-    .iter()
-    .any(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains("\n  upstream:")))
-    {
-        build.arg("--threats").arg(shipped("atomos-feeds"));
-    }
-    // A machine on a network, which loads the XDP program (decision 0086):
-    // handed always, and read by the build only where there is an
-    // interface to attach the program to.
-    build.arg("--ingress").arg(shipped("atomos-ingress"));
+    build.arg("build").arg(&source).args(every_program("build"));
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);
     }
     build
-        .arg("--init")
-        .arg(shipped("atomos-init"))
         .arg("--cache")
         .arg(&cache)
         // The examples ask for no generated key; were one to, the private

@@ -9,9 +9,10 @@
 //! it puts into images beside it, as the Debian package lays them out
 //! (Q-042), a home of the reader's own, and the cache every acceptance test
 //! shares where the reader's would be, `$XDG_CACHE_HOME/atomos`. `atomos
-//! init` gets the passphrase typed twice, as the page says it asks; every
-//! other command gets nothing on its standard input and no terminal, so
-//! that one that asks for anything the page does not say fails here.
+//! init` gets the passphrase typed twice and `atomos build` once, as the
+//! page says each asks; every other command gets nothing on its standard
+//! input and no terminal, so that one that asks for anything the page does
+//! not say fails here.
 //! `mkdir` and `cd` are done as a shell does them. Before a block, where the
 //! reader has a project, the files of the block's listing are written over
 //! it -- what the prose around the block has the reader write. Every
@@ -26,17 +27,8 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::building::shipped;
 use crate::common::manual::{PASSPHRASE, blocks, overlaid, pages, reader};
+use crate::common::released::PROGRAMS;
 use crate::common::transcript::held;
-
-/// The programs a release puts beside `atomos` (decision 0069): what an
-/// installed atomos finds there.
-const BESIDE: [&str; 5] = [
-    "atomos-init",
-    "atomos-testd",
-    "atomos-keyring",
-    "atomos-dyndns",
-    "atomos-pools",
-];
 
 /// A page followed: what went other than it says, and what each command
 /// said.
@@ -105,6 +97,17 @@ fn pages_for_stage_3() -> Vec<PathBuf> {
         .collect()
 }
 
+/// What the reader types to `atomos <arguments>`: the passphrase where the
+/// page says the command asks for it -- twice to `init`, which makes the
+/// key, once to `build`, which opens it -- and nothing anywhere else.
+fn typed_to(arguments: &[String]) -> String {
+    match arguments {
+        [first, ..] if first == "init" => format!("{PASSPHRASE}\n{PASSPHRASE}\n"),
+        [only] if only == "build" => format!("{PASSPHRASE}\n"),
+        _ => String::new(),
+    }
+}
+
 /// `page`, followed in `at` as its reader follows it.
 #[must_use]
 fn followed(page: &Path, at: &Path) -> Followed {
@@ -122,7 +125,9 @@ fn followed(page: &Path, at: &Path) -> Followed {
         std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
         0o755,
     );
-    for program in BESIDE {
+    // Every program a release puts beside it (decision 0069): what an
+    // installed atomos finds there.
+    for (_, program) in PROGRAMS {
         std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
     }
     shared_with_every_test(&cache_home.join("atomos"));
@@ -164,23 +169,31 @@ fn followed(page: &Path, at: &Path) -> Followed {
                     followed.reader = into;
                 }
                 "atomos" => {
-                    let typed = if arguments.first().is_some_and(|first| first == "init") {
-                        format!("{PASSPHRASE}\n{PASSPHRASE}\n")
-                    } else {
-                        String::new()
-                    };
                     let ran = reader(installed.join("atomos"), &followed.reader, &home)
                         .env("XDG_CACHE_HOME", &cache_home)
                         .args(arguments)
-                        .stdin(typed)
+                        .stdin(typed_to(arguments))
                         .timeout(Timeout::Scenario.duration())
                         .output()
                         .expect("atomos runs");
-                    followed.wrong.extend(held(&block.at, &shown, &ran));
+                    let wrong = held(&block.at, &shown, &ran);
                     followed.said.push((
                         shown.command.clone(),
                         String::from_utf8_lossy(&ran.stdout).into_owned(),
                     ));
+                    // What the page does next builds on this: followed
+                    // further, a build that failed is reported as the image
+                    // the next command does not find (QA, 2026-12-17).
+                    if !wrong.is_empty() {
+                        followed.wrong.extend(wrong);
+                        followed.wrong.push(format!(
+                            "{}: the page is followed no further than `{}`, which what comes \
+                             after it builds on",
+                            block.at,
+                            shown.command.join(" ")
+                        ));
+                        return followed;
+                    }
                     continue;
                 }
                 other => {

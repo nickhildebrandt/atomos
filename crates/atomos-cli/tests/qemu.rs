@@ -51,8 +51,8 @@ use acceptance::booted::{
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
     built, built_answering, created_on_its_member, enrolled_firmware, every_machine_keyed,
-    flagship_in, listed_on, machine_keys, output, shipped, signed_as_built, signing_keys,
-    started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
+    every_program, flagship_in, listed_on, machine_keys, output, shipped, signed_as_built,
+    signing_keys, started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -96,15 +96,16 @@ use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CARD, VAULTED_CLAIMS, VAULTED_OFFICE, atomos_typed, its_provider, named,
+    VAULTED_CARD, VAULTED_CLAIMS, VAULTED_OFFICE, admitted, atomos_typed, its_provider, named,
     the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
     vaulted_built,
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
-    broken_again, changed_in_its_project, edited, empty_disk, filesystem, in_its_project,
-    root_logs_in, smartd_watches_both, the_watchdog_is_kept,
+    broken_again, changed_in_its_project, empty_disk, filesystem, in_its_project, root_logs_in,
+    smartd_watches_both, the_watchdog_is_kept,
 };
+use common::fixtures::edited;
 
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
@@ -593,17 +594,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     let at = workspace("radio");
     let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            named,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(named);
     atomos_typed(
         &[
             "vault".as_ref(),
@@ -924,13 +915,8 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
     let at = workspace("built-early");
-    let configuration = kept_in_its_project(&at, |fixture| {
-        edited(
-            &fixture,
-            "    mirrored: false\n",
-            "    mirrored: false\n    encrypted: true\n",
-        )
-    });
+    let configuration =
+        kept_in_its_project(&at, |fixture| common::fixtures::kept_encrypted(&fixture));
     signing_keys(&at.join("keys"));
     let disk = built_answering(
         &at,
@@ -1181,7 +1167,9 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
     // boot here are each broken and mended in the gateway's breaking run.
     let at = workspace("rights-diagnostics");
     let mut diagnosing = None;
-    let (machine, port, ada) = a_machine_of_its_project_to_log_in_to(&at, |project| {
+    // The memory its image recommends: a machine of a project with an
+    // administrator is held to the minimum (decision 0099).
+    let (machine, port, ada) = a_machine_of_its_project_to_log_in_to(&at, 2048, |project| {
         diagnosing = Some(admitted_to_diagnose(project));
     });
     let diagnosing = diagnosing.expect("the administrators admitted");
@@ -1792,7 +1780,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     for unlock in ["hypervisor", "passphrase"] {
         let project = at.join(unlock);
         let configuration = kept_in_its_project(&project, |fixture| {
-            edited(&fixture, "unlock: hypervisor", &format!("unlock: {unlock}"))
+            common::fixtures::kept_unlocked_by(&fixture, unlock)
         });
         let vault = project.join("atomos.project.vault");
         let before = std::fs::read(&vault).expect("the vault");
@@ -1886,17 +1874,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let at = workspace("dials-again");
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            named,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(named);
     atomos_typed(
         &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],
@@ -1971,17 +1949,7 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     // from inside and from beyond its provider.
     let at = workspace("atomos-test-provider");
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            configuration.as_os_str(),
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(configuration.as_os_str());
     atomos_typed(
         &[
             "vault".as_ref(),
@@ -2467,17 +2435,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // The router's clock is served over NTS from the instance's CA (Q-263),
     // whose root the build makes into the vault.
     let vault = project.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            vault,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(vault);
     let (said, passed) = atomos_test_told(
         &project,
         &at,
@@ -2550,27 +2508,23 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
         .and_then(|file| file.set_len(24 << 30))
         .expect("a disk of twenty-four gibibytes");
     let named = format!("TEST-DISK-1={}", disk.display());
-    let said = atomos_typed(
-        &[
-            "install".as_ref(),
-            project.join("box.atomos.yaml").as_os_str(),
-            "--settings".as_ref(),
-            project.join("settings.yaml").as_os_str(),
-            "--disk".as_ref(),
-            named.as_ref(),
-            "--cache".as_ref(),
-            at.join("cache").as_os_str(),
-            "--init".as_ref(),
-            shipped("atomos-init").as_os_str(),
-            "--keyring".as_ref(),
-            shipped("atomos-keyring").as_os_str(),
-            "--dyndns".as_ref(),
-            shipped("atomos-dyndns").as_os_str(),
-            "--pools".as_ref(),
-            shipped("atomos-pools").as_os_str(),
-        ],
-        &[],
+    let (machine, settings) = (
+        project.join("box.atomos.yaml"),
+        project.join("settings.yaml"),
     );
+    let (cache, programs) = (at.join("cache"), every_program("install"));
+    let mut arguments: Vec<&std::ffi::OsStr> = vec![
+        "install".as_ref(),
+        machine.as_os_str(),
+        "--settings".as_ref(),
+        settings.as_os_str(),
+        "--disk".as_ref(),
+        named.as_ref(),
+        "--cache".as_ref(),
+        cache.as_os_str(),
+    ];
+    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
+    let said = atomos_typed(&arguments, &[]);
     assert!(said.contains("Installed"), "{said}");
     assert!(said.contains("Read every disk back"), "{said}");
     // What was installed is what the firmware starts: the UKI on the disk's
@@ -2625,17 +2579,7 @@ fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() 
         std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
     }
     let vault = project.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            vault,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(vault);
     // Time alone: every other disturbance and the breaking run are the
     // other tests', on the real clock.
     let mut arguments = vec!["--yes", "--leave-out", "breaking"];
@@ -2679,17 +2623,7 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         std::fs::copy(Path::new(LINKED).join(file), project.join(file)).expect("the fixture");
     }
     let vault = project.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            vault,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(vault);
     let (said, passed) = atomos_test_told(
         &project.join("gw-berlin.atomos.yaml"),
         &at,

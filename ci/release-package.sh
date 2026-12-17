@@ -42,8 +42,6 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-# The programs of a release, as the effect stage builds them.
-PROGRAMS=(atomos-cli atomos-init atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-update atomos-feeds atomos-ingress)
 # cargo-deb: maintained, reproducible with SOURCE_DATE_EPOCH, and the
 # version the package is held to (decision 0069).
 CARGO_DEB_VERSION="3.8.0"
@@ -105,8 +103,18 @@ release_config=()
 # shellcheck source=ci/release-flags.sh
 . "$REPO_ROOT/ci/release-flags.sh"
 mapfile -t release_config < <(release_build_config "$REPO_ROOT")
+# The programs of a release, as the effect stage builds them: the packages
+# of ci/release-flags.sh's one list.
+shipped="$(release_programs "$REPO_ROOT")" || {
+    echo "release-package: the programs a release ships could not be read" >&2
+    exit 1
+}
+PROGRAMS=()
 packages=()
-for program in "${PROGRAMS[@]}"; do packages+=(-p "$program"); done
+while read -r program _; do
+    PROGRAMS+=("$program")
+    packages+=(-p "$program")
+done <<<"$shipped"
 compiled="$(cargo build --quiet --locked --release --message-format=json-render-diagnostics \
     "${release_config[@]}" "${packages[@]}" | python3 -I -c '
 import json, sys

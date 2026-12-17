@@ -759,6 +759,23 @@ What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
 
+**It asks nothing of a machine that is not there yet.** Standing on its
+wires, it waits for the machine on each, up to three minutes: on a network
+it runs, until the machine has taken the address it hands; beyond a
+provider, until anything of the machine's session arrives; beside the
+machine at its fixed address, until the machine answers for that address on
+the wire -- one ARP request a second (`busybox arping`), which no firewall
+of the machine's filters. Where the machine does not come, every claim asked
+of it there fails saying so (`not asked: the machine was not there at
+10.9.0.20 on lab within 180s of the prober standing there`): that nothing
+answers, of a machine that is not there, is no answer. Before, it asked as
+soon as it stood beside a machine with a fixed address -- on one whose
+encrypted pool and vault took 95 s to its network, its window closed 150 ms
+before the card had its address, the receiver of pushed versions, listening
+for three seconds already, was found answering nowhere, and the claims that
+nothing answers there held of a machine that was not there at all (M0.58's
+review, 2026-12-17).
+
 **It gives the machine sixty seconds to settle, from the end of its own
 pass over every claim**, asking what failed again every three seconds. Its
 window and the daemon's are of the same length, but each counts from the end

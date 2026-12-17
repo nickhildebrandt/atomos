@@ -5,7 +5,6 @@
 //! and the machine that joins a WLAN beside its wire.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_pppoe::{Concentrator, Proof, Terms};
 use atomos_testkit::qemu::Card;
@@ -60,29 +59,70 @@ pub(crate) fn its_provider(at: &Path, proof: Proof) -> Concentrator {
 pub(crate) const PASSPHRASE: &str = "a passphrase for an acceptance test";
 
 /// The acceptance tests' administrator key, one for every test: made by
-/// the first `atomos admin init`, and opened by every one after it.
+/// the first `atomos admin init`, and opened by every one after it
+/// ([`admitted`]).
 pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
     env!("CARGO_TARGET_TMPDIR"),
     "/acceptance-administrator/id_atomos"
 );
 
-/// `atomos <arguments>`, with these lines on standard input.
+/// The acceptance tests' administrator admitted to the project `project` --
+/// a project's directory or one of its files -- as `atomos admin init`
+/// admits a person: with [`ADMINISTRATOR_KEY`], made once, by whichever test
+/// comes first ([`admitted_at`]).
+///
+/// [`admitted_at`]: crate::common::administrator::admitted_at
+///
+/// Never a project of a fixture its tests build without an administrator
+/// ([`built_without_an_administrator`]) but one of the forms stage 2
+/// validates admitted: a test that admits one is told to take it off that
+/// list, or to name the form it builds.
+///
+/// [`built_without_an_administrator`]: crate::common::fixtures::built_without_an_administrator
+pub(crate) fn admitted(project: &std::ffi::OsStr) {
+    let path = Path::new(project);
+    let file = if path.is_dir() {
+        path.join(atomos_config::project::FILE)
+    } else {
+        path.with_file_name(atomos_config::project::FILE)
+    };
+    let declared = std::fs::read_to_string(&file).expect("the project");
+    let named = declared
+        .lines()
+        .find_map(|line| line.strip_prefix("name: "))
+        .expect("the project's name");
+    for (fixture, name, _) in crate::common::fixtures::built_without_an_administrator() {
+        let formed = crate::common::fixtures::FORMS
+            .iter()
+            .any(|form| form.fixture == fixture);
+        assert!(
+            named != name || formed,
+            "{fixture} is built without an administrator \
+             (data/built-without-an-administrator.tsv): take it off that list, or name the \
+             form this test builds in tests/common/fixtures.rs's FORMS, and stage 2 validates \
+             it admitted"
+        );
+    }
+    crate::common::administrator::admitted_at(Path::new(ADMINISTRATOR_KEY), project, PASSPHRASE);
+}
+
+/// `atomos <arguments>`, with these lines on standard input, done within
+/// [`Timeout::Start`]: what it said.
+///
+/// [`Timeout::Start`]: atomos_testkit::timeout::Timeout::Start
 pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
-    use std::io::Write as _;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let out = snapbox::cmd::Command::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
         .args(arguments)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
+        .stdin(
+            typed
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect::<String>(),
+        )
+        .timeout(atomos_testkit::timeout::Timeout::Start.duration())
+        .output()
         .expect("atomos runs");
-    let mut input = child.stdin.take().expect("a pipe");
-    for line in typed {
-        writeln!(input, "{line}").expect("it is still listening");
-    }
-    drop(input);
-    let out = child.wait_with_output().expect("it finishes");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -142,17 +182,7 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
     )
     .expect("a writable configuration");
     let project = at.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            project,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(project);
     atomos_typed(
         &["vault".as_ref(), "set".as_ref(), project, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],

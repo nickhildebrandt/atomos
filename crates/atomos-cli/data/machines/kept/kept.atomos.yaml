@@ -32,6 +32,12 @@ ssh:
     - user: root
       keys: [generate]
 
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lan]
+
 acknowledge:
   - warning: root-over-ssh
     because: the test logs in as root with the key its build made

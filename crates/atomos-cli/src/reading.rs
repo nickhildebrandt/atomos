@@ -277,8 +277,12 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
             .join(", ")
     };
     match only {
+        // Said as both, since it is either: `first-image.qcow2` before the
+        // build that makes it was read as a machine, and only said so
+        // (stage 3, 2026-12-17).
         Only::Called(name) if machines.is_empty() => anyhow::bail!(
-            "{display} has no machine called {name:?}; its machines are {}",
+            "{name:?} is no file here, and {display} has no machine called so; its machines are \
+             {}",
             listed(|entry| entry.name.value.clone())
         ),
         Only::DescribedIn(file) if machines.is_empty() => anyhow::bail!(

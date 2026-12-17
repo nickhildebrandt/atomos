@@ -227,6 +227,51 @@ fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
 }
 
 #[test]
+fn one_key_is_made_for_tests_that_admit_their_administrator_all_at_once() {
+    // The acceptance tests' shared key (M0.58, defect 2), in seconds rather
+    // than at stage 3: eight tests that each find no key, started at once,
+    // each admit the one administrator -- one key made, by whichever takes
+    // the lock first, and opened by the seven after it. Without the lock,
+    // each makes one and all but one refuse ("made meanwhile").
+    let key_at = Workspace::new("admin-at-once");
+    let key = key_at.join("shared/id_atomos");
+    let projects: Vec<Workspace> = (0..8)
+        .map(|index| project_with(&format!("at-once-{index}"), ""))
+        .collect();
+    std::thread::scope(|all| {
+        for project in &projects {
+            let key = &key;
+            all.spawn(move || {
+                common::administrator::admitted_at(key, project.as_os_str(), PHRASE);
+            });
+        }
+    });
+    let made = std::fs::read_to_string(public_of(&key)).expect("the one key's public half");
+    for project in &projects {
+        let admitted = admitted_in(project);
+        assert_eq!(admitted.len(), 1, "{}", project.display());
+        assert_eq!(
+            format!("{}\n", admitted[0].key),
+            made,
+            "{}",
+            project.display()
+        );
+    }
+    let mut kept: Vec<String> = std::fs::read_dir(key.parent().expect("its directory"))
+        .expect("the key's directory")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["id_atomos", "id_atomos.pub", "lock"]);
+}
+
+#[test]
 #[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
 fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
     let at = Workspace::new("admin-git");

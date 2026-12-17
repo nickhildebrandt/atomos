@@ -175,14 +175,19 @@ on.
 
 Build the machine's image:
 
-<!-- stage 3: a build fetches Debian's packages and takes minutes; stage 3 follows the page and builds it -->
+<!-- stage 3: a build fetches Debian's packages, takes minutes and asks for the passphrase at the terminal; stage 3 follows the page, types it and builds it -->
 ```console,ignore
 $ atomos build
 ...
 ```
 
-The build first shows its route, every step it is going to take, and then
-works through them one line each. The first build fetches Debian's packages
+The build asks for your passphrase once, before anything takes minutes. The
+machine takes the versions you push, so it takes only a version your
+administrator key proves, and the build proves this one with it: the
+passphrase opens the key.
+
+Then it shows its route, every step it is going to take, and works through
+them one line each. The first build fetches Debian's packages
 into the build cache, so it takes several minutes. The next build of the same
 project reuses what it can. At the end, the summary names the files the build
 wrote beside the project:

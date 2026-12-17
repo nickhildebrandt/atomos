@@ -12,7 +12,8 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{build_from, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
-use super::vm::{changed_in_its_project, edited};
+use super::vm::changed_in_its_project;
+use crate::common::fixtures::edited;
 
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
 /// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
@@ -64,13 +65,17 @@ pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (
 /// in -- and root, by the key its build made it: the machine, the port its
 /// SSH is reached at, and `ada`'s key.
 pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
-    a_machine_of_its_project_to_log_in_to(at, |_| ())
+    a_machine_of_its_project_to_log_in_to(at, 1024, |_| ())
 }
 
-/// [`a_machine_to_log_in_to`], its project in `at` changed by `told` before
-/// the build: what else it holds -- a machine beside, its administrators.
+/// [`a_machine_to_log_in_to`], booted with `memory` MiB, its project in `at`
+/// changed by `told` before the build: what else it holds -- a machine
+/// beside, its administrators. A machine of a project with an administrator
+/// is held to the memory its image needs (decision 0099), which a gibibyte
+/// is less than.
 pub(crate) fn a_machine_of_its_project_to_log_in_to(
     at: &Path,
+    memory: u32,
     told: impl FnOnce(&Path),
 ) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
@@ -96,7 +101,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             &enrolled_firmware(&at.join("keys"), at),
             Disk::of(&started_from(at)).asked(at),
             at,
-            1024,
+            memory,
             &[Card {
                 mac: "52:54:00:00:04:02",
                 netdev,

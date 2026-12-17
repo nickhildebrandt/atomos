@@ -38,7 +38,6 @@ atomos-image = { workspace = true }
 atomos-ingress = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
-atomos-mounts = { workspace = true }
 atomos-oci = { workspace = true }
 atomos-template = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test

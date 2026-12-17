@@ -70,6 +70,7 @@
 
 mod kept;
 mod subordinate;
+mod system;
 pub(crate) mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -140,9 +141,10 @@ const ASKING: &str = "asking";
 /// the packages that look at the machine. `/proc` is the programs' own, and
 /// shows only their processes -- mounted by their own process, so it is in
 /// [`runner`]; `/dev` is a handful of devices on a filesystem of its own
-/// rather than the build machine's whole `/dev`; `/sys` is the machine's,
-/// read-only. None of it is in the upper layer, because a mount is not a
-/// change to the tree it is mounted on.
+/// rather than the build machine's whole `/dev`; `/sys` is an empty
+/// filesystem of the sandbox's own, read-only ([`system`]). None of it is in
+/// the upper layer, because a mount is not a change to the tree it is
+/// mounted on.
 const MOUNTS: &[&str] = &["sys", "dev"];
 
 /// The devices a `/dev` of the sandbox's own carries: the build machine's,
@@ -1915,14 +1917,11 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
     let root = lay_the_overlay(root)?;
     let root = root.as_path();
 
-    // Recursive, because /sys has filesystems mounted inside it and half of
-    // one is worse than none; read-only, because a package has nothing to
-    // tell the build machine's kernel -- all the way down, the cgroups the
-    // build runs in among them, which a script could otherwise freeze.
-    let sys = place(root, "sys")?;
-    rustix::mount::mount_bind_recursive("/sys", &sys)
-        .map_err(failed("/sys could not be bound into the tree".to_owned()))?;
-    read_only_all_the_way_down(&sys)?;
+    // An empty /sys of the sandbox's own, read-only, because a package has
+    // nothing to tell the build machine's kernel, and nothing of the
+    // machine's to read: no cgroups of the build's, which a script could
+    // otherwise freeze, no debugfs, no tracefs, no devices.
+    system::a_sys_of_its_own(&place(root, "sys")?)?;
 
     let dev = place(root, "dev")?;
     a_dev_of_its_own(&dev)?;
@@ -1931,37 +1930,6 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
 
     let (cached, made) = bind_the_package_cache(work, root)?;
     Ok((root.to_path_buf(), Mounted { cached, made }))
-}
-
-/// Make every mount at or below a place read-only: a recursive bind is
-/// recursive, and a remount of its top is not.
-///
-/// Each with the flags it carries, as the mount table says them: in a user
-/// namespace they are locked, and a remount that leaves one out is refused.
-fn read_only_all_the_way_down(place: &Path) -> Result<(), Error> {
-    let place =
-        std::fs::canonicalize(place).or_unavailable("/sys in the tree could not be found again")?;
-    let table = atomos_mounts::table().or_unavailable("the mount table could not be read")?;
-    for mount in table.iter().filter(|mount| mount.point.starts_with(&place)) {
-        let mut flags = rustix::mount::MountFlags::BIND | rustix::mount::MountFlags::RDONLY;
-        for option in &mount.options {
-            flags |= match option.as_str() {
-                "nosuid" => rustix::mount::MountFlags::NOSUID,
-                "nodev" => rustix::mount::MountFlags::NODEV,
-                "noexec" => rustix::mount::MountFlags::NOEXEC,
-                "noatime" => rustix::mount::MountFlags::NOATIME,
-                "nodiratime" => rustix::mount::MountFlags::NODIRATIME,
-                "relatime" => rustix::mount::MountFlags::RELATIME,
-                "strictatime" => rustix::mount::MountFlags::STRICTATIME,
-                _ => rustix::mount::MountFlags::empty(),
-            };
-        }
-        rustix::mount::mount_remount(&mount.point, flags, "").or_unavailable(format_args!(
-            "{} could not be made read-only in the tree",
-            mount.point.display()
-        ))?;
-    }
-    Ok(())
 }
 
 /// Lay the tree kept on disk under a fresh upper layer, and answer where the

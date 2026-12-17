@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::edited;
+use crate::common::fixtures::{bounded_updated_by_stick, edited};
 
 /// The account an administrator who holds `diagnostics` logs in to.
 pub(crate) const DIAGNOSTICS: &str = "atomos-diagnostics";
@@ -48,36 +48,16 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
         ),
     )
     .expect("a writable project");
-    // A project with an administrator signs versions (decision 0098); this
-    // one is booted from its first build and pushed none, its vault opened
-    // at no boot, so no receiver runs and the stick is acknowledged.
+    // A project with an administrator signs versions (decision 0098): the
+    // form of bounded such a project builds.
     let machine = at.join("bounded.atomos.yaml");
     let text = std::fs::read_to_string(&machine).expect("the machine");
-    std::fs::write(
-        &machine,
-        edited(
-            &text,
-            "acknowledge:\n",
-            "acknowledge:\n  - warning: updates-by-stick-alone\n    because: the test boots the \
-             first build and pushes no version to it\n",
-        ),
-    )
-    .expect("a writable machine");
+    std::fs::write(&machine, bounded_updated_by_stick(&text)).expect("a writable machine");
     std::fs::copy(&machine, at.join("elsewhere.atomos.yaml")).expect("the machine beside");
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            at.as_os_str(),
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    super::vaulted::admitted(at.as_os_str());
     let diagnosing = Diagnosing {
-        here: admitted(at, "dora", "bounded"),
-        elsewhere: admitted(at, "erin", "elsewhere"),
+        here: admitted_holding_diagnostics(at, "dora", "bounded"),
+        elsewhere: admitted_holding_diagnostics(at, "erin", "elsewhere"),
     };
     let listed = std::fs::read_to_string(&project).expect("the project");
     assert!(
@@ -90,7 +70,7 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
 
 /// `name`, admitted by `tester` to `diagnostics` on the machine `machine`
 /// of the project in `at`, by a key made for them in `at`: its private half.
-fn admitted(at: &Path, name: &str, machine: &str) -> PathBuf {
+fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf {
     let key = at.join(format!("{name}.key"));
     let made = Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", ""])

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use super::booted::{reported, tail};
 use super::building::built_answering;
 use super::kept::vault_secret;
-use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::{assembled, changed_in_its_project, edited};
+use super::vaulted::{PASSPHRASE, admitted};
+use super::vm::{assembled, changed_in_its_project};
 
 /// A gateway with three networks, each on a card of its own, the cards in the
 /// PCI slots its configuration names them by.
@@ -49,17 +49,6 @@ const UNTRUE: [(&str, &str); 4] = [
     ),
 ];
 
-/// What the gateway the prober asks has beside its domain, under which it
-/// serves its clock over NTS with a certificate the internal CA's root in its
-/// vault vouches for, and the vault, opened at boot from the hypervisor's
-/// credential (Q-263, Q-278), which its file says itself: a `WireGuard`
-/// access beside the private network's wire (Q-132), a camera whose address
-/// the wire answers for, which only a host on the wire can ask -- the
-/// private network's tunnel, which its project declares with it.
-const GATEWAY_WIREGUARD: &str = "    wireguard:\n      peers:\n        - name: camera-lobby\n          \
-                                 address: 192.168.10.30\n          key: \
-                                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
-
 /// The gateway with its clock and its `WireGuard` access, written into `at`
 /// as its project, with its vault made as an operator makes it -- the
 /// access's server key and the internal CA's root are the build's to make:
@@ -68,24 +57,13 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     let configuration = changed_in_its_project(at, GATEWAY_CONFIGURATION, |fixture| fixture);
     let project = at.join(atomos_config::project::FILE);
     let declared = std::fs::read_to_string(&project).expect("the project");
-    let private = "  - name: private\n";
     std::fs::write(
         &project,
-        edited(&declared, private, &format!("{private}{GATEWAY_WIREGUARD}")),
+        crate::common::fixtures::gateway_project_with_wireguard(&declared),
     )
     .expect("the project, with the tunnel");
     let named = configuration.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            named,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(named);
     configuration
 }
 
@@ -99,17 +77,7 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
 pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |fixture| fixture);
     let project = at.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            project,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(project);
     built_answering(
         at,
         &gateway.display().to_string(),

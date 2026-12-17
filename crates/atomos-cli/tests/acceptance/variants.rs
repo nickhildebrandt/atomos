@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::atomos_test::{atomos_test_told, release_tier};
 use super::booted::tail;
-use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
 
 /// How many variants the release tier boots at once, each a machine and its
 /// prober, beside the acceptance tests the stage runs at once.
@@ -115,17 +115,7 @@ pub(crate) fn booted(
     let config = assembled_variant(variant);
     if config.vault.is_some() {
         let named = configuration.as_os_str();
-        atomos_typed(
-            &[
-                "admin".as_ref(),
-                "init".as_ref(),
-                named,
-                "tester".as_ref(),
-                "--mail".as_ref(),
-                "tester@example.org".as_ref(),
-            ],
-            &[PASSPHRASE, PASSPHRASE],
-        );
+        admitted(named);
         let entries: std::collections::BTreeSet<String> = config
             .references()
             .iter()

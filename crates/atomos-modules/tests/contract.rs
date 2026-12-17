@@ -948,13 +948,22 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
     found
 }
 
-/// Every machine of a project, assembled as `atomos validate` assembles it.
+/// Every machine of a project, assembled as `atomos validate` assembles it
+/// -- a fixture of atomos-cli's as its tests build it, with an
+/// administrator admitted where they admit one.
 fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)> {
     use atomos_config::project;
     let read = |path: &Path| std::fs::read_to_string(path).expect("readable");
     let shown = format!("{}/{}", directory.display(), project::FILE);
-    let read_project =
-        project::read(&shown, &read(&directory.join(project::FILE))).expect("the project reads");
+    let file = directory.join(project::FILE);
+    let source = if shown.contains("/atomos-cli/data/machines/")
+        && common::administrators::admitted_in_its_tests(&file)
+    {
+        common::administrators::admitted(&read(&file))
+    } else {
+        read(&file)
+    };
+    let read_project = project::read(&shown, &source).expect("the project reads");
     let machines = read_project
         .machines
         .iter()

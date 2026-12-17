@@ -11,7 +11,7 @@ use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
 
 use super::booted::tail;
-use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::in_its_project;
 
 /// A virtual machine that keeps its SSH host key in its vault.
@@ -29,17 +29,7 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
         changed(std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture")),
     )
     .expect("a writable configuration");
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            at.as_os_str(),
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(at.as_os_str());
     configuration
 }
 
@@ -47,7 +37,7 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
 /// machine's own passphrase, which its hypervisor is handed.
 pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
     use std::io::Write as _;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let mut child = Command::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["--yes", "vault", "show"])
         .arg(project)

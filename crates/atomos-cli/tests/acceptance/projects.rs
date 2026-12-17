@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vaulted::admitted;
 
 /// A project of two machines on one network, a router and a desk (round 15,
 /// docs/planning/the-project-test-world.md).
@@ -77,16 +77,6 @@ pub(crate) fn with_its_vault(fixture: &str, files: &[&str], at: &Path) -> PathBu
         std::fs::copy(Path::new(fixture).join(file), at.join(file)).expect("the fixture");
     }
     let vault = at.as_os_str();
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            vault,
-            "tester".as_ref(),
-            "--mail".as_ref(),
-            "tester@example.org".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
+    admitted(vault);
     at.to_owned()
 }

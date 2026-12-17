@@ -29,7 +29,9 @@ where one is wrong. What it holds:
   clone` names the workspace's `repository` with `.git`: the runner hands
   the machine the commit under test under exactly that address.
 - *The programs built are the release's.* A `cargo build` that names
-  packages names those ci/release-package.sh packages, each once.
+  packages names the packages of the programs a release ships, each once:
+  ci/release-flags.sh's one list, which `check` reads on its standard
+  input as `release_programs` writes it, a package and its program a line.
 - *The status is the roadmap's.* Every row of the table under `## Status`
   is `| <capability> | <status> <!-- roadmap: <id> ... --> |`: each id a
   row of docs/planning/roadmap.md, and the status what their share done
@@ -47,7 +49,7 @@ import sys
 README = "README.md"
 ROADMAP = "docs/planning/roadmap.md"
 MANIFEST = "Cargo.toml"
-PACKAGER = "ci/release-package.sh"
+SHIPPED = "ci/release-flags.sh"
 
 # The steps a new Debian 13 machine runs, in the README's order: the source
 # fetched, the host set up, the programs built, the package made and
@@ -145,10 +147,11 @@ def workspace_repository(manifest):
     return None
 
 
-def packaged(script):
-    """The packages ci/release-package.sh makes the release of."""
-    match = re.search(r"^PROGRAMS=\(([^)]*)\)", script, re.M)
-    return match.group(1).split() if match else []
+def shipped(listed):
+    """The packages of the programs a release ships, from `listed`: the
+    lines ci/release-flags.sh's `release_programs` writes, a package and its
+    program each."""
+    return [line.split()[0] for line in listed.splitlines() if line.strip()]
 
 
 def roadmap_done(text):
@@ -221,7 +224,7 @@ def findings(readme, exists, repository, programs, roadmap):
             if words[:2] == ["cargo", "build"] and "-p" in words:
                 named = [words[index + 1] for index, word in enumerate(words[:-1]) if word == "-p"]
                 if sorted(named) != sorted(programs) or len(set(named)) != len(named):
-                    wrong.append(f"{README}:{number}: `cargo build` builds {' '.join(named)}, and the release's programs are {' '.join(programs)} ({PACKAGER})")
+                    wrong.append(f"{README}:{number}: `cargo build` builds {' '.join(named)}, and the release's programs are {' '.join(programs)} ({SHIPPED})")
 
     # The status table.
     heading = next((index for index, line in enumerate(lines) if line == "## Status"), None)
@@ -341,7 +344,7 @@ FIXED = [
     (GOOD.replace("https://example.org/x.git", "https://elsewhere.org/x.git"),
      ["README.md:7: `git clone https://elsewhere.org/x.git` fetches from elsewhere than the workspace's repository, https://example.org/x.git"]),
     (GOOD.replace("-p one -p two", "-p one"),
-     ["README.md:18: `cargo build` builds one, and the release's programs are one two (ci/release-package.sh)"]),
+     ["README.md:18: `cargo build` builds one, and the release's programs are one two (ci/release-flags.sh)"]),
     (GOOD.replace("| Half | In progress", "| Half | Available"),
      ["README.md:32: says Available, and its roadmap items (M1.1 100 %, M1.3 0 %) make it In progress"]),
     (GOOD.replace("| None | Planned", "| None | Soon"),
@@ -405,7 +408,7 @@ def main(argv):
         readme,
         lambda path: os.path.exists(os.path.join(root, path)),
         repository,
-        packaged(read(root, PACKAGER)),
+        shipped(sys.stdin.read()),
         roadmap_done(read(root, ROADMAP)),
     )
     for line in found:

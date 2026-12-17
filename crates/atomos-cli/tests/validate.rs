@@ -7,6 +7,13 @@
 
 use std::process::Command;
 
+#[expect(
+    dead_code,
+    reason = "the fixtures, their forms and the shared administrator alone: this target runs \
+              `validate`"
+)]
+mod common;
+
 fn atomos() -> Command {
     let mut atomos = Command::new(env!("CARGO_BIN_EXE_atomos"));
     atomos.env(
@@ -105,9 +112,19 @@ fn the_studio_validates_each_machine_told_of_the_others() {
 fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     // Q-454: the pool that `holds: backups` makes its machine the site's
     // hub, which pulls every other machine of the site with a pool, and
-    // each machine says who pulls it.
+    // each machine says who pulls it. Its machines take the versions an
+    // administrator pushes, so it is read as its tests build it: with one
+    // admitted.
+    let temporary = directory("backup");
+    let administrator = an_administrator(temporary.path());
+    let project = copied(
+        std::path::Path::new("data/machines/backup"),
+        &temporary.path().join("backup"),
+        Some(&administrator),
+    );
     let out = atomos()
-        .args(["validate", "data/machines/backup"])
+        .arg("validate")
+        .arg(&project)
         .output()
         .expect("run");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -124,6 +141,190 @@ fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     ] {
         assert!(stdout.contains(said), "{said}: {stdout}");
     }
+}
+
+/// A directory of one test's own, gone when the test is.
+fn directory(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-cli-validate-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// An administrator admitted to a project, as `atomos admin init` writes
+/// one into the project's file, with a key of its own made in `at`: the
+/// lines from `administrators:` on, to put into another project's file.
+fn an_administrator(at: &std::path::Path) -> String {
+    let project = copied(
+        std::path::Path::new("data/machines/tested"),
+        &at.join("administered"),
+        None,
+    );
+    common::administrator::admitted_at(
+        &at.join("administrator/id_atomos"),
+        project.as_os_str(),
+        "a passphrase for a test of the fixtures",
+    );
+    let file = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("the project");
+    let (_, administrators) = file
+        .split_once("\nadministrators:")
+        .expect("the administrator admitted");
+    format!("\nadministrators:{administrators}")
+}
+
+/// The fixture project in `fixture` copied into `at`, every file of it,
+/// with `administrator` -- [`an_administrator`] -- admitted where one is
+/// given: the project's directory.
+fn copied(
+    fixture: &std::path::Path,
+    at: &std::path::Path,
+    administrator: Option<&str>,
+) -> std::path::PathBuf {
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    for entry in std::fs::read_dir(fixture).expect("the fixture") {
+        let path = entry.expect("an entry").path();
+        std::fs::copy(&path, at.join(path.file_name().expect("a name"))).expect("copied");
+    }
+    if let Some(administrator) = administrator {
+        let file = at.join("atomos.project.yaml");
+        let project = std::fs::read_to_string(&file).expect("the project");
+        assert!(
+            !project.contains("\nadministrators:"),
+            "{} admits one already",
+            fixture.display()
+        );
+        std::fs::write(&file, format!("{project}{administrator}")).expect("written");
+    }
+    at.to_owned()
+}
+
+/// `atomos validate` of the project in `project`, which holds `machines`
+/// machines: each said valid, or what it said.
+fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
+    let out = atomos().arg("validate").arg(project).output().expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if out.status.success() && stdout.matches("Configuration valid").count() == machines {
+        Ok(())
+    } else {
+        Err(format!("{stdout}{}", String::from_utf8_lossy(&out.stderr)))
+    }
+}
+
+/// The machines' files of the project in `project`.
+fn machines_of(project: &std::path::Path) -> Vec<String> {
+    let mut machines: Vec<String> = std::fs::read_dir(project)
+        .expect("the project")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.ends_with(".atomos.yaml"))
+        .collect();
+    machines.sort();
+    machines
+}
+
+#[test]
+fn every_acceptance_fixture_validates_as_its_tests_build_it() {
+    // A fixture a stage-3 test builds is checked here, in seconds: with an
+    // administrator admitted -- as most of those tests admit one, and as
+    // decision 0098 has every machine of such a project take pushed
+    // versions, one no network reaches them on refused until acknowledged,
+    // which three fixtures were at stage 3 (2026-12-17) -- but those built
+    // without one; and as it is, as other tests read it (atomos-config's
+    // breakers, every fixture, which admit an administrator where the
+    // fixture writes `updates`); and as each test changes it before it
+    // builds it ([`common::fixtures::FORMS`]), admitted.
+    use common::fixtures::{FORMS, built_without_an_administrator};
+
+    let temporary = directory("fixtures");
+    let administrator = an_administrator(temporary.path());
+    let mut fixtures: Vec<std::path::PathBuf> = std::fs::read_dir("data/machines")
+        .expect("the fixtures")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.is_dir())
+        .collect();
+    fixtures.sort();
+    let name = |fixture: &std::path::Path| {
+        fixture
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a name")
+            .to_owned()
+    };
+    let unadministered = built_without_an_administrator();
+    assert!(!unadministered.is_empty(), "the list is read");
+    for (alone, project_name, _) in &unadministered {
+        let project = std::fs::read_to_string(format!("data/machines/{alone}/atomos.project.yaml"))
+            .unwrap_or_else(|_| panic!("{alone} is no fixture"));
+        assert!(
+            project.contains(&format!("\nname: {project_name}\n")),
+            "{alone}'s project is not called {project_name}"
+        );
+    }
+    let mut refused = Vec::new();
+    for fixture in &fixtures {
+        let machines = machines_of(fixture);
+        let alone = unadministered
+            .iter()
+            .any(|(alone, _, _)| *alone == name(fixture));
+        let pushed = machines.iter().any(|machine| {
+            std::fs::read_to_string(fixture.join(machine))
+                .expect("the machine")
+                .contains("\nupdates:")
+        });
+        for (state, admitted) in [("as it is", false), ("admitted", true)] {
+            if (admitted && alone) || (!admitted && pushed) {
+                continue;
+            }
+            let project = copied(
+                fixture,
+                &temporary.path().join(format!("{}-{state}", name(fixture))),
+                admitted.then_some(administrator.as_str()),
+            );
+            if let Err(why) = validates(&project, machines.len()) {
+                refused.push(format!("{} {state}:\n{why}", fixture.display()));
+            }
+        }
+    }
+    for (index, form) in FORMS.iter().enumerate() {
+        let project = copied(
+            &std::path::Path::new("data/machines").join(form.fixture),
+            &temporary.path().join(format!("form-{index}")),
+            Some(administrator.as_str()),
+        );
+        if let Some((machine, change)) = form.machine {
+            let file = project.join(machine);
+            let text = std::fs::read_to_string(&file).expect("the machine");
+            std::fs::write(&file, change(&text)).expect("the machine, changed");
+        }
+        if let Some(change) = form.project {
+            let file = project.join("atomos.project.yaml");
+            let text = std::fs::read_to_string(&file).expect("the project");
+            std::fs::write(&file, change(&text)).expect("the project, changed");
+        }
+        if let Err(why) = validates(&project, machines_of(&project).len()) {
+            refused.push(format!("{}:\n{why}", form.name));
+        }
+    }
+    // The prober's, which is no project's: the one machine of a project
+    // that declares nothing else, as the tests build it.
+    let prober = temporary.path().join("prober");
+    std::fs::create_dir_all(&prober).expect("a directory for the prober");
+    std::fs::write(
+        prober.join("atomos.project.yaml"),
+        "name: prober\nmachines:\n  - name: prober\n    instances: one\n",
+    )
+    .expect("its project");
+    std::fs::copy("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
+        .expect("the prober");
+    if let Err(why) = validates(&prober, 1) {
+        refused.push(format!("the prober:\n{why}"));
+    }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
 #[test]
@@ -592,9 +793,21 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
     let said = String::from_utf8_lossy(&unknown.stderr);
     assert!(!unknown.status.success());
     assert!(
-        said.contains("no machine called \"printer\"") && said.contains("gw, files"),
+        said.contains(
+            "\"printer\" is no file here, and ./atomos.project.yaml has no machine called so"
+        ) && said.contains("gw, files"),
         "{said}"
     );
+    // An image named before the build that makes it: no machine of that
+    // name, nor a file, which is said as well.
+    let image = atomos()
+        .args(["validate", "gw.qcow2"])
+        .current_dir(at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&image.stderr);
+    assert!(!image.status.success());
+    assert!(said.contains("\"gw.qcow2\" is no file here"), "{said}");
 
     let named = atomos()
         .args(["build", "--output", "x"])

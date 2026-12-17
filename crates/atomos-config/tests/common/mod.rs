@@ -9,6 +9,7 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod administrators;
 pub(crate) mod claims;
 pub(crate) mod projects;
 pub(crate) mod refusals;
@@ -22,11 +23,14 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
     // Each by its path, which ci/affected.py reads to test this crate
     // again when one of them changes (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = projects(&here.join("../../examples"));
+    let mut found = projects(&here.join("../../examples"), false);
     // The reference project, which writes every field (M3.8).
-    found.extend(projects(&here.join("../../docs/schema")));
+    found.extend(projects(&here.join("../../docs/schema"), false));
+    // The acceptance tests' fixtures, each with an administrator admitted,
+    // as their tests build them.
     found.extend(projects(
         &here.join("../../crates/atomos-cli/data/machines"),
+        true,
     ));
     // The manual's listings, a directory of projects for each part of it;
     // those under `refused/` are mistakes a page shows refused (§8a).
@@ -38,7 +42,7 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
         .collect();
     listings.sort();
     for directory in listings {
-        found.extend(projects(&directory));
+        found.extend(projects(&directory, false));
     }
     for (directory, extension) in [
         ("../../crates/atomos-cli/data/machines", "yaml"),
@@ -181,8 +185,9 @@ pub(crate) fn documented_in(
 /// Every machine of every project in a directory of `root` -- the examples,
 /// the acceptance tests' fixtures -- assembled as `atomos validate` assembles
 /// it, each called by its project's directory and its file:
-/// `office/gw01.atomos.yaml`.
-fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
+/// `office/gw01.atomos.yaml`. With an administrator admitted to each
+/// ([`administrators::admitted`]) where `admitting`.
+fn projects(root: &Path, admitting: bool) -> Vec<(String, atomos_config::schema::Config)> {
     use atomos_config::project;
     let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
         .expect("a directory of projects")
@@ -195,7 +200,10 @@ fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
     for directory in directories {
         let name = directory.file_name().unwrap_or_default().to_string_lossy();
         let shown = format!("{name}/{}", project::FILE);
-        let source = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
+        let mut source = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
+        if admitting && administrators::admitted_in_its_tests(&directory.join(project::FILE)) {
+            source = administrators::admitted(&source);
+        }
         let read = project::read(&shown, &source).unwrap_or_else(|error| {
             panic!(
                 "{shown} does not check out: {}",

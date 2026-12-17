@@ -16,3 +16,10 @@ networks:
 
 vault:
   unlock: hypervisor
+
+# Its one network is its provider's line, which the internet reaches into:
+# no receiver is derived there (decision 0098), and one named there would
+# answer the internet. So it takes its versions by its stick.
+acknowledge:
+  - warning: updates-by-stick-alone
+    because: its one network is its provider's line, where a receiver of pushed versions would answer the internet

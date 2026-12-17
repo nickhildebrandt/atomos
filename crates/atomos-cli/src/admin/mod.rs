@@ -156,7 +156,10 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool)> {
 /// public key beside it as `<file>.pub` -- the private one written whole
 /// beside it first and linked into place, never over another: answers
 /// whether it was kept, which it is not where a key is there already, made
-/// meanwhile by another command.
+/// meanwhile by another command. The public one is put in place whole, and
+/// only once the private one is there: whoever finds `<file>.pub` finds the
+/// pair, never half of one, and never the public half of a key that lost the
+/// race to another's.
 fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool> {
     use std::io::Write as _;
     use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -189,7 +192,14 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool> {
         linked => linked.with_context(|| format!("writing {}", file.display()))?,
     }
     let public_file = public_file(file);
-    std::fs::write(&public_file, format!("{public}\n"))
+    let mut partial = public_file.as_os_str().to_owned();
+    partial.push(format!(".{}.partial", std::process::id()));
+    let partial = PathBuf::from(partial);
+    std::fs::write(&partial, format!("{public}\n"))
+        .and_then(|()| std::fs::rename(&partial, &public_file))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&partial);
+        })
         .context(format!("writing {}", public_file.display()))?;
     Ok(true)
 }
@@ -1578,14 +1588,49 @@ mod tests {
         let file = at.path().join("ssh/id_atomos");
         let public = entry("ada").key;
         assert!(keep_key(&file, "the first", &public).expect("kept"));
-        assert!(!keep_key(&file, "the second", &public).expect("not kept"));
+        // The second, made meanwhile with a key of its own: neither of its
+        // halves replaces the first's.
+        let other = entry("bert").key;
+        assert!(!keep_key(&file, "the second", &other).expect("not kept"));
         assert_eq!(std::fs::read_to_string(&file).expect("read"), "the first");
         assert_eq!(
             std::fs::read_to_string(public_file(&file)).expect("read"),
             format!("{public}\n")
         );
+        // Nothing written on the way is left beside them.
+        let mut left: Vec<String> = std::fs::read_dir(at.path().join("ssh"))
+            .expect("the directory")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        left.sort();
+        assert_eq!(left, ["id_atomos", "id_atomos.pub"]);
         let refused = keep_key(&at.path().join("ssh/id_atomos.pub/x"), "x", &public);
         assert!(refused.is_err());
+        // A public half that cannot be put in place -- a directory where it
+        // goes -- is said, naming it.
+        let blocked = at.path().join("blocked/id_atomos");
+        std::fs::create_dir_all(public_file(&blocked).join("in")).expect("a directory");
+        let refused = keep_key(&blocked, "x", &public).expect_err("no place for it");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(said.contains("id_atomos.pub"), "{said}");
+        let mut left: Vec<String> = std::fs::read_dir(at.path().join("blocked"))
+            .expect("the directory")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        left.sort();
+        assert_eq!(left, ["id_atomos", "id_atomos.pub"]);
     }
 
     #[test]

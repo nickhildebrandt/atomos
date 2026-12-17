@@ -820,9 +820,11 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
     let binary = std::fs::read(&path).with_context(|| {
         format!(
             "cannot read {program} at {}: a release puts it beside this program; a working copy \
-             builds it with `cargo build -p {program} --release`, or --{} says where it is",
+             builds it with `cargo build -p {program} --release`{}",
             path.display(),
-            program.trim_start_matches("atomos-")
+            option_of(program).map_or_else(String::new, |option| format!(
+                ", or --{option} says where it is"
+            ))
         )
     })?;
 
@@ -835,6 +837,28 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
         );
     }
     Ok(binary)
+}
+
+/// The option a command is told where `program` is with: the one whose help
+/// says it defaults to `program` beside this program -- the grammar's own
+/// word, which `tests/released.rs` holds every such option to -- or none,
+/// where no command takes one.
+fn option_of(program: &str) -> Option<String> {
+    use clap::CommandFactory as _;
+
+    let named = format!("`{program}` beside this program");
+    let grammar = atomos_cli::arguments::Cli::command();
+    grammar
+        .get_subcommands()
+        .flat_map(clap::Command::get_arguments)
+        .find(|argument| {
+            argument
+                .get_long_help()
+                .or_else(|| argument.get_help())
+                .is_some_and(|help| help.to_string().contains(&named))
+        })
+        .and_then(clap::Arg::get_long)
+        .map(str::to_owned)
 }
 
 /// What a release calls the program that becomes PID 1.

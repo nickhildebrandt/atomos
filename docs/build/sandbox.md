@@ -270,10 +270,25 @@ view, so anything it could reach would be theirs to lose.
   names: Debian's `console-setup` writes a script for every `/dev/tty[1-6]` it
   finds, and finding the build machine's made an image depend on the machine
   it was built on.
-- **The machine's `/sys`, read-only all the way down** — every filesystem
-  mounted inside it too, the cgroups the build runs in among them, which a
-  script could otherwise freeze or kill — for the packages that look at the
-  machine.
+- **An empty `/sys` of its own, read-only** — a tmpfs with nothing in it
+  and room for nothing, mounted without set-user-ID programs, devices or
+  programs. Nothing of the build machine's is there: not the cgroups the
+  build runs in, which a script could otherwise freeze or kill, not debugfs
+  or tracefs, not its devices -- its maker, model and firmware's version,
+  its disks and processors, which a script could write into an image -- and
+  not its network's interfaces. It once was the machine's `/sys`, bound in
+  and made read-only a mount at a time; a mount below a directory the person
+  building may not enter cannot be, and tracefs under a debugfs of mode
+  0700 — wherever debugging tools are in use — stopped every build there
+  (2026-12-17). A sysfs of the sandbox's own network namespace, as an OCI
+  runtime mounts one, was the step between: the kernel mounts one in a user
+  namespace only where the machine's own is in sight whole, which a
+  container's masks of `/sys/firmware` refuse, and it still shows the
+  machine's devices. An empty one depends on nothing of the machine's: the
+  images of four representative configurations are the same bytes built
+  with it, with a sysfs of the sandbox's own and with the machine's bound in
+  ([measurement 0099](../measurements/0099-an-empty-sys-in-the-build-sandbox.md)),
+  so no package's script reads `/sys` for anything that goes into an image.
 - **No terminal.** The programs' process is a session of its own, so
   `/dev/tty` is nobody's: the terminal the build was started from is not one
   a script can write escape sequences to or read a person's keys from.
@@ -292,8 +307,12 @@ view, so anything it could reach would be theirs to lose.
 
 Tests run a shell inside and assert each of these: that the one network
 interface it sees is the loopback, how many processes it sees
-and that none of their roots leads out, what `/dev` holds, that everything
-under `/sys` is mounted read-only and no terminal is reachable, that a link
+and that none of their roots leads out, what `/dev` holds, that `/sys` is
+one read-only filesystem with nothing in it -- and, in namespaces of a test's
+own, that the sandbox's own code mounts it where a mount below the machine's
+`/sys` cannot be entered and `/sys/firmware` is masked, which the machine's
+bound in and a sysfs of the sandbox's own both fail on --
+that no terminal is reachable, that a link
 where `/proc` goes is refused, and that a link to a directory outside the
 tree — replaced by a directory, by a program or by a module between two runs,
 or left where the package cache was bound — leaves a setuid file there as it

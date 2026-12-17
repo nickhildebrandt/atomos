@@ -14,13 +14,15 @@
 //!
 //! Then the ways a test builds a configuration on it, the sandboxes it builds
 //! with ([`sandboxes`]), reading the files back ([`files`]), and the units
-//! the unit module renders ([`units`]).
+//! the unit module renders ([`units`]), and an administrator admitted to
+//! a fixture of atomos-cli's as its tests admit one ([`administrators`]).
 
 #![expect(
     dead_code,
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod administrators;
 pub(crate) mod debian;
 pub(crate) mod files;
 pub(crate) mod oracle;

@@ -23,6 +23,7 @@
 //! network's own range, on one the internet is behind and does not reach into
 //! (Q-330) — and a neighbour with an address of its own beside a static one.
 
+mod arrival;
 mod audits;
 pub(crate) mod crossing;
 mod dhcp;
@@ -395,6 +396,10 @@ struct Prober {
     /// networks: one it lets through, as a route open to every port is
     /// crossed on the echo port.
     narrowed: BTreeMap<(String, String), String>,
+    /// Each network the machine was not there on when the prober stood
+    /// there and waited for it ([`arrival`]), and why: every claim asked of
+    /// it there answers so.
+    absent: BTreeMap<String, String>,
     /// What runs for as long as the prober does: the listeners, the
     /// provider, the clock, each stopped when it is dropped.
     running: Vec<Running>,
@@ -546,6 +551,9 @@ impl Prober {
         let Some(address) = self.targets.get(on).copied() else {
             return Err(format!("the machine's address on {on} is not known"));
         };
+        if let Some(why) = self.absent.get(on) {
+            return Err(why.clone());
+        }
         Ok((from, address))
     }
 
@@ -1095,6 +1103,7 @@ mod tests {
             leased: BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
+            absent: BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
@@ -1117,6 +1126,42 @@ mod tests {
         let started = clock.now();
         asked_round(&standing_nowhere(), &claims, &clock, false);
         assert_eq!(clock.now() - started, SETTLING);
+    }
+
+    #[test]
+    fn a_machine_that_never_arrived_on_a_network_is_asked_nothing_there() {
+        // The machine at its fixed address on the lab, beside the prober,
+        // never answered for it there (H1): what is asked of it there says
+        // so -- that nothing answers, of a machine that is not there, is no
+        // answer -- and what is asked of it elsewhere is asked.
+        let wire = Wire {
+            network: "private".to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let mut prober = standing(sides);
+        let machine = Ipv4Addr::new(192, 168, 10, 1);
+        prober.targets.insert("private".to_owned(), machine);
+        prober
+            .targets
+            .insert("lab".to_owned(), Ipv4Addr::new(10, 9, 0, 20));
+        assert_eq!(
+            prober.approach("private", "private").map(|(_, at)| at),
+            Ok(machine)
+        );
+        prober.absent.insert(
+            "lab".to_owned(),
+            "the machine was not there at 10.9.0.20 on lab".to_owned(),
+        );
+        assert_eq!(
+            prober.approach("private", "lab").map(|(_, at)| at),
+            Err("the machine was not there at 10.9.0.20 on lab".to_owned())
+        );
+        assert_eq!(
+            prober.approach("private", "private").map(|(_, at)| at),
+            Ok(machine)
+        );
     }
 
     #[test]
@@ -1297,6 +1342,7 @@ mod tests {
             leased: std::collections::BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: std::collections::BTreeMap::new(),
+            absent: std::collections::BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,

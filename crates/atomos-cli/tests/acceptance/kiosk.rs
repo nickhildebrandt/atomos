@@ -14,7 +14,8 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::vm::{edited, in_its_project};
+use super::vm::in_its_project;
+use crate::common::fixtures::edited;
 
 /// The kiosk example: an installed machine that shows one page.
 const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";

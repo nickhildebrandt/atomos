@@ -10,7 +10,7 @@ use std::time::Duration;
 use atomos_pppoe::{Concentrator, Proof};
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
-use super::building::{every_machine_keyed, shipped, signing_keys};
+use super::building::{every_machine_keyed, every_program, signing_keys};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
@@ -176,23 +176,14 @@ pub(crate) fn atomos_test_run(
     use std::io::Write as _;
     shared_with_every_test(&at.join("cache"));
     keyed(image, arguments);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let mut child = Command::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)
         .arg("test")
         .arg(image)
         .arg("--cache")
         .arg(at.join("cache"))
-        .arg("--init")
-        .arg(shipped("atomos-init"))
-        .arg("--testd")
-        .arg(shipped("atomos-testd"))
-        .arg("--pools")
-        .arg(shipped("atomos-pools"))
-        .arg("--threats")
-        .arg(shipped("atomos-feeds"))
-        .arg("--ingress")
-        .arg(shipped("atomos-ingress"))
+        .args(every_program("test"))
         .args(arguments)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
