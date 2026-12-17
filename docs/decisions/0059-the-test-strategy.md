@@ -5,6 +5,11 @@ stages, their triggers and scope, the roles, fuzzing and mutation on the
 server alone; the refinements marked as the builder's are his process
 decisions; **targeted acceptance tests per block are a proposal, not
 decided**; the pipeline not yet reworked to it (M0.20, M0.38) ·
+**amended 2026-12-17** by voice (Q-516): where each stage runs -- the
+development machine boots no virtual machine; a build VM runs every test
+that boots one, a block's own QEMU tests before handover and stage 3's
+acceptance tests; the test laptop makes the releases and the nightly
+builds alone ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10
 
@@ -57,8 +62,8 @@ minutes the hard bound. It compiles nothing.
 ### Stage 2 -- feature end
 
 A block of one to three days, finished, before it goes onto `develop`; on
-the development machine, its test parts movable to the server when the
-machine is loaded. Its scope is everything the block changed, and every
+the development machine, which boots no virtual machine (amended
+2026-12-17). Its scope is everything the block changed, and every
 crate that depends on what it changed.
 
 - stage 1 again over the block, without `commit`;
@@ -84,11 +89,20 @@ a module, init, the network, the installer -- the acceptance tests of
 exactly those parts run one by one on the test laptop before the block goes
 onto `develop`, chosen per block from a mapping of modules to tests. A
 change of code with no effect in the image would not need them.
+**Settled in part 2026-12-17** (Q-516): a block's own QEMU tests run, named
+one at a time, on the build VM before the block is handed over, never on
+the test laptop; the mapping that would choose further acceptance tests
+stays a proposal.
 
 ### Stage 3 -- release
 
-On the test laptop, continuously, against the newest state of `develop`:
-every green run is a release candidate, and only a green run is published.
+Continuously, against the newest state of `develop`: every green run is a
+release candidate, and only a green run is published. **Amended
+2026-12-17** (Q-516): every part that boots a virtual machine runs on the
+build VM -- the acceptance tests in QEMU, the example library, `atomos
+test`'s arsenal and the images' performance among them -- and the test
+laptop makes the signed release and the nightly builds, where time does not
+matter; until then all of it ran on the test laptop.
 Its scope is the whole code and every image; it may take one to two days.
 
 - stages 1 and 2 again, over the whole code;
@@ -155,13 +169,16 @@ the clock, in none of the three stages, not even briefly. It is
 | --- | --- | --- |
 | Development | the development machine | writes the code, runs stage 1 at every commit; never waits -- a block that hangs gives way to the next; leaves a short hand-over note per block in the repository |
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
-| Release (stage 3) | the test laptop | pulls the newest `develop` again and again, runs stage 3 in full, reports what it finds as the next task |
+| Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
+| Release (stage 3) | the test laptop | makes the signed release and the nightly builds, where time does not matter |
 | Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock |
 
-When the development machine is loaded, stage 1 stays local, stage 2's
-tests run on the server and the block goes onto `develop` once they are
-green there; stage 3 runs on the laptop as always, and at night on the
-development machine too where nobody develops on it.
+**Amended 2026-12-17** (Q-516): the development machine boots no virtual
+machine, ever; it runs stages 1 and 2. The build VM is a rented virtual
+machine with KVM (32 cores, 125 GiB); its place replaces the earlier rule
+that stage 2's tests move to the server when the development machine is
+loaded, and that stage 3 runs on the laptop and at night on the
+development machine.
 
 A flaky test is a defect with priority: repeated once only to classify it,
 then the next task.

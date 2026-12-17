@@ -270,6 +270,8 @@ there is Q-161's.
 
 ## Q-134 — The internal CA, and client certificates
 
+**Superseded in part 2026-12-16** (owner, voice; [Q-485, Q-489](../QUESTIONS.md#settled)): one CA per project -- an offline root in the vault's `signing/` compartment, several issuing CA servers each with a TPM-born key and an intermediate of its own, or the CLI as the offline issuer; certificates for devices and declared services issued by every build and update (roadmap M4.59, M18.34).
+
 **Superseded in part, 2026-10-18:** the root's key lives in the vault on the
 machine and the intermediates are issued at every boot
 ([round 14](#certificates-and-acme)); client certificates are an app's, with a
@@ -407,6 +409,8 @@ reached with no unit the image enables failed, held to a test with a
 deliberately broken update.
 
 ## Q-139 — The installer
+
+**Changed 2026-12-16** (owner, voice; [Q-484, Q-493](../QUESTIONS.md#settled)): the installer binds only the internet lines, detected by their DHCP or PPPoE answer and confirmed, a static line's port chosen and its gateway checked; every other port is a LAN port with 802.1X. A device is enrolled at installation, admitted by a personal key on a stick or token (roadmap M8.22, M8.14).
 
 **a, with c beside it.** One screen per decision, in order, each with the
 obvious choice already selected and nothing applied without a confirmation: the
@@ -903,6 +907,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   **Superseded in part 2026-12-16** (owner, voice): client groups are removed -- atomos manages networks alone, segmentation is network-to-network, and a device's network comes from its 802.1X certificate or its port. What that took with it was not the owner's word but its consequence, and each has a successor of the coordinator's (2026-12-16, after the removal block's review): `connections:` per group becomes a ceiling per network (roadmap M5.64), and a reservation made from a group's client one the device directory assigns at run time (roadmap M18.33), not built yet. A group's rate becomes a network's rate, one bucket each way over every route from it (the coordinator's decision of 2026-12-16, built with M5.64 beside its ceilings). A client's own rate has none: inside a network no client is told apart by anything the firewall can hold.
 
 ### WireGuard
+
+**Changed 2026-12-16** (owner, voice; [Q-487](../QUESTIONS.md#settled)): a WireGuard peer atomos does not build -- a phone, a sensor -- is a runtime device of the device directory, its private key shown once as a QR code and never stored; atomos machines' tunnels derive from the configuration (roadmap M18.39).
 
 - **A peer's file** (Q-158): the endpoint is the server-level `domain` (kept by
   DynDNS), else a fixed public address, else the build refuses. Split tunnel
@@ -1520,6 +1526,8 @@ reason:
 
 ### Health and long operation
 
+**Changed 2026-12-16** (owner, voice; [Q-507](../QUESTIONS.md#settled)): the pools are ZFS (decision 0054), and atomos maintains them itself -- scrub by class and size in windows, a trim policy, health watched (roadmap M19.22); the btrfs items below went with decision 0054.
+
 So far nothing; the schema's page even calls a scrub the user's business.
 **That turns round**: the system looks after itself, with a default that
 could in principle run forever while integrity, function, authenticity,
@@ -1597,6 +1605,8 @@ booted.
 
 ### The desktop
 
+**Changed in part 2026-12-16** (owner, voice; [Q-483](../QUESTIONS.md#settled)): with atomos Identity, people log in through Identity, and `users:` holds only accounts that are not persons; without it, local persons are created with e-mail, key and name.
+
 A new module: **a minimal GNOME, Wayland only** — GNOME 48 from Debian 13.
 **It starts with a measurement, not code**: the package list built, its
 installed size, the squashfs size, the UKI's size against the 4 GiB limit,
@@ -1646,6 +1656,8 @@ machine needs.
   the owner.
 
 ### Printing
+
+**Changed 2026-12-16** (owner, voice; [Q-487](../QUESTIONS.md#settled)): the print service stays configuration; a printer is a runtime device of the device directory, named in the YAML only where the print service refers to it.
 
 **Superseded 2026-12-16** (owner, voice): Caddy is retired, and the print service is atomos's own (Q-366, M12.2).
 
@@ -1713,6 +1725,8 @@ downloads allowed or blocked, with a target folder.
 
 ### The build service, updates and PXE
 
+**Superseded 2026-12-16** (owner, voice; [Q-471, Q-472](../QUESTIONS.md#settled)): the Management Server is the one building machine where it exists -- it builds, tests and rolls out the administrator-signed version, signing with its own TPM-born key under a scoped delegation; without one the administrator's computer builds and pushes each image, or the installer stick updates keeping data, and there are no automatic security updates (roadmap M9.2, M9.23-M9.36).
+
 **Two roles.** One machine **builds**, tests, signs and publishes; only it
 carries the tool chain. Every other machine is a **client** and loads the
 finished image. A machine rebuilding itself stays possible, as an explicit
@@ -1750,6 +1764,8 @@ machine's vault, each side given the other with its public key and
 endpoint, the firewall's rules from it. Tested project-wide.
 
 ### Data that outlives versions
+
+**Changed 2026-12-16** (owner, voice; [Q-506](../QUESTIONS.md#settled)): the mechanism is designed -- barriers in the signed manifest and followed by the device, stepping stones the earlier builds re-signed, user data converted after the boot is blessed, platform state checkpointed at the trial start -- and is built before 1.0 for third-party state; atomos's own formats wait for 1.0 (Q-452; roadmap M9.47, M16.1-M16.4).
 
 Everything of the user's data on pools must **survive atomos versions and
 Debian versions**, always adapted cleanly to the software of the day. A

@@ -2167,7 +2167,7 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | --- | --- |
 | `ci/run-all.sh` | stage 1, the commit tier, in order, stopping at the first failure; compiles nothing |
 | `ci/run-all.sh --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `ci/run-all.sh --tier release` | stage 3, on the test laptop: everything over the whole code, the images booted, the Debian package (`--tier merge` is still accepted, runs this, and says so) |
+| `ci/run-all.sh --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the test laptop (`--tier merge` is still accepted, runs this, and says so) |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
@@ -2278,18 +2278,33 @@ the loopback that a test beside it could take first.
 Every check runs in one of exactly three stages, at the moment it is most
 effective, and none is dropped ([decision
 0059](docs/decisions/0059-the-test-strategy.md), the owner's of 2026-12-12,
-replacing Q-326's tiers). A stage is a set of the script's stages, which the
-script calls a tier; each stage repeats the one below it over its own scope.
+replacing Q-326's tiers; its places the owner's of 2026-12-17, Q-516). A
+stage is a set of the script's stages, which the script calls a tier; each
+stage repeats the one below it over its own scope.
 
 | Stage | When, and where | What |
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
-| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, its tests on the server when the machine is loaded | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
-| **3, release** | continuously on the test laptop, against the newest `develop`; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
+| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
-Proposed and not decided: a block that changes behaviour in the image runs
-the acceptance tests of exactly those parts on the test laptop before it
-goes onto `develop`.
+**Where each runs** (the owner, 2026-12-17, Q-516):
+
+- **The development machine** writes the code and runs stages 1 and 2. It
+  boots no virtual machine, ever.
+- **The build VM** -- a rented virtual machine with KVM (32 cores,
+  125 GiB) -- runs every test that boots a virtual machine: a block's own
+  QEMU tests, named one at a time, before the block is handed over, and
+  stage 3's acceptance tests in QEMU, with everything else of stage 3 that
+  boots an image.
+- **The test laptop** makes the releases and the nightly builds, where time
+  does not matter.
+- **The router's VM** runs fuzzing and mutation, in no stage (below).
+
+This settles part of decision 0059's proposal: a block's own QEMU tests
+run on the build VM before the block is handed over, never on the test
+laptop. Choosing further acceptance tests per block from a mapping of
+modules to tests stays a proposal, not decided.
 
 `outstanding` names three: the update from the last release with its
 fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
