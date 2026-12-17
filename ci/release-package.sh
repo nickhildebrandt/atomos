@@ -58,13 +58,17 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then
     exit 2
 fi
 out="$1"
-for tool in cargo cargo-deb dpkg dpkg-shlibdeps python3 gzip git rustc; do
+for tool in cargo dpkg dpkg-shlibdeps python3 gzip git rustc; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "release-package: $tool is not installed (ci/host-setup.sh installs it)" >&2
         exit 2
     }
 done
-said="$(cargo deb --version 2>/dev/null)" || said="a cargo-deb that does not say its version"
+# cargo-deb is a subcommand of cargo's, asked through cargo as it is run:
+# cargo finds it on the path or in the bin of its own home, where
+# ci/host-setup.sh's `cargo install` puts it and which no Debian shell puts
+# on the path (the README's steps on a new Debian 13 found that).
+said="$(cargo deb --version 2>/dev/null)" || said="no cargo-deb that cargo finds"
 [ "$said" = "cargo-deb $CARGO_DEB_VERSION" ] || {
     echo "release-package: $said, not cargo-deb $CARGO_DEB_VERSION (ci/host-setup.sh installs it)" >&2
     exit 2

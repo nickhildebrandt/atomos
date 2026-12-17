@@ -1,90 +1,276 @@
 # atomos
 
-atomos turns a short YAML file into a single bootable Unified Kernel Image
-(`.efi`) — kernel, initramfs, the complete root filesystem as squashfs, command
-line and OS metadata in one file that UEFI loads directly. No GRUB, no
-installation in the classical sense, no package management on the running
-system.
+**atomos builds immutable, signed Debian 13 system images from one
+declarative YAML project, and tests each image in a virtual machine against
+the behaviour its configuration implies.**
 
-The running system is stateless: the root filesystem is a compressed squashfs
-held in RAM with a tmpfs overlay on top, so a disk failure does not stop the
-machine and the image can be replaced wholesale. Whether anything outlives a
-boot is the configuration's to say: data lives on btrfs pools the YAML
-describes and the installer binds to real disks, and a configuration without a
-pool is a stateless machine, which the build says. A filesystem somebody else
-made is mounted by its UUID or its label.
+A project describes a set of machines -- gateways, servers, kiosks,
+workstations -- with their networks, services, storage and secrets. atomos
+checks the description as a whole and states every decision it derives from
+it. It then builds each machine's image from Debian's own packages in an
+unprivileged sandbox and signs it for Secure Boot. Finally it boots the image
+beside a test machine that checks every claim the configuration makes. A
+running machine is never changed in place: it receives a new image, verified
+block by block, and returns to the previous one if the new one does not
+prove itself.
 
-> **Status: early.** A ground-up rewrite of an earlier Go proof of concept,
-> which is not imported and is not the benchmark for scope or quality.
+> **Pre-release software.** atomos has not reached version 1.0. Until then,
+> the configuration schema, the command line and the on-disk formats change
+> without compatibility or migration, and the only supported system is
+> Debian 13 (trixie) on amd64. The [status table](#status) shows what is
+> built and what is planned.
 
-What exists today, and is proven by booting it:
+## Contents
 
-| | State |
+- [Design](#design)
+- [Status](#status)
+- [Requirements](#requirements)
+- [Install a release](#install-a-release)
+- [Build from source](#build-from-source)
+- [Build the Debian package](#build-the-debian-package)
+- [First steps](#first-steps)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Security](#security)
+- [Licence](#licence)
+
+## Design
+
+- **One declarative project.** Machines, sites, networks, services and
+  secrets are described in YAML. `atomos validate` checks the schema, the
+  coherence of each machine and the rules of the whole project, explains
+  every value it derives, and rates each machine's risk.
+- **Images, not installations.** A machine boots a signed Unified Kernel
+  Image. Its system is a read-only partition verified by dm-verity, whose root
+  hash is on the signed kernel command line, so Secure Boot covers every
+  block. A finished image carries no package manager.
+- **Built from Debian.** Debian 13's packages, pinned in the project's lock
+  list and verified against the signed archive, are installed by dpkg in an
+  unprivileged build sandbox. Every build records what it installed.
+- **Tested before use.** `atomos test` boots an image in QEMU with a software
+  TPM, places a prober on each of its networks, and checks every claim the
+  configuration implies; breakers show that each claim can fail.
+- **Secure by default.** Every firewall is closed by default, every daemon is
+  hardened, and the project's secrets are in an encrypted vault that a
+  machine opens through its TPM. Releases carry two signatures, Ed25519 and
+  ML-DSA-87, and both must verify.
+- **Updates with rollback.** Every boot disk holds two system slots. A new
+  version is written into the free slot, counted at boot, and kept only once
+  it proves itself.
+- **One machine type.** An x86-64 PC with UEFI, Secure Boot and TPM 2.0,
+  physical or virtual. Data is kept on ZFS.
+
+## Status
+
+| Capability | Status |
 | --- | --- |
-| The configuration schema, its three-level check, and the expectations every declaration implies | Written. `atomos validate <file>` |
-| The output encoders — [squashfs](docs/output/squashfs.md), [initramfs](docs/output/initramfs.md), [UKI](docs/output/uki.md), and for a disk [FAT](docs/output/fat.md), [GPT](docs/output/gpt.md), [qcow2](docs/output/qcow2.md), [vmdk, vhd and raw](docs/output/disks.md), and [a virtual machine's pool](docs/output/btrfs.md) | Written, and an image built from them boots on real firmware ([measurement 0003](docs/measurements/0003-unprivileged-boot-harness.md)); a `vm` disk boots in the acceptance tests and mounts the pool the build made, a kiosk starts from its disk under Secure Boot, with a TPM, its page on the screen |
-| [`atomos-init`](docs/boot/atomos-init.md), PID 1 inside the image | Written, and it brings a machine up |
-| [The plan](docs/build/plan.md) and its cache keys, and [what a module is](docs/build/modules.md) | Written. A plan is derived reproducibly from a configuration, and [the modules](docs/modules/README.md) fill it |
-| [Images from a registry](docs/build/registry.md): naming them, fetching them, verifying them, folding their layers -- for container images; no image starts from a base image | Written, and tested against a real registry |
-| [The cache](docs/build/cache.md), [the build sandbox](docs/build/sandbox.md), the module standard library, [the record of a build](docs/build/manifest.md) | Written. `atomos build <file>`, and an image it builds boots in the acceptance tests |
-| [The settings file](docs/settings.md): which socket, VLAN or bond each network is on, and the profiles NetworkManager reads from it | Written, held to `nmcli`; a router and a client boot over two wires bonded in LACP, carrying two networks, one tagged |
-| [The command line](docs/cli.md): `init`, `validate`, `render`, `build`, `test`, `vault`, `settings`, `write-image`, `completions` | Written, with one way of speaking: the route of steps upfront and a summary at the end, or for `render` the answer alone ([decision 0028](docs/decisions/0028-one-way-of-speaking.md)) |
-| [`atomos test`](docs/cli.md#atomos-test-file): any image a build wrote, booted beside [the prober](docs/planning/the-prober.md) on every one of its networks, and every claim it carries asked | Written; the gateway's 136 claims answered in about a minute and a quarter, an untrue one failing the run by name |
+| Projects: configuration, validation, derived decisions, warnings and risk level (`atomos validate`) | Available <!-- roadmap: M3.6 M3.30 M5.16 --> |
+| Image build from Debian 13's packages in an unprivileged sandbox, with no package tooling in the image (`atomos build`) | Available <!-- roadmap: M15.21 M15.28 M15.29 --> |
+| Lock list of every package an image installs, and a build repeated from an earlier build's record (`atomos lock`) | In progress <!-- roadmap: M15.22 M2.7 --> |
+| Verified boot: Secure Boot keys per project, signed kernel image, two system slots under dm-verity | In progress <!-- roadmap: M20.5 M8.15 M8.5 --> |
+| Secrets: the project vault encrypted to each administrator, a machine's vault sealed to its TPM under a signed PCR policy | In progress <!-- roadmap: M18.25 M8.13 M8.4 --> |
+| Image tests in QEMU: every claim checked by a prober on each network, and breakers (`atomos test`) | In progress <!-- roadmap: M3.24 M3.16 --> |
+| Updates pushed to a machine over mutual TLS, with boot counting and rollback (`atomos publish`) | In progress <!-- roadmap: M9.1 M9.19 M9.5 --> |
+| Vulnerability scan of an image's bill of materials (`atomos scan`) | In progress <!-- roadmap: M4.3 --> |
+| Gateways: DHCP and DNS with Kea and Unbound, bonding, several uplinks, DNS threat feeds, IP reputation, flood limits | In progress <!-- roadmap: M5.4 M5.6 M5.53 M5.55 M4.55 --> |
+| Storage on ZFS, and backup from its snapshots | In progress <!-- roadmap: M19.4 M19.5 M19.6 M10.24 --> |
+| Installation on physical machines (`atomos install`, `atomos write-image`) | In progress <!-- roadmap: M8.3 M8.6 M8.15 --> |
+| Kiosk and desktop images | In progress <!-- roadmap: M20.6 M12.1 --> |
+| Signed releases: a Debian package for Debian 13, with its bill of materials and provenance | In progress <!-- roadmap: M2.4 M2.9 --> |
+| The atomos Manual | In progress <!-- roadmap: M14.4 M14.12 --> |
+| Management Server: builds, signs and rolls out a project's versions | Planned <!-- roadmap: M9.2 M9.4 --> |
+| Cluster services: k3s, PostgreSQL through CloudNativePG, Ceph | Planned <!-- roadmap: M5.1 M5.9 M5.10 --> |
+| Virtual machines on KubeVirt | Planned <!-- roadmap: M11.1 M11.2 --> |
+| Identity management: atomos Identity, derived from Kanidm | Planned <!-- roadmap: M6.5 M6.6 --> |
+| Certificate authority and device identity | Planned <!-- roadmap: M18.2 M18.7 --> |
+| Metrics, logs and dashboards | Planned <!-- roadmap: M7.2 M7.6 --> |
+| Modules as WebAssembly components | Planned <!-- roadmap: M13.1 --> |
 
-The chain is whole: a configuration becomes a plan, the plan lays a root of
-Debian's own packages and runs against it — in a sandbox where somebody else's program has to run —
-and what comes out boots, checked by tests that boot it. What is still open, and
-why, is in [the questions](docs/QUESTIONS.md).
+**Available** means built, and every roadmap item behind the capability is
+complete. **In progress** means built in part, or built and still awaiting
+the release tier's acceptance tests. **Planned** means decided and not yet
+built. Each row names the items of the [roadmap](docs/planning/roadmap.md)
+it rests on, and the pipeline holds the status to them.
 
-## Installing
+## Requirements
 
-Until 1.0 atomos supports one system, Debian 13 (trixie) on amd64, and a
-release is a Debian package for it
-([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)).
-Check the release as [releases](docs/releases.md) says, then:
+- **Build machine:** Debian 13 on amd64, with a processor that supports
+  x86-64-v3 (AVX2, BMI1 and BMI2, FMA, MOVBE): Intel Core from Haswell on,
+  AMD from Excavator on. Testing an image needs KVM.
+- **Target machine:** an x86-64 PC of the same processor level with UEFI,
+  Secure Boot under the project's own keys, TPM 2.0, and boot disks of at
+  least 20 GB each. A virtual machine qualifies with a virtual TPM.
+
+[What a machine needs](docs/requirements.md) gives the details and the
+reasons.
+
+## Install a release
+
+A release is a Debian package for Debian 13 on amd64, published with a list
+of SHA-256 sums that carries both signatures of the release key. There is no
+public download location yet. The public halves of the release key are in
+this repository, [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
+and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem); check their
+fingerprints as [Releases](docs/releases.md#checking-a-release) shows. Then,
+with OpenSSL 3.5 or newer, in the directory that holds the release's files
+and both keys:
 
 ```sh
+openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
+    -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
+openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
+    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
+sha256sum -c SHA256SUMS
 sudo apt install ./atomos_<version>_amd64.deb
 ```
 
-apt installs what it depends on: Debian 13's C library, OpenSSL, zstd, xz,
-zlib and jemalloc. atomos may also be built from source -- the command line
-and the programs it puts into images, `atomos-init`, `atomos-testd`,
-`atomos-keyring`, `atomos-dyndns` and `atomos-pools`, side by side in
-`target/release` -- as [building atomos](docs/building.md) shows on Debian
-13: the toolchain, the host's setup and the package. On any other system it
-is not supported or tested.
+Both signatures must report `Signature Verified Successfully`, and every
+file must report `OK`; otherwise do not install it. Each release's
+`INSTALL.txt` repeats these commands with its own file names.
 
-## Where to start
+## Build from source
 
-| You want to | Read |
-| --- | --- |
-| Understand what is being built and why | [docs/planning/master-prompt.md](docs/planning/master-prompt.md) |
-| Contribute anything at all | [CONTRIBUTING.md](CONTRIBUTING.md) — binding, and machine-checked |
-| See what is still unresolved | [docs/QUESTIONS.md](docs/QUESTIONS.md) |
-| Walk the documentation | [docs/README.md](docs/README.md) |
+On a Debian 13 machine, install Git, a C toolchain and rustup, and fetch the
+source:
 
-## Checks
-
-Everything the pipeline runs, runs locally:
-
+<!-- debian-13: source -->
 ```sh
-./ci/run-all.sh                # stage 1: every commit, nothing compiled
-./ci/run-all.sh --tier feature # stage 2: a finished block
-./ci/run-all.sh --tier release # stage 3: everything, the machines booted
-./ci/run-all.sh lint docs    # those stages alone
-./ci/run-all.sh --list       # the stages, in execution order
+sudo apt update
+sudo apt install git build-essential rustup
+git clone https://github.com/nickhildebrandt/atomos.git
+cd atomos
 ```
 
-It exits 0 when everything ran and passed, **2 when something was skipped**,
-and 1 when something failed. A skip is not a pass: a stage that cannot run says
-so by name, and `--strict` turns every skip into a failure.
+Install what the build machine needs beyond Debian's defaults -- the C
+libraries atomos links against, the build sandbox's subordinate ids, and the
+tools of the tests and the package. The script explains each line:
 
-The pipeline is one script divided into stages. Each stage enforces one or more
-paragraphs of the contract and names the paragraph, the file, and what to do
-when it fails. There is no hosted CI configuration yet — see §10 for why that
-is a decision rather than an omission.
+<!-- debian-13: host -->
+```sh
+sudo bash ci/host-setup.sh
+```
+
+Build the command line and the programs it places into images. The first
+`cargo` in the checkout installs the Rust release that
+`rust-toolchain.toml` pins:
+
+<!-- debian-13: build -->
+```sh
+cargo build --locked --release \
+    -p atomos-cli -p atomos-init -p atomos-testd \
+    -p atomos-keyring -p atomos-dyndns -p atomos-pools \
+    -p atomos-update -p atomos-feeds -p atomos-node
+target/release/atomos --version
+```
+
+The programs run from `target/release`, side by side; nothing is installed.
+[Building atomos](docs/building.md) explains the toolchain, the host
+setup, reproducible release builds and the checks.
+
+## Build the Debian package
+
+The package is built from the same checkout with the release's build flags,
+and installed with apt, which resolves its dependencies:
+
+<!-- debian-13: package -->
+```sh
+ci/release-package.sh --compile target/debian
+sudo apt install ./target/debian/atomos_*_amd64.deb
+atomos --version
+```
+
+It installs the command line as `/usr/bin/atomos`, the programs it places
+into images in `/usr/lib/atomos`, and the manual pages and shell completions.
+A release's package is additionally built twice and compared byte for byte,
+installed on a new Debian 13, and checked with lintian:
+[Building atomos](docs/building.md#6-the-debian-package) describes that check.
+
+## First steps
+
+Create a project with one machine, check it, and build its image:
+
+```sh
+mkdir office && cd office
+atomos init
+atomos validate
+atomos build
+```
+
+`atomos init` creates your administrator key, the project's vault and its
+Secure Boot keys, and prints a recovery key once: keep it on paper. The
+tutorial [Your first image](manual/src/get-started/first-image.md) continues
+from here: it describes a virtual machine, builds it, and boots it with
+`atomos test`. Every command and its options are described in
+[the command line reference](docs/cli.md), and `atomos --help` lists them.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [The atomos Manual](manual/src/index.md) | For users and administrators: tutorials, how-to guides, concepts and reference. Many pages are still planned. A hosted edition on the project's website is planned as well. |
+| [The command line](docs/cli.md) | Every command, what it prints, and how it fails. The package also installs a manual page for each command. |
+| [Releases](docs/releases.md) | What a release contains, the release key, and how to verify a release. |
+| [What a machine needs](docs/requirements.md) | The one machine type atomos supports. |
+| [What atomos downloads](docs/downloads.md) | Every network access of the build and the checks. |
+| [Design documentation](docs/README.md) | The specification, the design of each part, the modules, the decisions and the measurements. |
+
+The manual is built into HTML from `manual/`, from the repository's root:
+
+```sh
+ci/manual-diagrams.sh
+cargo xtask manual build
+```
+
+The pages are written to `target/manual/html`; open `index.html` there.
+
+## Development
+
+[CONTRIBUTING.md](CONTRIBUTING.md) is the binding contract for every change:
+the code rules, the tests every change brings, the commit format and the
+three stages of the pipeline. Each of its rules names the check that
+enforces it.
+
+| Document | Contents |
+| --- | --- |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | The rules, their checks and the stages |
+| [Decisions](docs/decisions/README.md) | One record per decision: what was chosen, why, and the alternatives |
+| [Open questions](docs/QUESTIONS.md) | What is unresolved, and the index of every settled question |
+| [Decided, not built yet](docs/planning/decided.md) | Decisions taken and not yet implemented, in full |
+| [Roadmap](docs/planning/roadmap.md) | Every planned item to 1.0, with its progress |
+| [Warnings](docs/warnings/README.md) | The catalogue of every warning atomos raises |
+| [Building atomos](docs/building.md) | The build machine, the toolchain and the package |
+| [What a machine needs](docs/requirements.md) | The hardware atomos supports |
+| [Test kinds](docs/test-kinds.md) | Which kinds of test each crate has |
+| [The manual's style](manual/STYLE.md) | How the manual is written |
+| [The API Standard](docs/api/standard.md) | The rules every atomos API follows |
+
+The pipeline is one script, run locally:
+
+```sh
+ci/run-all.sh                  # stage 1: every commit, nothing compiled
+ci/run-all.sh --tier feature   # stage 2: a finished block
+ci/run-all.sh --tier release   # stage 3: everything, the machines booted
+ci/run-all.sh --list           # the stages, in execution order
+```
+
+It exits 0 when everything ran and passed, 2 when a stage was skipped, and
+1 when a stage failed; `--strict` turns every skip into a failure. Enable
+the commit-message hook once with `git config core.hooksPath .githooks`.
+
+This README is checked too: every `atomos` command it shows is parsed by
+the command line's own grammar, every link and path it names must exist,
+its status table is held to the roadmap, and its build, package and install
+commands are run on a new Debian 13 machine in stage 3.
+
+## Security
+
+atomos is pre-release software; do not rely on it to protect production
+systems yet. How releases are signed and verified is described in
+[Releases](docs/releases.md). A security policy with a channel for
+reporting vulnerabilities is not yet published.
 
 ## Licence
 
-Apache 2.0. See [LICENSE](LICENSE).
+atomos is licensed under the Apache License, version 2.0: see
+[LICENSE](LICENSE). The Debian package lists the licences of every crate
+it is built from in `/usr/share/doc/atomos/copyright`.

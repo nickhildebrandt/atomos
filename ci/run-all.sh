@@ -46,7 +46,7 @@ cd "$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage fuzz effect package outstanding mutation)
+STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage fuzz effect package readme outstanding mutation)
 
 # The three stages of the test strategy (decision 0059, Nick's of 2026-12-12),
 # and nothing besides. Each tier only adds to the one below it; the cheap checks
@@ -68,7 +68,8 @@ STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild aff
 #   ageing: a machine left to itself on the virtual clock, held to fixed
 #   bounds of growth against its first day, P3), and the release's Debian
 #   package, made twice, installed on a new Debian 13 and held to lintian
-#   (decision 0069). Until 1.0 Debian 13 is the one system atomos supports
+#   (decision 0069), and the README's way to atomos -- built from source,
+#   packaged and installed -- followed on a new Debian 13. Until 1.0 Debian 13 is the one system atomos supports
 #   and tests (the owner's decision of 2026-12-13); the stage that booted
 #   the other distributions is gone until then (roadmap M15.8).
 #
@@ -84,8 +85,9 @@ stage_tiers() {
         # Stage 2: compile, and test what the block changed.
         contract|clippy|docbuild|coverage) printf 'feature release' ;;
         affected) printf 'feature' ;;
-        # Stage 3: every test of every crate, the images, the package.
-        mechanism|effect|package|outstanding) printf 'release' ;;
+        # Stage 3: every test of every crate, the images, the package, the
+        # README followed.
+        mechanism|effect|package|readme|outstanding) printf 'release' ;;
         fuzz|mutation) printf 'none: the router VM runs it, by its name' ;;
     esac
 }
@@ -4240,6 +4242,42 @@ stage_contract() {
     check_documented_schema_fields
     check_core_paths
     check_test_kinds
+    check_readme
+}
+
+# §8, the owner's of 2026-12-17: the README, the repository's front door,
+# kept current. ci/readme.py holds what reads the tree -- every path it
+# names there, the steps a new Debian 13 runs (the release tier's readme
+# stage runs them), the clone from the workspace's repository, the programs
+# it builds the release's, and its status table to the roadmap's share done
+# -- and asks itself its FIXED cases first; atomos-cli's tests/readme.rs
+# holds every atomos command it shows to the command line's own grammar.
+# Its links are the docs stage's, as every page's.
+check_readme() {
+    have_python "the README" || return
+    local found
+    if ! found="$(python3 -I "$REPO_ROOT/ci/readme.py" check "$REPO_ROOT")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "the README's check: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the README could not be read: ci/readme.py failed (§8)"
+        action "its FIXED cases say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local where counted=""
+    while IFS= read -r where; do
+        [ -z "$where" ] && continue
+        if [[ "$where" == "inspected "* ]]; then
+            counted="${where#inspected }"
+            continue
+        fi
+        fail "$where (§8)"
+        action "the README says what the tree is: mend the README, or the tree it names"
+    done <<<"$found"
+    note "the README: $counted"
+    cargo_test_step --nothing-fails "the README's commands, held to the grammar" "no command was held" \
+        cargo test --quiet -p atomos-cli --test readme
 }
 
 # docs/test-kinds.md (M0.17): each crate's row says, kind by kind, yes or no
@@ -7511,6 +7549,34 @@ stage_package() {
     rm -f "$said"
 }
 
+stage_readme() {
+    # The README's way to atomos (§8, the owner's of 2026-12-17), followed on
+    # a new Debian 13 machine booted from Debian's cloud image: the source
+    # cloned -- the commit under test, from a bundle Git there answers the
+    # workspace's repository with -- the host set up, the programs built,
+    # the package made and installed with apt, every command as the README
+    # writes it; then the atomos installed so names the commit and checks an
+    # example. ci/readme-install.sh. A release stage, and as the package's,
+    # nothing in it is skipped: a README whose way was not followed is not
+    # let through.
+    local said status=0
+    said="$(mktemp)"
+    "$REPO_ROOT/ci/readme-install.sh" >"$said" 2>&1 || status=$?
+    if [ "$status" -eq 0 ]; then
+        sed 's/^/        /' "$said"
+    else
+        sed 's/^/        /' "$said" >&2
+        if [ "$status" -eq 2 ]; then
+            fail "the README's way could not be followed here (ci/readme-install.sh said why above)"
+            action "install what it names, or put the pinned Debian 13 image in place with the command it names"
+        else
+            fail "the README's way fails on a new Debian 13 (ci/readme-install.sh)"
+            action "read what it said above and the machine's log under /var/tmp/atomos-distros/work/readme-install; mend the README or what it runs"
+        fi
+    fi
+    rm -f "$said"
+}
+
 stage_mutation() {
     if ! have_workspace; then skip "mutation: no workspace yet"; return; fi
     if ! command -v cargo-mutants >/dev/null 2>&1; then
@@ -7773,7 +7839,8 @@ usage() {
     printf '                    and what depends on it, coverage, the documentation built\n'
     printf '  --tier release    stage 3, on the test laptop: all of that over the whole tree, every\n'
     printf '                    test, the images in QEMU with every variant and ageing, the\n'
-    printf '                    Debian package (--tier merge is taken for it)\n'
+    printf '                    Debian package, the README followed on a new Debian 13\n'
+    printf '                    (--tier merge is taken for it)\n'
     printf '\nATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with (default:\n'
     printf 'where HEAD parted from develop; on develop, HEAD for a tree with changes, else HEAD~1)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'

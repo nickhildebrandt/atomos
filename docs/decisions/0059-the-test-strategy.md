@@ -132,7 +132,9 @@ Its scope is the whole code and every image; it may take one to two days.
 - `distros`: atomos built and run on the supported host systems -- until
   1.0 Debian 13 alone, so in its place `package`: the release's Debian
   package made twice, installed and held to lintian
-  ([0069](0069-a-debian-package-for-debian-13.md));
+  ([0069](0069-a-debian-package-for-debian-13.md)); and, since
+  2026-12-17, `readme`: atomos built from source, packaged and installed on
+  a new Debian 13 exactly as the README says (CONTRIBUTING §8);
 - **release artefacts**: binaries for every target, signed, with a bill
   of materials and a record of provenance (SLSA) -- until 1.0 the Debian 13
   amd64 package (0069);

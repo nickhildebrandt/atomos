@@ -126,7 +126,7 @@ cargo build --locked --release "${release_config[@]}" \
 ## 5. The checks
 
 Everything the pipeline runs, runs on the build machine, as
-[the README](../README.md#checks) shows: stage 1 for every commit, stage 2
+[the README](../README.md#development) shows: stage 1 for every commit, stage 2
 for a finished block, stage 3 the release tier, which boots the machines.
 
 ```sh

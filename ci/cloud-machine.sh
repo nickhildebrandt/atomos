@@ -1,19 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# A virtual machine from a distribution's own cloud image, for the script
-# that tests atomos on a machine as its users have one: ci/release-install.sh
-# (a release installed on Debian 13 as its INSTALL.txt says). Sourced, not
-# run. Until 1.0 Debian 13 is the one system atomos supports (decision 0069);
-# the machine is written for any distribution's cloud image, as it was when
-# the other distributions were tested too (roadmap M15.8).
+# A virtual machine from a distribution's own cloud image, for the scripts
+# that test atomos on a machine as its users have one: ci/release-install.sh
+# (a release installed on Debian 13 as its INSTALL.txt says) and
+# ci/readme-install.sh (atomos built, packaged and installed on Debian 13 as
+# the README says). Sourced, not run. Until 1.0 Debian 13 is the one system
+# atomos supports (decision 0069); the machine is written for any
+# distribution's cloud image, as it was when the other distributions were
+# tested too (roadmap M15.8).
 #
+#   debian_13_image <images>
+#       the path of the pinned Debian 13 image in <images>, checked against
+#       its SHA-256. Returns 2, with the command that fetches and checks it,
+#       where it is not there or not the image pinned: nothing is
+#       downloaded here (docs/downloads.md).
 #   cloud_machine_boot <name> <image> <directory> <runs within> <booted within>
 #       boots a machine over <image> -- a disk of its own over it, a key and
 #       a host key made for the run, cloud-init's seed with the one account
 #       `t`, who may sudo -- which is stopped after <runs within> seconds
 #       whatever it is doing, and waits at most <booted within> seconds for
 #       ssh, and as long again for cloud-init to have finished without a
-#       failure. Sets CLOUD_SSH and
+#       failure. Its processors, memory and disk are CLOUD_CPUS,
+#       CLOUD_MEMORY and CLOUD_DISK where the caller sets them -- 4, 8G and
+#       40G where it does not. Sets CLOUD_SSH and
 #       CLOUD_SCP (arrays; scp's target is t@127.0.0.1:) and CLOUD_QEMU (the
 #       pid). Returns 1, the machine stopped, where it did not come up; its
 #       serial console is <directory>/serial.log.
@@ -21,6 +30,23 @@
 #       powers it off, and stops it where it does not go within a minute.
 #
 # Each machine is new: nothing is kept between runs but the image.
+
+# Debian 13's generic cloud image of 2026-12-09, by its SHA-256; Debian
+# publishes its SHA-512 beside it, which it was checked against when pinned.
+# One pin for every script that boots it.
+DEBIAN_13_IMAGE="debian-13-genericcloud-amd64-20261209-2687.qcow2"
+DEBIAN_13_IMAGE_SHA256="003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0"
+DEBIAN_13_IMAGE_URL="https://cloud.debian.org/images/cloud/trixie/20261209-2687/$DEBIAN_13_IMAGE"
+
+debian_13_image() {
+    local base="$1/$DEBIAN_13_IMAGE"
+    if [ ! -f "$base" ] || ! printf '%s  %s\n' "$DEBIAN_13_IMAGE_SHA256" "$base" | sha256sum --check --status; then
+        printf '%s: %s is not there, or not the image pinned\n' "$(basename "$0" .sh)" "$base" >&2
+        echo "  -> curl -fLo '$base' '$DEBIAN_13_IMAGE_URL' && echo '$DEBIAN_13_IMAGE_SHA256  $base' | sha256sum --check" >&2
+        return 2
+    fi
+    printf '%s\n' "$base"
+}
 
 # A port on the loopback nobody listens on now: a candidate, never a
 # reservation -- the kernel may hand it to anybody before QEMU binds it
@@ -116,10 +142,10 @@ EOF
     for attempt in 1 2 3 4 5; do
         port="$(free_port)"
         rm -f -- "$dir/disk.qcow2"
-        qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" 40G
+        qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" "${CLOUD_DISK:-40G}"
         printf '%s: attempt %s, port %s\n' "$(basename "$0" .sh)" "$attempt" "$port" >>"$dir/qemu.out"
         timeout "$within" qemu-system-x86_64 \
-            -machine q35,accel=kvm -cpu host -m 8G -smp 4 \
+            -machine q35,accel=kvm -cpu host -m "${CLOUD_MEMORY:-8G}" -smp "${CLOUD_CPUS:-4}" \
             -display none -monitor none -serial "file:$dir/serial.log" \
             -drive "file=$dir/disk.qcow2,if=virtio" \
             -drive "file=$dir/seed.iso,media=cdrom,readonly=on" \

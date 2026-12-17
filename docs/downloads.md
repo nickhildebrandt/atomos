@@ -98,7 +98,17 @@ The release step on the test laptop installs each release as a user would,
 on a new machine booted from Debian 13's generic cloud image from
 `cloud.debian.org` (`ci/release-install.sh`). It does not fetch that image:
 it is put in place by hand, with the command the script names, and held to
-the SHA-256 pinned there, taken from the image checked against the SHA-512
-Debian publishes beside it. In the machine, `apt install` of the release's
-package, as its `INSTALL.txt` shows it, fetches the Debian packages the
-package depends on, as a user's machine does.
+the SHA-256 pinned in `ci/cloud-machine.sh`, taken from the image checked
+against the SHA-512 Debian publishes beside it. In the machine, `apt install`
+of the release's package, as its `INSTALL.txt` shows it, fetches the Debian
+packages the package depends on, as a user's machine does.
+
+The release tier's `readme` stage boots the same pinned image and follows
+the README there (`ci/readme-install.sh`): the machine fetches what a
+reader's machine fetches when following it -- Debian's packages from
+`deb.debian.org`, the Rust release `rust-toolchain.toml` pins through
+rustup from `static.rust-lang.org`, the crates of the lock list and
+cargo-deb from `crates.io`, and Vale from GitHub (`ci/install-vale.sh`,
+held to its pinned SHA-256). The source is not fetched: the README's clone
+is answered from a Git bundle of the commit under test, which the stage
+hands the machine.

@@ -27,11 +27,6 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGES="${ATOMOS_DISTRO_IMAGES:-/var/tmp/atomos-distros/images}"
 WORK="${ATOMOS_DISTRO_WORK:-/var/tmp/atomos-distros/work}"
-# Debian 13's generic cloud image of 2026-12-09, by its SHA-256; Debian
-# publishes its SHA-512 beside it, which it was checked against when pinned.
-IMAGE="debian-13-genericcloud-amd64-20261209-2687.qcow2"
-IMAGE_SHA256="003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0"
-IMAGE_URL="https://cloud.debian.org/images/cloud/trixie/20261209-2687/$IMAGE"
 # A boot and cloud-init in about three minutes on the build machine and the
 # test laptop (measured with the other distributions' machines, M15.8); the
 # installation is the package and what apt resolves for it, a few megabytes.
@@ -57,12 +52,7 @@ done
 private_directory "$(dirname "$IMAGES")"
 private_directory "$IMAGES"
 private_directory "$WORK"
-base="$IMAGES/$IMAGE"
-if [ ! -f "$base" ] || ! printf '%s  %s\n' "$IMAGE_SHA256" "$base" | sha256sum --check --status; then
-    echo "release-install: $base is not there, or not the image pinned" >&2
-    echo "  -> curl -fLo '$base' '$IMAGE_URL' && echo '$IMAGE_SHA256  $base' | sha256sum --check" >&2
-    exit 2
-fi
+base="$(debian_13_image "$IMAGES")" || exit 2
 
 # The commands, as INSTALL.txt shows them, and what it says they print.
 commands="$WORK/release-install.commands"
@@ -89,7 +79,7 @@ expected="$(sed -n 's/^    \([0-9a-f]\{64\}\)  -$/\1/p' "$release/INSTALL.txt")"
 say "INSTALL.txt shows $(wc -l <"$commands") commands"
 
 dir="$WORK/release-install"
-say "debian-13 ($IMAGE)"
+say "debian-13 ($DEBIAN_13_IMAGE)"
 cloud_machine_boot release-install "$base" "$dir" "$MACHINE_WITHIN" "$BOOTED_WITHIN" \
     || refused "the machine was not up and set up within $BOOTED_WITHIN s (see $dir/serial.log)"
 trap cloud_machine_stop EXIT
