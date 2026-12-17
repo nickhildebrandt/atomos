@@ -26,7 +26,7 @@ const SENTINEL: &str = "__sandbox";
 
 /// A machine with PostgreSQL's server as a plain package, and nothing else
 /// that knows it: no module to take anything out on its behalf.
-const PLAIN: &str = "target: vm\npackages:\n  - postgresql-17\n";
+const PLAIN: &str = "target: vm\noutputs: [qcow2]\npackages:\n  - postgresql-17\n";
 
 /// The snakeoil pair, where ssl-cert's script makes it.
 const KEY: &str = "/etc/ssl/private/ssl-cert-snakeoil.key";
@@ -59,7 +59,7 @@ fn the_plain_package_builds() -> ExitCode {
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let config = atomos_config::project::alone("db.atomos.yaml", "db", PLAIN)
+    let config = atomos_config::recommended::alone("db.atomos.yaml", "db", PLAIN)
         .expect("the configuration reads");
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(

@@ -11,7 +11,7 @@
 use serde_saphyr::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::schema::{Config, Sleep};
+use crate::schema::Config;
 
 /// The machine's identity, declared or entirely defaulted.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -91,7 +91,7 @@ fn root_cannot_be_logged_into() -> Expectation {
 /// module writes is what is claimed (`Config::hostname_or_default`). Said of
 /// the line the name is written on: in a project, the machine's entry.
 fn hostname(config: &Config) -> Vec<Expectation> {
-    let value = config.hostname_or_default().to_owned();
+    let value = config.host_name().to_owned();
     let origin = match &config.hostname {
         Some(h) => Origin::declared("hostname", h.defined.line()),
         None => Origin::declared("name", config.name.defined.line()),
@@ -178,7 +178,7 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     let Some(domain) = &config.domain else {
         return Vec::new();
     };
-    let short = config.hostname_or_default();
+    let short = config.host_name();
     // A class's device's, with the digits it filled in.
     let (expected, breaker) = match config.device_of() {
         Some(class) => (
@@ -199,11 +199,8 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
 }
 
 fn timezone(config: &Config) -> Vec<Expectation> {
-    let value = config.timezone_or_default().to_owned();
-    let origin = config.timezone.as_ref().map_or_else(
-        || Origin::defaulted("timezone"),
-        |zone| super::system_or_site(config, ("timezone", "sites.timezone"), zone),
-    );
+    let value = config.timezone.value.as_str().to_owned();
+    let origin = super::system_or_site(config, ("timezone", "sites.timezone"), &config.timezone);
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -226,8 +223,8 @@ fn timezone(config: &Config) -> Vec<Expectation> {
 }
 
 fn keyboard(config: &Config) -> Vec<Expectation> {
-    let value = config.keyboard_or_default().to_owned();
-    let origin = origin_of(config.keyboard.as_ref(), "keyboard");
+    let value = config.keyboard.value.as_str().to_owned();
+    let origin = Origin::declared("keyboard", config.keyboard.defined.line());
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -258,7 +255,7 @@ fn keyboard(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "system:keyboard/live".to_owned(),
             level: Level::Three,
-            origin: origin_of(config.keyboard.as_ref(), "keyboard"),
+            origin: origin.clone(),
             check: Check::ConsoleKeymapIs { layout: value },
         },
         keymap_compiled_once(origin),
@@ -295,8 +292,8 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
 }
 
 fn locale(config: &Config) -> Vec<Expectation> {
-    let value = config.locale_or_default().to_owned();
-    let origin = origin_of(config.locale.as_ref(), "locale");
+    let value = config.locale.value.as_str().to_owned();
+    let origin = Origin::declared("locale", config.locale.defined.line());
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -340,7 +337,7 @@ fn locale(config: &Config) -> Vec<Expectation> {
             origin: origin.clone(),
             check: Check::CommandOutputContains {
                 argv: argv(&["locale", "-a"]),
-                needle: as_compiled(config.locale_or_default()),
+                needle: as_compiled(config.locale.value.as_str()),
             },
         },
         // The other half: there is one file, under two names. systemd reads
@@ -407,7 +404,7 @@ pub const SLEEP_CONFIGURATION: &str = "/etc/systemd/sleep.conf.d/atomos.conf";
 /// that may sleep: it is the system's own behaviour, which no file of
 /// atomos's says, and whether it can is the hardware's.
 fn sleep(config: &Config) -> Vec<Expectation> {
-    if config.sleep_or_default() != Sleep::Never {
+    if config.may_sleep() {
         return Vec::new();
     }
     let origin = origin_of(config.sleep.as_ref(), "sleep");

@@ -255,7 +255,9 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
     Ok(added)
 }
 
-/// The project file `atomos init` writes for `name`: one site, one machine.
+/// The project file `atomos init` writes for `name`: one site, one machine,
+/// and the project's choices that apply, as atomos recommends them
+/// (decision 0100) -- until the assistant asks them (M3.61).
 fn project_file(name: &str) -> String {
     format!(
         "# {name} -- made by `atomos init`: what the project's machines share. The\n\
@@ -267,11 +269,10 @@ fn project_file(name: &str) -> String {
          # The one name the machines answer to, inside and out.\n\
          # domain: example.com\n\
          \n\
-         # Where the machines are; a machine's clock is its site's, and UTC\n\
-         # without one.\n\
-         # sites:\n\
-         #   - name: {name}\n\
-         #     timezone: Europe/Berlin\n\
+         # Where the machines are, each its clock: the zone they stand in.\n\
+         sites:\n\
+         \x20 - name: {name}\n\
+         \x20   timezone: UTC\n\
          \n\
          # Every network, once: a machine says only that it is on one.\n\
          # networks:\n\
@@ -292,20 +293,32 @@ fn project_file(name: &str) -> String {
     )
 }
 
-/// The machine's file `atomos init` writes: every block commented out, as
-/// the schema's page writes it.
+/// The machine's file `atomos init` writes: its choices as atomos
+/// recommends them (decision 0100) -- until the assistant asks them (M3.61)
+/// -- and every other block commented out, as the schema's page writes it.
 fn machine_file(name: &str) -> String {
     format!(
-        "# {name} -- one machine of the project. Every block is commented out: take the\n\
-         # `#` off one to say what this machine is. `atomos validate` checks what is\n\
-         # written; the blocks are in docs/schema/README.md.\n\
+        "# {name} -- one machine of the project. Its choices are written as atomos\n\
+         # recommends them, and every other block is commented out: take the `#` off\n\
+         # one to say what this machine is. `atomos validate` checks what is written;\n\
+         # the blocks are in docs/schema/README.md.\n\
          \n\
-         # How the image reaches its machine: installation or vm.\n\
-         # target: installation\n\
+         # How the image reaches its machine: installed on its own disks, or vm for a\n\
+         # virtual machine's disk, whose format `outputs` names.\n\
+         target: installation\n\
+         # outputs: [qcow2]\n\
          \n\
-         # The keyboard and the language: us and C.UTF-8 where nothing says.\n\
-         # keyboard: de\n\
-         # locale: de_DE.UTF-8\n\
+         # The console's keyboard, and the language of messages and formats.\n\
+         keyboard: us\n\
+         locale: C.UTF-8\n\
+         \n\
+         # How long the journal keeps what it is told: incidents surface late, and\n\
+         # nothing personal is kept longer than needed.\n\
+         journal: {{ keep: 90d }}\n\
+         \n\
+         # Whether a lid, a sleep key or idle time may suspend it; never for one\n\
+         # that must stay up.\n\
+         sleep: allowed\n\
          \n\
          # The project's networks this machine is on, and what it is on each.\n\
          # networks:\n\
@@ -318,6 +331,8 @@ fn machine_file(name: &str) -> String {
          \n\
          # users:\n\
          #   - name: ada\n\
+         #     service: false\n\
+         #     shell: /bin/bash\n\
          \n\
          # ssh:\n\
          #   reachable_from: [office]\n\

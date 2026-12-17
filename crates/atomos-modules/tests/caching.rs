@@ -72,7 +72,7 @@ fn office_gateway(name: &str) -> Config {
              - name: {name}\n    instances: one\n    site: berlin\n"
         ),
         name,
-        "users:\n  - name: ada\n",
+        "users:\n  - name: ada\n    service: false\n",
     )
     .expect("the fixture reads")
 }

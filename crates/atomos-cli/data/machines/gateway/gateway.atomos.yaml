@@ -9,12 +9,15 @@
 # trunk, which the prober stands on as it stands on any other.
 
 target: vm
+outputs: [qcow2]
 
-# Never asleep: the claims that say so are broken and mended as every other.
-sleep: never
+# Never asleep, as a machine that provides a network: the claims that say
+# so are broken and mended as every other.
 
 users:
   - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
   # The account a service runs as, and nobody logs in as.
   - name: tidy
     service: true
@@ -150,3 +153,7 @@ tests:
 acknowledge:
   - warning: state-in-memory
     because: a test machine, started for its claims and thrown away with all it handed out
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+updates: { reachable_from: [private, dmz, voice] }  # the networks a pushed version may arrive on; [] for versions by stick alone

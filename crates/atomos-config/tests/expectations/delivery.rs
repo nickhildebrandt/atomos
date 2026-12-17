@@ -21,7 +21,7 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
     // Decisions 0061 and 0063: every machine reads its system from its slot
     // through dm-verity -- that it does, the root hash the signed command
     // line's, the parity in use, a slot by the names it was laid out with.
-    for source in ["", "target: vm\n"] {
+    for source in ["", "target: vm\noutputs: [qcow2]\n"] {
         let claims = of_the_root(source);
         let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
         assert_eq!(
@@ -161,7 +161,11 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
 fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     // Q-149: whatever the pools, a machine booted from a disk runs with the
     // ID atomos-init kept on its ESP -- asked at L3, of what atomos-init said.
-    for source in ["", "target: installation\n", "target: vm\n"] {
+    for source in [
+        "",
+        "target: installation\n",
+        "target: vm\noutputs: [qcow2]\n",
+    ] {
         let claims = claims(source);
         let claim = claims
             .iter()

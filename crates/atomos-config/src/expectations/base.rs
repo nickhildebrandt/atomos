@@ -56,7 +56,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
-    if config.target_or_default() != Target::Vm {
+    if config.target.value != Target::Vm {
         out.push(installed("firmware", "firmware-linux-nonfree"));
     }
     out

@@ -17,6 +17,7 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
         &providing(indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [guest]
           users:
@@ -41,6 +42,7 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
         &providing(indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [private]
           users:
@@ -64,7 +66,7 @@ fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
     // keys are the ones the ssh block gives it, as everybody's are.
     let root = |keys: &str| {
         providing(&format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
+            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [private]\n  users:\n    \
              - user: nick\n      keys: [generate]\n    - user: root\n      keys: {keys}\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\n"
         ))
@@ -82,6 +84,7 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
     let source = indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: []
           users:
@@ -103,6 +106,7 @@ fn a_coherent_file_is_accepted() {
         indoc! {"
             users:
               - name: nick
+                service: false
             networks:
               - network: private
                 role: provider
@@ -154,6 +158,7 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
     let c = expect_contradiction(indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [private]
           users:
@@ -197,6 +202,7 @@ fn the_missing_account_is_reported_once_not_twice() {
         &providing(indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [private]
           users:
@@ -219,6 +225,7 @@ fn ssh_reachable_from_the_internet_is_an_ordinary_setting() {
         &providing(indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [wan]
           users:
@@ -238,6 +245,7 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
         &providing(indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [private]
           users:

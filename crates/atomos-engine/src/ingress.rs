@@ -58,15 +58,7 @@ mod tests {
     /// The machine `gw` whose file is `source`, in the project whose blocks
     /// are `blocks`.
     fn on((blocks, source): (&str, &str)) -> atomos_config::schema::Config {
-        use atomos_config::project;
-        let written = format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n");
-        let read = project::read(project::FILE, &written).expect("the project reads");
-        let entry = &read.machines[0];
-        let machine = project::machine(&entry.file(), source).expect("the machine reads");
-        project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-            .expect("the machine assembles")
-            .remove(0)
-            .2
+        atomos_config::recommended::on(blocks, source).expect("the machine assembles")
     }
 
     /// A program that needs nothing to start, as far as anything asks: a

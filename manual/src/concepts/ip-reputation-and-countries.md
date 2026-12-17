@@ -161,12 +161,13 @@ and whether it came from a version believed, the floor or nothing. A set at
 the whole internet or empty is visible on the dashboard, not only in the
 journal. A machine that drops by no list writes none of it.
 
-## Turning it off
+## Leaving a list out
 
-Only the project turns the lists off, for every machine, with
-`firewall.threat_protection: false` in its file -- and only together with
-an acknowledgement of the warning `firewall-threat-protection-off` and its
-reason, which every build repeats.
+The project names the lists its machines take, for every machine, in its
+`threats` list; `atomos validate` recommends every free one. A free list left
+out is a risk the project accepts: the warning `threat-feed-left-out` names
+it, and stops the build until it is acknowledged with a reason, which every
+build repeats.
 
 ## Related
 

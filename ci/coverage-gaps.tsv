@@ -29,7 +29,7 @@ crates/atomos-cli/src/vault.rs	26
 crates/atomos-cli/src/write_image.rs	133
 crates/atomos-config/src/expectations/wire.rs	4
 crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/project/mod.rs	13
+crates/atomos-config/src/project/mod.rs	6
 crates/atomos-config/src/schema/units.rs	23
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	8
@@ -129,7 +129,6 @@ crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu.rs	315
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
-crates/atomos-testkit/src/variants.rs	2
 crates/atomos-tui/src/lib.rs	38
 crates/atomos-vault/src/authority.rs	16
 crates/atomos-vault/src/format.rs	3

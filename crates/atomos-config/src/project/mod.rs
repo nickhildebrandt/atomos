@@ -54,8 +54,8 @@ pub struct Project {
     /// The one name the instance answers to, inside and out.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
-    /// The places the machines are: none in a project whose machines keep
-    /// UTC and say no country -- the world's radio rules.
+    /// The places the machines are, each with its timezone: a choice,
+    /// one site at least (Q-518) -- a cloud project's says `UTC`.
     #[serde(default)]
     pub sites: Vec<Site>,
     /// Every network, once.
@@ -76,7 +76,8 @@ pub struct Project {
     #[serde(default)]
     pub links: Vec<Link>,
     /// How often the project's machines are backed up, and how long their
-    /// hub keeps a backup (Q-454): settings, each with its default.
+    /// hub keeps a backup (Q-454): choices, written where a pool of the
+    /// project holds backups (Q-518).
     #[serde(default)]
     pub backup: Option<Spanned<crate::schema::backup::Settings>>,
     /// The project's administrators, each with their key: the one list of
@@ -92,27 +93,37 @@ pub struct Project {
     /// hour and a day before the next waits for an approval.
     #[serde(default)]
     pub brake: Option<crate::schema::brake::Brake>,
-    /// What the project's machines are used for: `commercial`, the default
-    /// and the safe answer under a feed's terms; `not_for_profit`, a home, a
-    /// club or a charity; or `licensed`, a company that holds a commercial
-    /// licence of abuse.ch's data -- the last two may fetch the DNS threat
-    /// feeds free for such a use alone (decision 0089).
+    /// What the project's machines were used for: removed, and refused
+    /// where written ([`crate::schema::removed::UseOfFeeds`]).
     #[serde(default, rename = "use")]
-    pub usage: Option<Spanned<crate::schema::dns::Usage>>,
+    pub usage: crate::schema::removed::Removed<crate::schema::removed::UseOfFeeds>,
     /// What holds for the resolver of every machine of the project: the
-    /// names the threat feeds never block, and whether the protection is
-    /// turned off (decision 0089).
+    /// names the threat feeds never block (decision 0089).
     #[serde(default)]
     pub dns: Option<crate::schema::dns::ProjectDns>,
+    /// Whose clocks the project trusts: the servers every machine of it
+    /// that takes time from the internet keeps time from, over NTS -- a
+    /// choice written where one does (Q-150, Q-518).
+    #[serde(default)]
+    pub time: Option<Spanned<crate::schema::time::Time>>,
+    /// The threat feeds the project takes, for the resolver and the
+    /// firewall alike -- a choice written where a machine of it resolves
+    /// upstream or forwards (Q-496, Q-518, decision 0100).
+    #[serde(default)]
+    pub threats: Option<Spanned<Vec<crate::schema::threats::Threat>>>,
     /// How much of the build machine's disk the project's builds may keep
     /// in atomos's cache; without it, what an image or a record still uses
     /// is kept and nothing else (the owner, 2026-12-15).
     #[serde(default)]
     pub cache: Option<crate::schema::cache::Cache>,
-    /// What holds for the firewall of every machine of the project: whether
-    /// its threat protection is turned off (decision 0092).
+    /// The firewall's threat protection's switch: removed, and refused
+    /// where written ([`crate::schema::removed::ProjectFirewall`]).
     #[serde(default)]
-    pub firewall: Option<crate::schema::firewall::ProjectFirewall>,
+    pub firewall: crate::schema::removed::Removed<crate::schema::removed::ProjectFirewall>,
+    /// The file's last line: where a choice it does not write is to be
+    /// added, said by its refusal. Never in the file.
+    #[serde(skip)]
+    pub ends: u64,
 }
 
 /// A place machines are at.
@@ -123,7 +134,8 @@ pub struct Site {
     pub name: Spanned<String>,
     /// The clock of every machine at it.
     pub timezone: Spanned<String>,
-    /// Where the timezone does not settle which country it is in.
+    /// The country it is in, where its timezone is several countries' and a
+    /// radio is at it: the regulatory domain the radios obey (Q-067, Q-518).
     #[serde(default)]
     pub country: Option<Spanned<String>>,
 }
@@ -271,13 +283,14 @@ pub struct MachineFile {
     /// is read (§14b).
     #[serde(default)]
     pub variables: BTreeMap<String, Spanned<Variable>>,
-    /// Console and X keyboard layout, e.g. `de`. Defaults to `us`.
+    /// Console and X keyboard layout, e.g. `de`: a choice.
     #[serde(default)]
     pub keyboard: Option<Spanned<String>>,
-    /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
+    /// Locale, e.g. `de_DE.UTF-8`: a choice.
     #[serde(default)]
     pub locale: Option<Spanned<String>>,
-    /// Whether the machine may sleep: `allowed`, the default, or `never`.
+    /// Whether the machine may sleep, `allowed` or `never`: a choice where
+    /// it provides nothing.
     #[serde(default)]
     pub sleep: Option<Spanned<crate::schema::Sleep>>,
     /// Debian packages to install. Recommends are never pulled in.
@@ -331,26 +344,27 @@ pub struct MachineFile {
     /// Filesystems that exist already, mounted by their UUID or their label.
     #[serde(default)]
     pub mounts: Vec<crate::schema::mounts::Mount>,
-    /// How long the journal keeps what it is told, and how much room it
-    /// takes (Q-136).
+    /// How long the journal keeps what it is told (Q-136): a choice.
     #[serde(default)]
     pub journal: Option<Spanned<crate::schema::journal::Journal>>,
-    /// Where the clock comes from (Q-150).
+    /// The share of the memory left once what the machine runs has its
+    /// share that its file cache may take: a choice on a machine with a
+    /// pool (Q-518).
     #[serde(default)]
-    pub time: Option<Spanned<crate::schema::time::Time>>,
-    /// How the image reaches the machine it runs on: an installation, the
-    /// default, or a virtual machine.
+    pub file_cache: Option<Spanned<crate::schema::units::Share>>,
+    /// How the image reaches the machine it runs on, `installation` or
+    /// `vm`: a choice.
     #[serde(default)]
     pub target: Option<Spanned<crate::schema::Target>>,
-    /// How versions reach the machine (decision 0098): the networks its
-    /// receiver answers on, derived where it is left out.
+    /// How versions reach the machine (decision 0098, amended by 0100): the
+    /// networks its receiver answers on, a choice where it applies.
     #[serde(default)]
     pub updates: Option<Spanned<crate::schema::update::Updates>>,
     /// The warnings the file's lines raise that it knows of, each with why
     /// the machine is right anyway (Q-225).
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
-    /// What a build produces.
+    /// What a build adds to what its target produces.
     #[serde(default)]
     pub outputs: Vec<Spanned<crate::schema::Artefact>>,
     /// A field the file writes with nothing in it: found as it is read
@@ -359,6 +373,10 @@ pub struct MachineFile {
     /// requires. Never in the file.
     #[serde(skip)]
     pub written_empty: Option<Box<Error>>,
+    /// The file's last line: where a choice it does not write is to be
+    /// added, said by its refusal. Never in the file.
+    #[serde(skip)]
+    pub ends: u64,
 }
 
 impl MachineFile {
@@ -468,7 +486,7 @@ fn refused(
 ///
 /// [`Error`] naming the file, the line and the column.
 pub fn read(path: &str, source: &str) -> Result<Project, Error> {
-    let project: Project = serde_saphyr::from_str(source).map_err(|error| {
+    let mut project: Project = serde_saphyr::from_str(source).map_err(|error| {
         let location = error.location().map(|at| Location {
             line: at.line(),
             column: at.column(),
@@ -479,6 +497,7 @@ pub fn read(path: &str, source: &str) -> Result<Project, Error> {
             message: crate::parser_said(&error),
         }
     })?;
+    project.ends = last_line(source);
     project.check(path)?;
     crate::nothing_written(path, source)?;
     Ok(project)
@@ -501,6 +520,12 @@ impl Project {
         self.check_links(path)?;
         if let Some(backup) = &self.backup {
             crate::schema::backup::validate_settings(path, &backup.value)?;
+        }
+        if let Some(time) = &self.time {
+            crate::schema::time::validate(path, time)?;
+        }
+        if let Some(threats) = &self.threats {
+            crate::schema::threats::validate(path, &threats.value)?;
         }
         self.with_places(|places| {
             crate::schema::administrators::validate(
@@ -1029,7 +1054,20 @@ pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
     })?;
     machine.settle(path)?;
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
+    machine.ends = last_line(source);
     Ok(machine)
+}
+
+/// The last line of `source` that holds anything: where a line added at
+/// the end of the file goes after.
+fn last_line(source: &str) -> u64 {
+    let lines = source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .last()
+        .map_or(0, |(index, _)| index + 1);
+    u64::try_from(lines).unwrap_or(u64::MAX)
 }
 
 /// A machine's file `source`, read and assembled as the one machine of a
@@ -1041,10 +1079,7 @@ pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
 ///
 /// As [`machine`] and [`assemble_every`].
 pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
-    let project = read(
-        FILE,
-        &format!("name: {name}\nmachines:\n  - name: {name}\n    instances: one\n"),
-    )?;
+    let project = read(FILE, &alone_s(name))?;
     let entry = &project.machines[0];
     let mut assembled = assemble_every(
         &project,
@@ -1055,27 +1090,15 @@ pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
     Ok(config)
 }
 
-/// The machine `gw`'s file `source`, `gw.atomos.yaml`, in a project whose
-/// file is `blocks` -- its domain, sites, networks, backups -- with its name
-/// and its one machine, `gw`, written after them, so that a line of `blocks`
-/// is the project file's line: a unit test's machine on a project's blocks,
-/// read as `atomos validate` reads it (the integration tests' `on`).
-///
-/// # Errors
-///
-/// As [`read`], [`machine`] and [`assemble_every`].
-#[cfg(test)]
-pub(crate) fn on(blocks: &str, source: &str) -> Result<Config, Error> {
-    let project = read(
-        FILE,
-        &format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n"),
-    )?;
-    let entry = &project.machines[0];
-    let path = entry.file();
-    let machine = machine(&path, source)?;
-    let mut assembled = assemble_every(&project, FILE, vec![(entry, path, machine)])?;
-    let (_, _, config) = assembled.remove(0);
-    Ok(config)
+/// The project file [`alone`] reads its machine in: the machine, called
+/// `name`, a single one, at one site of the project's own, on UTC --
+/// atomos's own choice for a machine of no project of a person's.
+#[must_use]
+pub fn alone_s(name: &str) -> String {
+    format!(
+        "name: {name}\nsites:\n  - name: {name}\n    timezone: UTC\nmachines:\n  - name: \
+         {name}\n    instances: one\n"
+    )
 }
 
 /// Every network a machine is on, as it is on it -- `named`, the addresses
@@ -1123,8 +1146,7 @@ fn networks(
 fn assemble_one(
     project: &Project,
     project_path: &str,
-    entry: &Entry,
-    machine: MachineFile,
+    (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
     path: &str,
     named: Vec<network_plan::FromAName>,
 ) -> Result<Config, Error> {
@@ -1148,20 +1170,17 @@ fn assemble_one(
             })
         })
         .collect();
-    let (timezone, country) = site.map_or((None, None), |site| {
-        (Some(site.timezone.clone()), site.country.clone())
-    });
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
         description: machine.description,
         variables: machine.variables,
         hostname: None,
-        timezone,
-        keyboard: machine.keyboard,
-        locale: machine.locale,
-        country,
-        sleep: machine.sleep,
+        timezone: chosen.timezone,
+        keyboard: chosen.keyboard,
+        locale: chosen.locale,
+        country: chosen.country,
+        sleep: chosen.sleep,
         packages: machine.packages,
         files: machine.files,
         users: machine.users,
@@ -1181,9 +1200,10 @@ fn assemble_one(
         vault: machine.vault,
         pools: machine.pools,
         mounts: machine.mounts,
-        journal: machine.journal,
-        time: machine.time,
-        target: machine.target,
+        journal: chosen.journal,
+        file_cache: chosen.file_cache,
+        time: project.time.clone(),
+        target: chosen.target,
         acknowledge: machine.acknowledge,
         project_acknowledge: project.acknowledge.clone(),
         outputs: machine.outputs,
@@ -1195,7 +1215,7 @@ fn assemble_one(
         links: links::of(project, entry),
         published: published(project, project_path),
         updates: machine.updates,
-        usage: project.usage.clone(),
+        threats: project.threats.clone(),
         project_dns: project.dns.clone(),
         recipients: recipients(project, project_path),
         administrators: appointed(
@@ -1206,7 +1226,6 @@ fn assemble_one(
                 site: site.map(|site| site.name.value.as_str()),
             },
         ),
-        project_firewall: project.firewall.clone(),
         brake: project.brake.clone(),
         administration: administration(project, project_path),
     };
@@ -1516,27 +1535,20 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         owned.push(FromTheProject { at, field, written });
     };
     take(at(&config.name), "name", "machines.name");
-    if let Some(protection) = config
-        .project_dns
-        .as_ref()
-        .and_then(|dns| dns.threat_protection.as_ref())
-    {
-        take(
-            at(protection),
-            "dns.threat_protection",
-            "dns.threat_protection",
-        );
+    if let Some(threats) = &config.threats {
+        take(at(threats), "threats", "threats");
+        for threat in &threats.value {
+            take(at(&threat.feed), "threats", "threats");
+            if let Some(key) = &threat.key {
+                take(at(key), "threats.key", "threats.key");
+            }
+        }
     }
-    if let Some(protection) = config
-        .project_firewall
-        .as_ref()
-        .and_then(|firewall| firewall.threat_protection.as_ref())
-    {
-        take(
-            at(protection),
-            "firewall.threat_protection",
-            "firewall.threat_protection",
-        );
+    if let Some(time) = &config.time {
+        take(at(time), "time", "time");
+        for server in &time.value.servers {
+            take(at(server), "time.servers", "time.servers");
+        }
     }
     if let Some(published) = &config.published {
         take(published.at, "administrators", "administrators");
@@ -1554,9 +1566,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
     }
-    if let Some(zone) = &config.timezone {
-        take(at(zone), "timezone", "sites.timezone");
-    }
+    take(at(&config.timezone), "timezone", "sites.timezone");
     if let Some(country) = &config.country {
         take(at(country), "country", "sites.country");
     }
@@ -1693,6 +1703,7 @@ fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromThePr
             Error::Contradiction(contradiction)
         }
         parse @ Error::Parse { .. } => parse,
+        unwritten @ Error::Unwritten(_) => unwritten,
     }
 }
 
@@ -1782,7 +1793,6 @@ fn network(
         connections: declared.connections.clone().filter(|_| runs),
         neighbours: Vec::new(),
         named_by: None,
-        run_by_the_project: None,
         from_the_name,
         // Refused above where it is `false`: written, it is `true`.
         way_out: attachment.way_out.as_ref().map(at),
@@ -2055,6 +2065,9 @@ pub fn assemble_every<'p>(
     read: Vec<(&'p Entry, String, MachineFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
     one_provider_each(&read)?;
+    // Every choice written where it applies, every one missing said at once
+    // (Q-518, decision 0100).
+    let settled = crate::choices::settle(project, project_path, &read)?;
     // What only every machine says -- who provides a network, who ends its
     // tunnel -- is asked where every machine of the project is read.
     if read.len() == project.machines.len() {
@@ -2072,9 +2085,16 @@ pub fn assemble_every<'p>(
     let mut assembled = read
         .into_iter()
         .zip(named)
-        .map(|((entry, path, machine), named)| {
-            assemble_one(project, project_path, entry, machine, &path, named)
-                .map(|config| (entry, path, config))
+        .zip(settled.machines)
+        .map(|(((entry, path, machine), named), chosen)| {
+            assemble_one(
+                project,
+                project_path,
+                (entry, machine, chosen),
+                &path,
+                named,
+            )
+            .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
     network_plan::addresses_held_once(project, project_path, &assembled)?;
@@ -2082,7 +2102,12 @@ pub fn assemble_every<'p>(
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
-    backups::derived(project, project_path, &mut assembled)?;
+    backups::derived(
+        project,
+        project_path,
+        settled.backup.as_ref(),
+        &mut assembled,
+    )?;
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
     }

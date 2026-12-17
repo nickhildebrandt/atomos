@@ -411,6 +411,7 @@ dns:
 
 users:
   - name: nick
+    service: false
 
 vault:
   unlock: passphrase
@@ -459,6 +460,7 @@ dns:
 
 users:
   - name: nick
+    service: false
 
 vault:
   unlock: passphrase

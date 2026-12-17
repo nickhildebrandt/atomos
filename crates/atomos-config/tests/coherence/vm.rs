@@ -4,7 +4,6 @@
 
 use super::VM;
 use crate::common::projects::alone;
-use crate::common::refusals::expect_contradiction;
 
 #[test]
 fn a_virtual_machine_whose_pools_are_sized_is_valid() {
@@ -12,10 +11,10 @@ fn a_virtual_machine_whose_pools_are_sized_is_valid() {
     assert_eq!(
         config.artefacts(),
         [atomos_config::schema::Artefact::Qcow2],
-        "built as its disk when the file does not say"
+        "built as the disk its file names"
     );
     // And the stateless one, with no storage at all.
-    alone("target: vm\n").expect("a VM needs no data partition");
+    alone("target: vm\noutputs: [qcow2]\n").expect("a VM needs no data partition");
     // And one whose pool is encrypted, its keys reaching it as its vault
     // does, from the hypervisor: the machine makes the pool and its keys,
     // never the build (Q-370, Q-399).
@@ -30,33 +29,12 @@ fn a_virtual_machine_whose_pools_are_sized_is_valid() {
 fn each_target_takes_every_format_that_fits_it_at_once() {
     // A virtual machine as every disk a hypervisor takes, and the bare UKI
     // beside them (Q-085).
-    let config = alone(&format!("{VM}outputs: [qcow2, vmdk, vhd, raw, uki]\n"))
+    let config = alone(&VM.replace("outputs: [qcow2]", "outputs: [qcow2, vmdk, vhd, raw, uki]"))
         .expect("a vm built as every disk");
     assert_eq!(config.artefacts().len(), 5);
-    // A real machine as its UKI and a boot stick.
-    alone("outputs: [uki, raw]\n")
+    // A real machine as its installer and a boot stick, its UKI always.
+    alone("outputs: [live_installer, raw]\n")
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-}
-
-#[test]
-fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
-    // A default has no line. Pointing at line 1 sent the reader to whatever
-    // was there -- a comment, the schema -- so the problem says it instead.
-    let c = expect_contradiction(&VM.replace("target: vm\n", ""));
-    assert!(c.related.is_empty(), "{c}");
-    assert!(
-        c.problem
-            .contains("`target` is not written, so it is installation"),
-        "{}",
-        c.problem
-    );
-    let c = expect_contradiction(&VM.replace("target: vm\n", "target: installation\n"));
-    assert_eq!(c.related.len(), 1, "a written target is pointed at: {c}");
-    assert!(!c.problem.contains("not written"), "{}", c.problem);
-
-    let c = expect_contradiction("outputs: [qcow2]\n");
-    assert!(c.related.is_empty(), "{c}");
-    assert!(c.problem.contains("not written"), "{}", c.problem);
 }
 
 #[test]
@@ -73,7 +51,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
 
     for (source, says) in [
         (
-            VM.replace("target: vm\n", ""),
+            VM.replace("target: vm\noutputs: [qcow2]\n", ""),
             "sizes for a virtual machine's disk",
         ),
         (VM.replace("    capacity: 8GiB\n", ""), "has no capacity"),
@@ -89,13 +67,16 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             VM.replace("disks: 1", "disks: 1\n    external: true"),
             "the hypervisor attaches as one of the machine's own",
         ),
-        (format!("{VM}outputs: [uki]\n"), "asked for no disk"),
         (
-            format!("{VM}outputs: [qcow2, live_installer]\n"),
+            VM.replace("outputs: [qcow2]", "outputs: [uki]"),
+            "disk's format is not written",
+        ),
+        (
+            VM.replace("outputs: [qcow2]", "outputs: [qcow2, live_installer]"),
             "asked for an installer",
         ),
         ("outputs: [qcow2]\n".to_owned(), "not virtual"),
-        ("outputs: [uki, vmdk]\n".to_owned(), "not virtual"),
+        ("outputs: [raw, vmdk]\n".to_owned(), "not virtual"),
         (
             "target: installation\noutputs: [vhd]\n".to_owned(),
             "not virtual",
@@ -161,37 +142,9 @@ fn the_smallest_pool_holds_what_the_first_pool_keeps_twice_over() {
     const { assert!(MINIMUM_POOL >= 64 << 20) };
 }
 
-/// A journal sized by hand reserves what it says on the first pool
-/// (Q-287): a virtual machine's partition that cannot keep it is refused,
-/// pointing at both and naming the least that can -- and one that can is
-/// valid, as is the least partition with a journal sized by the pool.
+/// The journal is sized by its pool (decision 0100: no field), so the
+/// least partition a virtual machine's pool is keeps it.
 #[test]
-fn a_journal_its_pool_cannot_keep_is_refused_with_the_least_partition_that_can() {
-    let sized = |journal: &str, partition: &str| {
-        format!(
-            "{}journal:\n  size: {journal}\n",
-            VM.replace("capacity: 8GiB", &format!("capacity: {partition}"))
-        )
-    };
-    let c = expect_contradiction(&sized("1GiB", "1GiB"));
-    assert_eq!(c.primary.field, "journal.size");
-    assert_eq!(c.related[0].field, "pools.capacity");
-    assert!(
-        c.problem.contains(
-            "a partition of 1024 MiB leaves its datasets 832 MiB, and they reserve 1024 MiB"
-        ),
-        "{}",
-        c.problem
-    );
-    // Nineteen metaslabs of 64 MiB, less the slop and the metadata: no
-    // runtime vault on this pool, so the journal's gibibyte alone.
-    assert!(c.remedy.contains("1221 MiB at least"), "{}", c.remedy);
-    alone(&sized("1GiB", "1221MiB")).expect("kept");
-    expect_contradiction(&sized("1GiB", "1220MiB"));
-    alone(&sized("1GiB", "8GiB")).expect("kept");
-    // One no partition holds says so.
-    let c = expect_contradiction(&sized("16000000TiB", "8GiB"));
-    assert!(c.remedy.starts_with("no partition holds"), "{}", c.remedy);
-    // The least partition keeps a journal sized by the pool.
+fn the_least_partition_keeps_the_journal_s_tenth() {
     alone(&VM.replace("capacity: 8GiB", "capacity: 512MiB")).expect("a tenth fits the least");
 }

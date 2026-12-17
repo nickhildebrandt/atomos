@@ -1636,10 +1636,7 @@ fn machine_id(config: &Config) -> Expectation {
         id: "boot:machine_id_kept".to_owned(),
         // What the machine's own init did, read back from the running machine.
         level: Level::Three,
-        origin: config.target.as_ref().map_or_else(
-            || Origin::defaulted("target"),
-            |target| Origin::declared("target", target.defined.line()),
-        ),
+        origin: Origin::declared("target", config.target.defined.line()),
         check: Check::MachineIdKept,
     }
 }

@@ -62,7 +62,14 @@ const GSHADOW: &str =
     "root:*::\nadm:*::\nsudo:*::\naudio:*::\nshadow:*::\nvideo:*::\nnogroup:*::\n";
 
 /// The zones a test is likely to ask for. The real image has a few hundred.
-const ZONES: &[&str] = &["UTC", "Etc/UTC", "Europe/Berlin", "America/Sao_Paulo"];
+const ZONES: &[&str] = &[
+    "UTC",
+    "Etc/UTC",
+    "Europe/Berlin",
+    "Europe/Paris",
+    "Europe/Vienna",
+    "America/Sao_Paulo",
+];
 
 /// A tree with the parts of a root that modules read.
 #[must_use]

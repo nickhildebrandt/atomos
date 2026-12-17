@@ -80,14 +80,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ));
         out.push(said(
             "every",
-            (
-                "dyndns.every",
-                dyndns
-                    .every
-                    .as_ref()
-                    .map_or(from.defined.line(), |every| every.defined.line()),
-            ),
-            format!(", asked every {} seconds", dyndns.every_seconds()),
+            ("dyndns.address_from", from.defined.line()),
+            format!(", asked every {} seconds", crate::schema::dyndns::EVERY),
         ));
     } else if let Some((network, public)) = config
         .exposed_network()
@@ -275,7 +269,7 @@ mod tests {
         // The file's checks refuse a dyndns block with neither an exposed
         // network nor somewhere to ask: the machine read loses its network
         // after them.
-        let mut config = crate::project::on(
+        let mut config = crate::recommended::on(
             "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n",
             "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\ndyndns:\n  dyndns2: \
              https://dyndns.example.net/nic/update\n  username: office\n  password: \

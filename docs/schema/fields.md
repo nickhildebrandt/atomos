@@ -7,14 +7,15 @@ with its kind and what a file that does not write it gets. A row that says
 **Refused** is a field that has to be written, and says why: only what
 atomos can neither know, derive nor guess safely is (D4).
 
-**This table is the reader as it stands, not yet the rulebook.** Since the
-owner's decision of 2026-12-17 (Q-518, [decision 0100](../decisions/0100-no-implicit-choices.md))
-absence means nothing, never something: a choice is written where it
-applies, and what a row below calls a choice's or a tuning's default is
-the value the reader still fills in and `validate` prints -- what the
-rulebook now calls its recommendation. M3.54 makes the choices required
-and removes the fields the rulebook names as removed; M3.59 generates this
-page from the schema, and the kinds below give way to the rulebook's.
+**This table is the reader as it stands.** Since the owner's decision of
+2026-12-17 (Q-518, [decision 0100](../decisions/0100-no-implicit-choices.md))
+absence means nothing, never something, and since M3.54 the reader holds
+it: a choice is written where it applies, and `validate` refuses every one
+missing at once as `choice-not-written`, each with the line to copy and
+what atomos recommends; the fields the rulebook names as removed are
+refused at their line. M3.59 generates this page from the schema, and the
+kinds below that the rulebook no longer names -- `derived`, `tuning`,
+`settings` -- give way to its own.
 
 The contract stage holds the table to the schema (`ci/field-kinds.py`),
 and fails on each of these -- refusing a table broken each way before it is
@@ -25,13 +26,16 @@ trusted with this one:
 - a kind the rules do not have, or a container's kind for a value;
 - a required field whose row does not begin `Refused:` and say why, or a
   field with a default whose row begins with a refusal, in any case;
+- a choice whose row does not begin `choice-not-written` and say where it
+  applies (D7), or that word on a row of no choice, opening or block;
 - a removed key that is required, or whose row does not say it is refused
   wherever it is written, and why;
 - an identity that is not required;
-- a `choice`, `derived`, `narrowing`, `tuning` or `opening` field required,
-  but as the one field of its block (D4);
+- a `choice`, `standard`, `derived`, `narrowing`, `tuning` or `opening`
+  field required, but as the one field of its block (D4) -- a removed key
+  beside it is none of the block's;
 - a required field of a `settings` block, whose fields all have defaults;
-- a `choice`, `derived`, `narrowing` or `tuning` field whose absence is
+- a `standard`, `derived`, `narrowing` or `tuning` field whose absence is
   refused anywhere: one atomos cannot always answer is a fact
   (`machines.site`, refused where there are several sites); an opening's
   absence is that nothing is reached, and where that leaves its block doing
@@ -51,13 +55,15 @@ The kinds, in short:
 | --- | --- | --- |
 | identity | the name an entry is known and referred to by | refused: nothing names it otherwise |
 | fact | what atomos cannot know: the world, the operator's accounts and wiring | what atomos derives of it from the rest of the project, where it can (D8); else the conservative assumption where there is one (D5); else refused (D4) |
-| choice | a setting with a safe answer | the safe answer (D2) |
+| choice | what two competent operators who know the same facts would rightly write differently | refused where it applies, `choice-not-written`, with the line atomos recommends (D7) |
+| standard | the best answer whatever the purpose: a norm, an RFC, a measurement | the standard; written only to depart from it, and the standard itself written is turned away (D6) |
 | opening | who reaches what | nothing is reached |
 | narrowing | a limit on what its own entry opens | no limit on that entry alone (D3) |
 | derived | what follows from other fields | the derivation, which `atomos validate` prints (D8) |
 | tuning | a measure atomos has a value for | atomos's value; never required |
 | list | entries of one noun | none |
 | feature | a block that turns something on | the feature off |
+| part | a block for what every machine has, written or not | the part as the standard has it, and what follows from the files; refused where a choice of it applies |
 | settings | a block of settings that all have defaults | every default |
 | record | what atomos's own commands write and sign | never written by hand |
 | removed | a key the language once had, whose function left it (Q-331) | nothing; written, it is refused at its line, naming the decision that took it and what follows it |
@@ -77,7 +83,7 @@ row of each.
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `bonds` | list | none |
-| `bonds.mode` | fact | lacp: what the switch the bond is plugged into is set to |
+| `bonds.mode` | fact | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
 | `bonds.name` | identity | Refused: how a network's `socket` names the bond |
 | `bonds.sockets` | fact | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
 | `description` | fact | none |
@@ -87,19 +93,20 @@ row of each.
 | `dns.allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
 | `dns.allowances.name` | identity | Refused: the name let through, with every name below it |
 | `dns.allowances.networks` | narrowing | every network the machine serves |
-| `dns.dnssec` | choice | true |
-| `dns.feeds_key` | fact | none: the feeds that need no key alone, Feodo Tracker |
-| `dns.tls_name` | choice | none, asked in the clear on port 53 |
+| `dns.dnssec` | standard | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |
+| `dns.feeds_key` | removed | none: refused wherever it is written: a keyed feed's key is its entry's `key` in the project's `threats` (Q-518, decision 0100) |
+| `dns.tls_name` | fact | derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, DNS4EU's, Google's -- and all prove one name; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`) |
 | `dns.upstream` | fact | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
 | `dyndns` | feature | none |
 | `dyndns.address_from` | fact | the exposed network's own address |
 | `dyndns.dyndns2` | fact | none; one of `dyndns2` and `rfc2136` is written |
-| `dyndns.every` | tuning | 5min |
+| `dyndns.every` | removed | none: refused wherever it is written: the domain is asked about every five minutes, a bound of the standard (Q-518, decision 0100) |
 | `dyndns.key` | fact | none; beside `rfc2136`, which needs it, refused without |
 | `dyndns.key_name` | fact | none; beside `rfc2136`, which needs it, refused without |
 | `dyndns.password` | fact | none; beside `dyndns2`, which needs it, refused without |
 | `dyndns.rfc2136` | fact | none; one of `dyndns2` and `rfc2136` is written |
 | `dyndns.username` | fact | none; beside `dyndns2`, which needs it, refused without |
+| `file_cache` | choice | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one |
 | `files` | list | none |
 | `files.dot_files` | fact | none; beside `recursive: true`, which needs it, refused without |
 | `files.from` | fact | Refused: what is copied; nothing else says it |
@@ -107,7 +114,7 @@ row of each.
 | `files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
 | `files.owner` | fact | root |
 | `files.recursive` | fact | false, one file |
-| `files.replaces_atomos` | choice | false |
+| `files.replaces_atomos` | opening | none: nothing atomos writes is replaced |
 | `files.to` | fact | Refused: where it goes in the image; nothing else says it |
 | `firewall` | settings | nothing is permitted |
 | `firewall.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
@@ -120,18 +127,18 @@ row of each.
 | `firewall.routes.to` | fact | Refused: where the route goes; a route to anywhere would open everything |
 | `firewall.routes.upload` | tuning | none, not held |
 | `hardware` | fact | none: the Debian standard and no more |
-| `journal` | settings | its defaults |
-| `journal.keep` | tuning | 90d |
-| `journal.size` | tuning | journald's own share |
-| `keyboard` | fact | us |
+| `journal` | part | choice-not-written: on every machine, which writes its `keep`; the journal itself is kept on the pool that holds the state, or in memory |
+| `journal.keep` | choice | choice-not-written: on every machine, the block's one field; 90d is recommended |
+| `journal.size` | removed | none: refused wherever it is written: a tenth of the pool, at most 4 GiB, is the standard's bound (Q-518, decision 0100) |
+| `keyboard` | choice | choice-not-written: on every machine; us is recommended |
 | `kiosk` | feature | nothing |
 | `kiosk.allow` | opening | none |
 | `kiosk.command` | fact | none; one of `url` and `command` is written |
 | `kiosk.deny` | narrowing | none |
-| `kiosk.display` | choice | graphical |
+| `kiosk.display` | fact | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |
 | `kiosk.url` | fact | none; one of `url` and `command` is written |
 | `kiosk.user` | fact | Refused: the account the kiosk runs as; never guessed, and never root |
-| `locale` | fact | C.UTF-8 |
+| `locale` | choice | choice-not-written: on every machine; C.UTF-8 is recommended |
 | `mounts` | list | none |
 | `mounts.label` | fact | none; one of `uuid` and `label` is written |
 | `mounts.path` | fact | Refused: where the filesystem is mounted; nothing else says it |
@@ -146,11 +153,11 @@ row of each.
 | `networks.pppoe.password` | fact | Refused: the account's password, in the vault; atomos cannot know it |
 | `networks.pppoe.username` | fact | Refused: the account the provider issued; atomos cannot know it |
 | `networks.priority` | fact | none; refused on each of several ways out, which need it |
-| `networks.role` | choice | consumer, the lesser: it joins the network and runs nothing on it |
+| `networks.role` | fact | consumer, the lesser: it joins the network and runs nothing on it (D5) |
 | `networks.socket` | fact | none, the installer's to bind |
 | `networks.tagged` | fact | none; refused beside `socket`, which needs it |
 | `networks.way_out` | fact | derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows |
-| `outputs` | choice | uki, or qcow2 for a virtual machine |
+| `outputs` | fact | a uki alone on an installation, where `uki` written is refused; refused where not written on a virtual machine, which names the disk format its hypervisor takes |
 | `packages` | fact | none |
 | `pools` | list | none, and a stateless machine |
 | `pools.capacity` | fact | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
@@ -158,10 +165,10 @@ row of each.
 | `pools.datasets.name` | identity | Refused: the dataset's name, `<pool>/<name>` |
 | `pools.datasets.path` | fact | Refused: where it is mounted; nothing else says it |
 | `pools.disks` | fact | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
-| `pools.encrypted` | choice | false |
+| `pools.encrypted` | standard | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
 | `pools.external` | fact | false |
 | `pools.holds` | fact | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
-| `pools.mirrored` | choice | true |
+| `pools.mirrored` | standard | true, the standard: its disks keep each other's copy |
 | `pools.name` | identity | Refused: the pool's name, which the installer and the settings name it by |
 | `postgres` | removed | none: refused wherever it is written -- PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
 | `services` | list | none |
@@ -172,13 +179,13 @@ row of each.
 | `services.ports` | opening | none: the service answers nobody |
 | `services.reachable_from` | opening | none |
 | `services.reads` | fact | none |
-| `sleep` | choice | allowed |
+| `sleep` | choice | choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps |
 | `ssh` | feature | none, and SSH off |
 | `ssh.reachable_from` | opening | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
 | `ssh.users` | list | Refused: who logs in; SSH that lets nobody in is SSH off |
 | `ssh.users.keys` | fact | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
 | `ssh.users.user` | fact | Refused: which account is let in |
-| `target` | fact | installation |
+| `target` | choice | choice-not-written: on every machine; installation is recommended |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
@@ -224,15 +231,13 @@ row of each.
 | `tests.value` | fact | none; beside `sysctl`, which needs it, refused without |
 | `tests.version` | fact | none: any version installed |
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
-| `time` | settings | PTB's and Netnod's, over NTS |
-| `time.servers` | choice | PTB's and Netnod's, over NTS |
-| `updates` | feature | derived: the receiver answers on the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart -- the one opening atomos derives (decision 0098); refused where the project admits no administrator, who could sign a version, and naming a network on a class |
+| `updates` | feature | choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class |
 | `updates.reachable_from` | opening | Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`) |
 | `users` | list | none |
 | `users.groups` | opening | none: the account is let into no group's files or programs |
 | `users.name` | identity | Refused: the account's name |
-| `users.service` | fact | false |
-| `users.shell` | fact | /bin/bash |
+| `users.service` | fact | Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100) |
+| `users.shell` | choice | choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.file` | fact | none; one of `value`, `file` and `command` is written |
@@ -241,7 +246,7 @@ row of each.
 | `variables.value` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.working_directory` | fact | the file's own directory |
 | `vault` | feature | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as no way it opens is safe to guess while the TPM's opens nothing at boot (M8.4) |
-| `vault.unlock` | choice | Refused: the block's one field: `vault` written says how it opens |
+| `vault.unlock` | choice | choice-not-written: the block's one field: `vault` written says how it opens |
 
 ## The project file
 
@@ -269,9 +274,9 @@ row of each.
 | `administrators.rights.machines` | record | every machine of the project, where `sites` is not written either |
 | `administrators.rights.right` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.rights.sites` | record | every machine of the project, where `machines` is not written either |
-| `backup` | settings | a backup every day, kept 90 days, where a pool of the project holds the backups |
-| `backup.every` | tuning | 1d |
-| `backup.keep` | tuning | 90d |
+| `backup` | part | choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere |
+| `backup.every` | choice | choice-not-written: where a pool of the project holds its site's backups; 1d is recommended |
+| `backup.keep` | choice | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |
 | `brake` | settings | its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097) |
 | `brake.administrator_grants` | tuning | `[3/h, 5/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
 | `brake.administrator_removals` | tuning | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
@@ -305,16 +310,15 @@ row of each.
 | `cache` | settings | its defaults: no cap |
 | `cache.size` | tuning | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `description` | fact | none |
-| `dns` | settings | its defaults: no name let through, and every machine that asks upstream refuses what the threat feeds list |
+| `dns` | settings | none: no name let through |
 | `dns.allowances` | list | none |
 | `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
 | `dns.allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
 | `dns.allowances.name` | identity | Refused: the name let through on every machine, with every name below it |
 | `dns.allowances.networks` | narrowing | every client of every machine |
-| `dns.threat_protection` | choice | true: every machine that asks upstream refuses what the threat feeds list |
+| `dns.threat_protection` | removed | none: refused wherever it is written: the feeds a machine that asks upstream takes are the project's `threats` (Q-518, decision 0100) |
 | `domain` | fact | none |
-| `firewall` | settings | its defaults: every machine that forwards for others drops what the threat feeds list |
-| `firewall.threat_protection` | choice | true: every machine that forwards for others drops and logs what Feodo Tracker and Spamhaus DROP list |
+| `firewall` | removed | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |
@@ -332,7 +336,7 @@ row of each.
 | `networks.dhcp` | opening | none, and nothing handed out |
 | `networks.download` | tuning | none, not held |
 | `networks.internet` | fact | none, where a machine of the project provides the network; where none does, refused: only its provider knows, and `none` would be the less careful answer (D5) |
-| `networks.isolation` | choice | none: its clients reach each other through its provider |
+| `networks.isolation` | standard | none: its clients reach each other through its provider |
 | `networks.name` | identity | Refused: the network's name, its interface's |
 | `networks.range` | fact | none, where somebody else runs it and hands out an address on it |
 | `networks.rate` | tuning | none, not held |
@@ -347,7 +351,7 @@ row of each.
 | `networks.wireguard.peers.address` | fact | Refused: the device's address in the tunnel |
 | `networks.wireguard.peers.key` | fact | Refused: its public key, or `generate`: which of the two is the operator's to say |
 | `networks.wireguard.peers.name` | identity | Refused: the device's name, which the files made for it carry |
-| `networks.wireguard.peers.tunnel` | choice | split |
+| `networks.wireguard.peers.tunnel` | choice | choice-not-written: on every peer; split is recommended |
 | `networks.wireguard.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the provider forwards |
 | `recovery` | record | none, before `atomos admin init` makes the recovery key |
 | `recovery.created` | record | Refused: written by atomos's admin commands and signed; never by hand |
@@ -372,8 +376,8 @@ row of each.
 | `recovery.used.fingerprint` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.on` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
-| `sites` | list | none, and every machine on UTC in no country (the world's regulatory domain) |
-| `sites.country` | fact | derived from the timezone, then the locale, then 00 |
+| `sites` | list | choice-not-written: a project writes its sites, each its clock |
+| `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |
 | `tests` | list | none |
@@ -421,7 +425,12 @@ row of each.
 | `tests.value` | fact | none; beside `sysctl`, which needs it, refused without |
 | `tests.version` | fact | none: any version installed |
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
-| `use` | fact | commercial, the conservative assumption (D5): only the feeds whose terms allow a company's use are fetched |
+| `threats` | list | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |
+| `threats.feed` | identity | Refused: the feed, by its word in the catalogue |
+| `threats.key` | fact | none, for a free feed, where it is refused; refused where not written beside a feed published under a key |
+| `time` | part | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
+| `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's and Netnod's, over NTS, are recommended |
+| `use` | removed | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.file` | fact | none; one of `value`, `file` and `command` is written |

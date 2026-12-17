@@ -169,7 +169,7 @@ fn no_radio_is_its_own_where_no_network_is_a_wlan() {
     // One with a WLAN manages its radio, or it could not join the network.
     let wireless = backend_settings(&common::build_on(
         "networks:\n  - name: home\n    internet: none\n    wifi:\n      ssid: home\n      \
-         passphrase: vault:home\n",
+         passphrase: vault:home\nsites:\n  - name: here\n    timezone: Europe/Vienna\n",
         "hardware: [wifi]\nnetworks:\n  - network: home\nvault:\n  unlock: passphrase\n",
         &Recording::default(),
     ));
@@ -189,7 +189,7 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
         &format!(
             "{PROJECT}  - name: lab\n    internet: none\n  - name: wan\n    internet: exposed\n  \
              - name: away\n    internet: none\n    wifi:\n      ssid: away\n      passphrase: \
-             vault:away\n"
+             vault:away\nsites:\n  - name: here\n    timezone: Europe/Vienna\n"
         ),
         &format!(
             "{MACHINE}  - network: lab\n    address: 10.1.2.3/24\n  - network: wan\n  - network: \

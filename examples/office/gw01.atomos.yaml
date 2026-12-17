@@ -13,8 +13,6 @@ description: Gateway for the Berlin office
 
 keyboard: de
 locale: de_DE.UTF-8
-# A router routes day and night: no lid, key or idle time puts it to sleep.
-sleep: never
 
 packages:
   - vim
@@ -26,6 +24,8 @@ files:
 
 users:
   - name: nick
+    shell: /bin/bash  # the login shell of the person
+    service: false
     groups: [sudo]
 
 # The project's networks it is on. It runs `private` -- its address there is
@@ -80,3 +80,6 @@ pools:
 # vault opens decides who can open the machine's secrets.
 vault:
   unlock: tpm
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+file_cache: 50%  # of the memory left once what the machine runs has its share

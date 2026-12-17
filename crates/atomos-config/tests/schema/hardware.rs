@@ -2,15 +2,18 @@
 
 //! Which hardware a machine is said to have.
 
-use crate::common::projects::alone;
+use crate::common::projects::{alone, on};
 use crate::common::refusals::expect_invalid;
 
 #[test]
 fn every_hardware_category_is_accepted_and_settled_into_one_order() {
     use atomos_config::schema::hardware::{Hardware, chosen};
 
-    let config = alone("hardware: [wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n")
-        .expect("all five are categories");
+    let config = on(
+        "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+        "hardware: [wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n",
+    )
+    .expect("all five are categories");
 
     // Sorted, not as written: two files that name the same hardware in a
     // different order are the same build (§13).

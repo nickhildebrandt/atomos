@@ -16,13 +16,15 @@ syslog daemon, because there is none, and a build that would bring one — or
 ```
 journal:
   keep: 90d       # how long an entry is kept; a whole number of days
-  size: 2GiB      # how much of the pool it may take; only with a pool
 ```
 
 | Field | Type | Default | What it means |
 | --- | --- | --- | --- |
-| `keep` | days, `1d` to `3650d` | `90d` | Entries older than this are removed, in memory as on the pool (`MaxRetentionSec=`) |
-| `size` | a binary size, at least `64MiB` | journald's own: a tenth of the pool, at most 4 GiB, always 15 % of it free | The most the journal takes of the pool (`SystemMaxUse=`). Refused on a machine without a pool: there the journal is in memory, at most 64 MiB, which is not a field |
+| `keep` | days, `1d` to `3650d` | a choice, written on every machine; `90d` recommended | Entries older than this are removed, in memory as on the pool (`MaxRetentionSec=`) |
+
+How much the journal takes is no field (decision 0100): journald's own bound,
+a tenth of the pool that holds the state, at most 4 GiB, always 15 % of it
+free; in memory, at most 64 MiB.
 
 Ninety days because the BSI's minimum standard for logging and detection (2.1,
 November 2024) names that period: long enough to look back at an attack found
@@ -373,7 +375,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:sealing_key_never_snapshotted` | L3 | Where the journal is sealed: no snapshot of `<pool>/atomos-journal-sealing`, no power of ZFS's delegated over it (`zfs allow` says nothing, of it or of its pool), and where the machine is backed up, its pool's list of the backup's there and not naming it. Broken by a snapshot of it, mended by destroying that snapshot. Not built, and why, where the machine does not seal |
 | `journal:boot_kept` | L3 | A line said now, and synced, is in the kept journal under `/var/log/journal`, of this boot: journald writes there still. Broken by `journalctl --relinquish-var`, which sends it to memory; mended by `journalctl --flush` (Q-287) |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
-| `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes`, the days and the size in effect — not only written somewhere in it, where a later file could say otherwise |
+| `journal:in_memory_at_most`, `journal:compressed`, `journal:keep` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes` and the days in effect — not only written somewhere in it, where a later file could say otherwise |
 
 **Its fault**: the kept machine of
 `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s` keeps its
@@ -442,7 +444,6 @@ pools:
         path: /srv
 journal:
   keep: 365d
-  size: 4GiB
 ```
 
 ## See also

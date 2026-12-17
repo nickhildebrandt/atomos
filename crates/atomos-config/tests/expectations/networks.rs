@@ -249,6 +249,9 @@ fn a_wired_network_that_asks_for_its_address_is_claimed_to_ask_again_for_ever() 
                 wifi:
                   ssid: away
                   passphrase: vault:away
+            sites:
+              - name: here
+                timezone: Europe/Vienna
         "},
         indoc! {"
             hardware: [wifi]
@@ -548,7 +551,7 @@ fn on_the_office_wlan(ssid: &str) -> Vec<atomos_config::expectations::Expectatio
     claims_on(
         &format!(
             "networks:\n  - name: office\n    internet: none\n    wifi:\n      ssid: {ssid}\n      \
-             passphrase: vault:office-wifi\n"
+             passphrase: vault:office-wifi\nsites:\n  - name: here\n    timezone: Europe/Vienna\n"
         ),
         "hardware: [wifi]\nnetworks:\n  - network: office\nvault:\n  unlock: passphrase\n",
     )

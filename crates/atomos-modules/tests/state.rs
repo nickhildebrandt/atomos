@@ -29,6 +29,7 @@ domain: studio.example.com
 sites:
   - name: hamburg
     timezone: Europe/Berlin
+    country: DE
 networks:
   - name: staff
     range: 192.168.10.0/24
@@ -55,7 +56,6 @@ machines:
 const EVERYTHING: &str = "\
 keyboard: de
 locale: de_DE.UTF-8
-sleep: never
 hardware: [intel_graphics, audio, wifi]
 packages: [htop]
 networks:
@@ -79,6 +79,7 @@ pools:
         path: /srv
 users:
   - name: lena
+    service: false
     groups: [sudo]
   - name: kiosk
     service: true

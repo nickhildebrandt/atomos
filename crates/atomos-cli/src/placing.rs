@@ -268,12 +268,12 @@ mod tests {
     use super::{Named, Opening, Placing};
 
     fn config(source: &str) -> atomos_config::schema::Config {
-        atomos_config::project::alone("gw.atomos.yaml", "gw", source).expect("a configuration")
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", source).expect("a configuration")
     }
 
     #[test]
     fn the_files_of_a_build_are_named_after_one_stem() {
-        let several = config("outputs: [uki, raw]\n");
+        let several = config("outputs: [raw]\n");
         let named = Named::new(Some(Path::new("out/gw.efi")), &several);
         assert_eq!(
             named.file(atomos_config::schema::Artefact::Uki),
@@ -308,7 +308,7 @@ mod tests {
             .expect("a directory of the test's own");
         let directory = temporary.path();
         std::fs::create_dir_all(directory.join("gw.img")).expect("made");
-        let several = config("outputs: [uki, raw]\n");
+        let several = config("outputs: [raw]\n");
         let said = Named::new(Some(&directory.join("gw")), &several)
             .can_go(&several)
             .map_err(|error| atomos_journal::said(error.as_ref()));

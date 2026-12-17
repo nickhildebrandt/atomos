@@ -105,7 +105,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(hardened(as_whom, kiosk.url.is_some()));
     out.push(kept_in_memory_of_its_own());
     out.push(what_it_may_open(
-        kiosk.display_or_default() == crate::schema::kiosk::Display::Text,
+        kiosk.shown_on() == crate::schema::kiosk::Display::Text,
     ));
     out
 }
@@ -230,7 +230,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
         || Origin::defaulted("kiosk.display"),
         |display| Origin::declared("kiosk.display", display.defined.line()),
     );
-    let script = match kiosk.display_or_default() {
+    let script = match kiosk.shown_on() {
         Display::Graphical => showing(account, "*/weston", None),
         Display::Text => {
             let pattern = quoted(program);
@@ -315,11 +315,11 @@ mod tests {
     fn a_kiosk_with_nothing_to_show_claims_no_more_than_that_it_runs() {
         // The file's checks refuse a kiosk that shows nothing: the machine
         // read is given one after them, to show what is left to claim.
-        let mut config = crate::project::alone(
+        let mut config = crate::recommended::alone(
             "lobby.atomos.yaml",
             "lobby",
             "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
-             [/usr/bin/app]\n",
+             [/usr/bin/app]\n  display: graphical\n",
         )
         .expect("a machine");
         let kiosk = &mut config.kiosk.as_mut().expect("a kiosk").value;

@@ -792,6 +792,42 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "dns:\n  allowances:\n    - name: a.example.net\n      because: one\n      \
                client_groups: [printers]\n",
     },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "journal.size",
+        refused: "syntax",
+        text: "journal:\n  keep: 90d\n  size: 1GiB\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "dyndns.every",
+        refused: "syntax",
+        text: "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
+        field: "dns.feeds_key",
+        refused: "syntax",
+        text: "dns:\n  feeds_key: vault:feeds\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "use",
+        refused: "syntax",
+        text: "use: commercial\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "dns.threat_protection",
+        refused: "syntax",
+        text: "dns:\n  threat_protection: false\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "firewall",
+        refused: "syntax",
+        text: "firewall:\n  threat_protection: false\n",
+    },
 ];
 
 /// Whether `field` is a key of [`UNWRITTEN`] the language once had and
@@ -822,13 +858,12 @@ fn said(kind: Kind, text: &str) -> Result<(), Error> {
     if kind == Kind::Project {
         return project::read(project::FILE, &format!("{PROJECT}{text}")).map(drop);
     }
-    let read = project::read(project::FILE, PROJECT)?;
-    let entry = &read.machines[0];
-    let machine = project::machine("evidence.atomos.yaml", text)?;
-    project::assemble_every(
-        &read,
+    // Every choice the evidence leaves out written as recommended, so that
+    // what refuses it is the field it shows.
+    atomos_config::recommended::assembled(
         project::FILE,
-        vec![(entry, "evidence.atomos.yaml".to_owned(), machine)],
+        PROJECT,
+        &[("evidence", "evidence.atomos.yaml", text)],
     )
     .map(drop)
 }

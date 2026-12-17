@@ -151,7 +151,7 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     // Same trap, and this one is what makes a wireless network work at all:
     // network-manager *recommends* wpasupplicant and wireless-regdb, so both
     // are absent on a machine that installs only what it depends on.
-    let (_, asked) = build_asking("hardware: [wifi]\n");
+    let (_, asked) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
     for name in [
         "wpasupplicant",
         "wireless-regdb",
@@ -166,8 +166,9 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
 fn the_same_categories_in_a_different_order_are_the_same_step() {
     // §13: the step's key is its inputs, so two files that ask for the same
     // hardware differently must not be two builds.
+    // At a site of one country: a radio among them is told its rules.
     let key = |source: &str| {
-        let config = common::alone(source);
+        let config = common::on(&sited_in("Europe/Vienna"), source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "drivers")
@@ -347,13 +348,14 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 
 #[test]
 fn a_wireless_card_is_told_the_country_the_configuration_implies() {
-    // Derived from the timezone (Q-067): the machine is in Germany, and the
-    // card is told so when the regulatory core loads.
-    let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [wifi]\n");
+    // Derived from the timezone (Q-067), which one country keeps: the
+    // machine is in Austria, and the card is told so when the regulatory
+    // core loads.
+    let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
     let written =
         String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
     assert!(
-        written.contains("options cfg80211 ieee80211_regdom=DE\n"),
+        written.contains("options cfg80211 ieee80211_regdom=AT\n"),
         "{written}"
     );
 }
@@ -378,12 +380,12 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
             .expect("the step")
             .key
     };
-    let (brazil, germany) = (sited_in("America/Sao_Paulo"), sited_in("Europe/Berlin"));
+    let (brazil, austria) = (sited_in("America/Sao_Paulo"), sited_in("Europe/Vienna"));
     let wifi = "hardware: [wifi]\n";
     let audio = "hardware: [audio]\n";
 
-    assert_ne!(key((&brazil, wifi)), key((&germany, wifi)));
-    assert_eq!(key((&brazil, audio)), key((&germany, audio)));
+    assert_ne!(key((&brazil, wifi)), key((&austria, wifi)));
+    assert_eq!(key((&brazil, audio)), key((&austria, audio)));
 }
 
 #[test]

@@ -757,7 +757,7 @@ mod tests {
         // its members hold, and the prober, which took a pool's name and
         // disks alone, refused the world and stood on no wire. The world as
         // the build writes it for a machine with pools, read here.
-        let config = atomos_config::project::alone(
+        let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \

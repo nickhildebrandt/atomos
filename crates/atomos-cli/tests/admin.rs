@@ -46,6 +46,7 @@ fn project_with(name: &str, administrators: &str) -> Workspace {
     )
     .expect("a project");
     std::fs::write(at.join("gw.atomos.yaml"), "# gw, with nothing to build\n").expect("gw");
+    atomos_config::recommended::write(&at).expect("its choices written");
     at
 }
 
@@ -1740,9 +1741,20 @@ fn vaulted_gw(name: &str) -> Workspace {
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
          pppoe:\n      username: ISP-user\n      \
-         password: vault:isp\nvault:\n  unlock: passphrase\nupdates:\n  reachable_from: [wan]\n\
-         acknowledge:\n  - warning: single-administrator\n    because: the tests' project has \
-         one administrator\n",
+         password: vault:isp\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("gw");
+    // Its choices written before its project admits the administrator the
+    // last of them needs, which a project of nobody's refuses.
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("gw");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        format!(
+            "{gw}updates:\n  reachable_from: [wan]\nacknowledge:\n  - warning: \
+             single-administrator\n    because: the tests' project has one \
+             administrator\n"
+        ),
     )
     .expect("gw");
     at

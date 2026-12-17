@@ -176,6 +176,7 @@ fn plausible_sources() -> impl Strategy<Value = Sources> {
     let users = proptest::collection::vec(
         (
             "[a-z]([a-z0-9-]{0,11}[a-z0-9])?",
+            any::<bool>(),
             proptest::option::of("[a-z/]{0,12}"),
         ),
         0..3,
@@ -226,9 +227,11 @@ fn plausible_sources() -> impl Strategy<Value = Sources> {
             write_networks(&mut project, &mut machine, networks);
             if !users.is_empty() {
                 machine.push_str("users:\n");
-                for (user, shell) in users {
-                    let _ = writeln!(machine, "  - name: {user}");
-                    if let Some(shell) = shell {
+                for (user, service, shell) in users {
+                    let _ = writeln!(machine, "  - name: {user}\n    service: {service}");
+                    // A program's account logs nobody in: a shell is a
+                    // person's.
+                    if let Some(shell) = shell.filter(|_| !service) {
                         let _ = writeln!(machine, "    shell: /bin/{shell}");
                     }
                 }

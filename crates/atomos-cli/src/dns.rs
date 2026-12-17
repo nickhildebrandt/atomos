@@ -153,7 +153,8 @@ enum Settled {
     /// The machine asks no resolver upstream, and refuses nothing as a
     /// threat.
     Unprotected,
-    /// The project turns the protection off, on this line of its file.
+    /// The project's `threats`, on this line of its file, takes no feed of
+    /// names.
     TurnedOff(Location),
     /// It is, or is below, a name the machine never refuses.
     Passed(Passed),
@@ -162,10 +163,11 @@ enum Settled {
     Allowed(Allowed),
 }
 
-/// Where `name` stands with a machine's `protection`, which the project
-/// turned off on the line `off` where it did.
+/// Where `name` stands with a machine's `protection`, whose project's
+/// `threats` is on the line `off` -- which takes no feed of names where the
+/// protection has none.
 fn standing(name: &Name, protection: Option<Protection>, off: Option<Location>) -> Standing {
-    let Some(protection) = protection else {
+    let Some(protection) = protection.filter(|protection| !protection.feeds.is_empty()) else {
         return Standing::Settled(off.map_or(Settled::Unprotected, Settled::TurnedOff));
     };
     let holds = |text: &str| name::read(text).is_ok_and(|other| name.is_within(&other));
@@ -334,7 +336,11 @@ fn explained(
     let project = place.home().display().to_string();
     let mut summary = Summary::new(format!("{name} on {machine}"));
     summary.row(["File", display.as_str()]);
-    let off = atomos_config::threats::turned_off(config).map(atomos_config::schema::at);
+    let off = config
+        .threats
+        .as_ref()
+        .filter(|_| atomos_config::threats::of(config).is_some())
+        .map(atomos_config::schema::at);
     let (feeds, allowed) = match standing(name, atomos_config::threats::of(config), off) {
         Standing::Asked { feeds, allowed } => (feeds, allowed),
         Standing::Settled(settled) => {
@@ -400,8 +406,8 @@ fn settled_rows(summary: &mut Summary, settled: &Settled, display: &str, project
         Settled::TurnedOff(at) => {
             summary.row([
                 "Refused",
-                "never as a threat: the project turns the protection off, \
-                 `dns.threat_protection: false`, a risk it acknowledges",
+                "never as a threat: the project's `threats` takes no feed of names, a risk \
+                 it acknowledges",
             ]);
             summary.row(["Written".to_owned(), format!("{project}:{}", at.line)]);
         }
@@ -954,8 +960,13 @@ mod tests {
             line: 12,
             column: 3,
         };
+        // The project's `threats` takes no feed of names: nothing refused.
+        let unfed = Protection {
+            feeds: Vec::new(),
+            ..protection.clone()
+        };
         assert_eq!(
-            standing(&named("c2.example.net"), None, Some(off)),
+            standing(&named("c2.example.net"), Some(unfed), Some(off)),
             Standing::Settled(Settled::TurnedOff(off))
         );
         assert_eq!(
@@ -1002,8 +1013,8 @@ mod tests {
         let mut expected = Summary::new("t");
         expected.row([
             "Refused",
-            "never as a threat: the project turns the protection off, \
-             `dns.threat_protection: false`, a risk it acknowledges",
+            "never as a threat: the project's `threats` takes no feed of names, a risk it \
+             acknowledges",
         ]);
         expected.row(["Written", "atomos.project.yaml:12"]);
         assert_eq!(

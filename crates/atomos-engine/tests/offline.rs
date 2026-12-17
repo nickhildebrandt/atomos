@@ -43,7 +43,7 @@ const SENTINEL: &str = "__sandbox";
 
 /// The machine most builds here are of: it asks for an installer medium
 /// besides its UKI, which nothing builds yet and every build says.
-const MACHINE: &str = "outputs:\n  - uki\n  - live_installer\n";
+const MACHINE: &str = "outputs:\n  - live_installer\n";
 
 /// The project [`VAULTED`] is a machine of: the network it dials.
 const DIALLED: &str = "networks:\n  - name: wan\n    internet: exposed\n";

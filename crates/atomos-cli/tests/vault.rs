@@ -55,22 +55,29 @@ fn project_of_gw(name: &str) -> Workspace {
          password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
     at
 }
 
 /// `machine`'s file in `at` given `updates.reachable_from: [network]`, once
-/// the project admits an administrator, who alone makes the field say
-/// something: the network nobody of the project runs that the machine is
-/// on, which nothing derives for the receiver of pushed versions (decision
-/// 0098).
+/// the project admits an administrator, who alone makes the field apply:
+/// the network nobody of the project runs that the machine is on, which
+/// nothing recommends for the receiver of pushed versions (decision 0098),
+/// in place of what its file wrote.
 fn pushed_on(at: &Path, machine: &str, network: &str) {
     let file = at.join(format!("{machine}.atomos.yaml"));
-    let text = std::fs::read_to_string(&file).expect("the machine");
+    let text: String = std::fs::read_to_string(&file)
+        .expect("the machine")
+        .lines()
+        .filter(|line| !line.starts_with("updates:"))
+        .flat_map(|line| [line, "\n"])
+        .collect();
     std::fs::write(
         &file,
         format!("{text}updates:\n  reachable_from: [{network}]\n"),
     )
     .expect("named");
+    atomos_config::recommended::write(at).expect("its choices written");
 }
 
 /// The project given a domain: what an internal CA vouches for, and what a
@@ -85,6 +92,7 @@ fn with_domain(at: &Path) {
         ),
     )
     .expect("a project with a domain");
+    atomos_config::recommended::write(at).expect("its choices written");
 }
 
 /// The project given [`TUNNEL`], its last network, for a `gw` that provides
@@ -97,6 +105,7 @@ fn with_a_tunnel(at: &Path) {
         project.replacen("machines:\n", &format!("{TUNNEL}machines:\n"), 1),
     )
     .expect("a project with a tunnel");
+    atomos_config::recommended::write(at).expect("its choices written");
 }
 
 /// `atomos admin init` of ada, the first administrator, in a machine's
@@ -410,11 +419,15 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     // one, it would stop at its first boot, asking for a passphrase nothing
     // opens. Refused before anything is fetched, saying how to make one.
     let at = project_of_gw("carried");
-    std::fs::write(
-        at.join("vaulted.atomos.yaml"),
-        include_str!("../data/machines/vaulted/vaulted.atomos.yaml"),
-    )
-    .expect("a configuration");
+    // Of a project that admits nobody, which pushes it no version: its
+    // fixture's `updates`, written for the administrator its tests admit,
+    // taken out.
+    let vaulted: String = include_str!("../data/machines/vaulted/vaulted.atomos.yaml")
+        .lines()
+        .filter(|line| !line.starts_with("updates:"))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    std::fs::write(at.join("vaulted.atomos.yaml"), vaulted).expect("a configuration");
     std::fs::write(
         at.join("atomos.project.yaml"),
         include_str!("../data/machines/vaulted/atomos.project.yaml"),
@@ -551,12 +564,13 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n  \
          - network: vpn\n    role: provider\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\n\
          vault:\n  unlock: passphrase\n",
     )
     .expect("a configuration");
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     administered_alone(&at);
     at
 }
@@ -664,6 +678,7 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let arguments = |command| {
         [
@@ -861,6 +876,7 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     let public = at.join("atomos.project.keys/backup-pull-keeper.pub");
     let mut halves = Vec::new();
     for _ in 0..2 {
@@ -894,6 +910,7 @@ fn a_project_that_derives_nothing_has_nothing_to_rotate() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
     // gw with a vault, an administrator admitted: its receiver's key is the
     // one thing the project derives (decision 0098).
@@ -904,6 +921,7 @@ fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     );
     // gw with none: nothing gives a receiver a key, and none is derived.
     std::fs::write(at.join("gw.atomos.yaml"), "# gw, with no vault\n").expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
     let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[]);
     assert!(!ok && said.contains("it derives nothing"), "{said}");
 }
@@ -914,14 +932,22 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     // project -- is none the build makes: its absence is an error, said where
     // it is written, with the verb that puts it in.
     let at = project_of_gw("project-entry");
+    // Berlin's zone is kept by five countries: where a radio is, the site
+    // says which.
     std::fs::write(
         at.join("atomos.project.yaml"),
-        PROJECT.replacen(
-            "machines:\n",
-            "  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop Floor\n      \
-             passphrase: vault:shop-wifi\nmachines:\n",
-            1,
-        ),
+        PROJECT
+            .replacen(
+                "machines:\n",
+                "  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop Floor\n      \
+                 passphrase: vault:shop-wifi\nmachines:\n",
+                1,
+            )
+            .replacen(
+                "timezone: Europe/Berlin\n",
+                "timezone: Europe/Berlin\n    country: DE\n",
+                1,
+            ),
     )
     .expect("a project with a WLAN");
     std::fs::write(
@@ -936,6 +962,7 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
     administered_alone(&at);
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
@@ -1371,6 +1398,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
     administered_alone(&at);
     for entry in ["isp", "stale"] {
@@ -1417,7 +1445,6 @@ fn asked_of(at: &Path, script: &str) -> bool {
 #[ignore = "an oracle: needs sh, grep, sed, cut and tr, and the mechanism stage runs it"]
 fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     use atomos_config::expectations::{Breaker, Check, derive};
-    use atomos_config::project;
     use secrecy::SecretBox;
 
     // A machine of a project whose vault is its own: what it refers to, as
@@ -1426,17 +1453,7 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
                   - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";
     let machine = "networks:\n  - network: wan\n    pppoe:\n      \
                    username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
-    let office = project::read("atomos.project.yaml", source).expect("the project");
-    let entry = &office.machines[0];
-    let read = project::machine("gw.atomos.yaml", machine).expect("read");
-    let gw = project::assemble_every(
-        &office,
-        "atomos.project.yaml",
-        vec![(entry, "gw.atomos.yaml".to_owned(), read)],
-    )
-    .expect("assembled")
-    .remove(0)
-    .2;
+    let gw = atomos_config::recommended::machine(source, "gw", machine).expect("assembled");
     let claims: Vec<_> = derive(&gw)
         .into_iter()
         .filter(|claim| claim.id.starts_with("vault:holds"))
@@ -1535,6 +1552,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     administered_alone(&at);
     // Before the keys are made, each end names its own, which the build makes.
     let (ok, said) = run(&at, &["validate"], &[]);
@@ -1608,8 +1626,8 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: vpn\n    \
          range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: sensor-hall\n          \
-         address: 10.99.0.2\n          key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=\n\
-         machines:\n  - name: gw\n    instances: one\n",
+         tunnel: split\n          address: 10.99.0.2\n          key: \
+         AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=\nmachines:\n  - name: gw\n    instances: one\n",
     )
     .expect("a project");
     std::fs::write(
@@ -1625,6 +1643,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     administered_alone(&at);
     // Before its key is made, the router names a secret the build makes --
     // and the root its clock's NTS is served with (Q-263).
@@ -1643,7 +1662,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     assert!(said.contains("3 named, all in the vault"), "{said}");
     assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
     assert!(
-        said.contains("networks.wireguard.peers.address:14") && said.contains("networks.name:9"),
+        said.contains("networks.wireguard.peers.address:15") && said.contains("networks.name:9"),
         "{said}"
     );
     assert!(!said.contains("vault-entry-unused"), "{said}");
@@ -1778,6 +1797,7 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
     std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
     let (ok, said) = run(&at, &["vault", "init"], &[]);
     assert!(

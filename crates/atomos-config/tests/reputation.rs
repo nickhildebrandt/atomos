@@ -10,7 +10,7 @@ mod common;
 
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, Level, derive};
-use atomos_config::threats::{blocking, country_set, fetched, firewall_turned_off, narrowings};
+use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
 
 use common::projects::{machine, on};
@@ -58,18 +58,19 @@ fn forwarding(source: &str) -> atomos_config::schema::Config {
     on(OFFICE, source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
-/// The project of a club, which says `firewall` and, where `acknowledged`,
-/// acknowledges the firewall's protection turned off.
-fn club(firewall: &str, acknowledged: bool) -> String {
+/// The project of a club, whose feeds are `threats`, its `threats` block
+/// as written, and which, where `acknowledged`, acknowledges a free feed
+/// left out.
+fn club(threats: &str, acknowledged: bool) -> String {
     let mut project = format!(
-        "name: club\ndomain: club.example.org\nsites:\n  - name: here\n    timezone: UTC\n\
-         networks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    \
-         internet: exposed\nmachines:\n  - name: gw\n    instances: one\nfirewall:\n{firewall}"
+        "name: club\ndomain: club.example.org\n{threats}sites:\n  - name: here\n    timezone: \
+         UTC\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: \
+         wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n"
     );
     if acknowledged {
         project.push_str(
-            "acknowledge:\n  - warning: firewall-threat-protection-off\n    because: the \
-             provider's own firewall drops what the feeds list\n",
+            "acknowledge:\n  - warning: threat-feed-left-out\n    because: the provider's own \
+             firewall drops what the feeds list\n",
         );
     }
     project
@@ -94,11 +95,11 @@ fn club_gateway(project: &str, routed: bool) -> Result<atomos_config::schema::Co
 }
 
 #[test]
-fn a_machine_that_forwards_drops_by_both_feeds_whatever_its_project_s_use() {
-    // A commercial project's gateway: both feeds are free for any use.
+fn a_machine_that_forwards_drops_by_both_free_feeds_its_project_takes() {
+    // The project takes both free feeds of addresses.
     let config = forwarding(GATEWAY);
     assert_eq!(blocking(&config), [Feed::Feodo, Feed::Drop]);
-    assert_eq!(firewall_turned_off(&config), None);
+    assert_eq!(left_out(&config), []);
     let fetched = fetched(&config).expect("fetched");
     assert_eq!(fetched.feeds, [Feed::Feodo, Feed::Drop]);
     assert_eq!(fetched.blocked, [Feed::Feodo, Feed::Drop]);
@@ -123,54 +124,46 @@ fn a_machine_that_forwards_drops_by_both_feeds_whatever_its_project_s_use() {
 }
 
 #[test]
-fn the_firewall_s_protection_turned_off_is_a_risk_the_project_acknowledges() {
+fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     // Unacknowledged, a build error at the project's line.
-    let config =
-        club_gateway(&club("  threat_protection: false\n", false), true).expect("assembled");
+    let config = club_gateway(&club("threats: []\n", false), true).expect("assembled");
+    assert_eq!(left_out(&config), [Feed::Feodo, Feed::Drop]);
     let Err(Error::Invalid(refused)) =
         atomos_config::warnings::weakening("gw.atomos.yaml", &config)
     else {
         panic!("refused until it is acknowledged");
     };
-    assert_eq!(refused.field, "firewall.threat_protection");
+    assert_eq!(refused.field, "threats");
     assert!(
-        refused.expected.contains("firewall-threat-protection-off"),
+        refused.expected.contains("threat-feed-left-out"),
         "{}",
         refused.expected
     );
     // Acknowledged: nothing dropped, and said at every build with why.
-    let config =
-        club_gateway(&club("  threat_protection: false\n", true), true).expect("assembled");
+    let config = club_gateway(&club("threats: []\n", true), true).expect("assembled");
     atomos_config::warnings::weakening("gw.atomos.yaml", &config)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(blocking(&config), []);
-    assert_eq!(
-        firewall_turned_off(&config).map(|off| off.defined.line()),
-        Some(16)
-    );
     let said =
         atomos_config::warnings::said(&config, atomos_config::caveats::derive(&config), true);
     let off = said
         .iter()
-        .find(|said| said.warning.id() == "firewall-threat-protection-off")
+        .find(|said| said.warning.id() == "threat-feed-left-out")
         .expect("said");
     assert_eq!(
         off.because.as_deref(),
         Some("the provider's own firewall drops what the feeds list")
     );
     assert!(
-        off.warning.text.contains("line 16 of its file"),
+        off.warning.text.contains("(line 3 of its file)"),
         "{}",
         off.warning.text
     );
-    let decided: Vec<_> = atomos_config::decisions::derive(&config)
-        .into_iter()
-        .filter(|decision| decision.about == "blocked")
-        .collect();
-    assert_eq!(decided.len(), 1);
-    assert_eq!(
-        decided[0].decided,
-        "nothing is dropped as a threat: no feed is fetched for the firewall"
+    // No decision says a feed dropped by.
+    assert!(
+        !atomos_config::decisions::derive(&config)
+            .iter()
+            .any(|decision| decision.about == "blocked")
     );
     // Claimed from the project's line: no feed's set in the ruleset.
     let claims: Vec<_> = derive(&config)
@@ -180,8 +173,8 @@ fn the_firewall_s_protection_turned_off_is_a_risk_the_project_acknowledges() {
     assert_eq!(claims.len(), 1);
     assert_eq!(claims[0].id, "firewall:blocked/off");
     assert_eq!(claims[0].level, Level::Two);
-    assert_eq!(claims[0].origin.field, "firewall.threat_protection");
-    assert_eq!(claims[0].origin.line, Some(16));
+    assert_eq!(claims[0].origin.field, "threats");
+    assert_eq!(claims[0].origin.line, Some(3));
     let Check::CommandSucceeds { argv } = &claims[0].check else {
         panic!("{:?}", claims[0].check);
     };
@@ -191,17 +184,25 @@ fn the_firewall_s_protection_turned_off_is_a_risk_the_project_acknowledges() {
     };
     assert!(breaks.contains("@blocked.broken drop"), "{breaks}");
     assert!(mends.starts_with("nft flush ruleset && nft -f "), "{mends}");
-    // Said true, or not said, it is on; on a machine that forwards for
-    // nobody it is not turned off, as it never was on.
-    let on = club_gateway(&club("  threat_protection: true\n", false), true).expect("assembled");
-    assert_eq!(blocking(&on), [Feed::Feodo, Feed::Drop]);
+    // One feed of addresses taken: dropped by, the other left out, and
+    // nothing claimed off.
+    let one = club_gateway(&club("threats:\n  - feed: feodo\n", true), true).expect("assembled");
+    assert_eq!(blocking(&one), [Feed::Feodo]);
+    assert_eq!(left_out(&one), [Feed::Drop]);
+    assert!(
+        !derive(&one)
+            .iter()
+            .any(|claim| claim.id == "firewall:blocked/off")
+    );
+    // On a machine that forwards for nobody, a feed of addresses is never
+    // left out, as it would drop nothing.
     let quiet =
-        club_gateway(&club("  threat_protection: false\n", true), false).expect("assembled");
-    assert_eq!(firewall_turned_off(&quiet), None);
+        club_gateway(&club("threats:\n  - feed: feodo\n", false), false).expect("assembled");
+    assert_eq!(left_out(&quiet), []);
     assert!(
         !atomos_config::caveats::derive(&quiet)
             .iter()
-            .any(|warning| warning.id() == "firewall-threat-protection-off")
+            .any(|warning| warning.id() == "threat-feed-left-out")
     );
 }
 
@@ -301,15 +302,8 @@ fn the_feeds_a_forwarding_machine_drops_by_are_said_as_decisions() {
         1
     );
     // A machine with no resolver of its own to protect says them here.
-    let unprotected = club_gateway(
-        &format!(
-            "{}dns:\n  threat_protection: false\nacknowledge:\n  - warning: \
-             threat-protection-off\n    because: the plant filters names upstream\n",
-            club("  threat_protection: true\n", false)
-        ),
-        true,
-    )
-    .expect("assembled");
+    let mut unprotected = forwarding(GATEWAY);
+    unprotected.dns = None;
     let exempt: Vec<_> = decided(&unprotected)
         .into_iter()
         .filter(|(about, ..)| *about == "exempt")
@@ -677,10 +671,11 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
 
 #[test]
 fn every_address_the_machine_reaches_by_its_address_is_needed() {
-    let config = forwarding(&GATEWAY.replace(
-        "dns:\n",
-        "time:\n  servers: [192.53.103.108, ptbtime1.ptb.de]\ndns:\n",
-    ));
+    let config = on(
+        &format!("{OFFICE}time:\n  servers: [192.53.103.108, ptbtime1.ptb.de]\n"),
+        GATEWAY,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let needed: Vec<(String, String)> = atomos_config::threats::needed(&config)
         .into_iter()
         .map(|needed| (needed.address.to_string(), needed.what))
@@ -708,25 +703,25 @@ fn every_address_the_machine_reaches_by_its_address_is_needed() {
 /// Each machine of the project `source`, its file the text `files` holds
 /// under its name, assembled.
 fn machines_of(source: &str, files: &[(&str, &str)]) -> Vec<atomos_config::schema::Config> {
-    use atomos_config::project;
-    let read_project = project::read(project::FILE, source).expect("the project");
-    let read = read_project
+    let read_project =
+        atomos_config::project::read(atomos_config::project::FILE, source).expect("the project");
+    let paths: Vec<(String, String)> = read_project
         .machines
         .iter()
-        .map(|entry| {
+        .map(|entry| (entry.name.value.clone(), entry.file()))
+        .collect();
+    let machines: Vec<(&str, &str, &str)> = paths
+        .iter()
+        .map(|(name, path)| {
             let text = files
                 .iter()
-                .find_map(|(name, text)| (*name == entry.name.value).then_some(*text))
+                .find_map(|(named, text)| (*named == name.as_str()).then_some(*text))
                 .unwrap_or("");
-            let machine = project::machine(&entry.file(), text).expect("read");
-            (entry, entry.file(), machine)
+            (name.as_str(), path.as_str(), text)
         })
         .collect();
-    project::assemble_every(&read_project, project::FILE, read)
-        .expect("it assembles")
-        .into_iter()
-        .map(|(_, _, config)| config)
-        .collect()
+    atomos_config::recommended::assembled(atomos_config::project::FILE, source, &machines)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 /// What `config` needs, as address and what it is.

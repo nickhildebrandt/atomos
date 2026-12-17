@@ -437,7 +437,7 @@ mod tests {
     fn what_no_client_asks_is_no_claim_of_the_machine_that_asks() {
         // Read as written, before the project refuses a file asked from a
         // machine: only a port, a certificate, a page or a name is asked.
-        let config = crate::project::alone("desk.atomos.yaml", "desk", "").expect("a machine");
+        let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
         let test: Test =
             serde_saphyr::from_str("name: t\nfile: /etc/hostname\nby: desk\n").expect("a test");
         assert!(asked(&config, &test).is_none());
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn a_machine_is_asked_by_its_name_alone_where_the_instance_has_no_domain() {
-        let config = crate::project::alone("desk.atomos.yaml", "desk", "").expect("a machine");
+        let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
         assert_eq!(whole_name(&config, "gw"), "gw");
     }
 }

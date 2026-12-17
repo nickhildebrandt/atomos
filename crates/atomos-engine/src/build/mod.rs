@@ -853,7 +853,7 @@ fn bootable(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        (config.target_or_default() == Target::Vm, &named),
+        (config.target.value == Target::Vm, &named),
         deliver::Testable {
             claims: &claims,
             networks: &networks,
@@ -1833,7 +1833,7 @@ mod tests {
         }
 
         let mut config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let system = super::slotted(
             &config,
             vec![1; atomos_image::verity::BLOCK],
@@ -2146,7 +2146,7 @@ mod tests {
         fn the_early_unit_is_written_where_the_first_pool_is_encrypted_alone() {
             use atomos_modulekit::rootfs::Rootfs;
             let written = |encrypted: bool| {
-                let config = atomos_config::project::alone(
+                let config = atomos_config::recommended::alone(
                     "gw.atomos.yaml",
                     "gw",
                     &format!(
@@ -2343,16 +2343,7 @@ mod tests {
         /// The machine `gw` whose file is `source`, in the project whose
         /// blocks are `blocks`.
         fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
-            use atomos_config::project;
-            let written =
-                format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n");
-            let read = project::read(project::FILE, &written).expect("the project reads");
-            let entry = &read.machines[0];
-            let machine = project::machine(&entry.file(), source).expect("the machine reads");
-            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-                .expect("the machine assembles")
-                .remove(0)
-                .2
+            atomos_config::recommended::on(blocks, source).expect("the machine assembles")
         }
 
         /// A program that needs nothing to start, as far as anything asks: a
@@ -2422,8 +2413,8 @@ mod tests {
                               path: /srv\n";
 
         fn written(source: &str, pools: Option<&[u8]>) -> Result<Rootfs, Error> {
-            let config =
-                atomos_config::project::alone("gw.atomos.yaml", "gw", source).expect("it reads");
+            let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", source)
+                .expect("it reads");
             let mut rootfs = Rootfs::new();
             checker_written(&config, &mut rootfs, pools).map(|()| rootfs)
         }
@@ -2460,8 +2451,8 @@ mod tests {
                 Err(Error::Deliver(_))
             ));
             // A directory where it goes is said.
-            let config =
-                atomos_config::project::alone("gw.atomos.yaml", "gw", POOLED).expect("it reads");
+            let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", POOLED)
+                .expect("it reads");
             let mut rootfs = Rootfs::new();
             rootfs
                 .directory(CHECKER, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
@@ -2642,10 +2633,10 @@ mod tests {
         #[test]
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
             use atomos_modulekit::rootfs::{Entry, Rootfs};
-            let config = atomos_config::project::alone(
+            let config = atomos_config::recommended::alone(
                 "gw.atomos.yaml",
                 "gw",
-                "users:\n  - name: ada\n  - name: grace\n",
+                "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n",
             )
             .expect("it reads");
             // ada's name leads to 36398, which a package's account holds here;
@@ -2668,7 +2659,8 @@ mod tests {
             );
             assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
             // Nothing declared, or nothing made yet: nothing to say.
-            let none = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            let none =
+                atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
             assert_eq!(crate::build::about_the_accounts(&none, &rootfs), Vec::new());
             assert_eq!(
                 crate::build::about_the_accounts(&config, &Rootfs::default()),

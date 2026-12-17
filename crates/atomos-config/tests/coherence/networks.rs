@@ -130,7 +130,9 @@ fn an_upstream_resolver_cannot_be_this_machine() {
     ] {
         let c = expect_contradiction_on(
             &gateway(20),
-            &providing(&format!("dns:\n  upstream: [9.9.9.9, {resolver}]\n")),
+            &providing(&format!(
+                "dns:\n  upstream: [9.9.9.9, {resolver}]\n  tls_name: none\n"
+            )),
         );
         assert!(
             c.problem.contains(expected),
@@ -150,7 +152,8 @@ fn the_far_end_of_a_point_to_point_link_may_be_the_resolver() {
         format!(
             "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
              role: provider\n  - network: wan\n    address: 100.64.0.0/31\n    \
-             gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
+             gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n  \
+             tls_name: none\n"
         )
     };
     accepts_on(&gateway(20), &file("100.64.0.1"));
@@ -612,6 +615,9 @@ const WIRELESS: &str = indoc! {"
         wifi:
           ssid: OfficeNet
           passphrase: vault:office-wifi
+    sites:
+      - name: office
+        timezone: Europe/Vienna
 "};
 
 #[test]
@@ -656,7 +662,8 @@ fn behind(home: &str, on_it: &str) -> (String, String) {
     (
         format!("networks:\n  - name: home\n{home}"),
         format!(
-            "networks:\n  - network: home\n{on_it}users:\n  - name: nick\nssh:\n  \
+            "networks:\n  - network: home\n{on_it}users:\n  - name: nick\n    service: \
+             false\nssh:\n  \
              reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        \
              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
         ),
@@ -683,7 +690,7 @@ fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
     assert!(c.remedy.contains("`dns.upstream`"), "{}", c.remedy);
     accepts_on(
         home,
-        &format!("{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n"),
+        &format!("{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n"),
     );
     // A fixed address with no way out asks nothing beyond its network.
     accepts_on(
@@ -700,7 +707,7 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_a_subnet_that_is_written()
         (
             "    internet: outbound\n",
             "    address: 192.168.1.20/24\n    gateway: 192.168.1.1\ndns:\n  \
-             upstream: [192.168.1.1, 9.9.9.9]\n",
+             upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
         ),
         // Where the internet is not behind it, the interface is enough.
         ("    internet: none\n", ""),
@@ -1026,15 +1033,22 @@ fn a_network_named_as_a_server_the_machine_reaches_is_refused() {
                    office\n  password: vault:dyndns\n";
     let rfc2136 = "dyndns:\n  rfc2136: www.office.example.com:5353\n  key_name: office-update\n  \
                    key: vault:tsig\n";
-    for (rest, field) in [
-        (kiosk, "kiosk.url"),
-        (time, "time.servers"),
-        (dyndns2, "dyndns.dyndns2"),
-        (rfc2136, "dyndns.rfc2136"),
+    // The servers the project keeps time from are the project's own lines.
+    for (project, rest, field) in [
+        ("", kiosk, "kiosk.url"),
+        (time, "", "time.servers"),
+        ("", dyndns2, "dyndns.dyndns2"),
+        ("", rfc2136, "dyndns.rfc2136"),
     ] {
-        let refused = expect_contradiction_on(&naming_project("www", ""), &router_of("www", rest));
-        assert_eq!(refused.related[0].field, field, "{refused}");
-        accepts_on(&naming_project("private", ""), &router_of("private", rest));
+        let refused = expect_contradiction_on(
+            &format!("{}{project}", naming_project("www", "")),
+            &router_of("www", rest),
+        );
+        assert!(refused.related[0].field.ends_with(field), "{refused}");
+        accepts_on(
+            &format!("{}{project}", naming_project("private", "")),
+            &router_of("private", rest),
+        );
     }
 }
 
@@ -1182,32 +1196,19 @@ fn a_network_s_rate_and_ceilings_are_its_provider_s_alone() {
         "vault:\n  unlock: passphrase\nnetworks:\n  - network: hall\n    role: provider\n  - \
          network: wan\n{UPSTREAM}firewall:\n  routes:\n    - from: hall\n      to: wan\n"
     );
-    let read = atomos_config::project::read(atomos_config::project::FILE, project)
-        .expect("the project reads");
-    let files = read
-        .machines
-        .iter()
-        .map(|entry| {
-            let text = if entry.name.value == "gw" {
-                gw.as_str()
-            } else {
-                "networks:\n  - network: hall\n"
-            };
-            let file = entry.file();
-            let machine =
-                atomos_config::project::machine(&file, text).expect("the machine's file reads");
-            (entry, file, machine)
-        })
-        .collect();
-    let assembled =
-        atomos_config::project::assemble_every(&read, atomos_config::project::FILE, files)
-            .unwrap_or_else(|error| panic!("accepted: {}", atomos_journal::said(&error)));
+    let assembled = atomos_config::recommended::by_name(
+        project,
+        &[
+            ("gw", gw.as_str()),
+            ("desk", "networks:\n  - network: hall\n"),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("accepted: {}", atomos_journal::said(&error)));
     let of = |name: &str| {
-        &assembled
+        assembled
             .iter()
-            .find(|(entry, ..)| entry.name.value == name)
+            .find(|config| config.name.value == name)
             .expect("assembled")
-            .2
     };
     let provider = of("gw");
     assert!(provider.networks[0].rate.is_some());

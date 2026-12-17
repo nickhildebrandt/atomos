@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which country a machine is in, derived rather than asked for (Q-067).
+//! Which country a machine is in, derived rather than asked for (Q-067,
+//! decision 0100).
 //!
-//! The order is the claim: the override when it is written, the timezone
-//! because radio law is about where the machine is, the locale's territory when
-//! the timezone names no single country, and the world domain when nothing
-//! does. Each case here is one a person could get wrong by reasoning about it.
+//! The order is the claim: the site's `country` when it is written, the
+//! timezone because radio law is about where the machine is -- where
+//! tzdata's zone1970.tab names it one country's alone -- and the world
+//! domain when neither does. A person's language says nothing of where the
+//! transmitter is, and is never asked. A radio at a site whose zone does not
+//! settle its country is refused until the site writes it. Each case here is
+//! one a person could get wrong by reasoning about it.
 
 mod common;
 
@@ -22,12 +26,6 @@ fn of(site: &str, machine: &str) -> country::Country {
     country::of(&on(&blocks, machine).expect("the fixture assembles"))
 }
 
-/// The country of the machine `gw` of a project with no site, whose own
-/// file is `machine`.
-fn of_no_site(machine: &str) -> country::Country {
-    country::of(&alone(machine).expect("the fixture assembles"))
-}
-
 #[test]
 fn the_timezone_says_where_the_machine_is() {
     let vienna = of("    timezone: Europe/Vienna\n", "");
@@ -36,40 +34,67 @@ fn the_timezone_says_where_the_machine_is() {
 }
 
 #[test]
-fn the_timezone_wins_over_a_language_preference() {
-    // en_US on a machine in Berlin is common and says nothing about Berlin;
-    // de_AT on a machine whose clock is set for Berlin says a preference, and
-    // the transmitter is still in Germany.
+fn a_language_says_nothing_of_where_the_machine_is() {
+    // de_CH on a machine whose clock is set for Vienna says a preference,
+    // and the transmitter is still in Austria; and a language alone, at a
+    // site of no one country's zone, names no country at all.
     assert_eq!(
-        of("    timezone: Europe/Berlin\n", "locale: en_US.UTF-8\n").code,
-        "DE"
+        of("    timezone: Europe/Vienna\n", "locale: de_CH.UTF-8\n").code,
+        "AT"
     );
     assert_eq!(
-        of("    timezone: Europe/Berlin\n", "locale: de_AT.UTF-8\n").code,
-        "DE"
+        country::of(&alone("locale: de_CH.UTF-8\n").expect("assembles")).code,
+        WORLD
     );
 }
 
 #[test]
-fn a_timezone_that_names_no_country_leaves_it_to_the_locale() {
-    let swiss = of_no_site("locale: de_CH.UTF-8\n");
-    assert_eq!(swiss.code, "CH");
-    assert!(
-        swiss.because.contains("names no single country"),
-        "{swiss:?}"
+fn a_zone_several_countries_keep_names_none() {
+    // Europe/Berlin is Germany's, Denmark's, Norway's, Sweden's and
+    // Svalbard's clock (zone1970.tab): it says nothing of which.
+    let berlin = of("    timezone: Europe/Berlin\n", "");
+    assert_eq!(berlin.code, WORLD);
+    assert!(berlin.because.contains("no one country's"), "{berlin:?}");
+    assert_eq!(
+        country::of_zone("Europe/Berlin"),
+        ["DE", "DK", "NO", "SE", "SJ"]
+    );
+    assert_eq!(country::of_zone("Europe/Vienna"), ["AT"]);
+    assert_eq!(country::of_zone("Etc/UTC"), [""; 0]);
+}
+
+#[test]
+fn a_radio_at_a_site_whose_zone_does_not_settle_its_country_is_refused() {
+    for zone in ["Europe/Berlin", "UTC"] {
+        let blocks = format!("sites:\n  - name: here\n    timezone: {zone}\n");
+        let Err(Error::Invalid(invalid)) = on(&blocks, "hardware: [wifi]\n") else {
+            panic!("a radio at {zone} should be refused");
+        };
+        assert_eq!(invalid.field, "sites.country", "{invalid:?}");
+        assert_eq!(invalid.location.line, 3, "{invalid:?}");
+        assert!(
+            invalid.remedy.contains("write the site's `country`"),
+            "{invalid:?}"
+        );
+    }
+    // Written, or settled by the zone, it is not.
+    let written = "sites:\n  - name: here\n    timezone: Europe/Berlin\n    country: DE\n";
+    assert_eq!(
+        country::of(&on(written, "hardware: [wifi]\n").expect("assembles")).code,
+        "DE"
+    );
+    let vienna = "sites:\n  - name: here\n    timezone: Europe/Vienna\n";
+    assert_eq!(
+        country::of(&on(vienna, "hardware: [wifi]\n").expect("assembles")).code,
+        "AT"
     );
 }
 
 #[test]
 fn nothing_said_is_the_world_domain_which_is_legal_everywhere() {
-    let nothing = of_no_site("");
+    let nothing = country::of(&alone("").expect("assembles"));
     assert_eq!(nothing.code, WORLD);
     assert!(nothing.because.contains("legal everywhere"), "{nothing:?}");
-
-    // A locale with no territory is not a country either, nor one whose
-    // territory is none tzdata knows.
-    assert_eq!(of_no_site("locale: C.UTF-8\n").code, WORLD);
-    assert_eq!(of_no_site("locale: en_ZZ.UTF-8\n").code, WORLD);
 }
 
 #[test]
@@ -112,11 +137,11 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
 #[test]
 #[ignore = "an oracle: needs tzdata, and the mechanism stage runs it"]
 fn the_tzdata_tables_are_what_tzdata_says() {
-    // Every name a zone or a link of tzdata.zi has, less zone.tab's zones, and
+    // Every name a zone or a link of tzdata.zi has, less zone1970.tab's zones, and
     // the release it is of.
     let source =
         std::fs::read_to_string("/usr/share/zoneinfo/tzdata.zi").expect("the machine's tzdata");
-    let in_zone_tab: Vec<&str> = include_str!("../data/zone.tab")
+    let in_zone1970: Vec<&str> = include_str!("../data/zone1970.tab")
         .lines()
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| line.split('\t').nth(2))
@@ -130,7 +155,7 @@ fn the_tzdata_tables_are_what_tzdata_says() {
                 _ => None,
             }
         })
-        .filter(|name| !in_zone_tab.contains(name))
+        .filter(|name| !in_zone1970.contains(name))
         .collect();
     theirs.sort_unstable();
     theirs.dedup();
@@ -146,21 +171,30 @@ fn the_tzdata_tables_are_what_tzdata_says() {
         "data/zone-names.tab names another release than the machine's"
     );
 
-    for (ours, theirs) in [
+    // The zones' table without its fourth column, the comments, whose place
+    // names are no ASCII: its first three are what is read.
+    for (ours, theirs, columns) in [
         (
-            include_str!("../data/zone.tab"),
-            "/usr/share/zoneinfo/zone.tab",
+            include_str!("../data/zone1970.tab"),
+            "/usr/share/zoneinfo/zone1970.tab",
+            3,
         ),
         (
             include_str!("../data/iso3166.tab"),
             "/usr/share/zoneinfo/iso3166.tab",
+            2,
         ),
     ] {
         let theirs = std::fs::read_to_string(theirs).expect("the machine's tzdata");
         let rows = |text: &str| -> Vec<String> {
             text.lines()
                 .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
-                .map(str::to_owned)
+                .map(|line| {
+                    line.split('\t')
+                        .take(columns)
+                        .collect::<Vec<_>>()
+                        .join("\t")
+                })
                 .collect()
         };
         assert_eq!(

@@ -199,13 +199,15 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
 /// which the loader adds to every version believed -- and the set dropped
 /// by in the forward chain; each set of countries loaded from a database
 /// believed or the image's floor, and filled from the floor by the ruleset
-/// itself before the loader runs; and where the project turned the
-/// protection off, no set of a feed's in the ruleset.
+/// itself before the loader runs; and where the project takes no feed of
+/// addresses or networks, no set of a feed's in the ruleset.
 fn reputation(config: &Config) -> Vec<Expectation> {
     use atomos_feeds::sets;
 
     let mut out = Vec::new();
-    if let Some(off) = crate::threats::firewall_turned_off(config) {
+    let left_without =
+        !config.firewall.routes.is_empty() && crate::threats::blocking(config).is_empty();
+    if let (true, Some(threats)) = (left_without, &config.threats) {
         out.push(Expectation {
             // A feed's set and a rule that drops by it, as a version that
             // fetched one would load.
@@ -219,7 +221,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             },
             id: "firewall:blocked/off".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("firewall.threat_protection", off.defined.line()),
+            origin: Origin::declared("threats", threats.defined.line()),
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),

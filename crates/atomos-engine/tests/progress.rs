@@ -199,7 +199,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = common::config("outputs: [uki, raw, live_installer]\n");
+    let config = common::config("outputs: [raw, live_installer]\n");
     let prepared = atomos_engine::build::prepare(
         &config,
         &registry,
@@ -251,8 +251,13 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
         let config = common::on(
             "networks:\n  - name: wan\n    internet: exposed\n",
             &format!(
-                "target: {target}\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
-                 password: vault:isp\nvault:\n  unlock: {unlock}\n"
+                "target: {target}\n{outputs}networks:\n  - network: wan\n    pppoe:\n      \
+                 username: u\n      password: vault:isp\nvault:\n  unlock: {unlock}\n",
+                outputs = if target == "vm" {
+                    "outputs: [qcow2]\n"
+                } else {
+                    ""
+                }
             ),
         );
         let prepared = atomos_engine::build::prepare(

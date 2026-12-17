@@ -263,6 +263,7 @@ networks:
     role: provider
 users:
   - name: nick
+    service: false
 ssh:
   reachable_from: [admin]
   users:

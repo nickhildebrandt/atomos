@@ -28,11 +28,11 @@ fn an_ssh_block_that_lets_nobody_in_is_refused() {
 #[test]
 fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
     let invalid = expect_invalid(
-        "users:\n  - name: nick\n\
+        "users:\n  - name: nick\n    service: false\n\
          ssh:\n  reachable_from: []\n  users:\n    - user: nick\n      keys: [generate]\n",
     );
     assert_eq!(invalid.field, "ssh.reachable_from");
-    assert_eq!((invalid.location.line, invalid.location.column), (4, 19));
+    assert_eq!((invalid.location.line, invalid.location.column), (5, 19));
 }
 
 #[test]
@@ -42,6 +42,7 @@ fn granting_the_same_account_access_twice_is_rejected() {
         indoc! {"
         users:
           - name: nick
+            service: false
         vault:
           unlock: passphrase
         networks:
@@ -70,13 +71,13 @@ fn granting_the_same_account_access_twice_is_rejected() {
 #[test]
 fn an_ssh_block_that_names_no_network_is_refused_at_its_users() {
     // Unwritten, `reachable_from` reaches nothing: refused, at the block's
-    // users -- their first, line 5 -- as nothing written is there to point
+    // users -- their first, line 6 -- as nothing written is there to point
     // at.
     let invalid = expect_invalid(
-        "users:\n  - name: nick\n\
+        "users:\n  - name: nick\n    service: false\n\
          ssh:\n  users:\n    - user: nick\n      keys: [generate]\n",
     );
     assert_eq!(invalid.field, "ssh.reachable_from");
-    assert_eq!(invalid.location.line, 5);
+    assert_eq!(invalid.location.line, 6);
     assert_eq!(invalid.found, "none written, so nothing reaches it");
 }

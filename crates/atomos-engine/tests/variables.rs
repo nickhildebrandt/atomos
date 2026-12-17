@@ -493,7 +493,7 @@ description: \"{{ who }}\"
     assert!(rendered.contains("description: \"the one in the cupboard\""));
 
     let config =
-        atomos_config::project::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
     assert_eq!(
         config.description.as_ref().map(|d| d.value.as_str()),
         Some("the one in the cupboard")
@@ -566,7 +566,7 @@ description: \"{{{{ who }}}}\"
         let resolved = resolve(&source, &directory);
         let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
         let config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", &rendered).expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("it reads");
         let mut registry = atomos_modulekit::registry::Registry::new();
         registry.add(Box::new(Says)).expect("one module");
         let plan =
@@ -601,12 +601,13 @@ users:
 {%- for admin in admins %}
   - name: {{ admin.name }}
     shell: {{ admin.shell }}
+    service: false
 {%- endfor %}
 ";
     let resolved = resolve(source, &directory);
     let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
     let config =
-        atomos_config::project::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
     let names: Vec<&str> = config
         .users
         .iter()

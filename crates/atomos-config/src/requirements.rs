@@ -119,7 +119,7 @@ pub static CONTRIBUTORS: &[Contributor] = &[
         basis: "Disks, derived exactly, one rule for every target: each disk holds the \
                 partition table, the ESP and both slots, and the least of each pool's member \
                 it carries -- the journal's, the runtime vault's and the services' state \
-                reserved on the first pool's (Q-287) -- and never less than 20 GB (Q-405, \
+                reserved on the state pool's (Q-287) -- and never less than 20 GB (Q-405, \
                 decision 0063); without a pool, one such disk; with pools, each pool's disks; a \
                 virtual machine's one disk carrying a member of each pool, laid out by its \
                 build at that size, sparse",
@@ -424,7 +424,7 @@ fn system(_: &Config, image: &Image) -> Contribution {
 
 /// What the machine's disks hold: one rule for every disk ([`disk`]).
 fn storage(config: &Config, image: &Image) -> Contribution {
-    let disks = if config.target_or_default() == Target::Vm {
+    let disks = if config.target.value == Target::Vm {
         // The one disk the build makes, a member of each pool on it.
         let members = config.pools.iter().map(|pool| {
             pool.capacity
@@ -439,7 +439,7 @@ fn storage(config: &Config, image: &Image) -> Contribution {
             .pools
             .iter()
             .flat_map(|pool| {
-                let least = config.least_member(&pool.name.value).unwrap_or(u64::MAX);
+                let least = config.least_member(&pool.name.value);
                 let count = usize::try_from(pool.disks.value).unwrap_or(usize::MAX);
                 std::iter::repeat_n(disk(image.fixed, least), count)
             })
@@ -509,7 +509,7 @@ mod tests {
     const FIXED: u64 = 18_794_676_224;
 
     fn config(text: &str) -> Config {
-        crate::project::alone("gw.atomos.yaml", "gw", text)
+        crate::recommended::alone("gw.atomos.yaml", "gw", text)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     }
 
@@ -553,7 +553,7 @@ mod tests {
              datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
         );
         let needs = derived(&pooled, &image());
-        let first = pooled.least_member("tank").expect("a least member");
+        let first = pooled.least_member("tank");
         assert_eq!(needs.minimum.disks.len(), 4);
         assert_eq!(needs.minimum.disks[0], BOOT_DISK.max(FIXED + first));
         assert!(needs.minimum.disks.iter().all(|disk| *disk >= BOOT_DISK));
@@ -563,7 +563,7 @@ mod tests {
     #[test]
     fn a_virtual_machine_needs_the_one_disk_its_build_makes() {
         let vm = config(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
              logs\n    disks: 1\n    mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: more\n        \
              path: /more\n",
@@ -573,12 +573,14 @@ mod tests {
         // One with a small pool is held to 20 GB like every disk, which its
         // build lays it out at.
         let small = config(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
              capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
         );
         assert_eq!(derived(&small, &image()).minimum.disks, [BOOT_DISK]);
         assert_eq!(
-            derived(&config("target: vm\n"), &image()).minimum.disks,
+            derived(&config("target: vm\noutputs: [qcow2]\n"), &image())
+                .minimum
+                .disks,
             [BOOT_DISK]
         );
     }
@@ -587,9 +589,9 @@ mod tests {
     fn each_socket_named_is_a_port_and_a_bond_its_sockets() {
         let lans = "networks:\n  - name: wan\n    internet: outbound\n  - name: lan\n    \
                     internet: none\n  - name: guests\n    internet: none\n    vlan: 10\n";
-        let wired = crate::project::on(
+        let wired = crate::recommended::on(
             lans,
-            "bonds:\n  - name: uplink\n    sockets: [pci-0000:01:00.0, pci-0000:01:00.1]\n\
+            "bonds:\n  - name: uplink\n    mode: lacp\n    sockets: [pci-0000:01:00.0, pci-0000:01:00.1]\n\
              networks:\n  - network: wan\n    address: dhcp\n    socket: uplink\n    tagged: \
              false\n  - network: lan\n    socket: pci-0000:02:00.0\n    tagged: false\n  - \
              network: guests\n    socket: pci-0000:02:00.0\n    tagged: true\n",
@@ -597,7 +599,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(derived(&wired, &image()).minimum.ports, 3);
         // A wired network whose socket the settings name: one port at least.
-        let unnamed = crate::project::on(lans, "networks:\n  - network: lan\n")
+        let unnamed = crate::recommended::on(lans, "networks:\n  - network: lan\n")
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(derived(&unnamed, &image()).minimum.ports, 1);
     }
@@ -651,7 +653,7 @@ mod tests {
                      upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\npools:\n  \
                      - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                      path: /srv\n";
-        let weighty = crate::project::on(router, keeps)
+        let weighty = crate::recommended::on(router, keeps)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let unacknowledged =
             super::held(&super::tiering(&weighty), &modest).expect_err("unacknowledged");
@@ -661,7 +663,7 @@ mod tests {
                 && said.contains("`acknowledge: [{ warning: below-recommended-processors"),
             "{said}"
         );
-        let acknowledging = crate::project::on(
+        let acknowledging = crate::recommended::on(
             router,
             &format!(
                 "{keeps}acknowledge:\n  - warning: below-recommended-processors\n    because: a \

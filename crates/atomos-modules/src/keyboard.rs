@@ -118,7 +118,7 @@ impl Module for Keyboard {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let layout = config.keyboard_or_default();
+        let layout = config.keyboard.value.as_str();
 
         Ok(vec![
             apt::installing(
@@ -129,7 +129,7 @@ impl Module for Keyboard {
                 ),
                 [APPLIES_IT],
             )
-            .declared("keyboard", config.keyboard.as_ref().map(at))
+            .declared("keyboard", at(&config.keyboard))
             .with("keyboard", layout),
         ])
     }

@@ -11,7 +11,7 @@ use super::{COHERENT, HOME};
 #[test]
 fn an_account_is_claimed_to_have_no_usable_password() {
     // Section 20: key pairs only. The claim that matters is the negative one.
-    let source = "users:\n  - name: nick\n";
+    let source = "users:\n  - name: nick\n    service: false\n";
     let expectations = claims(source);
     let claim = expectations
         .iter()
@@ -53,7 +53,7 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
 
 #[test]
 fn group_membership_is_proven_against_the_running_system() {
-    let source = "users:\n  - name: nick\n    groups: [sudo]\n";
+    let source = "users:\n  - name: nick\n    service: false\n    groups: [sudo]\n";
     let expectations = claims(source);
     let claim = expectations
         .iter()
@@ -70,6 +70,7 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
     let source = indoc! {"
         users:
           - name: svc
+            service: false
             shell: /usr/sbin/nologin
     "};
     let expectations = claims(source);
@@ -78,5 +79,5 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
         .find(|expectation| expectation.id == "users:shell/svc")
         .expect("the shell claim");
     assert_eq!(claim.origin.field, "users.shell");
-    assert_eq!(claim.origin.line, Some(3));
+    assert_eq!(claim.origin.line, Some(4));
 }

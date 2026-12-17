@@ -1277,7 +1277,8 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = temporary.path().join("prober.atomos.yaml");
-        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        std::fs::write(&file, "target: vm\noutputs: [qcow2]\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
         let place = Place::File(file.clone());
         assert_eq!(place.home(), file);
         let route = atomos_output::Output::new(false).route("Read atomos's own file");
@@ -1300,7 +1301,7 @@ mod tests {
         let image = at.join("image.qcow2");
         std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
         let single = at.join("gw.atomos.yaml");
-        std::fs::write(&single, "target: vm\n").expect("a configuration");
+        std::fs::write(&single, "target: vm\noutputs: [qcow2]\n").expect("a configuration");
         let alone = places(Some(&image)).expect("an image alone");
         assert!(matches!(alone.as_slice(), [Place::File(file)] if *file == image));
         let refused = places(Some(&single)).map_err(|error| atomos_journal::said(error.as_ref()));
@@ -1375,6 +1376,7 @@ mod tests {
             .expect("a machine");
         }
         let project = at.join("atomos.project.yaml");
+        atomos_config::recommended::write(&project).expect("its choices written");
         (temporary, project)
     }
 
@@ -1455,6 +1457,7 @@ mod tests {
             .expect("a machine");
         }
         let project = at.join("atomos.project.yaml");
+        atomos_config::recommended::write(&project).expect("its choices written");
         (temporary, project)
     }
 

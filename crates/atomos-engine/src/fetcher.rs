@@ -55,15 +55,15 @@ mod tests {
     const ASKING: (&str, &str) = (
         "networks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: outbound\n",
         "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
-         192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
+         192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
     );
 
-    /// A gateway that forwards for its club, whose project turns the
-    /// resolver's protection off: its firewall drops what the feeds list
-    /// all the same, so it fetches them (decision 0092).
+    /// A gateway that forwards for its club, whose project takes no feed of
+    /// names: its firewall drops what the feeds of addresses list all the
+    /// same, so it fetches them (decision 0092).
     const FORWARDING: (&str, &str) = (
         "domain: club.example.org\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-         vlan: 10\n  - name: wan\n    internet: exposed\ndns:\n  threat_protection: false\n",
+         vlan: 10\n  - name: wan\n    internet: exposed\nthreats:\n  - feed: drop\n",
         "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
          consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
          [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n",
@@ -72,15 +72,8 @@ mod tests {
     /// The machine `gw` whose file is `source`, in the project whose blocks
     /// are `blocks`.
     fn on((blocks, source): (&str, &str)) -> atomos_config::schema::Config {
-        use atomos_config::project;
-        let written = format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n");
-        let read = project::read(project::FILE, &written).expect("the project reads");
-        let entry = &read.machines[0];
-        let machine = project::machine(&entry.file(), source).expect("the machine reads");
-        project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-            .expect("the machine assembles")
-            .remove(0)
-            .2
+        atomos_config::recommended::on(blocks, source)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     }
 
     /// A program that needs nothing to start, as far as anything asks: a
@@ -119,9 +112,14 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_forwards_carries_atomos_feeds_with_no_resolver_asking_upstream() {
+    fn a_machine_that_forwards_carries_atomos_feeds_with_no_feed_of_names() {
         let forwarding = on(FORWARDING);
-        assert!(atomos_config::threats::of(&forwarding).is_none());
+        assert_eq!(
+            atomos_config::threats::of(&forwarding)
+                .expect("it asks upstream")
+                .feeds,
+            []
+        );
         assert!(atomos_config::threats::fetched(&forwarding).is_some());
         let program = program();
         let rootfs = written(FORWARDING, Some(&program)).expect("written");

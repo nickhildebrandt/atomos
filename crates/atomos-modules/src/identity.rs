@@ -202,7 +202,7 @@ impl Module for Identity {
         // changed how it reaches its machine is a different image, and one
         // served from the cache with the previous answer would tell the
         // first boot the wrong thing.
-        .with("target", config.target_or_default().word());
+        .with("target", config.target.value.word());
         if let Some(description) = &config.description {
             step = step.with("description", &description.value);
         }

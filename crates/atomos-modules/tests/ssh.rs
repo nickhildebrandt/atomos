@@ -161,14 +161,14 @@ fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Entry>) {
 /// check step refuses -- which is the same rule seen from the other side.
 const GRANTED: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
                        role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, \
-                       149.112.112.112]\nusers:\n  - name: nick\n  - name: \
-                       archivist\nssh:\n  reachable_from: [private]\n  users:\n    - user: \
+                       149.112.112.112]\nusers:\n  - name: nick\n    service: false\n  - name: \
+                       archivist\n    service: false\nssh:\n  reachable_from: [private]\n  users:\n    - user: \
                        nick\n      keys:\n        - ssh-ed25519 \
                        AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n";
 
 /// The same machine, without the block -- and so without the keys either.
 const WITHOUT: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
-                       role: provider\nusers:\n  - name: nick\n";
+                       role: provider\nusers:\n  - name: nick\n    service: false\n";
 
 /// The project every machine here is of: its domain, the network the
 /// machine runs, and the one it goes out by.
@@ -482,7 +482,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 
 /// A machine whose one account gets a key pair from the build.
 const GENERATED: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
-     role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+     role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nssh:\n  reachable_from: \
      [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
 
 #[test]

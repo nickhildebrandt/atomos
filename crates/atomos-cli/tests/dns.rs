@@ -83,9 +83,23 @@ fn office_with(project: &str, dns: &str) -> tempfile::TempDir {
     for file in ["files.atomos.yaml", "motd"] {
         std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file)).expect("copied");
     }
-    let written = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
-        .expect("the project")
-        + project;
+    let office = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
+        .expect("the project");
+    // Where `project` writes the project's threats, they are its alone.
+    let kept: Vec<&str> = if project.contains("\nthreats:\n") {
+        let mut within = false;
+        office
+            .lines()
+            .filter(|line| {
+                within = *line == "threats:"
+                    || within && (line.starts_with("  - feed:") || line.starts_with("    key:"));
+                !within
+            })
+            .collect()
+    } else {
+        office.lines().collect()
+    };
+    let written = kept.join("\n") + "\n" + project;
     std::fs::write(directory.path().join("atomos.project.yaml"), written).expect("written");
     let gateway = std::fs::read_to_string(Path::new(OFFICE).join("gw01.atomos.yaml"))
         .expect("the router")
@@ -169,14 +183,15 @@ fn a_name_the_project_lets_through_is_said_with_the_project_s_line() {
 }
 
 #[test]
-fn a_project_that_turns_the_protection_off_refuses_nothing_as_a_threat_and_says_where() {
+fn a_project_that_takes_no_feed_of_names_refuses_nothing_as_a_threat_and_says_where() {
     let directory = office_with(
-        "\ndns:\n  threat_protection: false\nacknowledge:\n  - warning: \
-         threat-protection-off\n    because: the office's provider filters names upstream\n",
+        "\nthreats:\n  - feed: drop\nacknowledge:\n  - warning: threat-feed-left-out\n    \
+         because: the office's provider filters names upstream\n",
         "",
     );
+    // Where the list is written: its first feed's line.
     let project = directory.path().join("atomos.project.yaml");
-    let line = line_of(&project, "  threat_protection: false");
+    let line = line_of(&project, "  - feed: drop");
     let stdout = answered(&[
         "dns",
         "why",
@@ -189,8 +204,8 @@ fn a_project_that_turns_the_protection_off_refuses_nothing_as_a_threat_and_says_
     ]);
     assert_eq!(
         report_line(&stdout, "Refused"),
-        "never as a threat: the project turns the protection off, `dns.threat_protection: \
-         false`, a risk it acknowledges"
+        "never as a threat: the project's `threats` takes no feed of names, a risk it \
+         acknowledges"
     );
     assert_eq!(
         report_line(&stdout, "Written"),

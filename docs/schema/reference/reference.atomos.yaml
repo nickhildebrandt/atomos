@@ -32,12 +32,20 @@ variables:
 description: "Reference gateway {{ release }} ({{ revision }}), its intranet on port {{ listen.port }}"
 
 # The machine's own -- its host name is its entry's, its clock and country its
-# site's. The console's and the display's keyboard layout. Default: us.
+# site's. What a build makes of it: an installation, laid onto the machine's
+# own disks, or a vm's disk. A choice, written on every machine; installation
+# is recommended.
+target: installation
+# The console's and the display's keyboard layout. A choice, written on
+# every machine; us is recommended.
 keyboard: de
-# The language, formats and character set. Default: C.UTF-8.
+# The language, formats and character set. A choice, written on every
+# machine; C.UTF-8 is recommended.
 locale: de_DE.UTF-8
-# `allowed`, or `never`: the lid, the keys and idling ignored. Default: allowed.
-sleep: never
+# How much of the memory left once what the machine runs has its share ZFS's
+# file cache may take. A choice, written on a machine with a pool; 50% is
+# recommended.
+file_cache: 50%
 
 # Debian packages to install, from trixie; recommends never. Default: none.
 packages:
@@ -77,6 +85,7 @@ files:
 users:
   # The account's name. Required.
   - name: ada
+    service: false
     # Its supplementary groups. Default: none.
     groups: [sudo]
     # Its login shell, an absolute path. Default: /bin/bash.
@@ -152,19 +161,16 @@ hardware: [intel_graphics, audio]
 dns:
   # Two resolvers at least, different ones, asked by how fast they answer,
   # not in this order. Required.
-  upstream: [9.9.9.9, 149.112.112.112]
-  # The name every resolver proves over TLS, where they are asked over TLS:
-  # port 853, TLS 1.3 alone, checked against the machine's trust store.
-  # Default: none, asked in the clear on port 53.
-  tls_name: dns.quad9.net
-  # Whether every answer is checked against the root's keys; false passes
-  # them on unchecked, and is acknowledged or refused. Default: true.
-  dnssec: true
-  # abuse.ch's key, from the vault, which URLhaus and ThreatFox are fetched
-  # with -- free for a project whose use is not_for_profit or licensed, and
-  # refused where it is commercial. Default: none, Feodo Tracker alone
-  # (decision 0089).
-  feeds_key: vault:feeds-key
+  upstream: [94.140.14.14, 94.140.15.15]
+  # The name every resolver proves over TLS: port 853, TLS 1.3 alone,
+  # checked against the machine's trust store. Follows where atomos knows
+  # every resolver -- Quad9's, Cloudflare's, DNS4EU's, Google's -- and is
+  # written then never; required otherwise. `none` asks in the clear, a
+  # weakening acknowledged as dns-in-the-clear.
+  tls_name: dns.adguard-dns.com
+  # Every answer is checked against the root's keys, the standard: `dnssec`
+  # is written only as false, which passes them on unchecked and is
+  # acknowledged -- as the branch's file writes it.
   # Names a threat feed lists that are let through all the same, each with
   # every name below it, beside the project's. Default: none.
   allowances:
@@ -243,6 +249,11 @@ pools:
   - name: system
     # How many disks it needs; the installer picks them. Required.
     disks: 2
+    # What it holds besides its datasets: `state`, the journal, the runtime
+    # vault and what the services keep, on one of several pools; `backups`
+    # makes the machine its site's backup hub. Nothing on the one pool of a
+    # machine, which holds the state.
+    holds: state
     # What is mounted from it. Default: none.
     datasets:
       # The dataset's name, `<pool>/<name>`. Required.
@@ -257,8 +268,6 @@ pools:
     encrypted: true
     # Whether its members may be on disks anybody can take out. Default: false.
     external: true
-    # What it holds besides its datasets: `backups` makes the machine its
-    # site's backup hub. Default: nothing.
     holds: backups
     datasets:
       - name: archive
@@ -276,16 +285,12 @@ mounts:
     # A btrfs subvolume of it. Default: its top.
     subvolume: data/builds
 
-# How long the journal keeps what it is told, and how much room it takes.
+# How long the journal keeps what it is told. Its room is a tenth of the
+# pool that holds the state, at most 4 GiB, and no field.
 journal:
-  # Whole days, 1d to 3650d. Default: 90d.
+  # Whole days, 1d to 3650d. A choice, written on every machine; 90d is
+  # recommended.
   keep: 365d
-  # How much of the first pool it may take. Default: journald's own share.
-  size: 4GiB
-
-# Where the clock comes from, over NTS alone. Default: PTB's and Netnod's.
-time:
-  servers: [ptbtime2.ptb.de, ptbtime3.ptb.de]
 
 # Programs run as services of the operator's own, confined: each writes its
 # runtime and state directories alone, as intranet.conf has nginx do.
@@ -322,9 +327,9 @@ kiosk:
   allow: [https://cdn.example.com]
   # Where it may not go, though allowed. Default: none.
   deny: [https://intranet.reference.example.com/admin/]
-  # `graphical`, drawn by a display server, or `text`, a program alone on
-  # the console. Default: graphical.
-  display: graphical
+  # A page is shown by a browser on a display server, which follows from
+  # `url`: `display` is written beside `command` alone, `graphical` or
+  # `text` (branch.atomos.yaml).
 
 # The operator's own tests, each a claim the image carries: a name and one
 # kind. Default: none.
@@ -470,6 +475,9 @@ acknowledge:
   - warning: pool-on-external-disks
     because: the archive is a disk that leaves the building for the night, and is encrypted
 
-# What a build writes: uki, raw, live_installer, and for a vm qcow2, vmdk
-# and vhd. Default: uki, or qcow2 for a vm. Last in the file.
-outputs: [uki, raw]
+# What a build writes besides what follows from the target -- an
+# installation's uki: raw and live_installer, and for a vm the disk format
+# its hypervisor takes, qcow2, vmdk or vhd, which a vm writes. Last in the
+# file.
+outputs: [raw]
+updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

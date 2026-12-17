@@ -175,6 +175,7 @@ screen.
 # kiosk01.atomos.yaml
 users:
   - name: kiosk
+    service: false
     shell: /usr/sbin/nologin
     groups: [video, audio]
 ```
@@ -188,9 +189,11 @@ networks:
   - network: office
 users:
   - name: nick
+    service: false
     groups: [sudo]
     shell: /bin/bash
   - name: ada
+    service: false
     groups: [sudo]
   - name: backups
     service: true

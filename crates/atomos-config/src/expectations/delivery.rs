@@ -56,11 +56,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
-    let target = config.target_or_default();
-    let origin = config.target.as_ref().map_or_else(
-        || Origin::defaulted("target"),
-        |t| Origin::declared("target", t.defined.line()),
-    );
+    let target = config.target.value;
+    let origin = Origin::declared("target", config.target.defined.line());
 
     out.push(Expectation {
         breaker: Breaker::OfItsKind,

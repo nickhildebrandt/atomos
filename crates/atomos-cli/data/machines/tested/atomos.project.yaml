@@ -6,3 +6,6 @@ name: tested
 machines:
   - name: tested
     instances: one
+sites:
+  - name: tested
+    timezone: UTC  # the machines' clocks: the zone they stand in

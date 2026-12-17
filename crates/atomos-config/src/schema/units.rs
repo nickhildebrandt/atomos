@@ -177,6 +177,61 @@ impl<'de> Deserialize<'de> for Size {
     }
 }
 
+/// A share of a whole the field names: a whole number from 1 to 100 and
+/// `%`, `50%` -- the file cache's of the memory left once what the machine
+/// runs has its share.
+///
+/// `0.5` and `50` are not shares: one is a fraction a person converts, and
+/// the other a number whose unit the reader would have to guess.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Share {
+    percent: u8,
+}
+
+impl Share {
+    /// What a share is.
+    pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 25%, 50%";
+
+    /// The share of `percent` hundredths: none outside 1 to 100.
+    #[must_use]
+    pub fn of(percent: u8) -> Option<Self> {
+        (1..=100).contains(&percent).then_some(Self { percent })
+    }
+
+    /// How many hundredths of the whole.
+    #[must_use]
+    pub fn percent(&self) -> u8 {
+        self.percent
+    }
+}
+
+impl FromStr for Share {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        text.strip_suffix('%')
+            .and_then(whole)
+            .and_then(|percent| u8::try_from(percent).ok())
+            .and_then(Self::of)
+            .ok_or(Malformed {
+                expected: Self::EXPECTED,
+            })
+    }
+}
+
+impl fmt::Display for Share {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}%", self.percent)
+    }
+}
+
+impl<'de> Deserialize<'de> for Share {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED)
+    }
+}
+
 /// How long: a whole number and one unit, `ms`, `s`, `min`, `h` or `d`.
 ///
 /// One unit, so that a duration is read one way: `5m` could be minutes or
@@ -192,12 +247,28 @@ impl Duration {
     pub const EXPECTED: &'static str =
         "a duration: a whole number and one unit, ms, s, min, h or d -- 30s, 5min, 90d";
 
+    /// `days` whole days, written `<days>d`: what a recommendation of days
+    /// is, as a file would write it.
+    #[must_use]
+    pub fn of_days(days: u64) -> Self {
+        Self {
+            milliseconds: days.saturating_mul(DAY),
+            written: format!("{days}d"),
+        }
+    }
+
     /// How many whole days, where it is a whole number of them.
     #[must_use]
     pub fn whole_days(&self) -> Option<u64> {
         self.milliseconds
             .is_multiple_of(DAY)
             .then_some(self.milliseconds / DAY)
+    }
+
+    /// How many whole days, a part of one left out.
+    #[must_use]
+    pub fn days(&self) -> u64 {
+        self.milliseconds / DAY
     }
 
     /// How many milliseconds.
@@ -691,9 +762,43 @@ pub fn named(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counted, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Size, Speed,
-        TimeOfDay, is_mail, is_name,
+        Counted, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Share, Size,
+        Speed, TimeOfDay, is_mail, is_name,
     };
+
+    #[test]
+    fn a_share_is_a_whole_number_of_hundredths_from_one_to_all() {
+        for (text, percent) in [("1%", 1), ("50%", 50), ("100%", 100)] {
+            let share: Share = text.parse().expect(text);
+            assert_eq!(share.percent(), percent);
+            assert_eq!(share.to_string(), text);
+        }
+        // A fraction, a number whose unit is guessed, nothing, everything
+        // and more, a part of a hundredth, a sign: none is a share.
+        for text in [
+            "0.5", "50", "0%", "101%", "256%", "%", "12.5%", "+5%", "-5%", " 50%",
+        ] {
+            assert_eq!(
+                text.parse::<Share>(),
+                Err(Malformed {
+                    expected: Share::EXPECTED
+                }),
+                "{text}"
+            );
+        }
+        assert_eq!(Share::of(0), None);
+        assert_eq!(Share::of(101), None);
+        assert_eq!(Share::of(25).map(|share| share.percent()), Some(25));
+    }
+
+    #[test]
+    fn days_are_written_as_a_file_writes_them() {
+        let ninety = Duration::of_days(90);
+        assert_eq!(ninety.days(), 90);
+        assert_eq!(ninety.whole_days(), Some(90));
+        assert_eq!(ninety, "90d".parse::<Duration>().expect("90d"));
+        assert_eq!(Duration::of_days(u64::MAX).days(), u64::MAX / super::DAY);
+    }
 
     #[test]
     fn a_mail_address_is_atoms_at_a_domain_in_ascii_and_nothing_around_it() {

@@ -691,6 +691,7 @@ dns:
 
 users:
   - name: ada
+    service: false
 
 ssh:
   reachable_from: [private]

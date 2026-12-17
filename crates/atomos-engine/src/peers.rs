@@ -209,15 +209,7 @@ mod tests {
     /// The machine `gw` whose file is `source`, in the project whose file
     /// is `blocks` followed by its name and its one machine.
     fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
-        use atomos_config::project;
-        let written = format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n");
-        let read = project::read(project::FILE, &written).expect("the project reads");
-        let entry = &read.machines[0];
-        let machine = project::machine(&entry.file(), source).expect("the machine reads");
-        project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-            .expect("the machine assembles")
-            .remove(0)
-            .2
+        atomos_config::recommended::on(blocks, source).expect("the machine assembles")
     }
 
     /// [`SOURCE`] at a fixed address on the exposed network.

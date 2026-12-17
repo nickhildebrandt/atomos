@@ -1,0 +1,1128 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The choices a project writes, each where it applies (the owner,
+//! 2026-12-17; Q-518, [decision 0100](../../../docs/decisions/0100-no-implicit-choices.md)).
+//!
+//! **Absence means nothing, never something.** A choice -- what two
+//! competent operators who know the same facts would rightly answer
+//! differently, because their purposes differ -- is written in the files,
+//! exactly where it applies, and nothing fills one in. Where it applies is
+//! itself a consequence of the files, and each choice's is a predicate here:
+//! `file_cache` on a machine with a pool, `sleep` on one that provides
+//! nothing, `holds: state` on one with several pools, the project's
+//! `time.servers` where a machine of it takes time from the internet.
+//!
+//! What was a default is now the **recommendation**: what `atomos init` and
+//! the assistant write, and what the refusal of a file that writes none
+//! proposes -- every choice missing at once, never only the first, each with
+//! the line to copy, the recommended value and why, and the command that
+//! writes it ([`Unwritten`], the error `choice-not-written`, which no
+//! acknowledgement answers). A recommended value raises no warning (D6).
+//!
+//! [`settle`] is the one place the choices are read: it hands each machine
+//! its [`Chosen`], or refuses. With the feature `recommended`, which the
+//! tests alone enable, `crate::recommended` writes the recommendation of
+//! every missing choice into the read files, so that a test of something
+//! else states only what it is about -- the one helper of its kind.
+
+use std::fmt;
+use std::fmt::Write as _;
+
+use serde_saphyr::Spanned;
+
+use crate::error::{Error, Location};
+use crate::project::{Entry, Instances, MachineFile, Project};
+use crate::schema::backup::Holds;
+use crate::schema::journal::Journal;
+use crate::schema::networks::Internet;
+use crate::schema::units::{Duration, Share};
+use crate::schema::wireguard::Tunnel;
+use crate::schema::{Sleep, Target, at};
+
+/// The error's identifier, as its catalogue entry and every refusal name it.
+pub const NOT_WRITTEN: &str = "choice-not-written";
+
+/// The keyboard layout atomos recommends where the computer `init` runs on
+/// says none: the layout of a US keyboard.
+pub const KEYBOARD: &str = "us";
+
+/// The locale atomos recommends for a machine nobody sits at: C with
+/// UTF-8, the same on every machine and in every log.
+pub const LOCALE: &str = "C.UTF-8";
+
+/// The share of the memory left once what the machine runs has its share
+/// that atomos recommends its file cache may take: half (decision 0054;
+/// M19.21's memory budget computes it once built).
+pub const FILE_CACHE: u8 = 50;
+
+/// The timezone atomos recommends for a site where the computer `init` runs
+/// on says none: UTC, which a cloud project's site keeps too.
+pub const TIMEZONE: &str = "UTC";
+
+/// The shell atomos recommends for a person's account.
+pub const SHELL: &str = "/bin/bash";
+
+/// The servers atomos recommends a project keeps time from: PTB's in
+/// Braunschweig and in Berlin, and the two Netnod names for chrony (Q-150).
+/// Each speaks NTS on its own name; two operators, two each, so that a
+/// server that lies is outvoted three to one, and an operator whose servers
+/// both lie finds no majority.
+pub const TIME_SERVERS: [&str; 4] = [
+    "ptbtime1.ptb.de",
+    "ptbtime4.ptb.de",
+    "sth1.nts.netnod.se",
+    "sth2.nts.netnod.se",
+];
+
+/// One choice a file does not write where it applies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Missing {
+    /// The file it is to be written in.
+    pub path: String,
+    /// The field, as the file writes its path: `journal.keep`.
+    pub field: String,
+    /// The line it goes after: the file's last, for a field of the file's
+    /// top; its entry's name, for a field of an entry. Zero for a file
+    /// with nothing in it.
+    pub after: u64,
+    /// The text to copy, indented as it is written there, with its reason
+    /// as a comment: one line, or a block's lines.
+    pub text: String,
+    /// The value recommended, as the file writes it; none where nothing is
+    /// recommended (D2, rung 5), and the text names the answers.
+    pub recommended: Option<String>,
+    /// Why it is recommended, or what each answer costs.
+    pub why: String,
+    /// The command that writes it (the assistant's, M3.61).
+    pub command: String,
+    /// What the tests' helper writes into the read files
+    /// (`crate::recommended`).
+    pub fill: Fill,
+}
+
+/// Where a missing choice is filled, and with what: the tests' helper's
+/// (`crate::recommended`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fill {
+    /// The machine's `target`, of the machine at its index in the project.
+    Target(usize, Target),
+    /// Its `keyboard`.
+    Keyboard(usize, String),
+    /// Its `locale`.
+    Locale(usize, String),
+    /// Its `sleep`.
+    Sleep(usize, Sleep),
+    /// Its `journal.keep`, in days.
+    Journal(usize, u32),
+    /// Its `file_cache`, in hundredths.
+    FileCache(usize, u8),
+    /// `holds: state` on its pool of that index.
+    State(usize, usize),
+    /// Its `updates.reachable_from`.
+    Updates(usize, Vec<String>),
+    /// The `shell` of its account of that index.
+    Shell(usize, usize, String),
+    /// The project's one site, its name and timezone.
+    Site(String, String),
+    /// The project's `time.servers`.
+    TimeServers(Vec<String>),
+    /// The project's `threats`, each feed by its word.
+    Threats(Vec<String>),
+    /// The project's `backup` block: `every` and `keep`, in days.
+    Backup(u64, u64),
+    /// The project's `backup.every`, in days.
+    BackupEvery(u64),
+    /// The project's `backup.keep`, in days.
+    BackupKeep(u64),
+    /// The `tunnel` of a peer: the network's index in the project's, and
+    /// the peer's in its tunnel's.
+    Tunnel(usize, usize, Tunnel),
+}
+
+/// The files refused: every choice they do not write where it applies.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub struct Unwritten {
+    /// Each choice not written, in the order of the files and their lines.
+    pub missing: Vec<Missing>,
+}
+
+impl fmt::Display for Unwritten {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, missing) in self.missing.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str("\n\n")?;
+            }
+            write!(formatter, "{missing}")?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Display for Missing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let after = if self.after == 0 {
+            "at its start".to_owned()
+        } else {
+            format!("after line {}", self.after)
+        };
+        writeln!(
+            formatter,
+            "error[{NOT_WRITTEN}] {}: `{}` is not written",
+            self.path, self.field
+        )?;
+        writeln!(formatter, "  --> {}, {after}", self.path)?;
+        writeln!(formatter, "   |")?;
+        for line in self.text.lines() {
+            writeln!(formatter, "   | {line}")?;
+        }
+        writeln!(formatter, "   |")?;
+        match &self.recommended {
+            Some(value) => writeln!(
+                formatter,
+                "   = every choice is written where it applies (rules.md, D7); {value} is \
+                 recommended: {}",
+                self.why
+            )?,
+            None => writeln!(
+                formatter,
+                "   = every choice is written where it applies (rules.md, D7); nothing is \
+                 recommended here: {}",
+                self.why
+            )?,
+        }
+        write!(
+            formatter,
+            "   = or run, once the assistant is built (M3.61): {}",
+            self.command
+        )
+    }
+}
+
+impl Unwritten {
+    /// Wrap into the error variant assembling a project returns.
+    #[must_use]
+    pub fn at(self) -> Error {
+        Error::Unwritten(Box::new(self))
+    }
+}
+
+/// What a machine of a project is, of what is chosen or follows for it: its
+/// file's choices, and its site's and its project's it takes.
+#[derive(Debug)]
+pub struct Chosen {
+    /// Its site's timezone.
+    pub timezone: Spanned<String>,
+    /// Its site's country, where the site writes one.
+    pub country: Option<Spanned<String>>,
+    /// `target`.
+    pub target: Spanned<Target>,
+    /// `keyboard`.
+    pub keyboard: Spanned<String>,
+    /// `locale`.
+    pub locale: Spanned<String>,
+    /// `sleep`, where it provides nothing.
+    pub sleep: Option<Spanned<Sleep>>,
+    /// `journal`.
+    pub journal: Spanned<Journal>,
+    /// `file_cache`, where it has a pool.
+    pub file_cache: Option<Spanned<Share>>,
+}
+
+/// A backup's `every` and `keep`, as the project writes them.
+pub type BackupDays = (Spanned<Duration>, Spanned<Duration>);
+
+/// What the project's choices settle for every machine of it: its backup's
+/// days, where a pool of it holds backups.
+#[derive(Debug)]
+pub struct Settled {
+    /// Each machine's, in the order they are read.
+    pub machines: Vec<Chosen>,
+    /// `backup.every` and `backup.keep`, where a pool holds backups.
+    pub backup: Option<BackupDays>,
+}
+
+/// The choices of `project`, read from `project_path`, and of each machine
+/// `read` of it -- its entry, its file's path and the file read -- each
+/// where it applies: written, or every one missing refused at once.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] where a choice is written where it does not apply --
+/// `sleep` on a machine that provides something, `file_cache` without a
+/// pool, `holds: state` on a machine of one pool or on two, `threats`
+/// where no machine resolves upstream or forwards -- or where a site's
+/// country is not written that its timezone does not settle and a radio is
+/// at; [`Unwritten`] naming every choice not written where it applies.
+pub fn settle(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, MachineFile)],
+) -> Result<Settled, Error> {
+    let files: Vec<(&Entry, &str, &MachineFile)> = read
+        .iter()
+        .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
+        .collect();
+    let (backup, machines, missing) = gathered(project, project_path, &files)?;
+    let all: Option<Vec<Chosen>> = machines.into_iter().collect();
+    match all {
+        Some(machines) if missing.is_empty() => Ok(Settled { machines, backup }),
+        _ => Err(Unwritten { missing }.at()),
+    }
+}
+
+/// What [`settle`] gathers: the backup's days, each machine's choices where
+/// it writes every one, and every choice missing.
+pub(crate) type Gathered = (Option<BackupDays>, Vec<Option<Chosen>>, Vec<Missing>);
+
+/// The project's choices and each machine's of `files`, with every one
+/// missing.
+pub(crate) fn gathered(
+    project: &Project,
+    project_path: &str,
+    files: &[(&Entry, &str, &MachineFile)],
+) -> Result<Gathered, Error> {
+    let mut missing = Vec::new();
+    let backup = project_choices(project, project_path, files, &mut missing)?;
+    let mut machines = Vec::with_capacity(files.len());
+    for (entry, path, machine) in files {
+        let index = project
+            .machines
+            .iter()
+            .position(|known| std::ptr::eq(known, *entry))
+            .unwrap_or_default();
+        let at_site = site_of(project, entry);
+        countries_settled(project_path, at_site, machine)?;
+        let asked = Asked {
+            project,
+            files,
+            entry,
+            index,
+            path,
+            machine,
+        };
+        machines.push(asked.chosen(at_site, &mut missing)?);
+    }
+    Ok((backup, machines, missing))
+}
+
+/// The site a machine is at, of a project that has one at least: its
+/// entry's, or the project's one. None where it names none and there are
+/// several, or no site at all -- which its project's check, and the choice
+/// of a site, refuse.
+fn site_of<'p>(project: &'p Project, entry: &Entry) -> Option<&'p crate::project::Site> {
+    match &entry.site {
+        Some(named) => project
+            .sites
+            .iter()
+            .find(|site| site.name.value == named.value),
+        None => match &project.sites[..] {
+            [one] => Some(one),
+            _ => None,
+        },
+    }
+}
+
+/// One machine's file, asked for its choices.
+struct Asked<'a> {
+    project: &'a Project,
+    /// Every machine's file of the project read with it.
+    files: &'a [(&'a Entry, &'a str, &'a MachineFile)],
+    entry: &'a Entry,
+    index: usize,
+    path: &'a str,
+    machine: &'a MachineFile,
+}
+
+impl Asked<'_> {
+    /// A missing choice of this machine's file's top: after its last line.
+    fn top(&self, field: &str, (text, value): (String, String), why: &str, fill: Fill) -> Missing {
+        Missing {
+            path: self.path.to_owned(),
+            field: field.to_owned(),
+            after: self.machine.ends,
+            command: format!(
+                "atomos machine set {} {field}={value}",
+                self.entry.name.value
+            ),
+            text,
+            recommended: Some(value),
+            why: why.to_owned(),
+            fill,
+        }
+    }
+
+    /// The machine's choices of its file's top, and the per-entry ones of
+    /// its accounts and pools: each missing one said in `missing`.
+    fn chosen(
+        &self,
+        site: Option<&crate::project::Site>,
+        missing: &mut Vec<Missing>,
+    ) -> Result<Option<Chosen>, Error> {
+        let machine = self.machine;
+        let index = self.index;
+        let target = written(machine.target.as_ref(), missing, || {
+            self.top(
+                "target",
+                (
+                    "target: installation  # installed on the machine's own disks; vm for a \
+                     virtual machine"
+                        .to_owned(),
+                    "installation".to_owned(),
+                ),
+                "an image an installer lays onto the machine's own disks; `vm` for a virtual \
+                 machine's disk",
+                Fill::Target(index, Target::Installation),
+            )
+        });
+        let keyboard = written(machine.keyboard.as_ref(), missing, || {
+            self.top(
+                "keyboard",
+                (
+                    format!("keyboard: {KEYBOARD}  # the console's layout, for a passphrase typed at boot"),
+                    KEYBOARD.to_owned(),
+                ),
+                "the layout of the keyboard at the machine's console, where a recovery \
+                 passphrase is typed: atomos init writes its own computer's",
+                Fill::Keyboard(index, KEYBOARD.to_owned()),
+            )
+        });
+        let locale = written(machine.locale.as_ref(), missing, || {
+            self.top(
+                "locale",
+                (
+                    format!(
+                        "locale: {LOCALE}  # messages and formats; a person's language where \
+                         people use it"
+                    ),
+                    LOCALE.to_owned(),
+                ),
+                "the same messages and formats on every machine nobody sits at; a person's \
+                 language where people use it",
+                Fill::Locale(index, LOCALE.to_owned()),
+            )
+        });
+        let journal = written(machine.journal.as_ref(), missing, || {
+            let days = crate::schema::journal::RECOMMENDED;
+            self.top(
+                "journal.keep",
+                (
+                    format!(
+                        "journal: {{ keep: {days}d }}  # incidents surface late; nothing \
+                         personal is kept longer than needed"
+                    ),
+                    format!("{days}d"),
+                ),
+                "an intrusion is commonly found weeks after it began, and the journal names \
+                 people, whom data minimisation keeps no longer than needed (the BSI's minimum \
+                 standard for logging, 2024)",
+                Fill::Journal(index, days),
+            )
+        });
+        let sleep = self.sleep(missing)?;
+        let file_cache = self.file_cache(missing)?;
+        self.state(missing)?;
+        self.updates(missing)?;
+        self.shells(missing);
+        Ok(match (site, target, keyboard, locale, journal) {
+            (Some(site), Some(target), Some(keyboard), Some(locale), Some(journal)) => {
+                Some(Chosen {
+                    timezone: site.timezone.clone(),
+                    country: site.country.clone(),
+                    target,
+                    keyboard,
+                    locale,
+                    sleep,
+                    journal,
+                    file_cache,
+                })
+            }
+            _ => None,
+        })
+    }
+
+    /// Whether the machine provides anything others depend on its being up
+    /// for: a network, a service of its own, a link's end, its site's
+    /// backups -- as its file and its project say it before it is
+    /// assembled.
+    fn provides(&self) -> Option<String> {
+        let machine = self.machine;
+        if let Some(network) = machine
+            .networks
+            .iter()
+            .find(|attachment| attachment.provides())
+        {
+            return Some(format!("it provides {}", network.network.value));
+        }
+        if let Some(service) = machine.services.first() {
+            return Some(format!("it runs the service {}", service.name.value));
+        }
+        if machine.pools.iter().any(holds_backups) {
+            return Some("a pool of it holds its site's backups".to_owned());
+        }
+        self.project
+            .links
+            .iter()
+            .find(|link| {
+                link.between
+                    .value
+                    .iter()
+                    .any(|end| end.value == self.entry.name.value)
+            })
+            .map(|link| format!("it ends the link {}", link.name.value))
+    }
+
+    /// `sleep`: a choice where the machine provides nothing; where it
+    /// provides anything, it never sleeps, which follows, and written it is
+    /// refused.
+    fn sleep(&self, missing: &mut Vec<Missing>) -> Result<Option<Spanned<Sleep>>, Error> {
+        let written = &self.machine.sleep;
+        match (self.provides(), written) {
+            (Some(provides), Some(sleep)) => Err(follows(
+                self.path,
+                at(sleep),
+                "sleep",
+                &format!("sleep: {}", sleep.value.word()),
+                &format!("{provides}, so it never sleeps"),
+            )),
+            (Some(_), None) => Ok(None),
+            (None, Some(sleep)) => Ok(Some(sleep.clone())),
+            (None, None) => {
+                missing.push(self.top(
+                    "sleep",
+                    (
+                        "sleep: allowed  # lid, keys and idle time may suspend it; never for one \
+                         that must stay up"
+                            .to_owned(),
+                        "allowed".to_owned(),
+                    ),
+                    "nothing depends on the machine being up: a lid closed, a sleep key or idle \
+                     time may suspend it; `never` keeps one up that works through the night",
+                    Fill::Sleep(self.index, Sleep::Allowed),
+                ));
+                Ok(None)
+            }
+        }
+    }
+
+    /// `file_cache`: a choice on a machine with a pool, and nothing on one
+    /// without, where it is refused. None where it does not apply, or is
+    /// missing, which `missing` then says.
+    fn file_cache(&self, missing: &mut Vec<Missing>) -> Result<Option<Spanned<Share>>, Error> {
+        let written = &self.machine.file_cache;
+        match (self.machine.pools.is_empty(), written) {
+            (true, Some(share)) => Err(refused(
+                self.path,
+                at(share),
+                "file_cache",
+                (
+                    "a file cache on a machine without a pool",
+                    "file_cache on a machine with a pool, or none",
+                ),
+                format!("file_cache: {}", share.value),
+                "take it out: the file cache is ZFS's, of a machine's pools, and one without \
+                 any caches nothing of them",
+            )),
+            (true, None) => Ok(None),
+            (false, Some(share)) => Ok(Some(share.clone())),
+            (false, None) => {
+                missing.push(self.top(
+                    "file_cache",
+                    (
+                        format!(
+                            "file_cache: {FILE_CACHE}%  # of the memory left once what the \
+                             machine runs has its share"
+                        ),
+                        format!("{FILE_CACHE}%"),
+                    ),
+                    "half of what is left caches the pools, and half is headroom for what the \
+                     machine runs to grow into; a file server takes more, a machine whose \
+                     services grow unpredictably less",
+                    Fill::FileCache(self.index, FILE_CACHE),
+                ));
+                Ok(None)
+            }
+        }
+    }
+
+    /// `holds: state`: on one of a machine's several pools, written once;
+    /// with one pool its state is there, which follows.
+    fn state(&self, missing: &mut Vec<Missing>) -> Result<(), Error> {
+        let pools = &self.machine.pools;
+        let holding: Vec<(usize, &Spanned<Holds>)> = pools
+            .iter()
+            .enumerate()
+            .filter_map(|(index, pool)| {
+                pool.holds
+                    .as_ref()
+                    .filter(|holds| holds.value == Holds::State)
+                    .map(|holds| (index, holds))
+            })
+            .collect();
+        match (pools.len(), &holding[..]) {
+            (1, [(_, holds)]) => Err(follows(
+                self.path,
+                at(holds),
+                "pools.holds",
+                "holds: state",
+                "the machine has one pool, which holds its state",
+            )),
+            (_, [_, (_, second), ..]) => Err(refused(
+                self.path,
+                at(second),
+                "pools.holds",
+                (
+                    "the machine's state held on two pools",
+                    "holds: state on one pool",
+                ),
+                "holds: state, twice".to_owned(),
+                "take it from all but one: the journal, the runtime vault and what the \
+                 services keep are on one pool",
+            )),
+            (0 | 1, []) | (_, [_]) => Ok(()),
+            (_, []) => {
+                let Some((index, pool)) = pools
+                    .iter()
+                    .enumerate()
+                    .find(|(_, pool)| pool.holds.is_none())
+                else {
+                    return Ok(());
+                };
+                let indent = indent_of(&pool.name);
+                missing.push(Missing {
+                    path: self.path.to_owned(),
+                    field: "pools.holds".to_owned(),
+                    after: pool.name.defined.line(),
+                    text: format!(
+                        "{indent}holds: state  # the journal, the runtime vault, what its \
+                         services keep"
+                    ),
+                    recommended: Some(format!("state, on {}", pool.name.value)),
+                    why: "the machine has several pools, and its state is kept on one of them: \
+                          the first that holds nothing else"
+                        .to_owned(),
+                    command: format!(
+                        "atomos machine set {} pools.{}.holds=state",
+                        self.entry.name.value, pool.name.value
+                    ),
+                    fill: Fill::State(self.index, index),
+                });
+                Ok(())
+            }
+        }
+    }
+
+    /// `updates.reachable_from`: a choice on a single machine on a network,
+    /// of a project that admits an administrator who pushes versions --
+    /// recommended, decision 0098's rule, the networks the project runs
+    /// that the machine is on but one the internet reaches into or whose
+    /// clients are kept apart; nothing recommended where that is none.
+    ///
+    /// Written where it does not apply, it is refused: on a class, which
+    /// runs no receiver while its devices would answer with one key between
+    /// them (`unbuilt-receiver`); on a machine on no network, which nothing
+    /// reaches; and in a project nobody pushes a version in.
+    fn updates(&self, missing: &mut Vec<Missing>) -> Result<(), Error> {
+        let not_applying = if self.entry.instances.value != Instances::One {
+            Some(
+                "a class runs no receiver: its devices would answer with one key between them, \
+                 which a stolen one would give away for all, and take their versions by their \
+                 installer stick, or from a Management Server once there is one",
+            )
+        } else if self.machine.networks.is_empty() {
+            Some("the machine is on no network, so nothing reaches it to push a version")
+        } else if !pushes(self.project) {
+            Some(
+                "its project admits no administrator who signs and pushes a version: admit one \
+                 with `atomos admin`, or take it out",
+            )
+        } else {
+            None
+        };
+        match (not_applying, &self.machine.updates) {
+            (Some(why), Some(updates)) => {
+                return Err(refused(
+                    self.path,
+                    at(updates),
+                    "updates",
+                    (
+                        "how versions reach a machine no version is pushed to",
+                        "updates on a single machine on a network, in a project that admits \
+                         an administrator who pushes",
+                    ),
+                    "updates".to_owned(),
+                    &format!("take it out: {why}"),
+                ));
+            }
+            (Some(_), None) | (None, Some(_)) => return Ok(()),
+            (None, None) => {}
+        }
+        let networks = self.runs_inside();
+        let listed = networks.join(", ");
+        let (recommended, why) = if networks.is_empty() {
+            (
+                None,
+                "no network the project runs reaches it but one the internet reaches into or \
+                 whose clients are kept apart: name such a network, a weakening the risk \
+                 analysis weighs, or write [] for versions by stick alone, acknowledged as \
+                 updates-by-stick-alone"
+                    .to_owned(),
+            )
+        } else {
+            (
+                Some(format!("[{listed}]")),
+                "the networks the project runs that the machine is on, but one the internet \
+                 reaches into or whose clients are kept apart (decision 0098)"
+                    .to_owned(),
+            )
+        };
+        missing.push(Missing {
+            path: self.path.to_owned(),
+            field: "updates.reachable_from".to_owned(),
+            after: self.machine.ends,
+            text: format!(
+                "updates: {{ reachable_from: [{listed}] }}  # the networks a pushed version may \
+                 arrive on; [] for versions by stick alone"
+            ),
+            command: format!(
+                "atomos machine set {} updates.reachable_from=[{listed}]",
+                self.entry.name.value
+            ),
+            recommended,
+            why,
+            fill: Fill::Updates(self.index, networks),
+        });
+        Ok(())
+    }
+
+    /// The networks of the machine's that its project runs -- it provides
+    /// them, or another machine of the project read with it does -- that
+    /// the internet does not reach into, and whose clients are not kept
+    /// apart: never somebody else's, a cafe's or a provider's, behind which
+    /// the internet is, nor a network for guests (decision 0098, the review
+    /// of 2026-12-16).
+    fn runs_inside(&self) -> Vec<String> {
+        self.machine
+            .networks
+            .iter()
+            .filter(|attachment| {
+                let Some(network) = self.project.network(&attachment.network.value) else {
+                    return false;
+                };
+                let run = attachment.provides()
+                    || self.files.iter().any(|(other, _, file)| {
+                        !std::ptr::eq(*other, self.entry)
+                            && file.networks.iter().any(|there| {
+                                there.network.value == attachment.network.value && there.provides()
+                            })
+                    });
+                let apart = network.isolation.as_ref().is_some_and(|isolation| {
+                    isolation.value != crate::schema::networks::Isolation::None
+                });
+                let exposed = network
+                    .internet
+                    .as_ref()
+                    .is_some_and(|internet| internet.value == Internet::Exposed);
+                run && !apart && !exposed
+            })
+            .map(|attachment| attachment.network.value.clone())
+            .collect()
+    }
+
+    /// Each person's account's `shell`: a choice of the person's.
+    fn shells(&self, missing: &mut Vec<Missing>) {
+        for (index, user) in self.machine.users.iter().enumerate() {
+            if user.service.value || user.shell.is_some() {
+                continue;
+            }
+            missing.push(Missing {
+                path: self.path.to_owned(),
+                field: "users.shell".to_owned(),
+                after: user.name.defined.line(),
+                text: format!(
+                    "{}shell: {SHELL}  # the login shell of the person",
+                    indent_of(&user.name)
+                ),
+                recommended: Some(SHELL.to_owned()),
+                why: format!(
+                    "{} is a person's account, who logs in: the shell Debian gives its people",
+                    user.name.value
+                ),
+                command: format!(
+                    "atomos machine set {} users.{}.shell={SHELL}",
+                    self.entry.name.value, user.name.value
+                ),
+                fill: Fill::Shell(self.index, index, SHELL.to_owned()),
+            });
+        }
+    }
+}
+
+/// A choice written, or the missing one `said` describes pushed to
+/// `missing`.
+fn written<T: Clone>(
+    value: Option<&Spanned<T>>,
+    missing: &mut Vec<Missing>,
+    said: impl FnOnce() -> Missing,
+) -> Option<Spanned<T>> {
+    if value.is_none() {
+        missing.push(said());
+    }
+    value.cloned()
+}
+
+/// Whether a pool holds its site's backups.
+fn holds_backups(pool: &crate::schema::storage::Pool) -> bool {
+    pool.holds
+        .as_ref()
+        .is_some_and(|holds| holds.value == Holds::Backups)
+}
+
+/// Whether `project` admits an administrator who signs and pushes a
+/// version: one admitted, who holds `full`.
+fn pushes(project: &Project) -> bool {
+    project.administrators.iter().any(|administrator| {
+        administrator.admitted.is_some() && crate::schema::administrators::holds_full(administrator)
+    })
+}
+
+/// The spaces before an entry's keys: those before its `name`, whose value
+/// a file's location is of.
+fn indent_of(name: &Spanned<String>) -> String {
+    indent_at(name.defined.column(), "name")
+}
+
+/// The project's choices -- its sites, its time servers, its threat feeds,
+/// each peer's tunnel and its backup's days -- each where it applies: the
+/// backup's days returned where a pool holds backups and both are written.
+fn project_choices(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &MachineFile)],
+    missing: &mut Vec<Missing>,
+) -> Result<Option<BackupDays>, Error> {
+    sites(project, path, missing);
+    time(project, path, read, missing);
+    threats(project, path, read, missing)?;
+    tunnels(project, path, missing);
+    Ok(backup(project, path, read, missing))
+}
+
+/// The project's `sites`: one at least, where every machine of it stands.
+fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
+    if project.sites.is_empty() {
+        let name = &project.name.value;
+        missing.push(Missing {
+            path: path.to_owned(),
+            field: "sites".to_owned(),
+            after: project.ends,
+            text: format!(
+                "sites:\n  - name: {name}\n    timezone: {TIMEZONE}  # the machines' clocks: the \
+                 zone they stand in"
+            ),
+            recommended: Some(format!("a site, {name}, on {TIMEZONE}")),
+            why: "every machine is at a site, whose zone its clock keeps: the zone of the place \
+                  the machines stand in, which atomos init takes from its own computer, and UTC \
+                  for a cloud project's"
+                .to_owned(),
+            command: format!("atomos site create {name} --set timezone={TIMEZONE}"),
+            fill: Fill::Site(name.clone(), TIMEZONE.to_owned()),
+        });
+    }
+}
+
+/// The project's `time.servers`, where a machine of it takes time from the
+/// internet: a network of the project the internet is on, or a machine's
+/// own way out.
+fn time(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &MachineFile)],
+    missing: &mut Vec<Missing>,
+) {
+    let files = || read.iter().map(|(_, _, machine)| *machine);
+    let online = project.networks.iter().any(|network| {
+        network
+            .internet
+            .as_ref()
+            .is_some_and(|internet| internet.value != Internet::None)
+    }) || files().any(|machine| {
+        machine.networks.iter().any(|attachment| {
+            attachment.pppoe.is_some()
+                || attachment
+                    .way_out
+                    .as_ref()
+                    .is_some_and(|way_out| way_out.value)
+        })
+    });
+    if online && project.time.is_none() {
+        let servers = TIME_SERVERS.join(", ");
+        missing.push(Missing {
+            path: path.to_owned(),
+            field: "time.servers".to_owned(),
+            after: project.ends,
+            text: format!(
+                "time:\n  servers: [{servers}]  # keepers of legal time in two countries, so \
+                 one that lies is outvoted"
+            ),
+            recommended: Some(format!("[{servers}]")),
+            why: "a machine of the project takes time from the internet, and whose clocks it \
+                  trusts is the project's: PTB's and Netnod's, which keep Germany's and \
+                  Sweden's legal time, two each over NTS, so that one that lies is outvoted"
+                .to_owned(),
+            command: format!("atomos project set time.servers=[{servers}]"),
+            fill: Fill::TimeServers(
+                TIME_SERVERS
+                    .iter()
+                    .map(|server| (*server).to_owned())
+                    .collect(),
+            ),
+        });
+    }
+}
+
+/// The project's `threats`, where a machine of it resolves upstream or
+/// forwards for others, and refused where none of the whole project does.
+fn threats(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &MachineFile)],
+    missing: &mut Vec<Missing>,
+) -> Result<(), Error> {
+    let protected = read
+        .iter()
+        .any(|(_, _, machine)| machine.dns.is_some() || !machine.firewall.routes.is_empty());
+    match (&project.threats, protected) {
+        (Some(threats), false) if read.len() == project.machines.len() => {
+            return Err(refused(
+                path,
+                at(threats),
+                "threats",
+                (
+                    "threat feeds no machine of the project takes",
+                    "threats where a machine resolves upstream or forwards for others",
+                ),
+                "no machine writes `dns` or `firewall.routes`".to_owned(),
+                "take it out: a feed is fetched by a machine that resolves upstream, or that \
+                 forwards for others, and the project has none",
+            ));
+        }
+        (None, true) => {
+            let recommended = crate::schema::threats::recommended();
+            let mut text = "threats:".to_owned();
+            for (feed, comment) in &recommended {
+                let _ = write!(text, "\n  - feed: {}  # {comment}", feed.word());
+            }
+            let words: Vec<String> = recommended
+                .iter()
+                .map(|(feed, _)| feed.word().to_owned())
+                .collect();
+            missing.push(Missing {
+                path: path.to_owned(),
+                field: "threats".to_owned(),
+                after: project.ends,
+                text,
+                recommended: Some(format!("[{}]", words.join(", "))),
+                why: "a machine of the project resolves upstream or forwards for others: every \
+                      free feed of the catalogue, its terms accepted by naming it; a feed \
+                      needing an account is added with its key"
+                    .to_owned(),
+                command: format!("atomos project set threats=[{}]", words.join(", ")),
+                fill: Fill::Threats(words),
+            });
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The project's `backup.every` and `backup.keep`, where a pool of it holds
+/// backups and both are written; each missing one said in `missing`.
+fn backup(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &MachineFile)],
+    missing: &mut Vec<Missing>,
+) -> Option<BackupDays> {
+    let held = read
+        .iter()
+        .any(|(_, _, machine)| machine.pools.iter().any(holds_backups));
+    if !held {
+        return None;
+    }
+    let settings = project.backup.as_ref();
+    let every = settings.and_then(|backup| backup.value.every.clone());
+    let keep = settings.and_then(|backup| backup.value.keep.clone());
+    let (every_days, keep_days) = (
+        crate::schema::backup::EVERY_DAYS,
+        crate::schema::backup::KEEP_DAYS,
+    );
+    let every_line = format!("every: {every_days}d  # the most data a loss may cost");
+    let keep_line = format!("keep: {keep_days}d  # how far back a restore reaches");
+    let why_every = "a pool of the project holds its site's backups: a day's data is the most a \
+                     loss costs";
+    let why_keep = "a pool of the project holds its site's backups: longer than an intrusion \
+                    commonly goes unseen before the data it encrypted is missed";
+    match (settings, &every, &keep) {
+        (None, _, _) => missing.push(Missing {
+            path: path.to_owned(),
+            field: "backup".to_owned(),
+            after: project.ends,
+            text: format!("backup:\n  {every_line}\n  {keep_line}"),
+            recommended: Some(format!("every {every_days}d, kept {keep_days}d")),
+            why: format!("{why_every}; {why_keep}"),
+            command: format!(
+                "atomos project set backup.every={every_days}d backup.keep={keep_days}d"
+            ),
+            fill: Fill::Backup(every_days, keep_days),
+        }),
+        (Some(_), None, Some(written)) => missing.push(Missing {
+            path: path.to_owned(),
+            field: "backup.every".to_owned(),
+            after: written.defined.line(),
+            text: format!(
+                "{}{every_line}",
+                indent_at(written.defined.column(), "keep")
+            ),
+            recommended: Some(format!("{every_days}d")),
+            why: why_every.to_owned(),
+            command: format!("atomos project set backup.every={every_days}d"),
+            fill: Fill::BackupEvery(every_days),
+        }),
+        (Some(_), Some(written), None) => missing.push(Missing {
+            path: path.to_owned(),
+            field: "backup.keep".to_owned(),
+            after: written.defined.line(),
+            text: format!(
+                "{}{keep_line}",
+                indent_at(written.defined.column(), "every")
+            ),
+            recommended: Some(format!("{keep_days}d")),
+            why: why_keep.to_owned(),
+            command: format!("atomos project set backup.keep={keep_days}d"),
+            fill: Fill::BackupKeep(keep_days),
+        }),
+        _ => {}
+    }
+    every.zip(keep)
+}
+
+/// The spaces before the key `key` whose value is written at `column`, one
+/// space after its colon.
+fn indent_at(column: u64, key: &str) -> String {
+    let before = u64::try_from(key.len() + 2).unwrap_or(u64::MAX);
+    " ".repeat(usize::try_from(column.saturating_sub(1 + before)).unwrap_or_default())
+}
+
+/// Each peer's `tunnel`: what it sends through the tunnel, a choice of the
+/// peer's.
+fn tunnels(project: &Project, path: &str, missing: &mut Vec<Missing>) {
+    for (network_index, network) in project.networks.iter().enumerate() {
+        let Some(tunnelled) = &network.wireguard else {
+            continue;
+        };
+        for (index, peer) in tunnelled.value.peers.value.iter().enumerate() {
+            if peer.tunnel.is_some() {
+                continue;
+            }
+            missing.push(Missing {
+                path: path.to_owned(),
+                field: "networks.wireguard.peers.tunnel".to_owned(),
+                after: peer.name.defined.line(),
+                text: format!(
+                    "{}tunnel: split  # only the project's networks through the tunnel; full \
+                     sends everything",
+                    indent_of(&peer.name)
+                ),
+                recommended: Some("split".to_owned()),
+                why: format!(
+                    "what {} sends through the tunnel: the project's networks alone, and the \
+                     rest of its traffic its own way; `full` sends everything home",
+                    peer.name.value
+                ),
+                command: format!(
+                    "atomos network set {} wireguard.peers.{}.tunnel=split",
+                    network.name.value, peer.name.value
+                ),
+                fill: Fill::Tunnel(network_index, index, Tunnel::Split),
+            });
+        }
+    }
+}
+
+/// A site's country, where its timezone is several countries' and a machine
+/// at it has a radio: a fact, required (D4), as a radio told the wrong
+/// country sends where it may not (Q-067, Q-518). Refused at the site's
+/// timezone.
+fn countries_settled(
+    path: &str,
+    site: Option<&crate::project::Site>,
+    machine: &MachineFile,
+) -> Result<(), Error> {
+    let radio = machine
+        .hardware
+        .iter()
+        .any(|hardware| hardware.value == crate::schema::hardware::Hardware::Wifi);
+    let Some(site) = site.filter(|site| radio && site.country.is_none()) else {
+        return Ok(());
+    };
+    let countries = crate::country::of_zone(&site.timezone.value);
+    if countries.len() == 1 {
+        return Ok(());
+    }
+    Err(refused(
+        path,
+        at(&site.timezone),
+        "sites.country",
+        (
+            "a site with a radio whose timezone does not settle its country",
+            "country: the ISO 3166 code of the country the site is in",
+        ),
+        if countries.is_empty() {
+            format!("{} names no country", site.timezone.value)
+        } else {
+            format!(
+                "{} is the zone of {}",
+                site.timezone.value,
+                countries.join(", ")
+            )
+        },
+        "a wireless card obeys the rules of the country it is in, which a zone several \
+         countries keep does not say: write the site's `country`",
+    ))
+}
+
+/// A refusal of one field.
+fn refused(
+    path: &str,
+    location: Location,
+    field: &str,
+    (problem, expected): (&str, &str),
+    found: String,
+    remedy: &str,
+) -> Error {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// A consequence written: refused at its line, naming what it follows from.
+fn follows(path: &str, location: Location, field: &str, found: &str, because: &str) -> Error {
+    refused(
+        path,
+        location,
+        field,
+        ("a consequence written", "no such line: it follows"),
+        found.to_owned(),
+        &format!(
+            "take it out: {because}, and a line that follows from the files is not written \
+             (Q-518, decision 0100)"
+        ),
+    )
+}

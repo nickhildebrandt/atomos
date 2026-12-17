@@ -27,27 +27,20 @@ pub struct Bond {
     /// What a network's `socket` calls it.
     pub name: Spanned<String>,
 
-    /// How the sockets share the traffic. LACP when left out.
-    #[serde(default)]
-    pub mode: Option<Spanned<Mode>>,
+    /// How the sockets share the traffic: a fact of the switch the bond is
+    /// plugged into, written on every bond (decision 0100) -- a bond whose
+    /// mode the switch does not share never comes up.
+    pub mode: Spanned<Mode>,
 
     /// The sockets, each by its hardware address or its PCI slot.
     pub sockets: Vec<Spanned<String>>,
-}
-
-impl Bond {
-    /// The mode, written or defaulted.
-    #[must_use]
-    pub fn mode_or_default(&self) -> Mode {
-        self.mode.as_ref().map_or(Mode::Lacp, |mode| mode.value)
-    }
 }
 
 /// How a bond's sockets share the traffic, under the settings file's words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
-    /// IEEE 802.3ad, negotiated with the switch. The default.
+    /// IEEE 802.3ad, negotiated with the switch.
     Lacp,
     /// One socket at a time, another taking over.
     ActiveBackup,

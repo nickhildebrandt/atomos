@@ -486,6 +486,9 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    # The radio's country: Berlin's zone is Denmark's, Norway's and
+    # Sweden's too, so the site says which.
+    country: DE
 networks:
   - name: private
     range: 192.168.10.0/24

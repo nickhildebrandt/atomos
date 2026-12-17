@@ -10,7 +10,6 @@ mod common;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::openings::{Of, openings};
-use atomos_config::project;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{Port, Protocol};
 
@@ -293,7 +292,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     // SSH, on another network than the service: one program binds a port on
     // every address the machine has.
     let ssh = format!(
-        "{}users:\n  - name: nick\nssh:\n  reachable_from: [lab]\n  users:\n    - user: nick\n      \
+        "{}users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lab]\n  users:\n    - user: nick\n      \
          keys: [generate]\n",
         one(&format!(
             "{COMMAND}    ports: [tcp/22]\n    reachable_from: [home]\n"
@@ -365,17 +364,8 @@ fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
         ),
         router("lan-ham", "uplink-ham", ""),
     ];
-    let office = project::read("atomos.project.yaml", source).expect("the project");
-    let read = office
-        .machines
-        .iter()
-        .zip(&files)
-        .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text).expect("read");
-            (entry, entry.file(), machine)
-        })
-        .collect();
-    let said = project::assemble_every(&office, "atomos.project.yaml", read)
+    let texts: Vec<&str> = files.iter().map(String::as_str).collect();
+    let said = atomos_config::recommended::every(source, &texts)
         .expect_err("refused")
         .to_string();
     assert!(
@@ -397,7 +387,10 @@ fn the_package_is_said_in_one_place() {
 fn a_service_is_named_as_no_account_the_machine_has() {
     // One the file declares, and one Debian makes: systemd would run the
     // service as it, rather than as a user of its own.
-    let declared = format!("{}users:\n  - name: releases\n", at_home(RELEASES));
+    let declared = format!(
+        "{}users:\n  - name: releases\n    service: false\n",
+        at_home(RELEASES)
+    );
     let refused = contradicted_at_home(&declared);
     assert_eq!(refused.primary.field, "services.name");
     assert_eq!(refused.related[0].field, "users.name");
@@ -645,48 +638,4 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
         panic!("a vault opened for nothing taken");
     };
     assert_eq!(refused.primary.field, "vault.unlock");
-}
-
-#[test]
-fn a_service_on_the_receiver_s_port_of_a_network_the_machine_runs_is_refused_naming_the_administrators()
- {
-    // Decision 0098: on a network the machine provides, the receiver
-    // answers without a line saying so -- derived -- and a service there on
-    // 7443 is refused, beside it the line that admits the administrators
-    // who make the machine one pushed to, as no line names the network.
-    let mut config = on(
-        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
-        "networks:\n  - network: lan\n    role: provider\nservices:\n  - name: releases\n    \
-         command: [/usr/sbin/nginx]\n    ports: [tcp/7443]\n    reachable_from: [lan]\nvault:\n  \
-         unlock: passphrase\n",
-    )
-    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)));
-    config.published = Some(atomos_config::schema::update::Published {
-        project: "home".to_owned(),
-        at: atomos_config::error::Location { line: 4, column: 1 },
-        administrators: Vec::new(),
-        recovery: None,
-        brake: atomos_brake::limits::Limits::default(),
-    });
-    assert_eq!(config.pushed_from(), vec!["lan"]);
-    let Err(atomos_config::error::Error::Contradiction(refused)) =
-        config.validate("gw.atomos.yaml")
-    else {
-        panic!("a service on the receiver's port taken");
-    };
-    assert!(
-        refused.problem.contains("answers on tcp/7443"),
-        "{}",
-        refused.problem
-    );
-    assert_eq!(refused.related.len(), 1, "{:?}", refused.related);
-    assert_eq!(refused.related[0].field, "administrators");
-    assert_eq!(
-        refused.related[0].location,
-        atomos_config::error::Location { line: 4, column: 1 }
-    );
-    assert_eq!(
-        refused.related[0].note,
-        "the receiver of pushed versions answers on 7443"
-    );
 }

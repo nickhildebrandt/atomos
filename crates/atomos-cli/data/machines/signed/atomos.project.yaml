@@ -6,3 +6,6 @@ name: signed
 machines:
   - name: signed
     instances: one
+sites:
+  - name: signed
+    timezone: UTC  # the machines' clocks: the zone they stand in

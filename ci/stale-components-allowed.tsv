@@ -8,7 +8,11 @@
 # component, so that a new mention in the same file is a finding of its own.
 # Held by the contract stage (check_stale_components, ci/stale-components.py),
 # which fails an allowance that covers nothing, so that the list only shrinks.
-crates/atomos-config/src/schema/removed.rs	client groups	(ClientGroups::KEY, ClientGroups::WHY)	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	Refusal::of::<ClientGroups>(),	the refusal: the removed key, why it went and what follows it
+crates/atomos-config/src/schema/removed.rs	client groups	("machine", "dns.allowances.client_groups"),	the refusal: a place the removed key is refused at
+crates/atomos-config/src/schema/removed.rs	client groups	("machine", "firewall.client_groups"),	the refusal: a place the removed key is refused at
+crates/atomos-config/src/schema/removed.rs	client groups	("machine", "firewall.routes.client_groups"),	the refusal: a place the removed key is refused at
+crates/atomos-config/src/schema/removed.rs	client groups	("project", "dns.allowances.client_groups"),	the refusal: a place the removed key is refused at
 crates/atomos-config/src/schema/removed.rs	client groups	`client_group` for `client_groups`	the refusal: the removed key, why it went and what follows it
 crates/atomos-config/src/schema/removed.rs	client groups	`client_groups`, the firewall's named sets of clients	the refusal: the removed key, why it went and what follows it
 crates/atomos-config/src/schema/removed.rs	client groups	pub enum ClientGroups {}	the refusal: the removed key, why it went and what follows it
@@ -19,7 +23,7 @@ crates/atomos-config/src/schema/removed.rs	native PostgreSQL module	the native P
 crates/atomos-config/src/schema/firewall.rs	client groups	use super::removed::{ClientGroups, Removed};	the refusal: the type a removed key is read as
 crates/atomos-config/src/schema/firewall.rs	client groups	written ([`ClientGroups`])	the refusal: the removed field says where its reason is
 crates/atomos-config/src/schema/firewall.rs	client groups	pub client_groups: Removed<ClientGroups>	the refusal: the removed key, a field never read, refused at its line
-crates/atomos-config/src/schema/dns.rs	client groups	use super::removed::{ClientGroups, Removed};	the refusal: the type a removed key is read as
+crates/atomos-config/src/schema/dns.rs	client groups	use super::removed::{ClientGroups, FeedsKey, Removed, ThreatProtection};	the refusal: the type a removed key is read as
 crates/atomos-config/src/schema/dns.rs	client groups	written ([`ClientGroups`])	the refusal: the removed field says where its reason is
 crates/atomos-config/src/schema/dns.rs	client groups	pub client_groups: Removed<ClientGroups>	the refusal: the removed key, a field never read, refused at its line
 crates/atomos-config/src/project/mod.rs	native PostgreSQL module	pub postgres: crate::schema::removed::Removed<crate::schema::removed::Postgres>	the refusal: the project file's removed key, refused at its line

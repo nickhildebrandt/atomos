@@ -9,7 +9,7 @@
 //! gone at the next start unless something keeps it. What keeps it:
 //!
 //! - **Kept**, on a machine with a pool: each of [`PLACES`] a dataset of its
-//!   own on the first pool, named below the pool's root as
+//!   own on the state pool, named below the pool's root as
 //!   [`Place::dataset`] says and mounted at the place the service and its
 //!   package know, `/var/lib/<place>` -- as PostgreSQL's databases are
 //!   (Q-141). `noexec`, in the early key's encryption domain (Q-399), with
@@ -71,7 +71,7 @@ pub struct Place {
     /// Where the service and its package know it, and where its dataset is
     /// mounted: `/var/lib/<directory>`.
     pub path: &'static str,
-    /// The dataset it is kept in, below the first pool's root: a name with
+    /// The dataset it is kept in, below the state pool's root: a name with
     /// a hyphen, which no dataset a configuration declares can have.
     pub dataset: &'static str,
     /// The unit that keeps state there, which names it in
@@ -376,13 +376,13 @@ impl Config {
             .collect()
     }
 
-    /// The pool the places are kept on: the first, where the machine keeps
-    /// any. None where it keeps none -- and so no dataset for them -- or
-    /// has no pool, and they are in memory.
+    /// The pool the places are kept on: the one that holds the machine's
+    /// state ([`Config::state_holder`]), where the machine keeps any. None
+    /// where it keeps none -- and so no dataset for them -- or has no pool,
+    /// and they are in memory.
     #[must_use]
     pub fn state_pool(&self) -> Option<&Pool> {
-        self.pools
-            .first()
+        self.state_holder()
             .filter(|_| !self.state_places().is_empty())
     }
 }

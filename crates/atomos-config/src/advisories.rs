@@ -67,7 +67,7 @@ pub fn gather(config: &Config) -> Vec<Advisory> {
 
 /// A timezone the copy of tzdata in this crate does not have.
 fn an_unknown_timezone(config: &Config) -> Option<Advisory> {
-    let zone = config.timezone.as_ref()?;
+    let zone = &config.timezone;
     if crate::country::is_a_known_zone(&zone.value) {
         return None;
     }
@@ -306,7 +306,7 @@ mod tests {
         // Q-105: a misspelling, said before the build finds it -- and only
         // said, because a zone newer than the copy is real.
         let sited = |zone: &str| {
-            crate::project::on(
+            crate::recommended::on(
                 &format!("sites:\n  - name: here\n    timezone: {zone}\n"),
                 "",
             )
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn a_configuration_with_no_resolvers_has_nothing_to_notice() {
-        let config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("it parses");
+        let config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("it parses");
         assert_eq!(gather(&config), Vec::new());
     }
 
@@ -342,11 +342,11 @@ mod tests {
     fn a_resolver_that_does_not_answer_is_noticed_and_not_refused() {
         // 192.0.2.0/24 is the range set aside for documentation, so nothing
         // answers there and nothing ever will.
-        let config = crate::project::on(
+        let config = crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
              vlan: 10\n  - name: wan\n    internet: exposed\n",
             "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
-             - network: wan\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
+             - network: wan\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n  tls_name: none\n",
         )
         .expect("it parses");
 

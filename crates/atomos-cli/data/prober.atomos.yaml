@@ -7,6 +7,14 @@
 # its cards are the daemon's to put in namespaces of their own.
 
 target: vm
+outputs: [qcow2]
+
+# Its choices, as atomos recommends them (decision 0100): nobody sits at it,
+# and its journal is the boot's alone.
+keyboard: us
+locale: C.UTF-8
+journal: { keep: 90d }
+sleep: never
 
 packages:
   - nmap

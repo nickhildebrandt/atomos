@@ -60,7 +60,9 @@ const HOME: &str = indoc! {"
 const COHERENT: &str = indoc! {"
     users:
       - name: nick
+        service: false
       - name: archivist
+        service: false
     networks:
       - network: private
         role: provider

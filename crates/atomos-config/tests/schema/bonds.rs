@@ -32,7 +32,7 @@ fn a_network_names_its_socket_by_address_slot_or_bond() {
     );
     let config = on(LAN, &bonded).expect("a bond by its slots");
     assert_eq!(
-        config.bonds[0].mode_or_default(),
+        config.bonds[0].mode.value,
         atomos_config::schema::bonds::Mode::ActiveBackup
     );
 }
@@ -84,7 +84,7 @@ fn a_socket_and_whether_it_is_tagged_come_together() {
 #[test]
 fn a_wlan_is_on_its_radio_and_carries_no_tag() {
     let shop = "networks:\n  - name: shop\n    internet: none\n    wifi:\n      ssid: shop\n      \
-                passphrase: vault:wifi\n";
+                passphrase: vault:wifi\nsites:\n  - name: shop\n    timezone: Europe/Vienna\n";
     let wifi = |binding: &str| {
         format!(
             "networks:\n  - network: shop\n{binding}hardware: [wifi]\nvault:\n  unlock: \
@@ -134,18 +134,18 @@ fn a_wlan_is_on_its_radio_and_carries_no_tag() {
 fn a_bond_is_named_once_and_bundles_sockets() {
     for (bonds, field, why) in [
         (
-            "bonds:\n  - name: Trunk\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+            "bonds:\n  - name: Trunk\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
             "bonds.name",
             "not a name",
         ),
         (
-            "bonds:\n  - name: trunk\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  - \
-             name: trunk\n    sockets: [a4:bb:6d:00:1f:03, a4:bb:6d:00:1f:04]\n",
+            "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  - \
+             name: trunk\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:03, a4:bb:6d:00:1f:04]\n",
             "bonds.name",
             "declared twice",
         ),
         (
-            "bonds:\n  - name: trunk\n    sockets: [eth0, eth1]\n",
+            "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [eth0, eth1]\n",
             "bonds.sockets",
             "not a socket",
         ),

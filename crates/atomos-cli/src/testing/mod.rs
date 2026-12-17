@@ -1159,7 +1159,7 @@ mod tests {
 
     #[test]
     fn a_configuration_is_told_from_an_image_by_what_it_is() {
-        assert!(a_configuration(b"target: vm\n"));
+        assert!(a_configuration(b"target: vm\noutputs: [qcow2]\n"));
         // Cut where the reading stopped, in the middle of a character.
         let cut = "description: Stra\u{df}e\n".as_bytes();
         assert!(a_configuration(&cut[..cut.len() - 3]));

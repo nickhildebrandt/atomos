@@ -47,9 +47,10 @@ dns:
 ",
 );
 
-/// A machine on a network it only uses.
+/// A machine on a network it only uses, behind which the internet is: its
+/// project keeps time from the servers atomos recommends.
 const LAPTOP: common::Case<'static> = (
-    "networks:\n  - name: office\n    internet: none\n",
+    "networks:\n  - name: office\n    internet: outbound\n",
     "networks:\n  - network: office\n",
 );
 
@@ -129,11 +130,11 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     let named = text(
         &common::build_case(
             (
-                LAPTOP.0,
                 &format!(
                     "{}time:\n  servers: [clock.example.net, 10.0.0.123]\n",
-                    LAPTOP.1
+                    LAPTOP.0
                 ),
+                LAPTOP.1,
             ),
             &Recording::default(),
         ),
@@ -149,7 +150,7 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     assert!(named.contains("\nnocerttimecheck 1\n"), "{named}");
 
     // And never over plain NTP (Q-243): there is no way to say it.
-    let plain = common::projects::alone("time:\n  servers: [10.0.0.123]\n  nts: false\n")
+    let plain = common::projects::on("time:\n  servers: [10.0.0.123]\n  nts: false\n", "")
         .expect_err("refused");
     assert!(
         plain.to_string().contains("unknown field `nts`"),
@@ -281,16 +282,16 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
         first, "server gw.lan.office.example.com iburst nts prefer minpoll 4",
         "{named}"
     );
-    assert!(
-        named.contains("\nserver ptbtime1.ptb.de iburst nts\n"),
-        "{named}"
-    );
+    // And no server of the internet, which nothing of the project reaches:
+    // its project writes none.
+    assert!(!named.contains("ptbtime1.ptb.de"), "{named}");
+    assert!(named.contains("# No server of the internet"), "{named}");
 }
 
 // --- a virtual machine -------------------------------------------------
 
 /// A virtual machine and nothing else to it.
-const GUEST: common::Case<'static> = ("", "target: vm\n");
+const GUEST: common::Case<'static> = ("", "target: vm\noutputs: [qcow2]\n");
 
 /// The unit that hands chrony the hypervisor's clock, where systemd reads it.
 const HANDING: &str = "/etc/systemd/system/atomos-ptp-kvm.service";
@@ -708,7 +709,7 @@ fn the_world_in(directory: &std::path::Path) {
     let write = |name: &str, contents: &str| {
         std::fs::write(directory.join(name), contents).expect("written");
     };
-    let clocks: Vec<String> = atomos_config::schema::time::SERVERS
+    let clocks: Vec<String> = atomos_config::choices::TIME_SERVERS
         .iter()
         .map(|server| (*server).to_owned())
         .collect();

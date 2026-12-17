@@ -74,8 +74,8 @@ accident — which is how ports get left open.
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer`, the default, or `provider`), `address` (`dhcp` or an address; unwritten, a network with a `pppoe` block dials it, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `socket` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls_name`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written; `feeds_key`, abuse.ch's key as a `vault:` reference, with which URLhaus and ThreatFox are fetched where the project's `use` is `not_for_profit` or `licensed`. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks; `threat_protection: false`, the protection off for every machine, a build error until the project acknowledges `threat-protection-off` |
-| `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). **The project's `firewall`**: `threat_protection: false`, that off for every machine, a build error until the project acknowledges `firewall-threat-protection-off` |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's, DNS4EU's and Google's, and `tls_name` for any other, required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks; `threat_protection: false`, the protection off for every machine, a build error until the project acknowledges `threat-protection-off` |
+| `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
@@ -86,7 +86,7 @@ accident — which is how ports get left open.
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). Left out, derived: the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why, as where nothing is derived. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
-| `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
+| `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else. A choice on `vm`, which writes one of them or `raw`; an installation's UKI is built whatever is written, and `uki` written for one is refused. Last in the file ([the formats](../output/disks.md)) |
 
 Every block of a machine's file is optional. An empty one builds a minimal,
 hardened Debian system that boots to a console.
@@ -193,6 +193,7 @@ description: "on {{ (kernel | split('-'))[0] }}, {{ cores * 2 }} workers"
 users:
 {%- for admin in admins %}
   - name: {{ admin.name }}
+    service: false
     shell: {{ admin.shell }}
 {%- endfor %}
 ```
@@ -333,6 +334,7 @@ actually using.
 ```yaml
 # runner.atomos.yaml
 target: vm
+outputs: [qcow2]
 pools:
   - name: data
     capacity: 8GiB
@@ -509,6 +511,7 @@ files:
 
 users:
   - name: nick
+    service: false
     groups: [sudo]
 
 pools:
@@ -1389,6 +1392,10 @@ of where a card may transmit.
 ```yaml
 # atomos.project.yaml
 name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    country: DE  # Berlin's zone is kept by five countries; a radio obeys one
 networks:
   - name: office
     internet: outbound
@@ -1455,16 +1462,19 @@ resolver nobody chose. It asks them by how fast they answer, as Unbound
 measures it, not in the order they are written: neither is a fallback for the
 other.
 
-**Over TLS, where the resolvers prove a name.** `tls_name` names it, and every
-resolver is asked on port 853 and has to prove it against the machine's trust
-store, over TLS 1.3 alone (M5.4). One name for the list, as a public
-resolver's addresses all prove the same one; written in lower case, never an
-address:
+**Over TLS, always, but where the file says otherwise.** Every resolver is
+asked on port 853 and has to prove a name against the machine's trust store,
+over TLS 1.3 alone (M5.4, M3.55). For Quad9's, Cloudflare's, DNS4EU's and
+Google's addresses atomos knows the name, says it among the decisions, and
+refuses it written; for any other, `tls_name` names it -- one name for the
+list, in lower case, never an address -- and is required. `tls_name: none`
+asks in the clear on port 53, a weakening acknowledged as
+`dns-in-the-clear`:
 
 ```yaml
 dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-  tls_name: dns.quad9.net
+  upstream: [192.0.2.53, 192.0.2.54]
+  tls_name: dns.example.net
 ```
 
 Whether a resolver actually answers is checked twice, in two different places
@@ -1623,8 +1633,8 @@ image that it is one, among the decisions: a fact, not a warning.
 
 Every program on an atomos machine logs to the journal, and nothing keeps a
 file of its own beside it: no syslog daemon, no `logrotate`, no `dpkg.log`.
-That is not a block anybody writes; what the `journal` block says is how long
-and how much:
+That is not a block anybody writes; what the `journal` block says is how
+long:
 
 ```yaml
 # archive.atomos.yaml
@@ -1636,28 +1646,18 @@ pools:
         path: /srv
 journal:
   keep: 365d
-  size: 4GiB
 ```
 
-`keep` is a whole number of days, `1d` to `3650d`, and ninety without it — the
-period the BSI's minimum standard for logging names. `size` is how much of the
-pool the journal may take, at least `64MiB`; without it, journald's own share.
-The first pool reserves it for the journal (Q-287), so its partition has to
-keep it beside what OpenZFS keeps back: a virtual machine whose `vm.pools`
-size cannot is refused, naming the least that can, and `atomos install`
-refuses such a disk ([storage](../modules/storage.md#prerequisites)).
-Where it is kept follows from the pools: on the first one, in a dataset of
-atomos's own, `<pool>/atomos-journal`, mounted at `/var/log/journal` — or, on a
-machine with none, in memory for the boot, at most 64 MiB. That is why `size`
-is refused there: memory is the machine's, and not a field.
-
-```
-error: gw.yaml:3:9: the journal is given a size on a machine with no pool
-  line 3: journal.size: says how much of a pool the journal may take
-  without a pool the journal is kept in memory for the boot, at most 64 MiB, which is
-  not a field: memory is the machine's. Take `size` out, or give the machine a pool under
-  `pools`
-```
+`keep` is a whole number of days, `1d` to `3650d`, a choice written on every
+machine; ninety is recommended — the period the BSI's minimum standard for
+logging names. How much of the pool the journal takes is no field
+(decision 0100): journald's own bound, a tenth of the pool that holds the
+state, at most 4 GiB, which that pool reserves for it (Q-287); its least
+partition always keeps it ([storage](../modules/storage.md#prerequisites)).
+Where it is kept follows from the pools: on the one that holds the state, in a
+dataset of atomos's own, `<pool>/atomos-journal`, mounted at
+`/var/log/journal` — or, on a machine with none, in memory for the boot, at
+most 64 MiB.
 
 The build looks through what is installed before it packs anything, and a log
 daemon or `logrotate` — brought by a package somebody asked for — stops it,

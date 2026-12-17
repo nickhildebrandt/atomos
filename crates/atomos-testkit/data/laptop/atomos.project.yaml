@@ -1,0 +1,12 @@
+# The project of the finished build the installation beside another system
+# boots (tests/qemu.rs): one site, and the machine `laptop`.
+
+name: office
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin  # the machines' clocks: the zone they stand in
+
+machines:
+  - name: laptop
+    instances: one

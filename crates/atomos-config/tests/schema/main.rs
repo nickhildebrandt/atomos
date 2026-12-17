@@ -45,11 +45,6 @@ fn expect_unreadable(source: &str) -> String {
     refused_unread(alone(source), source)
 }
 
-/// The same, of the file in a project of `blocks`.
-fn expect_unreadable_on(blocks: &str, source: &str) -> String {
-    refused_unread(on(blocks, source), source)
-}
-
 fn refused_unread(read: Result<Config, Error>, source: &str) -> String {
     match read {
         Err(Error::Parse {

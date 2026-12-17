@@ -60,14 +60,13 @@ fn a_copy_that_fights_a_generated_file_is_rejected() {
 }
 
 #[test]
-fn a_copy_fighting_a_defaulted_generated_file_is_still_rejected() {
-    // /etc/locale.conf is written from a default the file does not contain,
-    // so there is no line to point at -- and the report says so rather than
-    // inventing one.
+fn a_copy_fighting_a_file_every_image_has_is_still_rejected() {
+    // /etc/nftables.conf is written whatever the file says, so there is no
+    // line to point at -- and the report says so rather than inventing one.
     let c = expect_contradiction(indoc! {"
         files:
-          - from: ./locale
-            to: /etc/locale.conf
+          - from: ./rules
+            to: /etc/nftables.conf
     "});
     assert!(c.related.is_empty(), "nothing was written to point at: {c}");
 }

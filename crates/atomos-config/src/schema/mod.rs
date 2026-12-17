@@ -33,6 +33,7 @@ pub mod services;
 mod ssh;
 pub mod storage;
 pub(crate) mod system;
+pub mod threats;
 pub mod time;
 pub mod units;
 pub mod update;
@@ -51,14 +52,14 @@ use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
 
-pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
+pub use delivery::{Artefact, Target, artefacts};
 pub use files::{FileCopy, parse_mode};
 pub use packages::is_package_name;
 pub use ssh::{GENERATE, Ssh, SshUser};
-pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep};
+pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
-pub use users::{DEFAULT_SHELL, User};
+pub use users::{NOLOGIN, User};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
@@ -92,24 +93,26 @@ pub struct Config {
     /// written: derived as the project is assembled.
     pub hostname: Option<Spanned<String>>,
 
-    /// IANA timezone, e.g. `Europe/Berlin`: its site's, and `UTC` where it
-    /// is at none.
-    pub timezone: Option<Spanned<String>>,
+    /// IANA timezone, e.g. `Europe/Berlin`: its site's.
+    pub timezone: Spanned<String>,
 
-    /// Console and X keyboard layout, e.g. `de`. Defaults to `us`.
-    pub keyboard: Option<Spanned<String>>,
+    /// Console and X keyboard layout, e.g. `de`: a choice, written.
+    pub keyboard: Spanned<String>,
 
-    /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
-    pub locale: Option<Spanned<String>>,
+    /// Locale, e.g. `de_DE.UTF-8`: a choice, written.
+    pub locale: Spanned<String>,
 
     /// The country this machine is in, as an ISO 3166 code: `DE` -- its
     /// site's, where the site says one. Absent, it is derived from the
-    /// timezone and the locale ([`crate::country`]); the site says it for the
-    /// rare case the derivation cannot settle -- a zone that spans a border
-    /// (Q-067). Today it decides one thing, the wireless regulatory domain.
+    /// timezone where the zone is one country's ([`crate::country`]); the
+    /// site says it where the zone is several's and a radio is at it
+    /// (Q-067, Q-518). Today it decides one thing, the wireless regulatory
+    /// domain.
     pub country: Option<Spanned<String>>,
 
-    /// Whether the machine may sleep: `allowed`, the default, or `never`.
+    /// Whether the machine may sleep: `allowed` or `never`, written where it
+    /// provides nothing; none where it provides anything, which never
+    /// sleeps ([`Config::may_sleep`]).
     pub sleep: Option<Spanned<system::Sleep>>,
 
     /// Debian packages to install. Recommends are never pulled in.
@@ -186,18 +189,22 @@ pub struct Config {
     /// the one storage a machine without pools has.
     pub mounts: Vec<Mount>,
 
-    /// How long the journal keeps what it is told, and how much of the pool
-    /// it may take (Q-136). Absent means atomos's own: 90 days, and
-    /// journald's own rule for the size.
-    pub journal: Option<Spanned<journal::Journal>>,
+    /// How long the journal keeps what it is told (Q-136): a choice,
+    /// written.
+    pub journal: Spanned<journal::Journal>,
 
-    /// Where the clock comes from (Q-150). Absent means PTB's and Netnod's
-    /// servers, over NTS.
+    /// The share of the memory the file cache, ZFS's, may take of what is
+    /// left once what the machine runs has its share: a choice written on a
+    /// machine with a pool, none on one without (Q-518).
+    pub file_cache: Option<Spanned<units::Share>>,
+
+    /// Whose clocks the project trusts (Q-150): its `time`, taken from the
+    /// project as the machine is assembled, where it writes one -- which it
+    /// does where a machine of it takes time from the internet (Q-518).
     pub time: Option<Spanned<time::Time>>,
 
-    /// How this system reaches the machine it runs on. Defaults to an
-    /// installation.
-    pub target: Option<Spanned<Target>>,
+    /// How this system reaches the machine it runs on: a choice, written.
+    pub target: Spanned<Target>,
 
     /// The warnings the configuration knows it raises, each with the reason
     /// it is right anyway (Q-225, decision 0042). Absent means none: every
@@ -211,8 +218,10 @@ pub struct Config {
     /// ([`crate::warnings::said`]).
     pub project_acknowledge: Vec<acknowledge::Acknowledgement>,
 
-    /// What a build run produces. Defaults to the UKI alone, and sits last in
-    /// the file because it is the last thing worth knowing.
+    /// What a build run adds to what its target produces: a virtual
+    /// machine's disks, an installation's live installer or boot stick
+    /// ([`artefacts`]). Sits last in the file because it is the last thing
+    /// worth knowing.
     pub outputs: Vec<Spanned<Artefact>>,
 
     /// The one machine this configuration is built for, when the build is
@@ -253,19 +262,20 @@ pub struct Config {
     /// assembled.
     pub published: Option<update::Published>,
 
-    /// How versions reach the machine (decision 0098): the networks its
-    /// receiver answers on, derived where it is left out.
+    /// How versions reach the machine (decision 0098, amended by 0100):
+    /// the networks its receiver answers on, a choice written where it
+    /// applies -- a single machine on a network, of a project that admits
+    /// an administrator.
     pub updates: Option<Spanned<update::Updates>>,
 
-    /// What the project's file says of its use (`use`), taken from the
-    /// project as the machine is assembled. Absent, the use is taken to be
-    /// commercial (decision 0089), and a feed whose terms forbid that is
-    /// never fetched.
-    pub usage: Option<Spanned<dns::Usage>>,
+    /// The threat feeds the project takes (Q-518, decision 0100): its
+    /// `threats`, taken from the project as the machine is assembled, where
+    /// it writes one -- which it does where a machine of it resolves
+    /// upstream or forwards.
+    pub threats: Option<Spanned<Vec<threats::Threat>>>,
 
-    /// The project's `dns` block -- its allowances, and whether it turned
-    /// the threat protection off -- taken from the project as the machine
-    /// is assembled (decision 0089).
+    /// The project's `dns` block -- its allowances -- taken from the project
+    /// as the machine is assembled (decision 0089).
     pub project_dns: Option<dns::ProjectDns>,
 
     /// The keys what this machine makes for its administrators alone is
@@ -282,11 +292,6 @@ pub struct Config {
     /// is assembled.
     pub administrators: Vec<administrators::Appointed>,
 
-    /// The project's `firewall` block -- whether it turned the firewall's
-    /// threat protection off -- taken from the project as the machine is
-    /// assembled (decision 0092).
-    pub project_firewall: Option<firewall::ProjectFirewall>,
-
     /// The project's `brake` block, where it writes one: the velocity
     /// brake's limits each machine counts by (decision 0097), and what the
     /// warnings of a limit raised are said at. Never in a machine's file,
@@ -300,25 +305,12 @@ pub struct Config {
 }
 
 impl Config {
-    /// The project's use, as the feeds' terms are held to it: commercial
-    /// unless its file says otherwise (decision 0089).
+    /// The share of the memory its file cache may take, as a whole number
+    /// of hundredths: none on a machine without a pool, which has no file
+    /// cache of ZFS's.
     #[must_use]
-    pub fn usage(&self) -> atomos_feeds::feed::Use {
-        self.usage
-            .as_ref()
-            .map_or(atomos_feeds::feed::Use::Commercial, |usage| {
-                usage.value.of_the_feeds()
-            })
-    }
-}
-
-impl Config {
-    /// The target this system is built for, declared or defaulted.
-    #[must_use]
-    pub fn target_or_default(&self) -> Target {
-        self.target
-            .as_ref()
-            .map_or(Target::Installation, |t| t.value)
+    pub fn file_cache_percent(&self) -> Option<u8> {
+        self.file_cache.as_ref().map(|share| share.value.percent())
     }
 
     /// Whether anything this machine writes outlives a boot. A property of the
@@ -478,16 +470,16 @@ impl Config {
         Some(keys)
     }
 
-    /// The pool this machine keeps its runtime vault on (Q-128): its first,
-    /// where its vault opens at boot -- the keyring that opens it is what keeps
-    /// it. None for a stateless machine, and for one whose vault nothing
-    /// opens at boot yet.
+    /// The pool this machine keeps its runtime vault on (Q-128): the one
+    /// that holds its state ([`Config::state_pool`]), where its vault opens
+    /// at boot -- the keyring that opens it is what keeps it. None for a
+    /// stateless machine, and for one whose vault nothing opens at boot yet.
     #[must_use]
     pub fn runtime_vault_pool(&self) -> Option<&storage::Pool> {
         self.vault
             .as_ref()
             .filter(|vault| vault.value.unlock.value.opens_at_boot())
-            .and(self.pools.first())
+            .and(self.state_holder())
     }
 
     /// Whether this machine hands addresses out: a network it serves with a
@@ -499,11 +491,28 @@ impl Config {
             .any(|network| network.role.value == Role::Provider && network.dhcp.is_some())
     }
 
-    /// The pool this machine keeps its journal on (Q-136): its first. None
-    /// for a stateless machine, whose journal is in memory.
+    /// The pool this machine keeps its journal on (Q-136): the one that
+    /// holds its state ([`Config::state_holder`]). None for a stateless
+    /// machine, whose journal is in memory.
     #[must_use]
     pub fn journal_pool(&self) -> Option<&storage::Pool> {
-        self.pools.first()
+        self.state_holder()
+    }
+
+    /// The pool that holds the machine's own state -- its journal, its
+    /// runtime vault, what its services keep (decision 0100): its one pool,
+    /// and of several, the one that says `holds: state`, which a machine of
+    /// several pools writes on one. None without a pool.
+    #[must_use]
+    pub fn state_holder(&self) -> Option<&storage::Pool> {
+        match self.pools.as_slice() {
+            [only] => Some(only),
+            pools => pools.iter().find(|pool| {
+                pool.holds
+                    .as_ref()
+                    .is_some_and(|holds| holds.value == backup::Holds::State)
+            }),
+        }
     }
 
     /// Whether this machine seals its journal (Q-439, decision 0083): it
@@ -516,12 +525,10 @@ impl Config {
         self.runtime_vault_pool().is_some() && !self.recipients.is_empty()
     }
 
-    /// How many days the journal keeps an entry.
+    /// How many days the journal keeps an entry, as its file says.
     #[must_use]
     pub fn journal_keeps(&self) -> u32 {
-        self.journal
-            .as_ref()
-            .map_or(journal::KEEP, |journal| journal.value.keep_days())
+        self.journal.value.keep_days()
     }
 
     /// The administrators who push a version to this machine (decision
@@ -538,8 +545,7 @@ impl Config {
     }
 
     /// The networks `updates.reachable_from` names, where the machine's
-    /// file writes `updates`; else none, and [`Config::pushed_from`]
-    /// derives them.
+    /// file writes `updates`.
     #[must_use]
     pub fn reachable_from(&self) -> Option<&Spanned<Vec<Spanned<String>>>> {
         self.updates
@@ -548,54 +554,29 @@ impl Config {
     }
 
     /// The networks an administrator's `atomos publish` reaches this
-    /// machine's receiver from (decision 0098): `updates.reachable_from`,
-    /// where it is written; else each network the project runs that the
-    /// machine is on ([`Config::runs_inside`]). One list for the openings,
-    /// the claims and whether a receiver runs at all.
+    /// machine's receiver from (decision 0098, amended by 0100):
+    /// `updates.reachable_from`, a choice written where it applies; none
+    /// where it does not. One list for the openings, the claims and whether
+    /// a receiver runs at all.
     #[must_use]
     pub fn pushed_from(&self) -> Vec<&str> {
-        match self.reachable_from() {
-            Some(written) => written
+        self.reachable_from().map_or_else(Vec::new, |written| {
+            written
                 .value
                 .iter()
                 .map(|network| network.value.as_str())
-                .collect(),
-            None => self
-                .networks
-                .iter()
-                .filter(|network| self.runs_inside(network))
-                .map(|network| network.name.value.as_str())
-                .collect(),
-        }
+                .collect()
+        })
     }
 
-    /// Whether `network` is one an administrator's push is taken from where
-    /// the machine's file names none (decision 0098, the review of
-    /// 2026-12-16): one the project runs -- this machine, or another
-    /// machine of the project, which then answers its name there -- and so
-    /// never somebody else's, a cafe's or a provider's, behind which the
-    /// internet is; never one the internet reaches into; and never one whose
-    /// clients its provider keeps apart, a network for guests. Of the
-    /// project's own networks, the one a machine goes out by is said to have
-    /// the internet behind it ([`crate::project`], Q-330) and is taken: the
-    /// router in between is the project's own.
-    #[must_use]
-    pub fn runs_inside(&self, network: &networks::Network) -> bool {
-        let kept_apart = if network.role.value == Role::Provider {
-            Some(network.isolation_or_default())
-        } else {
-            network.run_by_the_project
-        };
-        kept_apart == Some(networks::Isolation::None) && network.marked_exposed().is_none()
-    }
-
-    /// Whether versions reach this machine by an installer stick alone
-    /// (decision 0098): its project admits an administrator, and no
-    /// network reaches its receiver -- its file says none, or names none
-    /// and the project runs none it is on.
+    /// Whether versions reach this single machine by an installer stick
+    /// alone (decision 0098): its project admits an administrator, and no
+    /// network reaches its receiver -- its file says none, or it is on no
+    /// network at all. A class runs no receiver whatever is written, which
+    /// [`crate::unbuilt`] says, and is not by stick alone by choice.
     #[must_use]
     pub fn by_stick_alone(&self) -> bool {
-        self.published.is_some() && self.pushed_from().is_empty()
+        self.published.is_some() && self.device_of().is_none() && self.pushed_from().is_empty()
     }
 
     /// Whether this machine's receiver runs (decision 0098): versions are
@@ -621,13 +602,15 @@ impl Config {
         self.ssh.is_some() && self.is_persistent()
     }
 
-    /// The machine's name, declared or defaulted to the build's.
+    /// The machine's host name: the one the build is given for its machine
+    /// ([`crate::machine`]), a class's ([`Config::hostname`]), or its name in
+    /// the project, which it follows from.
     ///
     /// One answer for everything that writes or claims it -- `/etc/hostname`,
-    /// the resolver's own records, the claims -- because two that defaulted
+    /// the resolver's own records, the claims -- because two that derived it
     /// differently would check an image against a name it was never given.
     #[must_use]
-    pub fn hostname_or_default(&self) -> &str {
+    pub fn host_name(&self) -> &str {
         if let Some(machine) = &self.machine {
             return &machine.hostname;
         }
@@ -640,14 +623,14 @@ impl Config {
     /// machine ID at boot (Q-273): none where the machine is a single one.
     #[must_use]
     pub fn device_of(&self) -> Option<&str> {
-        self.hostname_or_default()
-            .strip_suffix(crate::project::DEVICE)
+        self.host_name().strip_suffix(crate::project::DEVICE)
     }
 
-    /// The artefacts this configuration produces, declared or defaulted.
+    /// The artefacts this configuration produces: what its target produces,
+    /// and what its `outputs` add ([`artefacts`]).
     #[must_use]
     pub fn artefacts(&self) -> Vec<Artefact> {
-        artefacts(&self.outputs, self.target_or_default())
+        artefacts(&self.outputs, self.target.value)
     }
 
     /// The network the internet reaches into, the public address's, if the
@@ -744,6 +727,7 @@ impl Config {
             .collect();
         networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
         hardware::validate(path, &self.hardware)?;
+        delivery::validate(path, &self.outputs, &self.target)?;
         vm::validate(path, &self.pools)?;
         variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
@@ -755,12 +739,7 @@ impl Config {
         }
         storage::validate(path, &self.pools)?;
         mounts::validate(path, &self.mounts)?;
-        if let Some(journal) = &self.journal {
-            journal::validate(path, &journal.value)?;
-        }
-        if let Some(time) = &self.time {
-            time::validate(path, time)?;
-        }
+        journal::validate(path, &self.journal.value)?;
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }
@@ -1078,15 +1057,11 @@ impl Config {
             }
         }
         out.extend(self.secrets_of_dyndns_and_backup());
-        // abuse.ch's key, which the keyring gives the threat feeds' fetcher
-        // (decision 0089).
-        if let Some(key) = self
-            .dns
-            .as_ref()
-            .and_then(|dns| dns.value.feeds_key.as_ref())
-        {
+        // A keyed feed's key, which the keyring gives the threat feeds'
+        // fetcher (decision 0089): where the machine fetches it.
+        for key in crate::threats::keys(self) {
             out.push(Reference {
-                field: "dns.feeds_key",
+                field: "threats.key",
                 at: at(key),
                 entry: key.value.entry().into(),
             });
@@ -1169,7 +1144,7 @@ impl Config {
         };
         let mut out: Vec<NameInUse> = domain
             .map(|domain| NameInUse {
-                name: format!("{}.{domain}", self.hostname_or_default()),
+                name: format!("{}.{domain}", self.host_name()),
                 what: "this machine's name",
                 field,
                 at: line,

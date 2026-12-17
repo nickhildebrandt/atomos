@@ -231,9 +231,10 @@ impl Module for Threats {
         if !fetched.countries.is_empty() {
             step = step.downloading(FLOOR);
         }
-        if let Some(key) = dns
-            .and_then(|dns| dns.value.feeds_key.as_ref())
-            .filter(|_| resolved.iter().any(|feed| feed.keyed()))
+        if let Some(key) = resolved
+            .iter()
+            .filter(|feed| feed.keyed())
+            .find_map(|feed| atomos_config::threats::key_of(config, *feed))
         {
             step = step.with("entry", key.value.entry());
         }

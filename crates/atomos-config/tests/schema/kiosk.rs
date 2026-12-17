@@ -102,7 +102,7 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
         // denied beside it (Q-153, Q-194).
         "  url: https://intranet.example.com/lobby\n  allow: ['https://*.example.com', \
          https://cdn.example.com/assets/]\n  deny: [https://intranet.example.com/admin/]\n",
-        "  command: [/usr/bin/foot, --fullscreen]\n",
+        "  command: [/usr/bin/foot, --fullscreen]\n  display: graphical\n",
         "  command: [/usr/bin/htop]\n  display: text\n",
     ] {
         alone(&kiosk(rest))

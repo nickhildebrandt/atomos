@@ -132,7 +132,7 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
         },
         id: format!("backup:scheduled/{pool}"),
         level: Level::Three,
-        origin: Origin::in_the_project("backup.every", backup.every_at.map(|at| at.line)),
+        origin: Origin::in_the_project("backup.every", Some(backup.every_at.line)),
         check: script(format!(
             "systemctl is-active --quiet {timer} && systemctl show --property=TimersCalendar \
              --value {timer} | grep -qF {}",
@@ -410,7 +410,7 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         level: Level::Three,
         // How long it keeps a backup is the project's `backup.keep`, which
         // the settings the thinning reads say.
-        origin: Origin::in_the_project("backup.keep", backup.keep_at.map(|at| at.line)),
+        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
         check: script(format!(
             "grep -qx {} {SETTINGS} && systemctl start {}",
             quoted(&format!("keep={}", backup.keep)),

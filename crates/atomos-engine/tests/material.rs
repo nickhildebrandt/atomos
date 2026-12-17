@@ -25,7 +25,7 @@ const SERVED: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    vlan:
 const GENERATED: (&str, &str) = (
     SERVED,
     "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
-     - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+     - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\n\
      ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys: [generate]\n",
 );
 
@@ -33,7 +33,7 @@ const GENERATED: (&str, &str) = (
 const DECLARED: (&str, &str) = (
     SERVED,
     "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
-     - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+     - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\n\
      ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys:\n        - \
      \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs \
      nick@somewhere\"\n",
@@ -183,8 +183,8 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
     // of each key in it. Adding an account to a machine is not a reason to
     // re-key the accounts that were already there.
     let two = GENERATED.1.replace(
-        "users:\n  - name: nick\n",
-        "users:\n  - name: nick\n  - name: ada\n",
+        "users:\n  - name: nick\n    service: false\n",
+        "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n",
     );
     let two = two.replace(
         "    - user: nick\n      keys: [generate]\n",

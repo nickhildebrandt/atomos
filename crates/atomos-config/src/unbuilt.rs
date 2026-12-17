@@ -43,7 +43,7 @@ impl Unbuilt {
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Unbuilt> {
     let mut out = Vec::new();
-    if artefacts(&config.outputs, config.target_or_default()).contains(&Artefact::LiveInstaller) {
+    if artefacts(&config.outputs, config.target.value).contains(&Artefact::LiveInstaller) {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_LIVE_INSTALLER,
             about: "outputs: live_installer",
@@ -169,15 +169,14 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
                       then no receiver runs, and versions reach the machine by stick",
         });
     }
-    (config.device_of().is_some() && config.published.is_some() && !config.by_stick_alone())
-        .then_some(Unbuilt {
-            entry: &warnings::UNBUILT_RECEIVER,
-            about: "administrators: pushed versions, on a class",
-            instead: "a class's devices would answer an administrator's `atomos publish` with \
+    (config.device_of().is_some() && config.published.is_some()).then_some(Unbuilt {
+        entry: &warnings::UNBUILT_RECEIVER,
+        about: "administrators: pushed versions, on a class",
+        instead: "a class's devices would answer an administrator's `atomos publish` with \
                       the one key the project made for the class, which a stolen device would \
                       give away for every other: a key each device's TPM makes for itself is \
                       not built (M18.32) -- until then no receiver runs on a class, and its \
                       devices take their versions by their installer stick, or from a \
                       Management Server once there is one (M9.2)",
-        })
+    })
 }

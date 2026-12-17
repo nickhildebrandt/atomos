@@ -22,7 +22,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
     let kiosk = &machines[3];
     // Written with a mark for each digit its devices fill at boot (Q-273),
     // from its entry's `instances`.
-    assert_eq!(kiosk.hostname_or_default(), "kiosk-????????");
+    assert_eq!(kiosk.host_name(), "kiosk-????????");
     assert_eq!(kiosk.device_of(), Some("kiosk"));
     assert_eq!(machines[2].device_of(), None);
     let named = kiosk
@@ -172,6 +172,7 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    country: DE
 networks:
   - name: uplink
     internet: exposed
@@ -203,18 +204,17 @@ fn of_shared(
     source: &str,
 ) -> Result<atomos_config::schema::Config, Error> {
     let project = project::read(project::FILE, shared)?;
-    let mut files = Vec::new();
-    for entry in &project.machines {
-        let text = if entry.name.value == name {
-            source
-        } else {
-            TUNNEL_END
-        };
-        files.push((entry, entry.file(), project::machine(&entry.file(), text)?));
-    }
-    Ok(project::assemble_every(&project, project::FILE, files)?
+    let files: Vec<(&str, &str)> = project
+        .machines
+        .iter()
+        .map(|entry| {
+            let named = entry.name.value.as_str();
+            (named, if named == name { source } else { TUNNEL_END })
+        })
+        .collect();
+    Ok(atomos_config::recommended::by_name(shared, &files)?
         .into_iter()
-        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+        .find(|config| config.name.value == name)
         .unwrap_or_else(|| panic!("no machine called {name:?}")))
 }
 
@@ -297,5 +297,5 @@ fn a_class_s_file_is_refused_a_host_name_of_its_own() {
     assert_eq!(location.map(|at| at.line), Some(15));
     assert!(message.contains("unknown field `hostname`"), "{message}");
     let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("named by the project");
-    assert_eq!(class.hostname_or_default(), "kiosk-????????");
+    assert_eq!(class.host_name(), "kiosk-????????");
 }

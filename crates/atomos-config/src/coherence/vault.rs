@@ -36,7 +36,13 @@ fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String
             "answers with a host key it keeps in the vault (Q-128)".to_owned(),
         ));
     }
-    if let Some(holds) = config.pools.iter().find_map(|pool| pool.holds.as_ref()) {
+    // The site's backups, not the machine's own state: `holds: state` keeps
+    // nothing of the vault's.
+    if let Some(holds) = config.pools.iter().find_map(|pool| {
+        pool.holds
+            .as_ref()
+            .filter(|holds| holds.value == crate::schema::backup::Holds::Backups)
+    }) {
         return Some((
             "pools.holds",
             location(holds),
@@ -126,7 +132,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         return Ok(());
     };
     let unlock = &vault.value.unlock;
-    let target = config.target_or_default();
+    let target = config.target.value;
     let (needs, why) = match unlock.value {
         Unlock::Passphrase => return Ok(()),
         Unlock::Tpm => (
@@ -143,27 +149,17 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
     if target == needs {
         return Ok(());
     }
-    let related = config
-        .target
-        .as_ref()
-        .map(|written| Anchor {
-            location: location(written),
-            field: "target".to_owned(),
-            note: format!("{}: this image's", written.value.word()),
-        })
-        .into_iter()
-        .collect();
+    let related = vec![Anchor {
+        location: location(&config.target),
+        field: "target".to_owned(),
+        note: format!("{}: this image's", target.word()),
+    }];
     Err(Contradiction {
         path: path.to_owned(),
         problem: format!(
-            "the vault opens by {}, which a target of {} cannot{}",
+            "the vault opens by {}, which a target of {} cannot",
             unlock.value.word(),
             target.word(),
-            if config.target.is_none() {
-                " (the default, as the file names none)"
-            } else {
-                ""
-            }
         ),
         primary: Anchor {
             location: location(unlock),

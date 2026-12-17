@@ -49,6 +49,12 @@ pub enum Error {
     /// Level two.
     #[error(transparent)]
     Contradiction(#[from] Box<Contradiction>),
+
+    /// Choices not written where they apply, every one of them
+    /// (`choice-not-written`, Q-518): the files are incomplete, which no
+    /// acknowledgement answers.
+    #[error(transparent)]
+    Unwritten(#[from] Box<crate::choices::Unwritten>),
 }
 
 impl Error {
@@ -61,6 +67,10 @@ impl Error {
             Self::Parse { .. } => "syntax",
             Self::Invalid(invalid) => &invalid.field,
             Self::Contradiction(contradiction) => &contradiction.primary.field,
+            Self::Unwritten(unwritten) => unwritten
+                .missing
+                .first()
+                .map_or("choices", |missing| missing.field.as_str()),
         }
     }
 }

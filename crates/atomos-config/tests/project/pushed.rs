@@ -1,27 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Where an administrator's `atomos publish` reaches a machine's receiver
-//! (decision 0098, the review of 2026-12-16): `updates.reachable_from`, or,
-//! left out, the networks the project runs that the machine is on, but one
-//! the internet reaches into or one whose clients are kept apart -- never a
-//! network somebody else runs. And the openings that follow, held to the
-//! same list: an exposed and an outbound network of somebody else's never
-//! opened.
+//! (decision 0098, the review of 2026-12-16, amended by 0100):
+//! `updates.reachable_from`, a choice written where it applies, whose
+//! recommendation is the networks the project runs that the machine is on,
+//! but one the internet reaches into or one whose clients are kept apart --
+//! never a network somebody else runs. And the openings that follow, held
+//! to the list written: an exposed and an outbound network of somebody
+//! else's never opened unless named.
 
 use atomos_config::error::Error;
 use atomos_config::openings::{Of, openings};
 use atomos_config::project;
 use atomos_config::schema::Config;
-use atomos_config::schema::update::{Published, RECEIVE_PORT};
+use atomos_config::schema::update::RECEIVE_PORT;
 
-/// An office: its router provides the staff's network and the guests',
-/// whose clients it keeps apart, and goes out by the provider's uplink,
-/// which the internet reaches into; a desk is on both of the router's and
-/// on the shop floor's -- somebody else's, the internet behind it nowhere --
-/// and a laptop on a home network behind somebody else's router alone.
+/// An office, its administrator added by [`office_project`]: its router
+/// provides the staff's network and the guests', whose clients it keeps
+/// apart, and goes out by the provider's uplink, which the internet reaches
+/// into; a desk is on both of the router's and on the shop floor's --
+/// somebody else's, the internet behind it nowhere -- and a laptop on a
+/// home network behind somebody else's router alone.
 const OFFICE: &str = "\
 name: office
 domain: office.example.com
+sites:
+  - name: here
+    timezone: UTC
 networks:
   - name: uplink
     internet: exposed
@@ -73,38 +78,69 @@ const DESK: &str = "networks:\n  - network: lan\n  - network: guests\n  - networ
 /// The laptop's file, at home alone.
 const LAPTOP: &str = "networks:\n  - network: home\n";
 
-/// The office's three machines, each as the project's administrators make
-/// it one a version is pushed to, and with a vault opened at boot, which
-/// gives the receiver its key -- the router's its file's, which its
-/// certificates need, the others' as a machine's file says it, which reads
-/// alone, as nothing in a project without administrators refers to it.
-fn office_machines() -> Result<[Config; 3], Error> {
-    let project = project::read(project::FILE, OFFICE)?;
-    let read = project
+/// The office's project file, with an administrator admitted
+/// ([`crate::common::administrators::admitted`]).
+fn office_project() -> String {
+    crate::common::administrators::admitted(OFFICE)
+}
+
+/// The office's machines, as each file is written: the entry, its path and
+/// the file read.
+fn office_files(
+    project: &project::Project,
+) -> Result<Vec<(&project::Entry, String, project::MachineFile)>, Error> {
+    project
         .machines
         .iter()
         .zip([GW, DESK, LAPTOP])
         .map(|(entry, text)| Ok((entry, entry.file(), project::machine(&entry.file(), text)?)))
-        .collect::<Result<Vec<_>, Error>>()?;
-    let machines: Vec<Config> = project::assemble_every(&project, project::FILE, read)?
+        .collect()
+}
+
+/// What `atomos validate` recommends each of the office's machines'
+/// `updates.reachable_from` be, by machine, in the project's order: the
+/// line to copy, and the value recommended, where one is.
+fn recommended() -> Vec<(String, String, Option<String>)> {
+    let source = office_project();
+    let project = project::read(project::FILE, &source).expect("the project");
+    let files = office_files(&project).expect("the files");
+    let Err(Error::Unwritten(unwritten)) =
+        atomos_config::choices::settle(&project, project::FILE, &files)
+    else {
+        panic!("no choice of `updates` asked for");
+    };
+    unwritten
+        .missing
         .into_iter()
-        .map(|(_, _, mut config)| {
-            if config.vault.is_none() {
-                config.vault =
-                    project::machine("vault.atomos.yaml", "vault:\n  unlock: passphrase\n")
-                        .expect("it reads")
-                        .vault;
-            }
-            config.published = Some(Published {
-                project: "office".to_owned(),
-                at: atomos_config::error::Location { line: 1, column: 1 },
-                administrators: Vec::new(),
-                recovery: None,
-                brake: atomos_brake::limits::Limits::default(),
-            });
-            config
-        })
-        .collect();
+        .filter(|missing| missing.field == "updates.reachable_from")
+        .map(|missing| (missing.path, missing.text, missing.recommended))
+        .collect()
+}
+
+/// The office's three machines, each written as recommended, and with a
+/// vault opened at boot, which gives the receiver its key -- the router's
+/// its file's, which its certificates need, the others' as a machine's
+/// file says it.
+fn office_machines() -> Result<[Config; 3], Error> {
+    let machines = atomos_config::recommended::assembled(
+        project::FILE,
+        &office_project(),
+        &[
+            ("gw", "gw.atomos.yaml", GW),
+            ("desk", "desk.atomos.yaml", DESK),
+            ("laptop", "laptop.atomos.yaml", LAPTOP),
+        ],
+    )?
+    .into_iter()
+    .map(|mut config| {
+        if config.vault.is_none() {
+            config.vault = project::machine("vault.atomos.yaml", "vault:\n  unlock: passphrase\n")
+                .expect("it reads")
+                .vault;
+        }
+        config
+    })
+    .collect::<Vec<_>>();
     Ok(machines
         .try_into()
         .unwrap_or_else(|_| panic!("three machines")))
@@ -134,19 +170,50 @@ fn opened(config: &Config) -> Vec<String> {
 }
 
 #[test]
-fn left_out_the_receiver_answers_on_the_networks_the_project_runs_but_the_guests() {
+fn recommended_the_networks_the_project_runs_but_the_guests_and_the_uplink() {
+    assert_eq!(
+        recommended(),
+        [
+            // The router: its staff's network, not the guests' it keeps
+            // apart, nor the uplink the internet reaches into.
+            (
+                "gw.atomos.yaml".to_owned(),
+                "updates: { reachable_from: [lan] }  # the networks a pushed version may arrive \
+                 on; [] for versions by stick alone"
+                    .to_owned(),
+                Some("[lan]".to_owned())
+            ),
+            // The desk: the staff's network, which another machine of the
+            // project provides -- not the guests', nor the shop floor's,
+            // which somebody else runs.
+            (
+                "desk.atomos.yaml".to_owned(),
+                "updates: { reachable_from: [lan] }  # the networks a pushed version may arrive \
+                 on; [] for versions by stick alone"
+                    .to_owned(),
+                Some("[lan]".to_owned())
+            ),
+            // On a network of somebody else's alone, the internet behind
+            // it: nothing recommended, and the line to copy says none.
+            (
+                "laptop.atomos.yaml".to_owned(),
+                "updates: { reachable_from: [] }  # the networks a pushed version may arrive \
+                 on; [] for versions by stick alone"
+                    .to_owned(),
+                None
+            ),
+        ]
+    );
+}
+
+#[test]
+fn written_as_recommended_the_receiver_answers_there_alone() {
     let [gw, desk, laptop] = office_machines().expect("the office");
-    // The router: its staff's network, not the guests' it keeps apart, nor
-    // the uplink the internet reaches into.
     assert_eq!(gw.pushed_from(), ["lan"]);
     assert_eq!(opened(&gw), ["lan"]);
-    // The desk: the staff's network, which it goes out by -- the internet
-    // behind it, through the project's own router -- not the guests', nor
-    // the shop floor's, which somebody else runs.
     assert_eq!(desk.pushed_from(), ["lan"]);
     assert_eq!(opened(&desk), ["lan"]);
-    // On a network of somebody else's alone, the internet behind it: none,
-    // and versions by stick alone, said.
+    // Versions by stick alone, said.
     assert_eq!(laptop.pushed_from(), Vec::<&str>::new());
     assert_eq!(opened(&laptop), Vec::<String>::new());
     assert!(laptop.by_stick_alone() && laptop.pushed().is_none());
@@ -157,7 +224,7 @@ fn left_out_the_receiver_answers_on_the_networks_the_project_runs_but_the_guests
         .find(|warning| warning.id() == "updates-by-stick-alone")
         .unwrap_or_else(|| panic!("{warned:?}"));
     assert!(
-        format!("{stick:?}").contains("no network reaches this machine's receiver"),
+        format!("{stick:?}").contains("(updates.reachable_from: [], line "),
         "{stick:?}"
     );
 }
@@ -227,46 +294,64 @@ fn a_network_named_for_the_receiver_is_one_the_machine_is_on() {
         "{}",
         refused.remedy
     );
-    // A machine on no network is told it is on none, and what it may say.
-    let [_, mut desk, _] = office_machines().expect("the office");
-    desk.networks.clear();
-    desk.updates = project::machine("desk.atomos.yaml", "updates:\n  reachable_from: [lan]\n")
-        .expect("it reads")
-        .updates;
-    let refused = match desk.validate("desk.atomos.yaml") {
-        Err(Error::Contradiction(refused)) => refused,
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(refused.primary.field, "updates.reachable_from");
-    assert!(
-        refused.remedy.starts_with("the machine is on no network: "),
-        "{}",
-        refused.remedy
-    );
 }
 
 #[test]
-fn what_is_derived_is_said_among_the_decisions_and_what_is_written_is_not() {
-    let said = |config: &Config| {
-        atomos_config::decisions::derive(config)
-            .into_iter()
-            .filter(|decision| decision.about == "pushed from")
-            .map(|decision| decision.decided)
-            .collect::<Vec<_>>()
+fn a_network_the_project_does_not_declare_is_never_recommended() {
+    // The desk on the staff's network and on one nobody declared, which
+    // assembling refuses later: the recommendation is the staff's alone.
+    let source = office_project();
+    let project = project::read(project::FILE, &source).expect("the project");
+    let desk = "networks:\n  - network: lan\n  - network: attic\n";
+    let files: Vec<_> = project
+        .machines
+        .iter()
+        .zip([GW, desk, LAPTOP])
+        .map(|(entry, text)| {
+            let file = project::machine(&entry.file(), text).expect("the file reads");
+            (entry, entry.file(), file)
+        })
+        .collect();
+    let Err(Error::Unwritten(unwritten)) =
+        atomos_config::choices::settle(&project, project::FILE, &files)
+    else {
+        panic!("no choice asked for");
     };
+    let asked = unwritten
+        .missing
+        .into_iter()
+        .find(|missing| {
+            missing.path == "desk.atomos.yaml" && missing.field == "updates.reachable_from"
+        })
+        .expect("the desk's updates asked for");
+    assert_eq!(asked.recommended.as_deref(), Some("[lan]"));
+}
+
+#[test]
+fn a_choice_written_is_said_among_no_decisions() {
     let [gw, _, laptop] = office_machines().expect("the office");
-    assert_eq!(
-        said(&gw),
-        ["the receiver of pushed versions answers on lan"]
+    for config in [&gw, &laptop] {
+        assert!(
+            !atomos_config::decisions::derive(config)
+                .iter()
+                .any(|decision| decision.about == "pushed from")
+        );
+    }
+}
+
+#[test]
+fn a_project_without_an_administrator_who_pushes_is_asked_for_no_networks() {
+    let project = project::read(project::FILE, OFFICE).expect("the project");
+    let files = office_files(&project).expect("the files");
+    let asked = match atomos_config::choices::settle(&project, project::FILE, &files) {
+        Ok(_) => Vec::new(),
+        Err(Error::Unwritten(unwritten)) => unwritten.missing,
+        Err(other) => panic!("{}", atomos_journal::said(&other)),
+    };
+    assert!(
+        !asked
+            .iter()
+            .any(|missing| missing.field == "updates.reachable_from"),
+        "{asked:?}"
     );
-    assert_eq!(
-        said(&laptop),
-        ["no network reaches the receiver of pushed versions: versions by stick alone"]
-    );
-    let desk = desk_saying("updates:\n  reachable_from: [lan]\n").expect("named");
-    assert_eq!(said(&desk), Vec::<String>::new());
-    // A machine of a project without administrators is pushed nothing.
-    let mut unpublished = gw;
-    unpublished.published = None;
-    assert_eq!(said(&unpublished), Vec::<String>::new());
 }

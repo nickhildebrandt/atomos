@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use atomos_config::error::Error;
-use atomos_config::{inputs, project};
+use atomos_config::inputs;
 
 /// A directory of its own per test, so they can run in parallel.
 struct Workspace(tempfile::TempDir);
@@ -51,8 +51,8 @@ impl Workspace {
 fn check(config_path: &Path) -> Result<(), Error> {
     let source = fs::read_to_string(config_path).expect("read config");
     let display = config_path.display().to_string();
-    let config =
-        project::alone(&display, "gw", &source).expect("levels one and two must pass first");
+    let config = atomos_config::recommended::alone(&display, "gw", &source)
+        .expect("levels one and two must pass first");
     inputs::check(&config, config_path)
 }
 

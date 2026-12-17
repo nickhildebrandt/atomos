@@ -270,7 +270,7 @@ fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
 fn application(rest: &str) -> String {
     format!(
         "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
-         kiosk\n  command: [/usr/bin/foot, --fullscreen]\n{rest}"
+         kiosk\n  command: [/usr/bin/foot, --fullscreen]\n  display: graphical\n{rest}"
     )
 }
 
@@ -302,7 +302,8 @@ fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
 fn an_application_on_the_console_draws_in_text_with_no_compositor() {
     let sandbox = Recording::default();
     let image = build(
-        &application("  display: text\n")
+        &application("")
+            .replace("display: graphical", "display: text")
             .replace("[/usr/bin/foot, --fullscreen]", "[/usr/bin/htop]"),
         &sandbox,
     );
@@ -333,15 +334,12 @@ fn a_kiosk_that_installs_nothing_of_its_own_asks_for_no_package() {
     // the configuration lists (Q-113), installed by their own step.
     let sandbox = Recording::default();
     let image = build(
-        &application(
-            "  display: text
-packages: [procps]
-",
-        )
-        .replace(
-            "[/usr/bin/foot, --fullscreen]",
-            "[/usr/bin/top, -b, -d, '5']",
-        ),
+        &application("packages: [procps]\n")
+            .replace("display: graphical", "display: text")
+            .replace(
+                "[/usr/bin/foot, --fullscreen]",
+                "[/usr/bin/top, -b, -d, '5']",
+            ),
         &sandbox,
     );
     assert!(
@@ -392,7 +390,13 @@ proptest::proptest! {
         } else {
             "command: [/usr/bin/top, -b]"
         };
-        let display = if console { "  display: text\n" } else { "" };
+        // What an application draws on is the program's, written; a page's
+        // follows.
+        let display = match (console, page) {
+            (true, _) => "  display: text\n",
+            (false, false) => "  display: graphical\n",
+            (false, true) => "",
+        };
         let source = format!(
             "{system}{packages}users:\n  - name: kiosk\n    service: true\n\
              kiosk:\n  user: kiosk\n  {shows}\n{display}"

@@ -22,11 +22,12 @@ fn example(at: &str) -> atomos_config::schema::Config {
 }
 
 #[test]
-fn an_empty_machine_file_is_valid() {
-    // Its name is its entry's, and a project of no site keeps UTC.
+fn a_machine_file_of_its_choices_alone_is_valid() {
+    // Its name is its entry's, its clock its site's.
     let config = alone("").expect("should parse");
     assert_eq!(config.name.value, "gw");
-    assert!(config.hostname.is_none() && config.timezone.is_none());
+    assert!(config.hostname.is_none());
+    assert_eq!(config.timezone.value, "UTC");
 }
 
 #[test]
@@ -37,9 +38,9 @@ fn the_worked_example_parses() {
     // Its name is its entry's, its clock its site's: both the project's.
     assert_eq!(config.name.value, "gw01");
     let system = config;
-    assert_eq!(system.timezone_or_default(), "Europe/Berlin");
-    assert_eq!(system.keyboard_or_default(), "de");
-    assert_eq!(system.locale_or_default(), "de_DE.UTF-8");
+    assert_eq!(system.timezone.value.as_str(), "Europe/Berlin");
+    assert_eq!(system.keyboard.value.as_str(), "de");
+    assert_eq!(system.locale.value.as_str(), "de_DE.UTF-8");
 }
 
 #[test]
@@ -51,9 +52,8 @@ fn the_kiosk_example_parses_and_is_the_other_end_of_the_range() {
     // machine is (Q-405).
     let config = example("lobby/kiosk01.atomos.yaml");
     assert_eq!(config.name.value, "kiosk01");
-    // Installed, the default, which the example does not write.
-    assert!(config.target.is_none());
-    assert_eq!(config.target_or_default(), Target::Installation);
+    // Installed, as the example writes it.
+    assert_eq!(config.target.value, Target::Installation);
     assert!(config.pools.is_empty(), "a kiosk keeps nothing");
     assert!(config.ssh.is_none(), "nothing logs into a kiosk");
     let kiosk = config.kiosk.expect("and it is one").value;
@@ -70,9 +70,12 @@ fn the_kiosk_example_parses_and_is_the_other_end_of_the_range() {
 #[test]
 fn a_target_is_one_of_two_and_network_boot_is_refused_naming_its_decision() {
     // One machine type (Q-405): installed, or a virtual machine's disk.
-    for (written, read_as) in [("installation", Target::Installation), ("vm", Target::Vm)] {
-        let config = alone(&format!("target: {written}\n")).expect(written);
-        assert_eq!(config.target.expect("written").value, read_as);
+    for (written, read_as, disk) in [
+        ("installation", Target::Installation, ""),
+        ("vm", Target::Vm, "outputs: [qcow2]\n"),
+    ] {
+        let config = alone(&format!("target: {written}\n{disk}")).expect(written);
+        assert_eq!(config.target.value, read_as);
         assert_eq!(read_as.word(), written);
     }
     // No machine boots over the network (Q-404): refused at its line, saying
@@ -316,17 +319,18 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
         ("", "packages: [vim, curl, vim]\n".to_owned(), "packages", 1),
         (
             "",
-            "users:\n  - name: nick\n    groups: [sudo, adm, sudo]\n".to_owned(),
+            "users:\n  - name: nick\n    service: false\n    groups: [sudo, adm, sudo]\n"
+                .to_owned(),
             "users.groups",
-            3,
+            4,
         ),
         (
             "",
             format!(
-                "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key}\n        - {key}\n"
+                "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key}\n        - {key}\n"
             ),
             "ssh.users.keys",
-            9,
+            10,
         ),
         (
             SERVED,
@@ -353,12 +357,11 @@ fn a_field_written_with_nothing_in_it_is_refused_by_its_path() {
         ("packages: []\n", "packages", 1),
         ("dns:\n", "dns", 1),
         ("dns: ~\n", "dns", 1),
-        ("journal: {}\n", "journal", 1),
         ("firewall:\n  routes: null\n", "firewall.routes", 2),
         (
-            "users:\n  - name: nick\n    groups: []\n",
+            "users:\n  - name: nick\n    service: false\n    groups: []\n",
             "users.groups",
-            3,
+            4,
         ),
     ] {
         let invalid = expect_invalid(body);

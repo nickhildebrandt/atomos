@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A machine's DNS threat protection, as its file and its project write it
-//! (decision 0089): the feeds the project's use allows, the names never
-//! refused, the names let through for whom and why -- refused where they
-//! contradict the rest, said as decisions, and claimed of the running
-//! machine.
+//! (decisions 0089 and 0100): the feeds the project's `threats` names, the
+//! names never refused, the names let through for whom and why -- refused
+//! where they contradict the rest, said as decisions, and claimed of the
+//! running machine.
 
 mod common;
 
@@ -42,11 +42,16 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ";
 
-/// The project of [`ROUTER`]'s machine, `gw`, whose use is said with
-/// `usage`, or not said where that is empty.
-fn club_project(usage: &str) -> String {
+/// The project's `threats`, every free feed and both of abuse.ch's keyed
+/// ones with its key: what a club takes, whose use the terms allow.
+const KEYED: &str = "threats:\n  - feed: feodo\n  - feed: drop\n  - feed: urlhaus\n    key: \
+                     vault:feeds-key\n  - feed: threatfox\n    key: vault:feeds-key\n";
+
+/// The project of [`ROUTER`]'s machine, `gw`, whose feeds are `threats`, its
+/// `threats` block as written.
+fn club_project(threats: &str) -> String {
     format!(
-        "name: club\ndomain: club.example.org\n{usage}sites:\n  - name: here\n    \
+        "name: club\ndomain: club.example.org\n{threats}sites:\n  - name: here\n    \
          timezone: UTC\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
          10\n  - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n"
     )
@@ -54,12 +59,12 @@ fn club_project(usage: &str) -> String {
 
 /// `gw` of [`club_project`], its own file `vault` and `dns` as written.
 fn of_the_club(
-    usage: &str,
+    threats: &str,
     unlock: &str,
     dns: &str,
 ) -> Result<atomos_config::schema::Config, Error> {
     machine(
-        &club_project(usage),
+        &club_project(threats),
         "gw",
         &format!(
             "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
@@ -81,48 +86,26 @@ fn bare() -> atomos_config::schema::Config {
 }
 
 #[test]
-fn a_commercial_machine_fetches_feodo_tracker_alone_and_one_that_is_not_more_with_the_key() {
-    // A file that says nothing is commercial: the feeds free for any use.
+fn the_project_s_threats_are_the_feeds_its_resolver_refuses_by() {
+    // As atomos recommends: every free feed, of which the resolver's is
+    // Feodo Tracker's.
     let protection = of(&machine_read(ROUTER)).expect("protected");
     assert_eq!(protection.feeds, [Feed::Feodo]);
-    // Not commercial, with abuse.ch's key: URLhaus and ThreatFox beside it.
-    let club = of_the_club(
-        "use: not_for_profit\n",
-        "passphrase",
-        "  feeds_key: vault:feeds-key\n",
-    )
-    .expect("assembled");
-    assert_eq!(club.usage(), atomos_feeds::feed::Use::NotForProfit);
+    // abuse.ch's feeds beside it, with their key.
+    let club = of_the_club(KEYED, "passphrase", "").expect("assembled");
     assert_eq!(
         of(&club).expect("protected").feeds,
         [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]
     );
-    // Not commercial without the key: the key's feeds cannot be fetched.
-    let keyless = of_the_club("use: not_for_profit\n", "passphrase", "").expect("assembled");
-    assert_eq!(of(&keyless).expect("protected").feeds, [Feed::Feodo]);
-    // The key in a vault a TPM opens, which nothing opens at boot yet.
-    let sealed = of_the_club(
-        "use: not_for_profit\n",
-        "tpm",
-        "  feeds_key: vault:feeds-key\n",
-    )
-    .expect("assembled");
+    assert_eq!(atomos_config::threats::keys(&club).len(), 2);
+    // The key in a vault a TPM opens, which nothing opens at boot yet: the
+    // keyed feeds wait.
+    let sealed = of_the_club(KEYED, "tpm", "").expect("assembled");
     assert!(!atomos_config::threats::key_at_boot(&sealed));
     assert_eq!(of(&sealed).expect("protected").feeds, [Feed::Feodo]);
-    // A project that says it is commercial in so many words is; one that
-    // holds Spamhaus's licence fetches what a club does.
-    let said = of_the_club("use: commercial\n", "passphrase", "").expect("assembled");
-    assert_eq!(said.usage(), atomos_feeds::feed::Use::Commercial);
-    let licensed = of_the_club(
-        "use: licensed\n",
-        "passphrase",
-        "  feeds_key: vault:feeds-key\n",
-    )
-    .expect("assembled");
-    assert_eq!(
-        of(&licensed).expect("protected").feeds,
-        [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]
-    );
+    // A project that takes no feed of names: nothing refused.
+    let none = of_the_club("threats:\n  - feed: drop\n", "passphrase", "").expect("assembled");
+    assert_eq!(of(&none).expect("asks upstream").feeds, []);
 }
 
 #[test]
@@ -135,21 +118,22 @@ fn a_machine_that_asks_nobody_upstream_has_nothing_to_protect() {
         )
         .replace(
             "[9.9.9.9, 149.112.112.112]",
-            "[192.168.10.53, 192.168.10.54]",
+            "[192.168.10.53, 192.168.10.54]\n  tls_name: none",
         );
     // Its resolvers on its own network: asked upstream all the same.
     assert!(of(&machine_read(&alone)).is_some());
 }
 
-/// `gw` of [`club_project`], not commercial, its own file `dns` as written.
+/// `gw` of [`club_project`], taking every feed, its own file `dns` as
+/// written.
 fn not_for_profit(dns: &str) -> atomos_config::schema::Config {
-    of_the_club("use: not_for_profit\n", "passphrase", dns)
+    of_the_club(KEYED, "passphrase", dns)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 #[test]
 fn the_names_never_refused_are_what_the_machine_needs_each_once() {
-    let config = not_for_profit("  tls_name: dns.quad9.net\n");
+    let config = not_for_profit("");
     let passed = of(&config).expect("protected").passed;
     let names: Vec<&str> = passed.iter().map(|passed| passed.name.as_str()).collect();
     assert_eq!(
@@ -177,6 +161,8 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "snapshot.debian.org",
             "sth1.nts.netnod.se",
             "sth2.nts.netnod.se",
+            "threatfox-api.abuse.ch",
+            "urlhaus-api.abuse.ch",
             "usertrust.com",
             "www.cisa.gov",
         ]
@@ -196,10 +182,12 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
         why("dns.quad9.net"),
         Some("the name the resolvers prove over TLS")
     );
-    // A clock of the machine's own: the default servers are not reached.
-    let timed = of(&machine_read(&format!(
-        "{ROUTER}time:\n  servers: [ntp.example.net]\n"
-    )))
+    // A clock of the project's own: the recommended servers are not reached.
+    let timed = of(&on(
+        &format!("{OFFICE}time:\n  servers: [ntp.example.net]\n"),
+        ROUTER,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))))
     .expect("protected");
     assert!(
         !timed
@@ -249,11 +237,14 @@ fn a_name_a_test_asks_is_no_need_of_the_machine_s_and_not_passed() {
 fn abuse_ch_s_key_is_a_reference_to_the_vault_and_never_the_key() {
     // A secret is a reference, refused written as itself (the rulebook,
     // "Secrets"), and the refusal does not quote it.
-    let written = expect_invalid_on(
-        OFFICE,
-        &format!("{ROUTER}  feeds_key: the-key-itself-written-here\n"),
-    );
-    assert_eq!(written.field, "dns.feeds_key");
+    let Err(Error::Invalid(written)) = of_the_club(
+        "threats:\n  - feed: urlhaus\n    key: the-key-itself-written-here\n",
+        "passphrase",
+        "",
+    ) else {
+        panic!("a key written as itself, taken");
+    };
+    assert_eq!(written.field, "threats.key");
     assert!(
         !written.found.contains("the-key-itself"),
         "{}",
@@ -374,25 +365,81 @@ fn an_allowance_names_networks_the_machine_serves() {
 }
 
 #[test]
-fn abuse_ch_s_key_is_refused_where_the_project_is_commercial() {
-    // A machine of no project says nothing of its use: commercial.
-    let alone = expect_contradiction_on(OFFICE, &format!("{ROUTER}  feeds_key: vault:feeds-key\n"));
-    assert_eq!(alone.primary.field, "dns.feeds_key");
-    assert_eq!(alone.related.len(), 0);
-    assert!(
-        alone.remedy.contains("use: not_for_profit") && alone.remedy.contains("use: licensed"),
-        "{}",
-        alone.remedy
-    );
-    // A project that says so.
-    let Err(Error::Contradiction(said)) = of_the_club(
-        "use: commercial\n",
-        "passphrase",
-        "  feeds_key: vault:feeds-key\n",
-    ) else {
-        panic!("a commercial project's key is refused");
+fn a_feed_is_named_once_by_its_word_and_with_a_key_where_it_needs_one() {
+    let refused = |threats: &str| match of_the_club(threats, "passphrase", "") {
+        Err(Error::Invalid(invalid)) => *invalid,
+        other => panic!("{threats}: {other:?}"),
     };
-    assert_eq!(said.related[0].field, "use");
+    for (threats, field, line, says) in [
+        (
+            "threats:\n  - feed: spamhaus\n",
+            "threats.feed",
+            4,
+            "catalogue",
+        ),
+        (
+            "threats:\n  - feed: countries\n",
+            "threats.feed",
+            4,
+            "catalogue",
+        ),
+        (
+            "threats:\n  - feed: feodo\n  - feed: feodo\n",
+            "threats.feed",
+            5,
+            "taken already",
+        ),
+        (
+            "threats:\n  - feed: urlhaus\n",
+            "threats.key",
+            4,
+            "account's key",
+        ),
+        (
+            "threats:\n  - feed: feodo\n    key: vault:feeds-key\n",
+            "threats.key",
+            5,
+            "fetched without one",
+        ),
+    ] {
+        let invalid = refused(threats);
+        assert_eq!(
+            (invalid.field.as_str(), invalid.location.line),
+            (field, line),
+            "{threats}: {invalid:?}"
+        );
+        assert!(
+            invalid.to_string().contains(says),
+            "{threats}: {says:?} not in {invalid}"
+        );
+    }
+}
+
+#[test]
+fn every_feed_is_commented_with_its_publisher_its_terms_and_what_it_lists() {
+    // The comment a feed is written with -- who publishes it, under which
+    // terms, what it lists -- and those recommended: every free threat
+    // feed, never one needing an account, never the countries.
+    for (feed, terms) in [
+        (Feed::Feodo, "CC0"),
+        (Feed::Drop, "free of charge, credit to Spamhaus"),
+        (Feed::Urlhaus, "not-for-profit use, or Spamhaus's licence"),
+        (Feed::Threatfox, "not-for-profit use, or Spamhaus's licence"),
+        (Feed::Countries, "CC BY 4.0"),
+    ] {
+        assert_eq!(
+            atomos_config::schema::threats::comment(feed),
+            format!("{}, {terms}: {}", feed.provider(), feed.lists())
+        );
+    }
+    let recommended: Vec<Feed> = atomos_config::schema::threats::recommended()
+        .into_iter()
+        .map(|(feed, comment)| {
+            assert_eq!(comment, atomos_config::schema::threats::comment(feed));
+            feed
+        })
+        .collect();
+    assert_eq!(recommended, [Feed::Feodo, Feed::Drop]);
 }
 
 #[test]
@@ -411,7 +458,9 @@ fn the_feeds_and_the_names_never_refused_are_said_as_decisions() {
         "refused as the feeds list them: abuse.ch Feodo Tracker (CC0 1.0, for any use)"
     );
     assert!(
-        company[0].2.contains("taken to be commercial"),
+        company[0]
+            .2
+            .contains("the project takes them (`threats`, line 0 of its file)"),
         "{}",
         company[0].2
     );
@@ -421,33 +470,20 @@ fn the_feeds_and_the_names_never_refused_are_said_as_decisions() {
         "{}",
         company[1].1
     );
-    let club = decided(
-        &of_the_club(
-            "use: not_for_profit\n",
-            "passphrase",
-            "  feeds_key: vault:feeds-key\n",
-        )
-        .expect("assembled"),
-    );
+    let club = decided(&of_the_club(KEYED, "passphrase", "").expect("assembled"));
     assert!(
         club[0]
             .2
-            .starts_with("the project's use is not_for_profit, at line 3, and abuse.ch's key"),
+            .ends_with("the project takes them (`threats`, line 4 of its file)"),
         "{}",
         club[0].2
     );
-    let keyless =
-        decided(&of_the_club("use: not_for_profit\n", "passphrase", "").expect("assembled"));
-    assert!(keyless[0].2.contains("does not give"), "{}", keyless[0].2);
-    let sealed = decided(
-        &of_the_club(
-            "use: not_for_profit\n",
-            "tpm",
-            "  feeds_key: vault:feeds-key\n",
-        )
-        .expect("assembled"),
+    let sealed = decided(&of_the_club(KEYED, "tpm", "").expect("assembled"));
+    assert!(
+        sealed[0].2.contains("which nothing opens at boot yet"),
+        "{}",
+        sealed[0].2
     );
-    assert!(sealed[0].2.contains("which a TPM opens"), "{}", sealed[0].2);
     assert_eq!(decided(&bare()), Vec::new());
 }
 
@@ -535,7 +571,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     ] {
         assert!(argv[2].contains(said), "{said} in {}", argv[2]);
     }
-    assert_eq!(canary.origin.field, "dns");
+    assert_eq!(canary.origin.field, "threats");
     let allowed = claims
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net")
@@ -581,27 +617,33 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
 }
 
 #[test]
-fn abuse_ch_s_feeds_are_claimed_where_the_project_s_use_allows_them() {
-    let club = derive(
-        &of_the_club(
-            "use: not_for_profit\n",
-            "passphrase",
-            "  feeds_key: vault:feeds-key\n",
-        )
-        .expect("assembled"),
-    );
+fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
+    let club = derive(&of_the_club(KEYED, "passphrase", "").expect("assembled"));
     let keyed = club
         .iter()
         .find(|claim| claim.id == "dns:threats/urlhaus")
         .expect("claimed");
-    assert_eq!(keyed.origin.field, "dns.feeds_key");
+    assert_eq!(
+        (keyed.origin.field.as_str(), keyed.origin.line),
+        ("threats", Some(4))
+    );
+    // Told the fetcher from its entry in the project's `threats`: a keyed
+    // feed from its key's line, a free one from its own.
     let told = club
         .iter()
         .find(|claim| claim.id == "dns:threats/fetched/threatfox")
         .expect("claimed");
     assert_eq!(
         (told.origin.field.as_str(), told.origin.line),
-        ("use", Some(3))
+        ("threats.key", Some(9))
+    );
+    let free = club
+        .iter()
+        .find(|claim| claim.id == "dns:threats/fetched/feodo")
+        .expect("claimed");
+    assert_eq!(
+        (free.origin.field.as_str(), free.origin.line),
+        ("threats.feed", Some(4))
     );
     assert_eq!(
         told.check,
@@ -617,13 +659,13 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_s_use_allows_them() {
     );
 }
 
-/// The club's project with its `dns` block, and an acknowledgement where
-/// `acknowledged`.
-fn club_with(dns: &str, acknowledged: bool) -> String {
-    let mut project = format!("{}dns:\n{dns}", club_project("use: not_for_profit\n"));
+/// The club's project with its `dns` block, its feeds `threats`, and an
+/// acknowledgement of a feed left out where `acknowledged`.
+fn club_with(dns: &str, threats: &str, acknowledged: bool) -> String {
+    let mut project = format!("{}dns:\n{dns}", club_project(threats));
     if acknowledged {
         project.push_str(
-            "acknowledge:\n  - warning: threat-protection-off\n    because: the plant filters \
+            "acknowledge:\n  - warning: threat-feed-left-out\n    because: the plant filters \
              names upstream\n",
         );
     }
@@ -648,6 +690,7 @@ fn a_project_s_allowances_hold_on_every_machine_whose_clients_they_name() {
         "  allowances:\n    - name: shared.example.net\n      because: the club's calendar\n    \
          - name: lan.example.net\n      because: the printers' vendor\n      networks: [lan]\n    \
          - name: wan.example.net\n      because: nobody here\n      networks: [wan]\n",
+        KEYED,
         false,
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
@@ -691,7 +734,7 @@ fn a_project_s_allowances_hold_on_every_machine_whose_clients_they_name() {
 
 #[test]
 fn a_project_s_dns_block_is_held_to_the_project() {
-    let refused = |dns: &str| match gw_of(&club_with(dns, false)) {
+    let refused = |dns: &str| match gw_of(&club_with(dns, KEYED, false)) {
         Err(Error::Invalid(invalid)) => invalid,
         other => panic!("{other:?}"),
     };
@@ -702,51 +745,47 @@ fn a_project_s_dns_block_is_held_to_the_project() {
     assert_eq!(network.problem, "dmz is no network of the project");
     let name = refused("  allowances:\n    - name: com\n      because: one\n");
     assert_eq!(name.field, "dns.allowances.name");
-    // Said in so many words, it is on.
-    let on = gw_of(&club_with("  threat_protection: true\n", false))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    assert!(of(&on).is_some());
 }
 
 #[test]
-fn the_protection_turned_off_is_a_risk_the_project_acknowledges() {
-    // Unacknowledged, a build error at the project's line.
-    let config = gw_of(&club_with("  threat_protection: false\n", false))
+fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
+    // Unacknowledged, a build error at the project's line: Feodo Tracker,
+    // free, left out where the resolver would take it.
+    let fed = "  allowances:\n    - name: x.example.net\n      because: one\n";
+    let drop_alone = "threats:\n  - feed: drop\n";
+    let config = gw_of(&club_with(fed, drop_alone, false))
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(atomos_config::threats::left_out(&config), [Feed::Feodo]);
     let Err(Error::Invalid(refused)) =
         atomos_config::warnings::weakening("gw.atomos.yaml", &config)
     else {
         panic!("refused until it is acknowledged");
     };
-    assert_eq!(refused.field, "dns.threat_protection");
+    assert_eq!(refused.field, "threats");
     assert!(
-        refused.expected.contains("threat-protection-off"),
+        refused.expected.contains("threat-feed-left-out"),
         "{}",
         refused.expected
     );
-    // Acknowledged by the project: nothing is fetched, and it is said at
-    // every build, with the reason.
-    let config = gw_of(&club_with("  threat_protection: false\n", true))
+    // Acknowledged by the project: nothing of names is fetched, and it is
+    // said at every build, with the reason.
+    let config = gw_of(&club_with(fed, drop_alone, true))
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     atomos_config::warnings::weakening("gw.atomos.yaml", &config)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    assert_eq!(of(&config), None);
-    assert_eq!(
-        atomos_config::threats::turned_off(&config).map(|off| off.defined.line()),
-        Some(17)
-    );
+    assert_eq!(of(&config).expect("asks upstream").feeds, []);
     let said =
         atomos_config::warnings::said(&config, atomos_config::caveats::derive(&config), true);
     let off = said
         .iter()
-        .find(|said| said.warning.id() == "threat-protection-off")
+        .find(|said| said.warning.id() == "threat-feed-left-out")
         .expect("said");
     assert_eq!(
         off.because.as_deref(),
         Some("the plant filters names upstream")
     );
     assert!(
-        off.warning.text.contains("line 17 of its file"),
+        off.warning.text.contains("line 4 of its file"),
         "{}",
         off.warning.text
     );
@@ -756,7 +795,7 @@ fn the_protection_turned_off_is_a_risk_the_project_acknowledges() {
         .expect("said");
     assert_eq!(
         decided.decided,
-        "nothing is refused as a threat: no feed is fetched"
+        "nothing: the project takes no feed of names or addresses"
     );
     // Claimed of the machine, from the project's line: no zone of a
     // policy's given to its resolver, and nothing else of the protection.
@@ -771,8 +810,8 @@ fn the_protection_turned_off_is_a_risk_the_project_acknowledges() {
             .collect::<Vec<_>>(),
         ["dns:threats/off"]
     );
-    assert_eq!(claims[0].origin.field, "dns.threat_protection");
-    assert_eq!(claims[0].origin.line, Some(17));
+    assert_eq!(claims[0].origin.field, "threats");
+    assert_eq!(claims[0].origin.line, Some(4));
     let Check::CommandSucceeds { argv } = &claims[0].check else {
         panic!("{:?}", claims[0].check);
     };
@@ -783,22 +822,15 @@ fn the_protection_turned_off_is_a_risk_the_project_acknowledges() {
     };
     assert!(breaks.contains("'rpz:'"), "{breaks}");
     assert!(mends.starts_with("rm "), "{mends}");
-    // Protection on, the claim is not made.
-    let on = gw_of(&club_with("  threat_protection: true\n", true))
+    // Every free feed taken, nothing is left out and the claim is not made.
+    let on = gw_of(&club_with(fed, KEYED, false))
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(atomos_config::threats::left_out(&on), []);
     assert!(
         !derive(&on)
             .iter()
             .any(|claim| claim.id == "dns:threats/off")
     );
-    // A machine that asks nobody upstream is not turned off: it never was on.
-    let quiet = machine(
-        &club_with("  threat_protection: false\n", true),
-        "gw",
-        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    assert_eq!(atomos_config::threats::turned_off(&quiet), None);
 }
 
 /// Hosts the code base names in an address that no machine reaches: names
@@ -870,8 +902,9 @@ fn hosts_in_the_code_base() -> Vec<(String, String)> {
 
 #[test]
 fn every_host_atomos_reaches_is_never_refused() {
-    // A machine of a not-for-profit project with abuse.ch's key: every feed.
-    let config = not_for_profit("  feeds_key: vault:feeds-key\n");
+    // A machine of a project that takes every feed, abuse.ch's key in its
+    // vault.
+    let config = not_for_profit("");
     let passed: Vec<atomos_feeds::name::Name> = of(&config)
         .expect("protected")
         .passed
@@ -887,7 +920,7 @@ fn every_host_atomos_reaches_is_never_refused() {
     for feed in fetched.feeds {
         assert!(never_refused(feed.host()), "{feed}");
     }
-    for server in atomos_config::schema::time::SERVERS {
+    for server in atomos_config::choices::TIME_SERVERS {
         assert!(never_refused(server), "{server}");
     }
     // And every host a tool of atomos's names: an address added to the code

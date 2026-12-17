@@ -91,12 +91,21 @@ fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {
     // RFC 1918's three, the carriers' shared space (RFC 6598) and link-local,
     // each to its edges, and the addresses just outside them.
     let only_the_internet = |resolver: &str| {
-        on_served(&format!("dns:\n  upstream: [{resolver}, 9.9.9.9]\n"))
-            .expect("accepted")
-            .dns
-            .expect("a block")
-            .value
-            .asks_only_the_internet()
+        // Beside a resolver atomos does not know, the name they prove is
+        // the file's to write; Quad9's pair proves its own.
+        let tls_name = if resolver == "149.112.112.112" {
+            ""
+        } else {
+            "  tls_name: none\n"
+        };
+        on_served(&format!(
+            "dns:\n  upstream: [{resolver}, 9.9.9.9]\n{tls_name}"
+        ))
+        .expect("accepted")
+        .dns
+        .expect("a block")
+        .value
+        .asks_only_the_internet()
     };
     for private in [
         "10.0.0.1",
@@ -124,47 +133,157 @@ fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {
 
 #[test]
 fn answers_are_checked_unless_the_file_says_otherwise() {
-    let validates = |block: &str| {
+    let dns = |block: &str| {
         on_served(&format!(
             "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{block}"
         ))
-        .expect("accepted")
-        .dns
-        .expect("a block")
-        .value
-        .validates()
+    };
+    let validates = |block: &str| {
+        dns(block)
+            .expect("accepted")
+            .dns
+            .expect("a block")
+            .value
+            .validates()
     };
     assert!(validates(""));
-    assert!(validates("  dnssec: true\n"));
     assert!(!validates("  dnssec: false\n"));
+    // The standard written states nothing, and is turned away (D6).
+    let Err(Error::Invalid(written)) = dns("  dnssec: true\n") else {
+        panic!("the standard written, taken");
+    };
+    assert_eq!(written.field, "dns.dnssec");
+    assert!(
+        written.problem.contains("the standard written"),
+        "{written}"
+    );
+}
+
+/// The gateway's `dns` block, its resolvers `upstream` and its lines
+/// `more` after them.
+fn asking(upstream: &str, more: &str) -> Result<atomos_config::schema::Config, Error> {
+    on(
+        SERVED,
+        &format!("{SERVING}dns:\n  upstream: {upstream}\n{more}"),
+    )
+}
+
+#[test]
+fn the_name_resolvers_atomos_knows_prove_follows_and_is_never_written() {
+    // M3.55: the resolvers' certificates' name, derived from addresses
+    // atomos knows, at the first resolver's line.
+    for (upstream, name) in [
+        ("[9.9.9.9, 149.112.112.112]", "dns.quad9.net"),
+        ("[1.1.1.2, 1.0.0.2]", "security.cloudflare-dns.com"),
+        ("[86.54.11.1, 86.54.11.201]", "protective.joindns4.eu"),
+        ("[8.8.8.8, 8.8.4.4]", "dns.google"),
+    ] {
+        let config = asking(upstream, "")
+            .unwrap_or_else(|error| panic!("{upstream}: {}", atomos_journal::said(&error)));
+        let dns = config.dns.expect("a block").value;
+        let proven = dns.proven_name().expect("derived");
+        assert_eq!(proven.value, name, "{upstream}");
+        assert_eq!(proven.defined.line(), dns.upstream[0].defined.line());
+        assert_eq!(dns.known_name(), Some(name));
+        assert!(dns.in_the_clear().is_none());
+    }
+    // Written beside them, the name they prove or another, it is refused.
+    for (written, says) in [
+        ("dns.quad9.net", "follows from the resolvers"),
+        ("dns.example.net", "not the name these resolvers prove"),
+    ] {
+        let Err(Error::Invalid(invalid)) = asking(
+            "[9.9.9.9, 149.112.112.112]",
+            &format!("  tls_name: {written}\n"),
+        ) else {
+            panic!("{written} taken beside Quad9's");
+        };
+        assert_eq!(invalid.field, "dns.tls_name");
+        assert!(invalid.problem.contains(says), "{written}: {invalid}");
+    }
+    // Two providers' resolvers prove no one name: written, or refused.
+    let mixed = "[9.9.9.9, 1.1.1.1]";
+    assert!(matches!(asking(mixed, ""), Err(Error::Invalid(_))));
+}
+
+/// How the machine `config` asks upstream, as the build says it: what was
+/// decided, and because of what.
+fn upstream_decided(config: &atomos_config::schema::Config) -> (String, String) {
+    atomos_config::decisions::derive(config)
+        .into_iter()
+        .find(|decision| decision.about == "upstream")
+        .map(|decision| (decision.decided, decision.because))
+        .expect("the upstream is decided")
+}
+
+#[test]
+fn resolvers_atomos_does_not_know_are_asked_under_the_name_written_or_refused() {
+    let unknown = "[94.140.14.14, 94.140.15.15]";
+    let Err(Error::Invalid(invalid)) = asking(unknown, "") else {
+        panic!("resolvers of nobody atomos knows, taken without a name");
+    };
+    assert_eq!(invalid.field, "dns.tls_name");
+    assert!(invalid.remedy.contains("`tls_name: none`"), "{invalid}");
+    assert_eq!(invalid.found, "94.140.14.14, 94.140.15.15");
+    let named = asking(unknown, "  tls_name: dns.adguard-dns.com\n").expect("named");
+    assert_eq!(
+        upstream_decided(&named),
+        (
+            "asked over TLS on port 853, as dns.adguard-dns.com".to_owned(),
+            "`dns.tls_name` at line 9".to_owned()
+        )
+    );
+    let dns = named.dns.expect("a block").value;
+    assert_eq!(
+        dns.proven_name().map(|name| name.value).as_deref(),
+        Some("dns.adguard-dns.com")
+    );
+    // `none` asks in the clear, and says so: no name, and the line.
+    let clear = asking(unknown, "  tls_name: none\n").expect("in the clear");
+    assert_eq!(
+        upstream_decided(&clear),
+        (
+            "asked in the clear, on port 53".to_owned(),
+            "`dns.tls_name: none` at line 9 says so".to_owned()
+        )
+    );
+    let warned: Vec<String> = atomos_config::caveats::derive(&clear)
+        .iter()
+        .map(|warning| warning.id().to_owned())
+        .collect();
+    assert!(
+        warned.iter().any(|id| id == "dns-in-the-clear"),
+        "{warned:?}"
+    );
+    let dns = clear.dns.expect("a block").value;
+    assert_eq!(dns.proven_name(), None);
+    assert_eq!(dns.in_the_clear().map(|none| none.defined.line()), Some(9));
 }
 
 #[test]
 fn the_resolvers_are_asked_over_tls_by_the_name_they_prove() {
-    // `dns.tls_name` (M5.4): one name every resolver proves over TLS, as a public
-    // resolver's addresses all prove theirs.
+    // `dns.tls_name` (M5.4): one name every resolver proves over TLS, where
+    // atomos does not know them.
     let written = |name: &str| {
-        format!("{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: {name}\n")
+        format!("{SERVING}dns:\n  upstream: [94.140.14.14, 94.140.15.15]\n  tls_name: {name}\n")
     };
     let tls = |name: &str| on(SERVED, &written(name));
-    let config = tls("dns.quad9.net").expect("accepted");
+    let config = tls("dns.adguard-dns.com").expect("accepted");
     let dns = config.dns.expect("a block").value;
     assert_eq!(
         dns.tls_name.map(|name| name.value).as_deref(),
-        Some("dns.quad9.net")
+        Some("dns.adguard-dns.com")
     );
-    let plain = on_served("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n").expect("accepted");
-    assert!(plain.dns.expect("a block").value.tls_name.is_none());
 
     // A name a certificate proves: not one label, not an address, nothing a
     // DNS name cannot be, and in the case certificates are compared in.
     for bad in [
-        "quad9",
+        "adguard",
         "9.9.9.9",
-        "Dns.Quad9.Net",
-        "dns..quad9.net",
-        "-dns.quad9.net",
-        "\"dns quad9.net\"",
+        "Dns.Adguard-dns.Com",
+        "dns..adguard-dns.com",
+        "-dns.adguard-dns.com",
+        "\"dns adguard-dns.com\"",
     ] {
         let invalid = match tls(bad) {
             Err(Error::Invalid(invalid)) => *invalid,

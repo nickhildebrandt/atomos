@@ -8,35 +8,39 @@
 //! configuration already says, not a new field anybody has to fill in, with an
 //! optional override for the rare case the derivation cannot settle.
 //!
-//! ## The order, and why the timezone comes first
+//! ## The order
 //!
-//! 1. **`country`**, when it is written: the override, for a zone that
-//!    spans a border or a machine whose clock is set for somewhere else.
-//! 2. **The timezone**, through tzdata's own `zone.tab`, which gives every zone
-//!    exactly one country. It is where the machine *is* — radio law is about
-//!    location — and it is set for location rather than preference.
-//! 3. **The locale's territory** — `de_AT.UTF-8` is Austria — when the timezone
-//!    names no single country (`UTC`, `Etc/GMT+1`, an alias). A locale is a
-//!    language preference first, which is why it is second: `en_US` on a
-//!    machine in Berlin is common and says nothing about Berlin.
-//! 4. **`00`, the world domain**, when neither says anything. It is the most
-//!    restrictive domain there is and legal everywhere, which is the right
-//!    answer to "nobody said".
+//! 1. **The site's `country`**, where it is written: the fact, for a site
+//!    whose timezone several countries keep.
+//! 2. **The timezone**, through tzdata's own `zone1970.tab`, where it names
+//!    exactly one country: radio law is about location, and a zone is set
+//!    for location rather than preference. A zone several countries keep
+//!    alike since 1970 -- `Europe/Berlin` is Germany's and Denmark's and
+//!    Norway's and Sweden's -- names none of them, and a site with a radio
+//!    at it then writes its `country`, which is refused where it is not
+//!    (Q-518, decision 0100). The locale is never asked: it is a person's
+//!    language, not where a radio is.
+//! 3. **`00`, the world domain**, where neither says anything and no radio
+//!    needs to know: the most restrictive domain there is, and legal
+//!    everywhere.
 //!
 //! The answer is printed with what it was derived from (§6a), so a machine
 //! that picked the wrong country says so at build time rather than on air.
 //!
 //! ## Where the tables come from
 //!
-//! tzdata's `zone.tab` and `iso3166.tab`, copied into this crate, because this
-//! crate reaches no file at run time and a table that is data is a table a test
-//! can compare. An oracle holds them against the build machine's own tzdata, so
-//! a country that changes is found rather than carried.
+//! tzdata's `zone1970.tab` -- without its fourth column, the comments -- and
+//! `iso3166.tab`, copied into this crate, because
+//! this crate reaches no file at run time and a table that is data is a
+//! table a test can compare. An oracle holds them against the build
+//! machine's own tzdata, so a country that changes is found rather than
+//! carried.
 
 use crate::schema::Config;
 
-/// tzdata's zone-to-country table: one country per zone.
-const ZONES: &str = include_str!("../data/zone.tab");
+/// tzdata's zone-to-countries table: the countries that have kept each zone's
+/// clocks alike since 1970, the zone's own first.
+const ZONES: &str = include_str!("../data/zone1970.tab");
 
 /// tzdata's list of country codes.
 const COUNTRIES: &str = include_str!("../data/iso3166.tab");
@@ -63,33 +67,24 @@ pub fn of(config: &Config) -> Country {
     if let Some(country) = &config.country {
         return Country {
             code: country.value.clone(),
-            because: "`country` says so".to_owned(),
-        };
-    }
-
-    let timezone = config.timezone_or_default();
-    if let Some(code) = of_zone(timezone) {
-        return Country {
-            code: code.to_owned(),
-            because: format!("the timezone {timezone} is in it"),
-        };
-    }
-
-    let locale = config.locale_or_default();
-    if let Some(code) = territory(locale) {
-        return Country {
-            code: code.to_owned(),
             because: format!(
-                "the timezone {timezone} names no single country, and the locale {locale} does"
+                "its site's `country`, line {} of the project file",
+                country.defined.line()
             ),
         };
     }
-
+    let timezone = config.timezone.value.as_str();
+    if let [code] = of_zone(timezone)[..] {
+        return Country {
+            code: code.to_owned(),
+            because: format!("the timezone {timezone} is its alone"),
+        };
+    }
     Country {
         code: WORLD.to_owned(),
         because: format!(
-            "neither the timezone {timezone} nor the locale {locale} names a country, so the \
-             world domain, which is legal everywhere"
+            "the timezone {timezone} is no one country's, and the site writes none: the world \
+             domain, which is legal everywhere"
         ),
     }
 }
@@ -110,7 +105,7 @@ pub fn is_known(code: &str) -> bool {
 /// decides, against the image's own zoneinfo.
 #[must_use]
 pub fn is_a_known_zone(zone: &str) -> bool {
-    of_zone(zone).is_some()
+    !of_zone(zone).is_empty()
         || OTHER_ZONE_NAMES
             .lines()
             .filter(|line| !line.starts_with('#'))
@@ -126,22 +121,18 @@ pub fn tzdata_release() -> &'static str {
         .unwrap_or("of unknown release")
 }
 
-/// The one country a zone is in, when tzdata says it is in one.
-fn of_zone(zone: &str) -> Option<&'static str> {
+/// The countries that keep a zone's clocks, as `zone1970.tab` names them:
+/// none for a zone no country owns, or one tzdata keeps only as a link.
+#[must_use]
+pub fn of_zone(zone: &str) -> Vec<&'static str> {
     ZONES
         .lines()
         .filter(|line| !line.starts_with('#'))
         .find_map(|line| {
             let mut fields = line.split('\t');
-            let code = fields.next()?;
+            let codes = fields.next()?;
             let _coordinates = fields.next()?;
-            (fields.next()? == zone).then_some(code)
+            (fields.next()? == zone).then(|| codes.split(',').collect())
         })
-}
-
-/// The territory a locale names: `de_AT.UTF-8` is `AT`.
-fn territory(locale: &str) -> Option<&str> {
-    let (_, rest) = locale.split_once('_')?;
-    let code = rest.split(['.', '@']).next()?;
-    (code.len() == 2 && is_known(code)).then_some(code)
+        .unwrap_or_default()
 }

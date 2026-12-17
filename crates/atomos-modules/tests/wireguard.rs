@@ -71,7 +71,7 @@ fn a_machine_with_no_access_has_none_of_it() {
     // uplink and its users.
     let image = build_on(
         "networks:\n  - name: uplink\n    internet: exposed\n",
-        "networks:\n  - network: uplink\nusers:\n  - name: nick\n",
+        "networks:\n  - network: uplink\nusers:\n  - name: nick\n    service: false\n",
         &sandbox,
     );
     assert!(!image.exists(SYSCTL));

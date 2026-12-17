@@ -60,8 +60,9 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::choices::TIME_SERVERS;
 use atomos_config::schema::networks::{Role, subnet};
-use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT, SERVERS};
+use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT};
 use atomos_config::schema::{Config, Target};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -225,15 +226,13 @@ impl Module for Time {
             .collect();
 
         let time = config.time.as_ref().map(|time| &time.value);
-        let servers: Vec<&str> = time.map_or_else(
-            || SERVERS.to_vec(),
-            |time| {
-                time.servers
-                    .iter()
-                    .map(|server| server.value.as_str())
-                    .collect()
-            },
-        );
+        // The project's servers; none where it names none, and no machine
+        // of it reaches the internet (decision 0100).
+        let servers: Vec<&str> = time
+            .iter()
+            .flat_map(|time| &time.servers)
+            .map(|server| server.value.as_str())
+            .collect();
         let summary = if served.is_empty() {
             "Configure time synchronisation over NTS (chrony)".to_owned()
         } else {
@@ -257,7 +256,7 @@ impl Module for Time {
         .with("routers", routers.join(" "))
         .with("nts", nts.join(","));
         // A virtual machine reads its hypervisor's clock, where that is KVM.
-        Ok(vec![if config.target_or_default() == Target::Vm {
+        Ok(vec![if config.target.value == Target::Vm {
             step.with(HYPERVISOR, KVM)
         } else {
             step
@@ -512,14 +511,15 @@ fn sources(routers: &str, servers: &str) -> String {
              server {router} iburst nts prefer minpoll 4"
         );
     }
-    out.push_str(&if servers == SERVERS.join(" ") {
-        String::from(
-            "# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that\n\
-             # one that lies is outvoted, and an operator whose servers both lie finds no\n\
-             # majority. Each proves who it is with NTS.\n",
-        )
+    out.push_str(if servers.is_empty() {
+        "# No server of the internet: no machine of the project takes its time from\n\
+         # there, so its project writes none (time.servers).\n"
+    } else if servers == TIME_SERVERS.join(" ") {
+        "# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that\n\
+         # one that lies is outvoted, and an operator whose servers both lie finds no\n\
+         # majority. Each proves who it is with NTS.\n"
     } else {
-        String::from("# The servers time.servers names, each proving who it is with NTS.\n")
+        "# The servers time.servers names, each proving who it is with NTS.\n"
     });
     for server in servers.split(' ').filter(|server| !server.is_empty()) {
         let _ = writeln!(out, "server {server} iburst nts");

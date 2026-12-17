@@ -65,7 +65,7 @@ impl Module for Timezone {
         // Defaulted to UTC, which is what the derived expectation claims too:
         // the two have to agree, or the image is checked against something it
         // was never asked to be.
-        let zone = config.timezone_or_default();
+        let zone = config.timezone.value.as_str();
 
         Ok(vec![
             Step::new(ID, format!("Set timezone: {zone}"), crate::limits::WRITES)
@@ -74,7 +74,7 @@ impl Module for Timezone {
                 .reads(Place::path(format!("{ZONEINFO}/{zone}")))
                 .writes(Place::path(LOCALTIME))
                 .with("timezone", zone)
-                .declared("timezone", config.timezone.as_ref().map(at)),
+                .declared("timezone", at(&config.timezone)),
         ])
     }
 

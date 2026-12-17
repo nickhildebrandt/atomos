@@ -700,7 +700,7 @@ pub(crate) mod tests {
     /// system of a few bytes and naming no file: what a test of a reader of
     /// records fills with what it reads, never a record written by hand.
     pub(crate) fn a_record() -> super::Manifest {
-        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
             .expect("held");
         let version = "20261209T0130Z";
@@ -798,7 +798,7 @@ pub(crate) mod tests {
         // Decision 0099: the requirements and their tiering are derived where
         // the record is begun, from the configuration and the UKI, so that
         // no record of a finished build is without them.
-        let config = atomos_config::project::alone(
+        let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "acknowledge:\n  - warning: below-recommended-memory\n    because: a lab bench machine\n",

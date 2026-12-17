@@ -65,19 +65,14 @@ vault:
 /// router `gw`, [`ROUTER`] -- which provides `lan` -- and the rest of the
 /// project's machines, each of whose files is empty.
 fn of_the_office(name: &str, source: &str) -> Result<atomos_config::schema::Config, Error> {
-    let project = read();
-    let mut files = Vec::new();
-    for entry in &project.machines {
-        let text = match entry.name.value.as_str() {
-            found if found == name => source,
-            "gw" => ROUTER,
-            _ => "",
-        };
-        files.push((entry, entry.file(), project::machine(&entry.file(), text)?));
-    }
-    Ok(project::assemble_every(&project, project::FILE, files)?
+    let files = if name == "gw" {
+        vec![(name, source)]
+    } else {
+        vec![(name, source), ("gw", ROUTER)]
+    };
+    Ok(atomos_config::recommended::by_name(PROJECT, &files)?
         .into_iter()
-        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+        .find(|config| config.name.value == name)
         .unwrap_or_else(|| panic!("the office has no machine called {name:?}")))
 }
 
@@ -160,22 +155,7 @@ fn office_of(
     source: &str,
     files: &[(&str, &str)],
 ) -> Result<Vec<atomos_config::schema::Config>, Error> {
-    let project = project::read("atomos.project.yaml", source)?;
-    let read = project
-        .machines
-        .iter()
-        .map(|entry| {
-            let file = entry.file();
-            let (_, text) = files
-                .iter()
-                .find(|(name, _)| *name == entry.name.value)
-                .expect("a file for every machine");
-            let machine = project::machine(&file, text).expect("the machine reads");
-            (entry, file, machine)
-        })
-        .collect();
-    project::assemble_every(&project, "atomos.project.yaml", read)
-        .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
+    atomos_config::recommended::by_name(source, files)
 }
 
 const SERVER: &str = "\
@@ -239,22 +219,7 @@ vault:
 /// `files` in the order the project lists them, and assembled together as
 /// `atomos validate` assembles them.
 fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::schema::Config>, Error> {
-    let project = project::read("atomos.project.yaml", source)?;
-    let read = project
-        .machines
-        .iter()
-        .zip(files)
-        .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text)?;
-            Ok((entry, entry.file(), machine))
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    Ok(
-        project::assemble_every(&project, "atomos.project.yaml", read)?
-            .into_iter()
-            .map(|(_, _, config)| config)
-            .collect(),
-    )
+    atomos_config::recommended::every(source, files)
 }
 
 /// A router that routes `lan` and `guests` to `uplink`, and a desk on what
@@ -308,18 +273,7 @@ firewall:
     - from: guests
       to: uplink
 ";
-    let office = project::read("atomos.project.yaml", source).expect("the project");
-    let read = office
-        .machines
-        .iter()
-        .zip([gw, desk])
-        .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text)?;
-            Ok((entry, entry.file(), machine))
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    project::assemble_every(&office, "atomos.project.yaml", read)
-        .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
+    atomos_config::recommended::every(source, &[gw, desk])
 }
 
 /// [`two_sites`], `on_lan_ber` written under the network `lan-ber`.

@@ -120,21 +120,11 @@ mod tests {
     /// The gateway's own file: on the uplink, and providing the other two.
     const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: office\n    role: provider\n  \
         - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  \
-        - name: nick\nvault:\n  unlock: passphrase\n";
+        - name: nick\n    service: false\nvault:\n  unlock: passphrase\n";
 
     /// The gateway, assembled with its project.
     fn gateway() -> atomos_config::schema::Config {
-        use atomos_config::project;
-        let read = project::read(project::FILE, PROJECT).expect("the project reads");
-        let machine = project::machine("gw.atomos.yaml", GATEWAY).expect("the machine reads");
-        let (_, _, config) = project::assemble_every(
-            &read,
-            project::FILE,
-            vec![(&read.machines[0], "gw.atomos.yaml".to_owned(), machine)],
-        )
-        .expect("it assembles")
-        .remove(0);
-        config
+        atomos_config::recommended::machine(PROJECT, "gw", GATEWAY).expect("it assembles")
     }
 
     #[test]

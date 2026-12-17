@@ -261,7 +261,6 @@ pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
     // network, whatever else it reaches (Q-243).
     let routers = crate::schema::time::routers(config);
     let others: Vec<&str> = match &config.time {
-        None if way_out => crate::schema::time::SERVERS.to_vec(),
         None => Vec::new(),
         Some(time) => time
             .value
@@ -281,7 +280,7 @@ pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
     (!reached.is_empty()).then_some(reached)
 }
 
-/// Where the clock comes from: the servers the block names, or atomos's own.
+/// Where the clock comes from: the servers the project's block names, or atomos's own.
 fn source(config: &Config) -> Origin {
     let Some(time) = config.time.as_ref() else {
         return Origin::defaulted("time.servers");
@@ -292,7 +291,7 @@ fn source(config: &Config) -> Origin {
         .servers
         .first()
         .map_or(time.defined.line(), |server| server.defined.line());
-    Origin::declared("time.servers", line)
+    Origin::in_the_project("time.servers", Some(line))
 }
 
 /// No source that has not proven who it is may set the clock, where the
@@ -430,11 +429,8 @@ fn synchronised(config: &Config) -> Option<Expectation> {
 /// machine, which reads it where the hypervisor is KVM -- the line of
 /// `target` that says so.
 fn guest(config: &Config) -> Option<Origin> {
-    config
-        .target
-        .as_ref()
-        .filter(|target| target.value == Target::Vm)
-        .map(|target| Origin::declared("target", target.defined.line()))
+    let target = &config.target;
+    (target.value == Target::Vm).then(|| Origin::declared("target", target.defined.line()))
 }
 
 /// chrony reads the hypervisor's clock, on a virtual machine whose

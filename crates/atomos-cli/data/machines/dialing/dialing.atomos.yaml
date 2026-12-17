@@ -5,6 +5,7 @@
 # prober beyond it: the world, and its name server.
 
 target: vm
+outputs: [qcow2]
 
 networks:
   - network: uplink
@@ -16,10 +17,15 @@ networks:
 
 vault:
   unlock: hypervisor
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
 
 # Its one network is its provider's line, which the internet reaches into:
 # no receiver is derived there (decision 0098), and one named there would
 # answer the internet. So it takes its versions by its stick.
+updates: { reachable_from: [] }
 acknowledge:
   - warning: updates-by-stick-alone
     because: its one network is its provider's line, where a receiver of pushed versions would answer the internet

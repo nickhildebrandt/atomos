@@ -9,7 +9,7 @@ use crate::common::refusals::expect_contradiction;
 
 #[test]
 fn an_artefact_asked_for_twice_is_refused() {
-    let c = expect_contradiction("outputs:\n  - uki\n  - uki\n");
+    let c = expect_contradiction("outputs:\n  - raw\n  - raw\n");
     assert!(c.problem.contains("asked for twice"), "{}", c.problem);
     assert_eq!(c.related.len(), 1);
 }
@@ -25,7 +25,6 @@ fn an_installation_with_pools_and_a_live_medium_is_accepted() {
               - name: srv
                 path: /srv
         outputs:
-          - uki
           - live_installer
     "});
 }

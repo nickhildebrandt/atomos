@@ -174,23 +174,23 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     assert!(!with_chronyc(&argv, None));
 
     let named = claims_on(
-        &format!("{LAN}  - name: wan\n    internet: exposed\n"),
-        &format!(
-            "{LAN_ROUTER}  - network: wan\ndns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\ntime:\n  servers: [192.168.10.5]\n"
-        ),
+        &format!("{LAN}  - name: wan\n    internet: exposed\ntime:\n  servers: [192.168.10.5]\n"),
+        &format!("{LAN_ROUTER}  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"),
     );
     let synchronised = named
         .iter()
         .find(|claim| claim.id == "time:synchronised")
-        .expect("servers it names are on a network it has");
-    assert_eq!(synchronised.origin.line, Some(10));
+        .expect("servers the project names are on a network it has");
+    assert_eq!(
+        (synchronised.origin.file(), synchronised.origin.line),
+        ("atomos.project.yaml: ".to_owned(), Some(9))
+    );
     // A name, though, is asked of the world's resolvers, which only the
-    // network marked public reaches: on a machine with none, the clock it
-    // names is claimed of nobody.
+    // network marked public reaches: on a machine with none, the clock its
+    // project names is claimed of nobody.
     let by_name = claims_on(
-        LAN,
-        &format!("{LAN_ROUTER}time:\n  servers: [clock.example.net]\n"),
+        &format!("{LAN}time:\n  servers: [clock.example.net]\n"),
+        LAN_ROUTER,
     );
     assert!(!by_name.iter().any(|claim| claim.id == "time:synchronised"));
 }
@@ -255,7 +255,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     // Round 16, M5.7: the hypervisor's clock is a reference clock, which
     // proves nothing over NTS and stays selectable under `authselectmode
     // require`; where the unit handed it to chrony, it alone is spared.
-    let guest = claims("target: vm\n");
+    let guest = claims("target: vm\noutputs: [qcow2]\n");
     let Check::CommandSucceeds { argv } = check_of(&guest, "time:authenticated") else {
         panic!("a script");
     };
@@ -282,7 +282,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     ));
 
     // The clock it follows may be the hypervisor's, where it was handed it.
-    let joined = claims_on(HOME, &format!("{COHERENT}target: vm\n"));
+    let joined = claims_on(HOME, &format!("{COHERENT}target: vm\noutputs: [qcow2]\n"));
     let synchronised = joined
         .iter()
         .find(|claim| claim.id == "time:synchronised")
@@ -329,7 +329,7 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
             .iter()
             .any(|claim| claim.id == "time:hypervisor_clock")
     );
-    let guest = claims("target: vm\n");
+    let guest = claims("target: vm\noutputs: [qcow2]\n");
     let claim = guest
         .iter()
         .find(|claim| claim.id == "time:hypervisor_clock")

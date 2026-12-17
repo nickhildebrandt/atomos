@@ -182,7 +182,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             "the network {name:?}: the image says {image:?}, the settings {settings:?}"
         );
 
-        let image = atomos_config::project::alone(
+        let image = atomos_config::recommended::alone(
             "t.atomos.yaml",
             "t",
             &format!(

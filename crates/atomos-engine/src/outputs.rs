@@ -56,11 +56,6 @@ pub enum Error {
     #[error("the configuration declares no pool called {0}")]
     NoPool(String),
 
-    /// A pool reserves more for its journal than any partition holds
-    /// (Q-287).
-    #[error("the pool {0} reserves more for its journal than any disk holds")]
-    Unkept(String),
-
     /// A virtual machine's disk marks its pools' members, and the build was
     /// handed no key to derive their GUIDs with (Q-370).
     #[error(
@@ -303,7 +298,7 @@ fn layout<'a>(
 ) -> Result<disk::Layout<'a>, Error> {
     let named = Named(config.name.value.clone());
     let mut data = Vec::new();
-    let virtual_machine = config.target_or_default() == Target::Vm;
+    let virtual_machine = config.target.value == Target::Vm;
     if virtual_machine {
         for pool in &config.pools {
             let bytes = pool
@@ -421,7 +416,7 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 ///
 /// # Errors
 ///
-/// [`Error::TooSmall`], [`Error::NoPool`], or [`Error::Unkept`].
+/// [`Error::TooSmall`] or [`Error::NoPool`].
 pub fn installed_disk<'a>(
     config: &Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
@@ -437,10 +432,7 @@ pub fn installed_disk<'a>(
     // The least the pool's partition is: on the first pool, room for what
     // it reserves for the journal, the runtime vault and what the services
     // keep (Q-287).
-    let least = config
-        .least_member(&declared.name.value)
-        .ok_or_else(|| Error::Unkept(declared.name.value.clone()))?;
-    disk::fits(bytes, least)?;
+    disk::fits(bytes, config.least_member(&declared.name.value))?;
     // What is left once the tables, the ESP and the slots are placed, to a
     // whole mebibyte: the pool's.
     let around = disk::fits(0, 0).err().map_or(0, |none| none.needs);
@@ -535,7 +527,7 @@ mod tests {
     /// The machine `name`, from its file's text: the one machine of its
     /// project.
     fn named(name: &str, source: &str) -> atomos_config::schema::Config {
-        atomos_config::project::alone(&format!("{name}.atomos.yaml"), name, source)
+        atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, source)
             .expect("the fixture reads")
     }
 
@@ -561,6 +553,7 @@ mod tests {
 
     const TWO_POOLS: &str = "\
 target: vm
+outputs: [qcow2]
 pools:
   - name: data
     capacity: 8GiB
@@ -656,71 +649,33 @@ pools:
     }
 
     #[test]
-    fn an_installed_disk_of_the_first_pool_keeps_room_for_what_it_reserves() {
-        // Q-287: a journal sized 1 GiB needs a partition of 1221 MiB, as
-        // OpenZFS 2.4.5 leaves room of it; a disk whose pool would be less
-        // is refused before it is written, naming the least.
-        let sized = named("gw", &format!("{INSTALLED}journal:\n  size: 1GiB\n"));
-        let lay = |bytes: u64| {
-            installed_disk(
-                &sized,
-                (b"a uki", &[]),
-                None,
-                ("data", 1, bytes, drawn(1)),
-                ("gw", "S1"),
-            )
-        };
-        let least = atomos_image::disk::BOOT_DISK + (1221 << 20);
-        let Err(Error::TooSmall(small)) = lay(least - (1 << 20)) else {
-            panic!("a disk a mebibyte short is laid out");
-        };
-        assert_eq!(small.pool, 1221 << 20);
-        let disk = lay(least).expect("the least that keeps it");
-        assert_eq!(disk.data[0].bytes, 1221 << 20);
-        // A stripe of two keeps it on both: each disk is held to its share.
-        let striped = named(
-            "gw",
-            &format!(
-                "{}journal:\n  size: 1GiB\n",
-                INSTALLED.replace("disks: 1", "disks: 2")
-            ),
-        );
-        let share = atomos_image::disk::BOOT_DISK + (613 << 20);
-        let Err(Error::TooSmall(small)) = installed_disk(
-            &striped,
-            (b"a uki", &[]),
-            None,
-            ("data", 1, share - (1 << 20), drawn(1)),
-            ("gw", "S1"),
-        ) else {
-            panic!("a member short of its share is laid out");
-        };
-        assert_eq!(small.pool, 613 << 20);
-        let disk = installed_disk(
-            &striped,
-            (b"a uki", &[]),
-            None,
-            ("data", 1, share, drawn(1)),
-            ("gw", "S1"),
-        )
-        .expect("a member of its share");
-        assert_eq!(disk.data[0].bytes, 613 << 20);
-        // A journal no disk keeps is said.
-        let unkept = named("gw", &format!("{INSTALLED}journal:\n  size: 16000000TiB\n"));
-        assert!(matches!(
-            installed_disk(
-                &unkept,
-                (b"a uki", &[]),
-                None,
-                ("data", 1, 64 << 30, drawn(1)),
-                ("gw", "S1"),
-            ),
-            Err(Error::Unkept(name)) if name == "data"
-        ));
-        assert_eq!(
-            Error::Unkept("data".to_owned()).to_string(),
-            "the pool data reserves more for its journal than any disk holds"
-        );
+    fn an_installed_disk_of_the_state_pool_keeps_room_for_what_it_reserves() {
+        // Q-287: the journal's tenth and the runtime vault's room fit the
+        // least partition a pool is; a disk whose pool would be less is
+        // refused before it is written, naming the least.
+        let minimum = atomos_config::schema::vm::MINIMUM_POOL;
+        for installed in [
+            INSTALLED.to_owned(),
+            INSTALLED.replace("disks: 1", "disks: 2"),
+        ] {
+            let kept = named("gw", &installed);
+            let lay = |bytes: u64| {
+                installed_disk(
+                    &kept,
+                    (b"a uki", &[]),
+                    None,
+                    ("data", 1, bytes, drawn(1)),
+                    ("gw", "S1"),
+                )
+            };
+            let least = atomos_image::disk::BOOT_DISK + minimum;
+            let Err(Error::TooSmall(small)) = lay(least - (1 << 20)) else {
+                panic!("a disk a mebibyte short is laid out");
+            };
+            assert_eq!(small.pool, minimum);
+            let disk = lay(least).expect("the least that keeps it");
+            assert_eq!(disk.data[0].bytes, minimum);
+        }
     }
 
     #[test]
@@ -794,7 +749,7 @@ pools:
                     atomos_image::disk::Transport::Internal,
                 )),
             ),
-            ("target: vm\n", None),
+            ("target: vm\noutputs: [qcow2]\n", None),
         ] {
             let config = config(source);
             let written = super::write(
@@ -827,7 +782,7 @@ pools:
         let proof = b"atomos-update 1\nproject office\n";
         for (proof, expected) in [(Some(proof.as_slice()), Some(proof.to_vec())), (None, None)] {
             super::write(
-                &config("target: vm\n"),
+                &config("target: vm\noutputs: [qcow2]\n"),
                 (
                     b"MZ uki",
                     atomos_image::disk::System { proof, ..system() },
@@ -922,7 +877,7 @@ pools:
         assert!(
             atomos_journal::said(&refused).contains("handed no key to derive their GUIDs with")
         );
-        let stateless = super::tests::config("target: vm\n");
+        let stateless = super::tests::config("target: vm\noutputs: [qcow2]\n");
         assert!(
             super::layout(&stateless, b"a uki", system(), None)
                 .expect("laid out")
@@ -937,7 +892,7 @@ pools:
         // Its pools are its real disks, which the installer lays out (Q-085);
         // its system is in slot A as on every disk (decision 0061).
         let installed = TWO_POOLS
-            .replace("target: vm\n", "")
+            .replace("target: vm\noutputs: [qcow2]\n", "")
             .replace("    capacity: 8GiB\n", "")
             .replace("    capacity: 1GiB\n", "");
         let layout = layout(&config(&installed), b"a uki", system());
@@ -974,7 +929,11 @@ pools:
 
     #[test]
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp_and_its_slots() {
-        let layout = layout(&config("target: vm\n"), b"a uki", system());
+        let layout = layout(
+            &config("target: vm\noutputs: [qcow2]\n"),
+            b"a uki",
+            system(),
+        );
         assert!(layout.data.is_empty());
         // As large as a disk of atomos's is held to be (decision 0099): 20
         // GB, its slots and its ESP a part of it, the rest a hole.

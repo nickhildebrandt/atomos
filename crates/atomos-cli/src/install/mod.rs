@@ -884,7 +884,7 @@ mod tests {
         let at = directory.path();
         let output = atomos_output::Output::new(false);
         let config = |acknowledged: &str| {
-            atomos_config::project::alone("gw.atomos.yaml", "gw", acknowledged).expect("parses")
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", acknowledged).expect("parses")
         };
         let built = at.join("gw.efi");
         let needs = atomos_config::requirements::derived(
@@ -997,7 +997,7 @@ mod tests {
             crate::slot::tests::a_record_of("gw").json(),
         )
         .expect("written");
-        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let nothing = directory.path().join("no hardware here");
         assert_eq!(
             super::hardware_held(
@@ -1018,7 +1018,7 @@ mod tests {
     fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() {
         // Q-370: the machine creates the pool on exactly the members its
         // configuration says it has, and waits for every one.
-        let config = atomos_config::project::alone(
+        let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 2\n    \
@@ -1137,7 +1137,7 @@ mod tests {
         // refuse the member.
         let target = || target((8, 0), true);
         let config = |external: &str| {
-            atomos_config::project::alone(
+            atomos_config::recommended::alone(
                 "gw.atomos.yaml",
                 "gw",
                 &format!(
@@ -1215,7 +1215,7 @@ mod tests {
             expires: "2027-12-01".parse().expect("a day"),
         };
         let mut config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let version = "20261214T0517Z";
         assert_eq!(
             super::proof_beside(&config, &built, &uki, version).expect("none asked"),
@@ -1371,7 +1371,12 @@ mod tests {
              instances: one\n",
         )
         .expect("a project");
-        std::fs::write(at.join("gw.atomos.yaml"), "users:\n  - name: nick\n").expect("a machine");
+        std::fs::write(
+            at.join("gw.atomos.yaml"),
+            "users:\n  - name: nick\n    service: false\n",
+        )
+        .expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
         std::fs::write(at.join("gw.settings.yaml"), "hostname: gw\n").expect("settings");
         let asked = atomos_cli::arguments::Command::Install {
             config: Some(at.join("gw.atomos.yaml")),
@@ -1399,32 +1404,40 @@ mod tests {
         );
     }
 
+    /// The files of the project a finished build is installed from, each by
+    /// its name, and its text.
+    const FINISHED: [(&str, &str); 5] = [
+        (
+            atomos_config::project::FILE,
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+             instances: one\n  - name: laptop\n    instances: one\n",
+        ),
+        (
+            "gw.atomos.yaml",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+             - name: srv\n        path: /srv\n",
+        ),
+        (
+            "gw.settings.yaml",
+            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
+        ),
+        (
+            "laptop.atomos.yaml",
+            "users:\n  - name: nick\n    service: false\n",
+        ),
+        ("laptop.settings.yaml", "hostname: laptop\n"),
+    ];
+
     #[test]
     fn a_finished_build_is_installed_as_it_was_built_and_nothing_is_built() {
         // Root's way: built beforehand by its owner, installed by --image,
         // onto a disk of its own and beside another system.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        std::fs::write(
-            at.join(atomos_config::project::FILE),
-            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
-             instances: one\n  - name: laptop\n    instances: one\n",
-        )
-        .expect("a project");
-        std::fs::write(
-            at.join("gw.atomos.yaml"),
-            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-             datasets:\n      - name: srv\n        path: /srv\n",
-        )
-        .expect("a machine");
-        std::fs::write(
-            at.join("gw.settings.yaml"),
-            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
-        )
-        .expect("settings");
-        std::fs::write(at.join("laptop.atomos.yaml"), "users:\n  - name: nick\n")
-            .expect("a machine");
-        std::fs::write(at.join("laptop.settings.yaml"), "hostname: laptop\n").expect("settings");
+        for (file, text) in FINISHED {
+            std::fs::write(at.join(file), text).expect("written");
+        }
+        atomos_config::recommended::write(at).expect("its choices written");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let uki = crate::slot::tests::a_uki_of(

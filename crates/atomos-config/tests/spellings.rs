@@ -155,14 +155,14 @@ fn what_is_the_project_s_to_say_is_no_key_of_a_machine_s_file() {
 /// grant, each at six spaces.
 fn granted(grant: &str) -> String {
     format!(
-        "users:\n  - name: nick\nnetworks:\n  - network: lan\nssh:\n  reachable_from: [lan]\n  \
+        "users:\n  - name: nick\n    service: false\nnetworks:\n  - network: lan\nssh:\n  reachable_from: [lan]\n  \
          users:\n    - keys: [generate]\n{grant}"
     )
 }
 
 #[test]
 fn an_ssh_grant_s_name_is_no_key_and_its_user_is_said() {
-    no_key(&granted("      name: nick\n"), "name", 9, "user");
+    no_key(&granted("      name: nick\n"), "name", 10, "user");
     let (message, _) = refused_as_read(&granted(""));
     assert!(message.contains("missing field `user`"), "{message}");
     on(
@@ -348,43 +348,107 @@ fn a_near_miss_of_a_removed_key_hears_why_it_went() {
 
 #[test]
 fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
-    // A removal's word is left out of the keys every block offers. So no
-    // block may take that word as a key of its own: it would never be
-    // offered. When a successor brings the word back (CloudNativePG's
-    // `postgres`, roadmap M5.9), the removal goes in the same change.
+    // A removal's word is left out of the keys the blocks that refuse it
+    // offer, and every path it is refused at is a row of kind `removed`:
+    // no other row is (Q-331). A block that takes the word as a key of its
+    // own -- the project's cache its `size` -- is told apart by the keys a
+    // refusing block takes beside it (`Removal::BESIDE`).
     let fields = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/fields.md"),
     )
     .expect("docs/schema/fields.md is read");
     let mut refusals = 0;
-    for row in fields.lines().filter(|row| row.starts_with("| `")) {
-        let mut cells = row.split('|').map(str::trim).skip(1);
-        let (Some(field), Some(kind)) = (cells.next(), cells.next()) else {
-            panic!("a row of a field and its kind: {row}");
-        };
-        let key = field
-            .trim_matches('`')
-            .rsplit('.')
-            .next()
-            .unwrap_or_default();
-        if atomos_config::schema::removed::is_removed(key) {
-            refusals += 1;
-            assert_eq!(kind, "removed", "{field} takes a removed key's word: {row}");
+    let mut file = "";
+    for line in fields.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            file = match heading {
+                "A machine's file" => "machine",
+                "The project file" => "project",
+                _ => "",
+            };
+            continue;
         }
+        if !line.starts_with("| `") || file.is_empty() {
+            continue;
+        }
+        let mut cells = line.split('|').map(str::trim).skip(1);
+        let (Some(field), Some(kind)) = (cells.next(), cells.next()) else {
+            panic!("a row of a field and its kind: {line}");
+        };
+        let path = field.trim_matches('`');
+        let removed = atomos_config::schema::removed::is_removed_at(file, path);
+        assert_eq!(
+            removed,
+            kind == "removed",
+            "{file}: {path} is {kind}, and a removal's path is {removed}: {line}"
+        );
+        refusals += usize::from(removed);
     }
-    assert!(
-        refusals >= atomos_config::schema::removed::REMOVALS.len(),
-        "every removal has a row of its refusal: {refusals}"
+    let paths: usize = atomos_config::schema::removed::REMOVALS
+        .iter()
+        .map(|removal| removal.paths.len())
+        .sum();
+    assert_eq!(
+        refusals, paths,
+        "every removal's path has a row of its refusal"
     );
 }
 
 #[test]
+fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
+    // A removal is listed as its type says it -- key, reason, the keys
+    // beside it and its paths -- each once, and each path it is refused at
+    // ends in the key a file writes there: a path elsewhere would refuse
+    // another word.
+    use atomos_config::schema::removed::{
+        DyndnsEvery, FeedsKey, JournalSize, Postgres, ProjectFirewall, REMOVALS, Refusal,
+        ThreatProtection, UseOfFeeds,
+    };
+    for one in [
+        Refusal::of::<Postgres>(),
+        Refusal::of::<JournalSize>(),
+        Refusal::of::<DyndnsEvery>(),
+        Refusal::of::<UseOfFeeds>(),
+        Refusal::of::<FeedsKey>(),
+        Refusal::of::<ThreatProtection>(),
+        Refusal::of::<ProjectFirewall>(),
+    ] {
+        assert_eq!(
+            REMOVALS.iter().filter(|listed| **listed == one).count(),
+            1,
+            "{}",
+            one.key
+        );
+    }
+    for removal in REMOVALS {
+        assert!(
+            !removal.paths.is_empty(),
+            "{} is refused somewhere",
+            removal.key
+        );
+        for (file, path) in removal.paths {
+            assert_eq!(
+                path.rsplit('.').next(),
+                Some(removal.key),
+                "{file}: {path} refuses {}",
+                removal.key
+            );
+        }
+        assert!(
+            !removal.beside.contains(&removal.key),
+            "{} is told apart by other keys",
+            removal.key
+        );
+    }
+}
+
+#[test]
 fn a_pool_s_size_is_no_key_and_capacity_is_said() {
-    // An extent, not a bound: `size` is the journal's most.
+    // An extent, the partition the pool is on: its capacity.
     no_key(
-        "target: vm\npools:\n  - name: data\n    disks: 1\n    size: 8GiB\n",
+        "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    size: 8GiB\n",
         "size",
-        5,
+        6,
         "capacity",
     );
 }
@@ -414,9 +478,9 @@ fn a_network_s_port_is_no_key_and_socket_is_said() {
 #[test]
 fn a_bond_s_ports_are_no_key_and_sockets_are_said() {
     no_key(
-        "bonds:\n  - name: trunk\n    ports: [pci-0000:03:00.0, pci-0000:03:00.1]\n",
+        "bonds:\n  - name: trunk\n    mode: lacp\n    ports: [pci-0000:03:00.0, pci-0000:03:00.1]\n",
         "ports",
-        3,
+        4,
         "sockets",
     );
 }

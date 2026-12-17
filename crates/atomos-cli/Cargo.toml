@@ -138,6 +138,8 @@ ureq = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# Every choice a test leaves out written as recommended (decision 0100).
+atomos-config = { workspace = true, features = ["recommended"] }
 # The agent that fetches `atomos scan`'s feeds from the publisher its tests
 # stand up, trusting that publisher alone.
 atomos-https = { workspace = true }

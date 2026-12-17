@@ -12,7 +12,7 @@ use crate::common::projects::{alone, on};
 fn wireless_office(passphrase: &str) -> String {
     format!(
         "networks:\n  - name: office\n    internet: none\n    wifi:\n      ssid: OfficeNet\n      \
-         passphrase: {passphrase}\n"
+         passphrase: {passphrase}\nsites:\n  - name: office\n    timezone: Europe/Vienna\n"
     )
 }
 
@@ -153,7 +153,8 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
     // is the same failure as a field added without an expectation.
     let config = on(
         "networks:\n  - name: wan\n    internet: none\n  - name: office\n    internet: none\n    \
-         wifi:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\n",
+         wifi:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\nsites:\n  - name: office\n    \
+         timezone: Europe/Vienna\n",
         "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
          password: vault:pppoe-isp\n  - network: office\nhardware: [wifi]\nvault:\n  \
          unlock: passphrase\n",

@@ -12,8 +12,11 @@
 //! knows offers the keys its block takes, and a removed key is none of them;
 //! a key nobody knows that is near a removed key its block refuses says that
 //! key's refusal too ([`meant`]). A removal is a key of the blocks that
-//! refuse it alone: no block of the language takes the same word as a key
-//! of its own, which `docs/schema/fields.md` holds, a test reading it.
+//! refuse it alone: a block that takes the same word as a key of its own --
+//! the project's cache its `size`, as the journal's `size` is removed -- is
+//! told apart by the keys a refusing block takes beside it
+//! ([`Removal::BESIDE`]), and `docs/schema/fields.md` holds each row of a
+//! removal's path to its kind, a test reading it.
 
 use std::marker::PhantomData;
 
@@ -26,21 +29,77 @@ pub trait Removal {
     /// The refusal, said where the key's value begins: the decision that
     /// took the key, and what to write instead or what to wait for.
     const WHY: &'static str;
+    /// Keys every block that refuses it takes beside it, which tell such a
+    /// block apart from one that takes the word as a key of its own: none
+    /// where no block of the language takes the word.
+    const BESIDE: &'static [&'static str] = &[];
+    /// The paths it is refused at, as `docs/schema/fields.md` writes them,
+    /// each with its file's section: `machine` or `project`.
+    const PATHS: &'static [(&'static str, &'static str)];
 }
 
 /// Every removal: its key, as a file writes it, and its refusal. A key
 /// here is left out of the keys a refusal of a key nobody knows offers,
 /// since no file may write one; it is a removal's wherever a block reads
 /// it, and never a key of the language's in another block.
-pub const REMOVALS: &[(&str, &str)] = &[
-    (Postgres::KEY, Postgres::WHY),
-    (ClientGroups::KEY, ClientGroups::WHY),
+pub const REMOVALS: &[Refusal] = &[
+    Refusal::of::<Postgres>(),
+    Refusal::of::<ClientGroups>(),
+    Refusal::of::<JournalSize>(),
+    Refusal::of::<DyndnsEvery>(),
+    Refusal::of::<UseOfFeeds>(),
+    Refusal::of::<FeedsKey>(),
+    Refusal::of::<ThreatProtection>(),
+    Refusal::of::<ProjectFirewall>(),
 ];
 
-/// Whether `key` is a removal's.
+/// A removal, as a value: what [`REMOVALS`] lists of each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal {
+    /// [`Removal::KEY`].
+    pub key: &'static str,
+    /// [`Removal::WHY`].
+    pub why: &'static str,
+    /// [`Removal::BESIDE`].
+    pub beside: &'static [&'static str],
+    /// [`Removal::PATHS`].
+    pub paths: &'static [(&'static str, &'static str)],
+}
+
+impl Refusal {
+    /// The removal `R`'s.
+    #[must_use]
+    pub const fn of<R: Removal>() -> Self {
+        Self {
+            key: R::KEY,
+            why: R::WHY,
+            beside: R::BESIDE,
+            paths: R::PATHS,
+        }
+    }
+
+    /// Whether it is refused in a block that takes `expected`: the block
+    /// takes its key, and every key it is taken beside.
+    fn refused_among(&self, expected: &[&str]) -> bool {
+        expected.contains(&self.key) && self.beside.iter().all(|key| expected.contains(key))
+    }
+}
+
+/// Whether `key`, in a block that takes `expected`, is a removal's there.
 #[must_use]
-pub fn is_removed(key: &str) -> bool {
-    REMOVALS.iter().any(|(removed, _)| *removed == key)
+pub fn is_removed(key: &str, expected: &[&str]) -> bool {
+    REMOVALS
+        .iter()
+        .any(|removal| removal.key == key && removal.refused_among(expected))
+}
+
+/// Whether the field at `path` of `file`'s section -- `machine` or
+/// `project` -- is a removal's.
+#[must_use]
+pub fn is_removed_at(file: &str, path: &str) -> bool {
+    REMOVALS
+        .iter()
+        .any(|removal| removal.paths.contains(&(file, path)))
 }
 
 /// The refusal of the removed key `field` was probably meant as, where it
@@ -51,11 +110,13 @@ pub fn is_removed(key: &str) -> bool {
 /// that the word is unknown.
 #[must_use]
 pub fn meant(field: &str, expected: &[&str]) -> Option<&'static str> {
-    let refused = REMOVALS.iter().filter(|(key, _)| expected.contains(key));
-    let near = crate::near::nearest(field, refused.clone().map(|(key, _)| *key));
+    let refused = REMOVALS
+        .iter()
+        .filter(|removal| removal.refused_among(expected));
+    let near = crate::near::nearest(field, refused.clone().map(|removal| removal.key));
     refused
-        .filter(|(key, _)| near.contains(key))
-        .map(|(_, why)| *why)
+        .filter(|removal| near.contains(&removal.key))
+        .map(|removal| removal.why)
         .next()
 }
 
@@ -91,6 +152,11 @@ impl Removal for Postgres {
          CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16), which is not built \
          yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its \
          kind of test. Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[
+        ("machine", "postgres"),
+        ("machine", "tests.postgres"),
+        ("project", "tests.postgres"),
+    ];
 }
 
 /// `client_groups`, the firewall's named sets of clients inside a network,
@@ -110,4 +176,101 @@ impl Removal for ClientGroups {
          and a device's network comes from its 802.1X certificate or its port (the owner's \
          decision of 2026-12-16); give a class of devices that needs other rules a network of \
          its own, and route that network. Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[
+        ("machine", "dns.allowances.client_groups"),
+        ("machine", "firewall.client_groups"),
+        ("machine", "firewall.routes.client_groups"),
+        ("project", "dns.allowances.client_groups"),
+    ];
+}
+
+/// `journal.size`, how much of its pool the journal may take: removed on
+/// 2026-12-17 (Q-518, decision 0100). A bound of atomos's standard -- a
+/// tenth of the pool, at most 4 GiB -- not a policy; written, it could keep
+/// fewer days than `journal.keep` says, in silence.
+#[derive(Debug, Clone, Copy)]
+pub enum JournalSize {}
+
+impl Removal for JournalSize {
+    const KEY: &'static str = "size";
+    const WHY: &'static str = "journal.size is no key any more: how much of its pool the \
+         journal takes is a bound of atomos's standard, a tenth of the pool and at most 4 GiB, \
+         and `journal.keep` alone says how long it keeps (Q-518, decision 0100). Take it out";
+    const BESIDE: &'static [&'static str] = &["keep"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "journal.size")];
+}
+
+/// `dyndns.every`, how often the public address is asked: removed on
+/// 2026-12-17 (Q-518, decision 0100). Protocol etiquette, atomos's standard
+/// of five minutes: asked often, updated only on a change.
+#[derive(Debug, Clone, Copy)]
+pub enum DyndnsEvery {}
+
+impl Removal for DyndnsEvery {
+    const KEY: &'static str = "every";
+    const WHY: &'static str = "dyndns.every is no key any more: the public address is asked \
+         every five minutes and the record updated only when it changed, atomos's standard and \
+         the providers' etiquette (Q-518, decision 0100). Take it out";
+    const BESIDE: &'static [&'static str] = &["address_from"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dyndns.every")];
+}
+
+/// `use`, what a project's machines are used for, which held the threat
+/// feeds' terms: removed (Q-496, Q-518, decision 0100). The project's
+/// `threats` lists the feeds it takes, each under terms it accepts by
+/// naming it.
+#[derive(Debug, Clone, Copy)]
+pub enum UseOfFeeds {}
+
+impl Removal for UseOfFeeds {
+    const KEY: &'static str = "use";
+    const WHY: &'static str = "use is no key any more: the project's `threats` names the feeds \
+         its machines take, and naming a feed accepts its terms -- a feed needing an account \
+         names its key there (Q-496, Q-518, decision 0100). Take it out, and write `threats`";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "use")];
+}
+
+/// `dns.feeds_key`, abuse.ch's key on a machine: removed (Q-496, Q-518,
+/// decision 0100). A keyed feed names its key where the project's
+/// `threats` takes it.
+#[derive(Debug, Clone, Copy)]
+pub enum FeedsKey {}
+
+impl Removal for FeedsKey {
+    const KEY: &'static str = "feeds_key";
+    const WHY: &'static str = "dns.feeds_key is no key any more: a feed needing an account names \
+         its key where the project's `threats` takes it, `- feed: urlhaus` with `key: \
+         vault:<entry>` (Q-496, Q-518, decision 0100). Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dns.feeds_key")];
+}
+
+/// `dns.threat_protection`, the project's switch of the resolver's threat
+/// protection: removed (Q-518, decision 0100). The project's `threats` is
+/// the one list; a feed left out of it, or the list written empty, is a
+/// weakening the risk analysis weighs.
+#[derive(Debug, Clone, Copy)]
+pub enum ThreatProtection {}
+
+impl Removal for ThreatProtection {
+    const KEY: &'static str = "threat_protection";
+    const WHY: &'static str = "threat_protection is no key any more: the project's `threats` lists \
+         the feeds its machines take, and a feed left out of it -- or `threats: []` -- is a \
+         weakening acknowledged as `threat-feed-left-out` (Q-518, decision 0100). Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "dns.threat_protection")];
+}
+
+/// The project's `firewall` block, which held the firewall's threat
+/// protection's switch alone: removed (Q-518, decision 0100). The project's
+/// `threats` is the one list, for the resolver and the firewall alike.
+#[derive(Debug, Clone, Copy)]
+pub enum ProjectFirewall {}
+
+impl Removal for ProjectFirewall {
+    const KEY: &'static str = "firewall";
+    const WHY: &'static str = "the project's firewall block is no key any more: it held the \
+         threat protection's switch alone, and the project's `threats` lists the feeds the \
+         firewall drops by as the resolver refuses by -- a feed left out is a weakening \
+         acknowledged as `threat-feed-left-out` (Q-518, decision 0100). Take it out";
+    const BESIDE: &'static [&'static str] = &["machines"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "firewall")];
 }

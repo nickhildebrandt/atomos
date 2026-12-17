@@ -6,6 +6,7 @@
 # `lan`'s on the fibre are asked from the networks (measurement 0097).
 
 target: vm
+outputs: [qcow2]
 
 networks:
   - network: fibre
@@ -42,6 +43,8 @@ vault:
 
 users:
   - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
 
 ssh:
   reachable_from: [fibre, lte]
@@ -55,3 +58,7 @@ acknowledge:
     because: a test machine, started for its claims and thrown away with all it handed out
   - warning: reached-from-the-internet
     because: the test asks the SYN proxy on a port the internet reaches
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone

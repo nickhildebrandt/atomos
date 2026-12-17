@@ -101,7 +101,7 @@ fn a_name_is_a_host_name_by_its_grammar() {
     // follows is a host name's, so none needs changing to be one.
     let config = machine(&project_naming("office-gateway"), "office-gateway", "")
         .expect("a name is a host name");
-    assert_eq!(config.hostname_or_default(), "office-gateway");
+    assert_eq!(config.host_name(), "office-gateway");
 }
 
 #[test]
@@ -117,12 +117,10 @@ fn timezone_paths_and_traversal_are_rejected() {
 }
 
 #[test]
-fn sleep_is_allowed_unless_the_file_says_never() {
-    use atomos_config::schema::Sleep;
-    let sleep = |body: &str| alone(body).expect("accepted").sleep_or_default();
-    assert_eq!(sleep(""), Sleep::Allowed);
-    assert_eq!(sleep("sleep: allowed\n"), Sleep::Allowed);
-    assert_eq!(sleep("sleep: never\n"), Sleep::Never);
+fn sleep_is_as_the_file_says_it() {
+    let sleep = |body: &str| alone(body).expect("accepted").may_sleep();
+    assert!(sleep("sleep: allowed\n"));
+    assert!(!sleep("sleep: never\n"));
     // A word that is neither is refused where it is written, naming both.
     let said = expect_unreadable("sleep: sometimes\n");
     assert!(said.contains("allowed") && said.contains("never"), "{said}");

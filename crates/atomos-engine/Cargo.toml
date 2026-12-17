@@ -72,6 +72,8 @@ tracing = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# Every choice a test leaves out written as recommended (decision 0100).
+atomos-config = { workspace = true, features = ["recommended"] }
 # Where atomos-init finds what a build carries for a boot on trial
 # (decision 0067), held equal to where the build writes it -- the same
 # direction as the keyring's below.

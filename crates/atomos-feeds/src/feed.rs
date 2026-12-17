@@ -13,10 +13,10 @@
 //! firewall drops what the feeds of addresses and networks list
 //! ([`Feed::dropped`]) -- Feodo Tracker both, fetched once.
 //!
-//! Each feed says the terms it is published under and which use of a
-//! project's they allow ([`Use`]): a project is taken to be a company's
-//! unless its file says otherwise, and a feed whose terms do not allow its
-//! use is never fetched for it.
+//! Each feed says the terms it is published under ([`Terms`]): a project
+//! takes a feed by naming it in its `threats`, which accepts the feed's
+//! terms -- never silently, and never by a feed atomos chose for it (Q-496,
+//! decision 0100).
 //!
 //! Each feed also says how far it is trusted, so that a doubtful version
 //! refuses nothing rather than too much (the owner's line: never overblock):
@@ -68,63 +68,6 @@ pub enum Format {
     Countries,
 }
 
-/// What a project uses the feeds for, as `atomos.project.yaml` says it in
-/// `use` -- and so which terms it may fetch under.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Use {
-    /// A company's, the default where the file says nothing: the safe
-    /// reading of a licence.
-    Commercial,
-    /// A home's, a club's or a charity's.
-    NotForProfit,
-    /// A company's that holds a commercial licence of abuse.ch's data,
-    /// which Spamhaus sells.
-    Licensed,
-}
-
-impl Use {
-    /// Every use, in the order the documentation names them.
-    pub const ALL: [Self; 3] = [Self::Commercial, Self::NotForProfit, Self::Licensed];
-
-    /// The word the project's file says it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Commercial => "commercial",
-            Self::NotForProfit => "not_for_profit",
-            Self::Licensed => "licensed",
-        }
-    }
-}
-
-impl fmt::Display for Use {
-    /// Its word.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.word())
-    }
-}
-
-/// A word that names no use.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no use: commercial, not_for_profit or licensed")]
-pub struct UnknownUse {
-    /// The word.
-    pub word: String,
-}
-
-impl FromStr for Use {
-    type Err = UnknownUse;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|known| known.word() == word)
-            .ok_or_else(|| UnknownUse {
-                word: word.to_owned(),
-            })
-    }
-}
-
 /// The terms a feed is published under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Terms {
@@ -154,15 +97,6 @@ pub enum Terms {
 }
 
 impl Terms {
-    /// Whether a project of `use` may fetch what is published under them.
-    #[must_use]
-    pub fn allow(self, project: Use) -> bool {
-        match self {
-            Self::Cc0 | Self::Spamhaus | Self::CcBy => true,
-            Self::NotForProfit => matches!(project, Use::NotForProfit | Use::Licensed),
-        }
-    }
-
     /// Where they are published.
     #[must_use]
     pub fn published(self) -> &'static str {
@@ -574,7 +508,7 @@ pub fn key(text: &str) -> Result<Key, NoKey> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Feed, Format, NoKey, Terms, Unknown, UnknownUse, Use, key};
+    use super::{Feed, Format, NoKey, Terms, Unknown, key};
 
     #[test]
     fn every_feed_is_read_back_from_its_word() {
@@ -628,11 +562,7 @@ mod tests {
     }
 
     #[test]
-    fn the_firewall_s_feeds_are_free_for_any_use_and_say_where_their_terms_are() {
-        for project in Use::ALL {
-            assert!(Feed::Drop.terms().allow(project));
-            assert!(Feed::Countries.terms().allow(project));
-        }
+    fn the_firewall_s_feeds_say_their_terms_and_where_they_are() {
         assert_eq!(Feed::Drop.terms(), Terms::Spamhaus);
         assert_eq!(Feed::Countries.terms(), Terms::CcBy);
         assert_eq!(Terms::Cc0.published(), super::TERMS);
@@ -698,32 +628,12 @@ mod tests {
     }
 
     #[test]
-    fn a_feed_is_fetched_where_its_terms_allow_the_project_s_use() {
-        for project in Use::ALL {
-            assert!(Feed::Feodo.terms().allow(project), "{project}");
-            assert_eq!(project.word().parse::<Use>(), Ok(project));
-            assert_eq!(project.to_string(), project.word());
-        }
-        assert!(!Terms::NotForProfit.allow(Use::Commercial));
-        assert!(Terms::NotForProfit.allow(Use::NotForProfit));
-        assert!(Terms::NotForProfit.allow(Use::Licensed));
+    fn a_feed_says_the_terms_it_is_published_under() {
+        assert_eq!(Feed::Feodo.terms(), Terms::Cc0);
         assert_eq!(Feed::Urlhaus.terms(), Terms::NotForProfit);
         assert_eq!(Feed::Threatfox.terms(), Terms::NotForProfit);
         assert_eq!(Terms::Cc0.to_string(), "CC0 1.0, for any use");
         assert!(Terms::NotForProfit.to_string().contains("21 October 2026"));
-        assert_eq!(
-            "company".parse::<Use>(),
-            Err(UnknownUse {
-                word: "company".to_owned()
-            })
-        );
-        assert_eq!(
-            UnknownUse {
-                word: "x".to_owned()
-            }
-            .to_string(),
-            "\"x\" is no use: commercial, not_for_profit or licensed"
-        );
     }
 
     #[test]

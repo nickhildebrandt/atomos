@@ -13,5 +13,5 @@ fn a_domain_and_a_site_s_clock_say_nothing_against_the_machine_s_name() {
         "domain: office.example.com\nsites:\n  - name: office\n    timezone: Europe/Berlin\n",
         "",
     );
-    assert_eq!(config.hostname_or_default(), "gw");
+    assert_eq!(config.host_name(), "gw");
 }

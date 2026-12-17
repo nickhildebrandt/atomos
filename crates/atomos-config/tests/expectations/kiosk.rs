@@ -211,7 +211,7 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
     let asked = |program: &str| {
         let claim = claims(&format!(
             "users:\n  - name: {account}\n    service: true\nkiosk:\n  user: {account}\n  \
-             command: [\"{program}\"]\n"
+             command: [\"{program}\"]\n  display: graphical\n"
         ))
         .into_iter()
         .find(|expectation| expectation.id == "kiosk:shows")

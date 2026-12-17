@@ -114,7 +114,7 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
             }
             // A machine's file outside a project -- the prober's -- is the
             // one machine of a project that declares nothing else, called as
-            // its file is.
+            // its file is, and writes its choices as every file does.
             let name = path
                 .file_name()
                 .and_then(|name| name.to_str())

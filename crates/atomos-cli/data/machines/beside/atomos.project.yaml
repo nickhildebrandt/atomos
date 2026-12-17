@@ -6,3 +6,6 @@ name: beside
 machines:
   - name: beside
     instances: one
+sites:
+  - name: beside
+    timezone: UTC  # the machines' clocks: the zone they stand in

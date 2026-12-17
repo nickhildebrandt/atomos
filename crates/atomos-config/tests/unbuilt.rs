@@ -53,7 +53,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
         ]
     );
 
-    let installer = "outputs: [uki, live_installer]\n";
+    let installer = "outputs: [live_installer]\n";
     assert_eq!(unbuilt(installer), ["outputs: live_installer"]);
 }
 
@@ -82,7 +82,7 @@ fn what_is_missing_of_storage_is_an_encrypted_pool_whose_vault_a_tpm_opens() {
     let sized = |encrypted: bool| {
         pool(encrypted).replace("mirrored: false\n", "mirrored: false\n    capacity: 1GiB\n")
     };
-    let vm = "target: vm\n";
+    let vm = "target: vm\noutputs: [qcow2]\n";
     for rest in [
         format!("{}vault:\n  unlock: passphrase\n", pool(true)),
         format!("{}vault:\n  unlock: hypervisor\n{vm}", sized(true)),
@@ -154,7 +154,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
         unbuilt_on(
             "networks:\n  - name: lan\n    internet: none\n",
             &format!(
-                "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
+                "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              ada\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\npools:\n  - \
              name: data\n    disks: 1\n    mirrored: \
@@ -163,7 +163,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
             ),
         )
     };
-    let virtual_machine = "target: vm\n";
+    let virtual_machine = "target: vm\noutputs: [qcow2]\n";
     // The network is bound to no socket, which is said either way; the
     // pool, plain, is the machine's to create, which is built. Its journal
     // is kept unsealed either way: the project admits nobody to escrow its
@@ -199,11 +199,11 @@ fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
 fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     // Decision 0098: the receiver answers with the key the project made for
     // the machine, which a vault gives it at boot. A project that admits an
-    // administrator pushes to its single machines on the networks it runs;
-    // one with no vault runs no receiver, and says so -- one with a vault
-    // that opens at boot, or one updated by stick alone, says nothing of
-    // it. A class runs none either, its devices sharing one key, and says
-    // so as well.
+    // administrator pushes to its single machines on the networks their
+    // files name; one with no vault runs no receiver, and says so -- one
+    // with a vault that opens at boot, or one updated by stick alone, says
+    // nothing of it. A class runs none either, its devices sharing one key,
+    // and says so as well.
     let pushed = |file: &str, class: bool| {
         let mut config = desk_of_an_office(class);
         // As the machine's file says it, which reads alone: a project that
@@ -227,7 +227,8 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
             .collect::<Vec<_>>()
     };
     // On the project's own network, which the router provides.
-    let said = pushed("", false);
+    let reached = "updates:\n  reachable_from: [lan]\n";
+    let said = pushed(reached, false);
     assert_eq!(
         said.iter().map(|part| part.about).collect::<Vec<_>>(),
         ["administrators: pushed versions"]
@@ -239,22 +240,21 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
         said[0].instead
     );
     for said_nothing in [
-        "updates:\n  reachable_from: []\n",
-        "vault:\n  unlock: passphrase\n",
+        "updates:\n  reachable_from: []\n".to_owned(),
+        format!("{reached}vault:\n  unlock: passphrase\n"),
     ] {
-        assert_eq!(pushed(said_nothing, false), Vec::new(), "{said_nothing}");
+        assert_eq!(pushed(&said_nothing, false), Vec::new(), "{said_nothing}");
     }
     // One a TPM opens is said as every reference into it is.
     assert_eq!(
-        pushed("vault:\n  unlock: tpm\n", false)
+        pushed(&format!("{reached}vault:\n  unlock: tpm\n"), false)
             .iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
         ["vault: references"]
     );
     // A class, its vault opened at boot all the same: no receiver, said
-    // with its devices' ways -- and nothing of it where it says it takes
-    // its versions by stick alone.
+    // with its devices' ways -- whose file `updates` is refused on.
     let said = pushed("vault:\n  unlock: passphrase\n", true);
     assert_eq!(
         said.iter().map(|part| part.about).collect::<Vec<_>>(),
@@ -264,77 +264,6 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     for way in ["installer stick", "Management Server", "M18.32"] {
         assert!(said[0].instead.contains(way), "{way}: {}", said[0].instead);
     }
-    assert_eq!(pushed("updates:\n  reachable_from: []\n", true), Vec::new());
-}
-
-#[test]
-fn how_versions_reach_a_machine_no_administrator_signs_for_is_refused() {
-    // Decision 0098: `updates` says how versions reach a machine, and a
-    // project that admits no administrator pushes none -- the field does
-    // nothing, however it is written.
-    for written in [
-        "updates:\n  reachable_from: [lan]\n",
-        "updates:\n  reachable_from: []\n",
-    ] {
-        let Err(atomos_config::error::Error::Contradiction(refused)) = alone(written) else {
-            panic!("{written}: accepted");
-        };
-        assert!(
-            refused
-                .problem
-                .starts_with("the machine is told how versions reach it, and none does"),
-            "{}",
-            refused.problem
-        );
-        assert_eq!(
-            (
-                refused.primary.field.as_str(),
-                refused.primary.note.as_str()
-            ),
-            ("updates", "says how versions reach the machine")
-        );
-    }
-}
-
-#[test]
-fn a_class_names_no_network_for_a_receiver_it_does_not_run() {
-    // Decision 0098, the review of 2026-12-16: a class's devices would
-    // share one key, so it runs no receiver, and a network named for one
-    // would open nothing.
-    let mut config = desk_of_an_office(true);
-    // Nothing derived of a receiver a class does not run.
-    config.published = Some(atomos_config::schema::update::Published {
-        project: "office".to_owned(),
-        at: atomos_config::error::Location { line: 3, column: 1 },
-        administrators: Vec::new(),
-        recovery: None,
-        brake: atomos_brake::limits::Limits::default(),
-    });
-    assert!(
-        !atomos_config::decisions::derive(&config)
-            .iter()
-            .any(|decision| decision.about == "pushed from")
-    );
-    config.updates =
-        atomos_config::project::machine("desk.atomos.yaml", "updates:\n  reachable_from: [lan]\n")
-            .expect("it reads")
-            .updates;
-    let Err(atomos_config::error::Error::Contradiction(refused)) =
-        config.validate("desk.atomos.yaml")
-    else {
-        panic!("a class's receiver named a network");
-    };
-    assert_eq!(refused.primary.field, "updates.reachable_from");
-    assert!(
-        refused.problem.contains("a class runs none"),
-        "{}",
-        refused.problem
-    );
-    assert!(
-        refused.remedy.contains("installer stick"),
-        "{}",
-        refused.remedy
-    );
 }
 
 /// The desk of an office whose router provides the staff's network, `lan`,
@@ -346,24 +275,13 @@ fn desk_of_an_office(class: bool) -> atomos_config::schema::Config {
          instances: {}\n",
         if class { "many" } else { "one" }
     );
-    let project =
-        atomos_config::project::read(atomos_config::project::FILE, &source).expect("it reads");
     let files = [
         "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
         "networks:\n  - network: lan\n",
     ];
-    let read = project
-        .machines
-        .iter()
-        .zip(files)
-        .map(|(entry, text)| {
-            let machine = atomos_config::project::machine(&entry.file(), text).expect("it reads");
-            (entry, entry.file(), machine)
-        })
-        .collect();
-    atomos_config::project::assemble_every(&project, atomos_config::project::FILE, read)
+    atomos_config::recommended::every(&source, &files)
         .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)))
         .into_iter()
-        .find_map(|(entry, _, config)| (entry.name.value == "desk").then_some(config))
+        .find(|config| config.name.value == "desk")
         .expect("the desk")
 }

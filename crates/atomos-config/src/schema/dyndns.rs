@@ -9,22 +9,23 @@
 //!   username: office
 //!   password: vault:dyndns       # rfc2136: key_name, key: vault:...
 //!   address_from: https://checkip.example.net   # only behind NAT
-//!   every: 5min                  # only behind NAT; default 5min
 //! ```
 //!
 //! The name kept is the instance's `domain`, which is no field here. The
 //! address is the exposed network's own, noticed as it changes -- or, behind
-//! somebody else's NAT, whatever `address_from` answers, asked `every` so
-//! often.
+//! somebody else's NAT, whatever `address_from` answers, asked every
+//! [`EVERY`] seconds: atomos's standard and the providers' etiquette, asked
+//! often and updated only on a change, which no field changes (Q-518).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use super::units::Duration;
+use super::removed::{DyndnsEvery, Removed};
 use super::{VaultRef, at};
 use crate::error::Error;
 
-/// How often `address_from` is asked where nobody says: every five minutes.
+/// How often `address_from` is asked, in seconds: every five minutes, the
+/// standard.
 pub const EVERY: u32 = 300;
 
 /// Where the program is on the target: shipped beside `atomos` as the keyring
@@ -39,14 +40,6 @@ pub const UNIT: &str = "atomos-dyndns.service";
 
 /// The credential the keyring gives the unit: the password, or the key.
 pub const CREDENTIAL: &str = "secret";
-
-/// The most seldom it may be asked: once a day, past which the record is a
-/// day out of date before anybody notices.
-const SELDOMEST: u32 = 86_400;
-
-/// The most often: once a minute, past which the service asked is being
-/// pestered.
-const OFTENEST: u32 = 60;
 
 /// How the record is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -157,9 +150,10 @@ pub struct Dyndns {
     #[serde(default)]
     pub address_from: Option<Spanned<String>>,
 
-    /// How often to ask `address_from`: `5min`, `1h`.
+    /// How often to ask `address_from`: removed, and refused where written
+    /// ([`DyndnsEvery`]).
     #[serde(default)]
-    pub every: Option<Spanned<Duration>>,
+    pub every: Removed<DyndnsEvery>,
 }
 
 /// A protocol not yet read: the block's own fields say which, as the file is
@@ -239,7 +233,6 @@ impl Dyndns {
             self.username.as_ref().map(at),
             self.key_name.as_ref().map(at),
             self.address_from.as_ref().map(at),
-            self.every.as_ref().map(at),
             self.password.as_ref().map(at),
             self.key.as_ref().map(at),
         ]
@@ -247,15 +240,6 @@ impl Dyndns {
         .flatten()
         .min_by_key(|location| location.line)
         .unwrap_or(crate::error::Location { line: 0, column: 0 })
-    }
-
-    /// How often `address_from` is asked, in seconds.
-    #[must_use]
-    pub fn every_seconds(&self) -> u32 {
-        self.every
-            .as_ref()
-            .and_then(|every| u32::try_from(every.value.seconds()).ok())
-            .unwrap_or(EVERY)
     }
 }
 
@@ -423,33 +407,6 @@ fn asking(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
             format!("{:?}", from.value),
             "HTTPS, so that nobody between can tell the machine another address",
         ));
-    }
-    if let Some(every) = &dyndns.every {
-        if dyndns.address_from.is_none() {
-            return Err(invalid(
-                path,
-                at(every),
-                "dyndns.every",
-                "how often to ask, with nothing to ask",
-                "every together with address_from",
-                format!("{:?}", every.value.to_string()),
-                "without address_from the address is the exposed network's own, noticed the \
-                 moment it changes; take every out, or say where to ask",
-            ));
-        }
-        if !u32::try_from(every.value.seconds())
-            .is_ok_and(|seconds| (OFTENEST..=SELDOMEST).contains(&seconds))
-        {
-            return Err(invalid(
-                path,
-                at(every),
-                "dyndns.every",
-                "not a period the address can be asked at",
-                "1min to 1d: 5min, 30min, 1h",
-                format!("{:?}", every.value.to_string()),
-                "between once a minute and once a day",
-            ));
-        }
     }
     Ok(())
 }

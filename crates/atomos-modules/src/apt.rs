@@ -240,7 +240,7 @@ const NOWHERE: &str = "/dev/null";
 /// So the directory is not shipped, which is where it always belonged: a
 /// persistent journal inside a read-only image is a contradiction, and one in
 /// a RAM overlay is a log that dies with the machine. On the target it is the
-/// journal's subvolume on the first pool, mounted there, or nothing at all and
+/// journal's subvolume on the state pool, mounted there, or nothing at all and
 /// the journal in memory (`crate::journal`).
 const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 

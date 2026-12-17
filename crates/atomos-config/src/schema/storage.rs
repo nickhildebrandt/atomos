@@ -211,7 +211,7 @@ pub fn key_unit(pool: &str) -> String {
     format!("atomos-pool-key-{pool}.service")
 }
 
-/// The unit that reserves room on the first pool `pool` for the datasets
+/// The unit that reserves room on the state pool `pool` for the datasets
 /// the machine cannot do without -- the journal's and the runtime vault's
 /// -- so that nothing else filling the pool takes it (Q-287).
 #[must_use]
@@ -368,25 +368,28 @@ pub fn reservable(partition: u64, devices: u64) -> u64 {
 /// The least whole number of mebibytes a partition is, from
 /// [`super::vm::MINIMUM_POOL`] up, on which a pool of `devices` top-level
 /// devices, each on such a partition, holds what `reserved` says its
-/// datasets reserve there. `None` where no partition does.
-fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> Option<u64> {
+/// datasets reserve there. Where none does, the most whole mebibytes a
+/// `u64` says, which no disk is.
+fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
     const MEBIBYTE: u64 = 1 << 20;
+    const MOST: u64 = u64::MAX / MEBIBYTE;
     let holds = |mebibytes: u64| {
         let partition = mebibytes * MEBIBYTE;
         reservable(partition, devices) >= reserved(partition)
     };
     let mut low = super::vm::MINIMUM_POOL / MEBIBYTE;
     if holds(low) {
-        return Some(low * MEBIBYTE);
+        return low * MEBIBYTE;
     }
     // Doubled until it holds, then halved back to the least that does:
     // what a pool holds grows with its partitions.
     let mut high = low * 2;
     while !holds(high) {
+        if high == MOST {
+            return MOST * MEBIBYTE;
+        }
         low = high;
-        high = high
-            .checked_mul(2)
-            .filter(|high| *high <= u64::MAX / MEBIBYTE)?;
+        high = high.saturating_mul(2).min(MOST);
     }
     while high - low > 1 {
         let middle = low + (high - low) / 2;
@@ -396,16 +399,16 @@ fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> Option<u64> {
             low = middle;
         }
     }
-    Some(high * MEBIBYTE)
+    high * MEBIBYTE
 }
 
 /// The unit that loads the early key (Q-399) into the datasets an encrypted
-/// first pool holds for what starts before the vault opens -- the runtime
+/// state pool holds for what starts before the vault opens -- the runtime
 /// vault's, the journal's and its sealing key's -- given to it as a credential by the early
 /// unit, [`super::vault::EARLY_UNIT`].
 pub const EARLY_KEY_UNIT: &str = "atomos-early-key.service";
 
-/// The property of an encrypted first pool -- of its root dataset, which
+/// The property of an encrypted state pool -- of its root dataset, which
 /// holds nothing -- that keeps its early key, sealed (Q-399): the way the
 /// vault opens on the machine, never in the clear. A user property, as ZFS
 /// names them: a module, a colon, a name.
@@ -490,7 +493,7 @@ pub enum Key {
     /// The pool's own, derived from the vault (Q-131, Q-369): given by the
     /// keyring once the vault is open.
     Pool,
-    /// The machine's early key (Q-399): for the datasets of the first pool
+    /// The machine's early key (Q-399): for the datasets of the state pool
     /// that are needed before the vault is open -- the runtime vault's,
     /// which the keyring opens the vault beside, and the journal's, which
     /// journald writes to before the keyring starts. Made with the pool,
@@ -550,7 +553,7 @@ impl super::Config {
 
 impl super::Config {
     /// Every dataset atomos mounts at boot, pool by pool: each one the
-    /// configuration declares, at its `path`; and on the first pool, the
+    /// configuration declares, at its `path`; and on the state pool, the
     /// journal's (Q-136), its sealing key's where it is sealed (Q-439) and
     /// each place the machine's services keep state in (decision 0094), none
     /// of which anything runs from. Each encrypted where its pool is, with the
@@ -725,10 +728,10 @@ impl super::Config {
         self.journal_pool().filter(|pool| pool.is_encrypted())
     }
 
-    /// The datasets of the first pool that keep room of their own (Q-287),
-    /// as ZFS names them, and how much: the journal's, what `journal.size`
-    /// says -- none where it says nothing, which the machine sizes as a
-    /// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] -- the
+    /// The datasets of the state pool that keep room of their own (Q-287),
+    /// as ZFS names them, and how much: the journal's, none of its own here,
+    /// which the machine sizes as a tenth of the pool, at most
+    /// [`JOURNAL_RESERVATION_MOST`] (decision 0100: no field) -- the
     /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`],
     /// the journal's sealing key's where it is sealed,
     /// [`SEALING_RESERVATION`], and each place the services keep state in,
@@ -740,11 +743,7 @@ impl super::Config {
             return Vec::new();
         };
         let name = &pool.name.value;
-        let size = self
-            .journal
-            .as_ref()
-            .and_then(|journal| journal.value.size_bytes());
-        let mut out = vec![(dataset(name, super::journal::DATASET), size)];
+        let mut out = vec![(dataset(name, super::journal::DATASET), None)];
         if self.runtime_vault_pool().is_some() {
             out.push((
                 dataset(name, super::vault::RUNTIME_DATASET),
@@ -767,7 +766,7 @@ impl super::Config {
         out
     }
 
-    /// The bytes [`Self::reserved`] keeps on a first pool created on
+    /// The bytes [`Self::reserved`] keeps on a state pool created on
     /// partitions of `partition` bytes: what each dataset is sized to, and
     /// the journal's tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`],
     /// where the machine sizes it so -- as the unit that sets them works it
@@ -787,23 +786,23 @@ impl super::Config {
 
     /// The least partition each member of the pool `pool` is, in bytes, so
     /// that the machine can create it and keep what it reserves there
-    /// (Q-287): [`super::vm::MINIMUM_POOL`] -- and of the first pool, the
+    /// (Q-287): [`super::vm::MINIMUM_POOL`] -- and of the state pool, the
     /// least whole mebibytes on which its [`reservable`] room, every member
     /// that size, holds [`Self::reserved_on`] it: a mirror's room is a
     /// member's, a stripe's the room of all its devices, each member held
-    /// to its share. `None` where no partition does. What a virtual
+    /// to its share; where no partition does, one no disk is. What a virtual
     /// machine's partition is held to by `validate`, what `atomos install`
     /// holds every disk of the pool to, and what each disk `atomos test`
     /// stands in for a member is made.
     #[must_use]
-    pub fn least_member(&self, pool: &str) -> Option<u64> {
+    pub fn least_member(&self, pool: &str) -> u64 {
         match self.journal_pool() {
             Some(first) if first.name.value == pool => {
                 least_holding(first.top_level_devices(), |partition| {
                     self.reserved_on(partition)
                 })
             }
-            _ => Some(super::vm::MINIMUM_POOL),
+            _ => super::vm::MINIMUM_POOL,
         }
     }
 
@@ -835,15 +834,6 @@ impl super::Config {
         out
     }
 }
-
-/// How much of the machine's memory ZFS's cache, the ARC, may hold at most,
-/// in per cent: half, never written (§6a). OpenZFS's own default on Linux was that
-/// until 2.3, which raised it to all but a gibibyte; atomos keeps the half,
-/// because the ARC is not the kernel's page cache and gives memory back
-/// later than the page cache does, and a machine that keeps half its memory
-/// for zRAM's compressed swap (Q-229) would otherwise have its programs
-/// pushed out by a cache.
-pub const ARC_SHARE: u8 = 50;
 
 /// `Location::UNKNOWN` reports line 0, which is how everything downstream
 /// tells a default apart from something the file actually says — and why a
@@ -974,7 +964,7 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
 const RESERVED_POOL_NAMES: &[&str] = &["mirror", "raidz", "draid", "spare"];
 
 /// A name by the one grammar, and none of atomos's own: the journal and the
-/// vault's runtime half keep datasets named `atomos-` on the first pool.
+/// vault's runtime half keep datasets named `atomos-` on the state pool.
 fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
@@ -994,7 +984,7 @@ fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error
         expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
         remedy: "atomos keeps the journal and the vault's runtime half in datasets named \
-                 atomos- on the first pool; name this one by what it holds"
+                 atomos- on the pool that holds the state; name this one by what it holds"
             .to_owned(),
     }
     .at())
@@ -1029,7 +1019,10 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
 mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
-    use super::{MODELLED_OPENZFS, hides_the_system, least_holding, pool_size, reservable};
+    use super::{
+        JOURNAL_RESERVATION_MOST, MODELLED_OPENZFS, hides_the_system, least_holding, pool_size,
+        reservable,
+    };
 
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
@@ -1051,36 +1044,27 @@ mod tests {
         }
     }
 
-    /// A machine whose first pool is `data`, of `disks` members `mirrored`
-    /// or not, its journal sized `journal` where it is said, and -- where
-    /// `vault` says -- encrypted with a key of the vault's, opened at boot,
-    /// so that it keeps the runtime vault there too.
-    fn pooled(
-        (disks, mirrored): (u32, bool),
-        journal: Option<&str>,
-        vault: bool,
-    ) -> crate::schema::Config {
+    /// A machine whose state pool is `data`, of `disks` members `mirrored`
+    /// or not, and -- where `vault` says -- encrypted with a key of the
+    /// vault's, opened at boot, so that it keeps the runtime vault there
+    /// too.
+    fn pooled((disks, mirrored): (u32, bool), vault: bool) -> crate::schema::Config {
         let encrypted = if vault { "    encrypted: true\n" } else { "" };
         let mut source = format!(
             "pools:\n  - name: data\n    disks: {disks}\n    \
-             mirrored: {mirrored}\n{encrypted}    datasets:\n      - name: srv\n        \
+             mirrored: {mirrored}\n{encrypted}    holds: state\n    datasets:\n      - name: srv\n        \
              path: /srv\n  - name: tank\n    disks: 1\n    mirrored: false\n    \
              datasets:\n      - name: more\n        path: /more\n"
         );
-        if let Some(size) = journal {
-            source.push_str("journal:\n  size: ");
-            source.push_str(size);
-            source.push('\n');
-        }
         if vault {
             source.push_str("vault:\n  unlock: passphrase\n");
         }
-        crate::project::alone("gw.atomos.yaml", "gw", &source).expect("the fixture reads")
+        crate::recommended::alone("gw.atomos.yaml", "gw", &source).expect("the fixture reads")
     }
 
     /// [`pooled`] of one disk.
-    fn config(journal: Option<&str>, vault: bool) -> crate::schema::Config {
-        pooled((1, false), journal, vault)
+    fn config(vault: bool) -> crate::schema::Config {
+        pooled((1, false), vault)
     }
 
     #[test]
@@ -1153,60 +1137,53 @@ mod tests {
             (4, true, 2),
             (5, true, 2),
         ] {
-            let config = pooled((disks, mirrored), None, false);
+            let config = pooled((disks, mirrored), false);
             let first = config.journal_pool().expect("a pool");
             assert_eq!(first.top_level_devices(), devices, "{disks} {mirrored}");
         }
-        // A journal of 1 GiB and the runtime vault's 64 MiB: a mirror's
-        // member holds them all, a stripe's or a mirror of two pairs' its
-        // share -- each a mebibyte less would not.
-        for (layout, least) in [((2, true), 1285), ((2, false), 645), ((4, true), 645)] {
-            let sized = pooled(layout, Some("1GiB"), true);
-            assert_eq!(sized.least_member("data"), Some(least * MIB), "{layout:?}");
-            let devices = u64::from(layout.0 / if layout.1 { 2 } else { 1 });
-            let short = (least - 1) * MIB;
-            assert!(reservable(short, devices) < sized.reserved_on(short));
+        // The journal's tenth and the runtime vault's 64 MiB: whatever the
+        // layout, the least partition a pool is keeps them.
+        for (layout, devices) in [((2, true), 1), ((2, false), 2), ((4, true), 2)] {
+            let kept = pooled(layout, true);
+            let least = crate::schema::vm::MINIMUM_POOL;
+            assert_eq!(kept.least_member("data"), least, "{layout:?}");
+            assert!(reservable(least, devices) >= kept.reserved_on(least));
         }
         // The size `zpool` says is every device's: the tenth with it.
         assert_eq!(
-            pooled((2, false), None, false).reserved_on(512 * MIB),
+            pooled((2, false), false).reserved_on(512 * MIB),
             992 * MIB / 10
         );
     }
 
     #[test]
-    fn a_journal_sized_by_hand_needs_a_partition_that_keeps_it() {
-        // 1 GiB and the runtime vault's 64 MiB: twenty metaslabs of 64 MiB,
-        // the least past 1 GiB of a partition, kept less 160 MiB.
-        let sized = config(Some("1GiB"), true);
-        assert_eq!(sized.least_member("data"), Some(1285 * MIB));
-        assert!(reservable(1285 * MIB, 1) >= sized.reserved_on(1285 * MIB));
-        assert!(reservable(1284 * MIB, 1) < sized.reserved_on(1284 * MIB));
-        assert_eq!(sized.reserved_on(1285 * MIB), (1024 + 64) * MIB);
+    fn the_journal_s_tenth_fits_the_least_partition_a_pool_is() {
         // The second pool keeps nothing of the journal's.
         assert_eq!(
-            sized.least_member("tank"),
-            Some(crate::schema::vm::MINIMUM_POOL)
+            config(true).least_member("tank"),
+            crate::schema::vm::MINIMUM_POOL
         );
         // A journal sized by the pool -- a tenth, at most 4 GiB -- fits in
         // the least partition a pool is, and with it the runtime vault's.
-        let tenth = config(None, true);
-        assert_eq!(
-            tenth.least_member("data"),
-            Some(crate::schema::vm::MINIMUM_POOL)
-        );
+        let tenth = config(true);
+        assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         assert_eq!(tenth.reserved_on(512 * MIB), 496 * MIB / 10 + 64 * MIB);
         assert_eq!(tenth.reserved_on(1 << 50), 4 * GIB + 64 * MIB);
-        assert_eq!(config(None, false).reserved_on(512 * MIB), 496 * MIB / 10);
+        assert_eq!(config(false).reserved_on(512 * MIB), 496 * MIB / 10);
         // Without a pool, nothing is reserved and any pool is the least.
-        let none = crate::project::alone("gw.atomos.yaml", "gw", "").expect("reads");
+        let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");
         assert_eq!(none.reserved_on(GIB), 0);
-        assert_eq!(
-            none.least_member("data"),
-            Some(crate::schema::vm::MINIMUM_POOL)
-        );
-        // And a reservation no partition holds is said as none.
-        assert_eq!(least_holding(1, |_| u64::MAX), None);
+        assert_eq!(none.least_member("data"), crate::schema::vm::MINIMUM_POOL);
+        // And a reservation no partition holds is said as one no disk is.
+        assert_eq!(least_holding(1, |_| u64::MAX), u64::MAX / MIB * MIB);
+        // A reservation the least partition does not hold is searched for:
+        // the partition found holds it, and one mebibyte less does not.
+        let reserved = |_| 3 * GIB;
+        let least = least_holding(1, reserved);
+        assert!(least > crate::schema::vm::MINIMUM_POOL);
+        assert!(least.is_multiple_of(MIB));
+        assert!(reservable(least, 1) >= reserved(least));
+        assert!(reservable(least - MIB, 1) < reserved(least - MIB));
     }
 
     proptest! {
@@ -1223,23 +1200,35 @@ mod tests {
         }
 
         #[test]
-        fn the_least_member_keeps_the_journal_and_one_mebibyte_less_does_not(
-            mebibytes in 64u64..(64 << 10),
+        fn the_least_partition_holds_what_is_reserved_and_one_mebibyte_less_does_not(
+            mebibytes in 0u64..(64 << 10),
+            devices in 1u64..=8,
+        ) {
+            // The journal's tenth and as much again as a place keeps.
+            let reserved = |partition: u64| {
+                (pool_size(partition, devices) / 10).min(JOURNAL_RESERVATION_MOST)
+                    + mebibytes * MIB
+            };
+            let least = least_holding(devices, reserved);
+            prop_assert!(least.is_multiple_of(MIB));
+            prop_assert!(reservable(least, devices) >= reserved(least));
+            prop_assert!(
+                least == crate::schema::vm::MINIMUM_POOL
+                    || reservable(least - MIB, devices) < reserved(least - MIB)
+            );
+        }
+
+        #[test]
+        fn the_least_member_of_a_pool_that_keeps_the_journal_holds_it(
             vault: bool,
             disks in 1u32..=8,
             mirrored: bool,
         ) {
             // A mirror of one disk is refused: it could not repair.
-            let layout = (disks, mirrored && disks > 1);
-            let sized = pooled(layout, Some(&format!("{mebibytes}MiB")), vault);
-            let devices = sized.journal_pool().expect("a pool").top_level_devices();
-            let least = sized.least_member("data").expect("a partition holds it");
-            prop_assert!(least.is_multiple_of(MIB));
-            prop_assert!(reservable(least, devices) >= sized.reserved_on(least));
-            prop_assert!(
-                least == crate::schema::vm::MINIMUM_POOL
-                    || reservable(least - MIB, devices) < sized.reserved_on(least - MIB)
-            );
+            let kept = pooled((disks, mirrored && disks > 1), vault);
+            let devices = kept.journal_pool().expect("a pool").top_level_devices();
+            let least = kept.least_member("data");
+            prop_assert!(reservable(least, devices) >= kept.reserved_on(least));
         }
     }
 }

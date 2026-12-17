@@ -1,5 +1,5 @@
 == /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
-# Written by atomos: journal.keep and journal.size, and where the journal is kept.
+# Written by atomos: journal.keep, and where the journal is kept.
 # Changes here are replaced on the next build; change the configuration instead.
 [Journal]
 # Kept on the pool system, in the dataset mounted here.

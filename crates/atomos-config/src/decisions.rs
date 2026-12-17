@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a configuration decides without saying so.
+//! What follows from a configuration.
 //!
 //! Much of what a machine is follows from its configuration without being
 //! written in it: a machine that serves a network asks its own resolver and
 //! forwards packets; a machine with a pool remembers its first boot and one
 //! without is stateless. Deriving these is right — a field for each would be
 //! a field for contradicting the rest of the file — and a derivation nobody sees
-//! is the silent behaviour §6a forbids. So **every derived, implicit decision is
-//! printed when a machine is built**, and this is the one function both
-//! commands print from: a decision that is not here is not derived here.
+//! is the silent behaviour §6a forbids. So **every consequence, and where
+//! atomos's standard applies, is printed when a machine is built**, and this is
+//! the one function both commands print from: a decision that is not here is
+//! not derived here. A choice is never among them: it is written in the files,
+//! where it applies (Q-518, decision 0100), and nothing here fills one in.
 //!
 //! Each one says what was decided and what it was decided from, in the words a
 //! person reading a build log would want.
@@ -33,14 +35,13 @@ pub struct Decision {
 pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = vec![host_name(config), timezone(config)];
     out.extend(resolver_and_forwarding(config));
+    out.extend(upstream(config));
     out.extend(threats(config));
     out.extend(reputation(config));
     out.push(persistence(config));
     out.extend(state(config));
     out.extend(filesystem(config));
-    out.extend(arc(config));
     out.push(journal(config));
-    out.push(clock(config));
     out.extend(addresses_from_names(config));
     out.extend(addresses_derived(config));
     out.extend(way_out(config));
@@ -51,7 +52,6 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(filtering(config));
     out.extend(ingress(config));
     out.extend(services(config));
-    out.extend(pushed_from(config));
     out.extend(backed_up(config));
     out.extend(velocity_brake(config));
     out.extend(output(config));
@@ -129,7 +129,7 @@ fn velocity_brake(config: &Config) -> Option<Decision> {
 /// The machine's host name, which no file writes: its name in the project,
 /// and for a class's device the digits of its machine ID after it (Q-273).
 fn host_name(config: &Config) -> Decision {
-    let host = config.hostname_or_default();
+    let host = config.host_name();
     match config.device_of() {
         Some(class) => Decision {
             about: "host name",
@@ -150,23 +150,16 @@ fn host_name(config: &Config) -> Decision {
     }
 }
 
-/// The machine's clock's zone, which no machine's file writes: its site's,
-/// or UTC where it is at none.
+/// The machine's clock's zone, which no machine's file writes: its site's.
 fn timezone(config: &Config) -> Decision {
-    match &config.timezone {
-        Some(zone) => Decision {
-            about: "timezone",
-            decided: zone.value.clone(),
-            because: format!(
-                "its site's `timezone`, line {} of the project file",
-                zone.defined.line()
-            ),
-        },
-        None => Decision {
-            about: "timezone",
-            decided: crate::schema::DEFAULT_TIMEZONE.to_owned(),
-            because: "the project names no site for it".to_owned(),
-        },
+    let zone = &config.timezone;
+    Decision {
+        about: "timezone",
+        decided: zone.value.clone(),
+        because: format!(
+            "its site's `timezone`, line {} of the project file",
+            zone.defined.line()
+        ),
     }
 }
 
@@ -285,18 +278,6 @@ fn backed_up(config: &Config) -> impl Iterator<Item = Decision> + '_ {
 /// named countries alone.
 fn reputation(config: &Config) -> Vec<Decision> {
     let mut out = Vec::new();
-    if let Some(off) = crate::threats::firewall_turned_off(config) {
-        out.push(Decision {
-            about: "blocked",
-            decided: "nothing is dropped as a threat: no feed is fetched for the firewall"
-                .to_owned(),
-            because: format!(
-                "the project turns the protection off (firewall.threat_protection, line {} of \
-                 its file), a risk it acknowledges",
-                off.defined.line()
-            ),
-        });
-    }
     let blocked = crate::threats::blocking(config);
     if !blocked.is_empty() {
         let feeds: Vec<String> = blocked
@@ -366,21 +347,10 @@ fn reputation(config: &Config) -> Vec<Decision> {
 }
 
 /// What the resolver refuses as a threat, and what it never refuses
-/// (decision 0089): the feeds the project's use allows, the names the
-/// machine needs itself, and the names the project lets through on every
-/// machine -- or that the project turned it all off.
+/// (decision 0089): the project's feeds of names and addresses, the names
+/// the machine needs itself, and the names the project lets through on
+/// every machine.
 fn threats(config: &Config) -> Vec<Decision> {
-    if let Some(off) = crate::threats::turned_off(config) {
-        return vec![Decision {
-            about: "threats",
-            decided: "nothing is refused as a threat: no feed is fetched".to_owned(),
-            because: format!(
-                "the project turns the protection off (dns.threat_protection, line {} of its \
-                 file), a risk it acknowledges",
-                off.defined.line()
-            ),
-        }];
-    }
     let Some(protection) = crate::threats::of(config) else {
         return Vec::new();
     };
@@ -389,37 +359,27 @@ fn threats(config: &Config) -> Vec<Decision> {
         .iter()
         .map(|feed| format!("{} ({})", feed.provider(), feed.terms()))
         .collect();
-    let keyed = protection.feeds.iter().any(|feed| feed.keyed());
-    let given = config
-        .dns
+    let line = config
+        .threats
         .as_ref()
-        .is_some_and(|dns| dns.value.feeds_key.is_some());
-    let usage = config.usage();
-    let said = config.usage.as_ref().map_or_else(
-        || "the project's file says nothing of its use, which is taken to be commercial".to_owned(),
-        |written| {
-            format!(
-                "the project's use is {usage}, at line {}",
-                written.defined.line()
-            )
-        },
-    );
-    let because = match (usage, keyed) {
-        (atomos_feeds::feed::Use::Commercial, _) => format!(
-            "{said}: URLhaus and ThreatFox are free for not-for-profit use, or under Spamhaus's \
-             licence, and fetched where the project's `use` says so and the machine gives \
-             abuse.ch's key (`dns.feeds_key`)"
-        ),
-        (_, true) => format!("{said}, and abuse.ch's key is given"),
-        (_, false) if given => format!(
-            "{said}; abuse.ch's key is given from the vault, which a TPM opens, and the \
-             installer that seals it to the machine is not built: URLhaus and ThreatFox wait \
-             for it"
-        ),
-        (_, false) => format!(
-            "{said}, and URLhaus and ThreatFox need abuse.ch's key, which `dns.feeds_key` does \
-             not give"
-        ),
+        .map_or(0, |threats| threats.defined.line());
+    let waiting = !crate::threats::keys(config).is_empty() && !crate::threats::key_at_boot(config);
+    let because = if waiting {
+        format!(
+            "this machine resolves upstream, and the project takes them (`threats`, line {line} \
+             of its file); a feed's key is given from the vault, which nothing opens at boot \
+             yet: the keyed feeds wait for the installer that seals it"
+        )
+    } else {
+        format!(
+            "this machine resolves upstream, and the project takes them (`threats`, line {line} \
+             of its file)"
+        )
+    };
+    let decided = if feeds.is_empty() {
+        "nothing: the project takes no feed of names or addresses".to_owned()
+    } else {
+        format!("refused as the feeds list them: {}", feeds.join(", "))
     };
     let names: Vec<&str> = protection
         .passed
@@ -429,7 +389,7 @@ fn threats(config: &Config) -> Vec<Decision> {
     let mut out = vec![
         Decision {
             about: "threats",
-            decided: format!("refused as the feeds list them: {}", feeds.join(", ")),
+            decided,
             because,
         },
         Decision {
@@ -572,17 +532,45 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
     ]
 }
 
+/// How the resolver asks the resolvers upstream (M3.55): over TLS on port
+/// 853, under the name they prove -- written, or following from resolvers
+/// atomos knows ([`crate::schema::dns::KNOWN`]) -- or in the clear where
+/// `tls_name: none` says so.
+fn upstream(config: &Config) -> Option<Decision> {
+    let dns = &config.dns.as_ref()?.value;
+    let first = dns.upstream.first()?;
+    if let Some(clear) = dns.in_the_clear() {
+        return Some(Decision {
+            about: "upstream",
+            decided: "asked in the clear, on port 53".to_owned(),
+            because: format!(
+                "`dns.tls_name: none` at line {} says so",
+                clear.defined.line()
+            ),
+        });
+    }
+    let name = dns.proven_name()?;
+    let because = match &dns.tls_name {
+        Some(written) => format!("`dns.tls_name` at line {}", written.defined.line()),
+        None => format!(
+            "every resolver `dns.upstream` names, from line {}, is one atomos knows, and all \
+             prove that name",
+            first.defined.line()
+        ),
+    };
+    Some(Decision {
+        about: "upstream",
+        decided: format!("asked over TLS on port 853, as {}", name.value),
+        because,
+    })
+}
+
 /// Whether anything the machine writes outlives a boot, and where: a property
 /// of the configuration, not of the delivery (Q-063, Q-114) -- its pools.
 fn persistence(config: &Config) -> Decision {
-    let target = config.target_or_default();
-    let named = if config.target.is_some() {
-        format!("`target: {}`", target.word())
-    } else {
-        "an installation, which is the default target,".to_owned()
-    };
-    let first = config.pools.first();
-    if let Some(pool) = first.filter(|_| config.is_persistent()) {
+    let target = config.target.value;
+    let named = format!("`target: {}`", target.word());
+    if let Some(pool) = config.state_holder().filter(|_| config.is_persistent()) {
         let on = if target == Target::Vm {
             "a data partition the build makes for it"
         } else {
@@ -615,7 +603,7 @@ fn persistence(config: &Config) -> Decision {
 }
 
 /// Where the machine's services keep what outlives a start (decision 0094):
-/// on the first pool, each place a dataset of its own; without a
+/// on the state pool, each place a dataset of its own; without a
 /// pool, in memory and lost at every start, by design; and the last version
 /// proven and marked good, where the machine takes updates, in its TPM.
 fn state(config: &Config) -> Vec<Decision> {
@@ -681,44 +669,25 @@ fn filesystem(config: &Config) -> Option<Decision> {
     })
 }
 
-/// How much of the memory ZFS's cache, the ARC, may hold, for a machine
-/// with a pool (decision 0054): never written.
-fn arc(config: &Config) -> Option<Decision> {
-    let share = crate::schema::storage::ARC_SHARE;
-    config.is_persistent().then(|| Decision {
-        about: "arc",
-        decided: format!("at most {share} % of the memory"),
-        because: "half the memory caches the pools, and half is left to what the machine runs, \
-                  whose own caches a cache that grows into all of it would push out"
-            .to_owned(),
-    })
-}
-
-/// Where the journal is kept, for how long and how much of it (Q-136).
+/// Where the journal is kept, and how much of it (Q-136): on the pool that
+/// holds the machine's state, at most a tenth of it -- atomos's standard --
+/// or in memory, for as long as `journal.keep` says.
 fn journal(config: &Config) -> Decision {
-    let written = config.journal.as_ref().map(|journal| &journal.value);
     let days = config.journal_keeps();
-    let how_long = if written.is_some_and(|journal| journal.keep.is_some()) {
-        format!("the {days} days are what `journal.keep` says")
-    } else {
-        format!("the {days} days are atomos's own, as `journal.keep` is not written")
-    };
+    let how_long = format!(
+        "`journal.keep` says {days} days, line {}",
+        config.journal.value.keep.defined.line()
+    );
     match config.journal_pool() {
         Some(pool) => Decision {
             about: "journal",
             decided: format!(
-                "kept on the pool {}, {days} days, {}",
-                pool.name.value,
-                written
-                    .and_then(|journal| journal.size.as_ref())
-                    .map_or_else(
-                        || "a tenth of the pool at most".to_owned(),
-                        |size| format!("at most {}", size.value)
-                    )
+                "kept on the pool {}, a tenth of it at most, {days} days",
+                pool.name.value
             ),
             because: format!(
-                "it is the first pool, and the journal has a dataset of its own there; \
-                 {how_long}"
+                "it is the pool that holds the machine's state, and the journal has a dataset of \
+                 its own there, which atomos's standard bounds; {how_long}"
             ),
         },
         None => Decision {
@@ -726,38 +695,6 @@ fn journal(config: &Config) -> Decision {
             decided: format!("in memory, at most 64 MiB, {days} days"),
             because: format!("no pool is declared, so it is lost at every boot; {how_long}"),
         },
-    }
-}
-
-/// Where the clock comes from, and how its servers prove who they are
-/// (Q-150).
-fn clock(config: &Config) -> Decision {
-    let Some(time) = config.time.as_ref().map(|time| &time.value) else {
-        return Decision {
-            about: "clock",
-            decided: format!(
-                "kept from {}, over NTS",
-                crate::schema::time::SERVERS.join(", ")
-            ),
-            because: "`time.servers` is not written: two servers each of PTB's and Netnod's, \
-                      which keep Germany's and Sweden's legal time, so that one that lies is \
-                      outvoted"
-                .to_owned(),
-        };
-    };
-    let servers: Vec<&str> = time
-        .servers
-        .iter()
-        .map(|server| server.value.as_str())
-        .collect();
-    let line = time
-        .servers
-        .first()
-        .map_or(0, |server| server.defined.line());
-    Decision {
-        about: "clock",
-        decided: format!("kept from {}, over NTS", servers.join(", ")),
-        because: format!("`time.servers` names them at line {line}"),
     }
 }
 
@@ -1085,37 +1022,10 @@ fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
     })
 }
 
-/// The networks the receiver of pushed versions answers on, where the
-/// machine's file names none (decision 0098): derived, and so said -- on a
-/// single machine of a project that admits an administrator, on a network
-/// at least.
-fn pushed_from(config: &Config) -> Option<Decision> {
-    config.published.as_ref()?;
-    if config.updates.is_some() || config.device_of().is_some() || config.networks.is_empty() {
-        return None;
-    }
-    let networks = config.pushed_from();
-    let decided = if networks.is_empty() {
-        "no network reaches the receiver of pushed versions: versions by stick alone".to_owned()
-    } else {
-        format!(
-            "the receiver of pushed versions answers on {}",
-            networks.join(", ")
-        )
-    };
-    Some(Decision {
-        about: "pushed from",
-        decided,
-        because: "the networks the project runs that the machine is on, but one the internet \
-                  reaches into or one whose clients are kept apart, as `updates.reachable_from` \
-                  names none (decision 0098)"
-            .to_owned(),
-    })
-}
-
-/// What a build produces, when the configuration does not say.
+/// What a build produces of an installation, which no file writes: its
+/// UKI, which the machine boots, and what its `outputs` add.
 fn output(config: &Config) -> Option<Decision> {
-    if !config.outputs.is_empty() {
+    if config.target.value != Target::Installation {
         return None;
     }
     let made: Vec<&str> = config.artefacts().iter().map(|a| a.word()).collect();
@@ -1123,11 +1033,9 @@ fn output(config: &Config) -> Option<Decision> {
         about: "outputs",
         decided: made.join(", "),
         because: format!(
-            "`outputs` is not written, and a {} is booted from that",
-            match config.target_or_default() {
-                Target::Vm => "virtual machine",
-                Target::Installation => "machine",
-            }
+            "`target: installation`, line {}: an installation boots its UKI, which the \
+             installer lays onto the machine's disks",
+            config.target.defined.line()
         ),
     })
 }

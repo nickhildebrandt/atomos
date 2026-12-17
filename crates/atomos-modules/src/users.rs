@@ -153,7 +153,7 @@ impl Module for Users {
                             "person"
                         },
                     )
-                    .with("shell", user.shell_or_default())
+                    .with("shell", user.login_shell())
                     .with(
                         "id",
                         planned

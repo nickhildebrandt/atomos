@@ -53,8 +53,9 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # What a kept domain is, as the configuration says it: the provider's tests
-# stand for the one the machine keeps it with.
-atomos-config = { workspace = true }
+# stand for the one the machine keeps it with -- every choice a test leaves
+# out written as recommended (decision 0100).
+atomos-config = { workspace = true, features = ["recommended"] }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { workspace = true }

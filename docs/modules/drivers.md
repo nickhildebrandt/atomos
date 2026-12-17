@@ -195,9 +195,11 @@ a minute, after which the machine joins again within twenty seconds
 - **`nvidia_graphics` is nouveau.** NVIDIA's own driver is built on the machine
   with DKMS, and the signing key and per-machine firmware enrolment it would
   need under signed-only module loading were judged not worth it.
-- **A wireless card at a site whose clock is UTC transmits under `00`.** `UTC`
-  names no country; give the site its zone, or its `country` when the zone is
-  not where the machine is.
+- **A radio needs its site's country.** It is taken from the site's zone
+  where tzdata's `zone1970.tab` names one country for it; a zone several
+  countries keep -- `Europe/Berlin` is Germany's, Denmark's, Norway's,
+  Sweden's and Svalbard's -- or `UTC`, which names none, is refused until the
+  site writes its `country`. Never guessed from the locale.
 - **A site's `country` is written in capitals.** `de` is refused, because it
   is also a language.
 - **A category named twice is refused.** It installs nothing extra, so a repeat

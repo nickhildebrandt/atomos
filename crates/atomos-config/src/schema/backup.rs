@@ -22,8 +22,8 @@ use super::at;
 use super::units::Duration;
 use crate::error::{Error, Location};
 
-/// How often a machine is backed up where the project says nothing: every
-/// day.
+/// How often atomos recommends a machine is backed up, in days: every day
+/// -- the most data a loss may cost.
 pub const EVERY_DAYS: u64 = 1;
 
 /// The longest a machine may go between two backups, in days: systemd counts
@@ -31,9 +31,9 @@ pub const EVERY_DAYS: u64 = 1;
 /// start 30 days after its first at the most.
 pub const LONGEST_DAYS: u64 = 30;
 
-/// How long a hub keeps a backup where the project says nothing: 90 days, a
-/// quarter -- longer than an intrusion commonly goes unseen before the data
-/// it encrypted is missed.
+/// How long atomos recommends a hub keeps a backup, in days: 90, a quarter
+/// -- longer than an intrusion commonly goes unseen before the data it
+/// encrypted is missed.
 pub const KEEP_DAYS: u64 = 90;
 
 /// The longest a hub may keep a backup, in days: ten years, the longest
@@ -502,51 +502,25 @@ pub fn calendar(days: u64) -> String {
 pub enum Holds {
     /// The backups of its site's machines: its machine is the site's hub.
     Backups,
-}
-
-impl Holds {
-    /// The word the file writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Backups => "backups",
-        }
-    }
+    /// The machine's own state -- its journal, its runtime vault, what its
+    /// services keep -- where it has several pools: a choice, written on
+    /// one of them (Q-518). On a machine with one pool, its state is there,
+    /// which follows.
+    State,
 }
 
 /// The project's `backup`: how often its machines are backed up, and how
-/// long a hub keeps what it received. Settings, each with its default.
+/// long a hub keeps what it received -- choices, each written where a pool
+/// of the project holds backups (Q-518).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// How often: a duration in whole days, `1d` unless written.
+    /// How often: a duration in whole days.
     #[serde(default)]
     pub every: Option<Spanned<Duration>>,
-    /// How long a hub keeps a backup: a duration in whole days, `90d`
-    /// unless written.
+    /// How long a hub keeps a backup: a duration in whole days.
     #[serde(default)]
     pub keep: Option<Spanned<Duration>>,
-}
-
-impl Settings {
-    /// How many days apart a machine is backed up: written, or every day.
-    #[must_use]
-    pub fn days(&self) -> u64 {
-        days_of(self.every.as_ref(), EVERY_DAYS)
-    }
-
-    /// How many days a hub keeps a backup: written, or [`KEEP_DAYS`].
-    #[must_use]
-    pub fn kept(&self) -> u64 {
-        days_of(self.keep.as_ref(), KEEP_DAYS)
-    }
-}
-
-/// The whole days `written` says, or `default`.
-fn days_of(written: Option<&Spanned<Duration>>, default: u64) -> u64 {
-    written
-        .and_then(|duration| duration.value.whole_days())
-        .unwrap_or(default)
 }
 
 /// The project's `backup` on its own terms: `every` a whole number of days
@@ -576,7 +550,10 @@ pub fn validate_settings(path: &str, settings: &Settings) -> Result<(), Error> {
         ));
     }
     if let Some(keep) = &settings.keep {
-        let every = settings.days();
+        let every = settings
+            .every
+            .as_ref()
+            .map_or(1, |every| every.value.days());
         if !keep
             .value
             .whole_days()
@@ -608,10 +585,10 @@ pub struct Backup {
     pub every: u64,
     /// How many days a hub keeps a backup.
     pub keep: u64,
-    /// Where `backup.every` is written in the project file, if it is.
-    pub every_at: Option<Location>,
-    /// Where `backup.keep` is written in the project file, if it is.
-    pub keep_at: Option<Location>,
+    /// Where `backup.every` is written in the project file.
+    pub every_at: Location,
+    /// Where `backup.keep` is written in the project file.
+    pub keep_at: Location,
     /// The hub the machine is backed up to: none for a hub, whose own data
     /// never goes to itself.
     pub to: Option<Hub>,
@@ -737,8 +714,8 @@ pub fn invalid(
 #[cfg(test)]
 mod tests {
     use super::{
-        Holds, Order, Settings, calendar, host_entry, is_moment, pull_entry, receive_account,
-        restore_entry, signer_entry,
+        Order, calendar, host_entry, is_moment, pull_entry, receive_account, restore_entry,
+        signer_entry,
     };
 
     #[test]
@@ -755,7 +732,6 @@ mod tests {
         assert_eq!(restore_entry("files"), "backup_restore_files");
         assert_eq!(signer_entry("files"), "backup_signer_files");
         assert_eq!(receive_account(2), "atomos-receive-2");
-        assert_eq!(Holds::Backups.word(), "backups");
     }
 
     #[test]
@@ -800,14 +776,5 @@ mod tests {
             let told = atomos_journal::said(&Order::read(line).expect_err(line));
             assert!(told.contains(why), "{line}: {told}");
         }
-    }
-
-    #[test]
-    fn unwritten_settings_are_a_backup_every_day_kept_for_ninety() {
-        let settings: Settings = serde_saphyr::from_str("{}").expect("settings");
-        assert_eq!((settings.days(), settings.kept()), (1, 90));
-        let settings: Settings =
-            serde_saphyr::from_str("every: 7d\nkeep: 365d\n").expect("settings");
-        assert_eq!((settings.days(), settings.kept()), (7, 365));
     }
 }

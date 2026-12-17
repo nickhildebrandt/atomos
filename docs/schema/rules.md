@@ -252,7 +252,7 @@ named for what a field does:
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
 | **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `time.servers`, `threats`, `backup.every` and `backup.keep` |
-| **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections` |
+| **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |
 | **narrowing** | Nothing | a route's `ports`, an allowance's `networks` (D3) |
@@ -267,7 +267,9 @@ write and sign -- the administrators, the recovery key -- is a *record*,
 never written by hand. A key the language once had and whose function left
 it altogether -- `postgres`, when PostgreSQL went to CloudNativePG in k3s
 (Q-362); `client_groups`, when atomos came to manage networks alone (the
-owner, 2026-12-16); `use`, when every free feed became recommended (Q-496, Q-518);
+owner, 2026-12-16); `use`, `feeds_key` and the two `threat_protection`
+switches, when every free feed became recommended and the project's
+`threats` the one list (Q-496, Q-518);
 `journal.size` and `dyndns.every`, when each became a bound of the
 standard (Q-518) -- is *removed*: never written, so its absence is nothing,
 and written it is refused at its line, naming the decision that took it
@@ -416,16 +418,16 @@ And, for every field:
   arrive -- is its own file's. Nothing is inherited or overridden: a
   choice whose home is the project is refused in a machine's file.
 
-**Where the reader stands.** These rules are decided, and the reader does
-not hold all of them yet. Until M3.54 rebuilds it, atomos still fills in a
-value where a choice is not written -- the defaults [the table](fields.md)
-names, under its kinds `choice`, `derived`, `tuning` and `settings`, which
-are the reader's as it stands -- and `validate` prints each among its
-decisions. M3.54 makes every choice required where it applies and removes
-the fields this section names as removed; M3.56 holds the reader to the
-classes; M3.57 brings every example, fixture and listing to them; M3.59
-generates the table from the schema. What is built from now on is built to
-the rules above.
+**Where the reader stands.** Since M3.54 the reader holds D7: every
+choice is required where it applies, and `validate` refuses all that are
+missing at once (`choice-not-written`), each with the line to copy, after
+which line of which file, what atomos recommends and why; nothing fills one
+in. The fields this section names as removed are refused at their line.
+[The table](fields.md) still names some kinds the reader had before --
+`derived`, `tuning` and `settings` -- beside the rulebook's; M3.56 holds
+the reader to the classes, M3.57 brings every example, fixture and listing
+to them, and M3.59 generates the table from the schema. What is built from
+now on is built to the rules above.
 
 ## References
 

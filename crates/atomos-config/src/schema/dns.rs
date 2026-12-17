@@ -23,30 +23,31 @@
 //! answers on unchecked -- a field, never a mode -- and every build that has
 //! it warns ([`crate::warnings::DNS_WITHOUT_DNSSEC`]).
 //!
-//! **Asked over TLS, where the resolvers prove a name** (M5.4): `tls_name` names
-//! the name the resolvers prove with their certificates -- one provider's
-//! pair answers as one name -- and every question then goes to port 853 over
-//! TLS 1.3 alone, which nobody on the way reads or changes. Absent, the
-//! resolvers are asked as DNS always was, in the clear, and DNSSEC is what
-//! holds the answers.
+//! **Asked over TLS, never in the clear** (M5.4, M3.55): every question goes
+//! to port 853 over TLS 1.3 alone, which nobody on the way reads or
+//! changes, to resolvers that prove a name with their certificates -- one
+//! provider's pair answers as one name. The name is a fact of the
+//! resolvers: derived where atomos knows them ([`KNOWN`]: Quad9, Cloudflare,
+//! DNS4EU and Google, the owner's of 2026-12-15) and said; written as
+//! `tls_name` otherwise, which is then required. Asked in the clear is the
+//! deviation `tls_name: none`, a weakening acknowledged as
+//! [`crate::warnings::DNS_IN_THE_CLEAR`] -- a resolver of a network of
+//! somebody's own that speaks no TLS -- where DNSSEC alone holds the signed
+//! answers (Q-518, decision 0100).
 //!
 //! **Answers checked against security lists** (decision 0089): the resolver
 //! refuses a name a feed of the catalogue lists as malware's, phishing's or
 //! a botnet's -- never an advertiser's -- and says each refusal in the
 //! journal. `allowances` lets a name through, for the networks it names,
 //! with the reason it is safe; the project's own `dns.allowances` lets one
-//! through on every machine of it. `feeds_key`
-//! is abuse.ch's key, which two of the feeds need and which a project whose
-//! `use` is `not_for_profit` or `licensed` may give. Only the project turns
-//! the protection off (`dns.threat_protection: false`, [`ProjectDns`]), and
-//! only with an acknowledgement: a risk accepted, said at every build.
+//! through on every machine of it. Which feeds, and a keyed feed's key, the
+//! project's `threats` says ([`super::threats`]).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use super::removed::{ClientGroups, Removed};
-use super::vault_ref::VaultRef;
+use super::removed::{ClientGroups, FeedsKey, Removed, ThreatProtection};
 use crate::error::Error;
 
 /// How many resolvers a machine that serves DNS needs.
@@ -54,6 +55,45 @@ use crate::error::Error;
 /// Not a minimum that could be raised by configuration: it is the number below
 /// which the answer stops being an answer.
 pub const RESILIENT: usize = 2;
+
+/// What `tls_name` is written as where the resolvers are asked in the
+/// clear: the deviation from the standard, acknowledged.
+pub const IN_THE_CLEAR: &str = "none";
+
+/// The resolvers atomos knows, each address with the name its certificate
+/// proves over TLS, as each provider publishes them: Quad9's
+/// (<https://quad9.net/service/service-addresses-and-features/>),
+/// Cloudflare's (<https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-tls/>),
+/// DNS4EU's (<https://www.joindns4.eu/for-public>) and Google's
+/// (<https://developers.google.com/speed/public-dns/docs/dns-over-tls>).
+/// Where every resolver a machine names is one of these, and all prove one
+/// name, `tls_name` follows and is not written.
+pub const KNOWN: &[(&str, &str)] = &[
+    ("9.9.9.9", "dns.quad9.net"),
+    ("149.112.112.112", "dns.quad9.net"),
+    ("9.9.9.10", "dns10.quad9.net"),
+    ("149.112.112.10", "dns10.quad9.net"),
+    ("9.9.9.11", "dns11.quad9.net"),
+    ("149.112.112.11", "dns11.quad9.net"),
+    ("1.1.1.1", "cloudflare-dns.com"),
+    ("1.0.0.1", "cloudflare-dns.com"),
+    ("1.1.1.2", "security.cloudflare-dns.com"),
+    ("1.0.0.2", "security.cloudflare-dns.com"),
+    ("1.1.1.3", "family.cloudflare-dns.com"),
+    ("1.0.0.3", "family.cloudflare-dns.com"),
+    ("86.54.11.1", "protective.joindns4.eu"),
+    ("86.54.11.201", "protective.joindns4.eu"),
+    ("86.54.11.12", "child.joindns4.eu"),
+    ("86.54.11.212", "child.joindns4.eu"),
+    ("86.54.11.13", "noads.joindns4.eu"),
+    ("86.54.11.213", "noads.joindns4.eu"),
+    ("86.54.11.11", "child-noads.joindns4.eu"),
+    ("86.54.11.211", "child-noads.joindns4.eu"),
+    ("86.54.11.100", "unfiltered.joindns4.eu"),
+    ("86.54.11.200", "unfiltered.joindns4.eu"),
+    ("8.8.8.8", "dns.google"),
+    ("8.8.4.4", "dns.google"),
+];
 
 /// Where queries go that this machine cannot answer itself.
 #[derive(Debug, Deserialize)]
@@ -65,13 +105,16 @@ pub struct Dns {
 
     /// `false`: answers are passed on without their signatures checked, and
     /// the build warns (Q-151, Q-220). Absent means every answer is checked
-    /// against the root's keys before this machine passes it on.
+    /// against the root's keys before this machine passes it on, the
+    /// standard; `true` written states the standard, and is refused.
     #[serde(default)]
     pub dnssec: Option<Spanned<bool>>,
 
-    /// The name the resolvers prove with their certificates, where they are
-    /// asked over TLS (DNS over TLS, RFC 7858): `dns.quad9.net`. Absent, they
-    /// are asked in the clear.
+    /// The name the resolvers prove with their certificates, as they are
+    /// asked over TLS (DNS over TLS, RFC 7858): `dns.quad9.net` -- a fact of
+    /// the resolvers, derived where atomos knows them ([`KNOWN`]), required
+    /// otherwise; [`IN_THE_CLEAR`] for resolvers asked in the clear, a
+    /// weakening. Read it through [`Dns::proven_name`].
     #[serde(default)]
     pub tls_name: Option<Spanned<String>>,
 
@@ -83,12 +126,9 @@ pub struct Dns {
     #[serde(default)]
     pub allowances: Vec<Allowance>,
 
-    /// abuse.ch's key (its Auth-Key), from the vault, with which URLhaus and
-    /// ThreatFox are fetched beside Feodo Tracker: for a project whose `use`
-    /// is `not_for_profit`, or `licensed` (decision 0089). Absent, the feeds
-    /// that need none.
+    /// abuse.ch's key: removed, and refused where written ([`FeedsKey`]).
     #[serde(default)]
-    pub feeds_key: Option<Spanned<VaultRef>>,
+    pub feeds_key: Removed<FeedsKey>,
 }
 
 /// The project's `dns` block: what holds for the resolver of every machine
@@ -103,50 +143,10 @@ pub struct ProjectDns {
     #[serde(default)]
     pub allowances: Vec<Allowance>,
 
-    /// `false`: no machine of the project refuses what the threat feeds
-    /// list -- a build error until the project acknowledges
-    /// `threat-protection-off`, a risk accepted. Absent or `true`, every
-    /// machine that asks upstream is protected.
+    /// The threat protection's switch: removed, and refused where written
+    /// ([`ThreatProtection`]).
     #[serde(default)]
-    pub threat_protection: Option<Spanned<bool>>,
-}
-
-/// What a project uses its machines for, as its file says it in `use`: what
-/// the threat feeds' terms are held to (decision 0089).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Usage {
-    /// A company's, the default where the file says nothing: the safe
-    /// reading of a licence.
-    Commercial,
-    /// A home's, a club's or a charity's.
-    NotForProfit,
-    /// A company's that holds a commercial licence of abuse.ch's data,
-    /// which Spamhaus sells.
-    Licensed,
-}
-
-impl Usage {
-    /// The use, as the feeds' terms are held to it.
-    #[must_use]
-    pub fn of_the_feeds(self) -> atomos_feeds::feed::Use {
-        match self {
-            Self::Commercial => atomos_feeds::feed::Use::Commercial,
-            Self::NotForProfit => atomos_feeds::feed::Use::NotForProfit,
-            Self::Licensed => atomos_feeds::feed::Use::Licensed,
-        }
-    }
-}
-
-impl ProjectDns {
-    /// Whether every machine of the project that asks upstream refuses what
-    /// the threat feeds list: unless `threat_protection` says `false`.
-    #[must_use]
-    pub fn protects(&self) -> bool {
-        self.threat_protection
-            .as_ref()
-            .is_none_or(|protection| protection.value)
-    }
+    pub threat_protection: Removed<ThreatProtection>,
 }
 
 /// A name the threat feeds never block, for whom, and why: a machine's,
@@ -170,10 +170,55 @@ pub struct Allowance {
 }
 
 impl Dns {
-    /// Whether every answer is checked before it is passed on.
+    /// Whether every answer is checked before it is passed on: unless
+    /// `dnssec: false` deviates from the standard.
     #[must_use]
     pub fn validates(&self) -> bool {
         self.dnssec.as_ref().is_none_or(|dnssec| dnssec.value)
+    }
+
+    /// The name the resolvers prove over TLS, which every question is asked
+    /// under on port 853: written, or derived from the resolvers where
+    /// atomos knows them all and they prove one name ([`KNOWN`]) -- then at
+    /// the first resolver's line. None where `tls_name: none` asks them in
+    /// the clear, and where it is neither written nor derived, which the
+    /// check of the file refuses.
+    #[must_use]
+    pub fn proven_name(&self) -> Option<Spanned<String>> {
+        match &self.tls_name {
+            Some(written) if written.value == IN_THE_CLEAR => None,
+            Some(written) => Some(written.clone()),
+            None => {
+                let first = self.upstream.first()?;
+                Some(Spanned::new(
+                    self.known_name()?.to_owned(),
+                    first.referenced,
+                    first.defined,
+                ))
+            }
+        }
+    }
+
+    /// Where `tls_name: none` asks the resolvers in the clear: its line.
+    #[must_use]
+    pub fn in_the_clear(&self) -> Option<&Spanned<String>> {
+        self.tls_name
+            .as_ref()
+            .filter(|written| written.value == IN_THE_CLEAR)
+    }
+
+    /// The one name every resolver this block names proves, where atomos
+    /// knows them all ([`KNOWN`]).
+    #[must_use]
+    pub fn known_name(&self) -> Option<&'static str> {
+        let mut names = self.upstream.iter().map(|resolver| {
+            KNOWN
+                .iter()
+                .find(|(address, _)| *address == resolver.value)
+                .map(|(_, name)| *name)
+        });
+        let first = names.next()??;
+        names.all(|name| name == Some(first)).then_some(first)
     }
 
     /// Whether every resolver is on the internet rather than on a network of
@@ -255,13 +300,78 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
     for resolver in &dns.upstream {
         validate_one(path, resolver)?;
     }
-    if let Some(name) = &dns.tls_name {
-        validate_tls(path, name)?;
-    }
-    if let Some(key) = &dns.feeds_key {
-        super::vault_ref::validate(path, "dns.feeds_key", key)?;
+    proven(path, block)?;
+    if let Some(dnssec) = dns.dnssec.as_ref().filter(|dnssec| dnssec.value) {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(dnssec),
+            field: "dns.dnssec".to_owned(),
+            problem: "the standard written: every answer is checked without it".to_owned(),
+            expected: "no `dnssec`, or `dnssec: false` to pass answers on unchecked".to_owned(),
+            found: "dnssec: true".to_owned(),
+            remedy: "take it out: atomos's standard is written only to depart from it (Q-518, \
+                     decision 0100)"
+                .to_owned(),
+        }
+        .at());
     }
     validate_allowances(path, "dns.allowances", &dns.allowances)
+}
+
+/// The name the resolvers prove over TLS, which every question is asked
+/// under: written, a name or `none`; or derived where atomos knows every
+/// resolver ([`KNOWN`]) -- and a name written there that is not theirs is
+/// refused, as a question asked under it would be refused by them.
+fn proven(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
+    let dns = &block.value;
+    let known = dns.known_name();
+    match (&dns.tls_name, known) {
+        (Some(written), _) if written.value == IN_THE_CLEAR => Ok(()),
+        (Some(written), Some(known)) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(written),
+            field: "dns.tls_name".to_owned(),
+            problem: if written.value == known {
+                format!("{known} follows from the resolvers, which atomos knows")
+            } else {
+                format!("not the name these resolvers prove: {known}")
+            },
+            expected: "no tls_name, as the name follows from the resolvers".to_owned(),
+            found: format!("{:?}", written.value),
+            remedy: format!(
+                "the resolvers named are ones atomos knows, whose certificates prove {known} \
+                 and no other name: take tls_name out (decision 0100)"
+            ),
+        }
+        .at()),
+        (Some(written), _) => validate_tls(path, written),
+        (None, Some(_)) => Ok(()),
+        (None, None) => {
+            let first = dns.upstream.first().map_or_else(|| at(block), at);
+            Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: first,
+                field: "dns.tls_name".to_owned(),
+                problem: "the name the resolvers prove over TLS is not written, and atomos does \
+                          not know these resolvers"
+                    .to_owned(),
+                expected: "tls_name: the name their certificates prove, such as \
+                           dns.example.net"
+                    .to_owned(),
+                found: dns
+                    .upstream
+                    .iter()
+                    .map(|resolver| resolver.value.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                remedy: "every question goes to the resolvers over TLS, so that nobody on the \
+                         way reads or changes it: write the name they prove; `tls_name: none` \
+                         asks them in the clear, a weakening acknowledged as dns-in-the-clear"
+                    .to_owned(),
+            }
+            .at())
+        }
+    }
 }
 
 /// The project's block: its allowances, as a machine's are held, each

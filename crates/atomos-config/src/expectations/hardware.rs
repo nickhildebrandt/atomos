@@ -86,18 +86,13 @@ pub(super) fn derive(
             // different answer.
             // Its origin is the override where there is one, because that is
             // the line a wrong country is fixed on.
-            // Another country asked for, as a user may, and the configured
+            // Another country asked for, as a user may -- the world domain,
+            // which a machine with a radio is never in: its site's zone or
+            // its site's `country` names one (Q-518) -- and the configured
             // one again.
             Hardware::Wifi => out.push(Expectation {
                 breaker: Breaker::Commands {
-                    breaks: format!(
-                        "iw reg set {}",
-                        if country == crate::country::WORLD {
-                            "US"
-                        } else {
-                            crate::country::WORLD
-                        }
-                    ),
+                    breaks: format!("iw reg set {}", crate::country::WORLD),
                     mends: format!("iw reg set {country}"),
                 },
                 id: "hardware:wifi/country".to_owned(),

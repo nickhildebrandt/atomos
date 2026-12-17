@@ -332,7 +332,7 @@ fn the_image_says_how_it_reaches_its_machine() {
     for (source, expected) in [
         ("", "installation\n"),
         ("target: installation\n", "installation\n"),
-        ("target: vm\n", "vm\n"),
+        ("target: vm\noutputs: [qcow2]\n", "vm\n"),
     ] {
         let image = build_on_debian(source);
         assert_eq!(
@@ -364,5 +364,8 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
             .expect("the step")
             .key
     };
-    assert_ne!(key("target: installation\n"), key("target: vm\n"));
+    assert_ne!(
+        key("target: installation\n"),
+        key("target: vm\noutputs: [qcow2]\n")
+    );
 }

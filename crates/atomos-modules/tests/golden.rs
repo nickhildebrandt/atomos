@@ -46,7 +46,7 @@ fn timezone_writes_its_goldens() {
 fn time_writes_its_goldens() {
     // A virtual machine's clock (round 16, M5.7): the hypervisor's first,
     // where that is KVM, and the unit that hands it to chrony.
-    built("target: vm\n").golden("time", "time/kvm-guest");
+    built("target: vm\noutputs: [qcow2]\n").golden("time", "time/kvm-guest");
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn updates_writes_its_goldens() {
     // Every machine, each on a disk with its slots (decisions 0061 and
     // 0063), the virtual machine's among them.
     built("").golden("updates", "updates/on-a-disk");
-    let virtual_machine = built("target: vm\n");
+    let virtual_machine = built("target: vm\noutputs: [qcow2]\n");
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 
@@ -110,6 +110,11 @@ fn pushed_to() -> atomos_config::schema::Config {
         }),
         brake: atomos_brake::limits::Limits::default(),
     });
+    // The network versions are pushed from, as the machine's file writes it.
+    config.updates =
+        atomos_config::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+            .expect("it reads")
+            .updates;
     config
 }
 
@@ -249,8 +254,7 @@ fn dyndns_writes_its_goldens() {
     .golden("dyndns", "dyndns/rfc2136");
     let behind = "networks:\n  - network: lan\nvault:\n  unlock: passphrase\ndyndns:\n  \
                   dyndns2: https://dyndns.example.net/nic/update\n  username: office\n  \
-                  password: vault:dyndns\n  address_from: https://checkip.example.net\n  every: \
-                  10min\n";
+                  password: vault:dyndns\n  address_from: https://checkip.example.net\n";
     built_on(
         "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: outbound\n",
         behind,
@@ -376,7 +380,7 @@ fn kiosk_writes_its_goldens() {
 #[test]
 fn drivers_writes_its_goldens() {
     built_on(
-        "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n",
+        "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n    country: DE\n",
         "hardware: [amd_graphics, intel_graphics, audio, wifi]\n",
     )
     .golden("drivers", "drivers/four");

@@ -26,7 +26,7 @@ const SENTINEL: &str = "__sandbox";
 
 /// A machine with PostgreSQL's server as a plain package, and nothing else
 /// that knows it: no module runs it.
-const PLAIN: &str = "target: vm\npackages:\n  - postgresql-17\n";
+const PLAIN: &str = "target: vm\noutputs: [qcow2]\npackages:\n  - postgresql-17\n";
 
 /// Where the server's programs are, by Debian's layout for its major.
 const PROGRAMS: &str = "/usr/lib/postgresql/17/bin";
@@ -61,7 +61,7 @@ fn the_plain_package_brings_programs_and_no_service() -> ExitCode {
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let config = atomos_config::project::alone("db.atomos.yaml", "db", PLAIN)
+    let config = atomos_config::recommended::alone("db.atomos.yaml", "db", PLAIN)
         .expect("the configuration reads");
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(

@@ -72,7 +72,7 @@ impl Module for Sentinel {
 
 #[test]
 fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
-    let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let mut registry = Registry::new();
     registry.add(Box::new(Sentinel)).expect("one module");
 
@@ -129,7 +129,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
     // Packages are the named exception and this configuration installs none, so
     // there is nothing here that comes from outside and changes on somebody
     // else's schedule.
-    let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let packed = || {
         let mut registry = Registry::new();
         registry.add(Box::new(Sentinel)).expect("one module");

@@ -77,6 +77,7 @@ fn a_publication_is_held_to_the_db_certificate_before_the_machine_is_reached() {
          reachable_from: [lan]\n",
     )
     .expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
     std::fs::create_dir_all(at.join("atomos.project.keys")).expect("the project's keys");
     let (_, public) = atomos_cryptography::tls::Identity::generated().expect("a key");
     std::fs::write(at.join("atomos.project.keys/receiver-gw.pem"), public)

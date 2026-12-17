@@ -410,10 +410,7 @@ fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
 
 /// The claims, for every machine: each is on a disk.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let origin = config.target.as_ref().map_or_else(
-        || Origin::defaulted("target"),
-        |target| Origin::declared("target", target.defined.line()),
-    );
+    let origin = Origin::declared("target", config.target.defined.line());
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Commands {
@@ -1352,16 +1349,20 @@ mod tests {
     /// A machine pushed to (decision 0098) whose vault opens at boot, and
     /// so gives the receiver its key: every claim of the updater's.
     fn receiving() -> crate::schema::Config {
-        // A network it provides, which the receiver answers on; and a
-        // vault opened at boot: a project that admits an administrator
+        // A network it provides, which its file names for the receiver;
+        // and a vault opened at boot: a project that admits an administrator
         // references the receiver's key in it, so that it opens for
         // something.
-        let mut config = crate::project::on(
+        let mut config = crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
              vlan: 10\n",
             "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
+        config.updates =
+            crate::project::machine("gw.atomos.yaml", "updates:\n  reachable_from: [lan]\n")
+                .expect("parses")
+                .updates;
         config.published = Some(Published {
             project: "office".to_owned(),
             at: crate::error::Location { line: 7, column: 3 },
@@ -1408,7 +1409,7 @@ mod tests {
 
     #[test]
     fn a_machine_by_stick_alone_is_claimed_to_listen_for_no_push() {
-        let source = "users:\n  - name: nick\nupdates:\n  reachable_from: []\nacknowledge:\n  \
+        let source = "users:\n  - name: nick\n    service: false\nupdates:\n  reachable_from: []\nacknowledge:\n  \
                       - warning: updates-by-stick-alone\n    because: a machine nobody reaches\n";
         let mut config = receiving();
         let pushed: Vec<String> = super::derive(&config)
@@ -1446,7 +1447,7 @@ mod tests {
         let stick = &claims[3];
         assert_eq!(
             (stick.origin.field.as_str(), stick.origin.line),
-            ("updates.reachable_from", Some(4))
+            ("updates.reachable_from", Some(5))
         );
         let Breaker::Commands { breaks, mends } = &stick.breaker else {
             panic!("{:?}", stick.breaker);
@@ -2094,7 +2095,7 @@ mod tests {
             assert_eq!(field, format!("brake.{}", class.word()));
             assert_eq!(together, format!("brake.project.{}", class.word()));
         }
-        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let mut config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         config.brake = Some(
             serde_saphyr::from_str("\n\ndeletions: [3/h, 7/d]\nproject:\n  publications: [9/h]\n")
                 .expect("it reads"),
@@ -2156,7 +2157,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_takes_updates_claims_its_writer_confined() {
-        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let mut config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let ids = |config: &crate::schema::Config| -> Vec<String> {
             super::derive(config)
                 .into_iter()

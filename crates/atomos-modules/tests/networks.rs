@@ -45,6 +45,15 @@ vault:
   unlock: passphrase
 ";
 
+/// [`GATEWAY`] asking its resolvers in the clear, as only `tls_name: none`
+/// says.
+fn in_the_clear() -> String {
+    GATEWAY.replace(
+        "upstream: [9.9.9.9, 149.112.112.112]\n",
+        "upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+    )
+}
+
 /// `source`, the gateway's file, in the project whose blocks are `project`,
 /// built.
 fn gateway(project: &str, source: &str) -> Rootfs {
@@ -190,7 +199,7 @@ fn joined(project: &str) -> String {
 }
 
 /// What the gateway's file says beside an access: a user.
-const JOINED: &str = "users:\n  - name: nick\n";
+const JOINED: &str = "users:\n  - name: nick\n    service: false\n";
 
 #[test]
 fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
@@ -714,7 +723,7 @@ const RESOLVER: &str = "/etc/unbound/unbound.conf";
 fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
     // Their network, their contract, their decision -- this module writes it
     // down and does not second-guess it.
-    let upstream = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
+    let upstream = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
     assert!(
         upstream.contains(
             "\nforward-zone:\n    name: \".\"\n    # These resolvers and nothing else: never \
@@ -847,7 +856,10 @@ fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
     let office = text(
         &common::build_on(
             PROJECT,
-            &GATEWAY.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
+            &GATEWAY.replace(
+                "upstream: [9.9.9.9, 149.112.112.112]\n",
+                "upstream: [10.0.0.53, 149.112.112.112]\n  tls_name: none\n",
+            ),
             &Nothing,
         ),
         RESOLVER,
@@ -908,16 +920,62 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     assert!(!alone.contains("respip"), "{alone}");
 }
 
-/// The gateway, asking its resolvers over TLS.
+#[test]
+fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
+    // M3.55: every resolver atomos knows, grouped by the name its
+    // certificate proves, is asked over TLS under that name without a word
+    // of the file's; one it does not know, under the name the file writes.
+    let mut proving: std::collections::BTreeMap<&str, Vec<&str>> =
+        std::collections::BTreeMap::new();
+    for (address, name) in atomos_config::schema::dns::KNOWN {
+        proving.entry(name).or_default().push(address);
+    }
+    let mut cases: Vec<(String, Vec<String>)> = proving
+        .iter()
+        .map(|(name, addresses)| {
+            (
+                format!("upstream: [{}]\n", addresses.join(", ")),
+                addresses
+                    .iter()
+                    .map(|address| format!("{address}@853#{name}"))
+                    .collect(),
+            )
+        })
+        .collect();
+    cases.push((
+        "upstream: [192.0.2.53, 192.0.2.54]\n  tls_name: dns.example.net\n".to_owned(),
+        vec![
+            "192.0.2.53@853#dns.example.net".to_owned(),
+            "192.0.2.54@853#dns.example.net".to_owned(),
+        ],
+    ));
+    for (upstream, asked) in cases {
+        let source = GATEWAY.replace("upstream: [9.9.9.9, 149.112.112.112]\n", &upstream);
+        let resolver = text(&gateway(PROJECT, &source), RESOLVER);
+        assert!(
+            resolver.contains("\n    forward-tls-upstream: yes\n"),
+            "{resolver}"
+        );
+        let forwarded: Vec<&str> = resolver
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("forward-addr: "))
+            .collect();
+        assert_eq!(forwarded, asked, "{upstream}");
+    }
+    // Only `tls_name: none` asks in the clear, which the file says in so
+    // many words, and the analysis weighs (`dns-in-the-clear`).
+    let resolver = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
+    assert!(!resolver.contains("tls"), "{resolver}");
+    assert!(
+        resolver.contains("\n    forward-addr: 9.9.9.9\n"),
+        "{resolver}"
+    );
+}
+
+/// The gateway, asking its resolvers over TLS, under the name atomos knows
+/// their certificate proves.
 fn over_tls() -> Rootfs {
-    common::build_on(
-        PROJECT,
-        &GATEWAY.replace(
-            "upstream: [9.9.9.9, 149.112.112.112]\n",
-            "upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: dns.quad9.net\n",
-        ),
-        &Nothing,
-    )
+    common::build_on(PROJECT, GATEWAY, &Nothing)
 }
 
 #[test]
@@ -936,9 +994,9 @@ fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }
-    let plain = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
-    assert!(!plain.contains("tls"), "{plain}");
-    assert!(!common::build_on(PROJECT, GATEWAY, &Nothing).exists("/etc/unbound/openssl.cnf"));
+    let plain = gateway(PROJECT, &in_the_clear());
+    assert!(!text(&plain, RESOLVER).contains("tls"));
+    assert!(!plain.exists("/etc/unbound/openssl.cnf"));
 }
 
 #[test]
@@ -1478,14 +1536,14 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
             &project,
             &shape.replace(
                 "upstream: [9.9.9.9, 149.112.112.112]\n",
-                "upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: dns.quad9.net\n",
+                "upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
             ),
         ),
         gateway(
             &project,
             &shape.replace(
                 "upstream: [9.9.9.9, 149.112.112.112]\n",
-                "upstream: [10.0.0.53, 10.0.0.54]\n  dnssec: false\n",
+                "upstream: [10.0.0.53, 10.0.0.54]\n  tls_name: none\n  dnssec: false\n",
             ),
         ),
         // A router with no way out, and one whose neighbour leases on both
@@ -1538,7 +1596,7 @@ fn every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads() {
     let (project, shape) = every_served_shape();
     let unchecked = shape.replace(
         "upstream: [9.9.9.9, 149.112.112.112]\n",
-        "upstream: [10.0.0.53, 10.0.0.54]\n  dnssec: false\n",
+        "upstream: [10.0.0.53, 10.0.0.54]\n  tls_name: none\n  dnssec: false\n",
     );
     let mut told = 0;
     for source in [&shape, &unchecked] {
@@ -2299,7 +2357,7 @@ fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
     // `--settings` for a configuration that declares no network: there is
     // nothing to bind, and no step that binds it.
     use atomos_config::machine::Machine;
-    let mut config = atomos_config::project::alone("kiosk.atomos.yaml", "kiosk", "")
+    let mut config = atomos_config::recommended::alone("kiosk.atomos.yaml", "kiosk", "")
         .expect("the fixture parses");
     config
         .bind(Machine {

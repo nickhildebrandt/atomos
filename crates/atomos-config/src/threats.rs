@@ -4,11 +4,12 @@
 //! (decision 0089): the feeds it fetches, the names it never blocks, and
 //! the names the operator lets through, for whom and why.
 //!
-//! - **The feeds** are the catalogue's ([`atomos_feeds::feed`]) whose terms
-//!   allow the project's `use`: Feodo Tracker, free for any use, always;
-//!   URLhaus and ThreatFox, free for not-for-profit use and under Spamhaus's
-//!   licence, where the project's `use` is one of those and the machine
-//!   gives abuse.ch's key. Never a list of advertising or tracking.
+//! - **The feeds** are those of the catalogue ([`atomos_feeds::feed`]) the
+//!   project's `threats` names (Q-496, Q-518, decision 0100), each under
+//!   the terms the project accepts by naming it: Feodo Tracker's and
+//!   Spamhaus's free of charge; URLhaus's and ThreatFox's with the key of
+//!   an account at abuse.ch, which the list names. Never a list of
+//!   advertising or tracking.
 //! - **The names never blocked** are derived, and nobody edits them: what
 //!   the machine and atomos need to stay themselves whatever a feed says --
 //!   the instance's domain, every name the configuration serves or reaches
@@ -23,17 +24,17 @@
 //! - **The names let through** are the machine's `dns.allowances` and the
 //!   project's, each scoped to networks, with its reason.
 //!
-//! A machine runs it wherever it runs a resolver that asks upstream: where it
-//! serves a network and its `dns` block names resolvers -- unless the
-//! project turned it off, a risk it acknowledges ([`turned_off`]). One with
-//! no way out asks nobody, and has nothing to protect a client from.
+//! A machine runs it wherever it runs a resolver that asks upstream: where
+//! its `dns` block names resolvers. One with no way out asks nobody, and has
+//! nothing to protect a client from. A free feed the project leaves out of
+//! its `threats`, or the list written empty, is a weakening the risk
+//! analysis weighs ([`left_out`]).
 //!
 //! The firewall's side (decision 0092) is derived here too, as the one
-//! fetcher keeps both: a machine that forwards for others drops what Feodo
-//! Tracker and Spamhaus's DROP list ([`blocking`]) -- unless the project
-//! turned that off, a risk it acknowledges ([`firewall_turned_off`]) -- and
-//! a machine with a service narrowed to countries fetches DB-IP's database
-//! for it ([`narrowings`]). What the fetcher fetches for all of it is
+//! fetcher keeps both: a machine that forwards for others drops what the
+//! project's feeds of addresses and networks list ([`blocking`]) -- Feodo
+//! Tracker's and Spamhaus's DROP -- and a machine with a service narrowed to
+//! countries fetches DB-IP's database for it ([`narrowings`]). What the fetcher fetches for all of it is
 //! [`fetched`]; where nothing is, nothing is fetched and no unit written.
 
 use std::net::IpAddr;
@@ -238,38 +239,86 @@ pub fn network_tag(network: &str) -> String {
 
 /// The protection `config` derives: none where the machine asks no resolver
 /// upstream -- says nothing of `dns`, as one that does names at least
-/// [`crate::schema::dns::RESILIENT`] resolvers -- or the project turned it
-/// off.
+/// [`crate::schema::dns::RESILIENT`] resolvers.
 #[must_use]
 pub fn of(config: &Config) -> Option<Protection> {
-    if turned_off(config).is_some() {
-        return None;
-    }
     config.dns.as_ref().map(|dns| derived(config, &dns.value))
 }
 
-/// Where the project turns the protection off for `config`, a machine that
-/// would have it: the line that says so.
+/// The project's feeds `config` takes, in the catalogue's order: each its
+/// `threats` names, and a keyed one only where the key reaches the fetcher
+/// ([`key_at_boot`]).
+fn taken(config: &Config) -> Vec<Feed> {
+    let named: Vec<Feed> = config
+        .threats
+        .iter()
+        .flat_map(|threats| &threats.value)
+        .filter_map(crate::schema::threats::Threat::of)
+        .collect();
+    Feed::ALL
+        .into_iter()
+        .filter(|feed| named.contains(feed) && (!feed.keyed() || key_at_boot(config)))
+        .collect()
+}
+
+/// The keys of the keyed feeds `config`'s fetcher is given (decision 0089):
+/// each the project's `threats` names a key for, where the machine resolves
+/// upstream -- carried in its vault whether or not it opens at boot yet.
 #[must_use]
-pub fn turned_off(config: &Config) -> Option<&Spanned<bool>> {
-    config.dns.as_ref()?;
-    let project = config.project_dns.as_ref()?;
-    if project.protects() {
-        None
-    } else {
-        project.threat_protection.as_ref()
+pub fn keys(config: &Config) -> Vec<&Spanned<crate::schema::VaultRef>> {
+    if config.dns.is_none() {
+        return Vec::new();
     }
+    config
+        .threats
+        .iter()
+        .flat_map(|threats| &threats.value)
+        .filter_map(|threat| threat.key.as_ref())
+        .collect()
+}
+
+/// The key the project's `threats` gives `feed`, where it names the feed
+/// with one.
+#[must_use]
+pub fn key_of(config: &Config, feed: Feed) -> Option<&Spanned<crate::schema::VaultRef>> {
+    config
+        .threats
+        .iter()
+        .flat_map(|threats| &threats.value)
+        .find(|threat| threat.of() == Some(feed))
+        .and_then(|threat| threat.key.as_ref())
+}
+
+/// The free feeds of the catalogue the project's `threats` leaves out where
+/// `config` would take them: the resolver's where it asks upstream, the
+/// firewall's where it forwards for others -- a weakening, said at the
+/// list's line ([`crate::warnings::THREAT_FEED_LEFT_OUT`]).
+#[must_use]
+pub fn left_out(config: &Config) -> Vec<Feed> {
+    let Some(threats) = &config.threats else {
+        return Vec::new();
+    };
+    let named: Vec<Feed> = threats
+        .value
+        .iter()
+        .filter_map(crate::schema::threats::Threat::of)
+        .collect();
+    let resolves = config.dns.is_some();
+    let forwards = !config.firewall.routes.is_empty();
+    crate::schema::threats::recommended()
+        .into_iter()
+        .map(|(feed, _)| feed)
+        .filter(|feed| {
+            !named.contains(feed) && ((resolves && feed.resolved()) || (forwards && feed.dropped()))
+        })
+        .collect()
 }
 
 /// The protection of `config`, which asks upstream as `dns` says.
-fn derived(config: &Config, dns: &Dns) -> Protection {
-    let feeds: Vec<Feed> = Feed::ALL
+pub(crate) fn derived(config: &Config, dns: &Dns) -> Protection {
+    let feeds: Vec<Feed> = taken(config)
         .into_iter()
-        .filter(|feed| {
-            feed.resolved()
-                && feed.terms().allow(config.usage())
-                && (!feed.keyed() || (dns.feeds_key.is_some() && key_at_boot(config)))
-        })
+        .filter(|feed| feed.resolved())
         .collect();
     let served: Vec<&str> = config
         .networks
@@ -309,33 +358,18 @@ fn derived(config: &Config, dns: &Dns) -> Protection {
     }
 }
 
-/// Where the project turns the firewall's threat protection off for
-/// `config`, a machine that would have it: the line that says so.
-#[must_use]
-pub fn firewall_turned_off(config: &Config) -> Option<&Spanned<bool>> {
-    if config.firewall.routes.is_empty() {
-        return None;
-    }
-    let project = config.project_firewall.as_ref()?;
-    if project.protects() {
-        None
-    } else {
-        project.threat_protection.as_ref()
-    }
-}
-
 /// The feeds whose lists the firewall of `config` drops by (decision
 /// 0092): on a machine that forwards for others -- one a route crosses --
-/// Feodo Tracker's botnet controllers and Spamhaus's hijacked netblocks,
-/// both free for any use; none where the project turned it off.
+/// the project's feeds of addresses and networks, Feodo Tracker's botnet
+/// controllers and Spamhaus's hijacked netblocks.
 #[must_use]
 pub fn blocking(config: &Config) -> Vec<Feed> {
-    if config.firewall.routes.is_empty() || firewall_turned_off(config).is_some() {
+    if config.firewall.routes.is_empty() {
         return Vec::new();
     }
-    Feed::ALL
+    taken(config)
         .into_iter()
-        .filter(|feed| feed.dropped() && feed.terms().allow(config.usage()))
+        .filter(|feed| feed.dropped())
         .collect()
 }
 
@@ -476,19 +510,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
     {
         wanted.push((in_use.name, in_use.what.to_owned()));
     }
-    if config.time.is_none() {
-        for server in crate::schema::time::SERVERS {
-            wanted.push((
-                server.to_owned(),
-                "a server the clock is kept from".to_owned(),
-            ));
-        }
-    }
-    if let Some(name) = config
-        .dns
-        .as_ref()
-        .and_then(|dns| dns.value.tls_name.as_ref())
-    {
+    if let Some(name) = config.dns.as_ref().and_then(|dns| dns.value.proven_name()) {
         wanted.push((
             name.value.clone(),
             "the name the resolvers prove over TLS".to_owned(),

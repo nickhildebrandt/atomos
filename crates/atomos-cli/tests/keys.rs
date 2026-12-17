@@ -31,11 +31,12 @@ fn project_with_a_generated_key(name: &str) -> Workspace {
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: private\n    role: provider\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+        "networks:\n  - network: private\n    role: provider\nusers:\n  - name: nick\n    service: false\nssh:\n  reachable_from: \
          [private]\n  users:\n    - user: nick\n      keys: [generate]\nvault:\n  unlock: \
          passphrase\n",
     )
     .expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
     at
 }
 
@@ -83,10 +84,11 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     for machine in ["gw", "desk"] {
         std::fs::write(
             at.join(format!("{machine}.atomos.yaml")),
-            "users:\n  - name: nick\n",
+            "users:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
     }
+    atomos_config::recommended::write(&at).expect("its choices written");
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);

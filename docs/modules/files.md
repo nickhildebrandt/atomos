@@ -298,6 +298,7 @@ the account that deploys it:
 # web.atomos.yaml
 users:
   - name: deploy
+    service: false
     groups: [www-data]
 files:
   - from: ./motd

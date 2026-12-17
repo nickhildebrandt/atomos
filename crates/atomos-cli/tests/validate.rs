@@ -39,6 +39,7 @@ fn one(at: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
     .expect("a project");
     let file = at.join(format!("{name}.atomos.yaml"));
     std::fs::write(&file, text).expect("a machine");
+    atomos_config::recommended::write(&file).expect("its choices written");
     file
 }
 
@@ -73,7 +74,7 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  288"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  290"), "{stdout}");
 }
 
 #[test]
@@ -319,7 +320,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
     std::fs::create_dir_all(&prober).expect("a directory for the prober");
     std::fs::write(
         prober.join("atomos.project.yaml"),
-        "name: prober\nmachines:\n  - name: prober\n    instances: one\n",
+        atomos_config::project::alone_s("prober"),
     )
     .expect("its project");
     std::fs::copy("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
@@ -656,6 +657,7 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
         at,
         "runner",
         "target: vm
+outputs: [qcow2]
 networks:
   - network: wan
     pppoe:
@@ -752,6 +754,7 @@ fn office_project(test: &str) -> tempfile::TempDir {
     ] {
         std::fs::write(at.join(file), text).expect("written");
     }
+    atomos_config::recommended::write(at).expect("its choices written");
     temporary
 }
 

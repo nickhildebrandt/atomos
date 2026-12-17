@@ -14,6 +14,9 @@ domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
+    # Berlin's zone is kept by five countries: where a radio is, the site
+    # says which.
+    country: DE
 
 networks:
   # The office's own: the gateway runs it.
@@ -112,3 +115,5 @@ machines:
     instances: one
   - name: exposed
     instances: one
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted

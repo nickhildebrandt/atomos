@@ -21,6 +21,7 @@ networks:
     wireguard:
       peers:
         - name: sensor-hall
+          tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.99.0.2
           key: generate
 
@@ -32,6 +33,7 @@ networks:
       port: 51822
       peers:
         - name: camera
+          tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.98.0.2
           key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=
 
@@ -42,9 +44,15 @@ networks:
       port: 51821
       peers:
         - name: branch-office
+          tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 192.168.10.20
           key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
 
 machines:
   - name: vaulted
     instances: one
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations

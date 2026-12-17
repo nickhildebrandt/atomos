@@ -47,6 +47,9 @@ const LOCALE_GEN: &str = "/etc/locale.gen";
 /// The package that compiles them, from its maintainer script.
 const PACKAGE: &str = "locales";
 
+/// The locale the C library has built in, which nothing compiles.
+const BUILT_IN: &str = "C.UTF-8";
+
 /// The module.
 #[derive(Debug)]
 pub struct Locale;
@@ -79,7 +82,7 @@ impl Module for Locale {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let locale = config.locale_or_default();
+        let locale = config.locale.value.as_str();
 
         // A locale other than the one the C library carries is a package to
         // install, and so a program run; the one it carries is two files.
@@ -88,7 +91,7 @@ impl Module for Locale {
             format!("Set system locale: {locale}"),
             crate::limits::WRITES,
         );
-        let step = if locale == atomos_config::schema::DEFAULT_LOCALE {
+        let step = if locale == BUILT_IN {
             step.reads_nothing()
                 .writes(Place::path(LOCALE_CONF))
                 .writes(Place::path(DEFAULT_LOCALE))
@@ -97,7 +100,7 @@ impl Module for Locale {
         };
         Ok(vec![
             step.with("locale", locale)
-                .declared("locale", config.locale.as_ref().map(at)),
+                .declared("locale", at(&config.locale)),
         ])
     }
 
@@ -124,7 +127,7 @@ impl Module for Locale {
         // `C.UTF-8` is built into the C library and has nothing to generate;
         // asking for it in locale.gen is asking for a locale that is not in
         // the list of ones that can be built.
-        if locale != atomos_config::schema::DEFAULT_LOCALE {
+        if locale != BUILT_IN {
             systemfile::install(
                 rootfs,
                 &SystemFile {
@@ -154,7 +157,7 @@ impl Module for Locale {
         // Last, because its maintainer script compiles what /etc/locale.gen
         // lists: a locale that is written down and not compiled is one the
         // machine falls back from, quietly, to C.
-        if locale != atomos_config::schema::DEFAULT_LOCALE {
+        if locale != BUILT_IN {
             apt::install(build, &Request::of([PACKAGE])?)?;
         }
         Ok(())

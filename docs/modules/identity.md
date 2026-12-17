@@ -195,6 +195,7 @@ remember its first boot, and says so when it is built:
 # runner.atomos.yaml
 description: A pipeline runner
 target: vm
+outputs: [qcow2]
 ```
 
 ## See also

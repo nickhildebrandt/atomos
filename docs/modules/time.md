@@ -33,13 +33,18 @@ unit links it when the hypervisor is KVM (below).
 ## Parameters
 
 ```yaml
-# gw01.atomos.yaml
+# atomos.project.yaml
+name: office
 time:
   servers: [clock1.example.net, clock2.example.net]
+machines:
+  - name: gw01
+    instances: one
 ```
 
-The block is optional, and most configurations have none: without it, every
-machine keeps time from these four, each asked over NTS.
+The block is the project's, a choice written where a machine of it goes
+online (decision 0100), and atomos recommends these four, each asked over
+NTS.
 
 | Server | Whose | Where |
 | --- | --- | --- |
@@ -55,7 +60,7 @@ hands over another of its addresses for the time itself, which NTS allows.
 
 | Field | What it says |
 | --- | --- |
-| `servers` | The time servers to keep time from **in place of** those four: names or IPv4 addresses, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
+| `servers` | The time servers every machine of the project keeps time from, those four or others: names or IPv4 addresses, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
 
 Where the machine serves time is not a field, and is decided by one thing in
 the configuration:
@@ -424,14 +429,25 @@ vault:
   unlock: passphrase
 ```
 
-A machine on a network with a clock of its own, which speaks NTS:
+A project on a network with a clock of its own, which speaks NTS:
+
+```yaml
+# atomos.project.yaml
+name: lab
+networks:
+  - name: lab
+    internet: outbound
+time:
+  servers: [clock.lab.example]
+machines:
+  - name: bench
+    instances: one
+```
 
 ```yaml
 # bench.atomos.yaml
 networks:
   - network: lab
-time:
-  servers: [clock.lab.example]
 ```
 
 ## See also

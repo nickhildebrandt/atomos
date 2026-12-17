@@ -36,7 +36,7 @@ impl Sandbox for Unreached {
 
 #[test]
 fn every_name_the_archive_does_not_have_is_refused_before_anything_runs() {
-    let config = atomos_config::project::alone(
+    let config = atomos_config::recommended::alone(
         "gw.atomos.yaml",
         "gw",
         "packages:\n  - vim\n  - vimm\n  - tcpdmup\n",

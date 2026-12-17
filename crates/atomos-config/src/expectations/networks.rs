@@ -754,12 +754,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     let named = Origin::declared("networks.name", network.name.defined.line());
     let origin = declared.map_or_else(
         || named.clone(),
-        |declared| {
-            declared.mode.as_ref().map_or_else(
-                || Origin::declared("bonds.name", declared.name.defined.line()),
-                |mode| Origin::declared("bonds.mode", mode.defined.line()),
-            )
-        },
+        |declared| Origin::declared("bonds.mode", declared.mode.defined.line()),
     );
     let aggregated = declared
         .and_then(|declared| declared.sockets.first())

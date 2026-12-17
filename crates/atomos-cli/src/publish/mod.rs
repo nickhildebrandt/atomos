@@ -771,9 +771,9 @@ mod tests {
     /// receiver answers with the key its project made, and the lone
     /// administrator of a test's project acknowledged.
     const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
-                           nick\nvault:\n  unlock: passphrase\nacknowledge:\n  - warning: \
-                           single-administrator\n    because: a test's project has one \
-                           administrator\n";
+                           nick\n    service: false\nvault:\n  unlock: passphrase\nacknowledge:\n  \
+                           - warning: single-administrator\n    because: a test's project has \
+                           one administrator\n";
 
     /// A test's directory, with the project of `gw`, its one administrator
     /// `nick` of `key`, and the db key under `keys`.
@@ -816,6 +816,7 @@ mod tests {
             )
             .expect("a project");
             std::fs::write(at.join("gw.atomos.yaml"), MACHINE).expect("a machine");
+            atomos_config::recommended::write(&at).expect("its choices written");
             let keys = at.join("keys");
             std::fs::create_dir_all(&keys).expect("made");
             crate::testing::enrolling::tests::a_db_key(&keys);
@@ -1348,21 +1349,21 @@ mod tests {
         // no key to answer with, and runs no receiver.
         for (written, said) in [
             (
-                "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n\
+                "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n    service: false\n\
                  vault:\n  unlock: passphrase\nupdates:\n  reachable_from: []\nacknowledge:\n  - \
                  warning: updates-by-stick-alone\n    because: nobody reaches this machine\n",
                 "gw takes its versions by an installer stick alone -- no network reaches its \
                  receiver (updates.reachable_from) -- and nothing is pushed to it",
             ),
             (
-                "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n\
+                "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: nick\n    service: false\n\
                  vault:\n  unlock: tpm\n",
                 "gw opens no vault at boot -- a TPM opens what the installer seals to it, and \
                  the installer is not built (M8.4) -- so it has no key to answer with, runs no \
                  receiver, and nothing is pushed to it: update it by its installer stick",
             ),
             (
-                "networks:\n  - network: lan\nusers:\n  - name: nick\nupdates:\n  \
+                "networks:\n  - network: lan\nusers:\n  - name: nick\n    service: false\nupdates:\n  \
                  reachable_from: [lan]\n",
                 "gw opens no vault at boot -- a TPM opens what the installer seals to it, and \
                  the installer is not built (M8.4) -- so it has no key to answer with, runs no \
@@ -1371,6 +1372,7 @@ mod tests {
         ] {
             let project = Project::new();
             std::fs::write(project.at.join("gw.atomos.yaml"), written).expect("the machine");
+            atomos_config::recommended::write(&project.at).expect("its choices written");
             let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
             let image = project.built("20240101T0000Z", "trixie", 1);
             let refused = project.published(&image, &machine).expect_err("refused");
@@ -1388,9 +1390,10 @@ mod tests {
         std::fs::write(&file, text.replace("instances: one", "instances: many")).expect("a class");
         std::fs::write(
             project.at.join("gw.atomos.yaml"),
-            "users:\n  - name: nick\n",
+            "users:\n  - name: nick\n    service: false\n",
         )
         .expect("the class");
+        atomos_config::recommended::write(&project.at).expect("its choices written");
         let refused = super::pinned(&file, "gw").map(|_| ()).expect_err("none");
         assert!(
             atomos_journal::said(refused.as_ref())

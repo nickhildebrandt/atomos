@@ -492,7 +492,7 @@ mod tests {
                     .expect("written");
             }
         }
-        let config = atomos_config::project::alone(
+        let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "packages:\n  - network-manager\n  - iperf3\n",
@@ -553,7 +553,7 @@ mod tests {
         );
         // No plain package at all: nothing.
         let bare =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("the case reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("the case reads");
         assert_eq!(notices(&bare, &plan(&[]), &registry, &image).len(), 0);
     }
 

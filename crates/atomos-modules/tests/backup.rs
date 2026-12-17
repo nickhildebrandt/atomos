@@ -100,7 +100,7 @@ fn the_endpoint_is_reached_from_its_hub_alone_and_never_through_the_syn_proxy() 
             &format!("address: {address}\n"),
             &format!(
                 "address: {address}\n    gateway: 10.9.0.1\ndns:\n  upstream: [10.9.0.1, \
-                 9.9.9.9]\n"
+                 9.9.9.9]\n  tls_name: none\n"
             ),
             1,
         )

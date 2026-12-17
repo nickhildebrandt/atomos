@@ -21,8 +21,10 @@ fn a_router_of_a_project_goes_out_by_its_ways_in_the_order_its_file_says() {
         std::fs::read_to_string(format!("{at}/{file}"))
             .unwrap_or_else(|why| panic!("{file}: {why}"))
     };
+    // With the administrator its tests admit, whom its `updates` is for.
     let router = read("router.atomos.yaml");
-    let machines = super::assembled(&read("atomos.project.yaml"), &[&router]).expect("assembles");
+    let project = crate::common::administrators::admitted(&read("atomos.project.yaml"));
+    let machines = super::assembled(&project, &[&router]).expect("assembles");
     let ways: Vec<(&str, Option<u8>)> = machines[0]
         .ways_out()
         .iter()
@@ -44,9 +46,7 @@ fn a_router_of_a_project_goes_out_by_its_ways_in_the_order_its_file_says() {
     // reaches into, one without it is two places a public address comes
     // from, and no order between them.
     let unordered = router.replace("    priority: 2\n", "");
-    let Err(Error::Contradiction(refused)) =
-        super::assembled(&read("atomos.project.yaml"), &[&unordered])
-    else {
+    let Err(Error::Contradiction(refused)) = super::assembled(&project, &[&unordered]) else {
         panic!("refused");
     };
     assert_eq!(refused.path, "atomos.project.yaml");

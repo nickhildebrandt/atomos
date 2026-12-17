@@ -18,6 +18,7 @@
 pub mod accounts;
 pub mod advisories;
 pub mod caveats;
+pub mod choices;
 mod coherence;
 pub mod country;
 pub mod debian;
@@ -31,6 +32,8 @@ pub mod machine;
 pub mod near;
 pub mod openings;
 pub mod project;
+#[cfg(any(test, feature = "recommended"))]
+pub mod recommended;
 pub mod requirements;
 pub mod risk;
 pub mod schema;
@@ -117,7 +120,7 @@ impl serde_saphyr::MessageFormatter for InTheFileSTerms {
             } => {
                 let offered = expected
                     .iter()
-                    .filter(|key| !crate::schema::removed::is_removed(key))
+                    .filter(|key| !crate::schema::removed::is_removed(key, expected))
                     .copied()
                     .collect::<Vec<_>>()
                     .join(", ");
@@ -164,9 +167,10 @@ fn strip_restated_location(message: &str) -> String {
 
 /// The fields, by their paths, where an empty list says something of its
 /// own: a test's `reachable: []`, no port answers; `updates.reachable_from:
-/// []`, no network reaches the receiver, whose absence is a derived list --
-/// versions by stick alone (decision 0098).
-const EMPTY_MEANS_SOMETHING: &[&str] = &["tests.reachable", "updates.reachable_from"];
+/// []`, no network reaches the receiver -- versions by stick alone (decision
+/// 0098); `threats: []`, no threat feed is taken, a weakening acknowledged
+/// (Q-518, decision 0100).
+const EMPTY_MEANS_SOMETHING: &[&str] = &["tests.reachable", "updates.reachable_from", "threats"];
 
 /// Refuse a field written with nothing in it -- `key:` alone, `~`, `null`,
 /// `[]` or `{}` -- where leaving it out says the same: it is the absent field

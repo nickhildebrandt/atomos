@@ -124,7 +124,7 @@ impl Module for Dyndns {
         if let Some(from) = &dyndns.address_from {
             step = step
                 .with("address_from", from.value.as_str())
-                .with("every", dyndns.every_seconds().to_string());
+                .with("every", atomos_config::schema::dyndns::EVERY.to_string());
         } else if let Some(public) = config.exposed_network() {
             // Of several ways out the internet reaches into, the first's
             // (Q-272): the address the machine is reached at while it is up.

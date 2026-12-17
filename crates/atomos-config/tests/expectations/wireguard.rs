@@ -259,6 +259,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
               upstream: [9.9.9.9, 149.112.112.112]
             users:
               - name: nick
+                service: false
             vault:
               unlock: passphrase
         "},
@@ -373,6 +374,7 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
               upstream: [9.9.9.9, 149.112.112.112]
             users:
               - name: nick
+                service: false
             vault:
               unlock: passphrase
         "},
@@ -419,6 +421,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
               upstream: [9.9.9.9, 149.112.112.112]
             users:
               - name: nick
+                service: false
             vault:
               unlock: passphrase
         "},
@@ -459,6 +462,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
               upstream: [9.9.9.9, 149.112.112.112]
             users:
               - name: nick
+                service: false
             vault:
               unlock: passphrase
         "},

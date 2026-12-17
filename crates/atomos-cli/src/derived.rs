@@ -767,9 +767,10 @@ mod tests {
         let source = "name: office\nnetworks:\n  - name: lan\n    range: 10.9.0.0/24\n    \
                       internet: none\nmachines:\n  - name: keeper\n    instances: one\n  - \
                       name: files\n    instances: one\n";
-        let project = atomos_config::project::read("atomos.project.yaml", source).expect("reads");
-        let mut read = Vec::new();
-        for entry in &project.machines {
+        let mut project =
+            atomos_config::project::read("atomos.project.yaml", source).expect("reads");
+        let mut files = Vec::new();
+        for (index, entry) in project.machines.iter().enumerate() {
             let (address, holds) = if entry.name.value == "keeper" {
                 ("10.9.0.2", "    holds: backups\n")
             } else {
@@ -781,12 +782,15 @@ mod tests {
                  encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
             );
             let file = entry.file();
-            read.push((
-                entry,
-                file.clone(),
-                atomos_config::project::machine(&file, &text).expect("the machine"),
-            ));
+            let machine = atomos_config::project::machine(&file, &text).expect("the machine");
+            files.push((index, file, machine));
         }
+        atomos_config::recommended::fill(&mut project, "atomos.project.yaml", &mut files)
+            .expect("filled");
+        let read = files
+            .into_iter()
+            .map(|(index, path, file)| (&project.machines[index], path, file))
+            .collect();
         atomos_config::project::assemble_every(&project, "atomos.project.yaml", read)
             .expect("assembles")
             .into_iter()

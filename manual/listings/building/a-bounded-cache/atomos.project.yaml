@@ -12,3 +12,6 @@ cache:
 machines:
   - name: gw
     instances: one
+sites:
+  - name: office
+    timezone: UTC  # the machines' clocks: the zone they stand in

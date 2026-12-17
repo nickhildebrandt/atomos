@@ -48,7 +48,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 if user.is_a_service() {
                     "/bin/sh"
                 } else {
-                    "/usr/sbin/nologin"
+                    crate::schema::NOLOGIN
                 },
                 quoted(name)
             )),
@@ -57,18 +57,11 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             origin: if user.is_a_service() {
                 Origin::declared("users.service", user.service.defined.line())
             } else {
-                user.shell.as_ref().map_or_else(
-                    || Origin::defaulted("users.shell"),
-                    |s| Origin::declared("users.shell", s.defined.line()),
-                )
+                Origin::written("users.shell", user.shell.as_ref().map(|s| s.defined.line()))
             },
             check: Check::CommandOutputContains {
                 argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
-                needle: if user.is_a_service() {
-                    "/usr/sbin/nologin".to_owned()
-                } else {
-                    user.shell_or_default().to_owned()
-                },
+                needle: user.login_shell().to_owned(),
             },
         });
 

@@ -182,7 +182,7 @@ mod tests {
 
     fn written(published: bool, update: Option<&[u8]>) -> Result<Rootfs, Error> {
         let mut config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         if published {
             pushed_to(&mut config);
         }
@@ -195,22 +195,15 @@ mod tests {
     /// provides -- and its vault opened at boot and so giving the receiver
     /// its key: every unit of the updater's.
     fn pushed_to(config: &mut atomos_config::schema::Config) {
-        let project = atomos_config::project::read(
+        let provider = atomos_config::recommended::assembled(
             atomos_config::project::FILE,
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
              10\nname: office\nmachines:\n  - name: gw\n    instances: one\n",
-        )
-        .expect("it reads");
-        let machine = atomos_config::project::machine(
-            "gw.atomos.yaml",
-            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
-        )
-        .expect("it reads");
-        let entry = &project.machines[0];
-        let (_, _, provider) = atomos_config::project::assemble_every(
-            &project,
-            atomos_config::project::FILE,
-            vec![(entry, "gw.atomos.yaml".to_owned(), machine)],
+            &[(
+                "gw",
+                "gw.atomos.yaml",
+                "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+            )],
         )
         .expect("it assembles")
         .remove(0);
@@ -222,11 +215,15 @@ mod tests {
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
-        // The vault as a machine's file says it, which reads alone.
-        config.vault =
-            atomos_config::project::machine("gw.atomos.yaml", "vault:\n  unlock: passphrase\n")
-                .expect("it reads")
-                .vault;
+        // The vault, and the network versions are pushed from, as a
+        // machine's file says them, which reads alone.
+        let written = atomos_config::project::machine(
+            "gw.atomos.yaml",
+            "vault:\n  unlock: passphrase\nupdates: { reachable_from: [lan] }\n",
+        )
+        .expect("it reads");
+        config.vault = written.vault;
+        config.updates = written.updates;
     }
 
     #[test]
@@ -704,7 +701,8 @@ mod tests {
         // Decision 0078: a module's check -- ssh, linked as
         // atomos_modules::systemd::boot_critical links it -- and the
         // minimum version's alike; a unit the target merely wants is none.
-        let mut config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let mut config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         pushed_to(&mut config);
         let checked = || {
             let mut rootfs = Rootfs::new();
@@ -1097,7 +1095,7 @@ mod tests {
         // and raised, the fallback, and no socket, writer, clock or report.
         let program = program();
         let mut config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         pushed_to(&mut config);
         let (referenced, defined) = (config.name.referenced, config.name.defined);
         config.updates = Some(atomos_config::Spanned::new(
@@ -1304,7 +1302,7 @@ mod tests {
         ));
         // A directory where it goes is said.
         let mut config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         pushed_to(&mut config);
         let mut rootfs = Rootfs::new();
         rootfs

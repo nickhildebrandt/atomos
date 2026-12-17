@@ -27,7 +27,6 @@ use atomos_vault::sealing::{CONTINUOUS, ESCROW, SEALING_KEY};
 use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
 use crate::schema::Config;
 use crate::schema::backup::DATASETS;
-use crate::schema::journal::Journal;
 use crate::schema::journal::{
     DATASET, DIRECTORY, SEALING_DATASET, SEALING_DIRECTORY, for_journald,
 };
@@ -102,7 +101,6 @@ fn journald_said() -> Vec<String> {
 /// where there is one and in memory where there is not, and nothing handed to
 /// a syslog daemon.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let written = config.journal.as_ref().map(|journal| &journal.value);
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -168,22 +166,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
             id: "journal:keep".to_owned(),
             level: Level::Two,
-            origin: Origin::written(
-                "journal.keep",
-                written
-                    .and_then(|journal| journal.keep.as_ref())
-                    .map(|keep| keep.defined.line()),
-            ),
+            origin: Origin::declared("journal.keep", config.journal.value.keep.defined.line()),
             check: is("MaxRetentionSec", &format!("{}d", config.journal_keeps())),
         },
     ];
-    out.extend(where_kept(config, written));
+    out.extend(where_kept(config));
     out
 }
 
-/// Where the journal is kept: on the first pool, its dataset mounted
-/// `noexec` and as large as `size` says; or nowhere but in memory.
-fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
+/// Where the journal is kept: on the state pool, its dataset mounted
+/// `noexec`; or nowhere but in memory.
+fn where_kept(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     let Some(pool) = config.journal_pool() else {
         // Nowhere but in memory: journald never says it moved the journal
@@ -280,18 +273,6 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         &pool.name.value,
         on_the_pool.clone(),
     ));
-    if let Some((size, bytes)) = written
-        .and_then(|journal| journal.size.as_ref())
-        .zip(written.and_then(Journal::size_bytes))
-    {
-        out.push(Expectation {
-            breaker: set("SystemMaxUse", "1"),
-            id: "journal:size".to_owned(),
-            level: Level::Two,
-            origin: Origin::declared("journal.size", size.defined.line()),
-            check: is("SystemMaxUse", &for_journald(bytes)),
-        });
-    }
     out
 }
 

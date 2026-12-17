@@ -35,7 +35,7 @@ const SEALABLE_PROJECT: &str = "networks:\n  - name: lan\n    internet: none\n";
 
 /// A virtual machine with a pool and SSH, whose host key the vault keeps --
 /// a vault opened at boot, and so a keyring in the image.
-const SEALABLE: &str = "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  \
+const SEALABLE: &str = "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
                         reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
                         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
                         vault:\n  unlock: hypervisor\n";
@@ -68,7 +68,7 @@ fn recipient() -> atomos_vault::administrator::PublicKey {
 }
 
 /// A machine with one pool, the first, called `data`: a virtual machine's.
-const WITH_A_POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+const WITH_A_POOL: &str = "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
                            mirrored: false\n    capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
 
 /// What a claim on journald's configuration asks of the value in effect --
@@ -136,7 +136,7 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
 
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
-    let claims = journal_claims("");
+    let claims = journal_claims("journal:\n  keep: 90d\n");
     let kept = claim(&claims, "journal:kept");
     assert!(
         matches!(kept.check, Check::CommandOutputExcludes { .. }),
@@ -146,13 +146,13 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
     for absent in ["journal:dataset", "journal:noexec", "journal:size"] {
         assert!(claims.iter().all(|claim| claim.id != absent), "{absent}");
     }
-    // Ninety days, as nobody wrote otherwise, and said to be a default.
+    // Ninety days, as written: a choice, of its line.
     let keep = claim(&claims, "journal:keep");
     assert_eq!(
         in_effect(keep, "MaxRetentionSec"),
         "test \"$value\" = '90d'"
     );
-    assert_eq!(keep.origin.line, None);
+    assert_eq!(keep.origin.line, Some(2));
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn a_machine_with_a_pool_keeps_it_there_in_its_own_dataset() {
 
 #[test]
 fn what_is_written_is_what_is_asked_and_where_it_was_written() {
-    let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 1536MiB\n");
+    let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n");
     let claims = journal_claims(&source);
     let keep = claim(&claims, "journal:keep");
     assert_eq!(
@@ -214,10 +214,9 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
         "test \"$value\" = '30d'"
     );
     assert_eq!(keep.origin.field, "journal.keep");
-    assert_eq!(keep.origin.line, Some(11));
-    let size = claim(&claims, "journal:size");
-    assert_eq!(in_effect(size, "SystemMaxUse"), "test \"$value\" = '1536M'");
-    assert_eq!(size.origin.line, Some(12));
+    assert_eq!(keep.origin.line, Some(12));
+    // How much it keeps is no field: nothing claimed of a size.
+    assert!(!claims.iter().any(|claim| claim.id == "journal:size"));
 }
 
 #[test]
@@ -271,23 +270,7 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
 }
 
 #[test]
-fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
-    for size in ["2G", "2GB", "2048"] {
-        let said = unreadable_value(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
-        assert!(said.contains("a size"), "{size}: {said}");
-    }
-    for size in ["32MiB", "63MiB"] {
-        let said = why_refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
-        assert!(said.contains("journal.size"), "{size}: {said}");
-    }
-    alone(&format!("{WITH_A_POOL}journal:\n  size: 64MiB\n")).expect("the floor");
-}
-
-#[test]
-fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
-    let said = why_refused("journal:\n  size: 2GiB\n");
-    assert!(said.contains("no pool"), "{said}");
-    assert!(said.contains("64 MiB"), "{said}");
+fn a_keep_on_a_machine_without_a_pool_is_not_refused() {
     // How long is a question for memory too: a machine up for a year keeps
     // no more of what it was told than anybody decided.
     alone("journal:\n  keep: 7d\n").expect("keep without a pool");

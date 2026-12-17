@@ -41,7 +41,7 @@
 //!   derived from the vault by the keyring, given to the unit that loads it
 //!   in memory of its own, and written nowhere; its datasets are mounted
 //!   once it is loaded.
-//! - **An encrypted first pool's early key too** (Q-399): the key of the
+//! - **An encrypted state pool's early key too** (Q-399): the key of the
 //!   runtime vault's and the journal's datasets, which are needed before
 //!   the vault is open -- opened by the early unit the way the vault opens,
 //!   given to a unit of this module's before the local filesystems are
@@ -49,8 +49,8 @@
 //!   machine, as a vault that does not open does.
 //! - **No `/etc/fstab`** (master prompt D-30): mount units, named as systemd
 //!   names them after their paths.
-//! - **The ARC's share of the memory is half**
-//!   ([`atomos_config::schema::storage::ARC_SHARE`]): carried at
+//! - **The ARC's share of the memory is what `file_cache` says**
+//!   ([`atomos_config::schema::Config::file_cache_percent`]): carried at
 //!   [`ARC_SHARE`], and worked out in bytes by `atomos-init`
 //!   from the memory the machine has, before anything loads the module.
 //!   Nothing of a shell's is in a `modprobe.d` file: kmod reads a backslash
@@ -122,14 +122,14 @@ const OWNED: &str = "owned:";
 /// systemd's own rule gives the journal's dataset its owner.
 pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
 
-/// The input the early key is under (Q-399), where the first pool is
+/// The input the early key is under (Q-399), where the state pool is
 /// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
 const EARLY: &str = "early:";
 
 /// What a dataset of a pool that is not encrypted is keyed with.
 const PLAIN: &str = "plain";
 
-/// The input the first pool's reservations are under (Q-287):
+/// The input the state pool's reservations are under (Q-287):
 /// `reserve:<pool>`, a line per dataset, `<dataset> <bytes>` -- or
 /// [`SIZED_BY_THE_POOL`] for the bytes.
 const RESERVE: &str = "reserve:";
@@ -240,8 +240,9 @@ const FOUND: &str = "found:";
 /// datasets made and mounted, and looked after.
 fn pools(config: &Config) -> Option<Step> {
     // An installation's pools and a virtual machine's alike are made on the
-    // machine (Q-370).
-    let first = config.pools.first()?;
+    // machine (Q-370); a machine with a pool writes its file cache's share
+    // (decision 0100).
+    let (first, share) = config.pools.first().zip(config.file_cache_percent())?;
     let datasets = config.datasets();
     let paths: Vec<&str> = datasets.iter().map(|one| one.path).collect();
     let names: Vec<&str> = config
@@ -264,7 +265,7 @@ fn pools(config: &Config) -> Option<Step> {
     )
     .declared("pools.name", at(&first.name))
     .reads_nothing()
-    .with(ARC, atomos_config::schema::storage::ARC_SHARE.to_string());
+    .with(ARC, share.to_string());
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
     for path in [LOADED, ARC_SHARE] {
         step = step.writes(Place::path(path));
@@ -374,7 +375,7 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
     step
 }
 
-/// `step`, with the room the first pool keeps for the journal's and the
+/// `step`, with the room the state pool keeps for the journal's and the
 /// runtime vault's datasets (Q-287), `first` the pool they are on, and the
 /// unit that keeps it.
 fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
@@ -967,7 +968,7 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 }
 
 /// The room the journal's, the runtime vault's, the journal's sealing key's
-/// and the services' kept state's datasets keep on the first pool `pool`
+/// and the services' kept state's datasets keep on the state pool `pool`
 /// (Q-287, decision 0094): set as each one's `reservation` at every boot,
 /// once the pool is imported -- and where they are encrypted, `early`, once
 /// the early key's unit made them -- by a unit of its own -- `room` the datasets

@@ -900,7 +900,6 @@ fn strings_in(mut cursor: syn::buffer::Cursor<'_>, found: &mut Vec<String>) {
 /// splits into, a single machine's file the CLI's tests build, and every
 /// machine of each example and fixture project.
 fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
-    use atomos_config::project;
     let mut found: Vec<(String, atomos_config::schema::Config)> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
@@ -933,7 +932,7 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
                 .and_then(|file| file.strip_suffix(".atomos.yaml"))
             {
                 let source = std::fs::read_to_string(&path).expect("readable");
-                let config = project::alone(&shown, name, &source)
+                let config = atomos_config::recommended::alone(&shown, name, &source)
                     .unwrap_or_else(|error| panic!("{shown}: {}", atomos_journal::said(&error)));
                 found.push((shown, config));
             }

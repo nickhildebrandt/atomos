@@ -15,12 +15,13 @@
 //! What a hub receives is ciphertext only if what it is sent is: every pool
 //! of a machine its hub pulls is encrypted, or the project is refused.
 
+use serde_saphyr::Spanned;
+
 use super::{Entry, Instances, Project, at, refused};
 use crate::error::{Error, Location};
 use crate::schema::Config;
-use crate::schema::backup::{
-    Backup, EVERY_DAYS, Holding, Hub, KEEP_DAYS, Settings, Source, invalid, receive_account,
-};
+use crate::schema::backup::{Backup, Holding, Holds, Hub, Source, invalid, receive_account};
+use crate::schema::units::Duration;
 
 /// A hub as found: the index of its machine, its pool, and its `holds`'s
 /// place in the hub's file.
@@ -42,23 +43,27 @@ struct Found {
 pub(super) fn derived(
     project: &Project,
     project_path: &str,
+    settled: Option<&(Spanned<Duration>, Spanned<Duration>)>,
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), Error> {
     let hubs = hubs(project, project_path, machines)?;
     if hubs.is_empty() {
         return unheld(project, project_path, machines.len());
     }
-    let settings = project.backup.as_ref().map(|backup| &backup.value);
-    let told = |entry: &Entry| Backup {
-        every: settings.map_or(EVERY_DAYS, Settings::days),
-        keep: settings.map_or(KEEP_DAYS, Settings::kept),
-        every_at: settings.and_then(|settings| settings.every.as_ref().map(at)),
-        keep_at: settings.and_then(|settings| settings.keep.as_ref().map(at)),
-        to: None,
-        holding: None,
-        entered: at(&entry.name),
-        signer: None,
-        orders: Vec::new(),
+    // The project's `backup.every` and `backup.keep`, written wherever a
+    // pool holds backups (`crate::choices`).
+    let told = |entry: &Entry| {
+        settled.map(|(every, keep)| Backup {
+            every: every.value.days(),
+            keep: keep.value.days(),
+            every_at: at(every),
+            keep_at: at(keep),
+            to: None,
+            holding: None,
+            entered: at(&entry.name),
+            signer: None,
+            orders: Vec::new(),
+        })
     };
     for found in &hubs {
         let (hub_entry, _, hub) = &machines[found.index];
@@ -126,18 +131,21 @@ pub(super) fn derived(
         }
         for (index, to) in reached {
             let (entry, _, config) = &mut machines[index];
-            let mut backup = told(entry);
-            backup.to = Some(to);
-            config.backup = Some(backup);
+            config.backup = told(entry).map(|backup| Backup {
+                to: Some(to),
+                ..backup
+            });
         }
         let (entry, _, hub) = &mut machines[found.index];
-        let mut backup = told(entry);
-        backup.holding = Some(Holding {
+        let holding = Holding {
             pool: found.pool.clone(),
             at: found.at,
             sources,
+        };
+        hub.backup = told(entry).map(|backup| Backup {
+            holding: Some(holding),
+            ..backup
         });
-        hub.backup = Some(backup);
     }
     Ok(())
 }
@@ -172,7 +180,11 @@ fn hubs(
     let mut out: Vec<(Found, Option<String>)> = Vec::new();
     for (index, (entry, path, config)) in machines.iter().enumerate() {
         for pool in &config.pools {
-            let Some(holds) = &pool.holds else {
+            let Some(holds) = pool
+                .holds
+                .as_ref()
+                .filter(|holds| holds.value == Holds::Backups)
+            else {
                 continue;
             };
             if entry.instances.value == Instances::Many {

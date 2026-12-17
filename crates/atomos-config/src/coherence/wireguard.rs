@@ -415,7 +415,7 @@ mod tests {
         // Level one refuses a provider's address without a prefix and a
         // peer's that is no address: the machine read is given each after it.
         for (network, peer) in [("dhcp", "10.99.0.2"), ("10.99.0.1/24", "a.b.c.d")] {
-            let mut config = crate::project::on(
+            let mut config = crate::recommended::on(
                 "domain: home.arpa\nnetworks:\n  - name: vpn\n    range: 10.99.0.0/24\n    \
                  wireguard:\n      peers:\n        - name: phone\n          address: \
                  10.99.0.2\n          key: \

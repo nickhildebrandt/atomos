@@ -165,7 +165,7 @@ mod tests {
     /// `administrators`; or taking none.
     fn gw(administrators: Option<Vec<Administrator>>) -> atomos_config::schema::Config {
         let mut config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         config.published = administrators.map(|administrators| Published {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },

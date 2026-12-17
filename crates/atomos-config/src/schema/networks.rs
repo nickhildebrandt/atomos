@@ -147,14 +147,6 @@ pub struct Network {
     /// assembled.
     pub named_by: Option<crate::project::NamedBy>,
 
-    /// Where another machine of its project runs it, what that machine keeps
-    /// apart on it: never in a file, told as the project's machines are
-    /// assembled. A network of the project's own, not somebody else's --
-    /// what the receiver of pushed versions answers on where the machine's
-    /// file names none (decision 0098), but one whose clients are kept
-    /// apart.
-    pub run_by_the_project: Option<Isolation>,
-
     /// Where its address is derived from its machine's name, on a network
     /// its project provides (projects.md, Addresses): never in a file, told
     /// as the project's machines are assembled, and said among its

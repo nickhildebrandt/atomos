@@ -196,7 +196,7 @@ pub(super) fn subdomains_hide_no_name(
                         && (attached.role.value == Role::Provider
                             || attached.address.value == "dhcp")
                 })
-                .then(|| format!("{}.{zone}", config.hostname_or_default()));
+                .then(|| format!("{}.{zone}", config.host_name()));
             let Some(hidden) = config
                 .names_in_use(Some(&domain.value))
                 .into_iter()
@@ -823,7 +823,7 @@ pub(super) fn vlans_apart_on_each_site(
     // network, and the line the id is written at.
     let mut seen: BTreeMap<(&str, u16), (&str, &str, Location)> = BTreeMap::new();
     for (entry, _, config) in machines {
-        // A project of no site is at one place.
+        // Every machine is at a site once its choices are settled.
         let site = project
             .site_of(project_path, entry)?
             .map_or("", |site| site.name.value.as_str());
@@ -843,13 +843,8 @@ pub(super) fn vlans_apart_on_each_site(
             return Err(Contradiction {
                 path: project_path.to_owned(),
                 problem: format!(
-                    "VLAN {} is two networks'{}: {other:?} and {name:?}",
-                    vlan.value,
-                    if site.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" at the site {site}")
-                    }
+                    "VLAN {} is two networks' at the site {site}: {other:?} and {name:?}",
+                    vlan.value
                 ),
                 primary: Anchor {
                     location: at(vlan),

@@ -162,6 +162,7 @@ blobs:
 # runner.atomos.yaml
 description: A pipeline runner
 target: vm
+outputs: [qcow2]
 ```
 
 ### Refused

@@ -53,7 +53,7 @@ fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
     );
     config.bind(wiring("kiosk01")).expect("bound");
     assert_eq!(config.machine, Some(wiring("kiosk01")));
-    assert_eq!(config.hostname_or_default(), "kiosk01");
+    assert_eq!(config.host_name(), "kiosk01");
     assert!(
         atomos_config::unbuilt::derive(&config)
             .iter()
@@ -66,7 +66,7 @@ fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
 fn the_settings_name_the_machine_when_the_configuration_does_not() {
     let mut config = kiosk_of("lobby", "one");
     config.bind(wiring("hall2")).expect("bound");
-    assert_eq!(config.hostname_or_default(), "hall2");
+    assert_eq!(config.host_name(), "hall2");
     // And what is claimed of the running machine is the name it was given,
     // not the build's.
     let claims = atomos_config::expectations::derive(&config);
@@ -260,7 +260,8 @@ fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
     // which leaves the claim that the device of the network's name is the
     // radio the file names.
     let blocks = "networks:\n  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop \
-                  Floor\n      passphrase: vault:shop-wifi\n";
+                  Floor\n      passphrase: vault:shop-wifi\nsites:\n  - name: shop\n    \
+                  timezone: Europe/Vienna\n";
     let source = "networks:\n  - network: shop\n    socket: 3c:22:fb:5a:10:01\nhardware: \
                   [wifi]\nvault:\n  unlock: passphrase\n";
     let config = wired_on(blocks, source);
@@ -418,26 +419,5 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     assert_eq!(
         origin("networks:aggregated/uplink"),
         ("bonds.sockets".to_owned(), Some(8))
-    );
-
-    // A bond whose mode is the default points at its name instead.
-    let mut config = wired_on(blocks, &source.replace("    mode: lacp\n", ""));
-    let mut bound = wiring("gw");
-    bound.bonds = vec![atomos_config::machine::Bonded {
-        network: "uplink".to_owned(),
-        mode: "802.3ad".to_owned(),
-        sockets: vec![
-            "52:54:00:00:00:01".to_owned(),
-            "52:54:00:00:00:02".to_owned(),
-        ],
-    }];
-    config.bind(bound).expect("bound");
-    let bonded = atomos_config::expectations::derive(&config)
-        .into_iter()
-        .find(|claim| claim.id == "networks:bonded/uplink")
-        .expect("claimed");
-    assert_eq!(
-        (bonded.origin.field.as_str(), bonded.origin.line),
-        ("bonds.name", Some(6))
     );
 }

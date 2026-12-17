@@ -403,25 +403,21 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                              because its name in the project, line 11            │
-│ timezone     UTC                             because its site's `timezone`, line 8 of the        │
-│                                              project file                                        │
-│ resolver     whatever the network hands out  because it is on no network of its own making       │
-│ forwarding   off                             because it is on no network of its own making       │
-│ persistence  none: a stateless image         because an installation, which is the default       │
-│                                              target, declares no pool, so nothing written while  │
-│                                              it runs outlives a boot, no installer is needed,    │
-│                                              and the checks an installer makes of the hardware   │
-│                                              do not run                                          │
-│ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
-│              days                            boot; the 90 days are atomos's own, as              │
-│                                              `journal.keep` is not written                       │
-│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
-│              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
-│              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
-│              sth2.nts.netnod.se, over NTS    outvoted                                            │
-│ outputs      uki                             because `outputs` is not written, and a machine is  │
-│                                              booted from that                                    │
+│ host name    gw                                  because its name in the project, line 11        │
+│ timezone     UTC                                 because its site's `timezone`, line 8 of the    │
+│                                                  project file                                    │
+│ resolver     whatever the network hands out      because it is on no network of its own making   │
+│ forwarding   off                                 because it is on no network of its own making   │
+│ persistence  none: a stateless image             because `target: installation` declares no      │
+│                                                  pool, so nothing written while it runs outlives │
+│                                                  a boot, no installer is needed, and the checks  │
+│                                                  an installer makes of the hardware do not run   │
+│ journal      in memory, at most 64 MiB, 90 days  because no pool is declared, so it is lost at   │
+│                                                  every boot; `journal.keep` says 90 days, line   │
+│                                                  15                                              │
+│ outputs      uki                                 because `target: installation`, line 12: an     │
+│                                                  installation boots its UKI, which the installer │
+│                                                  lays onto the machine's disks                   │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    low                                                                                     │
 │ reach    no network the internet reaches into                                                    │
@@ -445,7 +441,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  288                                                                                │
+│ Expectations  290                                                                                │
 │ Build steps   33                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -457,19 +453,19 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ forwarding    on                              because it serves private                          │
 │ dnssec        every answer checked against    because it serves private, and its clients ask it  │
 │               the root's keys                                                                    │
-│ threats       refused as the feeds list       because the project's file says nothing of its     │
-│               them: abuse.ch Feodo Tracker    use, which is taken to be commercial: URLhaus and  │
-│               (CC0 1.0, for any use)          ThreatFox are free for not-for-profit use, or      │
-│                                               under Spamhaus's licence, and fetched where the    │
-│                                               project's `use` says so and the machine gives      │
-│                                               abuse.ch's key (`dns.feeds_key`)                   │
+│ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
+│               dns.quad9.net                   line 48, is one atomos knows, and all prove that   │
+│                                               name                                               │
+│ threats       refused as the feeds list       because this machine resolves upstream, and the    │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 40 of its      │
+│               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
-│ deb.debian.org, digicert.com, epss.empiricalsecurity.com, feodotracker.abuse.ch, github.com,     │
-│ globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov, objects.githubusercontent.com,         │
-│ office.example.com, osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de,       │
-│ ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org, │
-│ snapshot.debian.org, sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com, www.cisa.gov,        │
-│ www.spamhaus.org                                                                                 │
+│ deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch,  │
+│ github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,                            │
+│ objects.githubusercontent.com, office.example.com, osv-vulnerabilities.storage.googleapis.com,   │
+│ pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,   │
+│ security-tracker.debian.org, snapshot.debian.org, sth1.nts.netnod.se, sth2.nts.netnod.se,        │
+│ usertrust.com, www.cisa.gov, www.spamhaus.org                                                    │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -484,10 +480,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               Policy, free of charge and                                                         │
 │               revocable, credit to The                                                           │
 │               Spamhaus Project)                                                                  │
-│ persistence   on the pool system              because an installation, which is the default      │
-│                                               target, has a pool, so what it keeps there -- its  │
-│                                               journal, its runtime vault, the datasets it mounts │
-│                                               -- outlives a boot                                 │
+│ persistence   on the pool system              because `target: installation` has a pool, so what │
+│                                               it keeps there -- its journal, its runtime vault,  │
+│                                               the datasets it mounts -- outlives a boot          │
 │ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
 │               leases, the threat feeds'       services keep state in is a dataset of its own on  │
 │               zones and lists and what the    it, which outlives a boot: system/atomos-kea at    │
@@ -497,16 +492,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
 │                                               machine's Secure Boot db key                       │
-│ arc           at most 50 % of the memory      because half the memory caches the pools, and half │
-│                                               is left to what the machine runs, whose own caches │
-│                                               a cache that grows into all of it would push out   │
-│ journal       kept on the pool system, 90     because it is the first pool, and the journal has  │
-│               days, a tenth of the pool at    a dataset of its own there; the 90 days are        │
-│               most                            atomos's own, as `journal.keep` is not written     │
-│ clock         kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers │
-│               ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's   │
-│               sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is  │
-│               sth2.nts.netnod.se, over NTS    outvoted                                           │
+│ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
+│               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
+│                                               there, which atomos's standard bounds;             │
+│                                               `journal.keep` says 90 days, line 84               │
 │ address       192.168.10.1/24 on private      because this machine provides private: its range's │
 │                                               first host                                         │
 │ address       the PPPoE session's on          because its `pppoe` block dials the session, which │
@@ -537,8 +526,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ outputs       uki                             because `outputs` is not written, and a machine is │
-│                                               booted from that                                   │
+│ outputs       uki                             because `target: installation`, line 83: an        │
+│                                               installation boots its UKI, which the installer    │
+│                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level        elevated                                                                            │
 │ reach        the internet reaches nothing                                                        │
@@ -812,8 +802,8 @@ text that is no such name, `localhost` for one, is refused with why.
 What it says, in this order, and where it stops:
 
 1. **A machine that asks no resolver upstream** refuses nothing as a threat:
-   it fetches no feed. Nor does one whose project turns the protection off
-   (`dns.threat_protection: false`), which is said with the line.
+   it fetches no feed. Nor does one whose project's `threats` takes no feed
+   of names, which is said with the line.
 2. **A name the machine never refuses** -- its domain, what it serves or
    reaches, where it takes its updates and its time from, each feed's own
    host -- is said with what it is; so is every name below one.
@@ -2887,7 +2877,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, services, vault, pools, mounts, journal, time, target, updates, acknowledge, outputs
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge, outputs
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

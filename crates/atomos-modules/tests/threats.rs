@@ -22,8 +22,8 @@ use common::oracle::{contained, laid_out, scratch};
 use common::sandboxes::Nothing;
 use common::{build_config, of_a_project, on};
 
-/// The project of [`ROUTER`]: an office, commercial as a project that says
-/// nothing is.
+/// The project of [`ROUTER`]: an office, which takes the free feeds, as
+/// recommended.
 const OFFICE: &str = "\
 domain: office.example.com
 networks:
@@ -48,12 +48,18 @@ vault:
   unlock: passphrase
 ";
 
-/// The project of a club: not commercial, and a name every machine of it
-/// lets through.
+/// The project of a club: it takes every feed, abuse.ch's keyed ones too,
+/// and lets a name through on every machine of it.
 const CLUB: &str = "\
 name: club
 domain: club.example.org
-use: not_for_profit
+threats:
+  - feed: feodo
+  - feed: drop
+  - feed: urlhaus
+    key: vault:feeds-key
+  - feed: threatfox
+    key: vault:feeds-key
 dns:
   allowances:
     - name: partner.example.net
@@ -93,7 +99,6 @@ networks:
     address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-  feeds_key: vault:feeds-key
   allowances:
     - name: files.example.net
       because: the printers' firmware is fetched from there
@@ -115,8 +120,8 @@ const FRAGMENT: &str = "/etc/unbound/atomos.d/20-threats.conf";
 const PASSED: &str = "/etc/unbound/policies/passthru.atomos.ts13.de.rpz";
 
 #[test]
-fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
-    // Taken to be commercial: Feodo Tracker alone, free for any use.
+fn a_machine_that_asks_upstream_refuses_what_its_project_s_feeds_list() {
+    // The free feeds: of names, Feodo Tracker alone.
     let image = build_config(&on(OFFICE, ROUTER), &Nothing);
     let settings = text(&image, SETTINGS);
     let said: Vec<&str> = settings
@@ -189,9 +194,9 @@ fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
 
 #[test]
 fn threats_writes_its_goldens() {
-    // A company's router, Feodo Tracker alone; and a club's, abuse.ch's key
+    // A company's router, the free feeds; and a club's, abuse.ch's key
     // given and names let through, for two networks and every client.
-    common::built_on(OFFICE, ROUTER).golden("threats", "threats/commercial");
+    common::built_on(OFFICE, ROUTER).golden("threats", "threats/free");
     common::built_assembled(of_a_project(CLUB, CLUB_ROUTER)).golden("threats", "threats/club");
 }
 
@@ -288,7 +293,7 @@ fn a_machine_with_no_way_out_refuses_nothing_as_a_threat() {
 }
 
 #[test]
-fn a_project_that_is_not_commercial_fetches_with_abuse_ch_s_key() {
+fn a_project_that_takes_abuse_ch_s_keyed_feeds_fetches_with_its_key() {
     let config = of_a_project(CLUB, CLUB_ROUTER);
     let image = build_config(&config, &Nothing);
     assert_eq!(

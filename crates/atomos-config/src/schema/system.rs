@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! System identity: `hostname`, `timezone`, `keyboard`, `locale`, `country`
-//! and `sleep`, each a field of the file's top level.
+//! and `sleep`.
 //!
-//! Every one has a default, because every system needs them and almost every
-//! system wants the same ones. What is written in the file is what differs
-//! from that.
+//! `keyboard`, `locale` and `sleep` are a machine's choices, written in its
+//! file where they apply (Q-518, decision 0100); the timezone and the
+//! country are its site's, in the project's file; the host name follows from
+//! the machine's name. What each recommends is [`crate::choices`]'.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -14,13 +15,13 @@ use super::at;
 use crate::error::Error;
 
 /// Whether the machine may sleep: suspend or hibernate, by its lid, its keys
-/// or idling.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+/// or idling. A choice where the machine provides nothing; one that
+/// provides anything never sleeps, which follows and is not written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sleep {
     /// As the system it is built from does: a lid closed or a sleep key
     /// suspends a machine that has them.
-    #[default]
     Allowed,
     /// Never: the lid, the sleep keys and idling are ignored, and asked to
     /// sleep anyway the machine says it cannot -- a machine that works through
@@ -28,12 +29,16 @@ pub enum Sleep {
     Never,
 }
 
-/// The timezone used when none is declared.
-pub const DEFAULT_TIMEZONE: &str = "UTC";
-/// The keyboard layout used when none is declared.
-pub const DEFAULT_KEYBOARD: &str = "us";
-/// The locale used when none is declared.
-pub const DEFAULT_LOCALE: &str = "C.UTF-8";
+impl Sleep {
+    /// The word a file writes it as.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Allowed => "allowed",
+            Self::Never => "never",
+        }
+    }
+}
 
 impl super::Config {
     /// Check the declared identity.
@@ -42,47 +47,25 @@ impl super::Config {
     ///
     /// Returns the first [`Error::Invalid`] found.
     pub(super) fn validate_identity(&self, path: &str) -> Result<(), Error> {
-        if let Some(timezone) = &self.timezone {
-            validate_timezone(path, timezone)?;
-        }
-        if let Some(keyboard) = &self.keyboard {
-            validate_keyboard(path, keyboard)?;
-        }
-        if let Some(locale) = &self.locale {
-            validate_locale(path, locale)?;
-        }
+        validate_timezone(path, &self.timezone)?;
+        validate_keyboard(path, &self.keyboard)?;
+        validate_locale(path, &self.locale)?;
         if let Some(country) = &self.country {
             validate_country(path, country)?;
         }
         Ok(())
     }
 
-    /// The timezone this system will have, declared or defaulted.
+    /// Whether this machine may sleep: as its file says, where it provides
+    /// nothing; never where it provides anything -- a network, a service of
+    /// its own, a link's end, a site's backups -- which follows, as a
+    /// provider asleep would contradict the file, and where its `sleep` is
+    /// refused as it is read ([`crate::choices`]).
     #[must_use]
-    pub fn timezone_or_default(&self) -> &str {
-        self.timezone
+    pub fn may_sleep(&self) -> bool {
+        self.sleep
             .as_ref()
-            .map_or(DEFAULT_TIMEZONE, |t| &t.value)
-    }
-
-    /// The keyboard layout this system will have, declared or defaulted.
-    #[must_use]
-    pub fn keyboard_or_default(&self) -> &str {
-        self.keyboard
-            .as_ref()
-            .map_or(DEFAULT_KEYBOARD, |k| &k.value)
-    }
-
-    /// The locale this system will have, declared or defaulted.
-    #[must_use]
-    pub fn locale_or_default(&self) -> &str {
-        self.locale.as_ref().map_or(DEFAULT_LOCALE, |l| &l.value)
-    }
-
-    /// Whether this system may sleep, declared or defaulted.
-    #[must_use]
-    pub fn sleep_or_default(&self) -> Sleep {
-        self.sleep.as_ref().map_or(Sleep::default(), |s| s.value)
+            .is_some_and(|sleep| sleep.value == Sleep::Allowed)
     }
 }
 
@@ -128,8 +111,9 @@ pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<
         problem: "not a country code".to_owned(),
         expected: "an ISO 3166 alpha-2 code in capitals, such as DE, AT or CH".to_owned(),
         found: format!("{value:?}"),
-        remedy: "leave it out to have it derived from the timezone and the locale; write it \
-                 only where that derivation is wrong for this machine"
+        remedy: "write the country the site's radios are in, as ISO writes it: it is derived \
+                 from the timezone where the zone is one country's, and written where it is \
+                 several's"
             .to_owned(),
     }
     .at())

@@ -10,3 +10,6 @@ networks:
 machines:
   - name: pooled
     instances: one
+sites:
+  - name: pooled
+    timezone: UTC  # the machines' clocks: the zone they stand in

@@ -1122,12 +1122,13 @@ mod tests {
 
     #[test]
     fn a_backup_that_neither_pulls_nor_is_pulled_says_it_backs_nothing_up() {
-        let config = atomos_config::project::alone("lone.atomos.yaml", "lone", "").expect("read");
+        let config =
+            atomos_config::recommended::alone("lone.atomos.yaml", "lone", "").expect("read");
         let backup = Backup {
             every: 1,
             keep: 90,
-            every_at: None,
-            keep_at: None,
+            every_at: Location { line: 1, column: 1 },
+            keep_at: Location { line: 1, column: 1 },
             to: None,
             holding: None,
             entered: Location { line: 1, column: 1 },

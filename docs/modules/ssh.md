@@ -579,6 +579,7 @@ networks:
   - network: office
 users:
   - name: nick
+    service: false
 ssh:
   reachable_from: [office]
   users:
@@ -626,6 +627,7 @@ networks:
   - network: office
 users:
   - name: nick
+    service: false
 ssh:
   reachable_from: [office]
   users:
@@ -654,6 +656,7 @@ networks:
   - network: office
 users:
   - name: nick
+    service: false
 ssh:
   reachable_from: [office]
   users:
@@ -682,9 +685,12 @@ dns:
 
 users:
   - name: nick
+    service: false
     groups: [sudo]
   - name: deploy
+    service: false
   - name: archivist
+    service: false
 
 ssh:
   reachable_from: [private, admin]

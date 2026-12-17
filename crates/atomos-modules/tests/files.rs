@@ -238,7 +238,7 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     shipped.file("thing", b"x\n", 0o644);
 
     let image = shipped.build(
-        "users:\n  - name: ada\nfiles:\n  - from: thing\n    \
+        "users:\n  - name: ada\n    service: false\nfiles:\n  - from: thing\n    \
          to: /srv/thing\n    owner: ada\n    group: ada\n",
     );
     assert_eq!(
@@ -274,6 +274,7 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
   - name: ada
+    service: false
 ssh:
   reachable_from: [private]
   users:
@@ -438,7 +439,7 @@ fn a_tree_belongs_to_whoever_it_was_given_to() {
     shipped.file("site/index.html", b"page", 0o644);
 
     let image = shipped.build(
-        "users:\n  - name: ada\nfiles:\n  - from: site\n    to: /srv/www\n    \
+        "users:\n  - name: ada\n    service: false\nfiles:\n  - from: site\n    to: /srv/www\n    \
          recursive: true\n    dot_files: false\n    owner: ada\n    group: ada\n",
     );
     for path in ["/srv/www", "/srv/www/index.html"] {

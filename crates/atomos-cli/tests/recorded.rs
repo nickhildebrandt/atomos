@@ -36,10 +36,11 @@ fn project_of(name: &str, machines: &[&str]) -> Workspace {
     for machine in machines {
         std::fs::write(
             at.join(format!("{machine}.atomos.yaml")),
-            "users:\n  - name: nick\n",
+            "users:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
     }
+    atomos_config::recommended::write(&at).expect("its choices written");
     // What passes for the init, for a build refused before it fetches
     // anything.
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
@@ -56,8 +57,12 @@ fn record(at: &Path, atomos: &'static str) {
 /// `gw`, as a build begins it ([`atomos_engine::manifest::Manifest::of`]),
 /// its root laid from trixie.
 fn recorded_by(at: &Path, atomos: &'static str, commit: Option<&str>) {
-    let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "users:\n  - name: nick\n")
-        .expect("a machine");
+    let config = atomos_config::recommended::alone(
+        "gw.atomos.yaml",
+        "gw",
+        "users:\n  - name: nick\n    service: false\n",
+    )
+    .expect("a machine");
     let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
         .expect("held");
     let version = "20261209T0130Z";

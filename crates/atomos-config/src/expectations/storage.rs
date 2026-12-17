@@ -14,7 +14,7 @@
 //! none is, so that "we thought this pool was encrypted" is a question a
 //! test can answer.
 //!
-//! An encrypted first pool claims its early key besides (Q-399): the
+//! An encrypted state pool claims its early key besides (Q-399): the
 //! runtime vault's and the journal's datasets encrypted, each its own
 //! encryption root, the key sealed where the pool keeps it and in no file,
 //! and the order the machine opened them in -- the early key first, then
@@ -29,6 +29,8 @@
 
 use std::fmt::Write as _;
 
+use serde_saphyr::Spanned;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
 };
@@ -39,6 +41,7 @@ use crate::schema::storage::{
     CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Made,
     Mounted, Pool, RECORD, dataset, key_unit, reserve_unit,
 };
+use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
 
 /// Why a pool's being imported is not broken: everything mounted from it is
@@ -83,15 +86,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     out.extend(config.mounted().iter().flat_map(dataset_claims));
     out.extend(config.made().iter().map(owned));
-    if let Some(first) = config.pools.first() {
-        out.extend(machine_claims(first));
-        out.push(reserved(config, first));
+    if let (Some(first), Some(share)) = (config.pools.first(), &config.file_cache) {
+        out.extend(machine_claims(first, share));
+    }
+    if let Some(holder) = config.state_holder() {
+        out.push(reserved(config, holder));
     }
     out
 }
 
 /// The room the journal's, the runtime vault's and the kept state's
-/// datasets keep on the first pool (Q-287, decision 0094), the rule stated whole: each a `reservation` of at
+/// datasets keep on the state pool (Q-287, decision 0094), the rule stated whole: each a `reservation` of at
 /// least what it is sized to -- where the machine sizes the journal's from
 /// the pool, a tenth of what `zpool get size` says, at most
 /// [`JOURNAL_RESERVATION_MOST`] -- so that the rest of the pool filled
@@ -100,16 +105,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 fn reserved(config: &Config, first: &Pool) -> Expectation {
     let name = &first.name.value;
     let reserved = config.reserved();
-    let mut check = String::new();
-    if reserved.iter().any(|(_, size)| size.is_none()) {
-        let _ = write!(
-            check,
-            "size=$(zpool get -Hp -o value size {}) && tenth=$((size / 10)) && \
-             {{ [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
-             tenth={JOURNAL_RESERVATION_MOST}; }} && ",
-            quoted(name)
-        );
-    }
+    // The journal's is among them, always sized by the pool (decision
+    // 0100): its tenth is worked out first.
+    let mut check = format!(
+        "size=$(zpool get -Hp -o value size {}) && tenth=$((size / 10)) && \
+         {{ [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
+         tenth={JOURNAL_RESERVATION_MOST}; }} && ",
+        quoted(name)
+    );
     for (one, size) in &reserved {
         let _ = write!(
             check,
@@ -350,7 +353,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     out
 }
 
-/// What an encrypted first pool claims of its early key (Q-399): the
+/// What an encrypted state pool claims of its early key (Q-399): the
 /// datasets it opens encrypted, it sealed and in no file, and the order the
 /// machine opened everything in.
 fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
@@ -630,11 +633,12 @@ fn visible(mount: &str, field: &str) -> String {
 }
 
 /// What a machine with a pool is beside its pools, claimed once, from its
-/// first pool's line: its host ID, its ARC, and `zed` saying what the pools
+/// state pool's line: its host ID, its ARC -- held to `share` per cent of
+/// the memory, what `file_cache` says -- and `zed` saying what the pools
 /// went through.
-fn machine_claims(first: &Pool) -> Vec<Expectation> {
+fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation> {
     let origin = Origin::declared("pools.name", first.name.defined.line());
-    let share = crate::schema::storage::ARC_SHARE;
+    let share = file_cache.value.percent();
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
     let wanted = format!(
         "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * {share} / 100 ))"
@@ -675,7 +679,7 @@ fn machine_claims(first: &Pool) -> Vec<Expectation> {
             },
             id: "storage:arc".to_owned(),
             level: Level::Three,
-            origin: origin.clone(),
+            origin: Origin::declared("file_cache", file_cache.defined.line()),
             // What the module was loaded with: the share of what the kernel
             // says the machine has, worked out as the load worked it out.
             check: Check::CommandSucceeds {
@@ -752,7 +756,7 @@ mod tests {
         // The check step refuses such a pool, so the machine read loses its
         // datasets after it: its encryption is asked of the datasets atomos
         // mounts, and there are none.
-        let mut config = crate::project::alone(
+        let mut config = crate::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        path: /srv\n  - name: more\n    disks: 1\n    \
@@ -775,7 +779,7 @@ mod tests {
             !ids.iter().any(|id| id == "storage:encrypted/more"),
             "{ids:?}"
         );
-        // The first pool keeps the journal, which is a dataset atomos mounts.
+        // The state pool keeps the journal, which is a dataset atomos mounts.
         assert!(
             ids.iter().any(|id| id == "storage:encrypted/data"),
             "{ids:?}"

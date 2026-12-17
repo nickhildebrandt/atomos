@@ -99,19 +99,31 @@ fn what_it_shows_goes_with_what_it_is_shown_on(path: &str, kiosk: &Kiosk) -> Res
             ));
         }
     }
-    if kiosk.url.is_some()
-        && let Some(display) = &kiosk.display
-        && display.value == Display::Text
-    {
-        return Err(refused(
+    match (&kiosk.url, &kiosk.command, &kiosk.display) {
+        (Some(_), _, Some(display)) if display.value == Display::Text => Err(refused(
             path,
             "a web page on a console with no display server",
             (location(display), "kiosk.display", "text only"),
             "a browser needs Weston: leave `display` out, or show an application that draws in \
              text with `command`",
-        ));
+        )),
+        (Some(_), _, Some(display)) => Err(refused(
+            path,
+            "what a web page is shown on, written",
+            (location(display), "kiosk.display", "graphical"),
+            "a page is shown by a browser, on Weston: that follows from `url`, and a line that \
+             says it states nothing (decision 0100). Leave `display` out",
+        )),
+        (None, Some(command), None) => Err(refused(
+            path,
+            "an application whose kiosk does not say what it draws on",
+            (location(command), "kiosk.command", "the application"),
+            "whether a program draws on a screen or in text is a fact of the program, which \
+             atomos does not guess (decision 0100): write `display: graphical` for one that \
+             needs Wayland, or `display: text` for one that draws on the first console",
+        )),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// The kiosk runs as an account `users` declares, and one nobody logs in as:

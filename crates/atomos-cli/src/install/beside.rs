@@ -1148,6 +1148,7 @@ pub(crate) mod tests {
         )
         .expect("a project");
         std::fs::write(at.join("laptop.atomos.yaml"), configured).expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
         let settings = at.join("laptop.settings.yaml");
         std::fs::write(&settings, "hostname: laptop\n").expect("settings");
         let [place] = reading::places(Some(&at.join("laptop.atomos.yaml")))
@@ -1303,8 +1304,12 @@ pub(crate) mod tests {
             ),
         )
         .expect("a project");
-        std::fs::write(at.join("laptop.atomos.yaml"), "users:\n  - name: nick\n")
-            .expect("a machine");
+        std::fs::write(
+            at.join("laptop.atomos.yaml"),
+            "users:\n  - name: nick\n    service: false\n",
+        )
+        .expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
         let settings = at.join("laptop.settings.yaml");
         std::fs::write(&settings, "hostname: laptop\n").expect("settings");
         let [place] = reading::places(Some(&at.join("laptop.atomos.yaml")))
@@ -1405,7 +1410,10 @@ pub(crate) mod tests {
         // the slots in free space, the other system's partition and entry
         // byte for byte as they were.
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         let windows = b"the other system's boot manager".to_vec();
         a_disk_beside_another_system(
@@ -1508,7 +1516,10 @@ pub(crate) mod tests {
     #[test]
     fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_stays() {
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         let earlier = a_uki_of(Section::Claims, "[]");
         a_disk_beside_another_system(
@@ -1853,7 +1864,10 @@ pub(crate) mod tests {
         // UKI, which the previous one's are given back for first. Put in
         // place by its clusters, the UKI before takes no new room.
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
         let (uki_at, uki, _, _) = built_as_the_laptop_s(directory.path());
@@ -1917,7 +1931,10 @@ pub(crate) mod tests {
         // the whole disk's stretch of it: every byte of the ESP goes
         // through it, and none through the disk.
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
         let partition = directory.path().join("esp.part");
@@ -1979,7 +1996,10 @@ pub(crate) mod tests {
         // no lost cluster, no file on another's chain -- and mtools reads
         // atomos's files where the firmware looks.
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
         // Labelled as mkfs.fat labels a volume it names nothing: atomos's
@@ -2041,7 +2061,10 @@ pub(crate) mod tests {
         // files take 96 more -- with 95 free refused, with 96 installed.
         for (left, fits) in [(95, false), (96, true)] {
             let directory = tempfile::tempdir().expect("a directory");
-            let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+            let (place, settings) = laptop(
+                directory.path(),
+                "users:\n  - name: nick\n    service: false\n",
+            );
             let disk = directory.path().join("disk.raw");
             a_laptop_s_disk(&disk, left);
             let (uki_at, ..) = built_as_the_laptop_s(directory.path());
@@ -2302,7 +2325,10 @@ pub(crate) mod tests {
             pool.starts_with("the configuration declares the pool data"),
             "{pool}"
         );
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let unsettled = refused(&place, &Where::default());
         assert!(
             unsettled.contains("--settings names its file"),
@@ -2376,7 +2402,10 @@ pub(crate) mod tests {
         assert!(told(true, false, "laptop", &disk).is_err());
         told(true, true, "laptop", &disk).expect("told by --yes");
         told(false, false, "laptop", &disk).expect("a file is no device");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let (uki_at, ..) = built(directory.path());
         let mut ready =
@@ -2486,7 +2515,10 @@ pub(crate) mod tests {
         // free number and first in the boot order, the other system's
         // entry and fallback path as they were.
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         let windows = b"the other system's boot manager".to_vec();
         a_disk_beside_another_system(
@@ -2582,7 +2614,10 @@ pub(crate) mod tests {
     #[test]
     fn under_secure_boot_the_certificate_its_db_holds_is_said() {
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let ready =
@@ -2613,7 +2648,10 @@ pub(crate) mod tests {
         // entry was written, which is taken away again, and every byte of
         // the disk put back.
         let directory = tempfile::tempdir().expect("a directory");
-        let (place, settings) = laptop(directory.path(), "users:\n  - name: nick\n");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: nick\n    service: false\n",
+        );
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let efivars = directory.path().join("efivars");

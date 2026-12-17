@@ -17,7 +17,7 @@ outbound requests and answers nothing
 The address is the exposed network's own — read from its interface, and read
 again the moment the kernel announces a change, which is how a PPPoE session's
 new address is noticed when it is there — or, behind somebody else's NAT, what
-`address_from` answers, asked every `every`. The record is updated when the
+`address_from` answers, asked every five minutes. The record is updated when the
 address differs from the one last kept, never otherwise, and never twice
 within a minute — what the record lives: a provider counts updates, and
 blocks a name that has too many.
@@ -59,7 +59,6 @@ The block is the schema's
 | `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
 | `dyndns.key` | `vault:<entry>` | with `rfc2136` | The key, base64, as `tsig-keygen` prints its secret |
 | `dyndns.address_from` | `https://` URL | none | Behind somebody else's NAT: where to ask what the public address is; the answer is the address alone |
-| `dyndns.every` | a duration, `1min`–`1d` | `5min` | How often `address_from` is asked |
 
 Decided here and not offered:
 
@@ -179,7 +178,7 @@ the one asked from.
 | `dyndns:reads/protocol`, `dyndns:reads/server`, `dyndns:reads/username` or `dyndns:reads/key_name` | L3 | What the program says it read as it starts, in its journal: the domain and the protocol, the server, the account or the key's name — as `sshd -T` is asked for SSH's |
 | `dyndns:reads/interface` | L3 | The address is the exposed network's own, as the kernel announces it |
 | `dyndns:learns/<network>` | L3 | And what the program learned there is the address the interface has — what `ip` answers, a PPPoE session's included — said once each time it changes |
-| `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every `every` |
+| `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every five minutes |
 | `dyndns:given` | L3 | The unit holds a secret in its credential directory — which only the keyring can have given it |
 | `hardening:confined/atomos-dyndns.service`, `hardening:running/atomos-dyndns.service` | L3 | It runs, under its ceiling |
 | `dyndns:kept` | L4 | Asked of the provider, which [the prober](../planning/the-prober.md) stands for in a test: it holds the domain at the machine's public address, as the world sees it, and at nothing else -- put there by an update it took, which only the right password or key makes. Broken by having the program learn another address -- one of the documentation's on the loopback -- and keep it; mended by the settings it had and a start anew |
@@ -243,7 +242,6 @@ dyndns:
   username: office
   password: vault:dyndns
   address_from: https://checkip.example.net
-  every: 10min
 ```
 
 ## See also

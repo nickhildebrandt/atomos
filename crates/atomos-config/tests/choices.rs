@@ -1,0 +1,668 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every choice written where it applies (Q-518, decision 0100, rules.md
+//! D7): read as `atomos validate` reads a project, never through the tests'
+//! helper that writes what a test leaves out. Every choice missing is
+//! refused at once, each with the line to copy, after which line of which
+//! file, what atomos recommends and why, and the command that will write
+//! it; a choice written where it does not apply is refused at its line; and
+//! the lines a refusal proposes, pasted where it says, are a project that
+//! validates.
+
+use atomos_config::choices::{Missing, NOT_WRITTEN};
+use atomos_config::error::Error;
+use atomos_config::project;
+use atomos_config::schema::Config;
+
+/// Every machine of the project `project_source`, each read from its text
+/// in `machines`, in the project's order, and assembled as `validate` does.
+fn validated(project_source: &str, machines: &[&str]) -> Result<Vec<Config>, Error> {
+    let read = project::read(project::FILE, project_source)?;
+    let mut files = Vec::new();
+    for (entry, text) in read.machines.iter().zip(machines) {
+        files.push((entry, entry.file(), project::machine(&entry.file(), text)?));
+    }
+    Ok(project::assemble_every(&read, project::FILE, files)?
+        .into_iter()
+        .map(|(_, _, config)| config)
+        .collect())
+}
+
+/// What is missing, where every choice that is is refused at once.
+fn missing_of(project_source: &str, machines: &[&str]) -> Vec<Missing> {
+    match validated(project_source, machines) {
+        Err(Error::Unwritten(unwritten)) => unwritten.missing,
+        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Ok(_) => panic!("every choice taken as written"),
+    }
+}
+
+/// The fields missing, `file: field`, in the order they are said.
+fn fields_missing(missing: &[Missing]) -> Vec<String> {
+    missing
+        .iter()
+        .map(|missing| format!("{}: {}", missing.path, missing.field))
+        .collect()
+}
+
+/// The refusal of a field written where it does not apply.
+fn refused_where_it_does_not_apply(
+    project_source: &str,
+    machines: &[&str],
+) -> atomos_config::error::Invalid {
+    match validated(project_source, machines) {
+        Err(Error::Invalid(invalid)) => *invalid,
+        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Ok(_) => panic!("taken"),
+    }
+}
+
+/// `files` -- the project's text and each machine's, by its file's name --
+/// with every line `missing` proposes pasted after the line it says, as a
+/// person copying the refusal would.
+fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String, String)> {
+    let mut by: Vec<&Missing> = missing.iter().collect();
+    // The last line first, so that the lines before stay where they are;
+    // two after one line in the order they are said.
+    by.sort_by_key(|missing| std::cmp::Reverse((missing.path.clone(), missing.after)));
+    let mut grouped: Vec<(String, u64, Vec<&str>)> = Vec::new();
+    for missing in by {
+        match grouped.last_mut() {
+            Some((path, after, texts)) if *path == missing.path && *after == missing.after => {
+                texts.insert(0, &missing.text);
+            }
+            _ => grouped.push((missing.path.clone(), missing.after, vec![&missing.text])),
+        }
+    }
+    for (path, after, texts) in grouped {
+        let (_, text) = files
+            .iter_mut()
+            .find(|(name, _)| *name == path)
+            .unwrap_or_else(|| panic!("no file {path}"));
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        let at = usize::try_from(after).expect("a line").min(lines.len());
+        let added: Vec<String> = texts
+            .iter()
+            .flat_map(|text| text.lines().map(str::to_owned))
+            .collect();
+        lines.splice(at..at, added);
+        *text = lines.join("\n") + "\n";
+    }
+    files
+}
+
+/// The office: a router that provides the staff's network and goes out by
+/// the provider's, resolving upstream and forwarding; a file server whose
+/// two pools hold the site's backups and its own state; a laptop with a
+/// person's account; and a `WireGuard` network for one peer.
+const OFFICE: &str = "\
+name: office
+domain: office.example.com
+networks:
+  - name: uplink
+    internet: exposed
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      peers:
+        - name: phone
+          address: 10.99.0.2
+          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+  - name: laptop
+    instances: one
+";
+
+const GW: &str = "\
+networks:
+  - network: uplink
+  - network: lan
+    role: provider
+  - network: vpn
+    role: provider
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+firewall:
+  routes:
+    - from: lan
+      to: uplink
+";
+
+const FILES: &str = "\
+networks:
+  - network: lan
+pools:
+  - name: tank
+    disks: 2
+    holds: backups
+    datasets:
+      - name: backups
+        path: /srv/backups
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv/data
+vault:
+  unlock: passphrase
+";
+
+const LAPTOP: &str = "\
+networks:
+  - network: lan
+users:
+  - name: ada
+    service: false
+";
+
+#[test]
+fn every_choice_missing_is_refused_at_once() {
+    let missing = missing_of(OFFICE, &[GW, FILES, LAPTOP]);
+    assert_eq!(
+        fields_missing(&missing),
+        [
+            "atomos.project.yaml: sites",
+            "atomos.project.yaml: time.servers",
+            "atomos.project.yaml: threats",
+            "atomos.project.yaml: networks.wireguard.peers.tunnel",
+            "atomos.project.yaml: backup",
+            "gw.atomos.yaml: target",
+            "gw.atomos.yaml: keyboard",
+            "gw.atomos.yaml: locale",
+            "gw.atomos.yaml: journal.keep",
+            "files.atomos.yaml: target",
+            "files.atomos.yaml: keyboard",
+            "files.atomos.yaml: locale",
+            "files.atomos.yaml: journal.keep",
+            "files.atomos.yaml: file_cache",
+            "files.atomos.yaml: pools.holds",
+            "laptop.atomos.yaml: target",
+            "laptop.atomos.yaml: keyboard",
+            "laptop.atomos.yaml: locale",
+            "laptop.atomos.yaml: journal.keep",
+            "laptop.atomos.yaml: sleep",
+            "laptop.atomos.yaml: users.shell",
+        ]
+    );
+    // Neither the router nor the file server is asked whether it sleeps:
+    // each provides something, and never does.
+    assert!(
+        !fields_missing(&missing)
+            .iter()
+            .any(|field| field == "gw.atomos.yaml: sleep")
+    );
+    // The state goes on the pool that holds nothing else, after its name.
+    let state = missing
+        .iter()
+        .find(|missing| missing.field == "pools.holds")
+        .expect("the state's pool");
+    assert_eq!(state.after, 10, "{state:?}");
+    assert_eq!(
+        state.text,
+        "    holds: state  # the journal, the runtime vault, what its services keep"
+    );
+    assert_eq!(state.recommended.as_deref(), Some("state, on data"));
+    assert_eq!(
+        state.command,
+        "atomos machine set files pools.data.holds=state"
+    );
+    // A person's shell after the account's name, at its keys' indentation.
+    let shell = missing.last().expect("the shell");
+    assert_eq!(
+        (shell.after, shell.text.as_str()),
+        (4, "    shell: /bin/bash  # the login shell of the person")
+    );
+}
+
+#[test]
+fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
+    let error = validated(OFFICE, &[GW, FILES, LAPTOP]).expect_err("refused");
+    assert_eq!(error.field(), "sites");
+    let said = error.to_string();
+    for line in [
+        "error[choice-not-written] atomos.project.yaml: `sites` is not written",
+        "  --> atomos.project.yaml, after line 23",
+        "   | sites:",
+        "   |   - name: office",
+        "   = every choice is written where it applies (rules.md, D7); a site, office, on UTC is \
+         recommended:",
+        "   = or run, once the assistant is built (M3.61): atomos site create office --set \
+         timezone=UTC",
+        "error[choice-not-written] gw.atomos.yaml: `target` is not written",
+        "  --> gw.atomos.yaml, after line 14",
+        "   | target: installation  # installed on the machine's own disks; vm for a virtual \
+         machine",
+        "   = or run, once the assistant is built (M3.61): atomos machine set gw \
+         target=installation",
+        "   | journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer \
+         than needed",
+        "   | threats:",
+        "   |   - feed: feodo  # abuse.ch Feodo Tracker, CC0:",
+        "   | backup:",
+        "   |   every: 1d  # the most data a loss may cost",
+        "   |   keep: 90d  # how far back a restore reaches",
+    ] {
+        assert!(said.contains(line), "{line:?} not in:\n{said}");
+    }
+    // Each one once, apart by a blank line.
+    assert_eq!(said.matches(NOT_WRITTEN).count(), 21, "{said}");
+    // A file with nothing in it takes its lines at its start.
+    let empty = missing_of(
+        "name: solo\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: solo\n    instances: one\n",
+        &[""],
+    );
+    assert!(
+        empty[0]
+            .to_string()
+            .contains("  --> solo.atomos.yaml, at its start"),
+        "{}",
+        empty[0]
+    );
+}
+
+/// A writer that takes `room` bytes and refuses the write after them.
+struct Bounded {
+    room: usize,
+}
+
+impl std::fmt::Write for Bounded {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        self.room = self.room.checked_sub(text.len()).ok_or(std::fmt::Error)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_choice_nothing_is_recommended_for_says_so_and_the_refusal_stops_at_a_failed_write() {
+    use std::fmt::Write as _;
+    // Versions pushed where the project runs no network the machine is on:
+    // nothing is recommended, and the refusal says so and why.
+    let unrecommended = Missing {
+        path: "gw.atomos.yaml".to_owned(),
+        field: "updates.reachable_from".to_owned(),
+        after: 3,
+        text: "updates: { reachable_from: [] }".to_owned(),
+        recommended: None,
+        why: "name such a network, or write []".to_owned(),
+        command: "atomos machine set gw updates.reachable_from=[]".to_owned(),
+        fill: atomos_config::choices::Fill::Updates(0, Vec::new()),
+    };
+    let said = unrecommended.to_string();
+    assert!(
+        said.contains(
+            "   = every choice is written where it applies (rules.md, D7); nothing is \
+             recommended here: name such a network, or write []\n"
+        ),
+        "{said}"
+    );
+    // Written to what takes only so much, it stops at the first write
+    // refused, whichever that is, and says it failed.
+    let recommended = Missing {
+        recommended: Some("[lan]".to_owned()),
+        ..unrecommended.clone()
+    };
+    for one in [unrecommended, recommended] {
+        let whole = one.to_string().len();
+        for room in 0..whole {
+            assert_eq!(
+                write!(Bounded { room }, "{one}"),
+                Err(std::fmt::Error),
+                "{room}"
+            );
+        }
+        assert_eq!(write!(Bounded { room: whole }, "{one}"), Ok(()));
+    }
+}
+
+#[test]
+fn every_line_the_refusal_proposes_pasted_where_it_says_validates() {
+    let files = vec![
+        (project::FILE.to_owned(), OFFICE.to_owned()),
+        ("gw.atomos.yaml".to_owned(), GW.to_owned()),
+        ("files.atomos.yaml".to_owned(), FILES.to_owned()),
+        ("laptop.atomos.yaml".to_owned(), LAPTOP.to_owned()),
+    ];
+    let missing = missing_of(OFFICE, &[GW, FILES, LAPTOP]);
+    let written = pasted(files, &missing);
+    let texts: Vec<&str> = written[1..].iter().map(|(_, text)| text.as_str()).collect();
+    let machines = validated(&written[0].1, &texts)
+        .unwrap_or_else(|error| panic!("{}\n{written:#?}", atomos_journal::said(&error)));
+    // What each recommendation is, taken as written.
+    let [gw, files, laptop] = &machines[..] else {
+        panic!("three machines");
+    };
+    assert_eq!(gw.target.value, atomos_config::schema::Target::Installation);
+    assert_eq!(gw.keyboard.value, "us");
+    assert_eq!(gw.locale.value, "C.UTF-8");
+    assert_eq!(gw.journal_keeps(), 90);
+    assert_eq!(gw.timezone.value, "UTC");
+    assert!(gw.sleep.is_none() && laptop.may_sleep());
+    assert_eq!(files.file_cache_percent(), Some(50));
+    assert_eq!(
+        files.state_holder().map(|pool| pool.name.value.as_str()),
+        Some("data")
+    );
+    assert_eq!(laptop.users[0].login_shell(), "/bin/bash");
+    let feeds: Vec<&str> = gw
+        .threats
+        .iter()
+        .flat_map(|threats| &threats.value)
+        .map(|threat| threat.feed.value.as_str())
+        .collect();
+    assert_eq!(feeds, ["feodo", "drop"]);
+    let servers: Vec<&str> = gw
+        .time
+        .iter()
+        .flat_map(|time| &time.value.servers)
+        .map(|server| server.value.as_str())
+        .collect();
+    assert_eq!(servers, atomos_config::choices::TIME_SERVERS);
+    // And nothing a recommendation writes raises a warning (D6).
+    for config in &machines {
+        let warned: Vec<String> = atomos_config::caveats::derive(config)
+            .iter()
+            .map(|warning| warning.id().to_owned())
+            .filter(|id| id == "threat-feed-left-out" || id == "dns-in-the-clear")
+            .collect();
+        assert!(warned.is_empty(), "{warned:?}");
+    }
+}
+
+#[test]
+fn a_backup_s_days_are_asked_each_where_the_other_is_written() {
+    let with = |backup: &str| OFFICE.replace("machines:\n", &format!("{backup}machines:\n"));
+    let every = missing_of(&with("backup:\n  keep: 30d\n"), &[GW, FILES, LAPTOP]);
+    let said = every
+        .iter()
+        .find(|missing| missing.field == "backup.every")
+        .expect("every");
+    assert_eq!(
+        (said.after, said.text.as_str()),
+        (18, "  every: 1d  # the most data a loss may cost")
+    );
+    let keep = missing_of(&with("backup:\n  every: 1d\n"), &[GW, FILES, LAPTOP]);
+    let said = keep
+        .iter()
+        .find(|missing| missing.field == "backup.keep")
+        .expect("keep");
+    assert_eq!(said.command, "atomos project set backup.keep=90d");
+    // Where no pool holds backups, nothing is asked of them.
+    let unheld = FILES.replace("    holds: backups\n", "");
+    let none = missing_of(OFFICE, &[GW, &unheld, LAPTOP]);
+    assert!(
+        !fields_missing(&none)
+            .iter()
+            .any(|field| field.contains("backup")),
+        "{none:?}"
+    );
+}
+
+#[test]
+fn time_is_asked_where_a_machine_reaches_the_internet() {
+    let offline = "name: plant\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: floor\n    range: 10.0.0.0/24\n    internet: none\nmachines:\n  - name: m\n    instances: one\n";
+    let machine = "networks:\n  - network: floor\n";
+    assert!(
+        !fields_missing(&missing_of(offline, &[machine]))
+            .iter()
+            .any(|field| field.contains("time"))
+    );
+    // A way out a machine says, or dials, is one.
+    let attachment = "networks:\n  - network: floor\n    way_out: true\n";
+    assert!(
+        fields_missing(&missing_of(offline, &[attachment]))
+            .iter()
+            .any(|field| field.contains("time.servers")),
+        "{attachment}"
+    );
+}
+
+#[test]
+fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
+    let site = "sites:\n  - name: here\n    timezone: UTC\n";
+    let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
+    // A file cache without a pool caches nothing.
+    let cache = refused_where_it_does_not_apply(&solo, &["file_cache: 50%\n"]);
+    assert_eq!(
+        (cache.field.as_str(), cache.location.line),
+        ("file_cache", 1)
+    );
+    // One pool holds the state, which follows.
+    let one = "pools:\n  - name: data\n    disks: 2\n    holds: state\n    datasets:\n      - name: srv\n        path: /srv\n";
+    let state = refused_where_it_does_not_apply(&solo, &[one]);
+    assert_eq!(
+        (state.field.as_str(), state.location.line),
+        ("pools.holds", 4)
+    );
+    // Two hold it, and the second is refused.
+    let two = "pools:\n  - name: a\n    disks: 2\n    holds: state\n    datasets:\n      - name: x\n        path: /x\n  - name: b\n    disks: 2\n    holds: state\n    datasets:\n      - name: y\n        path: /y\n";
+    let twice = refused_where_it_does_not_apply(&solo, &[two]);
+    assert_eq!(
+        (twice.field.as_str(), twice.location.line),
+        ("pools.holds", 10)
+    );
+    // A machine that provides a service never sleeps: `sleep` is refused,
+    // whichever word it writes, and the refusal quotes the line.
+    for word in ["allowed", "never"] {
+        let service = format!(
+            "services:\n  - name: echo\n    package: socat\n    command: [/usr/bin/socat, \"TCP-LISTEN:8080\", \"EXEC:/usr/bin/cat\"]\nsleep: {word}\n"
+        );
+        let sleep = refused_where_it_does_not_apply(&solo, &[service.as_str()]);
+        assert_eq!((sleep.field.as_str(), sleep.location.line), ("sleep", 5));
+        assert_eq!(sleep.found, format!("sleep: {word}"));
+        assert!(sleep.remedy.contains("never sleeps"), "{sleep:?}");
+    }
+    // Threat feeds no machine takes.
+    let unfed = format!(
+        "name: solo\n{site}threats:\n  - feed: feodo\nmachines:\n  - name: solo\n    instances: one\n"
+    );
+    let threats = refused_where_it_does_not_apply(&unfed, &[""]);
+    assert_eq!(
+        (threats.field.as_str(), threats.location.line),
+        ("threats", 6)
+    );
+}
+
+#[test]
+fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
+    let site = "sites:\n  - name: here\n    timezone: UTC\n";
+    let project_with = |blocks: &str| {
+        format!("name: solo\n{site}{blocks}machines:\n  - name: solo\n    instances: one\n")
+    };
+    let plain = project_with("");
+    for (project_source, machine, field, line, says) in [
+        (
+            plain.clone(),
+            "journal:\n  keep: 90d\n  size: 1GiB\n",
+            "journal.size",
+            3,
+            "a bound of atomos's standard",
+        ),
+        (
+            plain.clone(),
+            "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",
+            "dyndns.every",
+            3,
+            "every five minutes",
+        ),
+        (
+            plain.clone(),
+            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  feeds_key: vault:feeds\n",
+            "dns.feeds_key",
+            3,
+            "`key:",
+        ),
+        (
+            project_with("use: commercial\n"),
+            "",
+            "use",
+            5,
+            "write `threats`",
+        ),
+        (
+            project_with("dns:\n  threat_protection: false\n"),
+            "",
+            "dns.threat_protection",
+            6,
+            "threat-feed-left-out",
+        ),
+        (
+            project_with("firewall:\n  threat_protection: false\n"),
+            "",
+            "firewall",
+            6,
+            "the firewall drops by",
+        ),
+    ] {
+        // Refused as the file is read: no value of it is ever taken.
+        let Err(Error::Parse {
+            location, message, ..
+        }) = validated(&project_source, &[machine])
+        else {
+            panic!("{field} taken");
+        };
+        assert_eq!(location.map(|at| at.line), Some(line), "{field}: {message}");
+        let key = field.rsplit('.').next().unwrap_or(field);
+        assert!(
+            message.contains(key) && message.contains(says),
+            "{field}: {message}"
+        );
+    }
+}
+
+#[test]
+fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
+    // A bond's mode is the switch's; an account is a person's or a
+    // program's; what an application draws on is the program's.
+    for (source, field) in [
+        (
+            "bonds:\n  - name: bond0\n    sockets: [pci-0000:00:10.0, pci-0000:00:11.0]\n",
+            "mode",
+        ),
+        ("users:\n  - name: ada\n    shell: /bin/bash\n", "service"),
+    ] {
+        let Err(error) = project::machine("solo.atomos.yaml", source) else {
+            panic!("{field} not written, taken");
+        };
+        let said = atomos_journal::said(&error);
+        assert!(said.contains(field), "{field}: {said}");
+    }
+    let site = "sites:\n  - name: here\n    timezone: UTC\n";
+    let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
+    let chosen = "target: installation\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
+    let kiosk = format!(
+        "{chosen}users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+         [/usr/bin/top, -b]\n"
+    );
+    let contradiction = match validated(&solo, &[&kiosk]) {
+        Err(Error::Contradiction(contradiction)) => contradiction,
+        Err(other) => panic!("refused otherwise: {}", atomos_journal::said(&other)),
+        Ok(_) => panic!("an application whose display is not said, taken"),
+    };
+    assert_eq!(contradiction.primary.field, "kiosk.command");
+    assert!(
+        contradiction.remedy.contains("display: text"),
+        "{contradiction:?}"
+    );
+    // Beside a page, what it is shown on follows, and written is refused.
+    let page = format!(
+        "{chosen}users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://intranet.example.com\n  display: graphical\n"
+    );
+    let Err(Error::Contradiction(contradiction)) = validated(&solo, &[&page]) else {
+        panic!("a page's display, written, taken");
+    };
+    assert_eq!(contradiction.primary.field, "kiosk.display");
+}
+
+#[test]
+fn pools_that_all_hold_backups_ask_for_no_state_and_are_refused_as_two_hubs() {
+    // Of several pools, each holding the backups, none is left to hold the
+    // state: nothing is asked of them, and a second pool of one site's
+    // backups is refused where it says so.
+    let solo = "name: solo\nsites:\n  - name: here\n    timezone: UTC\nbackup: { every: 1d, keep: \
+                90d }\nmachines:\n  - name: solo\n    instances: one\n";
+    let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\ntarget: \
+                  installation\nfile_cache: 50%\nvault:\n  unlock: tpm\n";
+    let pools = "pools:\n  - name: a\n    disks: 2\n    holds: backups\n  - name: b\n    disks: \
+                 2\n    holds: backups\n";
+    let hubs = refused_where_it_does_not_apply(solo, &[&format!("{chosen}{pools}")]);
+    assert_eq!(
+        (hubs.field.as_str(), hubs.location.line),
+        ("pools.holds", 14),
+        "{hubs:?}"
+    );
+    assert!(
+        hubs.problem
+            .contains("a second pool that holds the backups"),
+        "{hubs:?}"
+    );
+}
+
+#[test]
+fn a_virtual_machine_names_its_disk_and_an_installation_its_uki_never() {
+    let site = "sites:\n  - name: here\n    timezone: UTC\n";
+    let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
+    let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
+    let vm = refused_where_it_does_not_apply(&solo, &[&format!("{chosen}target: vm\n")]);
+    assert_eq!(vm.field, "outputs", "{vm:?}");
+    let uki = refused_where_it_does_not_apply(
+        &solo,
+        &[&format!("{chosen}target: installation\noutputs: [uki]\n")],
+    );
+    assert_eq!(
+        (uki.field.as_str(), uki.location.line),
+        ("outputs", 6),
+        "{uki:?}"
+    );
+    let machines = validated(&solo, &[&format!("{chosen}target: vm\noutputs: [qcow2]\n")])
+        .expect("a virtual machine's disk");
+    assert_eq!(
+        machines[0].artefacts(),
+        [atomos_config::schema::Artefact::Qcow2]
+    );
+}
+
+#[test]
+fn how_versions_reach_a_machine_is_refused_where_none_is_pushed_to_it() {
+    // Decision 0098, amended by 0100: `updates` is a choice on a single
+    // machine on a network of a project that pushes versions -- written
+    // anywhere else it does nothing, and is refused, saying why.
+    let site = "sites:\n  - name: here\n    timezone: UTC\n";
+    let networks = "networks:\n  - name: lan\n    internet: none\n";
+    let project = |instances: &str| {
+        format!(
+            "name: solo\n{site}{networks}machines:\n  - name: solo\n    instances: {instances}\n"
+        )
+    };
+    let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
+    let on_lan = "networks:\n  - network: lan\n";
+    for (instances, on, says) in [
+        ("many", on_lan, "a class runs no receiver"),
+        ("one", "", "on no network"),
+        ("one", on_lan, "admits no administrator"),
+    ] {
+        for written in [
+            "updates:\n  reachable_from: [lan]\n",
+            "updates:\n  reachable_from: []\n",
+        ] {
+            let file = format!("{chosen}{on}{written}");
+            let refused = refused_where_it_does_not_apply(&project(instances), &[&file]);
+            assert_eq!(
+                (refused.field.as_str(), refused.location.line),
+                ("updates", 6 + u64::from(!on.is_empty()) * 2),
+                "{instances}, {on:?}: {refused:?}"
+            );
+            assert!(refused.remedy.contains(says), "{refused:?}");
+        }
+    }
+}

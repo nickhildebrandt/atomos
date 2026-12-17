@@ -151,7 +151,8 @@ pub struct Upstream {
     /// The resolvers, which Unbound asks by their measured round trip.
     pub resolvers: Vec<String>,
     /// The name each resolver proves over TLS, where it is asked over TLS
-    /// (`dns.tls_name`): port 853, TLS 1.3 alone.
+    /// (`dns.tls_name`, or following from resolvers atomos knows): port 853,
+    /// TLS 1.3 alone. None only where `tls_name: none` asks in the clear.
     pub tls: Option<String>,
     /// Whether an answer naming an address of a private network is refused:
     /// where every resolver is on the internet, which never answers with one

@@ -65,7 +65,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     mount_points_do_not_cross_pools(path, config)?;
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
-    the_journal_is_sized_where_it_is_kept(path, config)?;
     mounts::validate(path, config)?;
 
     files_do_not_overwrite_each_other(path, config)?;
@@ -83,7 +82,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     kiosk::validate(path, config)?;
 
     artefacts_are_asked_for_once(path, config)?;
-    updates_say_something(path, config)?;
+    updates_name_its_networks(path, config)?;
     a_vm_is_sized_by_its_image(path, config)?;
     vault::validate(path, config)?;
     // After the vault, so that what the block refers to is held to the
@@ -656,7 +655,7 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
         let declared = pool.mirrored.defined.line() > 0;
         // A second disk is no remedy on a virtual machine, which refuses it:
         // two copies on one virtual disk fail together.
-        let remedy = if config.target_or_default() == Target::Vm {
+        let remedy = if config.target.value == Target::Vm {
             "a pool on a virtual machine is one partition on one virtual disk, where a second \
              copy would fail together with the first. Set mirrored: false, to say in \
              the file that errors will be found and not fixed"
@@ -859,43 +858,13 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
             related: Vec::new(),
             remedy: "the installer would claim disks for this pool and nothing would ever use \
                      it. Add a dataset with a mount point, let it hold the site's backups \
-                     (`holds: backups`), make it the first pool where the machine's services \
-                     keep state, or remove the pool"
+                     (`holds: backups`), let it hold the machine's own state (`holds: state`), \
+                     or remove the pool"
                 .to_owned(),
         }
         .at());
     }
     Ok(())
-}
-
-/// A size for the journal on a machine that keeps it in memory: there it is
-/// 64 MiB at most, and that is not a field (Q-136).
-fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<(), Error> {
-    let Some(size) = config
-        .journal
-        .as_ref()
-        .and_then(|journal| journal.value.size.as_ref())
-    else {
-        return Ok(());
-    };
-    if config.journal_pool().is_some() {
-        return Ok(());
-    }
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: "the journal is given a size on a machine with no pool".to_owned(),
-        primary: Anchor {
-            location: location(size),
-            field: "journal.size".to_owned(),
-            note: "says how much of a pool the journal may take".to_owned(),
-        },
-        related: Vec::new(),
-        remedy: "without a pool the journal is kept in memory for the boot, at most 64 MiB, \
-                 which is not a field: memory is the machine's. Take `size` out, or give the \
-                 machine a pool under `pools`"
-            .to_owned(),
-    }
-    .at())
 }
 
 // --- files -------------------------------------------------------------
@@ -1077,11 +1046,11 @@ fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64
 
     match path {
         "/etc/hostname" | "/etc/hosts" => Some(("hostname", line(config.hostname.as_ref()))),
-        "/etc/localtime" => Some(("timezone", line(config.timezone.as_ref()))),
+        "/etc/localtime" => Some(("timezone", line(Some(&config.timezone)))),
         "/etc/default/keyboard" | "/etc/vconsole.conf" => {
-            Some(("keyboard", line(config.keyboard.as_ref())))
+            Some(("keyboard", line(Some(&config.keyboard))))
         }
-        "/etc/locale.conf" => Some(("locale", line(config.locale.as_ref()))),
+        "/etc/locale.conf" => Some(("locale", line(Some(&config.locale)))),
         "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
             Some(("name", Some(config.name.defined.line())))
         }
@@ -1158,59 +1127,14 @@ fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Error
     Ok(())
 }
 
-/// `updates` says how versions reach the machine, which takes none where its
-/// project admits no administrator who could sign one (decision 0098): the
-/// field would do nothing, and is refused as every such field is (§11b).
-/// Where it names networks, each is one the machine is on -- and the
-/// machine a single one: a class runs no receiver while its devices would
-/// answer with one key between them (`unbuilt-receiver`), and the networks
-/// would open nothing.
-fn updates_say_something(path: &str, config: &Config) -> Result<(), Error> {
+/// Each network `updates.reachable_from` names is one the machine is on:
+/// the choice is written only where it applies ([`crate::choices`]), on a
+/// single machine on a network of a project that pushes versions.
+fn updates_name_its_networks(path: &str, config: &Config) -> Result<(), Error> {
     let Some(updates) = &config.updates else {
         return Ok(());
     };
-    if config.published.is_none() {
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: "the machine is told how versions reach it, and none does: its project \
-                      admits no administrator who could sign one"
-                .to_owned(),
-            primary: Anchor {
-                location: location(updates),
-                field: "updates".to_owned(),
-                note: "says how versions reach the machine".to_owned(),
-            },
-            related: Vec::new(),
-            remedy: "take `updates` out, or admit an administrator in the project with `atomos \
-                     admin`"
-                .to_owned(),
-        }
-        .at());
-    }
     let written = &updates.value.reachable_from;
-    if let Some(first) = written.value.first()
-        && config.device_of().is_some()
-    {
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "the class's receiver is to answer on {:?}, and a class runs none: its devices \
-                 would answer with one key between them, which a stolen one would give away for \
-                 all",
-                first.value
-            ),
-            primary: Anchor {
-                location: location(first),
-                field: "updates.reachable_from".to_owned(),
-                note: "names a network for the receiver".to_owned(),
-            },
-            related: Vec::new(),
-            remedy: "take `updates` out: a class's devices take their versions by their \
-                     installer stick, or from a Management Server once there is one"
-                .to_owned(),
-        }
-        .at());
-    }
     for wanted in &written.value {
         if config.networks.iter().any(|n| n.name.value == wanted.value) {
             continue;
@@ -1233,13 +1157,7 @@ fn updates_say_something(path: &str, config: &Config) -> Result<(), Error> {
                 note: format!("names {:?}", wanted.value),
             },
             related: Vec::new(),
-            remedy: if known.is_empty() {
-                "the machine is on no network: leave `updates` out, or say `reachable_from: \
-                 []` for versions by its installer stick alone"
-                    .to_owned()
-            } else {
-                format!("the machine is on: {}", known.join(", "))
-            },
+            remedy: format!("the machine is on: {}", known.join(", ")),
         }
         .at());
     }
@@ -1252,80 +1170,12 @@ fn updates_say_something(path: &str, config: &Config) -> Result<(), Error> {
 fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> {
     a_pool_is_sized_on_a_vm_alone(path, config)?;
     the_outputs_fit_the_target(path, config)?;
-    if config.target_or_default() == Target::Vm {
+    if config.target.value == Target::Vm {
         every_vm_pool_is_one_sized_partition(path, config)?;
         every_vm_pool_is_one_the_build_can_make(path, config)?;
         no_vm_pool_is_external(path, config)?;
-        the_first_vm_pool_keeps_what_it_reserves(path, config)?;
     }
     Ok(())
-}
-
-/// A virtual machine's first pool holds the room its journal, its
-/// runtime vault and its services' kept state keep (Q-287, decision 0094): the partition the build makes for it is at
-/// least [`Config::least_member`] -- what OpenZFS leaves a pool of that size,
-/// [`crate::schema::storage::reservable`], holds what is reserved there --
-/// or the machine that creates the pool could not keep the journal's room,
-/// and a pool filled by anything else would take the journal's too. Only
-/// `journal.size` reserves more than the least partition holds.
-fn the_first_vm_pool_keeps_what_it_reserves(path: &str, config: &Config) -> Result<(), Error> {
-    let (Some(first), Some(size)) = (
-        config.journal_pool(),
-        config
-            .journal
-            .as_ref()
-            .and_then(|journal| journal.value.size.as_ref()),
-    ) else {
-        return Ok(());
-    };
-    let name = &first.name.value;
-    let least = config.least_member(name);
-    // The capacity the first pool is given -- every pool of a virtual machine
-    // has one, or was refused before -- where it is short.
-    let Some(given) = first
-        .capacity
-        .as_ref()
-        .filter(|given| least.is_none_or(|least| given.value.bytes() < least))
-    else {
-        return Ok(());
-    };
-    let partition = given.value.bytes();
-    let mebibytes = |bytes: u64| bytes.div_ceil(1 << 20);
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "the pool {name} cannot keep the room its journal reserves: a partition of {} MiB \
-             leaves its datasets {} MiB, and they reserve {} MiB",
-            mebibytes(partition),
-            mebibytes(crate::schema::storage::reservable(
-                partition,
-                first.top_level_devices()
-            )),
-            mebibytes(config.reserved_on(partition)),
-        ),
-        primary: Anchor {
-            location: location(size),
-            field: "journal.size".to_owned(),
-            note: "the room the journal's dataset reserves on the first pool".to_owned(),
-        },
-        related: vec![Anchor {
-            location: location(given),
-            field: "pools.capacity".to_owned(),
-            note: format!("the partition of the pool {name}"),
-        }],
-        remedy: least.map_or_else(
-            || "no partition holds a journal of that size: make `journal.size` smaller".to_owned(),
-            |least| {
-                format!(
-                    "OpenZFS keeps back a thirty-second of a pool, at least 128 MiB, and only \
-                     whole metaslabs are room; give the pool {name} {} MiB at least as \
-                     its `capacity`, or make `journal.size` smaller",
-                    mebibytes(least)
-                )
-            },
-        ),
-    }
-    .at())
 }
 
 /// A virtual machine's pool is on the disk the build makes, which the
@@ -1368,7 +1218,7 @@ const VM_DATASETS: usize = 16;
 /// its keys reach it the way its vault opens, from the hypervisor.
 fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), Error> {
     for pool in &config.pools {
-        // The first pool holds atomos's own beside them: the journal's
+        // The state pool holds atomos's own beside them: the journal's
         // (Q-136), and the runtime vault's where the vault opens at boot
         // (Q-128).
         let first = |kept: Option<&crate::schema::storage::Pool>| {
@@ -1414,46 +1264,25 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
     Ok(())
 }
 
-/// Where the target was written, for a message about it -- or nothing, when
-/// it was not: a default has no line to point at, and the problem says it.
+/// Where the target is written, for a message about it.
 fn target_anchor(config: &Config, note: &str) -> Vec<Anchor> {
-    config
-        .target
-        .as_ref()
-        .map(|target| Anchor {
-            location: location(target),
-            field: "target".to_owned(),
-            note: note.to_owned(),
-        })
-        .into_iter()
-        .collect()
-}
-
-/// What a problem about the target adds when the file does not name one.
-fn unless_written(config: &Config) -> String {
-    if config.target.is_some() {
-        String::new()
-    } else {
-        format!(
-            " (`target` is not written, so it is {})",
-            config.target_or_default().word()
-        )
-    }
+    vec![Anchor {
+        location: location(&config.target),
+        field: "target".to_owned(),
+        note: note.to_owned(),
+    }]
 }
 
 /// A pool's `capacity` only means something for a virtual machine, whose disk
 /// the build makes.
 fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Error> {
-    if config.target_or_default() == Target::Vm {
+    if config.target.value == Target::Vm {
         return Ok(());
     }
     if let Some(size) = config.pools.iter().find_map(|pool| pool.capacity.as_ref()) {
         return Err(Contradiction {
             path: path.to_owned(),
-            problem: format!(
-                "sizes for a virtual machine's disk, on a machine that is not one{}",
-                unless_written(config)
-            ),
+            problem: "sizes for a virtual machine's disk, on a machine that is not one".to_owned(),
             primary: Anchor {
                 location: location(size),
                 field: "pools.capacity".to_owned(),
@@ -1463,7 +1292,7 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
                 config,
                 &format!(
                     "{}: a machine whose disks are real, and sized by what is in it",
-                    config.target_or_default().word()
+                    config.target.value.word()
                 ),
             ),
             remedy:
@@ -1478,12 +1307,12 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
 }
 
 /// What each target is built as (Q-085). A virtual machine is built as its
-/// disk -- in any of the formats a hypervisor takes, as many as are listed --
-/// and has no installer; a machine that is not virtual has no use for a
-/// hypervisor's disk. `uki` and `raw` fit every target: the system itself, and
-/// a disk any machine boots.
+/// disk -- in any of the formats a hypervisor takes, as many as are listed,
+/// one at least ([`crate::schema::delivery::validate`]) -- and has no
+/// installer; a machine that is not virtual has no use for a hypervisor's
+/// disk. `raw` fits every target: a disk any machine boots.
 fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> {
-    let is_vm = config.target_or_default() == Target::Vm;
+    let is_vm = config.target.value == Target::Vm;
     for artefact in &config.outputs {
         let wrong = if is_vm {
             artefact.value == Artefact::LiveInstaller
@@ -1498,55 +1327,27 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> 
             problem: if is_vm {
                 "a virtual machine asked for an installer".to_owned()
             } else {
-                format!(
-                    "a virtual machine's disk asked for a machine that is not virtual{}",
-                    unless_written(config)
-                )
+                "a virtual machine's disk asked for a machine that is not virtual".to_owned()
             },
             primary: Anchor {
                 location: location(artefact),
                 field: "outputs".to_owned(),
                 note: artefact.value.word().to_owned(),
             },
-            related: target_anchor(config, config.target_or_default().word()),
+            related: target_anchor(config, config.target.value.word()),
             remedy: if is_vm {
                 "a virtual machine is built as its disk, which needs no installer: list qcow2, \
                  vmdk, vhd or raw, and uki beside them if the bare file is wanted"
                     .to_owned()
             } else {
-                "qcow2, vmdk and vhd are a virtual machine's disks; a real machine is built as a \
-                 uki, an installer medium, or raw -- a boot stick. Leave `outputs` out and the \
-                 target decides"
+                "qcow2, vmdk and vhd are a virtual machine's disks; a real machine is built as \
+                 its UKI, and beside it as an installer medium or raw -- a boot stick"
                     .to_owned()
             },
         }
         .at());
     }
 
-    // And a virtual machine whose list has no disk in it is one that has
-    // nothing to start from: its pools are partitions of that disk.
-    if is_vm
-        && !config.outputs.is_empty()
-        && !config
-            .outputs
-            .iter()
-            .any(|artefact| artefact.value.is_disk())
-    {
-        let first = &config.outputs[0];
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: "a virtual machine asked for no disk".to_owned(),
-            primary: Anchor {
-                location: location(first),
-                field: "outputs".to_owned(),
-                note: first.value.word().to_owned(),
-            },
-            related: target_anchor(config, "vm"),
-            remedy: "a virtual machine is built as its disk: add qcow2, vmdk, vhd or raw"
-                .to_owned(),
-        }
-        .at());
-    }
     Ok(())
 }
 

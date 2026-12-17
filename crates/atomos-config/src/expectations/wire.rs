@@ -789,11 +789,11 @@ pub fn world(config: &Config) -> String {
 /// each with room for what the pool reserves (Q-287). A pool no partition
 /// holds is none a test stands a disk in for: the least `u64` says it.
 fn pools_on_disks(out: &mut String, config: &Config) {
-    if config.target_or_default() == crate::schema::Target::Vm {
+    if config.target.value == crate::schema::Target::Vm {
         return;
     }
     for pool in &config.pools {
-        let least = config.least_member(&pool.name.value).unwrap_or(u64::MAX);
+        let least = config.least_member(&pool.name.value);
         world_line(
             out,
             Kind::Pool,
@@ -870,17 +870,9 @@ fn fetched_by(out: &mut String, config: &Config) {
     let Some(fetched) = crate::threats::fetched(config) else {
         return;
     };
-    let entry = config
-        .dns
-        .as_ref()
-        .and_then(|dns| dns.value.feeds_key.as_ref())
-        .map_or("-", |key| key.value.entry());
     for feed in fetched.feeds {
-        world_line(
-            out,
-            Kind::Feed,
-            &[feed.word(), if feed.keyed() { entry } else { "-" }],
-        );
+        let entry = crate::threats::key_of(config, feed).map_or("-", |key| key.value.entry());
+        world_line(out, Kind::Feed, &[feed.word(), entry]);
     }
 }
 
@@ -1291,13 +1283,13 @@ mod tests {
     use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
     use super::write;
     use crate::error::Error;
-    use crate::project::on;
+    use crate::recommended::on;
     use crate::schema::Config;
 
     /// The machine `gw`'s file `source`, as the one machine of a project
     /// that declares nothing else.
     fn alone(source: &str) -> Result<Config, Error> {
-        crate::project::alone("gw.atomos.yaml", "gw", source)
+        crate::recommended::alone("gw.atomos.yaml", "gw", source)
     }
 
     fn claim(check: Check) -> Expectation {
@@ -1407,7 +1399,7 @@ mod tests {
     fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
         let config = on(
             "networks:\n  - name: uplink\n    internet: exposed\n",
-            "target: vm\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
+            "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
              tagged: false\n",
         )
         .expect("parses");
@@ -1545,9 +1537,10 @@ mod tests {
         // The access point a test stands for: the name it broadcasts, and
         // where its passphrase is -- the vault's entry, never the secret.
         let config = on(
-            "networks:\n  - name: shop\n    internet: outbound\n    wifi:\n      ssid: \
+            "sites:\n  - name: here\n    timezone: UTC\n    country: AT\nnetworks:\n  - name: \
+             shop\n    internet: outbound\n    wifi:\n      ssid: \
              'Cafe\\Guest'\n      passphrase: vault:wifi\n",
-            "target: vm\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
+            "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
              hypervisor\n",
         )
         .expect("parses");
@@ -1663,19 +1656,8 @@ mod tests {
                 members("logs", 1, 512 << 20)
             ])
         );
-        // The first pool's members keep the journal a hand sized: each at
-        // least the partition that holds it -- a mirror's member the whole
-        // of it (Q-287).
-        let sized = alone(&format!("{pools}journal:\n  size: 1GiB\n")).expect("parses");
-        assert_eq!(
-            super::world_read(&super::world(&sized)).map(|read| read.pools),
-            Ok(vec![
-                members("data", 2, 1221 << 20),
-                members("logs", 1, 512 << 20)
-            ])
-        );
         let vm = alone(&format!(
-            "target: vm\n{}",
+            "target: vm\noutputs: [qcow2]\n{}",
             pools
                 .replace("disks: 2\n", "disks: 1\n    mirrored: false\n")
                 .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n")
@@ -1738,19 +1720,21 @@ mod tests {
 
     #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
-        let vaulted = |target: &str, unlock: &str| {
-            on(
+        let vaulted =
+            |target: &str, unlock: &str| {
+                on(
                 "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
                  private\n    range: 192.168.10.0/24\n    vlan: 10\n",
                 &format!(
-                    "target: {target}\nnetworks:\n  - network: uplink\n    pppoe:\n      \
+                    "target: {target}\n{}networks:\n  - network: uplink\n    pppoe:\n      \
                      username: office@isp.example\n      password: vault:isp\n  - network: \
                      private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-                     vault:\n  unlock: {unlock}\n"
+                     vault:\n  unlock: {unlock}\n",
+                    if target == "vm" { "outputs: [qcow2]\n" } else { "" }
                 ),
             )
             .unwrap_or_else(|error| panic!("{unlock}: {}", atomos_journal::said(&error)))
-        };
+            };
         let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
             .skip_while(|line| !line.starts_with("resolver\t"))
@@ -1777,7 +1761,7 @@ mod tests {
                     entry: "isp".to_owned(),
                 }],
                 vault: Some(crate::schema::vault::Unlock::Hypervisor),
-                clocks: crate::schema::time::SERVERS
+                clocks: crate::choices::TIME_SERVERS
                     .iter()
                     .map(|server| (*server).to_owned())
                     .collect(),
@@ -1902,7 +1886,7 @@ mod tests {
 
     #[test]
     fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
-        let config = crate::project::alone("gw01.atomos.yaml", "gw01", "").expect("parses");
+        let config = crate::recommended::alone("gw01.atomos.yaml", "gw01", "").expect("parses");
         let derived: Vec<_> = crate::expectations::derive(&config)
             .into_iter()
             .filter(|claim| {

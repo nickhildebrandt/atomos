@@ -1103,7 +1103,7 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
     // neighbours -- never from any source the interface carries.
     let baseline = Case::new(
         "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
-        "networks:\n  - network: home\nusers:\n  - name: nick\nssh:\n  reachable_from: [home]\n  \
+        "networks:\n  - network: home\nusers:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [home]\n  \
          users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
          AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
     )
@@ -1250,6 +1250,7 @@ fn tunnelled() -> Case {
             "  upstream: [9.9.9.9, 149.112.112.112]\n",
             "users:\n",
             "  - name: nick\n",
+            "    service: false\n",
             "vault:\n",
             "  unlock: passphrase\n",
         ),
@@ -1336,7 +1337,7 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
              vlan: 110\n  - name: lab\n    range: 192.168.20.0/24\n    vlan: 120\n",
             &format!(
                 "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
-                 provider\n  - network: lab\n    role: provider\nusers:\n  - name: nick\nssh:\n  \
+                 provider\n  - network: lab\n    role: provider\nusers:\n  - name: nick\n    service: false\nssh:\n  \
                  reachable_from: {reached_from}\n  users:\n    - user: nick\n      keys:\n        \
                  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
             ),
@@ -1511,6 +1512,13 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_proje
         recovery: None,
         brake: atomos_brake::limits::Limits::default(),
     });
+    // The network versions are pushed from, as the machine's file writes it.
+    config.updates = atomos_config::project::machine(
+        "router.atomos.yaml",
+        "updates: { reachable_from: [private] }\n",
+    )
+    .expect("it reads")
+    .updates;
     assert_eq!(config.pushed_from(), ["private"]);
     let baseline = rules(&common::build_config(&config, &Recording::default()));
     for guard in [
@@ -1565,7 +1573,7 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
         140,
         false,
         "wan",
-        "users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      \
+        "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      \
          keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
     )
     .rules();
@@ -1649,7 +1657,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
                 150,
                 false,
                 "wan",
-                "users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
+                "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [private]\n  users:\n    \
                  - user: nick\n      keys:\n        - ssh-ed25519 \
                  AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
             ),

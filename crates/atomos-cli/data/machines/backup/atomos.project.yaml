@@ -19,3 +19,6 @@ machines:
     instances: one
   - name: files
     instances: one
+backup:
+  every: 1d  # the most data a loss may cost
+  keep: 90d  # how far back a restore reaches

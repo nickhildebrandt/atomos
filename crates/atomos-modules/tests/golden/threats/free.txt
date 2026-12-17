@@ -6,6 +6,7 @@ needed 9.9.9.9 a resolver the machine asks upstream
 needed 149.112.112.112 a resolver the machine asks upstream
 passed deb.debian.org
 passed digicert.com
+passed dns.quad9.net
 passed epss.empiricalsecurity.com
 passed feodotracker.abuse.ch
 passed github.com
@@ -223,6 +224,7 @@ $TTL 300
 ; The names never refused, which the build derives (decision 0089):
 ; deb.debian.org: Debian's archive, which atomos builds from
 ; digicert.com: DigiCert's revocation lists and OCSP
+; dns.quad9.net: the name the resolvers prove over TLS
 ; epss.empiricalsecurity.com: FIRST's exploit prediction scores, which atomos scan reads
 ; feodotracker.abuse.ch: where abuse.ch Feodo Tracker is fetched from
 ; github.com: where OpenZFS publishes the releases atomos builds
@@ -244,12 +246,14 @@ $TTL 300
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 1451813772 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 2936840599 3600 600 86400 300
 @ NS localhost.
 deb.debian.org CNAME rpz-passthru.
 *.deb.debian.org CNAME rpz-passthru.
 digicert.com CNAME rpz-passthru.
 *.digicert.com CNAME rpz-passthru.
+dns.quad9.net CNAME rpz-passthru.
+*.dns.quad9.net CNAME rpz-passthru.
 epss.empiricalsecurity.com CNAME rpz-passthru.
 *.epss.empiricalsecurity.com CNAME rpz-passthru.
 feodotracker.abuse.ch CNAME rpz-passthru.

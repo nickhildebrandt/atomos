@@ -82,12 +82,22 @@ pub struct Refusal {
     pub says: &'static str,
 }
 
-/// Every row's variant, named `v0`, `v1` and on.
+/// Every row's variant, named `v0`, `v1` and on: the rows that hold every
+/// two levels, and after them a machine that provides nothing -- the first
+/// row, no network served and its identity written -- the one kind of
+/// machine whose `sleep` is a choice (Q-465), which no pair of levels
+/// alone makes.
 #[must_use]
 pub fn rows() -> Vec<Variant> {
     let levels: Vec<usize> = FACTORS.iter().map(|factor| factor.levels.len()).collect();
-    pairwise::rows(&levels, &apart_by_index)
-        .iter()
+    let mut rows = pairwise::rows(&levels, &apart_by_index);
+    let mut idle = vec![0; FACTORS.len()];
+    for (factor, level) in [("networks:served", "none"), ("identity", "written")] {
+        let (index, at) = level_of(factor, level);
+        idle[index] = at;
+    }
+    rows.push(idle);
+    rows.iter()
         .enumerate()
         .map(|(index, row)| drafted(row, &format!("v{index}")))
         .collect()
@@ -136,8 +146,8 @@ pub fn varied() -> BTreeSet<&'static str> {
 }
 
 /// The fields of the machine's identity, which the factor `identity` varies
-/// together: written each -- the clock and the country its site's in the
-/// project -- or each left to its default.
+/// together: each written as atomos recommends it, or each otherwise -- the
+/// clock and the country its site's in the project.
 const IDENTITY: &[&str] = &["timezone", "keyboard", "locale", "country", "sleep"];
 
 /// One configuration, being written: what each level adds to it.
@@ -150,9 +160,14 @@ struct Draft {
     /// The machine's attachments to them, each its item.
     networks: Vec<String>,
     /// The site's lines below its name, where the identity is written.
-    site: Option<&'static str>,
+    site: &'static str,
+    /// What `sleep` says where it applies, on a machine that provides
+    /// nothing.
+    sleep: &'static str,
     /// Whether the project names the instance's domain.
     domain: bool,
+    /// Whole top-level blocks of the project's file, as written.
+    project: Vec<String>,
     users: Vec<String>,
     hardware: BTreeSet<&'static str>,
     /// What a level installs: the program it runs, or the packages' level's.
@@ -189,6 +204,38 @@ impl Draft {
     fn on(&mut self, (declared, attached): (&str, &str)) {
         self.declared.push(declared.to_owned());
         self.networks.push(attached.to_owned());
+    }
+
+    /// The project's file of the machine `name`: its domain, its one site
+    /// -- a radio's country where the site's clock does not settle it -- the
+    /// free threat feeds where the machine `asks` upstream or forwards, the
+    /// project's blocks, its networks, and its one machine.
+    fn project_file(&self, name: &str, asks: bool) -> String {
+        let mut project = format!("name: {name}\n");
+        if self.domain {
+            project.push_str("domain: office.example.com\n");
+        }
+        project.push_str("sites:\n  - name: here\n");
+        project.push_str(self.site);
+        if self.hardware.contains("wifi") && !self.site.contains("country:") {
+            project.push_str("    country: AT\n");
+        }
+        if asks {
+            project.push_str("threats:\n  - feed: feodo\n  - feed: drop\n");
+        }
+        for block in &self.project {
+            project.push_str(block);
+        }
+        if !self.declared.is_empty() {
+            project.push_str("networks:\n");
+            for network in &self.declared {
+                project.push_str(network);
+            }
+        }
+        project.push_str("machines:\n  - name: ");
+        project.push_str(name);
+        project.push_str("\n    instances: one\n");
+        project
     }
 
     /// The configuration, whole -- the project's file and the machine's --
@@ -249,23 +296,18 @@ impl Draft {
                 );
             }
         }
-        let mut project = format!("name: {name}\n");
-        if self.domain {
-            project.push_str("domain: office.example.com\n");
+        // Every choice written where it applies (decision 0100): sleep on a
+        // machine that provides nothing, the file cache's share beside a
+        // pool, the threat feeds where a machine would take them -- each as
+        // atomos recommends it -- and a radio's country, a fact, where the
+        // site's clock does not settle it.
+        if !serving && !has(&self.top, "services:") {
+            self.top.push(format!("sleep: {}\n", self.sleep));
         }
-        if let Some(site) = self.site {
-            project.push_str("sites:\n  - name: here\n");
-            project.push_str(site);
+        if pooled {
+            self.top.push("file_cache: 50%\n".to_owned());
         }
-        if !self.declared.is_empty() {
-            project.push_str("networks:\n");
-            for network in &self.declared {
-                project.push_str(network);
-            }
-        }
-        project.push_str("machines:\n  - name: ");
-        project.push_str(name);
-        project.push_str("\n    instances: one\n");
+        let project = self.project_file(name, has(&self.top, "dns:") || !self.routes.is_empty());
         let mut out = String::new();
         for block in &self.top {
             out.push_str(block);
@@ -321,7 +363,11 @@ const FACTORS: &[Factor] = &[
     Factor {
         name: "target",
         levels: &[
-            ("vm", |d| d.top.push("target: vm\n".into())),
+            // A virtual machine names the disk format its hypervisor takes
+            // (decision 0100).
+            ("vm", |d| {
+                d.top.push("target: vm\noutputs: [qcow2]\n".into());
+            }),
             ("installation", |d| {
                 d.top.push("target: installation\n".into());
             }),
@@ -342,13 +388,18 @@ const FACTORS: &[Factor] = &[
             }),
         ],
     },
+    // One served network first: the first row, every factor at its first
+    // level, is then a machine that serves a network with no way out and no
+    // resolver -- Q-268's offline variant, which
+    // `a_row_serves_networks_with_no_way_out_and_names_no_resolver` holds --
+    // whatever the later factors become.
     Factor {
         name: "networks:served",
         levels: &[
-            ("none", nothing),
             ("one", |d| {
                 d.needs.insert("lan");
             }),
+            ("none", nothing),
             ("two", |d| {
                 d.needs.insert("lan");
                 d.on((
@@ -376,10 +427,6 @@ const FACTORS: &[Factor] = &[
             }),
         ],
     },
-    // Here rather than among the blocks it sits beside in the schema: the
-    // rows are built greedily in the factors' order, and from here they keep
-    // a row with no way out and no resolver (Q-268's offline variant, which
-    // `a_row_serves_networks_with_no_way_out_and_names_no_resolver` holds).
     Factor {
         name: "dyndns",
         levels: &[
@@ -434,18 +481,29 @@ const FACTORS: &[Factor] = &[
     Factor {
         name: "journal",
         levels: &[
-            ("default", nothing),
+            ("recommended", |d| {
+                d.top.push("journal:\n  keep: 90d\n".into());
+            }),
             ("kept", |d| {
-                d.top.push("journal:\n  keep: 30d\n  size: 1GiB\n".into());
+                d.top.push("journal:\n  keep: 30d\n".into());
             }),
         ],
     },
+    // The project's, written whether or not a machine of it reaches the
+    // internet: where none does, its servers are its own.
     Factor {
         name: "time",
         levels: &[
-            ("default", nothing),
+            ("recommended", |d| {
+                d.project.push(
+                    "time:\n  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, \
+                     sth2.nts.netnod.se]\n"
+                        .into(),
+                );
+            }),
             ("servers", |d| {
-                d.top.push("time:\n  servers: [time.example.net]\n".into());
+                d.project
+                    .push("time:\n  servers: [time.example.net]\n".into());
             }),
         ],
     },
@@ -471,11 +529,14 @@ const FACTORS: &[Factor] = &[
         levels: &[
             ("none", nothing),
             ("a user", |d| {
-                d.users
-                    .push("  - name: ada\n    groups: [sudo]\n    shell: /bin/bash\n".into());
+                d.users.push(
+                    "  - name: ada\n    service: false\n    groups: [sudo]\n    shell: /bin/bash\n"
+                        .into(),
+                );
             }),
             ("ssh", |d| {
-                d.users.push("  - name: ada\n".into());
+                d.users
+                    .push("  - name: ada\n    service: false\n    shell: /bin/bash\n".into());
                 d.top.push(
                     "ssh:\n  reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        \
                      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n"
@@ -561,11 +622,15 @@ const FACTORS: &[Factor] = &[
     Factor {
         name: "identity",
         levels: &[
-            ("default", nothing),
+            ("recommended", |d| {
+                d.site = "    timezone: UTC\n";
+                d.sleep = "allowed";
+                d.top.push("locale: C.UTF-8\nkeyboard: us\n".into());
+            }),
             ("written", |d| {
-                d.site = Some("    timezone: Europe/Berlin\n    country: DE\n");
-                d.top
-                    .push("locale: de_DE.UTF-8\nkeyboard: de\nsleep: never\n".into());
+                d.site = "    timezone: Europe/Berlin\n    country: DE\n";
+                d.sleep = "never";
+                d.top.push("locale: de_DE.UTF-8\nkeyboard: de\n".into());
             }),
         ],
     },
@@ -613,21 +678,19 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("acknowledge", "said beside each level that warns"),
     (
-        "usage",
-        "the project's `use`, taken from it as it is assembled, never written by a machine's \
-         file: a variant is a machine alone, commercial as one that says nothing is (decision \
-         0089)",
-    ),
-    (
         "project_dns",
         "the project's `dns` block, taken from it as it is assembled, never written by a \
-         machine's file: its allowances and its off switch are the threats tests' (decision \
-         0089)",
+         machine's file: its allowances are the threats tests' (decision 0089)",
     ),
     (
-        "project_firewall",
-        "the project's `firewall` block, taken from it as it is assembled, never written by a \
-         machine's file: its off switch is the reputation tests' (decision 0092)",
+        "threats",
+        "the project's feeds, taken from it as it is assembled: every variant whose machine \
+         would take one writes the free ones, as recommended, and the threats and reputation \
+         tests vary them (decisions 0089, 0092, 0100)",
+    ),
+    (
+        "file_cache",
+        "written beside every pool as recommended, half: the ARC's own tests vary it",
     ),
     (
         "project_acknowledge",
@@ -637,7 +700,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "backup",
         "checked and not run yet: varied once the snapshot and the run are built (V6)",
     ),
-    ("outputs", "what a target writes by default"),
+    (
+        "outputs",
+        "qcow2 beside `target: vm`, the disk format a virtual machine names; an \
+         installation's uki follows from its target",
+    ),
     (
         "domain",
         "a name the networks' and dyndns' records are given under",
@@ -723,11 +790,6 @@ const APART: &[Apart] = &[
         says: "a pool on a virtual machine asks for more than one disk",
     },
     Apart {
-        pair: [("pools", "none"), ("journal", "kept")],
-        with: &[],
-        says: "the journal is given a size on a machine with no pool",
-    },
-    Apart {
         pair: [("target", "vm"), ("vault", "tpm")],
         with: A_SECRET,
         says: "the vault opens by tpm, which a target of vm cannot",
@@ -805,7 +867,32 @@ fn drafted(row: &[usize], name: &str) -> Variant {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{FACTORS, NOT_VARIED, PROJECT_FILE, apart_by_index, pairwise, rows};
+    use super::{FACTORS, NOT_VARIED, PROJECT_FILE, apart_by_index, level_of, pairwise, rows};
+
+    #[test]
+    fn the_last_row_is_a_machine_that_provides_nothing_and_writes_its_sleep() {
+        let idle = rows().pop().expect("a row");
+        assert!(
+            idle.levels.contains("networks:served=none"),
+            "{}",
+            idle.levels
+        );
+        assert!(idle.machine.contains("sleep: never\n"), "{}", idle.machine);
+        assert!(!idle.machine.contains("role: provider"), "{}", idle.machine);
+        assert!(!idle.project.contains("domain:"), "{}", idle.project);
+    }
+
+    #[test]
+    #[should_panic(expected = "no factor colour")]
+    fn a_factor_the_table_does_not_have_is_said() {
+        let _ = level_of("colour", "red");
+    }
+
+    #[test]
+    #[should_panic(expected = "no level red of target")]
+    fn a_level_the_factor_does_not_have_is_said() {
+        let _ = level_of("target", "red");
+    }
 
     #[test]
     fn a_variant_is_written_as_its_project_s_file_and_its_machine_s() {
@@ -830,9 +917,8 @@ mod tests {
 
     #[test]
     fn a_row_serves_networks_with_no_way_out_and_names_no_resolver() {
-        // Q-268's offline variant, which a row is whatever the factors become:
-        // the pair of an uplink of none and a served network is in one, and a
-        // resolver beside them is apart.
+        // Q-268's offline variant: the first row, every factor at its first
+        // level, an uplink of none and one served network among them.
         let offline = rows().into_iter().find(|variant| {
             variant.machine.contains("role: provider")
                 && !variant.project.contains("internet: exposed")

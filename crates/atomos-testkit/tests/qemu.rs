@@ -1717,12 +1717,12 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
     theirs
 }
 
-/// The project of [`a_finished_build`]: one site, and the machine `laptop`.
-const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
-                       machines:\n  - name: laptop\n    instances: one\n";
+/// The project of [`a_finished_build`]: one site, and the machine `laptop`
+/// -- a file of `data/`, which the configuration check reads.
+const PROJECT: &str = include_str!("../data/laptop/atomos.project.yaml");
 
-/// The machine `laptop`'s file in [`PROJECT`].
-const LAPTOP: &str = "users:\n  - name: nick\n";
+/// The machine `laptop`'s file in [`PROJECT`], every choice of its written.
+const LAPTOP: &str = include_str!("../data/laptop/laptop.atomos.yaml");
 
 /// The machine `laptop` of [`PROJECT`], read as `atomos build` reads it.
 fn the_laptop() -> atomos_config::schema::Config {

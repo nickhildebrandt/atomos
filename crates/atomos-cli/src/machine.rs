@@ -42,7 +42,7 @@ pub(crate) fn settings_for(
     let from_a_file = file.is_some();
     let Some(mut settings) = file.cloned().or_else(|| {
         (!networks.is_empty() || !bonds.is_empty()).then(|| Settings {
-            hostname: Some(config.hostname_or_default().to_owned()),
+            hostname: Some(config.host_name().to_owned()),
             bonds: Vec::new(),
             networks: Vec::new(),
             pools: Vec::new(),
@@ -116,7 +116,7 @@ fn own(config: &Config) -> (Vec<Bond>, Vec<Wiring>) {
         .iter()
         .map(|bond| Bond {
             name: bond.name.value.clone(),
-            mode: mode(bond.mode_or_default()),
+            mode: mode(bond.mode.value),
             sockets: bond
                 .sockets
                 .iter()
@@ -310,7 +310,7 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
     let hostname = settings
         .hostname
         .clone()
-        .unwrap_or_else(|| config.hostname_or_default().to_owned());
+        .unwrap_or_else(|| config.host_name().to_owned());
     let named = Settings {
         hostname: Some(hostname.clone()),
         ..settings.clone()
@@ -669,20 +669,11 @@ mod tests {
         name: &str,
         source: &str,
     ) -> Result<atomos_config::schema::Config, atomos_config::error::Error> {
-        use atomos_config::project;
-        let read = project::read(
-            project::FILE,
+        atomos_config::recommended::machine(
             &format!("{blocks}name: {name}\nmachines:\n  - name: {name}\n    instances: one\n"),
-        )?;
-        let file = format!("{name}.atomos.yaml");
-        let machine = project::machine(&file, source)?;
-        let (_, _, config) = project::assemble_every(
-            &read,
-            project::FILE,
-            vec![(&read.machines[0], file, machine)],
-        )?
-        .remove(0);
-        Ok(config)
+            name,
+            source,
+        )
     }
 
     /// A network this machine joins, which the internet is not behind: what
@@ -742,7 +733,7 @@ mod tests {
     #[test]
     fn the_modes_a_configuration_writes_are_the_settings_modes() {
         for mode in Mode::ALL {
-            let config = atomos_config::project::alone(
+            let config = atomos_config::recommended::alone(
                 "gw.atomos.yaml",
                 "gw",
                 &format!(
@@ -752,7 +743,7 @@ mod tests {
                 ),
             )
             .unwrap_or_else(|error| panic!("{}: {}", mode.word(), atomos_journal::said(&error)));
-            assert_eq!(super::mode(config.bonds[0].mode_or_default()), mode);
+            assert_eq!(super::mode(config.bonds[0].mode.value), mode);
         }
     }
 
@@ -933,7 +924,7 @@ mod tests {
     fn a_bond_is_declared_in_the_configuration_or_in_the_settings() {
         let config = joining(
             "",
-            "    socket: uplink\n    tagged: false\nbonds:\n  - name: uplink\n    sockets: \
+            "    socket: uplink\n    tagged: false\nbonds:\n  - name: uplink\n    mode: lacp\n    sockets: \
              [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
         );
         // Alone, the configuration's bond is the settings', as it says it.
@@ -949,7 +940,7 @@ mod tests {
         // settings binding the network to it.
         let config = joining(
             "",
-            "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+            "bonds:\n  - name: uplink\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
         );
         let file = Settings::read(
             "hostname: gw\nbonds:\n  - name: uplink\n    sockets: [52:54:00:12:34:56, \
@@ -997,7 +988,7 @@ mod tests {
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",
             "networks:\n  - network: lan\n  - network: vpn\n    role: provider\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
         )
         .expect("it assembles");
         every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
@@ -1045,7 +1036,7 @@ mod tests {
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",
             "networks:\n  - network: wan\n  - network: lan\n    role: provider\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
         )
         .expect("it assembles");
         let declared = declared(&config);
@@ -1082,21 +1073,12 @@ mod tests {
     /// The machine `desk` of a project, one or `instances` of it, on a network
     /// it consumes.
     fn desk(instances: &str) -> atomos_config::schema::Config {
-        use atomos_config::project;
         let source = format!(
             "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
              lan\n    internet: none\nmachines:\n  - name: desk\n    instances: {instances}\n"
         );
-        let read = project::read(project::FILE, &source).expect("the project reads");
-        let entry = &read.machines[0];
-        let file = entry.file();
-        let machine =
-            project::machine(&file, "networks:\n  - network: lan\n").expect("the machine reads");
-        let (_, _, config) =
-            project::assemble_every(&read, project::FILE, vec![(entry, file, machine)])
-                .expect("it assembles")
-                .remove(0);
-        config
+        atomos_config::recommended::machine(&source, "desk", "networks:\n  - network: lan\n")
+            .expect("it assembles")
     }
 
     /// A settings file of `text`, in a directory of the test's own, read as
@@ -1131,7 +1113,7 @@ mod tests {
         bind(&mut class, &settings, true).expect("bound");
         // Still the class's name, as the image writes it, which the device
         // fills from its machine ID at boot.
-        assert_eq!(class.hostname_or_default(), "desk-????????");
+        assert_eq!(class.host_name(), "desk-????????");
         assert_eq!(class.device_of(), Some("desk"));
         let machine = class.machine.as_ref().expect("bound to a machine");
         assert!(
@@ -1237,9 +1219,10 @@ mod tests {
     #[test]
     fn every_network_is_declared_as_what_it_is() {
         let config = on(
-            "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 10\n    range: \
-             192.168.10.0/24\n  - name: external\n    internet: exposed\n  - name: office\n    \
-             internet: none\n    wifi:\n      ssid: Office\n      passphrase: vault:wifi\n",
+            "domain: home.arpa\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    \
+             country: DE\nnetworks:\n  - name: private\n    vlan: 10\n    range: 192.168.10.0/24\n  - name: \
+             external\n    internet: exposed\n  - name: office\n    internet: none\n    wifi:\n      \
+             ssid: Office\n      passphrase: vault:wifi\n",
             "gw",
             "networks:\n  - network: private\n    role: provider\n  - network: external\n    \
              pppoe:\n      username: isp\n      password: vault:isp\n  - network: office\n\
@@ -1312,7 +1295,7 @@ mod tests {
             "networks:\n  - name: home\n    internet: outbound\n",
             "desk",
             "networks:\n  - network: home\n    address: 192.168.1.20/24\n    gateway: \
-             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
+             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
         )
         .expect("it assembles");
         assert_eq!(

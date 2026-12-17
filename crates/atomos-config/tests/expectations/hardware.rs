@@ -49,9 +49,10 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     // One claim per category, and the package chosen is in each case the one the
     // category would be useless without -- so a category that silently installed
     // nothing would be caught by the machine rather than by a reader.
-    let expectations = claims(indoc! {"
-        hardware: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio]
-    "});
+    let expectations = claims_on(
+        "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+        "hardware: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio]\n",
+    );
 
     let claimed = |id: &str| {
         let claim = expectations
@@ -108,8 +109,10 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     // What the kernel answers, not what was written (Q-067): `iw reg get` asks
     // the regulatory core, so a database that did not load or a card that
     // ignored the hint is a failure here.
+    // A zone one country keeps settles it; a zone several keep, as Berlin's
+    // is Denmark's, Norway's and Sweden's too, is one the site writes.
     let told = claims_on(
-        "sites:\n  - name: here\n    timezone: Europe/Berlin\n",
+        "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
         "hardware: [wifi]\n",
     );
     let claim = told
@@ -120,7 +123,7 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
         panic!("a command claim");
     };
     assert_eq!(argv, &["iw", "reg", "get"]);
-    assert_eq!(needle, "country DE:");
+    assert_eq!(needle, "country AT:");
 
     // Where the country was written, the claim points at that line, because
     // that is where a wrong one is fixed (§6).

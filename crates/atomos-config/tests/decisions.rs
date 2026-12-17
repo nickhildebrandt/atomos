@@ -10,7 +10,6 @@
 mod common;
 
 use atomos_config::decisions::{Decision, derive};
-use atomos_config::project;
 use indoc::indoc;
 
 use common::projects::{alone, machine, on};
@@ -29,26 +28,10 @@ fn decided_on(blocks: &str, source: &str) -> Vec<Decision> {
 /// What the machine `name` decides, of a project `project_source` whose
 /// machines' files are `files`, each by its machine's name.
 fn decided_in(project_source: &str, files: &[(&str, &str)], name: &str) -> Vec<Decision> {
-    let read = project::read(project::FILE, project_source).expect("the project reads");
-    let machines = read
-        .machines
-        .iter()
-        .map(|entry| {
-            let (_, text) = files
-                .iter()
-                .find(|(file, _)| *file == entry.name.value)
-                .unwrap_or_else(|| panic!("no file for {}", entry.name.value));
-            let path = entry.file();
-            let file = project::machine(&path, text)
-                .unwrap_or_else(|error| panic!("{path} reads:\n{}", atomos_journal::said(&error)));
-            (entry, path, file)
-        })
-        .collect();
-    let assembled = project::assemble_every(&read, project::FILE, machines)
-        .unwrap_or_else(|error| panic!("the project assembles:\n{}", atomos_journal::said(&error)));
-    let (_, _, config) = assembled
+    let config = atomos_config::recommended::by_name(project_source, files)
+        .unwrap_or_else(|error| panic!("the project assembles:\n{}", atomos_journal::said(&error)))
         .into_iter()
-        .find(|(entry, _, _)| entry.name.value == name)
+        .find(|config| config.name.value == name)
         .unwrap_or_else(|| panic!("no machine {name}"));
     derive(&config)
 }
@@ -145,20 +128,11 @@ const WITH_A_POOL: &str = "pools:\n  - name: data\n    disks: 1\n    mirrored: f
                            datasets:\n      - name: srv\n        path: /srv\n";
 
 #[test]
-fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
-    // A default is a decision too, and it should read as one: "the default
-    // target" rather than a quotation of a line that is not in the file.
-    let default = decided(WITH_A_POOL);
-    let kept = about(&default, "persistence");
+fn persistence_follows_the_pools_and_names_the_target() {
+    let written = decided(WITH_A_POOL);
+    let kept = about(&written, "persistence");
     assert_eq!(kept.decided, "on the pool data");
-    assert!(kept.because.contains("default"), "{kept:?}");
-
-    let written = decided(&format!("target: installation\n{WITH_A_POOL}"));
-    assert!(
-        about(&written, "persistence")
-            .because
-            .contains("`target: installation`")
-    );
+    assert!(kept.because.contains("`target: installation`"), "{kept:?}");
 
     // Persistence is the configuration's, not the delivery's (Q-114): an
     // installation without a pool keeps nothing either.
@@ -273,51 +247,25 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
 }
 
 #[test]
-fn the_journal_says_where_it_is_kept_how_long_and_how_much() {
-    // Q-136: on the first pool where there is one, in memory where there is
-    // not -- and whether the days and the size are somebody's or atomos's.
-    let said = about(&decided(""), "journal").clone();
-    assert_eq!(said.decided, "in memory, at most 64 MiB, 90 days");
+fn the_journal_says_where_it_is_kept_and_how_long() {
+    // Q-136: on the pool that holds the state where there is one, in memory
+    // where there is not -- a bound of atomos's standard either way, and
+    // the days `journal.keep` says.
+    let said = about(&decided("journal:\n  keep: 30d\n"), "journal").clone();
+    assert_eq!(said.decided, "in memory, at most 64 MiB, 30 days");
     assert!(said.because.contains("no pool"), "{said:?}");
-    assert!(said.because.contains("atomos's own"), "{said:?}");
+    assert!(
+        said.because.contains("`journal.keep` says 30 days, line 2"),
+        "{said:?}"
+    );
 
     let said = about(&decided(WITH_A_POOL), "journal").clone();
     assert!(
         said.decided.starts_with("kept on the pool ")
-            && said
-                .decided
-                .ends_with(", 90 days, a tenth of the pool at most"),
+            && said.decided.ends_with(", a tenth of it at most, 90 days"),
         "{said:?}"
     );
-
-    let kept = format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n");
-    let said = about(&decided(&kept), "journal").clone();
-    assert!(
-        said.decided.ends_with(", 30 days, at most 2GiB"),
-        "{said:?}"
-    );
-    assert!(
-        said.because.contains("what `journal.keep` says"),
-        "{said:?}"
-    );
-}
-
-#[test]
-fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
-    // Q-150: PTB's and Netnod's over NTS where nothing is written; the
-    // configuration's own where it names them -- over NTS too, as atomos
-    // never keeps its clock over plain NTP (Q-243).
-    let said = about(&decided(""), "clock").clone();
-    assert_eq!(
-        said.decided,
-        "kept from ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, \
-         over NTS"
-    );
-    assert!(said.because.contains("is not written"), "{said:?}");
-
-    let said = about(&decided("time:\n  servers: [clock.example.net]\n"), "clock").clone();
-    assert_eq!(said.decided, "kept from clock.example.net, over NTS");
-    assert_eq!(said.because, "`time.servers` names them at line 2");
+    assert!(said.because.contains("atomos's standard"), "{said:?}");
 }
 
 #[test]
@@ -426,7 +374,6 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "forwarding",
             "persistence",
             "journal",
-            "clock",
             "outputs"
         ]
     );
@@ -451,13 +398,14 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
 fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     // Q-071: with a data partition it keeps like an installation, without
     // one nothing outlives a boot -- derived, and said.
-    let stateless = decided("target: vm\n");
+    let stateless = decided("target: vm\noutputs: [qcow2]\n");
     let kept = about(&stateless, "persistence");
     assert_eq!(kept.decided, "none: a stateless image");
     assert!(kept.because.contains("no pool"), "{kept:?}");
 
     let stateful = decided(indoc! {"
         target: vm
+        outputs: [qcow2]
         pools:
           - name: data
             capacity: 8GiB
@@ -470,28 +418,6 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     let kept = about(&stateful, "persistence");
     assert_eq!(kept.decided, "on the pool data");
     assert!(kept.because.contains("data partition"), "{kept:?}");
-
-    // And what it is built as, when the file does not say.
-    let output = about(&stateless, "outputs");
-    assert_eq!(output.decided, "qcow2");
-    assert!(output.because.contains("virtual machine"), "{output:?}");
-}
-
-#[test]
-fn the_arc_holds_half_the_memory_of_a_machine_with_a_pool() {
-    // Half caches the pools, and half is left to what the machine runs
-    // (decision 0054); a machine with no pool has no ARC to decide.
-    let decisions = decided(WITH_A_POOL);
-    let arc = about(&decisions, "arc");
-    assert_eq!(arc.decided, "at most 50 % of the memory");
-    assert!(
-        arc.because.contains("half the memory caches the pools"),
-        "{arc:?}"
-    );
-    assert!(
-        decided("").iter().all(|decision| decision.about != "arc"),
-        "a machine without a pool has no ARC"
-    );
 }
 
 #[test]
@@ -501,7 +427,7 @@ fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_de
     // and digits of its machine ID (Q-273).
     let single = about(&decided(""), "host name").clone();
     assert_eq!(single.decided, "gw");
-    assert_eq!(single.because, "its name in the project, line 3");
+    assert_eq!(single.because, "its name in the project, line 6");
     let class = machine(
         "name: lobby\nmachines:\n  - name: kiosk\n    instances: many\n",
         "kiosk",
@@ -521,7 +447,7 @@ fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_de
 }
 
 #[test]
-fn a_machine_s_timezone_is_its_site_s_and_utc_at_none() {
+fn a_machine_s_timezone_is_its_site_s() {
     let vienna = decided_on("sites:\n  - name: here\n    timezone: Europe/Vienna\n", "");
     let said = about(&vienna, "timezone");
     assert_eq!(said.decided, "Europe/Vienna");
@@ -529,10 +455,6 @@ fn a_machine_s_timezone_is_its_site_s_and_utc_at_none() {
         said.because,
         "its site's `timezone`, line 3 of the project file"
     );
-    let nowhere = decided("");
-    let said = about(&nowhere, "timezone");
-    assert_eq!(said.decided, atomos_config::schema::DEFAULT_TIMEZONE);
-    assert_eq!(said.because, "the project names no site for it");
 }
 
 /// A project of a router, which provides `lan` and goes out by `wan`, and a

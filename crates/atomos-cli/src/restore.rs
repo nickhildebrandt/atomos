@@ -293,6 +293,7 @@ mod tests {
             .expect("a machine");
         }
         let machine = at.join("files.atomos.yaml");
+        atomos_config::recommended::write(&machine).expect("its choices written");
         (temporary, machine)
     }
 

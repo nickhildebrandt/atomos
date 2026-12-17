@@ -12,7 +12,7 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-/// The dataset of a machine's first pool its runtime vault is kept in
+/// The dataset of a machine's state pool its runtime vault is kept in
 /// (Q-128): the keyring's alone, made where the pool is made. A name atomos
 /// keeps for its own, which no dataset a configuration declares can have.
 /// On an encrypted pool, encrypted with the machine's early key (Q-399),
@@ -21,7 +21,7 @@ use serde_saphyr::Spanned;
 pub const RUNTIME_DATASET: &str = "atomos-keyring";
 
 /// The early unit (Q-399): `atomos-keyring early`, which opens the early
-/// key the first pool keeps sealed the way the vault opens -- before the
+/// key the state pool keeps sealed the way the vault opens -- before the
 /// local filesystems are mounted -- and gives it to
 /// [`super::storage::EARLY_KEY_UNIT`], and the passphrase a person typed to
 /// the keyring. Root's, as the keyring is.

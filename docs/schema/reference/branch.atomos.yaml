@@ -15,6 +15,9 @@ networks:
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+  # Every answer is checked against the root's keys, the standard; written
+  # only as false, which passes them on unchecked and is acknowledged.
+  dnssec: false
 
 firewall:
   routes:
@@ -31,7 +34,8 @@ kiosk:
   user: display
   # A program by its absolute path, in place of `url`.
   command: [/usr/bin/foot, --fullscreen]
-  # No display server: the program alone on the first console.
+  # A fact of the program's, written beside `command`: `graphical`, drawn
+  # by a display server, or `text`, alone on the first console, as here.
   display: text
 
 dyndns:
@@ -44,8 +48,6 @@ dyndns:
   # An HTTPS URL that answers with the public address, behind somebody
   # else's NAT. Default: the exposed network's own address.
   address_from: https://checkip.example.net
-  # How often it is asked, with address_from alone. Default: 5min.
-  every: 10min
 
 pools:
   - name: data
@@ -74,9 +76,15 @@ updates:
   reachable_from: []
 
 acknowledge:
+  - warning: dns-without-dnssec
+    because: the branch's provider strips the signatures, which its vendor is fixing
   - warning: pool-without-integrity
     because: the hypervisor keeps the virtual disk on redundant storage
   - warning: updates-by-stick-alone
     because: the branch's owner forbids any server on it, and its hypervisor is handed each version
 
 outputs: [qcow2, vmdk, vhd]
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+file_cache: 50%  # of the memory left once what the machine runs has its share

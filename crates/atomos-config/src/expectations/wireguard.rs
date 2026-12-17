@@ -391,7 +391,7 @@ mod tests {
         // read is given its address and loses its peers after them: a /31
         // and a /32 hold no host address to count.
         for address in ["10.99.0.0/31", "255.255.255.255/32"] {
-            let mut config = crate::project::on(
+            let mut config = crate::recommended::on(
                 "domain: home.arpa\nnetworks:\n  - name: vpn\n    range: 10.99.0.0/24\n    \
                  vlan: 10\n    wireguard:\n      peers:\n        - name: phone\n          \
                  address: 10.99.0.2\n          key: \

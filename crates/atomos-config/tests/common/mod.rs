@@ -123,7 +123,7 @@ pub(crate) fn documented(
     else {
         let file = at.split(':').next().unwrap_or(at);
         let name = file.strip_suffix(".atomos.yaml").unwrap_or(projects::NAME);
-        return project::alone(at, name, text);
+        return atomos_config::recommended::alone(at, name, text);
     };
     let read = documentation();
     let entry = read
@@ -133,12 +133,17 @@ pub(crate) fn documented(
         .unwrap_or_else(|| {
             panic!("{at}: docs/project/atomos.project.yaml has no machine called {name:?}")
         });
-    // The page's machine alone: the others are other pages'.
-    let machine = project::machine(at, text)?;
-    let (_, _, config) =
-        project::assemble_every(read, project::FILE, vec![(entry, at.to_owned(), machine)])?
-            .remove(0);
-    Ok(config)
+    // The page's machine alone: the others are other pages'. Every choice
+    // a page leaves out is written as recommended: a page shows what it is
+    // about.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/project/atomos.project.yaml");
+    let source = std::fs::read_to_string(&path).expect("docs/project is there");
+    let mut assembled = atomos_config::recommended::assembled(
+        project::FILE,
+        &source,
+        &[(entry.name.value.as_str(), at, text)],
+    )?;
+    Ok(assembled.remove(0))
 }
 
 /// The first line of a block that shows a project's file.
@@ -167,19 +172,22 @@ pub(crate) fn documented_in(
         return documented(at, text);
     };
     let read = project::read(at, project_text)?;
-    if !read.machines.iter().any(|entry| entry.name.value == name) {
+    let Some(index) = read
+        .machines
+        .iter()
+        .position(|entry| entry.name.value == name)
+    else {
         return documented(at, text);
-    }
-    let mut machines = Vec::new();
-    for entry in &read.machines {
-        let source = if entry.name.value == name { text } else { "" };
-        machines.push((entry, at.to_owned(), project::machine(at, source)?));
-    }
-    let config = project::assemble_every(&read, at, machines)?
-        .into_iter()
-        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
-        .expect("the machine is the project's");
-    Ok(config)
+    };
+    let machines: Vec<(&str, &str, &str)> = read
+        .machines
+        .iter()
+        .map(|entry| {
+            let source = if entry.name.value == name { text } else { "" };
+            (entry.name.value.as_str(), at, source)
+        })
+        .collect();
+    Ok(atomos_config::recommended::assembled(at, project_text, &machines)?.swap_remove(index))
 }
 
 /// Every machine of every project in a directory of `root` -- the examples,

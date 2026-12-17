@@ -53,20 +53,7 @@ fn files() -> String {
 /// Every machine of `project_source`, each read from its text in
 /// `sources` -- empty where it is not there -- and assembled.
 fn site_assembled(project_source: &str, sources: &[(&str, &str)]) -> Result<Vec<Config>, Error> {
-    let project = project::read(project::FILE, project_source)?;
-    let mut read = Vec::new();
-    for entry in &project.machines {
-        let file = entry.file();
-        let text = sources
-            .iter()
-            .find_map(|(name, text)| (*name == entry.name.value).then_some(*text))
-            .unwrap_or("");
-        read.push((entry, file.clone(), project::machine(&file, text)?));
-    }
-    Ok(project::assemble_every(&project, project::FILE, read)?
-        .into_iter()
-        .map(|(_, _, config)| config)
-        .collect())
+    atomos_config::recommended::by_name(project_source, sources)
 }
 
 /// The machine named `name` of `machines`.
@@ -191,8 +178,21 @@ fn the_project_s_backup_says_how_often_and_how_long() {
         (sent.every, sent.keep, sent.calendar().as_str()),
         (7, 365, "weekly")
     );
-    assert_eq!(sent.every_at.map(|at| at.line), Some(10));
-    assert_eq!(sent.keep_at.map(|at| at.line), Some(11));
+    assert_eq!((sent.every_at.line, sent.keep_at.line), (10, 11));
+    // Either written alone, the tests' helper writes the other as atomos
+    // recommends it, and the one written is kept.
+    for (written, said) in [("every: 7d", (7, 90)), ("keep: 365d", (1, 365))] {
+        let machines = site_assembled(
+            &site_project(&format!("backup:\n  {written}\n")),
+            &[("keeper", &keeper), ("files", &files)],
+        )
+        .expect("the project assembles");
+        let sent = machine_named(&machines, "files")
+            .backup
+            .as_ref()
+            .expect("backed up");
+        assert_eq!((sent.every, sent.keep), said, "{written}");
+    }
 }
 
 #[test]

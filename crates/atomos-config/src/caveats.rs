@@ -80,7 +80,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     // A raw disk of a machine that is not virtual holds its ESP and the
     // system's slots alone, and nobody may take it for an installed system
     // (Q-085, decision 0061).
-    if config.target_or_default() != Target::Vm && config.artefacts().contains(&Artefact::Raw) {
+    if config.target.value != Target::Vm && config.artefacts().contains(&Artefact::Raw) {
         out.push(Warning::new(
             &warnings::RAW_IMAGE_IS_ONLY_THE_ESP,
             "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it, and \
@@ -144,37 +144,44 @@ fn unproved(config: &Config) -> Vec<Warning> {
             .weighed(&crate::risk::without_dnssec(config)),
         );
     }
-    // The threat protection turned off for the whole project: a risk
-    // accepted, never weighed away (decision 0089, MAB's form in 0085).
-    if let Some(off) = crate::threats::turned_off(config) {
+    // Asked in the clear: every question and answer read and changed on
+    // the way, which the configuration says in so many words (M3.55).
+    if let Some(clear) = config.dns.as_ref().and_then(|dns| dns.value.in_the_clear()) {
         out.push(
             Warning::new(
-                &warnings::THREAT_PROTECTION_OFF,
+                &warnings::DNS_IN_THE_CLEAR,
                 format!(
-                    "the project turns the DNS threat protection off (dns.threat_protection, \
-                     line {} of its file): this machine passes on every answer the feeds \
-                     would refuse -- a botnet's server, a host that serves malware -- to every \
-                     client it serves",
-                    off.defined.line()
+                    "this machine asks its resolvers upstream in the clear (dns.tls_name: none, \
+                     line {}): whoever is on the way reads every name it and its clients ask, \
+                     and may answer in the resolvers' place -- DNSSEC holds the signed answers \
+                     alone",
+                    clear.defined.line()
                 ),
             )
-            .at("dns.threat_protection", crate::schema::at(off)),
+            .at("dns.tls_name", crate::schema::at(clear))
+            .weighed(&crate::risk::in_the_clear(config)),
         );
     }
-    // And the firewall's, as the DNS's (decision 0092).
-    if let Some(off) = crate::threats::firewall_turned_off(config) {
+    // A free feed the project leaves out: a risk accepted, never weighed
+    // away (decision 0089, MAB's form in 0085), said at the project's list.
+    let left_out = crate::threats::left_out(config);
+    if let (Some(threats), false) = (&config.threats, left_out.is_empty()) {
+        let feeds: Vec<String> = left_out
+            .iter()
+            .map(|feed| format!("{} ({})", feed.provider(), feed.lists()))
+            .collect();
         out.push(
             Warning::new(
-                &warnings::FIREWALL_THREAT_PROTECTION_OFF,
+                &warnings::THREAT_FEED_LEFT_OUT,
                 format!(
-                    "the project turns the firewall's threat protection off \
-                     (firewall.threat_protection, line {} of its file): this machine forwards \
-                     every connection to a botnet's controller or a hijacked netblock that the \
-                     feeds would drop, for every client it forwards for",
-                    off.defined.line()
+                    "the project's threats leave out {} (line {} of its file), free feeds this \
+                     machine would take: it lets through what they list, to every client it \
+                     serves or forwards for",
+                    feeds.join(" and "),
+                    threats.defined.line()
                 ),
             )
-            .at("firewall.threat_protection", crate::schema::at(off)),
+            .at("threats", crate::schema::at(threats)),
         );
     }
     out
@@ -238,52 +245,28 @@ fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
 /// reached by nobody for its updates, so each, a fix of a flaw among them,
 /// waits for somebody at the machine -- a weakening the configuration
 /// acknowledges with why. Raised where the project admits an administrator,
-/// who could push one, and no network reaches the receiver: the file says
-/// none (`updates.reachable_from: []`), or names none and the project runs
-/// none of the networks the machine is on -- a machine on none at all is
-/// reached by nothing anyway, and is not told so. A project with no
-/// administrator pushes nothing anyway, and the field says nothing there
-/// (refused by [`crate::coherence`]).
+/// who could push one, and the single machine's file says no network
+/// reaches its receiver (`updates.reachable_from: []`), a choice written
+/// wherever it applies ([`crate::choices`]). A machine on no network is
+/// reached by nothing anyway and is asked nothing, and a class runs no
+/// receiver whatever it writes ([`crate::unbuilt`]).
 fn updates_by_stick_alone(config: &Config) -> Option<Warning> {
     if !config.by_stick_alone() {
         return None;
     }
-    let published = config.published.as_ref()?;
-    let written = config.reachable_from();
-    // A machine on no network is reached by nothing, whatever its file says
-    // of its updates: nothing atomos derived weakened it.
-    if written.is_none() && config.networks.is_empty() {
-        return None;
-    }
-    let (why, field, at) = match written {
-        Some(written) => (
-            format!(
-                "versions reach this machine by an installer stick alone \
-                 (updates.reachable_from: [], line {})",
-                written.defined.line()
-            ),
-            "updates.reachable_from",
-            crate::schema::at(written),
-        ),
-        None => (
-            "no network reaches this machine's receiver: it is on none the project runs, but \
-             one the internet reaches into or one whose clients are kept apart, and its file \
-             names none under updates.reachable_from -- versions reach it by an installer stick \
-             alone"
-                .to_owned(),
-            "administrators",
-            published.at,
-        ),
-    };
+    let written = config.reachable_from()?;
     Some(
         Warning::new(
             &warnings::UPDATES_BY_STICK_ALONE,
             format!(
-                "{why}: no administrator pushes one to it, so every version -- a fix of a flaw \
-                 among them -- waits until somebody is at the machine"
+                "versions reach this machine by an installer stick alone \
+                 (updates.reachable_from: [], line {}): no administrator pushes one to it, so \
+                 every version -- a fix of a flaw among them -- waits until somebody is at the \
+                 machine",
+                written.defined.line()
             ),
         )
-        .at(field, at),
+        .at("updates.reachable_from", crate::schema::at(written)),
     )
 }
 
@@ -559,13 +542,13 @@ mod tests {
     fn what_the_services_keep_is_said_to_be_lost_where_no_pool_keeps_it() {
         // Decision 0094: in memory by design, said at every build -- each
         // place with what its loss leaves unprotected -- and not where the
-        // first pool keeps it, nor where the machine keeps nothing.
+        // state pool keeps it, nor where the machine keeps nothing.
         let leased = GATEWAY_BLOCKS.replace(
             "192.168.10.0/24\n",
             "192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
         );
         let said = |source: &str| {
-            super::derive(&crate::project::on(&leased, source).expect("parses"))
+            super::derive(&crate::recommended::on(&leased, source).expect("parses"))
                 .into_iter()
                 .filter(|warning| warning.id() == "state-in-memory")
                 .map(|warning| warning.text)
@@ -586,7 +569,8 @@ mod tests {
              path: /srv\n"
         );
         assert_eq!(said(&pooled), Vec::<String>::new());
-        let alone = crate::project::on("domain: home.arpa\n", "target: vm\n").expect("parses");
+        let alone = crate::recommended::on("domain: home.arpa\n", "target: vm\noutputs: [qcow2]\n")
+            .expect("parses");
         assert_eq!(alone.state_places(), Vec::<&crate::state::Place>::new());
         assert!(
             super::derive(&alone)
@@ -599,7 +583,7 @@ mod tests {
     fn isolated_clients_on_a_wire_are_said_to_be_the_switch_s_as_well() {
         // Q-199: on a wire, isolation is the switch's job too, and the build
         // says so; a network of WireGuard's own has no wire to say it of.
-        let wired = crate::project::on(
+        let wired = crate::recommended::on(
             &GATEWAY_BLOCKS.replace("vlan: 10\n", "vlan: 10\n    isolation: clients\n"),
             GATEWAY,
         )
@@ -612,7 +596,7 @@ mod tests {
             said[0].text
         );
         assert_eq!(said[0].id(), "clients-isolated-on-a-wire");
-        let together = crate::project::on(GATEWAY_BLOCKS, GATEWAY).expect("parses");
+        let together = crate::recommended::on(GATEWAY_BLOCKS, GATEWAY).expect("parses");
         assert_eq!(derived(&together), Vec::new());
     }
 
@@ -623,7 +607,7 @@ mod tests {
         let uplink = "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: \
                       home\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let said = |more: &str| -> Vec<String> {
-            let config = crate::project::on(blocks, &format!("{uplink}{more}"))
+            let config = crate::recommended::on(blocks, &format!("{uplink}{more}"))
                 .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
             super::derive(&config)
                 .into_iter()
@@ -648,7 +632,7 @@ mod tests {
             Vec::<String>::new()
         );
         let ssh = said(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [home, uplink]\n  users:\n    - \
+            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [home, uplink]\n  users:\n    - \
              user: nick\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
         );
         assert_eq!(ssh.len(), 1, "{ssh:?}");
@@ -660,8 +644,8 @@ mod tests {
                 "  - network: uplink\n",
                 "  - network: uplink\n    priority: 1\n  - network: dsl\n    priority: 2\n",
             )
-            .replace("dns:", "users:\n  - name: nick\ndns:");
-        let config = crate::project::on(
+            .replace("dns:", "users:\n  - name: nick\n    service: false\ndns:");
+        let config = crate::recommended::on(
             &format!("{blocks}  - name: dsl\n    internet: exposed\n"),
             &format!(
                 "{ordered}ssh:\n  reachable_from: [dsl]\n  users:\n    - user: nick\n      \
@@ -679,11 +663,11 @@ mod tests {
 
     #[test]
     fn a_kiosk_as_its_account_is_nothing_to_say() {
-        let account = crate::project::alone(
+        let account = crate::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
-             [/usr/bin/app]\n",
+             [/usr/bin/app]\n  display: graphical\n",
         )
         .expect("parses");
         assert_eq!(super::derive(&account), Vec::new());
@@ -691,7 +675,7 @@ mod tests {
 
     #[test]
     fn an_account_given_another_id_than_its_own_is_said() {
-        let config = crate::project::alone(
+        let config = crate::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "users:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    service: true\n",
@@ -713,9 +697,11 @@ mod tests {
     #[test]
     fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
         let said = |source: &str| {
-            super::derive(&crate::project::alone("gw.atomos.yaml", "gw", source).expect("parses"))
+            super::derive(
+                &crate::recommended::alone("gw.atomos.yaml", "gw", source).expect("parses"),
+            )
         };
-        let raw = said("outputs: [uki, raw]\n");
+        let raw = said("outputs: [raw]\n");
         assert_eq!(raw.len(), 1, "{raw:?}");
         assert_eq!(raw[0].id(), "raw-image-is-only-the-esp");
         assert!(
@@ -728,8 +714,8 @@ mod tests {
             "{}",
             raw[0].text
         );
-        // A virtual machine's raw disk is the whole machine, and the UKI alone
-        // says nothing.
+        // A virtual machine's raw disk is the whole machine, and an
+        // installation's UKI alone says nothing.
         for quiet in ["target: vm\noutputs: [qcow2, raw]\n", ""] {
             assert_eq!(said(quiet), Vec::new(), "{quiet}");
         }
@@ -737,8 +723,9 @@ mod tests {
 
     #[test]
     fn answers_passed_on_unchecked_are_said_at_every_build() {
-        let said =
-            |source: &str| derived(&crate::project::on(GATEWAY_BLOCKS, source).expect("parses"));
+        let said = |source: &str| {
+            derived(&crate::recommended::on(GATEWAY_BLOCKS, source).expect("parses"))
+        };
         let unchecked = said(&format!("{GATEWAY}  dnssec: false\n"));
         assert_eq!(unchecked.len(), 1, "{unchecked:?}");
         assert_eq!(unchecked[0].id(), "dns-without-dnssec");
@@ -747,21 +734,22 @@ mod tests {
             "{}",
             unchecked[0].text
         );
-        for quiet in [GATEWAY.to_owned(), format!("{GATEWAY}  dnssec: true\n")] {
-            assert_eq!(said(&quiet), Vec::new(), "{quiet}");
-        }
+        assert_eq!(said(GATEWAY), Vec::new());
     }
 
     #[test]
     fn root_let_in_over_ssh_is_said_and_nobody_else_is() {
         // Q-178: allowed, by key alone, and said with the line that lets it.
         let rooted = |also: &str| {
-            crate::project::on(
+            crate::recommended::on(
                 GATEWAY_BLOCKS,
                 &format!(
                     "{}ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys: \
                      [generate]\n{also}",
-                    GATEWAY.replace("networks:", "users:\n  - name: nick\nnetworks:")
+                    GATEWAY.replace(
+                        "networks:",
+                        "users:\n  - name: nick\n    service: false\nnetworks:"
+                    )
                 ),
             )
             .expect("parses")
@@ -772,7 +760,7 @@ mod tests {
         assert!(
             said[0]
                 .text
-                .starts_with("root may log in over SSH (ssh.users, line 16)"),
+                .starts_with("root may log in over SSH (ssh.users, line 17)"),
             "{}",
             said[0].text
         );

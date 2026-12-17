@@ -262,7 +262,7 @@ pub(crate) mod tests {
         uki: (&[u8], &atomos_image::verity::Verity),
         outputs: Vec<atomos_engine::manifest::Output>,
     ) -> atomos_engine::manifest::Manifest {
-        let config = atomos_config::project::alone(&format!("{of}.atomos.yaml"), of, "")
+        let config = atomos_config::recommended::alone(&format!("{of}.atomos.yaml"), of, "")
             .expect("a machine alone");
         let moment = atomos_engine::moment::of_version(version).expect("a version");
         atomos_engine::manifest::Manifest {

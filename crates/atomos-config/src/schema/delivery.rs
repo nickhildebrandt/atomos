@@ -13,11 +13,10 @@ use serde_saphyr::Spanned;
 /// How this system reaches the machine it runs on: the one machine type
 /// atomos supports, an x86-64 PC booting by UEFI from its disks (Q-405,
 /// decision 0063), delivered by the installer or as a virtual machine's disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     /// Installed to a local disk by the installer, which makes its pools
     /// there.
-    #[default]
     Installation,
 
     /// A virtual machine: its disk, in whichever formats `outputs` names,
@@ -42,7 +41,7 @@ impl Target {
 /// target means the same.
 const NETWORK_BOOT_REMOVED: &str = "network_boot is no target any more: no machine boots \
      over the network (Q-404, decision 0063). A machine boots from its own disk -- write \
-     `installation`, the default, and install it, or `vm` for a virtual machine";
+     `installation`, and install it, or `vm` for a virtual machine";
 
 impl<'de> Deserialize<'de> for Target {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -146,26 +145,80 @@ impl std::fmt::Display for Artefact {
     }
 }
 
-/// The artefacts produced when `outputs` is not written, for an installation.
-pub const DEFAULT_OUTPUT: &[Artefact] = &[Artefact::Uki];
-
-/// The artefacts produced for a virtual machine when `outputs` is not written.
-pub const DEFAULT_VM_OUTPUT: &[Artefact] = &[Artefact::Qcow2];
-
-/// The artefacts this configuration produces, declared or defaulted.
-///
-/// The default follows from the target — a machine is booted from a UKI, a
-/// virtual machine from its disk — and is one of the decisions printed when a
-/// machine is built (§6a).
+/// The artefacts a build of `target` produces, `outputs` the ones the file
+/// writes (Q-518, decision 0100): an installation's UKI, which is what the
+/// machine boots and follows from the target, and what the file adds -- a
+/// live installer, a boot stick; a virtual machine's disks, in the formats
+/// its hypervisor takes, which only the file can say, and the check of the
+/// file refuses it left out.
 #[must_use]
-pub fn artefacts(output: &[Spanned<Artefact>], target: Target) -> Vec<Artefact> {
-    if output.is_empty() {
-        return match target {
-            Target::Vm => DEFAULT_VM_OUTPUT.to_vec(),
-            Target::Installation => DEFAULT_OUTPUT.to_vec(),
-        };
+pub fn artefacts(outputs: &[Spanned<Artefact>], target: Target) -> Vec<Artefact> {
+    let follows = match target {
+        Target::Installation => Some(Artefact::Uki),
+        Target::Vm => None,
+    };
+    follows
+        .into_iter()
+        .chain(outputs.iter().map(|artefact| artefact.value))
+        .collect()
+}
+
+/// `outputs` for `target`, written at `at`: a virtual machine's says the
+/// disk format its hypervisor takes, a fact only the file knows (D4); an
+/// installation's never names the UKI, which follows from the target.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at `target` where a virtual machine writes no
+/// `outputs`, and at the UKI where an installation names it.
+pub(crate) fn validate(
+    path: &str,
+    outputs: &[Spanned<Artefact>],
+    target: &Spanned<Target>,
+) -> Result<(), crate::error::Error> {
+    let refuse = |location, problem: &str, expected: &str, found: String, remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: "outputs".to_owned(),
+            problem: problem.to_owned(),
+            expected: expected.to_owned(),
+            found,
+            remedy: remedy.to_owned(),
+        }
+        .at())
+    };
+    match target.value {
+        Target::Vm if !outputs.iter().any(|artefact| artefact.value.is_disk()) => refuse(
+            super::at(target),
+            "a virtual machine whose disk's format is not written",
+            "outputs: the formats its hypervisor takes -- [qcow2] for QEMU, libvirt and \
+             Proxmox, [vmdk] for VMware and VirtualBox, [vhd] for Hyper-V and Azure, [raw] \
+             for any",
+            if outputs.is_empty() {
+                "no outputs".to_owned()
+            } else {
+                "no disk among the outputs".to_owned()
+            },
+            "a virtual machine boots from its disk, and which format its hypervisor reads is \
+             a fact of the hypervisor's, which atomos cannot know (Q-518, decision 0100)",
+        ),
+        Target::Installation => match outputs
+            .iter()
+            .find(|artefact| artefact.value == Artefact::Uki)
+        {
+            Some(uki) => refuse(
+                super::at(uki),
+                "the UKI written for an installation, which boots it whatever is written",
+                "the artefacts an installation adds, live_installer or raw, or no outputs",
+                "uki".to_owned(),
+                "take it out: an installation's UKI follows from `target: installation`, and a \
+                 consequence written is refused (Q-518, decision 0100)",
+            ),
+            None => Ok(()),
+        },
+        Target::Vm => Ok(()),
     }
-    output.iter().map(|a| a.value).collect()
 }
 
 #[cfg(test)]

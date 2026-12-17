@@ -132,8 +132,8 @@ fn named(config: &Config) -> Vec<Expectation> {
     // is told.
     let name = match (config.device_of(), &config.domain) {
         (Some(_), _) => "\"$(hostname)\"".to_owned(),
-        (None, Some(domain)) => format!("'{}.{}'", config.hostname_or_default(), domain.value),
-        (None, None) => format!("'{}'", config.hostname_or_default()),
+        (None, Some(domain)) => format!("'{}.{}'", config.host_name(), domain.value),
+        (None, None) => format!("'{}'", config.host_name()),
     };
     config
         .networks

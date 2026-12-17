@@ -41,12 +41,12 @@ fn a_machine_with_no_way_out_asks_nobody_and_names_no_resolver_it_cannot_reach()
     // A resolver on a network of its own is one it reaches.
     accepts_on(
         blocks,
-        &format!("{alone}dns:\n  upstream: [192.168.10.53, 192.168.10.54]\n"),
+        &format!("{alone}dns:\n  upstream: [192.168.10.53, 192.168.10.54]\n  tls_name: none\n"),
     );
     // One on the internet is not, without a way out to it.
     let c = expect_contradiction_on(
         blocks,
-        &format!("{alone}dns:\n  upstream: [192.168.10.53, 9.9.9.9]\n"),
+        &format!("{alone}dns:\n  upstream: [192.168.10.53, 9.9.9.9]\n  tls_name: none\n"),
     );
     assert_eq!(c.primary.field, "dns.upstream");
     assert_eq!(

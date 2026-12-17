@@ -38,7 +38,8 @@ pub struct User {
     #[serde(default)]
     pub groups: Vec<Spanned<String>>,
 
-    /// Login shell. Defaults to `/bin/bash`, and a service user has none.
+    /// Login shell: a person's choice, written for every person (decision
+    /// 0100), and never for a service account, which has none.
     #[serde(default)]
     pub shell: Option<Spanned<String>>,
 
@@ -47,35 +48,21 @@ pub struct User {
     /// One line, and six consequences that are not negotiable (§12b): a system
     /// id, a group of its own containing only it, no password, no login shell,
     /// no home directory, and nothing anywhere that would let anybody in. The
-    /// point of the marker is that nobody assembles those by hand.
-    #[serde(default = "not_a_service")]
+    /// point of the marker is that nobody assembles those by hand. Written
+    /// on every account (decision 0100): a person or a program is a fact,
+    /// and taking it for a person's gave the account the more rights.
     pub service: Spanned<bool>,
 }
 
-/// The shell an account gets when none is declared.
-pub const DEFAULT_SHELL: &str = "/bin/bash";
-
-/// An account is a person's unless it says otherwise.
-///
-/// `Location::UNKNOWN` reports line 0, which is how everything downstream tells a
-/// default apart from something the file says — and why a refusal derived from a
-/// default says so rather than pointing at a line.
-fn not_a_service() -> Spanned<bool> {
-    Spanned::new(
-        false,
-        serde_saphyr::Location::UNKNOWN,
-        serde_saphyr::Location::UNKNOWN,
-    )
-}
+/// The shell of an account that logs in nowhere: a service account's.
+pub const NOLOGIN: &str = "/usr/sbin/nologin";
 
 impl User {
-    /// The shell this account will have, declared or defaulted.
-    ///
-    /// A service user has none at all — the account module gives it
-    /// `/usr/sbin/nologin` — so this answers for the people only.
+    /// The shell the account logs in with: a person's written one, and
+    /// [`NOLOGIN`] for a service account, which writes none.
     #[must_use]
-    pub fn shell_or_default(&self) -> &str {
-        self.shell.as_ref().map_or(DEFAULT_SHELL, |s| &s.value)
+    pub fn login_shell(&self) -> &str {
+        self.shell.as_ref().map_or(NOLOGIN, |s| &s.value)
     }
 
     /// Whether this account is a service's rather than a person's.

@@ -335,6 +335,7 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
           unlock: passphrase
         users:
           - name: ada
+            service: false
         ssh:
           reachable_from: [fibre, lte]
           users:

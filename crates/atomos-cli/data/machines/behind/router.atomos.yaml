@@ -2,6 +2,7 @@
 # provider of `lan`, which it routes out.
 
 target: vm
+outputs: [qcow2]
 
 networks:
   - network: uplink
@@ -31,3 +32,7 @@ vault:
 acknowledge:
   - warning: state-in-memory
     because: a test machine, started for its claims and thrown away with all it handed out
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone

@@ -61,6 +61,9 @@ fn asking(config: &Config) -> Vec<Expectation> {
         dns.upstream.first().map(|first| first.defined.line()),
     );
 
+    // The name the resolvers prove, written or following from resolvers
+    // atomos knows: none only where `tls_name: none` asks in the clear.
+    let proven = dns.proven_name();
     for resolver in &dns.upstream {
         let address = &resolver.value;
         let origin = Origin::declared("dns.upstream", resolver.defined.line());
@@ -75,7 +78,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
                 // Over TLS, the port and the name the resolver proves follow.
                 needle: format!(
                     "forward-addr: {address}{}\n",
-                    dns.tls_name
+                    proven
                         .as_ref()
                         .map_or_else(String::new, |name| format!("@{TLS_PORT}#{}", name.value))
                 ),
@@ -92,7 +95,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             breaker: dropped_on_the_way_out(&format!(
                 "ip daddr {address} {}",
-                if dns.tls_name.is_some() {
+                if proven.is_some() {
                     format!("tcp dport {TLS_PORT}")
                 } else {
                     "udp dport 53".to_owned()
@@ -102,7 +105,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
             level: Level::Four,
             origin,
             check: Check::CommandOutputContains {
-                argv: dns.tls_name.as_ref().map_or_else(
+                argv: proven.as_ref().map_or_else(
                     || {
                         vec![
                             "dig".to_owned(),
@@ -150,7 +153,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
 
     out.extend(over_tls(dns));
     out.extend(of_the_world(dns, block));
-    out.extend(threats(config));
+    out.extend(threats(config, dns));
     out
 }
 
@@ -164,31 +167,38 @@ fn asking(config: &Config) -> Vec<Expectation> {
 /// any zone of a policy's. Each feed's kept version said in the versions'
 /// zone, which `atomos dns why` asks. And each name `dns.allowances` -- the
 /// machine's or the project's -- lets through, in its zone.
-fn threats(config: &Config) -> Vec<Expectation> {
-    // A machine with a `dns` block is protected unless its project turns
-    // the protection off.
-    let Some(protection) = crate::threats::of(config) else {
-        return crate::threats::turned_off(config)
-            .map(|off| turned_off(off.defined.line()))
-            .into_iter()
-            .collect();
-    };
+fn threats(config: &Config, dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
+    // A machine with a `dns` block is protected by the project's feeds of
+    // names and addresses: where the project takes none, nothing is refused.
+    let protection = crate::threats::derived(config, dns);
+    let line = config
+        .threats
+        .as_ref()
+        .map_or(0, |threats| threats.defined.line());
+    if protection.feeds.is_empty() {
+        return vec![turned_off(line)];
+    }
     let mut out: Vec<Expectation> = protection
         .feeds
         .iter()
         .flat_map(|feed| [refused(config, *feed), version(*feed)])
         .collect();
-    // Which feeds the fetcher is told: those the project's use allows, a
-    // keyed one where the project's `use` says it may.
-    for feed in &protection.feeds {
+    // Which feeds the fetcher is told: those the project's `threats` names,
+    // a keyed one where its key reaches the fetcher -- each from its entry,
+    // a keyed one from its key.
+    for threat in config.threats.iter().flat_map(|threats| &threats.value) {
+        let Some(feed) = threat.of().filter(|feed| protection.feeds.contains(feed)) else {
+            continue;
+        };
+        let origin = threat.key.as_ref().map_or_else(
+            || Origin::declared("threats.feed", threat.feed.defined.line()),
+            |key| Origin::declared("threats.key", key.defined.line()),
+        );
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("dns:threats/fetched/{}", feed.word()),
             level: Level::One,
-            origin: match (&config.usage, feed.keyed()) {
-                (Some(usage), true) => Origin::declared("use", usage.defined.line()),
-                _ => Origin::defaulted("dns"),
-            },
+            origin,
             check: Check::FileContains {
                 path: atomos_feeds::settings::FILE.to_owned(),
                 needle: format!("feed {}\n", feed.word()),
@@ -243,8 +253,8 @@ fn retried(config: &Config) -> Option<Expectation> {
     })
 }
 
-/// That a machine whose project turns the protection off, on `line` of its
-/// file, refuses nothing as a threat: no file of the resolver's
+/// That a machine whose project takes no feed of names or addresses, its
+/// `threats` on `line` of its file, refuses nothing as a threat: no file of the resolver's
 /// configuration opens a response policy zone. Asked of every file under the
 /// resolver's directory, the fragments it includes with them, by `grep`'s
 /// own answer -- 1, it ran and found none -- so that a directory it could
@@ -259,7 +269,7 @@ fn turned_off(line: u64) -> Expectation {
         ]),
         id: "dns:threats/off".to_owned(),
         level: Level::One,
-        origin: Origin::declared("dns.threat_protection", line),
+        origin: Origin::declared("threats", line),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -282,18 +292,13 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
         ]),
         id: format!("dns:threats/{word}"),
         level: Level::Four,
-        origin: if feed.keyed() {
-            Origin::written(
-                "dns.feeds_key",
-                config
-                    .dns
-                    .as_ref()
-                    .and_then(|dns| dns.value.feeds_key.as_ref())
-                    .map(|key| key.defined.line()),
-            )
-        } else {
-            Origin::defaulted("dns")
-        },
+        origin: Origin::declared(
+            "threats",
+            config
+                .threats
+                .as_ref()
+                .map_or(0, |threats| threats.defined.line()),
+        ),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -390,17 +395,23 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     out
 }
 
-/// Over TLS (`dns.tls_name`), nothing in the clear: every question to a resolver
+/// Over TLS -- under the name `dns.tls_name` writes, or the one resolvers
+/// atomos knows prove -- nothing in the clear: every question to a resolver
 /// goes to port 853, over TLS 1.3 alone.
 fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
-    let Some(name) = &dns.tls_name else {
+    let Some(name) = dns.proven_name() else {
         return Vec::new();
+    };
+    let field = if dns.tls_name.is_some() {
+        "dns.tls_name"
+    } else {
+        "dns.upstream"
     };
     let written = |id: &str, needle: &str| Expectation {
         breaker: Breaker::OfItsKind,
         id: id.to_owned(),
         level: Level::One,
-        origin: Origin::declared("dns.tls_name", name.defined.line()),
+        origin: Origin::declared(field, name.defined.line()),
         check: Check::FileContains {
             path: CONFIGURATION.to_owned(),
             needle: needle.to_owned(),
@@ -431,7 +442,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
     {
         return Vec::new();
     }
-    let name = config.hostname_or_default();
+    let name = config.host_name();
     // Every pattern a line of what dig said, which a failure prints none of.
     let asked = |name: &str, said: &[&str]| Check::CommandSucceeds {
         argv: vec![
@@ -532,7 +543,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
         // Nothing asked beyond the machine reaches anyone, and what the
         // resolver remembers forgotten.
         breaker: dropped_on_the_way_out_and(
-            &if dns.tls_name.is_some() {
+            &if dns.proven_name().is_some() {
                 format!("oifname != \"lo\" tcp dport {TLS_PORT}")
             } else {
                 "oifname != \"lo\" udp dport 53".to_owned()
@@ -559,14 +570,38 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
 }
 
 /// What the resolver checks, unless the configuration says otherwise in so
-/// many words (Q-151): where `dns.dnssec` says it does, the claims point
-/// there; where it says not, nothing is claimed of the answers' signatures,
-/// and the build says what that costs (the warning `dns-without-dnssec`).
+/// many words (Q-151): the claims of the answers' signatures point at the
+/// block; where `dns.dnssec: false` says it does not check -- the one word
+/// it is written with, `true` being the standard the reader refuses --
+/// what is claimed is that it does not, and the build says what that costs
+/// (the warning `dns-without-dnssec`).
 fn checked(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
     match &dns.dnssec {
-        Some(dnssec) if !dnssec.value => Vec::new(),
-        Some(dnssec) => validated(Origin::declared("dns.dnssec", dnssec.defined.line())),
+        Some(unchecked) => vec![unchecked_as_written(unchecked.defined.line())],
         None => validated(block),
+    }
+}
+
+/// That the resolver passes answers on unchecked, as `dns.dnssec: false`
+/// at `line` says: the modules it runs, as Unbound reads its configuration,
+/// hold no validator. Broken by telling it to run one.
+fn unchecked_as_written(line: u64) -> Expectation {
+    Expectation {
+        breaker: told_the_resolver(&[
+            "server:",
+            "    module-config: \"respip validator iterator\"",
+        ]),
+        id: "dns:passes_answers_unchecked".to_owned(),
+        level: Level::Two,
+        origin: Origin::declared("dns.dnssec", line),
+        check: Check::CommandOutputExcludes {
+            argv: vec![
+                "unbound-checkconf".to_owned(),
+                "-o".to_owned(),
+                "module-config".to_owned(),
+            ],
+            needle: "validator".to_owned(),
+        },
     }
 }
 

@@ -27,12 +27,12 @@ use crate::error::Error;
 ///
 /// ZFS refuses a device under 64 MiB, makes room of whole metaslabs only,
 /// and keeps back of every pool the larger of a thirty-second and 128 MiB
-/// -- at most half of it -- for itself; the first pool keeps room on top for
+/// -- at most half of it -- for itself; the state pool keeps room on top for
 /// the runtime vault, 64 MiB, and for the journal, a tenth (Q-287). At
 /// 512 MiB what is left, [`super::storage::reservable`], is more than twice
 /// what they keep, so the machine that creates the pool at its first start
-/// (Q-370) can keep it; a smaller partition is one where it may not. A
-/// journal sized by hand may need more: [`super::Config::least_member`].
+/// (Q-370) can keep it; a smaller partition is one where it may not. What
+/// the services keep may need more: [`super::Config::least_member`].
 pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
@@ -53,7 +53,7 @@ pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(),
         let (problem, remedy) = if bytes < MINIMUM_POOL {
             (
                 "smaller than a pool can be",
-                "ZFS keeps back up to half of a small pool, and the first pool keeps room for \
+                "ZFS keeps back up to half of a small pool, and the state pool keeps room for \
                  the journal and the runtime vault: give it 512 MiB at least",
             )
         } else {

@@ -137,7 +137,7 @@ fn kept_unlocked_by_a_passphrase(fixture: &str) -> String {
 /// on the wire can ask -- the private network's tunnel, which its project
 /// declares with it.
 const GATEWAY_WIREGUARD: &str = "    wireguard:\n      peers:\n        - name: camera-lobby\n          \
-                                 address: 192.168.10.30\n          key: \
+                                 tunnel: split\n          address: 192.168.10.30\n          key: \
                                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 /// The gateway's project with its `WireGuard` access on the private network
@@ -161,7 +161,8 @@ pub(crate) fn guarding_gateway(shipped: &str) -> String {
 
 /// The gateway as it ships, a name let through, on a pool its services keep
 /// their state on (decision 0094), the pool's lack of integrity
-/// acknowledged.
+/// acknowledged, and the share of its memory its file cache may take
+/// written, as every machine with a pool writes it.
 pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
     let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
     let acknowledged = edited(
@@ -170,7 +171,7 @@ pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
         "\nacknowledge:\n  - warning: pool-without-integrity\n    because: the hypervisor \
          keeps the virtual disk on redundant storage\n",
     );
-    format!("{acknowledged}\n{POOL}")
+    format!("{acknowledged}\n{POOL}file_cache: 50%\n")
 }
 
 /// The network a machine that takes pushed versions is on, as its project
@@ -202,12 +203,13 @@ pub(crate) fn flipped_project_wired(project: &str) -> String {
 /// The bounded machine of a project that admits administrators, whose
 /// versions it then takes signed (decision 0098): booted from its first
 /// build and pushed none, its vault opened at no boot, so that no receiver
-/// runs there and the stick is acknowledged as its one way to a version.
+/// runs there and the stick is written and acknowledged as its one way to
+/// a version.
 pub(crate) fn bounded_updated_by_stick(fixture: &str) -> String {
     edited(
         fixture,
         "acknowledge:\n",
-        "acknowledge:\n  - warning: updates-by-stick-alone\n    because: the test boots the \
-         first build and pushes no version to it\n",
+        "updates: { reachable_from: [] }\nacknowledge:\n  - warning: updates-by-stick-alone\n    \
+         because: the test boots the first build and pushes no version to it\n",
     )
 }

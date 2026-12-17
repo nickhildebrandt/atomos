@@ -124,7 +124,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             (_, Some(wifi)) => Some(("networks.wifi.passphrase", wifi.passphrase.defined.line())),
             _ => None,
         });
-    // What the machine keeps is kept on its first pool (Q-128): the keyring
+    // What the machine keeps is kept on its state pool (Q-128): the keyring
     // says so once it opened the runtime vault there, and not where the pool
     // was not mounted -- and the pool's dataset is what is mounted there.
     if let Some(pool) = config.runtime_vault_pool() {

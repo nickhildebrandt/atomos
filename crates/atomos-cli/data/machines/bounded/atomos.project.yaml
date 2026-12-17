@@ -10,3 +10,6 @@ networks:
 machines:
   - name: bounded
     instances: one
+sites:
+  - name: bounded
+    timezone: UTC  # the machines' clocks: the zone they stand in

@@ -41,6 +41,11 @@ fn project_saying(name: &str, machines: &[&str], machine: &str) -> Workspace {
     for each in machines {
         std::fs::write(at.join(format!("{each}.atomos.yaml")), machine).expect("a machine");
     }
+    // Their choices written, where the machines read at all: a test of one
+    // that does not reads it as written.
+    if atomos_config::project::machine("machine.atomos.yaml", machine).is_ok() {
+        atomos_config::recommended::write(&at).expect("its choices written");
+    }
     at
 }
 
@@ -60,7 +65,11 @@ fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
 
 #[test]
 fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_read() {
-    let at = project_saying("none", &["gw"], "users:\n  - name: nick\n");
+    let at = project_saying(
+        "none",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
     let (code, said) = exited_and_said(
         &at,
         &["build", "gw.atomos.yaml", "--locked", "--cache", "cache"],
@@ -84,7 +93,11 @@ fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_re
 
 #[test]
 fn a_lock_list_that_does_not_read_is_refused_by_a_build_and_by_its_update() {
-    let at = project_saying("unread", &["gw"], "users:\n  - name: nick\n");
+    let at = project_saying(
+        "unread",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
     std::fs::write(at.join("atomos.project.lock"), "package vim\n").expect("written");
     let (code, said) = exited_and_said(&at, &["build", "gw.atomos.yaml", "--cache", "cache"]);
     assert_eq!(code, Some(1), "{said}");
@@ -116,7 +129,11 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
     assert!(!at.join("atomos.project.lock").exists(), "{said}");
     // One machine whose build stops at its init, before it fetches
     // anything: no lock list either.
-    let alone = project_saying("alone", &["gw"], "users:\n  - name: nick\n");
+    let alone = project_saying(
+        "alone",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
     let (code, said) = exited_and_said(
         &alone,
         &["lock", "update", "--init", "missing", "--cache", "cache"],
@@ -131,7 +148,11 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
 
 #[test]
 fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothing() {
-    let at = project_saying("held", &["gw"], "users:\n  - name: nick\n");
+    let at = project_saying(
+        "held",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
     common::signing_keys(&at.join("atomos.project.keys/gw"));
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     // A lock list of nothing: no state of the archive.
@@ -167,7 +188,11 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
 #[test]
 fn a_lock_list_that_names_a_base_image_is_refused_saying_how_to_write_it_again() {
     // Written before Q-375, when every image started from one.
-    let at = project_saying("based", &["gw"], "users:\n  - name: nick\n");
+    let at = project_saying(
+        "based",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     let written = format!("{}base sha256:{}\n", Lock::default().text(), "c".repeat(64));
     std::fs::write(at.join("atomos.project.lock"), &written).expect("written");
@@ -197,7 +222,11 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     // Every build signs (Q-405): a key and a certificate that are not each
     // other's would sign what no firmware believes, so the build stops,
     // naming where they are, and writes nothing.
-    let at = project_saying("mismatched", &["gw"], "users:\n  - name: nick\n");
+    let at = project_saying(
+        "mismatched",
+        &["gw"],
+        "users:\n  - name: nick\n    service: false\n",
+    );
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);
     let (_, another) =

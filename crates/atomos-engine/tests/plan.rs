@@ -48,7 +48,7 @@ impl Module for Users {
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
                 .with("name", &user.name.value)
-                .with("shell", user.shell_or_default());
+                .with("shell", user.login_shell());
                 // The machine's host key, where the build made one first.
                 match generated.public("host") {
                     Some(key) => step.with("host", key),
@@ -96,7 +96,8 @@ impl Module for Always {
     }
 }
 
-const TWO_USERS: &str = "users:\n  - name: nick\n  - name: ada\n";
+const TWO_USERS: &str =
+    "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n";
 
 fn with_users(epoch: u64) -> Registry {
     let mut registry = Registry::new();
@@ -220,7 +221,7 @@ fn a_key_depends_on_everything_before_it() {
     // key, or the cache would serve a layer built on something else.
     let one = plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     let other = plan::derive(
-        &common::config("users:\n  - name: nick\n    shell: /bin/sh\n  - name: ada\n"),
+        &common::config("users:\n  - name: nick\n    service: false\n    shell: /bin/sh\n  - name: ada\n    service: false\n"),
         &with_users(1),
         &nothing(),
     )

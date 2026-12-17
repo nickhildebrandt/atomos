@@ -44,6 +44,8 @@ serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests' projects, every choice they leave out written as recommended.
+atomos-config = { workspace = true, features = ["recommended"] }
 # The stand-ins a claim's script runs, written so that starting one is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }
@@ -52,6 +54,13 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# Every choice a test's project leaves out written as recommended
+# (`atomos_config::recommended`): the tests' one helper, which no program
+# is built with -- nothing outside a test fills a choice in (Q-518,
+# decision 0100).
+recommended = []
 
 [lints]
 workspace = true

@@ -17,6 +17,7 @@ fn declared_file_metadata_carries_its_own_line() {
     let source = indoc! {"
         users:
           - name: nick
+            service: false
             groups: [staff]
         files:
           - from: ./f
@@ -27,9 +28,9 @@ fn declared_file_metadata_carries_its_own_line() {
     "};
     let expectations = claims(source);
     for (id, field, line) in [
-        ("files:mode/etc/thing", "files.mode", 7),
-        ("files:owner/etc/thing", "files.owner", 8),
-        ("files:group/etc/thing", "files.group", 9),
+        ("files:mode/etc/thing", "files.mode", 8),
+        ("files:owner/etc/thing", "files.owner", 9),
+        ("files:group/etc/thing", "files.group", 10),
     ] {
         let claim = expectations
             .iter()

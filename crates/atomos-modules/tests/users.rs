@@ -36,6 +36,7 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
   - name: ada
+    service: false
   - name: backups
     service: true
 ssh:
@@ -105,7 +106,7 @@ fn the_step_says_which_kind_it_is_making() {
         (step.step.summary.clone(), step.key)
     };
 
-    let (person, person_key) = key("users:\n  - name: backups\n");
+    let (person, person_key) = key("users:\n  - name: backups\n    service: false\n");
     let (service, service_key) = key("users:\n  - name: backups\n    service: true\n");
 
     assert_eq!(person, "Create user account: backups");
@@ -127,8 +128,9 @@ fn an_account_keeps_its_id_when_another_goes() {
             .expect("grace's step")
             .clone()
     };
-    let both = step_of("users:\n  - name: ada\n  - name: grace\n");
-    let alone = step_of("users:\n  - name: grace\n");
+    let both =
+        step_of("users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n");
+    let alone = step_of("users:\n  - name: grace\n    service: false\n");
     assert_eq!(
         both.step.inputs.get("id").map(String::as_str),
         Some("47091")
@@ -192,7 +194,9 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
   - name: ada
+    service: false
   - name: grace
+    service: false
 ssh:
   reachable_from: [private]
   users:

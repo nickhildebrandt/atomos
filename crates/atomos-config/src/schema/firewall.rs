@@ -64,30 +64,6 @@ use super::removed::{ClientGroups, Removed};
 use super::units::{Counted, Per, Rate};
 use crate::error::Error;
 
-/// The project's `firewall` block: what holds for the firewall of every
-/// machine of it (decision 0092).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectFirewall {
-    /// `false`: no machine of the project drops what the threat feeds list
-    /// -- a build error until the project acknowledges
-    /// `firewall-threat-protection-off`, a risk accepted. Absent or `true`,
-    /// every machine that forwards for others drops it.
-    #[serde(default)]
-    pub threat_protection: Option<Spanned<bool>>,
-}
-
-impl ProjectFirewall {
-    /// Whether every machine of the project that forwards for others drops
-    /// what the threat feeds list: unless `threat_protection` says `false`.
-    #[must_use]
-    pub fn protects(&self) -> bool {
-        self.threat_protection
-            .as_ref()
-            .is_none_or(|protection| protection.value)
-    }
-}
-
 /// The whole firewall.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

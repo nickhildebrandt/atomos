@@ -15,19 +15,20 @@
 //!
 //! One block says how versions reach a machine, `updates`, and its one
 //! field the networks an administrator's `atomos publish` reaches the
-//! machine's receiver from, `reachable_from` -- the one opening atomos
-//! derives where it is left out (decision 0098): the networks the project
-//! runs that the machine is on, but one the internet reaches into or whose
-//! clients are kept apart. Written empty, no network reaches it, and
+//! machine's receiver from, `reachable_from` -- a choice written wherever
+//! it applies (decision 0100), whose recommendation is decision 0098's
+//! rule: the networks the project runs that the machine is on, but one the
+//! internet reaches into or whose clients are kept apart
+//! ([`crate::choices`]). Written empty, no network reaches it, and
 //! versions reach the machine by an installer stick alone, which weakens it
 //! (`updates-by-stick-alone`) and so is acknowledged with why.
 
 use crate::Spanned;
 
 /// Where versions reach a machine of a project that admits an
-/// administrator from (decision 0098): a block of one field, written to say
-/// it. Left out, the networks are derived
-/// ([`crate::schema::Config::pushed_from`]).
+/// administrator from (decision 0098): a block of one field, a choice
+/// written wherever it applies (decision 0100), and read by
+/// [`crate::schema::Config::pushed_from`].
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Updates {
@@ -451,17 +452,18 @@ mod tests {
     #[test]
     fn a_machine_of_a_project_with_an_administrator_is_told_its_project_and_who_signs() {
         let assembled = |admitted: bool| {
-            let read = project("", admitted).expect("it reads");
-            let entry = &read.machines[0];
+            let mut read = project("", admitted).expect("it reads");
             let machine = crate::project::machine("gw.atomos.yaml", "").expect("read");
-            crate::project::assemble_every(
-                &read,
-                "atomos.project.yaml",
-                vec![(entry, "gw.atomos.yaml".to_owned(), machine)],
-            )
-            .expect("assembled")
-            .remove(0)
-            .2
+            let mut files = vec![(0, "gw.atomos.yaml".to_owned(), machine)];
+            crate::recommended::fill(&mut read, "atomos.project.yaml", &mut files).expect("filled");
+            let read_files = files
+                .into_iter()
+                .map(|(index, path, file)| (&read.machines[index], path, file))
+                .collect();
+            crate::project::assemble_every(&read, "atomos.project.yaml", read_files)
+                .expect("assembled")
+                .remove(0)
+                .2
         };
         let told = assembled(true).published.expect("told");
         assert_eq!(told.project, "office");

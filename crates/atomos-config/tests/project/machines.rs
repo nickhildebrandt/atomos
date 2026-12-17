@@ -91,11 +91,43 @@ fn a_subdomain_without_a_domain_is_refused_with_the_project_alone() {
 }
 
 #[test]
+fn a_project_of_no_machine_is_refused_at_its_name() {
+    let source = "name: empty\nsites:\n  - name: here\n    timezone: UTC\nmachines: []\n";
+    let invalid = refused(project::read("atomos.project.yaml", source));
+    assert_eq!(
+        (
+            invalid.field.as_str(),
+            invalid.location.line,
+            invalid.found.as_str()
+        ),
+        ("machines", 1, "no machine")
+    );
+    assert!(invalid.remedy.contains("`atomos init`"), "{invalid}");
+}
+
+#[test]
+fn a_lone_file_read_as_written_is_told_every_choice_it_leaves_out() {
+    // `project::alone` reads the file as it stands: nothing is filled in,
+    // and a file that writes no choice is told each.
+    let Err(Error::Unwritten(unwritten)) = project::alone("gw.atomos.yaml", "gw", "") else {
+        panic!("a file of no choice, taken");
+    };
+    let fields: Vec<&str> = unwritten
+        .missing
+        .iter()
+        .map(|missing| missing.field.as_str())
+        .collect();
+    for field in ["target", "keyboard", "locale"] {
+        assert!(fields.contains(&field), "{field} not among {fields:?}");
+    }
+}
+
+#[test]
 fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
     // An account let in with an empty list of keys is told what it lacks,
     // not that the list could be left out -- which the field requires.
     let source = format!(
-        "{ROUTER}users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    \
+        "{ROUTER}users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    \
          - user: nick\n      keys: []\n"
     );
     let keys = refused(machine(PROJECT, "gw", &source));
@@ -147,10 +179,7 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
         Some("office.example.com")
     );
     // Its clock is its site's.
-    assert_eq!(
-        gw.timezone.as_ref().map(|t| t.value.as_str()),
-        Some("Europe/Berlin")
-    );
+    assert_eq!(gw.timezone.value, "Europe/Berlin");
     let lan = &gw.networks[0];
     assert_eq!(lan.role.value, Role::Provider);
     // A provider's address is the range's first host, derived.
@@ -514,9 +543,13 @@ machines:
         origin(&claims, "hardware:wifi/country"),
         project_file("sites.country", Some(5))
     );
-    // A site that writes none: the country follows from its clock, and the
-    // claim is the wireless card's, of the machine's own line.
-    let claims = claims_of(&source.replace("    country: LI\n", ""));
+    // A site that writes none, whose zone one country keeps: the country
+    // follows from its clock, and the claim is the wireless card's, of the
+    // machine's own line.
+    let claims = claims_of(&source.replace(
+        "    timezone: Europe/Vaduz\n    country: LI\n",
+        "    timezone: Europe/Vienna\n",
+    ));
     assert_eq!(
         origin(&claims, "hardware:wifi/country"),
         (String::new(), "hardware".to_owned(), Some(1))

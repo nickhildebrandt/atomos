@@ -192,6 +192,7 @@ A person with a key, and the `ssh` block that lets the key in:
 # workstation.atomos.yaml
 users:
   - name: ada
+    service: false
 
 ssh:
   reachable_from: [private]
@@ -222,9 +223,11 @@ dns:
 
 users:
   - name: ada
+    service: false
     groups: [sudo, adm]
     shell: /bin/bash
   - name: kiosk
+    service: false
     shell: /usr/sbin/nologin
     groups: [video]
   - name: backups

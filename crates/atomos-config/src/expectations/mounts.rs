@@ -137,7 +137,7 @@ mod tests {
     fn a_mount_with_nothing_to_find_it_by_is_asked_nothing_of_its_filesystem() {
         // The file's checks refuse it, so the machine read loses its label
         // after them: no claim of a filesystem nothing names.
-        let mut config = crate::project::alone(
+        let mut config = crate::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "mounts:\n  - path: /srv\n    label: atomos-srv\n",

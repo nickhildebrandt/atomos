@@ -16,7 +16,10 @@ afl = "0.18.2"
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
 atomos-cache = { path = "../crates/atomos-cache" }
-atomos-config = { path = "../crates/atomos-config" }
+# `recommended`: the documented test-only helper that writes every choice a
+# file leaves out as recommended, so that `check_machine` reaches past
+# `choice-not-written` from any input (decision 0100).
+atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }

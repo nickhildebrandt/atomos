@@ -20,10 +20,11 @@ protection fails open -- it refuses less, never more.
 Every machine whose resolver asks upstream -- one that serves a network and
 names resolvers in `dns.upstream` -- runs it. What an operator narrows is
 what is let through, `dns.allowances`, in the machine's file or the
-project's. Only the project turns it off, `dns.threat_protection: false`,
-and only beside its acknowledgement of
-[`threat-protection-off`](../warnings/threat-protection-off.md): a risk
-accepted, said at every build.
+project's. The project's `threats` lists the feeds its machines take
+(decision 0100); a free feed left out of it, or `threats: []`, is a risk
+accepted only beside the project's acknowledgement of
+[`threat-feed-left-out`](../warnings/threat-feed-left-out.md), said at every
+build.
 
 What the build writes for it:
 
@@ -72,7 +73,7 @@ What the build writes for it:
   run makes it).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/threats`, where
   a feed needs abuse.ch's key: the unit's credential `feeds_key` is the
-  vault entry `dns.feeds_key` names.
+  vault entry the feed's `key` names in the project's `threats`.
 - **The resolver's zones and fragment**, through [`unbound`](unbound.md):
   `/etc/unbound/policies/passthru.atomos.ts13.de.rpz`, the names never
   refused; `allow-<n>.atomos.ts13.de.rpz`, one for each allowance, the
@@ -414,15 +415,12 @@ kept.
 
 | Field | Kind | Default | Says |
 | --- | --- | --- | --- |
-| `use` (project) | `commercial`, `not_for_profit` or `licensed` | `commercial` | What the project's machines are used for, which the feeds' terms are held to |
-| `dns.threat_protection` (project) | boolean | `true` | `false` turns the protection off for every machine, acknowledged |
+| `threats` (project) | list of feeds | refused where a machine takes one (`choice-not-written`) | The feeds the project's machines take, each by its word, `feed`, and a keyed one with its `key`, a vault reference: naming a feed accepts its terms (decision 0100) |
 | `dns.allowances` (project) | list | none | Names every machine of the project lets through; networks are the project's |
-| `dns.feeds_key` | vault reference | none | abuse.ch's key, with which URLhaus and ThreatFox are fetched |
 | `dns.allowances` | list | none | Names let through all the same |
 | `dns.allowances.name` | DNS name | required | The name, with every name below it |
 | `dns.allowances.because` | text | required | Why it is safe, said wherever it is let through |
 | `dns.allowances.networks` | network names | none | Networks this machine serves whose clients it is let through for |
-| `firewall.threat_protection` (project) | boolean | `true` | `false` turns the firewall's lists off for every machine, acknowledged (`firewall-threat-protection-off`) |
 | `services.countries` | ISO 3166 codes | none, the whole internet | The countries a public service is reached from, over the network the internet reaches into |
 
 An allowance without networks is let through for every client. One is never
@@ -590,18 +588,17 @@ vault:
   unlock: passphrase
 ```
 
-A club says so in its project, `use: not_for_profit` in
-`atomos.project.yaml`, and gives abuse.ch's key from its vault --
-`feeds_key: vault:feeds-key` in the `dns` block -- to fetch URLhaus and
-ThreatFox beside it. A name every machine of a project lets through goes
+A club that may use abuse.ch's keyed feeds names them in its project's
+`threats`, each with its key from the vault -- `- feed: urlhaus` and
+`key: vault:feeds-key` -- to fetch URLhaus and ThreatFox beside the free
+feeds. A name every machine of a project lets through goes
 under the project's own `dns.allowances`.
 
 ## See also
 
 - [Decision 0089](../decisions/0089-dns-threat-feeds.md)
 - [`unbound`](unbound.md)
-- [`threat-protection-off`](../warnings/threat-protection-off.md)
+- [`threat-feed-left-out`](../warnings/threat-feed-left-out.md)
 - [Decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)
-- [`firewall-threat-protection-off`](../warnings/firewall-threat-protection-off.md)
 - [IP reputation and countries](../../manual/src/concepts/ip-reputation-and-countries.md)
 - [DNS threat protection](../../manual/src/concepts/dns-threat-protection.md)

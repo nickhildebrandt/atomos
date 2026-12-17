@@ -197,12 +197,12 @@ impl Module for Kiosk {
         };
         let kiosk = &kiosk.value;
         let account = kiosk.account();
-        let keyboard = config.keyboard_or_default();
+        let keyboard = config.keyboard.value.as_str();
         let graphics = atomos_config::schema::hardware::chosen(&config.hardware)
             .into_iter()
             .any(atomos_config::schema::hardware::Hardware::is_graphics);
-        let locale = config.locale_or_default();
-        let display = kiosk.display_or_default();
+        let locale = config.locale.value.as_str();
+        let display = kiosk.shown_on();
         let packages = installed(locale, display, kiosk.url.is_some());
         let (shows, declared, summary) = match (&kiosk.url, &kiosk.command) {
             (Some(url), _) => (

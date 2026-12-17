@@ -14,14 +14,22 @@
 //! and the schema's reference without its comments: administrators of every
 //! right, scoped by machines and by sites, one external, one whose key was
 //! renewed, and a recovery key that admitted an administrator, whose use
-//! was acknowledged, and that replaced another.
+//! was acknowledged, and that replaced another. Read, the project's own
+//! choices are gathered, and every one missing said.
 
 /// One run: the bytes as a project's file.
 fn exercise(data: &[u8]) {
     let Ok(source) = std::str::from_utf8(data) else {
         return;
     };
-    let _ = atomos_config::project::read("fuzz.yaml", source);
+    // Read, its own choices gathered as `validate` gathers them, every one
+    // missing said with the line to copy (decision 0100).
+    if let Ok(project) = atomos_config::project::read("fuzz.yaml", source)
+        && let Err(atomos_config::error::Error::Unwritten(unwritten)) =
+            atomos_config::choices::settle(&project, "fuzz.yaml", &[])
+    {
+        let _ = unwritten.to_string();
+    }
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

@@ -34,6 +34,7 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
             role: provider
         dns:
           upstream: [192.168.10.53, 192.168.10.54]
+          tls_name: none
     "};
     let ids = |source: &str| -> Vec<String> {
         claims_on(blocks, source)
@@ -101,7 +102,10 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     // course: no such claim where one is asked.
     let office = claims_on(
         HOME,
-        &COHERENT.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [10.0.0.53, 149.112.112.112]\n  tls_name: none\n",
+        ),
     );
     assert!(
         !office
@@ -127,33 +131,19 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
             .iter()
             .any(|claim| claim.id == "dns:refuses_forgeries")
     );
-    // Said in so many words: the claims point there.
-    let said = claims_on(
-        HOME,
-        &COHERENT.replace(
-            "  upstream: [9.9.9.9, 149.112.112.112]\n",
-            "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
-        ),
+    assert!(
+        !checked
+            .iter()
+            .any(|claim| claim.id == "dns:passes_answers_unchecked")
     );
-    let validates = said
-        .iter()
-        .find(|claim| claim.id == "dns:validates")
-        .expect("claimed");
-    assert_eq!(
-        (
-            validates.origin.field.as_str(),
-            validates.origin.line.is_some()
-        ),
-        ("dns.dnssec", true)
+    // Off: what is claimed is that the resolver runs no validator, at the
+    // line that says so; nothing of the signatures; the warning says the
+    // rest.
+    let file = COHERENT.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
     );
-    // Off: nothing is claimed of the signatures; the warning says the rest.
-    let unchecked = claims_on(
-        HOME,
-        &COHERENT.replace(
-            "  upstream: [9.9.9.9, 149.112.112.112]\n",
-            "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
-        ),
-    );
+    let unchecked = claims_on(HOME, &file);
     assert!(
         !unchecked
             .iter()
@@ -165,6 +155,19 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         unchecked
             .iter()
             .any(|claim| claim.id == "dns:answers_for_the_world")
+    );
+    let passed = unchecked
+        .iter()
+        .find(|claim| claim.id == "dns:passes_answers_unchecked")
+        .expect("claimed");
+    assert_eq!(
+        (passed.origin.field.as_str(), passed.origin.line),
+        (
+            "dns.dnssec",
+            file.lines()
+                .position(|line| line == "  dnssec: false")
+                .and_then(|index| u64::try_from(index + 1).ok())
+        )
     );
 }
 
@@ -360,7 +363,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     );
     let upstream = ids(
         lab,
-        &format!("{fixed}dns:\n  upstream: [10.9.0.1, 10.9.0.2]\n"),
+        &format!("{fixed}dns:\n  upstream: [10.9.0.1, 10.9.0.2]\n  tls_name: none\n"),
     );
     for id in told {
         assert!(upstream.contains(id), "{id}: {upstream:?}");
@@ -377,15 +380,12 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 
 #[test]
 fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
-    // `dns.tls_name`: written with the port and the name each proves, asked over
-    // TLS 1.3 alone, and reached the way the resolver asks them -- on port
-    // 853, the certificate checked for the name -- broken by dropping that.
+    // Resolvers atomos knows, with the port and the name each proves (M3.55:
+    // no `dns.tls_name` written), asked over TLS 1.3 alone, and reached the
+    // way the resolver asks them -- on port 853, the certificate checked for
+    // the name -- broken by dropping that.
     use atomos_config::expectations::Breaker;
-    let tls = COHERENT.replace(
-        "  upstream: [9.9.9.9, 149.112.112.112]\n",
-        "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: dns.quad9.net\n",
-    );
-    let claims = claims_on(HOME, &tls);
+    let claims = claims_on(HOME, COHERENT);
     assert_eq!(
         check_of(&claims, "dns:upstream/9.9.9.9"),
         Check::FileContains {
@@ -408,7 +408,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
                 needle: needle.to_owned(),
             }
         );
-        assert_eq!(claim.origin.field, "dns.tls_name");
+        assert_eq!(claim.origin.field, "dns.upstream");
     }
     let reached = claims
         .iter()
@@ -436,8 +436,14 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
         "{breaks}"
     );
 
-    // In the clear: none of it.
-    let plain = claims_on(HOME, COHERENT);
+    // In the clear, as the file says in so many words: none of it.
+    let plain = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+        ),
+    );
     assert!(
         !plain
             .iter()

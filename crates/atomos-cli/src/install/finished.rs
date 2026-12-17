@@ -209,8 +209,11 @@ pub(crate) mod tests {
              - name: laptop\n    instances: one\n",
         )
         .expect("a project");
-        std::fs::write(at.join("laptop.atomos.yaml"), "users:\n  - name: nick\n")
-            .expect("a machine");
+        std::fs::write(
+            at.join("laptop.atomos.yaml"),
+            "users:\n  - name: nick\n    service: false\n",
+        )
+        .expect("a machine");
         let [place] = reading::places(Some(&at.join("laptop.atomos.yaml")))
             .expect("a machine")
             .try_into()

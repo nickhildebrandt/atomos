@@ -176,7 +176,7 @@ fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
     let behind = |gateway: &str| joins("home", &format!("    address: 192.168.1.20/24\n{gateway}"));
     on(
         home,
-        &behind("    gateway: 192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n"),
+        &behind("    gateway: 192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n"),
     )
     .expect("a fixed address and its router");
     let invalid = expect_invalid_on(home, &behind(""));

@@ -5,7 +5,10 @@
 //! This is the whole of level one and level two: read by the machine's
 //! file's parser, `project::machine`, each declaration validated, then the
 //! file checked against itself, as the one machine of a project that
-//! declares nothing else (`project::alone`). The target is named for that
+//! declares nothing else -- every choice the file leaves out written as
+//! recommended (`recommended::alone`, the documented test-only helper, so
+//! that an input reaches past `choice-not-written` and the choices are
+//! gathered on every run). The target is named for that
 //! check rather than `read_*`: the file's parser is not called `read`
 //! (§5d rule 17). Everything the target
 //! reaches is pure — no filesystem, no clock, no network — so a crash here is
@@ -25,7 +28,7 @@ fn exercise(data: &[u8]) {
     let Ok(source) = std::str::from_utf8(data) else {
         return;
     };
-    let _ = atomos_config::project::alone("fuzz.atomos.yaml", "fuzz", source);
+    let _ = atomos_config::recommended::alone("fuzz.atomos.yaml", "fuzz", source);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

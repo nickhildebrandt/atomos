@@ -124,7 +124,7 @@ impl Module for Kernel {
         // start is not a machine this project builds. What it installs depends
         // on one thing, whether the hardware is real, and that is an input so a
         // virtual machine's kernel step is not served a real machine's.
-        let hardware = if config.target_or_default() == Target::Vm {
+        let hardware = if config.target.value == Target::Vm {
             VIRTUAL
         } else {
             REAL

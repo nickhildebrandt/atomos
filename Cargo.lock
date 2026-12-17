@@ -217,6 +217,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-brake",
+ "atomos-config",
  "atomos-cryptography",
  "atomos-feeds",
  "atomos-hardware",

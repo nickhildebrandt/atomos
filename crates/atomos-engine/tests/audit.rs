@@ -347,7 +347,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         }
     }
 
-    let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let mut registry = Registry::new();
     registry.add(Box::new(Impatient)).expect("one module");
     let aux = plan::Auxiliary::new();

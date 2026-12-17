@@ -246,16 +246,18 @@ entries! {
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
-    /// `dns.threat_protection: false` in the project: no machine of it
-    /// refuses what the DNS threat feeds list (decision 0089), a risk
-    /// accepted only by the project's acknowledgement.
-    THREAT_PROTECTION_OFF = "threat-protection-off", Security, true, true,
-        "The resolver refuses nothing the DNS threat feeds list";
-    /// `firewall.threat_protection: false` in the project: no machine of it
-    /// drops what the threat feeds list (decision 0092), a risk accepted
-    /// only by the project's acknowledgement.
-    FIREWALL_THREAT_PROTECTION_OFF = "firewall-threat-protection-off", Security, true, true,
-        "The firewall drops nothing the threat feeds list";
+    /// `dns.tls_name: none`: the resolvers upstream asked in the clear, on
+    /// port 53, where anybody on the way reads and changes every question
+    /// and answer (M3.55, Q-518).
+    DNS_IN_THE_CLEAR = "dns-in-the-clear", Security, true, true,
+        "The resolvers upstream are asked in the clear";
+    /// A free feed of the catalogue the project's `threats` leaves out where
+    /// a machine of it would take it -- or `threats: []` -- so that the
+    /// resolver refuses, or the firewall drops, less than it could (Q-496,
+    /// Q-518, decision 0100): a risk accepted only by the project's
+    /// acknowledgement.
+    THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, true, true,
+        "A free threat feed is left out of the project's threats";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
     /// no pool, and lost at every start (decision 0094): weighed by the risk

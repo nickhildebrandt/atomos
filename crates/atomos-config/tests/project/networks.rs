@@ -830,30 +830,6 @@ fn a_class_does_not_dial_one_account_from_every_device() {
 }
 
 #[test]
-fn one_vlan_on_two_networks_of_a_project_without_sites_is_refused() {
-    // No site: every machine on UTC, and the project one place its VLANs
-    // are counted in.
-    let unsited = PROJECT
-        .replacen(
-            "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n",
-            "",
-            1,
-        )
-        .replacen(
-            "machines:\n",
-            "  - name: lab\n    range: 192.168.30.0/24\n    vlan: 10\nmachines:\n",
-            1,
-        );
-    let lab = ROUTER.replacen("  - network: lan\n", "  - network: lab\n", 1);
-    let refused = contradicted(assembled(&unsited, &[ROUTER, &lab, DESK]));
-    assert_eq!(
-        refused.problem,
-        "VLAN 10 is two networks': \"lan\" and \"lab\""
-    );
-    assert_eq!(refused.primary.field, "networks.vlan");
-}
-
-#[test]
 fn an_address_asked_of_a_provider_that_hands_none_out_is_refused() {
     // The office's lan, its `dhcp` run taken out: gw runs it and hands
     // nothing out.

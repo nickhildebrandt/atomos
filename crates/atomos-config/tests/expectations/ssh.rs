@@ -101,7 +101,9 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
           unlock: passphrase
         users:
           - name: nick
+            service: false
           - name: ada
+            service: false
         networks:
           - network: private
             role: provider
@@ -182,6 +184,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
           unlock: passphrase
         users:
           - name: nick
+            service: false
         networks:
           - network: private
             role: provider
@@ -228,7 +231,7 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     // Q-178: sshd's own reading of its file for root, either way.
     let source = |also: &str| {
         format!(
-            "vault:\n  unlock: passphrase\nusers:\n  - name: nick\nnetworks:\n  - network: \
+            "vault:\n  unlock: passphrase\nusers:\n  - name: nick\n    service: false\nnetworks:\n  - network: \
              lan\n    role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              nick\n      keys: [generate]\n{also}"
@@ -386,7 +389,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     // The machine on `home`, `attachment` what is its own there.
     let source = |attachment: &str| {
         format!(
-            "networks:\n  - network: home\n{attachment}users:\n  - name: nick\nssh:\n  \
+            "networks:\n  - network: home\n{attachment}users:\n  - name: nick\n    service: false\nssh:\n  \
              reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        - \
              ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
         )
@@ -461,7 +464,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         outbound,
         &source(
             "    address: 192.168.1.20/24\n    gateway: 192.168.1.1\ndns:\n  upstream: \
-             [192.168.1.1, 9.9.9.9]\n",
+             [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
         ),
     );
     let within = claim(&fixed, "firewall:within/home/tcp/22");
@@ -486,7 +489,7 @@ fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
     on(
         "networks:\n  - name: lan\n    internet: none\n",
         &format!(
-            "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  reachable_from: \
+            "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  reachable_from: \
              [lan]\n  users:\n    - user: ada\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
         ),
@@ -496,7 +499,7 @@ fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
 
 /// What a machine with a pool and a vault its hypervisor opens is given, after
 /// the SSH block: one that keeps its host key.
-const KEEPING: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+const KEEPING: &str = "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
                        mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: home\n        \
                        path: /srv/home\nvault:\n  unlock: hypervisor\n";
 

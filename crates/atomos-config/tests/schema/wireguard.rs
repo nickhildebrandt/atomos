@@ -25,7 +25,7 @@ fn end(vault: &str) -> String {
     format!(
         "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         users:\n  - name: nick\n{vault}"
+         users:\n  - name: nick\n    service: false\n{vault}"
     )
 }
 

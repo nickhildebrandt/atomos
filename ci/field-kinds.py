@@ -14,9 +14,10 @@ means. This holds the table to the schema and to the rules:
   for a file is a row of that file's section, once; every row is a path the
   walk finds there; the rows are in the walk's order, so that a new field
   has one place. A path both files write -- `tests.on` -- is a row of each.
-- **A kind of the rules'.** `identity`, `fact`, `choice`, `opening`,
-  `narrowing`, `derived` or `tuning` for a field that holds a value; `list`,
-  `feature` or `settings` for one that holds others (D1); `record` for what
+- **A kind of the rules'.** `identity`, `fact`, `choice`, `standard`,
+  `opening`, `narrowing`, `derived` or `tuning` for a field that holds a
+  value; `list`, `feature`, `part` or `settings` for one that holds others
+  (D1); `record` for what
   atomos's own commands write and sign; `removed` for a key the language
   once had and whose function left it (Q-331), which a file never writes:
   its absence is nothing, and its row says it is refused wherever it is
@@ -40,13 +41,21 @@ means. This holds the table to the schema and to the rules:
 - **Required is said, and why.** A field the schema reads with no default
   says `Refused:` and why it must be written; one with a default says what
   its absence means, and never begins with a refusal, in any case.
+- **A choice is written where it applies (D7).** Its row's absence begins
+  `choice-not-written` and says where it applies: `validate` refuses it
+  there, all at once, with the line to copy -- whether the reader takes the
+  field as optional and the choices' settling refuses it, or the block it
+  is the one field of requires it. Only a choice, an opening and a block
+  are refused so; a `standard` is never refused, its absence the standard.
 - **Only what cannot be guessed is required (D4).** An identity always is.
   A `choice`, `derived`, `narrowing`, `tuning` or `opening` field never is,
   but where it is the one field of its block, which a file writes to say it
-  (D1: a block written empty is refused). No field of a `settings` block is
-  required: its absence is its block's default.
-- **Nor required in some places alone.** A `choice`, `derived`, `narrowing`
-  or `tuning` field whose absence is an answer atomos gives cannot be
+  (D1: a block written empty is refused) -- a removed key beside it is no
+  field of the block's. No field of a `settings` block is required: its
+  absence is its block's default.
+- **Nor required in some places alone.** A `standard`, `derived`,
+  `narrowing` or `tuning` field whose absence is an answer atomos gives
+  cannot be
   refused where it is absent: a row of one of those kinds whose absence
   says `refused` anywhere is a field atomos cannot always guess, and so a
   fact (`machines.site`: the one site, refused where there are several).
@@ -64,8 +73,8 @@ it must refuse.
 import re
 import sys
 
-VALUES = {"identity", "fact", "choice", "opening", "narrowing", "derived", "tuning"}
-CONTAINERS = {"list", "feature", "settings"}
+VALUES = {"identity", "fact", "choice", "standard", "opening", "narrowing", "derived", "tuning"}
+CONTAINERS = {"list", "feature", "part", "settings"}
 RECORD = "record"
 # A key the language once had and whose function left it (Q-331): never
 # written, so never required, and its absence nothing.
@@ -78,11 +87,16 @@ REMOVED_SAID = "none: refused wherever it is written"
 # Kinds whose absence always has an answer (D2, D3, D8; an opening's is
 # that nothing is reached): never required, but as the one field of a
 # block written for it.
-GUESSED = {"choice", "derived", "narrowing", "tuning", "opening"}
+GUESSED = {"choice", "standard", "derived", "narrowing", "tuning", "opening"}
 # The kinds a leaf name may share: an opening and the narrowing of one.
 FAMILY = {"narrowing": "opening"}
 # Kinds whose absence is an answer atomos gives: never refused, anywhere.
-ANSWERED = GUESSED - {"opening"}
+ANSWERED = GUESSED - {"opening", "choice"}
+# What a choice's row says of its absence (D7): refused where it applies,
+# and where that is. A choice is never answered; an opening or a block may
+# be refused so where what it holds is a choice.
+CHOICE_SAID = "choice-not-written"
+REFUSED_AS_A_CHOICE = {"choice", "opening"} | CONTAINERS
 # What a test's kind key says of its absence: one of several sources of a
 # test, exactly one written (docs/schema/rules.md), apart in the one-kind
 # rule.
@@ -107,8 +121,14 @@ def rows_of(text):
 
 
 def refused(absent):
-    """Whether a row says its field must be written."""
-    return absent.lower().startswith("refused")
+    """Whether a row says its field must be written: always, or where it
+    applies, as a choice is (D7)."""
+    return absent.lower().startswith("refused") or absent.startswith(CHOICE_SAID)
+
+
+def as_a_choice(absent):
+    """Whether a row says its field is a choice refused where it applies."""
+    return absent.startswith(CHOICE_SAID)
 
 
 def test_kind(path, absent):
@@ -184,15 +204,22 @@ def findings(walk, rows):
         if kind == REMOVED and (need or not absent.startswith(REMOVED_SAID)):
             out.append(f"{where}: a removed key is never required, and its row says `{REMOVED_SAID}` and why")
         said = refused(absent)
+        if kind == "choice" and not as_a_choice(absent):
+            out.append(f"{where}: a choice, and its row does not say `{CHOICE_SAID}` and where it applies (D7)")
+        if as_a_choice(absent) and kind not in REFUSED_AS_A_CHOICE:
+            out.append(f"{where}: `{CHOICE_SAID}` for a {kind}, which is no choice's")
         if need and not said:
             out.append(f"{where}: required, and its row does not say `Refused:` and why")
-        if not need and said:
+        if not need and said and not as_a_choice(absent):
             out.append(f"{where}: has a default, and its row begins with a refusal")
         if said and len(absent.split()) < 4:
             out.append(f"{where}: `Refused:` without a reason")
         if kind == "identity" and not need:
             out.append(f"{where}: an identity is always required, as nothing names the entry otherwise")
-        siblings = [p for p in order if parent(p) == parent(path) and "." in p and p != path]
+        gone = {p for f, p, k, _ in rows if f == file and k == REMOVED}
+        siblings = [
+            p for p in order if parent(p) == parent(path) and "." in p and p != path and p not in gone
+        ]
         if need and kind in GUESSED and (not parent(path) or siblings):
             out.append(f"{where}: a {kind} field is never required (D4) but as the one field of its block")
         if not need and kind in ANSWERED and "refused" in absent.lower():
@@ -220,7 +247,7 @@ def breakers(walk, rows):
     """The table broken one way at a time: each must be refused."""
     first, rest = rows[0], rows[1:]
     leaf = next(row for row in rows if row[2] in VALUES and not refused(row[3]))
-    needed = next(row for row in rows if refused(row[3]))
+    needed = next(row for row in rows if row[3].lower().startswith("refused"))
     swap = lambda row, new: [new if r == row else r for r in rows]
     yield "a field without its row", rest
     yield "a row twice", rows + [first]
@@ -233,6 +260,12 @@ def breakers(walk, rows):
     yield "a default said as required", swap(leaf, leaf[:3] + ("Refused: it must be written",))
     yield "a default said as required, in lower case", swap(leaf, leaf[:3] + ("refused: it must be written",))
     yield "a reason of no words", swap(needed, needed[:3] + ("Refused: yes",))
+    choice = next((r for r in rows if r[2] == "choice"), None)
+    if choice:
+        yield "a choice said to have a default", swap(choice, choice[:3] + ("none",))
+    fact = next((r for r in rows if r[2] == "fact" and not refused(r[3])), None)
+    if fact:
+        yield "a fact refused as a choice", swap(fact, fact[:3] + (CHOICE_SAID + ": where it applies",))
     gone = next((r for r in rows if r[2] == REMOVED), None)
     if gone:
         yield "a removed key said to be absent as any", swap(gone, gone[:3] + ("none",))

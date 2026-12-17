@@ -14,7 +14,16 @@ networks:
 
 hardware: [wifi]
 
+# A desk keeps no one up at night: `allowed`, or `never`, the lid, the keys
+# and idling ignored. A choice, written on a machine that provides nothing;
+# allowed is recommended, and one that provides something never sleeps.
+sleep: never
+
 # The wireless network's passphrase is kept in the vault, sealed to each
 # desk's TPM by the installer.
 vault:
   unlock: tpm
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

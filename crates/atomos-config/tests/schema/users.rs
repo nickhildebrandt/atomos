@@ -20,27 +20,29 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     // A key needs something to serve it, or the file is incoherent -- see the
     // coherence tests. This one is a level-one fixture, so it is made whole.
     let config = on_served(&format!(
-        "users:\n  - name: nick\n    groups: [sudo]\n\
+        "users:\n  - name: nick\n    service: false\n    shell: /bin/bash\n    groups: [sudo]\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
     ))
     .expect("should parse");
     let user = &config.users[0];
     assert_eq!(user.name.value, "nick");
-    assert_eq!(user.shell_or_default(), "/bin/bash");
+    assert_eq!(user.login_shell(), "/bin/bash");
 }
 
 #[test]
 fn login_names_that_tools_disagree_about_are_rejected() {
     for bad in ["Nick", "1nick", "nick.h", "nick@host", "", &"n".repeat(33)] {
-        let invalid = expect_invalid(&format!("users:\n  - name: {bad:?}\n"));
+        let invalid = expect_invalid(&format!("users:\n  - name: {bad:?}\n    service: false\n"));
         assert_eq!(invalid.field, "users.name", "for {bad:?}");
     }
 }
 
 #[test]
 fn the_same_account_declared_twice_is_rejected() {
-    let invalid = expect_invalid("users:\n  - name: nick\n  - name: nick\n");
+    let invalid = expect_invalid(
+        "users:\n  - name: nick\n    service: false\n  - name: nick\n    service: false\n",
+    );
     assert_eq!(invalid.field, "users.name");
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
 }
@@ -52,6 +54,7 @@ fn a_private_key_is_called_out_as_such() {
     let source = indoc! {"
         users:
           - name: nick
+            service: false
         ssh:
           reachable_from: [lan]
           users:
@@ -88,7 +91,7 @@ fn keys_that_are_not_keys_are_rejected() {
         "ssh-ed25519 !!!!!!!!!!!!!!!!!!",
     ] {
         let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {bad:?}\n"
+            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {bad:?}\n"
         ));
         assert_eq!(invalid.field, "ssh.users.keys", "for {bad:?}");
         assert!(
@@ -109,7 +112,7 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
         "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
     ] {
         let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {refused:?}\n"
+            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {refused:?}\n"
         ));
         assert!(
             invalid
@@ -137,7 +140,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
     // first, with its length and what to make instead.
     let granted = |key: &str| {
         format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
+            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         )
     };
     let invalid = expect_invalid(&granted(RSA_2048));
@@ -175,7 +178,7 @@ fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
     // and one of 4096, whose body ends in two characters of padding.
     for key in [RSA_3072, RSA_4096] {
         let source = format!(
-            "users:\n  - name: nick\nnetworks:\n  - network: lan\n\
+            "users:\n  - name: nick\n    service: false\nnetworks:\n  - network: lan\n\
              ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         );
         if let Err(error) = on(LAN, &source) {
@@ -193,7 +196,7 @@ const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW
 #[test]
 fn an_rsa_key_s_length_is_counted_to_the_bit() {
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {RSA_3070:?}\n"
+        "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {RSA_3070:?}\n"
     ));
     assert!(
         invalid.problem.contains("an RSA key of 3070 bits"),
@@ -210,6 +213,7 @@ fn a_security_key_is_accepted() {
         indoc! {"
             users:
               - name: nick
+                service: false
             ssh:
               reachable_from: [lan]
               users:
@@ -225,7 +229,7 @@ fn a_security_key_is_accepted() {
 
 #[test]
 fn a_relative_shell_is_rejected() {
-    let invalid = expect_invalid("users:\n  - name: nick\n    shell: bash\n");
+    let invalid = expect_invalid("users:\n  - name: nick\n    service: false\n    shell: bash\n");
     assert_eq!(invalid.field, "users.shell");
 }
 
@@ -238,7 +242,9 @@ fn a_shell_that_would_end_its_field_or_its_account_is_rejected() {
         "/bin/bash:extra",
         "/bin/ba\tsh",
     ] {
-        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    shell: {bad:?}\n"));
+        let invalid = expect_invalid(&format!(
+            "users:\n  - name: nick\n    service: false\n    shell: {bad:?}\n"
+        ));
         assert_eq!(invalid.field, "users.shell", "for {bad:?}");
         assert!(invalid.problem.contains("colon"), "{}", invalid.problem);
     }
@@ -261,7 +267,7 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
 
 #[test]
 fn root_is_not_an_account_to_declare() {
-    let invalid = expect_invalid("users:\n  - name: root\n");
+    let invalid = expect_invalid("users:\n  - name: root\n    service: false\n");
     assert_eq!(invalid.field, "users.name");
     assert!(
         invalid.problem.contains("every image"),
@@ -278,7 +284,7 @@ fn a_key_on_more_than_one_line_is_rejected() {
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyBodyForTestingOnly c\\n\
                from=* ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY";
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - \"{key}\"\n"
+        "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - \"{key}\"\n"
     ));
     assert_eq!(invalid.field, "ssh.users.keys");
     assert!(
@@ -290,14 +296,16 @@ fn a_key_on_more_than_one_line_is_rejected() {
 
 #[test]
 fn nologin_is_a_perfectly_good_shell() {
-    alone("users:\n  - name: svc\n    shell: /usr/sbin/nologin\n")
+    alone("users:\n  - name: svc\n    service: false\n    shell: /usr/sbin/nologin\n")
         .expect("a service account is still an account");
 }
 
 #[test]
 fn a_bad_group_name_is_rejected_and_names_the_group_field() {
     for bad in ["Sudo", "2wheel", "sudo group", "sudo:x"] {
-        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    groups: [{bad:?}]\n"));
+        let invalid = expect_invalid(&format!(
+            "users:\n  - name: nick\n    service: false\n    groups: [{bad:?}]\n"
+        ));
         assert_eq!(invalid.field, "users.groups", "for {bad:?}");
         assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
     }
@@ -309,7 +317,7 @@ fn a_long_bad_key_is_truncated_in_the_error() {
     // key body would bury everything around it.
     let long = format!("ssh-bogus {}", "A".repeat(400));
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {long:?}\n"
+        "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {long:?}\n"
     ));
     assert!(
         invalid.found.contains("..."),

@@ -43,7 +43,7 @@ fn a_referenced_secret_s_vault_says_how_it_opens() {
     // Q-405, D4: no way is a default -- the TPM opens nothing until the
     // installer seals a vault to it -- so the refusal points at what needs
     // the vault, on any target.
-    for target in ["", "target: vm\n"] {
+    for target in ["", "target: vm\noutputs: [qcow2]\n"] {
         let c = expect_contradiction_on(WAN, &dialled(target));
         assert_eq!(c.primary.field, "networks.pppoe.password", "{target}");
         assert_eq!(c.primary.location.line, 5, "{target}");
@@ -67,11 +67,11 @@ fn an_encrypted_pool_s_key_is_in_a_vault_that_says_how_it_opens() {
     accepts(&format!("{encrypted}vault:\n  unlock: passphrase\n"));
     // On a virtual machine likewise.
     let sized = encrypted.replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n");
-    let c = expect_contradiction(&format!("{sized}target: vm\n"));
+    let c = expect_contradiction(&format!("{sized}target: vm\noutputs: [qcow2]\n"));
     assert_eq!(c.primary.field, "pools.encrypted");
     assert_eq!(c.primary.location.line, 6);
     accepts(&format!(
-        "{sized}target: vm\nvault:\n  unlock: hypervisor\n"
+        "{sized}target: vm\noutputs: [qcow2]\nvault:\n  unlock: hypervisor\n"
     ));
     // Not encrypted, the pool needs none.
     accepts(&encrypted.replace("encrypted: true", "encrypted: false"));
@@ -95,7 +95,7 @@ const LAN: &str = "networks:\n  - name: lan\n    internet: none\n";
 /// host key (Q-128).
 fn keeping(rest: &str) -> String {
     format!(
-        "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
+        "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
          ada\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
          ada@laptop\npools:\n  - name: data\n    disks: \
          1\n    mirrored: false\n    datasets:\n      - name: \
@@ -115,7 +115,7 @@ fn a_host_key_kept_is_in_a_vault_that_says_how_it_opens() {
     accepts_on(LAN, &keeping("vault:\n  unlock: passphrase\n"));
     accepts_on(
         LAN,
-        &keeping("target: vm\nvault:\n  unlock: hypervisor\n")
+        &keeping("target: vm\noutputs: [qcow2]\nvault:\n  unlock: hypervisor\n")
             .replace("mirrored: false\n", "mirrored: false\n    capacity: 1GiB\n"),
     );
     // Without a pool there is nothing to keep it on, and no vault is needed.
@@ -163,7 +163,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     };
     let machine = |count: usize, vault: &str| {
         format!(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
              mirrored: false\n    capacity: 1GiB\n    datasets:\n{}{vault}",
             datasets(count)
         )
@@ -185,7 +185,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     // The second pool is the configuration's alone.
     let second = |count: usize| {
         format!(
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
              mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: srv\n        \
              path: /srv\n  - name: more\n    disks: 1\n    mirrored: false\n    \
              capacity: 1GiB\n    datasets:\n{}",
@@ -208,7 +208,14 @@ fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
         ("installation", "passphrase", false),
         ("vm", "passphrase", false),
     ] {
-        let source = dialled(&format!("target: {target}\nvault:\n  unlock: {unlock}\n"));
+        let outputs = if target == "vm" {
+            "outputs: [qcow2]\n"
+        } else {
+            ""
+        };
+        let source = dialled(&format!(
+            "target: {target}\n{outputs}vault:\n  unlock: {unlock}\n"
+        ));
         if !refused {
             accepts_on(WAN, &source);
             continue;
@@ -223,8 +230,4 @@ fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
         assert_eq!(c.related[0].field, "target");
         assert!(c.remedy.contains("passphrase"), "{}", c.remedy);
     }
-    // And with the target left to its default, which the refusal says.
-    let c = expect_contradiction_on(WAN, &dialled("vault:\n  unlock: hypervisor\n"));
-    assert!(c.problem.contains("(the default"), "{}", c.problem);
-    assert_eq!(c.related.len(), 0, "{:?}", c.related);
 }

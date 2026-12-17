@@ -5713,6 +5713,31 @@ for dirpath, _, names in os.walk(docs):
                 print(f"-\t{relative}\t{number}\t")
 PYEOF
 
+    # The lines a refusal of choices proposes, pasted where it says: each
+    # file's last first, so that every line number is still the file's, and
+    # two after one line in the order the refusal says them.
+    local pasted
+    pasted=$(cat <<'PYEOF'
+import re, sys
+
+REFUSAL = re.compile(
+    r"error\[choice-not-written\] .*\n\s*--> (?P<path>.+?), (?:after line (?P<after>\d+)|at its start)\n"
+    r"\s*\|\n(?P<text>(?:\s*\| .*\n)+)"
+)
+pasted = {}
+for index, found in enumerate(REFUSAL.finditer(sys.stdin.read())):
+    lines = [re.sub(r"^\s*\| ", "", line) for line in found.group("text").splitlines()]
+    pasted.setdefault(found.group("path"), []).append((int(found.group("after") or 0), index, lines))
+for path, refusals in pasted.items():
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read().splitlines()
+    for after, _, lines in sorted(refusals, key=lambda refusal: (-refusal[0], -refusal[1])):
+        at = min(after, len(text))
+        text[at:at] = lines
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(text) + "\n")
+PYEOF
+)
     local found=0
     while IFS=$'\t' read -r file source number unknown; do
         [ -z "$file" ] && continue
@@ -5728,7 +5753,17 @@ PYEOF
             continue
         fi
         local output
-        if ! output="$("$validate" validate "$file" 2>&1)"; then
+        # Every choice a page leaves out is pasted where the refusal says,
+        # as it proposes it, and the example validated again: a page shows
+        # what it is about (decision 0100), as tests/documented.rs reads it;
+        # anything else refused stays refused.
+        if output="$("$validate" validate "$file" 2>&1)"; then
+            output=""
+        elif grep -q 'choice-not-written' <<<"$output" \
+            && python3 -c "$pasted" <<<"$output"; then
+            output="$("$validate" validate "$file" 2>&1)" && output=""
+        fi
+        if [ -n "$output" ]; then
             fail "the example in docs/$source (block $number) no longer validates (§8)"
             while IFS= read -r line; do note "  $line"; done <<<"$output"
             action "fix the example or the schema; an example nobody can run is worse than no example"

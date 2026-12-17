@@ -2,10 +2,10 @@
 
 //! A machine of a project, assembled as `atomos validate` assembles it --
 //! the one way a machine is read: from its file and its project's, in the
-//! language a person writes (Q-271).
+//! language a person writes (Q-271) -- with every choice a test leaves out
+//! written as atomos recommends it ([`atomos_config::recommended`]).
 
 use atomos_config::error::Error;
-use atomos_config::project;
 use atomos_config::schema::Config;
 
 /// What the tests' machine is called.
@@ -17,37 +17,13 @@ pub(crate) const FILE: &str = "gw.atomos.yaml";
 /// text `source` and assembled with every other machine of the project,
 /// each of whose files is empty.
 pub(crate) fn machine(project_source: &str, name: &str, source: &str) -> Result<Config, Error> {
-    let project = project::read(project::FILE, project_source)?;
-    let mut read = Vec::new();
-    for entry in &project.machines {
-        let file = entry.file();
-        let text = if entry.name.value == name { source } else { "" };
-        read.push((entry, file.clone(), project::machine(&file, text)?));
-    }
-    let found = project::assemble_every(&project, project::FILE, read)?
-        .into_iter()
-        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config));
-    Ok(found.unwrap_or_else(|| panic!("the project has no machine called {name:?}")))
+    atomos_config::recommended::machine(project_source, name, source)
 }
 
 /// Every machine of the project `project_source`, each read from its text
 /// in `sources`, in the order the project lists them, and assembled.
 pub(crate) fn every(project_source: &str, sources: &[&str]) -> Result<Vec<Config>, Error> {
-    let project = project::read(project::FILE, project_source)?;
-    assert_eq!(
-        project.machines.len(),
-        sources.len(),
-        "a text for every machine of the project"
-    );
-    let mut read = Vec::new();
-    for (entry, text) in project.machines.iter().zip(sources) {
-        let file = entry.file();
-        read.push((entry, file.clone(), project::machine(&file, text)?));
-    }
-    Ok(project::assemble_every(&project, project::FILE, read)?
-        .into_iter()
-        .map(|(_, _, config)| config)
-        .collect())
+    atomos_config::recommended::every(project_source, sources)
 }
 
 /// The pairwise variant `variant` ([`atomos_testkit::variants`]): the one
@@ -60,7 +36,7 @@ pub(crate) fn variant(variant: &atomos_testkit::variants::Variant) -> Result<Con
 /// The machine `gw`'s file `source`, read as the one machine of a project
 /// that declares nothing else.
 pub(crate) fn alone(source: &str) -> Result<Config, Error> {
-    project::alone(FILE, NAME, source)
+    atomos_config::recommended::alone(FILE, NAME, source)
 }
 
 /// The machine `gw`'s file `source`, in a project whose file is `blocks` --
@@ -68,11 +44,11 @@ pub(crate) fn alone(source: &str) -> Result<Config, Error> {
 /// its one machine, `gw`, written after them, so that a line of `blocks`
 /// is the project file's line.
 pub(crate) fn on(blocks: &str, source: &str) -> Result<Config, Error> {
-    machine(&project_of(blocks), NAME, source)
+    atomos_config::recommended::on(blocks, source)
 }
 
 /// The project file whose blocks are `blocks`, with its name and its one
 /// machine, `gw`, after them.
 pub(crate) fn project_of(blocks: &str) -> String {
-    format!("{blocks}name: {NAME}\nmachines:\n  - name: {NAME}\n    instances: one\n")
+    atomos_config::recommended::project_of(blocks)
 }

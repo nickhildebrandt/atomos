@@ -353,7 +353,7 @@ fn members_key(
     use secrecy::ExposeSecret as _;
     // A virtual machine is built as its disk, always.
     let marks =
-        config.target_or_default() == atomos_config::schema::Target::Vm && !config.pools.is_empty();
+        config.target.value == atomos_config::schema::Target::Vm && !config.pools.is_empty();
     if !marks {
         return Ok(None);
     }
@@ -1191,7 +1191,7 @@ fn files_said(
     named: &placing::Named,
     built: &atomos_engine::build::Built,
 ) -> Vec<[String; 3]> {
-    let installed = config.target_or_default() != atomos_config::schema::Target::Vm;
+    let installed = config.target.value != atomos_config::schema::Target::Vm;
     let mut rows = Vec::new();
     for artefact in config.artefacts() {
         let Some(written) = built
@@ -1367,8 +1367,12 @@ mod tests {
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
         use atomos_engine::material::{Given, Kind, Material, Want};
-        let config =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("parses");
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "target: vm\noutputs: [qcow2]\n",
+        )
+        .expect("parses");
         let material = Material::produced(
             &[Want {
                 name: "ssh-nick".to_owned(),
@@ -1440,10 +1444,10 @@ mod tests {
         // project's keys, made once; and none for a disk that marks no
         // member.
         use secrecy::SecretBox;
-        let vm = atomos_config::project::alone(
+        let vm = atomos_config::recommended::alone(
             "runner.atomos.yaml",
             "runner",
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
              mirrored: false\n    capacity: 1GiB\n    datasets: [{ name: work, path: /srv/work }]\n",
         )
         .expect("parses");
@@ -1516,11 +1520,11 @@ mod tests {
                 .ok()
         );
         for none in [
-            "target: vm\n",
+            "target: vm\noutputs: [qcow2]\n",
             "target: installation\npools:\n  - name: data\n    \
              disks: 1\n    mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n",
         ] {
-            let config = atomos_config::project::alone("runner.atomos.yaml", "runner", none)
+            let config = atomos_config::recommended::alone("runner.atomos.yaml", "runner", none)
                 .expect("parses");
             assert!(
                 super::members_key(&config, None, &place, &route)
@@ -1533,7 +1537,7 @@ mod tests {
 
     #[test]
     fn a_machine_with_a_pool_is_built_with_atomos_pools_and_one_without_is_not() {
-        let pooled = atomos_config::project::alone(
+        let pooled = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 1\n    \
@@ -1553,7 +1557,7 @@ mod tests {
             "{}",
             atomos_journal::said(error.as_ref())
         );
-        let bare = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         assert_eq!(
             super::pools_program(&bare, Some(&missing)).expect("none"),
             None
@@ -1588,9 +1592,9 @@ mod tests {
 
     #[test]
     fn a_machine_that_takes_updates_is_built_with_atomos_update_and_one_without_is_not() {
-        let bare = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let mut published =
-            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         published.published = Some(atomos_config::schema::update::Published {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
@@ -1619,26 +1623,15 @@ mod tests {
 
     #[test]
     fn a_machine_that_fetches_feeds_is_built_with_atomos_feeds_and_one_that_fetches_none_is_not() {
-        use atomos_config::project;
-        let bare = project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let read = project::read(
-            project::FILE,
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let asking = atomos_config::recommended::machine(
             "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
              outbound\nmachines:\n  - name: desk\n    instances: one\n",
-        )
-        .expect("the project reads");
-        let entry = &read.machines[0];
-        let machine = project::machine(
-            &entry.file(),
+            "desk",
             "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
-             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
+             192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
-        .expect("the machine reads");
-        let asking =
-            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-                .expect("the machine assembles")
-                .remove(0)
-                .2;
+        .expect("the machine assembles");
         let program = std::path::PathBuf::from("/bin/true");
         assert_eq!(
             super::threats_program(&asking, Some(&program)).expect("read"),
@@ -1656,30 +1649,31 @@ mod tests {
             super::threats_program(&bare, Some(&missing)).expect("none"),
             None
         );
-        // A gateway whose project turns the resolver's protection off still
-        // fetches what its firewall drops by (decision 0092), and so is
-        // built with it.
-        let read = project::read(
-            project::FILE,
-            "name: club\ndomain: club.example.org\nnetworks:\n  - name: lan\n    range: \
-             192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: exposed\ndns:\n  \
-             threat_protection: false\nmachines:\n  - name: gw\n    instances: one\n",
+        // A gateway whose project takes no feed of names still fetches
+        // what its firewall drops by (decision 0092), and so is built with
+        // it.
+        let forwarding = atomos_config::recommended::assembled(
+            atomos_config::project::FILE,
+            "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
+             name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: \
+             exposed\nmachines:\n  - name: gw\n    instances: one\n",
+            &[(
+                "gw",
+                "gw.atomos.yaml",
+                "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
+                 consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+                 [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: \
+                 wan\n",
+            )],
         )
-        .expect("the project reads");
-        let entry = &read.machines[0];
-        let machine = project::machine(
-            &entry.file(),
-            "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
-             consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n",
-        )
-        .expect("the machine reads");
-        let forwarding =
-            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-                .expect("the machine assembles")
-                .remove(0)
-                .2;
-        assert!(atomos_config::threats::of(&forwarding).is_none());
+        .expect("the machine assembles")
+        .remove(0);
+        assert_eq!(
+            atomos_config::threats::of(&forwarding)
+                .expect("it asks upstream")
+                .feeds,
+            []
+        );
         assert_eq!(
             super::threats_program(&forwarding, Some(&program)).expect("read"),
             Some(std::fs::read(&program).expect("a program"))
@@ -1688,22 +1682,14 @@ mod tests {
 
     #[test]
     fn a_machine_on_a_network_is_built_with_atomos_ingress_and_one_on_none_is_not() {
-        use atomos_config::project;
-        let bare = project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let read = project::read(
-            project::FILE,
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let attaching = atomos_config::recommended::machine(
             "name: desk\nnetworks:\n  - name: uplink\n    internet: exposed\nmachines:\n  \
              - name: desk\n    instances: one\n",
+            "desk",
+            "networks:\n  - network: uplink\n",
         )
-        .expect("the project reads");
-        let entry = &read.machines[0];
-        let machine = project::machine(&entry.file(), "networks:\n  - network: uplink\n")
-            .expect("the machine reads");
-        let attaching =
-            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
-                .expect("the machine assembles")
-                .remove(0)
-                .2;
+        .expect("the machine assembles");
         let program = std::path::PathBuf::from("/bin/true");
         assert_eq!(
             super::ingress_program(&attaching, Some(&program)).expect("read"),
@@ -1853,7 +1839,8 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = directory.path().join("gw.atomos.yaml");
-        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        std::fs::write(&file, "target: vm\noutputs: [qcow2]\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
         let route = atomos_output::Output::new(false).route("Build gw");
         let reading = crate::reading::Reading::on(&route);
         let (display, read) =
@@ -1892,7 +1879,7 @@ mod tests {
 
     #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
-        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki, raw]\n")
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "outputs: [raw]\n")
             .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let made = Made::of(
@@ -1933,7 +1920,7 @@ mod tests {
 
     #[test]
     fn the_summary_names_every_file_and_what_a_raw_disk_of_an_installed_machine_is() {
-        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki, raw]\n")
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "outputs: [raw]\n")
             .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let mut built = built();
@@ -1971,8 +1958,8 @@ mod tests {
             .prefix("atomos-placed-")
             .tempdir()
             .expect("a directory of the test's own");
-        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki]\n")
-            .expect("a configuration");
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
         let output = directory.path().join("out/gw.efi");
         std::fs::create_dir_all(directory.path().join("out")).expect("made");
         let named = placing::Named::new(Some(&output), &config);
@@ -2014,8 +2001,8 @@ mod tests {
 
     #[test]
     fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
-        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki]\n")
-            .expect("a configuration");
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let built = built();
         let beside = beside_the_images(&named, &built.manifest, &built.system);

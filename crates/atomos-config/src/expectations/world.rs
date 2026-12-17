@@ -187,6 +187,6 @@ mod tests {
     #[test]
     fn the_world_has_a_place_for_every_server_a_machine_keeps_time_from() {
         let placed: Vec<&str> = super::CLOCKS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(placed, crate::schema::time::SERVERS);
+        assert_eq!(placed, crate::choices::TIME_SERVERS);
     }
 }

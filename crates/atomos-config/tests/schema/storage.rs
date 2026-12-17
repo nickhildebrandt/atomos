@@ -134,23 +134,24 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s_where_there
 }
 
 #[test]
-fn the_first_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
-    // Q-287: the journal's what journal.size says, or sized by the machine;
-    // the runtime vault's 64 MiB where the machine keeps one.
+fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
+    // Q-287: the journal's sized by the machine from the pool (decision
+    // 0100: no field); the runtime vault's 64 MiB where the machine keeps
+    // one.
     let reserved = |source: &str| alone(source).expect("should parse").reserved();
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                 datasets:\n      - name: srv\n        path: /srv\n";
     assert_eq!(reserved(pool), [("data/atomos-journal".to_owned(), None)]);
     assert_eq!(
         reserved(&format!(
-            "journal:\n  size: 1GiB\nvault:\n  unlock: passphrase\n{}",
+            "vault:\n  unlock: passphrase\n{}",
             pool.replace(
                 "mirrored: false\n",
                 "mirrored: false\n    encrypted: true\n"
             )
         )),
         [
-            ("data/atomos-journal".to_owned(), Some(1 << 30)),
+            ("data/atomos-journal".to_owned(), None),
             (
                 "data/atomos-keyring".to_owned(),
                 Some(atomos_config::schema::storage::KEYRING_RESERVATION)

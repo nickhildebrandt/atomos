@@ -745,7 +745,7 @@ mod tests {
     const SIGNED: &[u8] = b"~Module signature appended~\n";
 
     /// A machine with one pool, which is what gets OpenZFS.
-    const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
+    const POOLED: &str = "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    \
                           disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
                           - name: srv\n        path: /srv\nacknowledge:\n  - warning: pool-without-integrity\n    \
                           because: a test of the recipe\n";
@@ -1089,7 +1089,7 @@ mod tests {
         refusing: Option<&'static str>,
         image: &mut Rootfs,
     ) -> (Result<(), Error>, Vec<String>) {
-        let config = atomos_config::project::alone("pooled.atomos.yaml", "pooled", POOLED)
+        let config = atomos_config::recommended::alone("pooled.atomos.yaml", "pooled", POOLED)
             .expect("it parses");
         let step = Zfs
             .steps(&config, &Generated::default())
@@ -1173,7 +1173,7 @@ mod tests {
 
     #[test]
     fn a_machine_with_a_pool_builds_openzfs_and_one_without_builds_nothing() {
-        let pooled = atomos_config::project::alone("pooled.atomos.yaml", "pooled", POOLED)
+        let pooled = atomos_config::recommended::alone("pooled.atomos.yaml", "pooled", POOLED)
             .expect("it parses");
         let steps = Zfs
             .steps(&pooled, &Generated::default())
@@ -1183,8 +1183,12 @@ mod tests {
             steps[0].summary,
             format!("Build OpenZFS {VERSION} for the kernel, sign and install it")
         );
-        let bare = atomos_config::project::alone("bare.atomos.yaml", "bare", "target: vm\n")
-            .expect("parses");
+        let bare = atomos_config::recommended::alone(
+            "bare.atomos.yaml",
+            "bare",
+            "target: vm\noutputs: [qcow2]\n",
+        )
+        .expect("parses");
         assert_eq!(
             Zfs.steps(&bare, &Generated::default()).expect("none"),
             Vec::new()

@@ -219,16 +219,15 @@ fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -
         .iter()
         .map(|resolver| resolver.value.as_str())
         .collect();
+    // The name the resolvers prove, written or following from resolvers
+    // atomos knows: none only where `tls_name: none` asks in the clear.
+    let proven = block.value.proven_name();
     let mut step = apt::installing(
         Step::new(
             ID,
             format!(
                 "Configure DNS forwarding (Unbound){}: {}",
-                if block.value.tls_name.is_some() {
-                    " over TLS"
-                } else {
-                    ""
-                },
+                if proven.is_some() { " over TLS" } else { "" },
                 resolvers.join(", ")
             ),
             crate::limits::INSTALLS,
@@ -236,7 +235,7 @@ fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -
         unbound::PACKAGES.iter().copied(),
     )
     .with("upstream", resolvers.join(" "));
-    if let Some(name) = &block.value.tls_name {
+    if let Some(name) = &proven {
         step = step.with("tls", &name.value);
     }
     step.with(
@@ -335,7 +334,7 @@ fn serving<'a>(
     .declared("networks", at(&network.name))
     .with("network", &network.name.value)
     .with("address", &network.address.value)
-    .with("host", config.hostname_or_default());
+    .with("host", config.host_name());
 
     if let Some(dhcp) = &network.dhcp {
         step = step.with("pool", &dhcp.range.value).writes(Place::path(
@@ -356,10 +355,7 @@ fn serving<'a>(
     // And the machine's whole name, answered with the address
     // it has here as its short name is.
     step = step.with("instance", domain);
-    step = step.with(
-        "full_name",
-        format!("{}.{}", config.hostname_or_default(), domain),
-    );
+    step = step.with("full_name", format!("{}.{}", config.host_name(), domain));
     // The other machines of the project on it.
     if !network.neighbours.is_empty() {
         step = step.with("neighbours", told(network));
@@ -399,7 +395,7 @@ fn serving<'a>(
 /// of its own there -- in order, each once. A client asking for one is asking
 /// for a name the network's search domain finds first.
 fn given(config: &Config) -> std::collections::BTreeSet<&str> {
-    let mut names = std::collections::BTreeSet::from([config.hostname_or_default()]);
+    let mut names = std::collections::BTreeSet::from([config.host_name()]);
     for network in config
         .networks
         .iter()

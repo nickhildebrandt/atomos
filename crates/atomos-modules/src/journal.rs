@@ -10,7 +10,7 @@
 //!
 //! ## What this module decides, and no configuration can
 //!
-//! - **On the first pool, where there is one**: in a dataset of its own,
+//! - **On the state pool, where there is one**: in a dataset of its own,
 //!   `atomos-journal`, which the pool is made with and the `storage` module
 //!   mounts at `/var/log/journal`. Until it is mounted, and on a machine with
 //!   no pool at all, the journal is in memory.
@@ -42,9 +42,10 @@
 //!   its journal unsealed, and every command says so
 //!   (`unbuilt-journal-sealing`).
 //!
-//! What a configuration says is how long an entry is kept, 90 days unless
-//! `journal.keep` says otherwise, and how much of the pool the journal may
-//! take, journald's own share unless `journal.size` says.
+//! What a configuration says is how long an entry is kept, `journal.keep`,
+//! which every machine writes (decision 0100). How much of the pool the
+//! journal may take is journald's own share, a tenth of the pool at most
+//! 4 GiB, and no field.
 
 use std::fmt::Write as _;
 
@@ -75,10 +76,6 @@ const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
 
 /// The input saying how many days an entry is kept.
 const KEEP: &str = "keep";
-
-/// The input saying how much of the pool the journal may take, as journald
-/// reads it, or nothing for journald's own share.
-const SIZE: &str = "size";
 
 /// The input naming the pool the journal is kept on, or nothing for memory.
 const POOL: &str = "pool";
@@ -138,11 +135,6 @@ impl Module for Journal {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let days = config.journal_keeps();
         let pool = config.journal_pool().map(|pool| pool.name.value.clone());
-        let size = config
-            .journal
-            .as_ref()
-            .and_then(|journal| journal.value.size_bytes())
-            .map(for_journald);
         let sealed = config
             .seals_its_journal()
             .then(|| recipients_written(&config.recipients));
@@ -176,7 +168,6 @@ impl Module for Journal {
             .writes(Place::path(NOT_TO_SYSLOG))
             .writes(Place::path(CONFIGURATION))
             .with(KEEP, days.to_string())
-            .with(SIZE, size.unwrap_or_default())
             .with(POOL, pool.unwrap_or_default())
             .with(ESCROWED_TO, sealed.clone().unwrap_or_default());
         if sealed.is_some() {
@@ -198,7 +189,7 @@ impl Module for Journal {
                 problem: format!("a step without its {name}, which the planner always gives it"),
             })
         };
-        let (keep, size, pool) = (input(KEEP)?, input(SIZE)?, input(POOL)?);
+        let (keep, pool) = (input(KEEP)?, input(POOL)?);
         let escrowed_to = input(ESCROWED_TO)?;
         systemfile::install(
             build.image,
@@ -236,16 +227,13 @@ impl Module for Journal {
         // journald's own default, said rather than inherited: what is kept is
         // compressed where it is long enough to gain from it.
         contents.push_str("Compress=yes\n");
-        if !size.is_empty() {
-            let _ = writeln!(contents, "SystemMaxUse={size}");
-        }
         let _ = writeln!(contents, "MaxRetentionSec={keep}d");
         systemfile::install(
             build.image,
             &SystemFile {
                 path: CONFIGURATION.to_owned(),
                 contents,
-                because: "journal.keep and journal.size, and where the journal is kept".to_owned(),
+                because: "journal.keep, and where the journal is kept".to_owned(),
             },
         )?;
         if escrowed_to.is_empty() {

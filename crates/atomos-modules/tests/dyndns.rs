@@ -26,13 +26,12 @@ const KEYED: common::Case<'static> = (
 );
 
 /// One behind somebody else's NAT that keeps it by dyndns2, asking where its
-/// address is every ten minutes.
+/// address is every five minutes, atomos's standard.
 const BEHIND: common::Case<'static> = (
     "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: outbound\n",
     "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n\
      dyndns:\n  dyndns2: https://dyndns.example.net/nic/update\n  \
-     username: office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
-     every: 10min\n",
+     username: office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
 );
 
 #[test]

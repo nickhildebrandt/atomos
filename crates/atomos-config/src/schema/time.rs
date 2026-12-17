@@ -1,43 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where the clock comes from, for a network with a clock of its own (Q-150).
+//! Where the clock comes from: the project's servers (Q-150).
 //!
-//! Every machine keeps time, and without this block it keeps it from
-//! [`SERVERS`]: two servers of PTB's, which keeps Germany's legal time, and two
-//! of Netnod's, which keeps Sweden's, each asked over NTS (RFC 8915), which
-//! proves with TLS who answers. Four, two of each, so that a server that lies
-//! is outvoted three to one, and an operator whose servers both lie is not
-//! believed at all: two against two is no majority, and chrony then sets
-//! nothing.
+//! Which servers a project keeps time from is its choice (decision 0100),
+//! written in the project's file wherever a machine of it reaches the
+//! internet, and where none does, wherever it names servers of its own:
 //!
 //! ```yaml
 //! time:
-//!   servers: [clock1.example.net, clock2.example.net]
+//!   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
 //! ```
 //!
-//! `servers` takes their place -- a network whose clock is its own, or that
-//! does not reach the internet -- and they too are asked over NTS: atomos
-//! never keeps its own clock over plain NTP (Q-243), which anybody on the
-//! path could answer. The servers' names are not checked for whether they
-//! speak NTS: what proves it is the handshake, on the machine, and a claim
-//! asks whether the clock follows one that did.
+//! What atomos recommends is [`crate::choices::TIME_SERVERS`]: two servers
+//! of PTB's, which keeps Germany's legal time, and two of Netnod's, which
+//! keeps Sweden's. Four, two of each, so that a server that lies is
+//! outvoted three to one, and an operator whose servers both lie is not
+//! believed at all: two against two is no majority, and chrony then sets
+//! nothing.
+//!
+//! Every server is asked over NTS (RFC 8915), which proves with TLS who
+//! answers: atomos never keeps its own clock over plain NTP (Q-243), which
+//! anybody on the path could answer. The servers' names are not checked for
+//! whether they speak NTS: what proves it is the handshake, on the machine,
+//! and a claim asks whether the clock follows one that did.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
-
-/// Where every machine keeps time from when `time.servers` is not written:
-/// PTB's in Braunschweig and in Berlin, and the two Netnod names for chrony
-/// (Q-150). Each speaks NTS on its own name; Netnod's hand over another
-/// address of theirs for the time itself, which NTS allows.
-pub const SERVERS: [&str; 4] = [
-    "ptbtime1.ptb.de",
-    "ptbtime4.ptb.de",
-    "sth1.nts.netnod.se",
-    "sth2.nts.netnod.se",
-];
 
 /// The port a client asks this machine's NTS keys on (RFC 8915's NTS-KE),
 /// where it serves NTS.
@@ -85,7 +76,7 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
 #[must_use]
 pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
     let domain = &config.domain.as_ref()?.value;
-    let host = config.hostname_or_default();
+    let host = config.host_name();
     let mut names = Vec::new();
     for network in &config.networks {
         if network.role.value != super::networks::Role::Provider {
@@ -125,7 +116,7 @@ pub fn routers(config: &super::Config) -> Vec<&str> {
 #[must_use]
 pub fn served_name(config: &super::Config, network: &super::networks::Network) -> Option<String> {
     let domain = &config.domain.as_ref()?.value;
-    let host = config.hostname_or_default();
+    let host = config.host_name();
     Some(match &network.subdomain {
         Some(subdomain) => format!("{host}.{}.{domain}", subdomain.value),
         None => format!("{host}.{domain}"),
@@ -133,12 +124,11 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 }
 
 /// The block itself.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Time {
-    /// The servers to keep time from, in place of [`SERVERS`]: names or IPv4
-    /// addresses. [`SERVERS`] where it is not written -- which is the block
-    /// not written, as a block written empty is refused (D1).
+    /// The servers to keep time from: names or IPv4 addresses, one at
+    /// least -- an empty list is refused (D1).
     #[serde(default)]
     pub servers: Vec<Spanned<String>>,
 }
@@ -148,7 +138,7 @@ pub struct Time {
 /// # Errors
 ///
 /// The first [`Error::Invalid`] found.
-pub(super) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
+pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
     let time = &block.value;
     let refuse = |location, found: String, problem: &str, remedy: &str| {
         Err(crate::error::Invalid {
@@ -170,8 +160,8 @@ pub(super) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
             at(block),
             "an empty list".to_owned(),
             "no server to keep time from",
-            "name at least one, or leave the block out: without it every machine keeps time \
-             from PTB's and Netnod's servers, over NTS",
+            "name at least one: where the machines keep time from is the project's choice, \
+             and a machine with no server keeps the time its own clock says",
         );
     }
     for (index, server) in time.servers.iter().enumerate() {
@@ -202,32 +192,9 @@ pub(super) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::SERVERS;
-
-    #[test]
-    fn the_servers_every_machine_asks_are_two_operators_two_each() {
-        // Two of PTB's and two of Netnod's: one that lies is outvoted, and
-        // an operator that lies finds no majority.
-        for operator in [".ptb.de", ".netnod.se"] {
-            assert_eq!(
-                SERVERS
-                    .iter()
-                    .filter(|server| server.ends_with(operator))
-                    .count(),
-                2,
-                "{operator}"
-            );
-        }
-        for server in SERVERS {
-            assert!(super::super::dns_name(server), "{server}");
-        }
-    }
-
     #[test]
     fn what_is_no_server_is_refused_at_its_line() {
-        let refused = |source: &str| {
-            crate::project::alone("gw.atomos.yaml", "gw", source).expect_err("refused")
-        };
+        let refused = |source: &str| crate::recommended::on(source, "").expect_err("refused");
         for (source, said) in [
             ("time:\n  servers: []\n", "no server to keep time from"),
             (
@@ -266,12 +233,9 @@ mod tests {
 
     #[test]
     fn names_and_addresses_are_servers() {
-        let config = crate::project::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "time:\n  servers: [clock.example.net, 10.0.0.123]\n",
-        )
-        .expect("parses");
+        let config =
+            crate::recommended::on("time:\n  servers: [clock.example.net, 10.0.0.123]\n", "")
+                .expect("parses");
         let time = &config.time.expect("written").value;
         assert_eq!(time.servers.len(), 2);
     }
@@ -279,7 +243,7 @@ mod tests {
     #[test]
     fn a_clock_two_networks_are_named_by_is_asked_once() {
         // Asked twice, one server would count twice in chrony's vote.
-        let mut config = crate::project::on(
+        let mut config = crate::recommended::on(
             "networks:\n  - name: lan\n    internet: none\n  - name: lab\n    internet: none\n  \
              - name: guest\n    internet: none\n",
             "networks:\n  - network: lan\n  - network: lab\n  - network: guest\n",

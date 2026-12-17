@@ -28,7 +28,7 @@ fn a_kiosk_runs_as_a_declared_service_account() {
     assert_eq!(error.primary.field, "kiosk.user");
 
     let error = expect_contradiction(&kiosk(
-        "users:\n  - name: screen\n    service: true\n  - name: kiosky\n",
+        "users:\n  - name: screen\n    service: true\n  - name: kiosky\n    service: false\n",
     ));
     assert!(
         error
@@ -38,7 +38,7 @@ fn a_kiosk_runs_as_a_declared_service_account() {
         atomos_journal::said(&error)
     );
 
-    let error = expect_contradiction(&kiosk("users:\n  - name: kiosk\n"));
+    let error = expect_contradiction(&kiosk("users:\n  - name: kiosk\n    service: false\n"));
     assert!(
         error.to_string().contains("a person's account"),
         "{}",
@@ -105,17 +105,20 @@ fn a_kiosk_runs_as_its_account_and_never_as_root() {
     );
     // Root is no account a kiosk may name (Q-226): neither by the field that
     // once said so, which no longer exists, nor by its name.
-    let said = alone("kiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n")
-        .expect_err("needs_root is gone");
+    let said =
+        alone("kiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n  display: text\n")
+            .expect_err("needs_root is gone");
     assert!(
         said.to_string().contains("needs_root"),
         "{}",
         atomos_journal::said(&said)
     );
-    let as_root = expect_contradiction("kiosk:\n  user: root\n  command: [/usr/bin/console-app]\n");
+    let as_root = expect_contradiction(
+        "kiosk:\n  user: root\n  command: [/usr/bin/console-app]\n  display: text\n",
+    );
     assert!(as_root.problem.contains("\"root\""), "{}", as_root.problem);
     // Nor as nobody in particular: the account is a field the kiosk has.
-    let nobody = alone("kiosk:\n  command: [/usr/bin/console-app]\n")
+    let nobody = alone("kiosk:\n  command: [/usr/bin/console-app]\n  display: text\n")
         .expect_err("a kiosk names its account");
     assert!(
         matches!(&nobody, atomos_config::error::Error::Parse { message, .. }

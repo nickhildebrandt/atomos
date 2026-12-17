@@ -46,6 +46,7 @@ const GATEWAY: &str = indoc! {"
       upstream: [9.9.9.9, 149.112.112.112]
     users:
       - name: nick
+        service: false
 "};
 
 /// The gateway, its vault opened by a passphrase.
@@ -60,6 +61,7 @@ const VAULTED: &str = indoc! {"
       upstream: [9.9.9.9, 149.112.112.112]
     users:
       - name: nick
+        service: false
     vault:
       unlock: passphrase
 "};

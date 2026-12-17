@@ -122,7 +122,8 @@ fn defaults() -> BTreeMap<(String, String), String> {
         let a_value = !value.is_empty()
             && !value.contains([' ', '<', '`'])
             && !["none", "derived", "nothing", "nobody", "nowhere"].contains(&value)
-            && !value.to_ascii_lowercase().starts_with("refused");
+            && !value.to_ascii_lowercase().starts_with("refused")
+            && value != "choice-not-written";
         if a_value {
             out.insert((file.to_owned(), path.to_owned()), value.to_owned());
         }
@@ -202,22 +203,20 @@ fn no_example_writes_a_default() {
     let defaults = defaults();
     let machine = of_file(&defaults, "machine");
     // The table names one value for the fields a file most often repeats.
-    for (path, value) in [
-        ("networks.role", "consumer"),
-        ("pools.mirrored", "true"),
-        ("target", "installation"),
-    ] {
+    for (path, value) in [("networks.role", "consumer"), ("pools.mirrored", "true")] {
         assert_eq!(machine.get(path).map(String::as_str), Some(value), "{path}");
     }
-    // A default said with words after it is the value before them, and one
+    // A choice and a fact have none: each is written where it applies, the
+    // recommended value as much as another (decision 0100). And a default
     // said in words alone is none.
-    assert_eq!(machine.get("bonds.mode").map(String::as_str), Some("lacp"));
-    assert_eq!(machine.get("dns.tls_name"), None);
+    for path in ["target", "bonds.mode", "dns.tls_name"] {
+        assert_eq!(machine.get(path), None, "{path}");
+    }
     // A line that writes one is found, where it is nested and in a list.
     assert_eq!(
         defaults_written(
             "networks:\n  - network: lan\n    role: consumer\n  - network: wan\n    role: \
-             provider\ntarget: vm\n",
+             provider\ntarget: vm\noutputs: [qcow2]\n",
             &machine
         ),
         ["networks.role: consumer"]
@@ -320,80 +319,36 @@ fn of_either_file(out: &mut Defaults) {
 
 /// What the fields of a machine's blocks default to.
 fn of_a_machine_s_blocks(out: &mut Defaults) {
-    use atomos_config::schema::{self, bonds, dns, dyndns, journal};
+    use atomos_config::schema::{self, dns};
     let m = "machine";
     let file: schema::FileCopy = block("from: a\nto: /b\n");
-    let bond: bonds::Bond = block("name: uplink\nsockets: [eth0, eth1]\n");
-    default_of(
-        out,
-        m,
-        "bonds.mode",
-        bond.mode_or_default().word().to_owned(),
-    );
     let resolvers: dns::Dns = block("upstream: [9.9.9.9, 149.112.112.112]\n");
     default_of(out, m, "dns.dnssec", resolvers.validates().to_string());
-    default_of(out, m, "dyndns.every", format!("{}min", dyndns::EVERY / 60));
     default_of(out, m, "files.group", file.group_or_default().to_owned());
     default_of(out, m, "files.owner", file.owner_or_default().to_owned());
     default_of(out, m, "files.recursive", file.is_recursive().to_string());
-    default_of(
-        out,
-        m,
-        "files.replaces_atomos",
-        file.replaces_atomos().to_string(),
-    );
-    default_of(out, m, "journal.keep", format!("{}d", journal::KEEP));
-    let kiosk: schema::kiosk::Kiosk = block("user: kiosk\nurl: https://example.com/\n");
-    default_of(out, m, "kiosk.display", word(kiosk.display_or_default()));
     let pool: schema::storage::Pool =
         block("name: data\ndisks: 1\ndatasets:\n  - name: srv\n    path: /srv\n");
     default_of(out, m, "pools.encrypted", pool.is_encrypted().to_string());
     default_of(out, m, "pools.external", pool.is_external().to_string());
     default_of(out, m, "pools.mirrored", pool.mirrored.value.to_string());
-    let account: schema::User = block("name: ada\n");
-    default_of(out, m, "users.service", account.is_a_service().to_string());
-    default_of(out, m, "users.shell", account.shell_or_default().to_owned());
 }
 
 /// What a machine's own top-level fields and attachments default to.
 fn of_a_machine_s_own(out: &mut Defaults) {
-    use atomos_config::project::{self, Attachment};
-    use atomos_config::schema;
+    use atomos_config::project::Attachment;
     let m = "machine";
-    let alone = project::alone("gw.atomos.yaml", "gw", "").expect("a machine of nothing");
-    default_of(out, m, "keyboard", schema::DEFAULT_KEYBOARD.to_owned());
-    default_of(out, m, "locale", schema::DEFAULT_LOCALE.to_owned());
     let attachment: Attachment = block("network: lan\n");
     default_of(out, m, "networks.role", word(attachment.role().value));
-    default_of(
-        out,
-        m,
-        "outputs",
-        schema::DEFAULT_OUTPUT[0].word().to_owned(),
-    );
-    default_of(out, m, "sleep", word(alone.sleep_or_default()));
-    default_of(
-        out,
-        m,
-        "target",
-        alone.target_or_default().word().to_owned(),
-    );
 }
 
 /// What the project file's fields default to.
 fn of_the_project(out: &mut Defaults) {
     use atomos_config::schema;
-    let peer: schema::wireguard::Peer = block("name: phone\naddress: 10.0.0.2\nkey: generate\n");
     let p = "project";
     let port = schema::wireguard::DEFAULT_PORT.to_string();
     default_of(out, p, "links.port", port.clone());
     default_of(out, p, "networks.wireguard.port", port);
-    default_of(
-        out,
-        p,
-        "networks.wireguard.peers.tunnel",
-        if peer.whole_tunnel() { "full" } else { "split" }.to_owned(),
-    );
     // A network's ceilings, where it says none: what every client may.
     default_of(
         out,
@@ -407,18 +362,6 @@ fn of_the_project(out: &mut Defaults) {
         "networks.connections.new",
         format!("{}/s", schema::firewall::PER_SECOND),
     );
-    let dns: schema::dns::ProjectDns = block("{}\n");
-    default_of(out, p, "dns.threat_protection", dns.protects().to_string());
-    let firewall: schema::firewall::ProjectFirewall = block("{}\n");
-    default_of(
-        out,
-        p,
-        "firewall.threat_protection",
-        firewall.protects().to_string(),
-    );
-    let backup: schema::backup::Settings = block("{}\n");
-    default_of(out, p, "backup.every", format!("{}d", backup.days()));
-    default_of(out, p, "backup.keep", format!("{}d", backup.kept()));
     let administrator: schema::administrators::Administrator =
         block("name: ada\nmail: ada@example.org\nkey: k\ncreated: d\nexpires: d\n");
     default_of(
@@ -427,9 +370,6 @@ fn of_the_project(out: &mut Defaults) {
         "administrators.external",
         administrator.is_external().to_string(),
     );
-    let alone =
-        atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("a machine of nothing");
-    default_of(out, p, "use", alone.usage().word().to_owned());
 }
 
 #[test]
@@ -487,28 +427,20 @@ fn table_row(path: &str) -> String {
 /// The one machine `gw` of a project, providing `lan`, whose declaration
 /// ends with `lan` -- a field or none -- assembled.
 fn providing_lan(lan: &str) -> atomos_config::schema::Config {
-    use atomos_config::project;
-    let read = project::read(
-        project::FILE,
+    atomos_config::recommended::assembled(
+        atomos_config::project::FILE,
         &format!(
             "name: gw\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
              10\n{lan}domain: home.arpa\nmachines:\n  - name: gw\n    instances: one\n"
         ),
+        &[(
+            "gw",
+            "gw.atomos.yaml",
+            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+        )],
     )
-    .expect("the project reads");
-    let machine = project::machine(
-        "gw.atomos.yaml",
-        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
-    )
-    .expect("the machine reads");
-    project::assemble_every(
-        &read,
-        project::FILE,
-        vec![(&read.machines[0], "gw.atomos.yaml".to_owned(), machine)],
-    )
-    .expect("it assembles")
+    .unwrap_or_else(|error| panic!("it assembles: {}", atomos_journal::said(&error)))
     .remove(0)
-    .2
 }
 
 #[test]
@@ -548,5 +480,5 @@ fn a_network_isolates_nothing_unless_it_says_so_as_its_row_says() {
         Isolation::Clients
     );
     let row = table_row("networks.isolation");
-    assert!(row.contains("| choice | none: "), "{row}");
+    assert!(row.contains("| standard | none: "), "{row}");
 }

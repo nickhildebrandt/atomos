@@ -162,10 +162,11 @@ fn so_does_every_branch_the_examples_do_not_reach() {
     for (blocks, source) in [
         // A virtual machine's kernel, without the firmware of real hardware,
         // and the locale the C library carries, which installs nothing.
-        ("", "target: vm\n"),
+        ("", "target: vm\noutputs: [qcow2]\n"),
         // Every hardware category, and a machine that only joins a network.
         (
-            "networks:\n  - name: office\n    internet: none\n",
+            "networks:\n  - name: office\n    internet: none\nsites:\n  - name: here\n    \
+             timezone: Europe/Paris\n    country: FR\n",
             "locale: fr_FR.UTF-8\n\
              hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
              networks:\n  - network: office\n",

@@ -53,7 +53,7 @@ impl Tree {
 /// The one machine `name` of a project that declares nothing else, its file
 /// `source`.
 fn machine_called(name: &str, source: &str) -> Config {
-    atomos_config::project::alone(&format!("{name}.atomos.yaml"), name, source)
+    atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, source)
         .unwrap_or_else(|error| panic!("the fixture reads: {}", atomos_journal::said(&error)))
 }
 
@@ -749,6 +749,7 @@ vault:
   unlock: passphrase
 users:
   - name: ada
+    service: false
 networks:
   - network: private
     role: provider
@@ -800,7 +801,7 @@ fn a_declared_shell_is_the_shell_the_account_gets() {
     let mut workspace = Tree::new();
     build_onto(
         &mut workspace,
-        &common::alone("users:\n  - name: ada\n    shell: /usr/sbin/nologin\n"),
+        &common::alone("users:\n  - name: ada\n    service: false\n    shell: /usr/sbin/nologin\n"),
     );
     assert!(
         workspace
@@ -816,7 +817,9 @@ fn two_users_are_two_accounts_with_two_ids() {
     let mut workspace = Tree::new();
     build_onto(
         &mut workspace,
-        &common::alone("users:\n  - name: ada\n  - name: grace\n"),
+        &common::alone(
+            "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n",
+        ),
     );
 
     let passwd = workspace.read("etc/passwd");
@@ -938,6 +941,11 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
         recovery: None,
         brake: atomos_brake::limits::Limits::default(),
     });
+    // The network versions are pushed from, as the machine's file writes it.
+    config.updates =
+        atomos_config::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+            .expect("it reads")
+            .updates;
     let steps = atomos_modules::updates::Updates
         .steps(&config, &atomos_modulekit::material::Generated::default())
         .expect("its step");

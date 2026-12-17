@@ -27,9 +27,13 @@ networks:
 hardware: [wifi]
 ";
 
-/// The project [`GATEWAY`] is of: its domain, and the network it runs.
+/// The project [`GATEWAY`] is of: its domain, the network it runs, and its
+/// site, whose zone one country keeps -- the radio's.
 const PROJECT: &str = "\
 domain: home.arpa
+sites:
+  - name: here
+    timezone: Europe/Vienna
 networks:
   - name: private
     range: 192.168.10.0/24

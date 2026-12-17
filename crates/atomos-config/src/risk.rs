@@ -427,6 +427,14 @@ pub fn without_dnssec(config: &Config) -> Weighed {
     }
 }
 
+/// The resolvers upstream asked in the clear (`dns-in-the-clear`), weighed
+/// as names passed on unchecked are: what is read and changed on the way
+/// reaches every client the machine serves.
+#[must_use]
+pub fn in_the_clear(config: &Config) -> Weighed {
+    without_dnssec(config)
+}
+
 /// A pool that finds its errors and does not repair them
 /// (`pool-without-integrity`), weighed: a pool is data, two, and a backup
 /// keeps another copy of it.
@@ -538,7 +546,7 @@ mod tests {
     /// `more` after its attachment to it, in a project whose blocks have
     /// `project` after that network.
     fn machine(project: &str, more: &str) -> crate::schema::Config {
-        crate::project::on(
+        crate::recommended::on(
             &format!("networks:\n  - name: uplink\n    internet: exposed\n{project}"),
             &format!("networks:\n  - network: uplink\n{more}"),
         )
@@ -558,7 +566,8 @@ mod tests {
         );
         assert_eq!(assessment.recommendations, Vec::new());
         // Nor on a machine with no internet at all.
-        let alone = assess(&crate::project::alone("gw.atomos.yaml", "gw", "").expect("a machine"));
+        let alone =
+            assess(&crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine"));
         assert_eq!(alone.level, Level::Low);
         assert_eq!(alone.factors[0].why, "no network the internet reaches into");
     }
@@ -726,7 +735,7 @@ mod tests {
         let source = "networks:\n  - network: wan\n  - network: vpn\n    role: provider\ndns:\n  \
                       upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nssh:\n  \
                       reachable_from: [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
-        let config = crate::project::on(blocks, source)
+        let config = crate::recommended::on(blocks, source)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let ssh = config.ssh.as_ref().expect("ssh");
         let weighed = super::root_over_ssh(&config, ssh);

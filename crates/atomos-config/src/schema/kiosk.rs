@@ -11,10 +11,12 @@
 //!   mode, which goes nowhere but the page's own origin and what `allow`
 //!   lists, and not to what `deny` lists (Q-153, Q-194). Or **any application**, `command`, installed as `packages` and
 //!   `files` put it there.
-//! - **On what.** `display: graphical`, the default: Weston's kiosk shell, on
-//!   Wayland -- nothing atomos ships brings an X server (§12c). Or `display:
-//!   text`, no display server at all: a command that draws in text, on the
-//!   first console.
+//! - **On what.** A page on Weston's kiosk shell, on Wayland -- nothing atomos
+//!   ships brings an X server (§12c) -- which follows from `url` and is not
+//!   written. An application says which it needs, a fact of the program
+//!   (decision 0100): `display: graphical`, the same, or `display: text`, no
+//!   display server at all, a command that draws in text on the first
+//!   console.
 //! - **As whom.** A declared service account, `user`, and never root (Q-226):
 //!   what a kiosk shows, and whoever gets at it through the screen, would have
 //!   the whole machine.
@@ -71,7 +73,8 @@ pub struct Kiosk {
     #[serde(default)]
     pub deny: Vec<Spanned<String>>,
 
-    /// What it is shown on.
+    /// What an application is shown on: written beside `command`, and
+    /// never beside `url`, whose page is shown on a graphical display.
     #[serde(default)]
     pub display: Option<Spanned<Display>>,
 }
@@ -80,16 +83,19 @@ pub struct Kiosk {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Display {
-    /// A graphical screen: Weston's kiosk shell, on Wayland. The default.
+    /// A graphical screen: Weston's kiosk shell, on Wayland. What a page is
+    /// shown on.
     Graphical,
     /// Text alone, with no display server: the first console.
     Text,
 }
 
 impl Kiosk {
-    /// What it is shown on, written or defaulted.
+    /// What it is shown on: a page on a graphical display, an application
+    /// on what its `display` says -- which coherence refuses an application
+    /// without.
     #[must_use]
-    pub fn display_or_default(&self) -> Display {
+    pub fn shown_on(&self) -> Display {
         self.display
             .as_ref()
             .map_or(Display::Graphical, |display| display.value)

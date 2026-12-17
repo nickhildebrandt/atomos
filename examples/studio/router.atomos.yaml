@@ -6,7 +6,6 @@ description: The studio's router
 
 keyboard: de
 locale: de_DE.UTF-8
-sleep: never
 
 networks:
   - network: staff
@@ -57,6 +56,8 @@ firewall:
 
 users:
   - name: lena
+    shell: /bin/bash  # the login shell of the person
+    service: false
     groups: [sudo]
 
 ssh:
@@ -78,3 +79,6 @@ dyndns:
 # this machine's TPM.
 vault:
   unlock: tpm
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+file_cache: 50%  # of the memory left once what the machine runs has its share

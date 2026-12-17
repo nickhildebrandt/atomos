@@ -387,7 +387,7 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
                 path: /srv
     "};
     let vm = source
-        .replace("target: installation", "target: vm")
+        .replace("target: installation", "target: vm\noutputs: [qcow2]")
         .replace("mirrored: false\n", "mirrored: false\n    capacity: 8GiB\n");
     let sealed = source.replace(
         "    mirrored: false\n",
@@ -700,22 +700,25 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_nor_where_a_tpm_opens_the_vaul
 
 #[test]
 fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of_their_own() {
-    // Q-287: what journal.size says for the journal -- where the machine
-    // sizes it from the pool, a tenth of it, at most 4 GiB -- 64 MiB for
-    // the runtime vault and 32 MiB for Kea's leases (decision 0094), each
-    // its dataset's reservation.
-    let sized = leased(&EARLY.replace("\npools:\n", "\njournal:\n  size: 1GiB\npools:\n"));
+    // Q-287: the journal, sized from the pool, a tenth of it, at most
+    // 4 GiB -- 64 MiB for the runtime vault and 32 MiB for Kea's leases
+    // (decision 0094), each its dataset's reservation.
+    let sized = leased(EARLY);
     let reserved = claim(&sized, "storage:reserved/data");
     let check = inside(&reserved.check);
+    let pool = |bytes: u64| {
+        format!("case \"$*\" in 'get -Hp -o value size data') echo {bytes} ;; *) exit 2 ;; esac")
+    };
     let zfs = |journal: u64, keyring: u64, state: u64| {
         format!(
             "case \"$*\" in *atomos-journal) echo {journal} ;; *atomos-keyring) echo {keyring} ;; \
              *atomos-kea) echo {state} ;; *) exit 2 ;; esac"
         )
     };
+    let ten = pool(10 << 30);
     assert!(holds_with(
         check,
-        &[("zfs", &zfs(1 << 30, 64 << 20, 32 << 20))],
+        &[("zpool", &ten), ("zfs", &zfs(1 << 30, 64 << 20, 32 << 20))],
         ""
     ));
     for (journal, keyring, state) in [
@@ -725,7 +728,11 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
         (0, 0, 0),
     ] {
         assert!(
-            !holds_with(check, &[("zfs", &zfs(journal, keyring, state))], ""),
+            !holds_with(
+                check,
+                &[("zpool", &ten), ("zfs", &zfs(journal, keyring, state))],
+                ""
+            ),
             "{journal} {keyring} {state}"
         );
     }
@@ -745,9 +752,6 @@ fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of
     // 4 GiB -- the rule stated, so that a byte short of it fails.
     let machine = claims(MIRRORED);
     let check = inside(&claim(&machine, "storage:reserved/data").check).clone();
-    let pool = |bytes: u64| {
-        format!("case \"$*\" in 'get -Hp -o value size data') echo {bytes} ;; *) exit 2 ;; esac")
-    };
     let journal_only = |bytes: u64| format!("echo {bytes}");
     for (size, tenth) in [(10 << 30, 1 << 30), (100 << 30, 4 << 30), (479, 47)] {
         assert!(

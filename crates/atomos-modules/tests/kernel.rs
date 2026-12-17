@@ -143,7 +143,7 @@ fn a_virtual_machine_gets_the_microcode_and_no_firmware_blobs() {
     // Virtual hardware needs no firmware (Q-068); the microcode still ships,
     // because the image does not know what its host's processor will be.
     let sandbox = KernelPackaging::new(false);
-    build("target: vm\n", &sandbox);
+    build("target: vm\noutputs: [qcow2]\n", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"intel-microcode".to_owned()), "{asked:?}");
     for package in ["firmware-linux-nonfree", "firmware-misc-nonfree"] {

@@ -67,10 +67,7 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
 
 #[test]
 fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() {
-    let image = build(
-        &format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"),
-        &Nothing,
-    );
+    let image = build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing);
     assert_eq!(
         settings(&text(&image, CONFIGURATION)),
         [
@@ -78,7 +75,6 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
             "Storage=persistent",
             "RuntimeMaxUse=64M",
             "Compress=yes",
-            "SystemMaxUse=2G",
             "MaxRetentionSec=30d"
         ]
     );
@@ -101,7 +97,7 @@ const SEALABLE_PROJECT: &str = "networks:\n  - name: lan\n    internet: none\n";
 
 /// A virtual machine with a pool and SSH, whose host key the vault keeps --
 /// a vault opened at boot, and so a keyring in its image.
-const SEALABLE: &str = "target: vm\nnetworks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  \
+const SEALABLE: &str = "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
                         reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
                         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
                         vault:\n  unlock: hypervisor\npools:\n  - name: data\n    disks: 1\n    \
@@ -318,11 +314,8 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
     for (what, image) in [
         ("in memory", build("", &Nothing)),
         (
-            "on a pool, sized",
-            build(
-                &format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"),
-                &Nothing,
-            ),
+            "on a pool",
+            build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing),
         ),
         ("on a pool, sealed", build_config(&sealed, &Nothing)),
     ] {

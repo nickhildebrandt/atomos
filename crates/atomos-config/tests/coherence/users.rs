@@ -25,6 +25,7 @@ fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
     accepts(indoc! {"
         users:
           - name: appuser
+            service: false
             groups: [audio]
         files:
           - from: ./a
@@ -98,16 +99,19 @@ fn a_person_joins_only_groups_the_image_has() {
     accepts(indoc! {"
         users:
           - name: nick
+            service: false
             groups: [sudo, audio, docker, anna]
           - name: anna
+            service: false
     "});
     let invalid = expect_invalid(indoc! {"
         users:
           - name: nick
+            service: false
             groups: [sudo, audoi]
     "});
     assert_eq!(invalid.field, "users.groups");
-    assert_eq!(invalid.location.line, 3);
+    assert_eq!(invalid.location.line, 4);
     assert!(
         invalid.remedy.contains("`audio` is a group Debian has"),
         "{}",
@@ -121,13 +125,13 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
         ("backup", "user \"backup\" with id 34"),
         ("audio", "group \"audio\" with id 29"),
     ] {
-        let invalid = expect_invalid(&format!("users:\n  - name: {name}\n"));
+        let invalid = expect_invalid(&format!("users:\n  - name: {name}\n    service: false\n"));
         assert_eq!(invalid.field, "users.name");
         assert!(invalid.remedy.contains(said), "{}", invalid.remedy);
     }
     // An account a package makes is not one every image has: not refused
     // as one.
-    accepts("users:\n  - name: postgres\n");
+    accepts("users:\n  - name: postgres\n    service: false\n");
 }
 
 #[test]

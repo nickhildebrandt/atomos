@@ -47,6 +47,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("test", "coreutils"),
     ("timeout", "coreutils"),
     ("udevadm", "udev"),
+    // Unbound's configuration, as the resolver itself reads it.
+    ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
     ("wg", "wireguard-tools"),
 ];

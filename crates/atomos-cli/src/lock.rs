@@ -1099,7 +1099,11 @@ mod tests {
              - name: gw\n    instances: one\n",
         )
         .expect("a project");
-        std::fs::write(at.join("gw.atomos.yaml"), "users:\n  - name: nick\n").expect("a machine");
+        std::fs::write(
+            at.join("gw.atomos.yaml"),
+            "users:\n  - name: nick\n    service: false\n",
+        )
+        .expect("a machine");
         let update = Pins::Update {
             config: Some(at.to_path_buf()),
             init: None,

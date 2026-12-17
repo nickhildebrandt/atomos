@@ -114,7 +114,7 @@ fn an_authenticated_answer_is_asked_only_of_a_resolver_that_checks_signatures() 
         refused.problem.contains("\"debian-found\"") && refused.problem.contains("checks no"),
         "{refused:?}"
     );
-    // Checked, by default or said so, the test is the resolver's to pass.
+    // Checked, as atomos's standard, the test is the resolver's to pass.
     let checked = |dnssec: &str| {
         with(dnssec).replace(
             "acknowledge:\n  - warning: dns-without-dnssec\n    because: the plant's names are \
@@ -123,5 +123,4 @@ fn an_authenticated_answer_is_asked_only_of_a_resolver_that_checks_signatures() 
         )
     };
     accepts_on(LAN, &checked(""));
-    accepts_on(LAN, &checked("  dnssec: true\n"));
 }

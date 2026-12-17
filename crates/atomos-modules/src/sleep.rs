@@ -21,7 +21,7 @@
 //! the system it is built from does, and nothing of atomos's says otherwise.
 
 use atomos_config::expectations::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
-use atomos_config::schema::{Config, Sleep, at};
+use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -77,7 +77,7 @@ impl Module for SleepModule {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        if config.sleep_or_default() != Sleep::Never {
+        if config.may_sleep() {
             return Ok(Vec::new());
         }
         Ok(vec![

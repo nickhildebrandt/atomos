@@ -4,7 +4,6 @@
 
 use atomos_config::error::Error;
 
-use super::expect_unreadable_on;
 use crate::common::projects::{alone, on};
 use crate::common::refusals::{expect_invalid, expect_invalid_on};
 
@@ -172,36 +171,16 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
 }
 
 #[test]
-fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
-    let alone = expect_invalid_on(UPLINK, &dyndns(&format!("{DYNDNS2}  every: 5min\n")));
-    assert_eq!(alone.field, "dyndns.every");
-    assert!(alone.problem.contains("nothing to ask"), "{alone:?}");
-    let asked = format!("{DYNDNS2}  address_from: https://checkip.example.net\n");
-    for unreadable in ["5", "5m"] {
-        let said =
-            expect_unreadable_on(UPLINK, &dyndns(&format!("{asked}  every: {unreadable}\n")));
-        assert!(said.contains("a duration"), "{unreadable}: {said}");
-    }
-    for (every, fine) in [
-        ("5min", true),
-        ("1min", true),
-        ("24h", true),
-        ("1d", true),
-        ("30s", false),
-        ("25h", false),
-    ] {
-        let body = dyndns(&format!("{asked}  every: {every}\n"));
-        if fine {
-            on(UPLINK, &body)
-                .unwrap_or_else(|error| panic!("{every}: {}", atomos_journal::said(&error)));
-        } else {
-            assert_eq!(
-                expect_invalid_on(UPLINK, &body).field,
-                "dyndns.every",
-                "{every}"
-            );
-        }
-    }
+fn address_from_is_asked_over_https_alone() {
+    // How often it is asked is atomos's standard, every five minutes
+    // (decision 0100): the period is no key of the block.
+    on(
+        UPLINK,
+        &dyndns(&format!(
+            "{DYNDNS2}  address_from: https://checkip.example.net\n"
+        )),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let plain = expect_invalid_on(
         UPLINK,
         &dyndns(&format!(

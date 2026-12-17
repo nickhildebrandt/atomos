@@ -294,7 +294,7 @@ mod tests {
     }
 
     fn users(source: &str) -> Vec<crate::schema::User> {
-        crate::project::alone("gw.atomos.yaml", "gw", &format!("users:\n{source}"))
+        crate::recommended::alone("gw.atomos.yaml", "gw", &format!("users:\n{source}"))
             .expect("parses")
             .users
     }
@@ -315,9 +315,13 @@ mod tests {
 
     #[test]
     fn an_account_keeps_its_id_whatever_else_comes_goes_or_moves() {
-        let both = planned(&users("  - name: alice\n  - name: bob\n"));
-        let alone = planned(&users("  - name: bob\n"));
-        let turned = planned(&users("  - name: bob\n  - name: alice\n"));
+        let both = planned(&users(
+            "  - name: alice\n    service: false\n  - name: bob\n    service: false\n",
+        ));
+        let alone = planned(&users("  - name: bob\n    service: false\n"));
+        let turned = planned(&users(
+            "  - name: bob\n    service: false\n  - name: alice\n    service: false\n",
+        ));
         assert_eq!(both["bob"], 17_650);
         assert_eq!(alone["bob"], both["bob"], "alice removed");
         assert_eq!(turned, both, "the order of the file");
@@ -344,7 +348,9 @@ mod tests {
             );
         }
         assert_eq!(
-            displaced(&users("  - name: alice\n  - name: bob\n")),
+            displaced(&users(
+                "  - name: alice\n    service: false\n  - name: bob\n    service: false\n"
+            )),
             vec![]
         );
     }

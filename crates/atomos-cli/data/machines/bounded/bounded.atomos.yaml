@@ -11,6 +11,8 @@ networks:
 
 users:
   - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
 
 ssh:
   reachable_from: [lan]
@@ -24,3 +26,7 @@ ssh:
 acknowledge:
   - warning: root-over-ssh
     because: the test logs in as root with the key its build made
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up

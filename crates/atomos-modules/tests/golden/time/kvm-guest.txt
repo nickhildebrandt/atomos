@@ -15,13 +15,8 @@ refclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer
 # hypervisor, and on a real machine, this includes nothing.
 include /run/atomos-ptp-kvm*/refclock.conf
 
-# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that
-# one that lies is outvoted, and an operator whose servers both lie finds no
-# majority. Each proves who it is with NTS.
-server ptbtime1.ptb.de iburst nts
-server ptbtime4.ptb.de iburst nts
-server sth1.nts.netnod.se iburst nts
-server sth2.nts.netnod.se iburst nts
+# No server of the internet: no machine of the project takes its time from
+# there, so its project writes none (time.servers).
 
 # Nothing that has not proven who it is sets the clock, whoever adds it.
 authselectmode require

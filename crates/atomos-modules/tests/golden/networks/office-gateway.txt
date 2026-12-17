@@ -324,6 +324,13 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/unbound.service.d/20-atomos-tls.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of unbound.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Unbound has no option for the groups its TLS offers: OpenSSL reads them
+# from the configuration this names, for every context Unbound makes.
+[Service]
+Environment=OPENSSL_CONF=/etc/unbound/openssl.cnf
 == /etc/systemd/system/unbound.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of unbound.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -402,6 +409,21 @@ view:
     local-data: "gw01.lan.office.example.com. 300 IN A 192.168.10.1"
     local-data: "files. 300 IN A 192.168.10.5"
     local-data: "files.office.example.com. 300 IN A 192.168.10.5"
+== /etc/unbound/openssl.cnf  file, 0644, 0:0
+# Written by atomos: the TLS Unbound asks dns.quad9.net with: TLS 1.3, its 256-bit suites, the hybrid group first (decision 0066).
+# Changes here are replaced on the next build; change the configuration instead.
+openssl_conf = atomos
+
+[atomos]
+ssl_conf = atomos_tls
+
+[atomos_tls]
+system_default = atomos_tls_defaults
+
+[atomos_tls_defaults]
+MinProtocol = TLSv1.3
+Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256
+Groups = *X25519MLKEM768:*X25519:secp384r1:secp256r1
 == /etc/unbound/unbound.conf  file, 0644, 0:0
 # Written by atomos: dns.upstream, which is the operator's decision.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -468,6 +490,11 @@ server:
     private-address: fec0::/10
     private-address: fc00::/7
     private-address: 2001:db8::/32
+    # The resolvers are asked over TLS 1.3 alone, each proving its name against
+    # the machine's trust store; the groups are /etc/unbound/openssl.cnf's.
+    tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"
+    tls-protocols: "TLSv1.3"
+    tls-ciphersuites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
 
 remote-control:
     # Driven over a socket of its own, which root and its group alone open.
@@ -479,8 +506,9 @@ forward-zone:
     # These resolvers and nothing else: never the root's servers, when they
     # do not answer.
     forward-first: no
-    forward-addr: 9.9.9.9
-    forward-addr: 149.112.112.112
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
 
 # The networks this machine serves, a file each, and on a test image what
 # the test adds.
