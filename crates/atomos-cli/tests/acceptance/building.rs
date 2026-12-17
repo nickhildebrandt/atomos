@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use atomos_qemu::machine::Network;
 use atomos_testkit::qemu::Firmware;
 
 use super::atomos_test::shared_with_every_test;
@@ -135,12 +136,11 @@ pub(crate) fn build_for(at: &Path, configuration: &str, settings: &str) -> Vec<u
 /// `at`, which the machine that starts first listens on and the other
 /// connects to. A file in the test's own directory, where a port on the
 /// loopback is one a test running beside this one could take first.
-pub(crate) fn wire(at: &Path, index: usize, listens: bool) -> String {
-    format!(
-        "stream,server={},addr.type=unix,addr.path={}",
-        if listens { "on" } else { "off" },
-        at.join(format!("wire{index}.sock")).display()
-    )
+pub(crate) fn wire(at: &Path, index: usize, listens: bool) -> Network {
+    Network::Stream {
+        socket: at.join(format!("wire{index}.sock")),
+        listens,
+    }
 }
 
 /// The file of one format, as the build named it after `--output`.

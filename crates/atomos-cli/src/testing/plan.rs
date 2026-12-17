@@ -11,6 +11,7 @@
 //! network wrongly, and nothing it says would show why.
 
 use atomos_config::expectations::wire::Binding;
+use atomos_qemu::machine::{FIRST_SLOT, HardwareAddress, LAST_SLOT};
 
 /// Where the image's card on a wire goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,31 +295,6 @@ pub(crate) fn radios(
         .collect()
 }
 
-/// The slot the image's disk goes in: the first one no card is bound to.
-/// QEMU would otherwise put it in the first free slot when it reaches it,
-/// which may be one a card is bound to and has not been put in yet.
-pub(crate) fn disk_slot(wires: &[Wire]) -> Result<u8, String> {
-    (FIRST_SLOT..=LAST_SLOT)
-        .find(|slot| !wires.iter().any(|wire| wire.placed == Placed::Slot(*slot)))
-        .ok_or_else(|| "every slot of the first bus is a card's, and the disk needs one".to_owned())
-}
-
-/// The slot of the line to a machine's daemon, where it is asked on one
-/// (docs/boot/testd.md, "Asked on its line"): the last no card is bound to
-/// and no disk is in, so that no device moves for it.
-pub(crate) fn asked_slot(wires: &[Wire], disks: &[u8]) -> Result<u8, String> {
-    (FIRST_SLOT..=LAST_SLOT)
-        .rev()
-        .find(|slot| {
-            !disks.contains(slot) && !wires.iter().any(|wire| wire.placed == Placed::Slot(*slot))
-        })
-        .ok_or_else(|| {
-            "every slot of the first bus is a card's or a disk's, and the line to the daemon \
-             needs one"
-                .to_owned()
-        })
-}
-
 /// The prober's wires file: a line per network -- the network, the hardware
 /// address of the prober's card on its wire, and whether it is tagged there.
 pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
@@ -459,33 +435,23 @@ pub(crate) fn world(
 /// How many mebibytes an image of a UKI of `uki` bytes gets: the memory
 /// every image needs at its minimum (`atomos_config::requirements`), so
 /// that every test boots an image in exactly that.
-pub(crate) fn memory(uki: u64) -> u64 {
-    atomos_config::requirements::memory(uki) >> 20
+pub(crate) fn memory(uki: u64) -> std::num::NonZeroU64 {
+    // Never none -- every image needs what it runs in -- and said so by
+    // the type rather than by a branch no image takes.
+    std::num::NonZeroU64::MIN
+        .saturating_add((atomos_config::requirements::memory(uki) >> 20).saturating_sub(1))
 }
 
-/// The first slot of the first bus that is free: QEMU's PC has its host
-/// bridge in the first and its ISA bridge in the second.
-const FIRST_SLOT: u8 = 0x02;
-
-/// The last that is free on both machines a test starts: of thirty-two
-/// devices on a bus, the last is the ISA bridge of QEMU's Q35, which a
-/// machine on enrolled firmware runs on (roadmap M0.47).
-const LAST_SLOT: u8 = 0x1e;
-
-/// A hardware address as the settings write one: six lowercase hex pairs.
+/// A hardware address as the settings write one, and the machine's
+/// description takes one: [`atomos_qemu::machine::HardwareAddress`].
 fn hardware(socket: &str) -> bool {
-    let pairs: Vec<&str> = socket.split(':').collect();
-    pairs.len() == 6
-        && pairs.iter().all(|pair| {
-            pair.len() == 2
-                && pair
-                    .chars()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-        })
+    socket.parse::<HardwareAddress>().is_ok()
 }
 
 /// The device of a slot on the first bus, as its first function:
-/// `pci-0000:00:10.0` is 0x10. Nothing for any other slot.
+/// `pci-0000:00:10.0` is 0x10. Nothing for any other slot, or for one no
+/// card can be bound to ([`atomos_qemu::machine::FIRST_SLOT`] to
+/// [`atomos_qemu::machine::LAST_SLOT`]).
 fn slot(socket: &str) -> Option<u8> {
     let device = socket.strip_prefix("pci-0000:00:")?.strip_suffix(".0")?;
     if device.len() != 2 {
@@ -512,8 +478,8 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, disk_slot, for_the_prober, memory, networks, radios, segments, wires,
-        wires_beside, world,
+        Placed, World, for_the_prober, memory, networks, radios, segments, wires, wires_beside,
+        world,
     };
 
     #[test]
@@ -850,20 +816,10 @@ mod tests {
     }
 
     #[test]
-    fn the_disk_goes_in_the_first_slot_no_card_is_bound_to() {
-        let wired = wires(&[
-            bound("a", Some("pci-0000:00:02.0"), false),
-            bound("b", Some("pci-0000:00:03.0"), false),
-        ])
-        .expect("wired");
-        assert_eq!(disk_slot(&wired), Ok(0x04));
-        assert_eq!(disk_slot(&[]), Ok(0x02));
-    }
-
-    #[test]
     fn an_image_gets_its_uki_three_times_and_a_gibibyte_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
         // kernel, a small initramfs and a command line.
+        let memory = |uki| memory(uki).get();
         assert_eq!(memory(0), 1024, "a gibibyte, a quarter already");
         assert_eq!(memory(1), 1280, "anything at all is another quarter");
         assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");

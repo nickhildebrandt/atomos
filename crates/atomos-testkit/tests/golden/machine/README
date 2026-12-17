@@ -1,0 +1,64 @@
+What the acceptance tests' harness tells QEMU of its machines, rendered
+from its own parts -- `qemu::described`, `booted_from`, `esp`, `beside`,
+`card`, `credential`, `failing`, `asked`, `bench` -- composed as the tests
+compose them, by `atomos_qemu::machine::Machine::arguments`, one argument
+a line. `ATOMOS_BLESS=1` writes them again.
+
+What changed against the harness's own command line before the
+description (6497e342, `atomos-testkit/src/qemu.rs`: `MACHINE`,
+`Machine::start`, `Disk`, `Beside`, `on_a_bench`, `wired`,
+`with_a_screen`), case by case, and what a guest sees of it.
+
+How QEMU placed a device before: one with `addr=` in that slot; one
+without, in the first slot free from 00:01 (with `-nodefaults` nothing
+holds it) when QEMU reaches it -- every `-device` in command-line order,
+and only then the disks of `-drive …,if=virtio`, which QEMU adds to its
+devices once every option is read. So the harness's virtio disks came
+after every card and screen, in their own order.
+
+Every case
+- `-enable-kvm` is `-accel kvm`; `-smp 1` is said, QEMU's default.
+- `-nographic` is `-display none`: with `-nodefaults` and the serial line
+  said, the same; `-no-user-config` is said, which the harness's machines
+  had not: no `/etc/qemu` configuration of the host's is read.
+- `-qmp unix:<path>` is a socket character device and `-mon`: the same
+  QMP on the same socket.
+- `file=<path>,if=virtio` is `-drive if=none` and `-device
+  virtio-blk-pci` in a slot said, the file `file.driver=file,
+  file.filename=<path>`; `file=fat:rw:<path>,media=disk` is
+  `file.driver=vvfat,file.dir=<path>,file.rw=on` on `ide-hd` at the
+  chipset's first port, `ide.0`, where `media=disk` on Q35 put it.
+- No `bootindex`, as before: the firmware's variables say what it starts.
+
+harness-wired (a router on its wires, asked again)
+- Its disk at 00:02: unchanged, vda.
+- Its unbound card at 00:03: before, 00:01 (enp0s1, now enp0s3). The
+  tests bind it by its hardware address. Its bound card at 00:10:
+  unchanged.
+- The daemon's line at 00:1e: before, 00:1d.
+- Its credentials by value: the same, commas doubled.
+
+harness-bench (a bench, a disk beside its own on every bus)
+- Its disks at 00:02, 00:03, 00:04: before, 00:01, 00:02, 00:03. vda,
+  vdb, vdc either way.
+- Its SATA disk on the chipset's AHCI controller, port 0 (00:1f.2): before,
+  on an AHCI controller of its own at 00:1b. sda either way, answering
+  SMART; its path in `/dev/disk/by-path` names the other controller.
+- Its NVMe disk at 00:05: before, 00:1c. nvme0 either way.
+- Its watchdog at 00:1e: before, 00:1a.
+- One `-cpu host,hypervisor=off`: before, `-cpu host` and then that, of
+  which QEMU kept the last.
+
+harness-directory (started from its ESP, a directory)
+- Its directory on `ide.0`: unchanged, sda.
+
+harness-screen (a kiosk)
+- Its VGA card at 00:01: before, 00:02, after its card.
+- Its disk at 00:02: before, 00:03, after both. vda either way.
+- Its card at 00:03: before, 00:01. Bound by its hardware address,
+  `NETWORK_CARD`.
+
+What no test depended on: a card's slot where its machine binds it by its
+address, a disk's slot, and the slots of the ports' controller and the
+watchdog. The acceptance tests that hold the names (`acceptance/vm.rs`,
+the bench's) ran unchanged on the build VM.

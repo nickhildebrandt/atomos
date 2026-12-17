@@ -686,14 +686,17 @@ check_dependency_direction() {
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
-        # The hypervisor a machine under test runs on: QEMU's and its
-        # firmware's paths and QMP, which atomos test and the harness both
-        # start a machine by; depending on nothing of this project.
+        # The hypervisor a machine under test runs on: the machine described
+        # once and told to QEMU, its firmware's paths and QMP, which atomos
+        # test and the harness both start a machine by; depending on nothing
+        # of this project.
         "atomos-qemu:"
         # The provider a machine under test dials (Q-157): run by atomos test
         # and the acceptance tests on the host, and depending on nothing of
-        # this project but the policy's randomness.
-        "atomos-pppoe: atomos-cryptography"
+        # this project but the policy's randomness -- and the machine's
+        # description, for what a card is plugged into to reach it, which the
+        # description tells QEMU (a leaf).
+        "atomos-pppoe: atomos-cryptography atomos-qemu"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half
@@ -2955,6 +2958,57 @@ check_parser_names() {
     note "$inspected source(s) and $targets read_ fuzz target(s) name a parser read, $kept file(s) excepted on ci/parser-names.tsv"
 }
 
+# §5, atomos-qemu (the owner's review of 2026-12-17): every machine atomos
+# starts is told to QEMU by atomos_qemu::machine's Machine::arguments alone,
+# as two command lines for one PC drifted apart once. So no other source --
+# Rust, shell or Python, tests and CI scripts among them -- names an option
+# QEMU's command line takes, or starts QEMU by its program's name: a third
+# command line cannot return unnoticed. The words are matched whole, so that
+# this check names none of them itself. A source that must is on
+# ci/qemu-command-lines.tsv with why; an entry that names none any more
+# fails, so that the list only shrinks.
+check_one_hypervisor_command_line() {
+    local listed="$REPO_ROOT/ci/qemu-command-lines.tsv"
+    local own="crates/atomos-qemu/src/machine.rs"
+    local said='(^|[^[:alnum:]_-])-(drive|blockdev|netdev|device|chardev|tpmdev|qmp|mon|machine|fw_cfg|smbios|rtc)([^[:alnum:]_-]|$)|qemu-system-[[:alnum:]_]+'
+    local -A excepted=()
+    local entry reason file relpath line text inspected=0 kept=0
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$reason" ]; then
+                fail "ci/qemu-command-lines.tsv lists $entry without its reason (§5)"
+                action "say, after a tab, why it names QEMU's options and what ends the exception"
+            fi
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    while IFS= read -r file; do
+        relpath="$(rel "$file")"
+        [ "$relpath" = "$own" ] && continue
+        inspected=$((inspected + 1))
+        local found
+        found="$(grep -nE "$said" "$file" || true)"
+        [ -z "$found" ] && continue
+        if [ -n "${excepted[$relpath]+listed}" ]; then
+            excepted["$relpath"]=1
+            kept=$((kept + 1))
+            continue
+        fi
+        while IFS=: read -r line text; do
+            fail "$relpath:$line says QEMU's command line, which $own alone says (§5)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+        done <<<"$found"
+        action "describe the machine (atomos_qemu::machine::Machine) and start QEMU with what arguments() says; a source that must name them goes on ci/qemu-command-lines.tsv with why"
+    done < <(tracked_files '*.rs' '*.sh' '*.py')
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/qemu-command-lines.tsv lists $entry, which names none of QEMU's options now (§5)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$inspected source(s) say nothing of QEMU's command line but $own, $kept excepted on ci/qemu-command-lines.tsv"
+}
+
 check_long_files() {
     # §5d rule 10 (finding S6): no Rust source is longer than 3,000 lines, the
     # limit rustc's own tidy holds (`LINES = 3000`). A file that must be
@@ -4275,6 +4329,7 @@ stage_contract() {
     check_module_names
     check_parser_names
     check_long_files
+    check_one_hypervisor_command_line
     check_public_surfaces
     check_data_places
     check_module_docs

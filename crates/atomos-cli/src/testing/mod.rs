@@ -30,6 +30,7 @@ mod traffic;
 
 use std::collections::BTreeMap;
 use std::io::Read as _;
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -41,6 +42,7 @@ use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
+use atomos_qemu::machine::{Card, Network};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use self::booting::runs;
@@ -62,7 +64,7 @@ pub(crate) const LOOKED_AT: usize = 4096;
 #[derive(Clone, Copy)]
 pub(crate) struct Asked<'a> {
     /// The image's memory, in mebibytes, where the command line says.
-    pub(crate) memory: Option<u64>,
+    pub(crate) memory: Option<NonZeroU64>,
     /// The daemon laid over the image and over the prober.
     pub(crate) testd: Option<&'a PathBuf>,
     /// A report of the test for something else to read.
@@ -143,12 +145,8 @@ pub(crate) struct Neighbour {
 /// the other end of every wire is the same wherever it is built.
 const PROBER: &str = include_str!("../../data/prober.atomos.yaml");
 
-/// The slot of the prober's disk: the first, as no card of its is bound to
-/// one.
-const PROBER_DISK_SLOT: u8 = 0x02;
-
 /// The prober's memory: Debian, nmap, and a namespace per wire.
-const PROBER_MEMORY: u64 = 1536;
+const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
 
 /// How long the prober has to stand on its wires once started, the image to
 /// answer its own claims once started, and the prober to ask the rest once
@@ -170,7 +168,7 @@ struct Carried {
     /// disk carries its own.
     system: Option<crate::slot::Slot>,
     /// The memory it boots and runs in, by its UKI ([`plan::memory`]).
-    memory: u64,
+    memory: NonZeroU64,
     claims: String,
     networks: String,
     world: String,
@@ -732,7 +730,7 @@ struct Boot<'a> {
     keys: Beside<'a>,
     /// The firmware that trusts its db key, and the run's own key.
     enrolled: &'a enrolling::Enrolled,
-    memory: Option<u64>,
+    memory: Option<NonZeroU64>,
     /// What is done to the machine once every claim held, in the first boot.
     disturbing: &'a [Disturbance],
     /// Whether every frame of the image's cards is kept, in the first boot,
@@ -749,7 +747,7 @@ struct Boot<'a> {
 
 /// The image's wires a switch joins, each by its index: its card's network
 /// there, and the prober's.
-type Overrides = BTreeMap<usize, (String, String)>;
+type Overrides = BTreeMap<usize, (Network, Network)>;
 
 /// What the image's wires are, other than a wire to the prober: a provider
 /// in front of one it dials, a switch where another machine shares it.
@@ -758,23 +756,22 @@ struct Wiring<'a> {
     overrides: &'a Overrides,
     /// The prober's cards beyond the image's wires: the world behind a
     /// neighbour.
-    beyond: &'a [qemu::Card],
+    beyond: &'a [Card],
 }
 
 /// What the project's other machines are beside the image under test: the
 /// switch on each segment one of them is on, what the image's and the
-/// prober's cards are on there, each neighbour's wires and cards, and the
+/// prober's cards are on there, each neighbour's cards, and the
 /// networks one of them runs that the image joins.
 #[derive(Default)]
 struct Besides {
     switches: Vec<switch::Switch>,
     overrides: Overrides,
-    wires: Vec<Vec<plan::Wire>>,
-    cards: Vec<Vec<qemu::Card>>,
+    cards: Vec<Vec<Card>>,
     provided: String,
     /// The prober's cards on a neighbour's way out, where it stands as the
     /// world behind that machine as it does behind one tested alone.
-    world_cards: Vec<qemu::Card>,
+    world_cards: Vec<Card>,
     /// What the prober is handed of those networks beside the image's: a
     /// network's line, and a wire's.
     world_networks: String,

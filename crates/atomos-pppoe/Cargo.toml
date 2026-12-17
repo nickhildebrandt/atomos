@@ -11,6 +11,9 @@ description = "The provider a machine under test dials: PPPoE, PPP and the IP be
 [dependencies]
 # Its challenges' randomness: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# What a card is plugged into to reach it, as the machine's description
+# says it: the description tells it to QEMU.
+atomos-qemu = { workspace = true }
 # CHAP's MD5 (RFC 1994), which the provider it plays dictates (EX-5).
 openssl = { workspace = true }
 # The account's password, held where it is wiped when the concentrator stops.

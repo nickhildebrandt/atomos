@@ -20,14 +20,16 @@
 //! whose machines dial a provider, and `atomos test`, which stands one in front
 //! of every network an image dials. What is outside the image under test is
 //! simulated by atomos's own software (CONTRIBUTING §7), and what it does --
-//! and is made to do badly -- is ours to say. It depends on nothing of this
-//! project.
+//! and is made to do badly -- is ours to say. Of this project it depends on
+//! the cryptography's randomness, and on the machine's description for what
+//! a card is plugged into to reach it.
 //!
 //! ## Two wires, no network
 //!
 //! It answers the frames of a machine's card, which QEMU hands to a datagram
-//! socket (`-netdev dgram`) rather than to a network: no bridge, no tap device
-//! and no root, and nothing but the machine under test ever reaches it. Where
+//! socket ([`Network::Datagram`]) rather than to a network: no bridge, no
+//! tap device and no root, and nothing but the machine under test ever
+//! reaches it. Where
 //! there is a world beyond -- the prober `atomos test` runs -- a second card,
 //! on a second pair of sockets, is the world's side of the provider: the
 //! concentrator answers there for the machine's address, and hands what the
@@ -56,6 +58,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_qemu::machine::Network;
 use secrecy::SecretBox;
 
 use crate::beyond::Beyond;
@@ -143,10 +146,18 @@ struct Concentrated {
     beyond: Beyond,
 }
 
+/// What a card on a concentrator is plugged into: a datagram network, the
+/// card's own end, which the hypervisor binds, sending to the
+/// concentrator's -- said as the machine's description says it, which
+/// tells it to QEMU.
+fn plugged(local: PathBuf, remote: PathBuf) -> Network {
+    Network::Datagram { local, remote }
+}
+
 /// A concentrator answering one card, for as long as it lives.
 pub struct Concentrator {
-    netdev: String,
-    beyond_netdev: Option<String>,
+    card_network: Network,
+    beyond_network: Option<Network>,
     seen: Seen,
     stop: Arc<AtomicBool>,
     /// Whether its line is dead: nothing the machine sends is answered, and
@@ -165,8 +176,8 @@ impl std::fmt::Debug for Concentrator {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Concentrator")
-            .field("netdev", &self.netdev)
-            .field("beyond_netdev", &self.beyond_netdev)
+            .field("card", &self.card_network)
+            .field("beyond", &self.beyond_network)
             .finish_non_exhaustive()
     }
 }
@@ -240,7 +251,7 @@ impl Concentrator {
                 });
             }));
         }
-        let beyond_netdev = match world {
+        let beyond_network = match world {
             Some((world_side, ours, theirs)) => {
                 let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
                 let state = Arc::clone(&state);
@@ -264,13 +275,13 @@ impl Concentrator {
                         }
                     });
                 }));
-                Some(netdev(&theirs, &ours))
+                Some(plugged(theirs, ours))
             }
             None => None,
         };
         Ok(Self {
-            netdev: netdev(&card, &ours),
-            beyond_netdev,
+            card_network: plugged(card.clone(), ours),
+            beyond_network,
             seen,
             stop,
             silent,
@@ -329,16 +340,16 @@ impl Concentrator {
             .push(what.to_owned());
     }
 
-    /// The QEMU network the machine's card is put on to reach it.
+    /// What the machine's card is plugged into to reach it.
     #[must_use]
-    pub fn netdev(&self) -> &str {
-        &self.netdev
+    pub fn card(&self) -> &Network {
+        &self.card_network
     }
 
-    /// The QEMU network the world's card is put on, where there is one.
+    /// What the world's card is plugged into, where there is one.
     #[must_use]
-    pub fn beyond_netdev(&self) -> Option<&str> {
-        self.beyond_netdev.as_deref()
+    pub fn beyond(&self) -> Option<&Network> {
+        self.beyond_network.as_ref()
     }
 
     /// The machine's address while a session carries IP -- where the world
@@ -392,16 +403,4 @@ fn listen(socket: &UnixDatagram, stop: &AtomicBool, mut answer: impl FnMut(&[u8]
             answer(&frame[..length]);
         }
     }
-}
-
-/// The QEMU network of a card whose end is `local`, talking to `remote`:
-/// each path with its commas doubled, which is how a comma that ends no
-/// option is written to QEMU.
-fn netdev(local: &Path, remote: &Path) -> String {
-    let quoted = |path: &Path| path.display().to_string().replace(',', ",,");
-    format!(
-        "dgram,local.type=unix,local.path={},remote.type=unix,remote.path={}",
-        quoted(local),
-        quoted(remote)
-    )
 }

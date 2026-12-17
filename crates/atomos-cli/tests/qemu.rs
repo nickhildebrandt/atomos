@@ -36,7 +36,11 @@ use std::process::Command;
 use std::time::Duration;
 
 use atomos_pppoe::Proof;
-use atomos_testkit::qemu::{Beside, Card, Disk, MEMORY, Machine, NETWORK_CARD, plain, workspace};
+use atomos_qemu::machine::{self, Bus, Card, Display, Handed};
+use atomos_testkit::qemu::{
+    self, Machine, NETWORK_CARD, asked, bench, booted_from, card, credential, described, plain,
+    user_network, workspace,
+};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
@@ -48,8 +52,8 @@ use acceptance::atomos_test::{
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
-    NOT_BUILT_YET, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
-    pool_disks, pool_listed, reported, tail, the_system_came_up,
+    NOT_BUILT_YET, beside_its_own, every_claim_it_makes_about_itself, it_handed_over,
+    nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
@@ -99,9 +103,9 @@ use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CARD, VAULTED_CLAIMS, VAULTED_OFFICE, admitted, atomos_typed, its_provider, named,
-    the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
-    vaulted_built,
+    VAULTED_CLAIMS, admitted, atomos_typed, its_provider, named, the_sensor_is_handed_its_file,
+    the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
+    vaulted_office,
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
@@ -125,7 +129,6 @@ fn a_configuration_becomes_a_machine_that_starts() {
     // stood in for here -- and the machine creates the pool on them at its
     // first start.
     let members = pool_disks(&at, "system", 2);
-    let beside: Vec<Beside<'_>> = members.iter().map(|disk| Beside::Virtio(disk)).collect();
     let disk = at.join("gateway.qcow2");
     around(
         &disk,
@@ -133,12 +136,13 @@ fn a_configuration_becomes_a_machine_that_starts() {
         pool_listed("system", 2).as_bytes(),
         Starting::Built(&output(&at, "efi")),
     );
-    let machine = Machine::boot_disk_beside(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&disk),
-        &beside,
         &at,
-        MEMORY,
+        &machine::Machine {
+            disks: beside_its_own(&disk, &members),
+            ..described(&at)
+        },
     );
     // Long enough for firmware to read a hundred and eighty megabytes off an
     // emulated disk and for systemd to finish; short enough that a hang is a
@@ -257,19 +261,22 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
 
     let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
     let beside = [
-        Beside::Virtio(&cache),
-        Beside::Virtio(&scratch),
-        Beside::Sata(&sata),
-        Beside::Nvme(&nvme),
+        qemu::beside(&cache, Bus::Virtio, 0),
+        qemu::beside(&scratch, Bus::Virtio, 1),
+        qemu::beside(&sata, Bus::Sata, 2),
+        qemu::beside(&nvme, Bus::Nvme, 3),
     ];
     // On a bench, which systemd takes for hardware: what runs on real
     // hardware alone runs, and is asked (V5).
-    let mut machine = Machine::boot_disk_on_a_bench(
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&started_from(&at)),
-        &beside,
         &at,
-        2048,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            identity: bench(&at),
+            disks: [vec![booted_from(&started_from(&at))], beside.to_vec()].concat(),
+            ..described(&at)
+        },
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -369,16 +376,15 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
 
     let disk = at.join("kiosk.qcow2");
     around(&disk, &image, &[], Starting::Built(&output(&at, "efi")));
-    let machine = Machine::boot_disk_with_a_screen(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&disk),
         &at,
-        MEMORY,
-        &[Card {
-            mac: NETWORK_CARD,
-            netdev: "user,ipv6=off",
-            slot: None,
-        }],
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            cards: vec![card(NETWORK_CARD, None, user_network())],
+            display: Display::Vga,
+            ..described(&at)
+        },
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -452,32 +458,23 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // cables come back has to wait for the bond to agree again, which is
     // what proves it does: told it failed, that round failed in a merge tier.
     let in_the_real_world = named(IN_THE_REAL_WORLD);
-    let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
-    let mut router = Machine::boot_disk_credited(
+    let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
-        Disk::of(&started_from(&router_at))
-            .asked(&router_at)
-            .failing(&in_the_real_world),
         &router_at,
-        2048,
-        &[
-            Card {
-                mac: UPLINK_CARD,
-                netdev: "user,ipv6=off",
-                slot: None,
-            },
-            Card {
-                mac: PRIVATE_CARDS[0],
-                netdev: &listening[0],
-                slot: None,
-            },
-            Card {
-                mac: PRIVATE_CARDS[1],
-                netdev: &listening[1],
-                slot: None,
-            },
-        ],
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&router_at))],
+            cards: vec![
+                card(UPLINK_CARD, None, user_network()),
+                card(PRIVATE_CARDS[0], None, wire(&router_at, 0, true)),
+                card(PRIVATE_CARDS[1], None, wire(&router_at, 1, true)),
+            ],
+            credentials: std::iter::once(credential("atomos.vault", &own))
+                .chain(qemu::failing(&in_the_real_world))
+                .collect(),
+            ports: vec![asked(&router_at)],
+            ..described(&router_at)
+        },
     );
     let router_said = plain(&router.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -485,24 +482,26 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     ));
     // The client once the router answers, so that what it is handed is the
     // router's and not a timeout's.
-    let connecting: Vec<String> = (0..2).map(|index| wire(&router_at, index, false)).collect();
-    let client = Machine::boot_disk_wired(
+    let client = Machine::start(
         &enrolled_firmware(&client_at.join("keys"), &client_at),
-        Disk::of(&started_from(&client_at)),
         &client_at,
-        2048,
-        &[
-            Card {
-                mac: CLIENT_CARDS[0],
-                netdev: &connecting[0],
-                slot: Some(CLIENT_SLOTS[0]),
-            },
-            Card {
-                mac: CLIENT_CARDS[1],
-                netdev: &connecting[1],
-                slot: Some(CLIENT_SLOTS[1]),
-            },
-        ],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&client_at))],
+            cards: vec![
+                card(
+                    CLIENT_CARDS[0],
+                    Some(CLIENT_SLOTS[0]),
+                    wire(&router_at, 0, false),
+                ),
+                card(
+                    CLIENT_CARDS[1],
+                    Some(CLIENT_SLOTS[1]),
+                    wire(&router_at, 1, false),
+                ),
+            ],
+            ..described(&client_at)
+        },
     );
     let client_said = plain(&client.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -673,19 +672,24 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
-    let mut machine = Machine::boot_disk_credited(
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&started_from(&at)).failing(&behind_the_provider),
         &at,
-        2048,
-        &[
-            Card {
-                netdev: provider.netdev(),
-                ..VAULTED_CARD
-            },
-            VAULTED_OFFICE,
-        ],
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![
+                Card {
+                    network: provider.card().clone(),
+                    ..vaulted_card()
+                },
+                vaulted_office(),
+            ],
+            credentials: std::iter::once(credential("atomos.vault", &own))
+                .chain(qemu::failing(&behind_the_provider))
+                .collect(),
+            ..described(&at)
+        },
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -726,13 +730,16 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // The same disk, and a credential that is not the passphrase.
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
-    let machine = Machine::boot_disk_credited(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &wrong),
-        Disk::of(&started_from(&at)),
         &wrong,
-        2048,
-        &[VAULTED_CARD],
-        &[("atomos.vault", "not the passphrase")],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![vaulted_card()],
+            credentials: vec![credential("atomos.vault", "not the passphrase")],
+            ..described(&wrong)
+        },
     );
     let said = plain(&machine.until(
         &[
@@ -797,18 +804,17 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     let boot = |name: &str| {
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-        let (mut machine, port) = with_ssh_forwarded(|netdev| {
-            Machine::boot_disk_credited(
+        let (mut machine, port) = with_ssh_forwarded(|network| {
+            Machine::start(
                 &enrolled_firmware(&at.join("keys"), &at),
-                Disk::of(&started_from(&at)),
                 &workspace,
-                2048,
-                &[Card {
-                    mac: "52:54:00:00:04:01",
-                    netdev,
-                    slot: Some(0x10),
-                }],
-                &[("atomos.vault", own.as_str())],
+                &machine::Machine {
+                    memory: atomos_qemu::machine::mebibytes(2048),
+                    disks: vec![booted_from(&started_from(&at))],
+                    cards: vec![card("52:54:00:00:04:01", Some(0x10), network)],
+                    credentials: vec![credential("atomos.vault", &own)],
+                    ..described(&workspace)
+                },
             )
         });
         let said = plain(&machine.until(
@@ -934,18 +940,17 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let boot = |name: &str| {
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-        let (mut machine, port) = with_ssh_forwarded(|netdev| {
-            Machine::boot_disk_credited(
+        let (mut machine, port) = with_ssh_forwarded(|network| {
+            Machine::start(
                 &enrolled_firmware(&at.join("keys"), &at),
-                Disk::of(&started_from(&at)),
                 &workspace,
-                2048,
-                &[Card {
-                    mac: "52:54:00:00:04:05",
-                    netdev,
-                    slot: Some(0x10),
-                }],
-                &[("atomos.vault", own.as_str())],
+                &machine::Machine {
+                    memory: atomos_qemu::machine::mebibytes(2048),
+                    disks: vec![booted_from(&started_from(&at))],
+                    cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
+                    credentials: vec![credential("atomos.vault", &own)],
+                    ..described(&workspace)
+                },
             )
         });
         let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
@@ -1022,19 +1027,22 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // to: declined, and PAP taken where the machine asks for it.
     let provider = its_provider(&at, Proof::MsChapV1);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
-    let machine = Machine::boot_disk_credited(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&started_from(&at)).failing(&behind_the_provider),
         &at,
-        2048,
-        &[
-            Card {
-                netdev: provider.netdev(),
-                ..VAULTED_CARD
-            },
-            VAULTED_OFFICE,
-        ],
-        &[],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![
+                Card {
+                    network: provider.card().clone(),
+                    ..vaulted_card()
+                },
+                vaulted_office(),
+            ],
+            credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
+            ..described(&at)
+        },
     );
     let question = "the passphrase of this machine's vault";
     // Typed once the console's password agent reads: it lets go of what was
@@ -1172,9 +1180,10 @@ fn an_administrator_diagnoses_a_machine_only_where_the_right_reaches_it() {
     let mut diagnosing = None;
     // The memory its image recommends: a machine of a project with an
     // administrator is held to the minimum (decision 0099).
-    let (machine, port, ada) = a_machine_of_its_project_to_log_in_to(&at, 2048, |project| {
-        diagnosing = Some(admitted_to_diagnose(project));
-    });
+    let (machine, port, ada) =
+        a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(2048), |project| {
+            diagnosing = Some(admitted_to_diagnose(project));
+        });
     let diagnosing = diagnosing.expect("the administrators admitted");
     let said = plain(&machine.said());
     for claim in PRINCIPAL_CLAIMS {
@@ -1280,41 +1289,40 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     ) = handed_to_the_prober(&prober_at, &configuration);
 
     // The prober first, listening on every wire; the gateway connects to it.
-    let listening: Vec<String> = (0..GATEWAY_WIRES.len())
-        .map(|index| wire(&prober_at, index, true))
-        .collect();
-    let connecting: Vec<String> = (0..GATEWAY_WIRES.len())
-        .map(|index| wire(&prober_at, index, false))
-        .collect();
-    let prober_cards: Vec<Card<'_>> = GATEWAY_WIRES
+    let prober_cards: Vec<Card> = GATEWAY_WIRES
         .iter()
-        .zip(&listening)
-        .map(|((_, _, _, mac), netdev)| Card {
-            mac,
-            netdev,
-            slot: None,
-        })
+        .enumerate()
+        .map(|(index, (_, _, _, mac))| card(mac, None, wire(&prober_at, index, true)))
         .collect();
-    let prober = Machine::boot_disk_handed(
+    let prober = Machine::start(
         &enrolled_firmware(&prober_at.join("keys"), &prober_at),
-        Disk::of(&started_from(&prober_at)),
         &prober_at,
-        1536,
-        &prober_cards,
-        &[
-            ("claims", &claims_file),
-            ("networks", &networks_file),
-            ("world", &world_file),
-            ("wires", &wires_file),
-            ("zone", &zone_file),
-            ("clock", &clock_file),
-            // The instance's root, as `atomos test` hands it from the keys
-            // directory: what the clock's NTS is served by (Q-263).
-            (
-                "authority",
-                &gateway_at.join("atomos.project.keys").join("ca-root.crt"),
-            ),
-        ],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(1536),
+            disks: vec![booted_from(&started_from(&prober_at))],
+            cards: prober_cards,
+            handed: [
+                ("claims", claims_file.clone()),
+                ("networks", networks_file.clone()),
+                ("world", world_file.clone()),
+                ("wires", wires_file.clone()),
+                ("zone", zone_file.clone()),
+                ("clock", clock_file.clone()),
+                // The instance's root, as `atomos test` hands it from the
+                // keys directory: what the clock's NTS is served by (Q-263).
+                (
+                    "authority",
+                    gateway_at.join("atomos.project.keys").join("ca-root.crt"),
+                ),
+            ]
+            .into_iter()
+            .map(|(name, file)| Handed {
+                name: name.to_owned(),
+                file,
+            })
+            .collect(),
+            ..described(&prober_at)
+        },
     );
     let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
     assert!(
@@ -1323,23 +1331,22 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         tail(&standing)
     );
 
-    let gateway_cards: Vec<Card<'_>> = GATEWAY_WIRES
+    let gateway_cards: Vec<Card> = GATEWAY_WIRES
         .iter()
-        .zip(&connecting)
-        .map(|((_, mac, slot, _), netdev)| Card {
-            mac,
-            netdev,
-            slot: Some(*slot),
-        })
+        .enumerate()
+        .map(|(index, (_, mac, slot, _))| card(mac, Some(*slot), wire(&prober_at, index, false)))
         .collect();
     let own = vault_secret(&gateway_at, "passphrase_gateway");
-    let gateway = Machine::boot_disk_credited(
+    let gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
-        Disk::of(&started_from(&gateway_at)),
         &gateway_at,
-        2048,
-        &gateway_cards,
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&gateway_at))],
+            cards: gateway_cards,
+            credentials: vec![credential("atomos.vault", &own)],
+            ..described(&gateway_at)
+        },
     );
     let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
     let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
@@ -1369,11 +1376,14 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // The disk as the build wrote it, signed: it starts, and comes up.
     let shipped_at = at.join("shipped-machine");
     std::fs::create_dir_all(&shipped_at).expect("a directory for the machine");
-    let machine = Machine::boot_disk(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&output(&at, "qcow2")),
         &shipped_at,
-        2048,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&output(&at, "qcow2"))],
+            ..described(&shipped_at)
+        },
     );
     let said = plain(&machine.until(
         &["Reached target multi-user.target"],
@@ -1413,11 +1423,14 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     );
     let tested_at = at.join("tested-machine");
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
-    let machine = Machine::boot_disk(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&started_from(&at)),
         &tested_at,
-        2048,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            ..described(&tested_at)
+        },
     );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
@@ -1442,11 +1455,14 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     std::fs::write(esp.join("EFI/BOOT/BOOTX64.EFI"), &uki).expect("the changed UKI");
     let changed_at = at.join("changed-machine");
     std::fs::create_dir_all(&changed_at).expect("a directory for the second machine");
-    let machine = Machine::with_memory(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        &esp,
         &changed_at,
-        2048,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![qemu::esp(&esp)],
+            ..described(&changed_at)
+        },
     );
     let said = plain(&machine.until_any(
         &["Linux version", "Access Denied"],
@@ -1895,16 +1911,19 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     std::fs::write(&file, &disk).expect("a writable disk file");
 
     let provider = its_provider(&at, Proof::EapMd5);
-    let _machine = Machine::boot_disk_credited(
+    let _machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&started_from(&at)),
         &at,
-        2048,
-        &[Card {
-            netdev: provider.netdev(),
-            ..VAULTED_CARD
-        }],
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![Card {
+                network: provider.card().clone(),
+                ..vaulted_card()
+            }],
+            credentials: vec![credential("atomos.vault", &own)],
+            ..described(&at)
+        },
     );
     let session = |address: &str| format!("IPCP up, the machine at {address}");
     provider_saw(
@@ -2018,11 +2037,13 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
     // machine starts, and every claim holds, the root's among them.
     let at = workspace("flipped-bit");
     let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
-    let machine = Machine::boot_disk(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&disk),
         &at,
-        MEMORY,
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
     );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
@@ -2048,11 +2069,13 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
             *byte ^= 0xff;
         }
     });
-    let machine = Machine::boot_disk(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&disk),
         &at,
-        MEMORY,
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
     );
     let said = plain(&machine.until_any(
         &["A rescue shell was asked for", "TESTD summary"],
@@ -2229,7 +2252,6 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     // journal and the fetcher's state -- so that every claim which holds
     // there is broken here, and nothing fails here that holds there.
     let members = pool_disks(&at, "system", 2);
-    let beside: Vec<Beside<'_>> = members.iter().map(|disk| Beside::Virtio(disk)).collect();
     let disk = at.join("breaking.qcow2");
     around(
         &disk,
@@ -2237,12 +2259,13 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         pool_listed("system", 2).as_bytes(),
         Starting::Built(&output(&at, "efi")),
     );
-    let machine = Machine::boot_disk_beside(
+    let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
-        Disk::of(&disk),
-        &beside,
         &at,
-        MEMORY,
+        &machine::Machine {
+            disks: beside_its_own(&disk, &members),
+            ..described(&at)
+        },
     );
     let said = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
     // What the holding flagship fails, for the reasons it is excused there,

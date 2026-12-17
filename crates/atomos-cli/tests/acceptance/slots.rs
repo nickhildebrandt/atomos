@@ -37,8 +37,11 @@ use std::time::Duration;
 
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_qemu::machine::{self, Forward, Network};
 use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{Card, Disk, MEMORY, Machine, plain};
+use atomos_testkit::qemu::{
+    self, Machine, booted_from, card, credential, described, plain, user_network,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
@@ -78,13 +81,16 @@ const FIRST: u64 = 2048;
 /// -- and that port, once QEMU's own socket listens on it: a port found
 /// free can be another's by the time QEMU binds it, and QEMU then ends and
 /// is started again on another.
-fn with_the_receiver_forwarded(boot: impl Fn(&str) -> Machine) -> (Machine, u16) {
+fn with_the_receiver_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
     listening::started(
         Transport::Tcp,
         |port| {
-            boot(&format!(
-                "user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:{RECEIVE_PORT}"
-            ))
+            boot(Network::User {
+                forwards: vec![Forward {
+                    host: port,
+                    guest: RECEIVE_PORT,
+                }],
+            })
         },
         Machine::pid,
     )
@@ -128,25 +134,27 @@ impl Updated {
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
     pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
-        Self::started_on(at, Disk::of(&self.disk).failing(failing))
+        self.started_as(at, failing, None)
     }
 
-    /// The machine started from `disk`, as [`Updated::started`] starts it.
-    fn started_on(at: &Path, disk: Disk<'_>) -> Started {
+    /// [`Updated::started`], its daemon told that `failing` fail where it
+    /// boots, its real-time clock starting at `clock`, where one is given,
+    /// and at the host's moment otherwise.
+    fn started_as(&self, at: &Path, failing: &[&str], clock: Option<&machine::Moment>) -> Started {
         let own = its_vault_s_passphrase(at);
-        let (machine, port) = with_the_receiver_forwarded(|netdev| {
-            let card = Card {
-                mac: "52:54:00:00:06:01",
-                netdev,
-                slot: Some(0x10),
-            };
-            Machine::boot_disk_credited(
+        let (machine, port) = with_the_receiver_forwarded(|network| {
+            Machine::start(
                 &enrolled_firmware(&at.join("first/keys"), at),
-                disk,
                 at,
-                MEMORY,
-                &[card],
-                &[("atomos.vault", own.as_str())],
+                &machine::Machine {
+                    clock: clock.cloned(),
+                    disks: vec![booted_from(&self.disk)],
+                    cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
+                    credentials: std::iter::once(credential("atomos.vault", &own))
+                        .chain(qemu::failing(failing))
+                        .collect(),
+                    ..described(at)
+                },
             )
         });
         Started { machine, port }
@@ -1198,11 +1206,6 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
         std::fs::remove_file(copied).expect("the copy removed");
     }
     minimum_kept(at, &today);
-    let card = Card {
-        mac: "52:54:00:00:06:01",
-        netdev: "user,ipv6=off",
-        slot: Some(0x10),
-    };
     let failing = [
         "updates:floor",
         "updates:recorded",
@@ -1210,13 +1213,17 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
         "updates:slot",
     ];
     let own = its_vault_s_passphrase(at);
-    let machine = Machine::boot_disk_credited(
+    let machine = Machine::start(
         &enrolled_firmware(&first.join("keys"), at),
-        Disk::of(&disk).failing(&failing),
         at,
-        MEMORY,
-        &[card],
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
+            credentials: std::iter::once(credential("atomos.vault", &own))
+                .chain(qemu::failing(&failing))
+                .collect(),
+            ..described(at)
+        },
     );
     (machine, today)
 }
@@ -1297,11 +1304,6 @@ fn started_on_trial_held(
     let disk = on_a_disk_as(at, built);
     counted(&disk, built, named, beside);
     held();
-    let card = Card {
-        mac: "52:54:00:00:06:01",
-        netdev: "user,ipv6=off",
-        slot: Some(0x10),
-    };
     let failing = [
         "updates:floor",
         "updates:recorded",
@@ -1309,13 +1311,17 @@ fn started_on_trial_held(
         "updates:slot",
     ];
     let own = its_vault_s_passphrase(at);
-    Machine::boot_disk_credited(
+    Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
-        Disk::of(&disk).failing(&failing),
         at,
-        MEMORY,
-        &[card],
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
+            credentials: std::iter::once(credential("atomos.vault", &own))
+                .chain(qemu::failing(&failing))
+                .collect(),
+            ..described(at)
+        },
     )
 }
 
@@ -1778,19 +1784,16 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
     let disk = laid(&recording, &build, (&fitted, version));
-    let card = Card {
-        mac: "52:54:00:00:06:01",
-        netdev: "user,ipv6=off",
-        slot: Some(0x10),
-    };
     let own = its_vault_s_passphrase(at);
-    let mut machine = Machine::boot_disk_credited(
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
-        Disk::of(&disk),
         at,
-        MEMORY,
-        &[card],
-        &[("atomos.vault", own.as_str())],
+        &machine::Machine {
+            disks: vec![booted_from(&disk)],
+            cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
+            credentials: vec![credential("atomos.vault", &own)],
+            ..described(at)
+        },
     );
     let recorded = format!(
         "{version} is recorded as the last version proven and marked good in this machine's TPM"
@@ -2212,11 +2215,10 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
 }
 
 impl Updated {
-    /// [`Updated::started`], its real-time clock starting at `base`, as
-    /// QEMU's `-rtc base=` takes it: a wall clock set forward, as root or a
-    /// firmware would set it.
-    pub(crate) fn started_clocked(&self, at: &Path, base: &str) -> Started {
-        Self::started_on(at, Disk::of(&self.disk).clocked(base))
+    /// [`Updated::started`], its real-time clock starting at `base`: a
+    /// wall clock set forward, as root or a firmware would set it.
+    pub(crate) fn started_clocked(&self, at: &Path, base: &machine::Moment) -> Started {
+        self.started_as(at, &[], Some(base))
     }
 
     /// `atomos publish --planned` of [`Updated::image`] to the machine

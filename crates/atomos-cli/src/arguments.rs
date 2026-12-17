@@ -8,6 +8,7 @@
 //! them ([`crate::command`]), so that neither can describe an option the
 //! parser does not take.
 
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -1145,7 +1146,7 @@ pub struct TestArguments {
     /// The image's memory, in mebibytes. Defaults to 3.5 GiB and twice its
     /// UKI's size.
     #[arg(long)]
-    pub memory: Option<u64>,
+    pub memory: Option<NonZeroU64>,
 
     /// Where the prober is built and kept, with every other build's
     /// results. Defaults to the user cache.

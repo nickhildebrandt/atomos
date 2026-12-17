@@ -1,0 +1,61 @@
+What `atomos test` tells QEMU of its machines, rendered from the command's
+own descriptions -- `booting::machines` and `qemu::Machine::described` --
+by `atomos_qemu::machine::Machine::arguments`, one argument a line, the
+run's directory written `<run>`. `ATOMOS_BLESS=1` writes them again.
+
+What changed against the command line before the description (6497e342,
+`testing/qemu.rs`: `MACHINE`, `arguments`, `devices`), case by case, and
+what a guest sees of it.
+
+How QEMU placed a device before: one with `addr=` in that slot; one
+without, in the first slot free from 00:01 (with `-nodefaults` nothing
+holds it) when QEMU reaches it, devices in command-line order. The
+image's disk was at `plan::disk_slot`, the first slot no card is bound
+to (00:02); the cards bound to a slot came first, then the unbound ones,
+then the stand-in disks, neither of those with a slot; the daemon's line
+at `plan::asked_slot`, the last free slot (00:1e).
+
+Every case
+- `-enable-kvm` is `-accel kvm`: the same accelerator.
+- `-smp 1` is said: QEMU's default, one processor.
+- `-qmp unix:<path>,server=on,wait=off` is a socket character device of
+  its own and `-mon chardev=monitor,mode=control`: the same QMP on the
+  same socket, its path the value of a key, so that an `=` in it is no
+  longer read as a key's (review finding M1).
+- Every file is `file.driver=file,file.filename=<path>`, the directory of
+  a SATA ESP `file.driver=vvfat,file.dir=<path>`: the same files, opened
+  by the same drivers, with nothing of the path read for a protocol
+  (finding L2). The disk's `snapshot=on` is unchanged.
+- The TPM's three options are unchanged.
+
+image-under-test
+- Its disk at 00:02, bootindex 0: unchanged (vda, first to start from).
+- Its stand-in disk at 00:03: before, after the unbound card, at 00:04.
+  vdb either way, behind the disk.
+- Its unbound card at 00:04: before, at 00:01 (enp0s1, now enp0s4). The
+  image binds it by its hardware address (`plan::Placed::Anywhere`), so no
+  network moves. A card bound to a slot (00:10) is where it was.
+- The daemon's line at 00:1e: unchanged.
+
+prober
+- Its disk at 00:02, bootindex 0: unchanged.
+- Its cards at 00:03 and 00:04: before, 00:01 and 00:03. The prober finds
+  each wire by its card's hardware address (its `wires` file), never by a
+  slot or a name.
+- The daemon's line at 00:1e: unchanged.
+
+neighbour
+- Its disk at 00:02, bootindex 0, and its stand-in at 00:03: before, the
+  stand-in took 00:01, the first free slot, as its only card is bound: the
+  stand-in was vda and the boot disk vdb. Now the boot disk is vda. The
+  firmware starts it by bootindex either way, and a stand-in is found by
+  its label, its UUID or its partition type (`stand_in.rs`), never by its
+  name.
+- On the virtual clock: `-accel tcg,thread=single -icount
+  shift=auto,sleep=off -cpu max`, as before.
+- Its serial line, typed at: the same socket and log.
+
+What no test of `atomos test` depended on: a card's slot where its image
+binds it by its address, and a disk's name. Slot 00:01 is the display's
+alone now: a project may bind a card to 00:02 to 00:1e, as `plan` already
+held it to.

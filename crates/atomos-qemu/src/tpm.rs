@@ -4,9 +4,9 @@
 //! speaks to, on a socket of the machine's own (decision 0063, Q-343) -- in
 //! `atomos test` and in the harness alike, told the same way by both.
 //!
-//! What is here says where a TPM's state and socket are, what `swtpm`,
-//! `swtpm_setup` and QEMU are told of them, and binds the socket; it
-//! starts nothing. Each is started by the side that starts QEMU, from
+//! What is here says where a TPM's state and socket are and what `swtpm`
+//! and `swtpm_setup` are told of them -- QEMU is told of its socket by
+//! [`crate::machine`] -- and binds the socket; it starts nothing. Each is started by the side that starts QEMU, from
 //! [`Tpm::directory`] -- every option is a name in that directory, never a
 //! path: `swtpm` 0.7 splits an option's value at every comma and has no
 //! escape for one, so a directory with a comma in its path would be
@@ -224,23 +224,6 @@ impl Tpm {
         format!("swtpm:path={}", self.served_name())
     }
 
-    /// What QEMU is told of it: the socket, and a TPM on the CRB interface
-    /// behind it, as a PC's firmware TPM is.
-    #[must_use]
-    pub fn attached(&self) -> [String; 6] {
-        [
-            "-chardev".to_owned(),
-            format!(
-                "socket,id=tpm,path={}",
-                self.socket().display().to_string().replace(',', ",,")
-            ),
-            "-tpmdev".to_owned(),
-            "emulator,id=tpm0,chardev=tpm".to_owned(),
-            "-device".to_owned(),
-            "tpm-crb,tpmdev=tpm0".to_owned(),
-        ]
-    }
-
     /// Made ready to be manufactured and started: its state's directory
     /// there, only this user's, and its [`Manufacturer`] beside it.
     ///
@@ -436,18 +419,6 @@ mod tests {
                 "dir=image.tpm",
                 "--ctrl",
                 "type=unixio,fd=0"
-            ]
-        );
-        // QEMU takes a comma written twice.
-        assert_eq!(
-            tpm.attached(),
-            [
-                "-chardev",
-                "socket,id=tpm,path=/run/a,,b/image.tpm.sock",
-                "-tpmdev",
-                "emulator,id=tpm0,chardev=tpm",
-                "-device",
-                "tpm-crb,tpmdev=tpm0"
             ]
         );
     }
@@ -694,12 +665,6 @@ mod tests {
                     prop_assert_eq!(argument.matches(',').count(), commas, "{}", argument);
                 }
             }
-            // QEMU's one path holds every comma twice.
-            let attached = tpm.attached()[1].clone();
-            prop_assert_eq!(
-                attached.trim_start_matches("socket,id=tpm,path=").replace(",,", "").matches(',').count(),
-                0
-            );
         }
     }
 }

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! No machine starts on firmware that enforces no Secure Boot (decision
-//! 0063): the firmware [`atomos_qemu::firmware`] names is OVMF built for it,
-//! and nothing else in the project names a firmware a machine could start
-//! on -- not Debian's plain OVMF, not a store as it ships, enrolling
-//! nothing.
+//! 0063): the firmware [`atomos_qemu::machine`] tells QEMU of is OVMF built
+//! for it, [`atomos_qemu::SECURE_FIRMWARE`] -- what QEMU is told of it is
+//! the module's unit tests' to hold -- and nothing else in the project names
+//! a firmware a machine could start on: not Debian's plain OVMF, not a
+//! store as it ships, enrolling nothing.
 
 use std::path::{Path, PathBuf};
 
-use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, firmware};
+use atomos_qemu::{SECURE_FIRMWARE, VARIABLES};
 
 /// Where Debian's `ovmf` puts its files.
 const OVMF: &str = "/usr/share/OVMF/";
@@ -50,18 +51,6 @@ fn every_source() -> Vec<(PathBuf, String)> {
             (path, text)
         })
         .collect()
-}
-
-#[test]
-fn every_machine_starts_on_ovmf_built_for_secure_boot_on_q35() {
-    assert_eq!(
-        firmware().join(" "),
-        format!(
-            "-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -drive \
-             if=pflash,format=raw,{CODE},readonly=on,file={SECURE_FIRMWARE}"
-        )
-    );
-    assert!(SECURE_FIRMWARE.ends_with(".secboot.fd"));
 }
 
 #[test]
@@ -108,7 +97,7 @@ fn no_source_but_atomos_qemu_gives_a_machine_its_firmware_s_code() {
         .collect();
     assert!(
         elsewhere.is_empty(),
-        "a firmware's code is chosen outside atomos_qemu::firmware:\n{}",
+        "a firmware's code is chosen outside atomos_qemu::machine:\n{}",
         elsewhere.join("\n")
     );
 }

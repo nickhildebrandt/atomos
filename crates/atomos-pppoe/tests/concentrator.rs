@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
+use atomos_qemu::machine::Network;
 use atomos_testkit::timeout::Timeout;
 use secrecy::SecretBox;
 
@@ -24,17 +25,16 @@ struct Card {
 }
 
 impl Card {
-    fn of(netdev: &str) -> Self {
-        let field = |name: &str| {
-            netdev
-                .split(',')
-                .find_map(|part| part.strip_prefix(name))
-                .map_or_else(|| panic!("{name} in {netdev}"), PathBuf::from)
+    /// The card plugged into `network`, as a hypervisor's is: bound at its
+    /// end, sending to the concentrator's.
+    fn of(network: &Network) -> Self {
+        let Network::Datagram { local, remote } = network else {
+            panic!("a concentrator's card is on a datagram network: {network:?}");
         };
-        let socket = UnixDatagram::bind(field("local.path=")).expect("the card's end");
+        let socket = UnixDatagram::bind(local).expect("the card's end");
         Self {
             socket,
-            remote: field("remote.path="),
+            remote: remote.clone(),
         }
     }
 
@@ -187,8 +187,8 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
     let place = Place::new("beyond");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(true)).expect("started");
-    let machine = Card::of(concentrator.netdev());
-    let world = Card::of(concentrator.beyond_netdev().expect("a world beyond"));
+    let machine = Card::of(concentrator.card());
+    let world = Card::of(concentrator.beyond().expect("a world beyond"));
     assert_eq!(concentrator.machine_at(), None, "no session yet");
     bring_up(&machine);
     assert_eq!(concentrator.machine_at(), Some(MACHINE));
@@ -254,14 +254,22 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let place = Place::new("alone");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
-    assert_eq!(concentrator.beyond_netdev(), None);
-    // Said by its netdevs, and nothing of its account or password.
+    assert_eq!(concentrator.beyond(), None);
+    // Said by its sockets, and nothing of its account or password.
     let said = format!("{concentrator:?}");
     assert!(
-        said.starts_with("Concentrator { netdev: ") && said.ends_with("beyond_netdev: None, .. }"),
+        said.starts_with("Concentrator { card: Datagram { local: ")
+            && said.ends_with("beyond: None, .. }"),
         "{said}"
     );
-    let machine = Card::of(concentrator.netdev());
+    assert_eq!(
+        concentrator.card(),
+        &Network::Datagram {
+            local: at.join("card.sock"),
+            remote: at.join("provider.sock"),
+        }
+    );
+    let machine = Card::of(concentrator.card());
     bring_up(&machine);
     machine.send(&session(
         &[
@@ -279,7 +287,7 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     let place = Place::new("ugly");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
-    let machine = Card::of(concentrator.netdev());
+    let machine = Card::of(concentrator.card());
     bring_up(&machine);
 
     // Hung up: LCP told, then the session ended, on the machine's wire --
@@ -330,7 +338,7 @@ fn a_provider_that_hangs_up_asking_for_another_method_asks_the_next_session_for_
     let place = Place::new("asking");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
-    let machine = Card::of(concentrator.netdev());
+    let machine = Card::of(concentrator.card());
     bring_up(&machine);
     concentrator.hang_up_asking(Proof::MsChapV1);
     let ended = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
