@@ -1,0 +1,679 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-01-04 21:47+0100\n"
+"Last-Translator: Martin Srebotnjak\n"
+"Language-Team: Slovenian GNOME Translation Team\n"
+"Language: sl_SI\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
+
+msgid "Add A_larm…"
+msgstr "Dodaj _alarm ..."
+
+msgid "Repeats"
+msgstr "Ponovi"
+
+msgid "Enable Alarm"
+msgstr "Omogoči alarm"
+
+msgid "Delete"
+msgstr "Izbriši"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Dodaj alarm"
+
+msgid "_Cancel"
+msgstr "_Prekliči"
+
+msgid "_Add"
+msgstr "_Dodaj"
+
+msgid "You already have an alarm for this time"
+msgstr "Za ta čas je že nastavljen alarm"
+
+msgid "Hours"
+msgstr "Ure"
+
+msgid "Minutes"
+msgstr "Minute"
+
+msgid "Name"
+msgstr "Ime"
+
+msgid "Alarm Sound"
+msgstr "Zvok alarma"
+
+msgid "Ring Duration"
+msgstr "Trajanje zvonjenja"
+
+msgid "Snooze Duration"
+msgstr "Trajanje dremeža"
+
+msgid "R_emove Alarm"
+msgstr "_Odstrani alarm"
+
+msgid "Repeat"
+msgstr "Ponovi"
+
+msgid "Time"
+msgstr "Čas"
+
+msgid "Difference"
+msgstr "Razlika"
+
+msgid "Add World Clock"
+msgstr "Dodaj svetovni čas"
+
+msgid "Search cities"
+msgstr "Iskanje mesta"
+
+msgid "Perform a Search"
+msgstr "Izvedi iskanje"
+
+msgid "The search results will appear here"
+msgstr "Rezultati iskanja bodo prikazani tukaj"
+
+msgid "No Results Found"
+msgstr "Ni najdenih zadetkov."
+
+msgid "Try a different search"
+msgstr "Poskusite drugačno iskanje"
+
+msgid "_Stop"
+msgstr "_Ustavi"
+
+msgid "S_nooze"
+msgstr "_Dremež"
+
+msgid "St_art"
+msgstr "_Začni"
+
+msgid "Title…"
+msgstr "Naziv …"
+
+msgid "Pause"
+msgstr "Premor"
+
+msgid "Start"
+msgstr "Začni"
+
+msgid "Reset"
+msgstr "Počisti"
+
+msgid "Quick Start"
+msgstr "Hitri začetek"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "1 minuta"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "2 minuti"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "3 minute"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "5 minut"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "30 minut"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "15 minut"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "45 minut"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Ena ura"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Nastavi časovnik"
+
+msgid "Seconds"
+msgstr "Sekunde"
+
+msgid "Title"
+msgstr "Napis"
+
+msgid "New Timer"
+msgstr "Nov časomer"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tipkovne bližnjice"
+
+msgid "_Help"
+msgstr "Pomo_č"
+
+msgid "_About Clocks"
+msgstr "_O programu"
+
+msgid "Clocks"
+msgstr "Ure"
+
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgid "_World"
+msgstr "_Svetovni čas"
+
+msgid "Ala_rms"
+msgstr "Ala_rmi"
+
+msgid "_Stopwatch"
+msgstr "_Štoparica"
+
+msgid "_Timer"
+msgstr "_Časomer"
+
+msgid "Clock"
+msgstr "Ura"
+
+msgid "Alarm Ringing"
+msgstr "Zvonjenje alarma"
+
+msgid "_Add World Clock…"
+msgstr "Dodaj _nov svetovni čas"
+
+msgid "Sunrise"
+msgstr "Sončni vzhod"
+
+msgid "Sunset"
+msgstr "Sončni zahod"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Časovni pas "
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s ur nazaj"
+msgstr[1] "%s uro nazaj"
+msgstr[2] "%s uri nazaj"
+msgstr[3] "%s ure nazaj"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s ur naprej"
+msgstr[1] "%s ura naprej"
+msgstr[2] "%s uri naprej"
+msgstr[3] "%s ure naprej"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "P"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Č"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "P"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "N"
+
+msgid "Mondays"
+msgstr "Ponedeljki"
+
+msgid "Tuesdays"
+msgstr "Torki"
+
+msgid "Wednesdays"
+msgstr "Srede"
+
+msgid "Thursdays"
+msgstr "Četrtki"
+
+msgid "Fridays"
+msgstr "Petki"
+
+msgid "Saturdays"
+msgstr "Sobote"
+
+msgid "Sundays"
+msgstr "Nedelje"
+
+msgid "Every Day"
+msgstr "Vsak dan"
+
+msgid "Weekdays"
+msgstr "Dnevi tedna"
+
+msgid "Weekends"
+msgstr "Vikendi"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s dni"
+msgstr[1] "%s dan"
+msgstr[2] "%s dneva"
+msgstr[3] "%s dni"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s ur"
+msgstr[1] "%s ura"
+msgstr[2] "%s uri"
+msgstr[3] "%s ure"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minut"
+msgstr[1] "%s minuta"
+msgstr[2] "%s minuti"
+msgstr[3] "%s minute"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Jutri"
+
+msgid "Yesterday"
+msgstr "Včeraj"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: dremež do %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Dremež do %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Alarm %s je bil spregledan"
+
+msgid "Alarm was missed"
+msgstr "Alarm je bil spregledan"
+
+msgid "1 minute"
+msgstr "1 minuta"
+
+msgid "5 minutes"
+msgstr "5 minut"
+
+msgid "10 minutes"
+msgstr "10 minut"
+
+msgid "15 minutes"
+msgstr "15 minut"
+
+msgid "20 minutes"
+msgstr "20 minut"
+
+msgid "30 minutes"
+msgstr "30 minut"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Tiho"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Bip-bip"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Ptica"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Kres"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Boudoir"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Poskočno"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Previdni koraki"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Čivkanje"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Izvrstno"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Zvonec na prehodu"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Sanjarjenje"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitalni zvok"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Očarljivo"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Stekleni zvonec"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Kitara"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Veselo"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Skrivnost"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping pong"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Šolski zvonec"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Iskrivo"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Žgečkljivo"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Igrače"
+
+msgid "Lap %i"
+msgstr "Krog %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Matej Urbančič\n"
+"Martin Srebotnjak"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Ure za prikazovanje svetovnega časa, alarmi, štoparica in časomer"
+
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Dodaj mesto"
+
+msgid "Edit Alarm"
+msgstr "Uredi alarm"
+
+msgid "_Done"
+msgstr "_Končano"
+
+msgid "Alarm"
+msgstr "Alarm"
+
+msgid "Stop"
+msgstr "Ustavi"
+
+msgid "Snooze"
+msgstr "Zadremaj"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Alarm je nastavljen, še %s do zvonjenja."
+
+msgid "Time is up!"
+msgstr "Čas je potekel!"
+
+msgid "Timer countdown finished"
+msgstr "Odštevanje je končano."
+
+msgid "_Pause"
+msgstr "_Premor"
+
+msgid "_Lap"
+msgstr "_Krog"
+
+msgid "R_esume"
+msgstr "Na_daljuj"
+
+msgid "_Clear"
+msgstr "_Počisti"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Odpre meni"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Skoči na naslednji razdelek"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Skoči na predhodni razdelek"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Skoči na razdelek sveta"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Skoči na razdelek alarmov"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Skoči na razdelek štoparice"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Skoči na razdelek časomera"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Svetovni časi"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Omogoči dodajanje novega časa"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Alarm"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Doda alarm"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Štoparica"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Ponastavi"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Časomer"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Ustavi vse"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Nov časomer"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "čas;časomer;alarm;svetovne ure;štoparica;stoparica;časovni pas;clock;"
+
+msgid "Keep track of time"
+msgstr "Sledite času"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Enostaven program za prikaz časa. Vključuje ure, alarme, štoparico, časomer in prikaz svetovnih časov."
+
+msgid "Show the time in different cities around the world"
+msgstr "Prikaz časa v različnih krajih po svetu"
+
+msgid "Set alarms to wake you up"
+msgstr "Nastavljanje alarmov bujenja"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Merjenje pretečenega časa z natančno štoparico"
+
+msgid "Set timers to properly cook your food"
+msgstr "Nastavitev časomerov za ustrezen čas kuhanja"
+
+msgid "Configured world clocks"
+msgstr "Nastavljeni svetovni časi"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Nastavljeni alarmi"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Nastavljeni časomeri"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Stanje pladnja"
+
+msgid "Current clock panel."
+msgstr "Trenutni pladenj ure."
+
+msgid "Window width and height"
+msgstr "Širina in višina okna"
+
+msgid "Width and height of the window."
+msgstr "Širina in višina okna."
+
+msgid "Window maximized"
+msgstr "Razpeto okno"
+
+msgid "Whether the window is maximized."
+msgstr "Ali je okno razpeto."

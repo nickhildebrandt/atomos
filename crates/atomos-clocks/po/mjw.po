@@ -1,0 +1,667 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2020-02-22 22:15+0530\n"
+"Last-Translator: Jor Teron\n"
+"Language-Team: Karbi\n"
+"Language: mjw\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr "A_arm kethap"
+
+msgid "Repeats"
+msgstr ""
+
+msgid "Enable Alarm"
+msgstr ""
+
+msgid "Delete"
+msgstr "Kethan"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Kimi Alarm"
+
+msgid "_Cancel"
+msgstr "_Cancel"
+
+msgid "_Add"
+msgstr "Keth_ap"
+
+msgid "You already have an alarm for this time"
+msgstr "Nangli laso alarm do edlo."
+
+msgid "Hours"
+msgstr "Porphai"
+
+msgid "Minutes"
+msgstr "Minutes"
+
+msgid "Name"
+msgstr "Amen"
+
+msgid "Alarm Sound"
+msgstr "Alarm Aseh"
+
+msgid "Ring Duration"
+msgstr ""
+
+msgid "Snooze Duration"
+msgstr ""
+
+msgid "R_emove Alarm"
+msgstr ""
+
+msgid "Repeat"
+msgstr "Repeat"
+
+msgid "Time"
+msgstr "Apor"
+
+msgid "Difference"
+msgstr ""
+
+msgid "Add World Clock"
+msgstr "Pirthe ghori kethap"
+
+msgid "Search cities"
+msgstr "Rongsopi kiri"
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr "_Sang-thip"
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr "St_art"
+
+msgid "Title…"
+msgstr "Title…"
+
+msgid "Pause"
+msgstr "Pasang"
+
+msgid "Start"
+msgstr "Pangcheng"
+
+msgid "Reset"
+msgstr "Reset"
+
+msgid "Quick Start"
+msgstr "Pangcheng"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Minute Isi"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Minutes Hini"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Minutes Kethom"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Minutes Pho"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Minutes Thongkep"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Minutes Krepho"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Minutes Pjikep ra Pho"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Porphai Isi"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Set Timer"
+
+msgid "Seconds"
+msgstr "Seconds"
+
+msgid "Title"
+msgstr "Amen"
+
+msgid "New Timer"
+msgstr "Timer Kimi"
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_Help"
+
+msgid "_About Clocks"
+msgstr "_About Clocks"
+
+msgid "Clocks"
+msgstr "Ghuri"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "_World"
+msgstr "Pirthe"
+
+msgid "Ala_rms"
+msgstr "Ala_rms"
+
+msgid "_Stopwatch"
+msgstr "_Stopwatch"
+
+msgid "_Timer"
+msgstr "_Timer"
+
+msgid "Clock"
+msgstr "Ghori"
+
+msgid "Alarm Ringing"
+msgstr ""
+
+msgid "_Add World Clock…"
+msgstr "Pirthe ghori kethap"
+
+msgid "Sunrise"
+msgstr "Arni-ketet"
+
+msgid "Sunset"
+msgstr "Arni-chelut"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Non timezone"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "Porphai %s ephrang"
+msgstr[1] "Porphai %s ephrang"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "U"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "D"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "B"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "B"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "B"
+
+msgid "Mondays"
+msgstr "Urmi"
+
+msgid "Tuesdays"
+msgstr "Durmi"
+
+msgid "Wednesdays"
+msgstr "Thelang"
+
+msgid "Thursdays"
+msgstr "Theman"
+
+msgid "Fridays"
+msgstr "Bhomti"
+
+msgid "Saturdays"
+msgstr "Bhomta"
+
+msgid "Sundays"
+msgstr "Bhomkuru"
+
+msgid "Every Day"
+msgstr "Hodai"
+
+msgid "Weekdays"
+msgstr "Rui-arni"
+
+msgid "Weekends"
+msgstr "Rui-kejut arni"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Pinap"
+
+msgid "Yesterday"
+msgstr "Tumi"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr ""
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr ""
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr ""
+
+msgid "Alarm was missed"
+msgstr ""
+
+msgid "1 minute"
+msgstr "1 minute"
+
+msgid "5 minutes"
+msgstr "5 minutes"
+
+msgid "10 minutes"
+msgstr "10 minutes"
+
+msgid "15 minutes"
+msgstr "15 minutes"
+
+msgid "20 minutes"
+msgstr "20 minutes"
+
+msgid "30 minutes"
+msgstr "30 minutes"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Beep-Beep"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Vo"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Meh-akar"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Vo hangmir"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Guitar"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Ning karong"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Potula"
+
+msgid "Lap %i"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Jor Teron"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Pirthe apor kelang aphan Ghori, lapen alarms, stopwatch pen timer ta do"
+
+msgid "Print version information and exit"
+msgstr ""
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Adim kethap"
+
+msgid "Edit Alarm"
+msgstr ""
+
+msgid "_Done"
+msgstr "Tang e_d-lo"
+
+msgid "Alarm"
+msgstr "Alarm"
+
+msgid "Stop"
+msgstr "Sang-thip"
+
+msgid "Snooze"
+msgstr "Snooze"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr ""
+
+msgid "Time is up!"
+msgstr "Apor lit lo !"
+
+msgid "Timer countdown finished"
+msgstr ""
+
+msgid "_Pause"
+msgstr "_Pasang"
+
+msgid "_Lap"
+msgstr "_Lap"
+
+msgid "R_esume"
+msgstr "R_esume"
+
+msgid "_Clear"
+msgstr "_Clear"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Help Paklang"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Menu Kangpu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kanghap"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Pirthe ghori"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Pirthe ghori kethap"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Alarm"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Alarm kethap"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Stopwatch"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Timer"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Pasang lap"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Kimi Timer"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;timer;alarm;world clock;stopwatch;time zone;"
+
+msgid "Keep track of time"
+msgstr ""
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Joike lapen lang mesen ghori application. Ladak pirthe ghori's, alarms, stopwatch lapen timer do."
+
+msgid "Show the time in different cities around the world"
+msgstr ""
+
+msgid "Set alarms to wake you up"
+msgstr "Alarm apor bi se pangthur noi:"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr ""
+
+msgid "Set timers to properly cook your food"
+msgstr ""
+
+msgid "Configured world clocks"
+msgstr ""
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr ""
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr ""
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr ""
+
+msgid "Current clock panel."
+msgstr ""
+
+msgid "Window width and height"
+msgstr "Window kethe-kiding"
+
+msgid "Width and height of the window."
+msgstr "Window akethe-kiding"
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the window is maximized."
+msgstr ""

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window's subclass.
+
+use std::cell::OnceCell;
+
+use adw::subclass::prelude::*;
+use glib::prelude::*;
+
+use crate::alarm_face::AlarmFace;
+use crate::clock::Clock;
+use crate::keys;
+use crate::ringing_panel::RingingPanel;
+use crate::stopwatch_face::StopwatchFace;
+use crate::timer_face::TimerFace;
+use crate::world_face::WorldFace;
+use crate::world_standalone::WorldStandalone;
+
+/// The window's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[properties(wrapper_type = super::Window)]
+#[template(file = "../../data/ui/window.ui")]
+pub struct Window {
+    /// The overlay of the toasts.
+    #[template_child]
+    pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
+    /// The main page, the standalone page and the ringing page.
+    #[template_child]
+    pub(super) navigation_view: TemplateChild<adw::NavigationView>,
+    /// The main page.
+    #[template_child]
+    pub(super) main_page: TemplateChild<adw::NavigationPage>,
+    /// The standalone page.
+    #[template_child]
+    pub(super) world_subpage: TemplateChild<adw::NavigationPage>,
+    /// The ringing page.
+    #[template_child]
+    pub(super) alarm_subpage: TemplateChild<adw::NavigationPage>,
+    /// The button that adds to the face shown.
+    #[template_child]
+    pub(super) new_button: TemplateChild<gtk::Button>,
+    /// The main menu's button.
+    #[template_child]
+    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
+    /// The four faces.
+    #[template_child]
+    pub(super) stack: TemplateChild<adw::ViewStack>,
+    /// The world clocks.
+    #[template_child]
+    pub(super) world: TemplateChild<WorldFace>,
+    /// The alarms.
+    #[template_child]
+    pub(super) alarm: TemplateChild<AlarmFace>,
+    /// The stopwatch.
+    #[template_child]
+    pub(super) stopwatch: TemplateChild<StopwatchFace>,
+    /// The timers.
+    #[template_child]
+    pub(super) timer: TemplateChild<TimerFace>,
+    /// The standalone clock.
+    #[template_child]
+    pub(super) world_standalone: TemplateChild<WorldStandalone>,
+    /// The ringing alarm.
+    #[template_child]
+    pub(super) alarm_ringing_panel: TemplateChild<RingingPanel>,
+    /// The clock every face reads.
+    #[property(get, construct_only)]
+    pub(super) clock: OnceCell<Clock>,
+    /// The Clocks' settings.
+    pub(super) settings: OnceCell<gio::Settings>,
+    /// The desktop's interface settings, which hold the clock format.
+    pub(super) interface: OnceCell<Option<gio::Settings>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for Window {
+    const NAME: &'static str = "AtomosClocksWindow";
+    type Type = super::Window;
+    type ParentType = adw::ApplicationWindow;
+
+    fn class_init(class: &mut Self::Class) {
+        WorldFace::ensure_type();
+        AlarmFace::ensure_type();
+        StopwatchFace::ensure_type();
+        TimerFace::ensure_type();
+        WorldStandalone::ensure_type();
+        RingingPanel::ensure_type();
+        class.bind_template();
+        class.install_action("win.new", None, |window, _, _| window.activate_new());
+        class.install_action("win.help", None, |window, _, _| window.open_manual());
+        class.install_action("win.navigate-forward", None, |window, _, _| {
+            window.navigate(true);
+        });
+        class.install_action("win.navigate-backward", None, |window, _, _| {
+            window.navigate(false);
+        });
+        class.install_action(
+            "win.set-page",
+            Some(glib::VariantTy::STRING),
+            |window, _, page| {
+                // The action's type is a string: GTK gives no other.
+                window.set_page(page.and_then(glib::Variant::str).unwrap_or_default());
+            },
+        );
+        // Alt+1 to Alt+4 show the faces, `win.set-page` with the face's
+        // name (upstream's `add_binding_action`).
+        for (key, page) in keys::FACES {
+            let shortcut = gtk::Shortcut::with_arguments(
+                gtk::ShortcutTrigger::parse_string(key),
+                Some(gtk::NamedAction::new("win.set-page")),
+                &page.to_variant(),
+            );
+            class.add_shortcut(&shortcut);
+        }
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for Window {
+    fn constructed(&self) {
+        self.parent_constructed();
+        self.obj().wire();
+    }
+}
+
+impl WidgetImpl for Window {}
+impl WindowImpl for Window {}
+impl ApplicationWindowImpl for Window {}
+impl AdwApplicationWindowImpl for Window {}

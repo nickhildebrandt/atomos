@@ -1,0 +1,662 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2025-09-12 18:25+0000\n"
+"Last-Translator: FULL NAME\n"
+"Language-Team: Lao\n"
+"Language: lo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Add A_larm…"
+msgstr "ເພີ່ມໂມງ_ປຸກ…"
+
+msgid "Repeats"
+msgstr "ເຮັດຊ້ຳ"
+
+msgid "Enable Alarm"
+msgstr "ເປີດໃຊ້ໂມງປຸກ"
+
+msgid "Delete"
+msgstr "ລຶບ"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "ໂມງປຸກໃໝ່"
+
+msgid "_Cancel"
+msgstr "_ຍົກເລີກ"
+
+msgid "_Add"
+msgstr "_ເພີ່ມ"
+
+msgid "You already have an alarm for this time"
+msgstr "ທ່ານມີໂມງປຸກສຳລັບເວລານີ້ຢູ່ແລ້ວ"
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "ຊື່"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr "ໄລຍະເວລາສຽງດັງ"
+
+msgid "Snooze Duration"
+msgstr "ໄລຍະເວລາເລື່ອນ"
+
+msgid "R_emove Alarm"
+msgstr "_ລຶບໂມງປຸກ"
+
+msgid "Repeat"
+msgstr "ເຮັດຊ້ຳ"
+
+msgid "Time"
+msgstr "ເວລາ"
+
+msgid "Difference"
+msgstr "ຄວາມແຕກຕ່າງ"
+
+msgid "Add World Clock"
+msgstr ""
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr "_ເລີ່ມ"
+
+msgid "Title…"
+msgstr "ຫົວຂໍ້…"
+
+msgid "Pause"
+msgstr "ຢຸດຊົ່ວຄາວ"
+
+msgid "Start"
+msgstr "ເລີ່ມ"
+
+msgid "Reset"
+msgstr "ຕັ້ງຄ່າໃໝ່"
+
+msgid "Quick Start"
+msgstr "ເລີ່ມດ່ວນ"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 ນ"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 ຊມ"
+
+msgid "Set Timer"
+msgstr "ຕັ້ງໂມງນັບຖອຍຫຼັງ"
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr "ຫົວຂໍ້"
+
+msgid "New Timer"
+msgstr "ໂມງນັບຖອຍຫຼັງໃໝ່"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_ປຸ່ມລັດແປ້ນພິມ"
+
+msgid "_Help"
+msgstr "_ການຊ່ວຍເຫຼືອ"
+
+msgid "_About Clocks"
+msgstr "_ກ່ຽວກັບໂມງ"
+
+msgid "Clocks"
+msgstr "ໂມງ"
+
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgid "_World"
+msgstr "_ໂລກ"
+
+msgid "Ala_rms"
+msgstr "ໂມງ_ປຸກ"
+
+msgid "_Stopwatch"
+msgstr "_ໂມງຈັບເວລາ"
+
+msgid "_Timer"
+msgstr "_ໂມງນັບຖອຍຫຼັງ"
+
+msgid "Clock"
+msgstr "ໂມງ"
+
+msgid "Alarm Ringing"
+msgstr "ໂມງປຸກກຳລັງດັງ"
+
+msgid "_Add World Clock…"
+msgstr "_ເພີ່ມໂມງໂລກ…"
+
+msgid "Sunrise"
+msgstr "ຕາເວັນຂຶ້ນ"
+
+msgid "Sunset"
+msgstr "ຕາເວັນຕົກ"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "ເຂດເວລາປັດຈຸບັນ"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] ""
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] ""
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "ຈ"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "ອ"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "ພ"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "ຫ"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "ສ"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "ເສ"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "ທ"
+
+msgid "Mondays"
+msgstr "ທຸກວັນຈັນ"
+
+msgid "Tuesdays"
+msgstr "ທຸກວັນອັງຄານ"
+
+msgid "Wednesdays"
+msgstr "ທຸກວັນພຸດ"
+
+msgid "Thursdays"
+msgstr "ທຸກວັນພະຫັດ"
+
+msgid "Fridays"
+msgstr "ທຸກວັນສຸກ"
+
+msgid "Saturdays"
+msgstr "ທຸກວັນເສົາ"
+
+msgid "Sundays"
+msgstr "ທຸກວັນອາທິດ"
+
+msgid "Every Day"
+msgstr "ທຸກມື້"
+
+msgid "Weekdays"
+msgstr "ວັນທຳມະດາ"
+
+msgid "Weekends"
+msgstr "ວັນທ້າຍອາທິດ"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "ມື້ອື່ນ"
+
+msgid "Yesterday"
+msgstr "ມື້ວານນີ້"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: ເລື່ອນຈົນຮອດ %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "ເລື່ອນຈົນຮອດ %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "ໂມງປຸກ %s ບໍ່ໄດ້ຮັບ"
+
+msgid "Alarm was missed"
+msgstr "ໂມງປຸກບໍ່ໄດ້ຮັບ"
+
+msgid "1 minute"
+msgstr "1 ນາທີ"
+
+msgid "5 minutes"
+msgstr "5 ນາທີ"
+
+msgid "10 minutes"
+msgstr "10 ນາທີ"
+
+msgid "15 minutes"
+msgstr "15 ນາທີ"
+
+msgid "20 minutes"
+msgstr "20 ນາທີ"
+
+msgid "30 minutes"
+msgstr "30 ນາທີ"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "ຮອບທີ %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ໃສ່ຊື່ຜູ້ແປພາສາລາວຢູ່ບ່ອນນີ້"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "ໂມງສຳລັບເວລາໂລກ, ພ້ອມໂມງປຸກ, ໂມງຈັບເວລາ ແລະ ໂມງນັບຖອຍຫຼັງ"
+
+msgid "Print version information and exit"
+msgstr "ສະແດງຂໍ້ມູນເວີຊັນ ແລະ ອອກ"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "ເພີ່ມສະຖານທີ່"
+
+msgid "Edit Alarm"
+msgstr "ແກ້ໄຂໂມງປຸກ"
+
+msgid "_Done"
+msgstr "_ສຳເລັດ"
+
+msgid "Alarm"
+msgstr "ໂມງປຸກ"
+
+msgid "Stop"
+msgstr "ຢຸດ"
+
+msgid "Snooze"
+msgstr "ເລື່ອນ"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "ຕັ້ງໂມງປຸກໃນອີກ %s"
+
+msgid "Time is up!"
+msgstr "ໝົດເວລາ!"
+
+msgid "Timer countdown finished"
+msgstr "ການນັບຖອຍຫຼັງສິ້ນສຸດລົງ"
+
+msgid "_Pause"
+msgstr "_ຢຸດຊົ່ວຄາວ"
+
+msgid "_Lap"
+msgstr "_ຮອບ"
+
+msgid "R_esume"
+msgstr "_ສືບຕໍ່"
+
+msgid "_Clear"
+msgstr "_ລ້າງ"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "ເປີດເມນູ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ປຸ່ມລັດແປ້ນພິມ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ອອກ"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "ໄປທີ່ສ່ວນຖັດໄປ"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "ໄປທີ່ສ່ວນກ່ອນໜ້າ"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "ໄປທີ່ສ່ວນໂມງໂລກ"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "ໄປທີ່ສ່ວນໂມງປຸກ"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "ໄປທີ່ສ່ວນໂມງຈັບເວລາ"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "ໄປທີ່ສ່ວນໂມງນັບຖອຍຫຼັງ"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "ໂມງໂລກ"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "ເພີ່ມໂມງໂລກ"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "ໂມງປຸກ"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "ເພີ່ມໂມງປຸກ"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "ໂມງຈັບເວລາ"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "ຕັ້ງຄ່າໃໝ່"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "ໂມງນັບຖອຍຫຼັງ"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "ຢຸດຊົ່ວຄາວທັງໝົດ"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "ໂມງນັບຖອຍຫຼັງໃໝ່"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "ເວລາ;ໂມງນັບຖອຍຫຼັງ;ໂມງປຸກ;ໂມງໂລກ;ໂມງຈັບເວລາ;ເຂດເວລາ;"
+
+msgid "Keep track of time"
+msgstr "ຕິດຕາມເວລາ"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "ແອັບໂມງທີ່ລຽບງ່າຍ ແລະ ສວຍງາມ. ເຊິ່ງລວມມີໂມງໂລກ, ໂມງປຸກ, ໂມງຈັບເວລາ ແລະ ໂມງນັບຖອຍຫຼັງ."
+
+msgid "Show the time in different cities around the world"
+msgstr "ສະແດງເວລາໃນເມືອງຕ່າງໆທົ່ວໂລກ"
+
+msgid "Set alarms to wake you up"
+msgstr "ຕັ້ງໂມງປຸກເພື່ອປຸກທ່ານ"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "ວັດແທກເວລາທີ່ຜ່ານໄປດ້ວຍໂມງຈັບເວລາທີ່ຊັດເຈນ"
+
+msgid "Set timers to properly cook your food"
+msgstr "ຕັ້ງໂມງນັບຖອຍຫຼັງເພື່ອປຸງແຕ່ງອາຫານຂອງທ່ານໃຫ້ພໍດີ"
+
+msgid "Configured world clocks"
+msgstr "ໂມງໂລກທີ່ກຳນົດຄ່າໄວ້"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "ໂມງປຸກທີ່ກຳນົດຄ່າໄວ້"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "ໂມງນັບຖອຍຫຼັງທີ່ກຳນົດຄ່າໄວ້"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "ສະຖານະແຖບ"
+
+msgid "Current clock panel."
+msgstr "ແຖບໂມງປັດຈຸບັນ."
+
+msgid "Window width and height"
+msgstr "ຄວາມກວ້າງ ແລະ ຄວາມສູງຂອງໜ້າຕ່າງ"
+
+msgid "Width and height of the window."
+msgstr "ຄວາມກວ້າງ ແລະ ຄວາມສູງຂອງໜ້າຕ່າງ."
+
+msgid "Window maximized"
+msgstr "ຂະຫຍາຍໜ້າຕ່າງ"
+
+msgid "Whether the window is maximized."
+msgstr "ສະຖານະວ່າໜ້າຕ່າງຖືກຂະຫຍາຍຫຼືບໍ່."

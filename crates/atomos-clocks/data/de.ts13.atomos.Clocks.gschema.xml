@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's settings schema (data/org.gnome.clocks.gschema.xml.in). -->
+<schemalist>
+  <enum id="de.ts13.atomos.Clocks.Panel">
+    <value value="0" nick="world"/>
+    <value value="1" nick="alarm"/>
+    <value value="2" nick="stopwatch"/>
+    <value value="3" nick="timer"/>
+  </enum>
+
+  <schema id="de.ts13.atomos.Clocks" path="/de/ts13/atomos/Clocks/" gettext-domain="atomos-clocks">
+
+    <key name="world-clocks" type="as">
+      <default>[]</default>
+      <summary>Configured world clocks</summary>
+      <description>
+        List of world clocks to show.
+      </description>
+    </key>
+    <key name="alarms" type="aa{sv}">
+      <default>[]</default>
+      <summary>Configured alarms</summary>
+      <description>
+        List of alarms set.
+      </description>
+    </key>
+    <key name="timers" type="aa{sv}">
+      <default>[]</default>
+      <summary>Configured Timers</summary>
+      <description>
+        List of timers set.
+      </description>
+    </key>
+    <key name="panel" enum="de.ts13.atomos.Clocks.Panel">
+      <default>'world'</default>
+      <summary>Panel state</summary>
+      <description>Current clock panel.</description>
+    </key>
+    <key type="(ii)" name="window-size">
+      <default>(870, 690)</default>
+      <summary>Window width and height</summary>
+      <description>Width and height of the window.</description>
+    </key>
+    <key type="b" name="window-maximized">
+      <default>false</default>
+      <summary>Window maximized</summary>
+      <description>Whether the window is maximized.</description>
+    </key>
+  </schema>
+</schemalist>

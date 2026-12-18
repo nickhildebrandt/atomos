@@ -1,0 +1,671 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-07-10 10:25+0200\n"
+"Last-Translator: Kjartan Maraas\n"
+"Language-Team: \n"
+"Language: nb\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr "Legg til _alarm…"
+
+msgid "Repeats"
+msgstr "Gjentakelse"
+
+msgid "Enable Alarm"
+msgstr "Slå på alarm"
+
+msgid "Delete"
+msgstr "Slett"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Ny alarm"
+
+msgid "_Cancel"
+msgstr "_Avbryt"
+
+msgid "_Add"
+msgstr "_Legg til"
+
+msgid "You already have an alarm for this time"
+msgstr "Det finnes allerede en alarm for dette klokkeslettet"
+
+msgid "Hours"
+msgstr "Timer"
+
+msgid "Minutes"
+msgstr "Minutter"
+
+msgid "Name"
+msgstr "Navn"
+
+msgid "Alarm Sound"
+msgstr "Alarmlyd"
+
+msgid "Ring Duration"
+msgstr "Ringevarighet"
+
+msgid "Snooze Duration"
+msgstr "Slumrevarighet"
+
+msgid "R_emove Alarm"
+msgstr "_Fjern alarm"
+
+msgid "Repeat"
+msgstr "Gjenta"
+
+msgid "Time"
+msgstr "Tid brukt"
+
+msgid "Difference"
+msgstr "Tidsforskjell"
+
+msgid "Add World Clock"
+msgstr "Legg til verdensklokke"
+
+msgid "Search cities"
+msgstr "Søk etter byer"
+
+msgid "Perform a Search"
+msgstr "Gjør et søk"
+
+msgid "The search results will appear here"
+msgstr "Søkeresultater vil vises her"
+
+msgid "No Results Found"
+msgstr "Fant ingen resultater"
+
+msgid "Try a different search"
+msgstr "Prøv et annet søk"
+
+msgid "_Stop"
+msgstr "_Stopp"
+
+msgid "S_nooze"
+msgstr "S_lumre"
+
+msgid "St_art"
+msgstr "_Start"
+
+msgid "Title…"
+msgstr "Navn…"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Reset"
+msgstr "Tilbakestill"
+
+msgid "Quick Start"
+msgstr "Hurtigstart"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Ett minutt"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "To minutter"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Tre minutter"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Fem minutter"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Tretti minutter"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Femten minutter"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Førtifem minutter"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "En time"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 t"
+
+msgid "Set Timer"
+msgstr "Tilpass lengde"
+
+msgid "Seconds"
+msgstr "Sekunder"
+
+msgid "Title"
+msgstr "Navn"
+
+msgid "New Timer"
+msgstr "Ny nedtelling"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatursnarveier"
+
+msgid "_Help"
+msgstr "_Hjelp"
+
+msgid "_About Clocks"
+msgstr "_Om Klokke"
+
+msgid "Clocks"
+msgstr "Klokke"
+
+msgid "Main Menu"
+msgstr "Hovedmeny"
+
+msgid "_World"
+msgstr "_Verden"
+
+msgid "Ala_rms"
+msgstr "_Alarmer"
+
+msgid "_Stopwatch"
+msgstr "_Stoppeklokke"
+
+msgid "_Timer"
+msgstr "_Nedtelling"
+
+msgid "Clock"
+msgstr "Klokke"
+
+msgid "Alarm Ringing"
+msgstr "Alarm"
+
+msgid "_Add World Clock…"
+msgstr "_Legg til verdensklokke…"
+
+msgid "Sunrise"
+msgstr "Soloppgang"
+
+msgid "Sunset"
+msgstr "Solnedgang"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Nåværende tidssone"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s time bak"
+msgstr[1] "%s timer bak"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s time foran"
+msgstr[1] "%s timer foran"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "O"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "F"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "L"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "S"
+
+msgid "Mondays"
+msgstr "Mandager"
+
+msgid "Tuesdays"
+msgstr "Tirsdager"
+
+msgid "Wednesdays"
+msgstr "Onsdager"
+
+msgid "Thursdays"
+msgstr "Torsdager"
+
+msgid "Fridays"
+msgstr "Fredager"
+
+msgid "Saturdays"
+msgstr "Lørdager"
+
+msgid "Sundays"
+msgstr "Søndager"
+
+msgid "Every Day"
+msgstr "Daglig"
+
+msgid "Weekdays"
+msgstr "Hverdager"
+
+msgid "Weekends"
+msgstr "Helger"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s dag"
+msgstr[1] "%s dager"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s time"
+msgstr[1] "%s timer"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minutt"
+msgstr[1] "%s minutter"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "I morgen"
+
+msgid "Yesterday"
+msgstr "I går"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Slumrer til %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Slumrer til %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Alarmen %s har passert"
+
+msgid "Alarm was missed"
+msgstr "En alarm har passert"
+
+msgid "1 minute"
+msgstr "1 minutt"
+
+msgid "5 minutes"
+msgstr "5 minutter"
+
+msgid "10 minutes"
+msgstr "10 minutter"
+
+msgid "15 minutes"
+msgstr "15 minutter"
+
+msgid "20 minutes"
+msgstr "20 minutter"
+
+msgid "30 minutes"
+msgstr "30 minutter"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Stille"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Pip pip"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Fugl"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Bål"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Boudoir"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Sprettende"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Forsiktige steg"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Fuglesang"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Klassesøksmål"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Kryssende bjelle"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Dagdrøm"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitone"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Fortryllende"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Glassklokke"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Gitar"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Glad"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Mysterie"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Skoleklokke"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Glitrende"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Prikkende"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Leker"
+
+msgid "Lap %i"
+msgstr "Runde %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Brage Fuglseth https://bragefuglseth.dev\n"
+"Kjartan Maraas\n"
+"Torstein Adolf Winterseth\n"
+"Åka Sikrom"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Få kontroll på tiden"
+
+msgid "Print version information and exit"
+msgstr "Skriv ut versjon og avslutt"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Legg til sted"
+
+msgid "Edit Alarm"
+msgstr "Rediger alarm"
+
+msgid "_Done"
+msgstr "_Ferdig"
+
+msgid "Alarm"
+msgstr "Alarm"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "Snooze"
+msgstr "Slumre"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Alarm stilt til %s fra nå"
+
+msgid "Time is up!"
+msgstr "Tiden er ute"
+
+msgid "Timer countdown finished"
+msgstr "Nedtellingen er ferdig"
+
+msgid "_Pause"
+msgstr "_Pause"
+
+msgid "_Lap"
+msgstr "_Runde"
+
+msgid "R_esume"
+msgstr "_Fortsett"
+
+msgid "_Clear"
+msgstr "_Nullstill"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Vis hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Neste side"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Forrige side"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Gå til verdensklokker"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Gå til alarmer"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Gå til stoppeklokke"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Gå til nedtellinger"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Verdensklokker"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Legg til verdensklokke"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Alarmer"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Ny alarm"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Stoppeklokke"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Reset"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Nedtellinger"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Sett på pause"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Ny nedtelling"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "clocks;verdensklokker;ur;nedtelling;alarmer;vekkerklokke;ringetone;påminnelser;stoppeklokke;tidssoner;ta tiden;start nedtelling;tidtaker;"
+
+msgid "Keep track of time"
+msgstr "Få kontroll på tiden"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Se hva klokken er i New York akkurat nå, eller pass på at bakverket ditt står lenge nok i ovnen. Denne appen hjelper deg med alt som har med tid å gjøre."
+
+msgid "Show the time in different cities around the world"
+msgstr "Vis klokkeslett for hvor som helst i verden"
+
+msgid "Set alarms to wake you up"
+msgstr "Utløs alarmer på bestemte tidspunkter"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Ta tiden med en presis stoppeklokke"
+
+msgid "Set timers to properly cook your food"
+msgstr "Start så mange nedtellinger du vil"
+
+msgid "Configured world clocks"
+msgstr "Verdensklokker"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Alarmer"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Nedtellinger"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Side"
+
+msgid "Current clock panel."
+msgstr "Hvilken side som vises."
+
+msgid "Window width and height"
+msgstr "Vindusstørrelse"
+
+msgid "Width and height of the window."
+msgstr "Bredden og høyden på vinduet."
+
+msgid "Window maximized"
+msgstr "Maksimering"
+
+msgid "Whether the window is maximized."
+msgstr "Hvis denne innstillingen er på, vil vinduet maksimeres."

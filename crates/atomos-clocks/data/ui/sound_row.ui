@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/sound-chooser-row.ui. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosClocksSoundRow" parent="AdwActionRow">
+    <property name="activatable">True</property>
+    <binding name="title">
+      <lookup name="label" type="AtomosClocksSoundItem">
+        <lookup name="item">AtomosClocksSoundRow</lookup>
+      </lookup>
+    </binding>
+    <child>
+      <object class="GtkImage">
+        <property name="accessible-role">presentation</property>
+        <property name="icon-name">media-playback-pause-symbolic</property>
+        <binding name="visible">
+          <lookup name="ringing" type="AtomosClocksSoundItem">
+            <lookup name="item">AtomosClocksSoundRow</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </child>
+    <child>
+      <object class="GtkImage">
+        <property name="accessible-role">presentation</property>
+        <property name="icon-name">object-select-symbolic</property>
+        <binding name="visible">
+          <lookup name="selected" type="AtomosClocksSoundItem">
+            <lookup name="item">AtomosClocksSoundRow</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </child>
+  </template>
+</interface>

@@ -23,6 +23,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | yes |
 | atomos-calculator-model | yes | yes | yes | yes |
+| atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | yes |
+| atomos-clocks-model | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's | no -- likewise |
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | no -- its readers are the other crates', held there | no -- its arguments are clap's to read |

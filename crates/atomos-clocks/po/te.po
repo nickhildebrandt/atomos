@@ -1,0 +1,669 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2014-09-23 18:58+0530\n"
+"Last-Translator: Krishnababu Krothapalli\n"
+"Language-Team: Telugu\n"
+"Language: te\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr ""
+
+msgid "Repeats"
+msgstr ""
+
+msgid "Enable Alarm"
+msgstr ""
+
+msgid "Delete"
+msgstr "తొలగించు"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "కొత్త అలారము "
+
+msgid "_Cancel"
+msgstr "రద్దుచేయి (_C)"
+
+msgid "_Add"
+msgstr "జతచేయి (_A)"
+
+msgid "You already have an alarm for this time"
+msgstr ""
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "పేరు"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr ""
+
+msgid "Snooze Duration"
+msgstr ""
+
+msgid "R_emove Alarm"
+msgstr ""
+
+msgid "Repeat"
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "Difference"
+msgstr ""
+
+msgid "Add World Clock"
+msgstr ""
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr ""
+
+msgid "Title…"
+msgstr ""
+
+msgid "Pause"
+msgstr "నిలిపివేయి"
+
+msgid "Start"
+msgstr "ప్రారంభించు"
+
+msgid "Reset"
+msgstr "మునుపటివలె"
+
+msgid "Quick Start"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr ""
+
+msgid "Set Timer"
+msgstr ""
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr ""
+
+msgid "New Timer"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "సహాయం (_H)"
+
+msgid "_About Clocks"
+msgstr ""
+
+msgid "Clocks"
+msgstr "గడియారాలు"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "_World"
+msgstr ""
+
+msgid "Ala_rms"
+msgstr ""
+
+msgid "_Stopwatch"
+msgstr ""
+
+msgid "_Timer"
+msgstr ""
+
+msgid "Clock"
+msgstr ""
+
+msgid "Alarm Ringing"
+msgstr ""
+
+msgid "_Add World Clock…"
+msgstr ""
+
+msgid "Sunrise"
+msgstr "సూర్యోదయం"
+
+msgid "Sunset"
+msgstr "సూర్యాస్తమయం"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr ""
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr ""
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr ""
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr ""
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr ""
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr ""
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr ""
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr ""
+
+msgid "Mondays"
+msgstr "సోమవారాలు"
+
+msgid "Tuesdays"
+msgstr "మంగళవారాలు"
+
+msgid "Wednesdays"
+msgstr "బుధవారాలు"
+
+msgid "Thursdays"
+msgstr "గురువారాలు"
+
+msgid "Fridays"
+msgstr "శుక్రవారాలు"
+
+msgid "Saturdays"
+msgstr "శనివారాలు"
+
+msgid "Sundays"
+msgstr "ఆదివారాలు"
+
+msgid "Every Day"
+msgstr "ప్రతిదినం"
+
+msgid "Weekdays"
+msgstr "వారపురోజులు "
+
+msgid "Weekends"
+msgstr "వారాంతాలు"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "రేపు"
+
+msgid "Yesterday"
+msgstr "నిన్న"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr ""
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr ""
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr ""
+
+msgid "Alarm was missed"
+msgstr ""
+
+msgid "1 minute"
+msgstr ""
+
+msgid "5 minutes"
+msgstr ""
+
+msgid "10 minutes"
+msgstr ""
+
+msgid "15 minutes"
+msgstr ""
+
+msgid "20 minutes"
+msgstr ""
+
+msgid "30 minutes"
+msgstr ""
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"tuxnani, 2012\n"
+"Praveen Illa, 2012-13"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "ప్రపంచ సమయాలకు,అలారాలకు, స్టాప్‍వాచ్ ఇంకా సమయకానికి ఉపయోగపడే గడియారాలు"
+
+msgid "Print version information and exit"
+msgstr "రూపాంతర సమాచారాన్ని ముద్రించి, నిష్క్రమించు"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr ""
+
+msgid "Edit Alarm"
+msgstr "అలారమును దిద్దు"
+
+msgid "_Done"
+msgstr "అయినది (_D)"
+
+msgid "Alarm"
+msgstr "అలారము"
+
+msgid "Stop"
+msgstr "ఆపివేయి"
+
+msgid "Snooze"
+msgstr "స్వల్పవ్యవధి"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr ""
+
+msgid "Time is up!"
+msgstr "సమయం అయిపోయింది!"
+
+msgid "Timer countdown finished"
+msgstr "సమయకం కౌంట్‌డౌన్ ముగిసినది"
+
+msgid "_Pause"
+msgstr ""
+
+msgid "_Lap"
+msgstr ""
+
+msgid "R_esume"
+msgstr ""
+
+msgid "_Clear"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "సమయం;సమయకం;అలారం;ప్రపంచ గడియారం;స్టాప్‌వాచ్;సమయక్షేత్రం;"
+
+msgid "Keep track of time"
+msgstr ""
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr ""
+
+msgid "Show the time in different cities around the world"
+msgstr "ప్రంపంచం నందలి విభిన్న పట్టణాల సమయం చూపును"
+
+msgid "Set alarms to wake you up"
+msgstr "మిమ్ముల్ని మేల్కొలపడానికి అలారమ్ అమర్చును"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "ఖచ్చితమైన స్టాప్‌వాచ్‌తో గడిచినకాలాన్ని లెక్కగడుతుంది"
+
+msgid "Set timers to properly cook your food"
+msgstr "మీ ఆహారం వండటానికి సరైన సమయం అమర్చుతుంది"
+
+msgid "Configured world clocks"
+msgstr "స్వరూపించబడిన ప్రపంచ గడియారాలు"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "స్వరూపించబడిన ఆలారములు"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr ""
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "పానల్ స్థితి"
+
+msgid "Current clock panel."
+msgstr "ప్రస్తుత గడియారం పానల్."
+
+msgid "Window width and height"
+msgstr "విండో వెడల్పు మరియు ఎత్తు"
+
+msgid "Width and height of the window."
+msgstr "విండో యొక్క వెడల్పు మరియు ఎత్తు."
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the window is maximized."
+msgstr ""

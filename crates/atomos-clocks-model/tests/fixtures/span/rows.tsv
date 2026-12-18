@@ -1,0 +1,18 @@
+# The duration of the toast "Alarm set for %s from now": ceil_time_span of GNOME Clocks 51.0, src/utils.vala:85-90, then clocks_cutils_format_time_span, src/cutils.c:115-137, which hands ICU unit/day-and-hour-and-minute unit-width-full-name.
+# expected is ICU's English for the span rounded up to the minute; the zero row departs from 51.0, where ICU refused the empty unit and the toast said (null) (the crate's span module).
+# line	seconds	expected
+149	1	1 minute
+149	59	1 minute
+149	60	1 minute
+149	61	2 minutes
+149	3599	1 hour
+149	3600	1 hour
+149	3660	1 hour, 1 minute
+149	7320	2 hours, 2 minutes
+149	86400	1 day
+149	86401	1 day, 1 minute
+149	90000	1 day, 1 hour
+149	93900	1 day, 2 hours, 5 minutes
+149	604800	7 days
+149	-120	2 minutes
+149	0	0 minutes

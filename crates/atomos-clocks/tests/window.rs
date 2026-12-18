@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Clocks on a headless display: the window's four faces, the
+//! standalone and ringing pages and every dialog, as a person and a screen
+//! reader meet them; the world clocks, alarms, stopwatch and timers acting
+//! on a clock the tests set and move; the settings, the translations and
+//! the command line.
+//!
+//! Every test but the system clock's runs on a fixed clock: Tuesday, 5
+//! March 2024, 09:41 in Berlin, so that every picture shows the same time.
+//! The reference pictures and the accessibility trees are under
+//! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+
+use adw::prelude::*;
+use atomos_clocks::application;
+use atomos_clocks::clock::Clock;
+use atomos_clocks::settings::{self, keys as setting};
+use atomos_clocks::window::Window;
+use atomos_clocks_model::locale::Words;
+use atomos_clocks_model::{TimeZone, Timestamp};
+use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::{accessibility, picture};
+use atomos_testkit::timeout::Timeout;
+
+#[path = "window/alarms.rs"]
+mod alarms;
+#[path = "window/application.rs"]
+mod application_run;
+#[path = "window/faces.rs"]
+mod faces;
+#[path = "window/stopwatch.rs"]
+mod stopwatch;
+#[path = "window/timers.rs"]
+mod timers;
+#[path = "window/world.rs"]
+mod world;
+
+fn main() -> ExitCode {
+    let mut tests = Vec::new();
+    tests.extend(faces::face_tests());
+    tests.extend(world::tests());
+    tests.extend(alarms::alarm_tests());
+    tests.extend(stopwatch::stopwatch_tests());
+    tests.extend(timers::timer_tests());
+    tests.extend(application_run::application_tests());
+    tests.extend(faces::last_tests());
+    Harness::new(tests)
+        .schemas(fixture("settings"))
+        .run()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The instant every fixed clock starts at: Tuesday, 5 March 2024, 08:41
+/// UTC, 09:41 in Berlin.
+pub(crate) const START: i64 = 1_709_628_060;
+
+/// The seconds of an hour.
+const HOUR: u64 = 60 * 60;
+
+/// The time since boot every fixed clock starts at: an hour.
+pub(crate) const BOOT: Duration = Duration::from_secs(HOUR);
+
+/// A minute: the unit a fixed clock is moved by, an alarm's.
+pub(crate) const MINUTE: Duration = Duration::from_mins(1);
+
+/// A second: the unit a fixed clock is moved by, a timer's.
+pub(crate) const SECOND: Duration = Duration::from_secs(1);
+
+/// A tenth of a second: the stopwatch's resolution, and a moment of the
+/// system clock's tests.
+pub(crate) const TENTH: Duration = Duration::from_millis(100);
+
+/// A fixed clock at [`START`] in Berlin, its words English.
+pub(crate) fn clock() -> Clock {
+    clock_in("Europe/Berlin")
+}
+
+/// A fixed clock at [`START`] in a zone.
+pub(crate) fn clock_in(zone: &str) -> Clock {
+    let zone = TimeZone::get(zone).unwrap_or_else(|error| panic!("{zone}: {}", said(&error)));
+    let wall = Timestamp::from_second(START).unwrap_or_else(|error| panic!("{}", said(&error)));
+    Clock::fixed(wall, zone, BOOT, Words::english())
+}
+
+/// A fixture directory of this target's.
+pub(crate) fn fixture(topic: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(topic)
+}
+
+/// A golden of this target's.
+pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(topic)
+        .join(file)
+}
+
+/// An error said whole.
+pub(crate) fn said(error: &dyn std::error::Error) -> String {
+    atomos_journal::said(error)
+}
+
+thread_local! {
+    /// The Clocks: one per process, as GApplication exports one object
+    /// per identifier on the bus.
+    static APPLICATION: adw::Application = application::application();
+}
+
+/// The Clocks, registered: its startup has run.
+pub(crate) fn registered() -> adw::Application {
+    let application = APPLICATION.with(Clone::clone);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application
+}
+
+/// The settings, reset to their defaults.
+pub(crate) fn fresh_settings() -> gio::Settings {
+    let settings = gio::Settings::new(settings::SCHEMA);
+    if let Some(schema) = settings.settings_schema() {
+        for key in schema.list_keys() {
+            settings.reset(&key);
+        }
+    }
+    settings
+}
+
+/// A window on `clock` with `settings`, presented and drawn.
+pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
+    let application = registered();
+    let window = Window::new(&application, settings, clock, None);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let world = window.world();
+    until("the world clocks' zones", || world.is_ready());
+    settled();
+    window
+}
+
+/// A window on the fixed clock, its settings fresh, showing a face.
+pub(crate) fn window(face: &str) -> Window {
+    let settings = fresh_settings();
+    settings
+        .set_string(setting::PANEL, face)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window_with(&clock(), &settings)
+}
+
+/// Runs the main context until nothing is pending.
+pub(crate) fn settled() {
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+}
+
+/// Activates an action of a widget, by its detailed name.
+pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
+    widget
+        .activate_action(action, target)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    settled();
+}
+
+/// Emits a key press on each key controller of `widget`, in the order they
+/// were added; whether one handled it.
+pub(crate) fn key_pressed(
+    widget: &impl IsA<gtk::Widget>,
+    key: gtk::gdk::Key,
+    modifiers: gtk::gdk::ModifierType,
+) -> bool {
+    let controllers = widget.as_ref().observe_controllers();
+    let mut handled = false;
+    for position in 0..controllers.n_items() {
+        let controller = controllers
+            .item(position)
+            .and_downcast::<gtk::EventControllerKey>();
+        if let Some(controller) = controller.filter(|_| !handled) {
+            handled = controller.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
+        }
+    }
+    settled();
+    handled
+}
+
+/// Compares a widget's picture and accessibility tree with the goldens of
+/// `topic`, and finds no control unnamed.
+pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
+    // The picture is the last frame drawn: a change since, such as a page
+    // replaced, is drawn first.
+    if let Some(window) = widget
+        .upcast_ref::<gtk::Widget>()
+        .root()
+        .and_downcast::<gtk::Window>()
+    {
+        picture::presented(&window).unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    }
+    let drawn = picture::rendered(widget).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "window.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    let tree = accessibility::tree(widget);
+    accessibility::compare(&tree, &golden(topic, "tree.txt"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(widget),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+}
+
+/// The dialog a widget's window shows, of a type.
+pub(crate) fn dialog<T: IsA<adw::Dialog>>(window: &Window) -> T {
+    window
+        .visible_dialog()
+        .and_downcast::<T>()
+        .unwrap_or_else(|| panic!("no {} shown", T::static_type().name()))
+}
+
+/// A test, by its name and body.
+pub(crate) const fn test(name: &'static str, body: fn()) -> Test {
+    Test::new(name, body)
+}
+
+/// A directory of the target's own, removed when dropped.
+pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Every widget under `root`, `root` first.
+pub(crate) fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = vec![root.clone()];
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        found.extend(descendants(&widget));
+        child = widget.next_sibling();
+    }
+    found
+}
+
+/// Every widget of the type `T` under `root`, `root` included, in the
+/// order of the tree.
+pub(crate) fn of_type<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<T> {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<T>().ok())
+        .collect()
+}
+
+/// The widget under `root`, `root` included, its template names `id`.
+pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, id: &str) -> T {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.buildable_id().as_deref() == Some(id))
+        .and_downcast::<T>()
+        .unwrap_or_else(|| panic!("no {id} of the type {}", T::static_type().name()))
+}
+
+/// Runs the main context until `done`, an answer's bound at most.
+pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while !done() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{what} did not happen in time"
+        );
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Runs the main context until a toast of the window says `words`.
+pub(crate) fn toasted(window: &Window, words: &str) {
+    until(&format!("a toast saying {words:?}"), || {
+        descendants(window.upcast_ref())
+            .into_iter()
+            .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label().contains(words))
+    });
+}

@@ -1,0 +1,670 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-08-14 17:05+0000\n"
+"Last-Translator: Xavi Ivars\n"
+"Language-Team: Catalan\n"
+"Language: ca\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Add A_larm…"
+msgstr "_Afegeix una alarma…"
+
+msgid "Repeats"
+msgstr "Repeticions"
+
+msgid "Enable Alarm"
+msgstr "Activa l'alarma"
+
+msgid "Delete"
+msgstr "Suprimeix"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Alarma nova"
+
+msgid "_Cancel"
+msgstr "_Cancel·la"
+
+msgid "_Add"
+msgstr "_Afegeix"
+
+msgid "You already have an alarm for this time"
+msgstr "Ja teniu una alarma per a aquesta hora"
+
+msgid "Hours"
+msgstr "Hores"
+
+msgid "Minutes"
+msgstr "Minuts"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Alarm Sound"
+msgstr "So de l'alarma"
+
+msgid "Ring Duration"
+msgstr "Durada del to"
+
+msgid "Snooze Duration"
+msgstr "Durada de la repetició"
+
+msgid "R_emove Alarm"
+msgstr "_Suprimeix l'alarma"
+
+msgid "Repeat"
+msgstr "Repeteix"
+
+msgid "Time"
+msgstr "Hora"
+
+msgid "Difference"
+msgstr "Diferència"
+
+msgid "Add World Clock"
+msgstr "Afegeix un rellotge del món"
+
+msgid "Search cities"
+msgstr "Cerqueu ciutats"
+
+msgid "Perform a Search"
+msgstr "Realitzeu una cerca"
+
+msgid "The search results will appear here"
+msgstr "Els resultats de la cerca apareixeran aquí"
+
+msgid "No Results Found"
+msgstr "No s'ha trobat cap resultat"
+
+msgid "Try a different search"
+msgstr "Proveu una consulta de cerca diferent"
+
+msgid "_Stop"
+msgstr "_Atura"
+
+msgid "S_nooze"
+msgstr "_Posposa"
+
+msgid "St_art"
+msgstr "_Inici"
+
+msgid "Title…"
+msgstr "Títol…"
+
+msgid "Pause"
+msgstr "Fes una pausa"
+
+msgid "Start"
+msgstr "Inicia"
+
+msgid "Reset"
+msgstr "Reinicia"
+
+msgid "Quick Start"
+msgstr "Inici ràpid"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Un minut"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Dos minuts"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Tres minuts"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Cinc minuts"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Trenta minuts"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Quinze minuts"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Quaranta-cinc minuts"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Una hora"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Estableix el temporitzador"
+
+msgid "Seconds"
+msgstr "Segons"
+
+msgid "Title"
+msgstr "Títol"
+
+msgid "New Timer"
+msgstr "Temporitzador nou"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Dreceres del teclat"
+
+msgid "_Help"
+msgstr "A_juda"
+
+msgid "_About Clocks"
+msgstr "_Quant al Rellotges del món"
+
+msgid "Clocks"
+msgstr "Rellotges"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "_World"
+msgstr "_Món"
+
+msgid "Ala_rms"
+msgstr "_Alarmes"
+
+msgid "_Stopwatch"
+msgstr "_Cronòmetre"
+
+msgid "_Timer"
+msgstr "_Temporitzador"
+
+msgid "Clock"
+msgstr "Rellotges"
+
+msgid "Alarm Ringing"
+msgstr "So de l'alarma"
+
+msgid "_Add World Clock…"
+msgstr "_Afegeix un rellotge del món…"
+
+msgid "Sunrise"
+msgstr "Alba"
+
+msgid "Sunset"
+msgstr "Posta de sol"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Fus horari actual"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s hora més d'hora"
+msgstr[1] "%s hores més d'hora"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s hora més tard"
+msgstr[1] "%s hores més tard"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "Dl."
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "Dt."
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "Dc."
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Dj."
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "Dv."
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "Ds."
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "Dg."
+
+msgid "Mondays"
+msgstr "Dilluns"
+
+msgid "Tuesdays"
+msgstr "Dimarts"
+
+msgid "Wednesdays"
+msgstr "Dimecres"
+
+msgid "Thursdays"
+msgstr "Dijous"
+
+msgid "Fridays"
+msgstr "Divendres"
+
+msgid "Saturdays"
+msgstr "Dissabtes"
+
+msgid "Sundays"
+msgstr "Diumenges"
+
+msgid "Every Day"
+msgstr "Cada dia"
+
+msgid "Weekdays"
+msgstr "Dies laborables"
+
+msgid "Weekends"
+msgstr "Caps de setmana"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s dia"
+msgstr[1] "%s dies"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s hora"
+msgstr[1] "%s hores"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minut"
+msgstr[1] "%s minuts"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Demà"
+
+msgid "Yesterday"
+msgstr "Ahir"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: posposada fins %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Posposada fins %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "S'ha desatès l'alarma %s"
+
+msgid "Alarm was missed"
+msgstr "Alarma desatesa"
+
+msgid "1 minute"
+msgstr "1 minut"
+
+msgid "5 minutes"
+msgstr "5 minuts"
+
+msgid "10 minutes"
+msgstr "10 minuts"
+
+msgid "15 minutes"
+msgstr "15 minuts"
+
+msgid "20 minutes"
+msgstr "20 minuts"
+
+msgid "30 minutes"
+msgstr "30 minuts"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Silenciós"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Pip-pip"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Ocell"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Foguera"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Boudoir"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Rebotar"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Passos cautelosos"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Piulet"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Class act"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Campana de creuament"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Somiar despert"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitone"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Encanteri"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Campana de vidre"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Guitarra"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Jolly"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Misteri"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Campana de l'escola"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Brillant"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Formigueig"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Joguines"
+
+msgid "Lap %i"
+msgstr "Volta %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Gil Forcada\n"
+"Joan Mas Lloret\n"
+"Victor Dargallo"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Rellotges de tot el món, a més d'alarmes, de cronòmetres i de temporitzadors"
+
+msgid "Print version information and exit"
+msgstr "Mostra la informació de la versió i surt"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Afegeix ubicació"
+
+msgid "Edit Alarm"
+msgstr "Edita l'alarma"
+
+msgid "_Done"
+msgstr "_Fet"
+
+msgid "Alarm"
+msgstr "Alarma"
+
+msgid "Stop"
+msgstr "Atura"
+
+msgid "Snooze"
+msgstr "Posposa"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "S'ha establert l'alarma per a %s a partir d'ara"
+
+msgid "Time is up!"
+msgstr "S'ha acabat el temps!"
+
+msgid "Timer countdown finished"
+msgstr "S'ha acabat el compte enrere"
+
+msgid "_Pause"
+msgstr "_Pausa"
+
+msgid "_Lap"
+msgstr "Vo_lta"
+
+msgid "R_esume"
+msgstr "R_eprèn"
+
+msgid "_Clear"
+msgstr "_Neteja"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Obre el menú"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Ves a la secció següent"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Ves a la secció anterior"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Ves a la secció món"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Ves a la secció alarma"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Ves a la secció del cronòmetre"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Ves a la secció del temporitzador"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Rellotges del món"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Afegeix un rellotge del món"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Alarma"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Afegeix una alarma"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Cronòmetre"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Reinicia"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Temporitzador"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Fes una pausa de tot"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Temporitzador nou"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "temps;temporitzador;alarma;rellotge global;cronòmetre;zona horària;"
+
+msgid "Keep track of time"
+msgstr "Fes un seguiment del temps"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Una aplicació de rellotge senzilla i elegant. Inclou rellotges del món, alarmes, cronòmetre, i temporitzadors."
+
+msgid "Show the time in different cities around the world"
+msgstr "Mostra el temps de diferents ciutats d'arreu del món"
+
+msgid "Set alarms to wake you up"
+msgstr "Establiu alarmes per a despertar-vos"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Mesureu el temps emprat amb un cronòmetre precís"
+
+msgid "Set timers to properly cook your food"
+msgstr "Establiu els temporitzadors per a cuinar el vostre menjar adequadament"
+
+msgid "Configured world clocks"
+msgstr "Rellotges globals configurats"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Alarmes configurades"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Temporitzadors configurats"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Estat del quadre"
+
+msgid "Current clock panel."
+msgstr "Quadre de rellotge actual."
+
+msgid "Window width and height"
+msgstr "Amplada i alçada de la finestra"
+
+msgid "Width and height of the window."
+msgstr "L'amplada i l'alçada de la finestra."
+
+msgid "Window maximized"
+msgstr "Finestra maximitzada"
+
+msgid "Whether the window is maximized."
+msgstr "Si la finestra està maximitzada."

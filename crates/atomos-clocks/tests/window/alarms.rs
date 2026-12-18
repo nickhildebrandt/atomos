@@ -1,0 +1,1051 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The alarms: the dialog that sets one up or edits it, the day picker and
+//! the sound chooser, the rows and their switches, the ringing page, the
+//! notification's actions, the toast that says when an alarm rings, and
+//! what the settings keep -- on the fixed clock, moved by the tests.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_clocks::alarm_face::AlarmFace;
+use atomos_clocks::alarm_item::AlarmItem;
+use atomos_clocks::alarm_row::AlarmRow;
+use atomos_clocks::alarm_setup::AlarmSetup;
+use atomos_clocks::bell::Bell;
+use atomos_clocks::clock::Clock;
+use atomos_clocks::day_picker_row::DayPickerRow;
+use atomos_clocks::panel::Panel;
+use atomos_clocks::records;
+use atomos_clocks::ringing_panel::RingingPanel;
+use atomos_clocks::settings::keys as setting;
+use atomos_clocks::sound_chooser::SoundChooser;
+use atomos_clocks::sound_item::SoundItem;
+use atomos_clocks::sound_row::SoundRow;
+use atomos_clocks::window::Window;
+use atomos_clocks_model::alarm::{self, Alarm, State};
+use atomos_clocks_model::clock_face::Period;
+use atomos_clocks_model::record::{self, Record, Value};
+use atomos_clocks_model::sound::Sound;
+use atomos_clocks_model::weekdays::Weekdays;
+use atomos_clocks_model::{TimeZone, Timestamp, Weekday};
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::picture;
+
+use crate::{
+    MINUTE, SECOND, START, act, clock, dialog, fresh_settings, looks, of_type, part, registered,
+    said, settled, test, window_with,
+};
+
+/// The tests of the alarms.
+pub(crate) fn alarm_tests() -> Vec<Test> {
+    vec![
+        test(
+            "a_new_alarm_is_set_up_added_kept_and_toasted",
+            set_up_and_added,
+        ),
+        test(
+            "the_sound_chooser_plays_stops_and_names_its_sounds",
+            sounds_chosen,
+        ),
+        test(
+            "the_twelve_hour_format_shows_and_toggles_the_half_of_the_day",
+            twelve_hour,
+        ),
+        test(
+            "a_time_another_alarm_takes_on_some_day_is_refused",
+            taken_times,
+        ),
+        test(
+            "an_alarm_is_edited_cancelled_and_removed_through_its_dialog",
+            edited_and_removed,
+        ),
+        test(
+            "the_switch_turns_an_alarm_off_and_on_and_the_toast_follows",
+            switched,
+        ),
+        test(
+            "an_alarm_rings_is_snoozed_and_stopped_from_the_application",
+            rings_snoozed_stopped,
+        ),
+        test("an_unanswered_alarm_is_missed_and_said_so", missed),
+        test(
+            "a_removed_ringing_alarm_stops_and_leaves_its_page",
+            removed_while_ringing,
+        ),
+        test(
+            "two_alarms_ringing_keep_the_page_until_both_are_answered",
+            two_ringing,
+        ),
+        test("a_waiting_alarm_follows_a_new_zone", rezoned),
+        test(
+            "the_alarm_list_shows_active_repeating_off_and_missed_alarms",
+            listed,
+        ),
+        test("a_record_that_does_not_read_is_left_out", unread_records),
+        test("a_silent_alarm_rings_without_a_bell", silent),
+        test(
+            "a_face_outside_a_window_or_unattached_does_nothing_amiss",
+            face_alone,
+        ),
+        test("the_day_picker_orders_names_and_counts_days", day_picker),
+        test("a_bell_that_cannot_ring_says_so_and_stops", bell_failing),
+        test("the_ringing_page_is_drawn_and_named", ringing_drawn),
+        test("a_row_made_without_an_item_shows_nothing", rows_alone),
+        test(
+            "a_face_outside_a_window_rings_without_notifying",
+            rings_outside_a_window,
+        ),
+        test("a_row_gone_leaves_its_alarm_unwatched", row_gone),
+        test("an_alarm_edited_takes_its_place_anew", resorted),
+    ]
+}
+
+/// A window on `clock` showing the alarms, its settings fresh.
+fn alarm_window(clock: &Clock) -> Window {
+    let settings = fresh_settings();
+    settings
+        .set_string(setting::PANEL, "alarm")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window_with(clock, &settings)
+}
+
+/// An alarm at a time, named, set to ring from the clock's time.
+fn set(clock: &Clock, hour: u8, minute: u8, name: &str) -> Alarm {
+    let mut alarm = Alarm::new(alarm::new_id(), hour, minute);
+    name.clone_into(&mut alarm.name);
+    alarm.reset(&clock.now());
+    alarm
+}
+
+/// Adds an alarm to the face, as the dialog does, and returns its item.
+fn alarm_added(face: &AlarmFace, alarm: Alarm) -> AlarmItem {
+    let identifier = alarm.id.clone();
+    face.add(alarm);
+    settled();
+    face.item(&identifier)
+        .unwrap_or_else(|| panic!("the alarm {identifier} was not added"))
+}
+
+/// The row of an alarm.
+fn row_of_alarm(window: &Window, item: &AlarmItem) -> AlarmRow {
+    of_type::<AlarmRow>(window)
+        .into_iter()
+        .find(|row| row.item().as_ref() == Some(item))
+        .unwrap_or_else(|| panic!("no row of {}", item.identifier()))
+}
+
+/// A time as the clocks write it in the 24-hour format.
+fn written(hour: u8, minute: u8) -> String {
+    format!("{hour:02}\u{200e}\u{2236}{minute:02}")
+}
+
+/// The window, its dialog laid out and drawn, held to the goldens of
+/// `topic`: the window's picture, the dialog's tree.
+fn looks_with_dialog(window: &Window, topic: &str) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    looks(window, topic);
+}
+
+/// A window on `clock` showing the alarms, the settings holding `records`.
+fn window_of_records(clock: &Clock, records: &[Record]) -> Window {
+    let settings = fresh_settings();
+    settings
+        .set_string(setting::PANEL, "alarm")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settings
+        .set_value(setting::ALARMS, &records::written(records))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window_with(clock, &settings)
+}
+
+/// The new alarm's dialog, opened by `win.new`.
+fn new_dialog(window: &Window) -> AlarmSetup {
+    act(window, "win.new", None);
+    dialog::<AlarmSetup>(window)
+}
+
+/// The sound chooser page of a dialog.
+fn chooser_of(setup: &AlarmSetup) -> SoundChooser {
+    of_type::<adw::NavigationView>(setup)
+        .first()
+        .and_then(|view| view.find_page("sound-chooser"))
+        .and_downcast::<SoundChooser>()
+        .unwrap_or_else(|| panic!("no sound chooser"))
+}
+
+/// The application's action `name` on an alarm, as its notification's
+/// buttons activate it.
+fn answer(name: &str, item: &AlarmItem) {
+    registered().activate_action(name, Some(&item.identifier().to_variant()));
+    settled();
+}
+
+/// The settings as they are now, not reset.
+fn current_settings() -> gio::Settings {
+    gio::Settings::new(atomos_clocks::settings::SCHEMA)
+}
+
+/// The alarms the settings keep.
+fn kept_alarms(settings: &gio::Settings) -> Vec<Alarm> {
+    records::read(&settings.value(setting::ALARMS))
+        .iter()
+        .map(|record| record::alarm(record).unwrap_or_else(|error| panic!("{}", said(&error))))
+        .collect()
+}
+
+/// The dialog of a new alarm: its fields filled and added; the alarm is
+/// on the list, in the settings, and the toast says when it rings.
+fn set_up_and_added() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let settings = current_settings();
+    let setup = new_dialog(&window);
+    assert_eq!(setup.title(), "New Alarm");
+    assert!(!part::<adw::PreferencesGroup>(&setup, "delete_group").is_visible());
+    assert_eq!(
+        setup.period(),
+        None,
+        "the 24-hour format has no half of the day"
+    );
+    // A new alarm starts at the clock's time.
+    let hours = part::<gtk::SpinButton>(&setup, "h_spinbutton");
+    let minutes = part::<gtk::SpinButton>(&setup, "m_spinbutton");
+    assert_eq!((hours.value_as_int(), minutes.value_as_int()), (9, 41));
+    assert_eq!(hours.text(), "09");
+    looks_with_dialog(&window, "alarm-setup");
+    hours.set_value(11.0);
+    minutes.set_value(30.0);
+    assert_eq!(minutes.text(), "30");
+    let picker = part::<DayPickerRow>(&setup, "repeats");
+    for (day, toggle) in picker.toggles() {
+        if matches!(day, Weekday::Monday | Weekday::Friday) {
+            toggle.set_active(true);
+        }
+    }
+    part::<adw::EntryRow>(&setup, "name_entry").set_text("Wake");
+    part::<adw::ComboRow>(&setup, "ring_duration").set_selected(2);
+    part::<adw::ComboRow>(&setup, "snooze_duration").set_selected(0);
+    chooser_of(&setup).set_sound("bird");
+    settled();
+    assert!(!setup.is_taken());
+    act(&setup, "setup.toggle-period", None);
+    assert_eq!(
+        setup.period(),
+        None,
+        "the 24-hour format has no half to toggle"
+    );
+    act(&setup, "setup.add", None);
+    assert!(window.visible_dialog().is_none(), "the dialog closes");
+    let face = window.alarm();
+    let items = face.alarms();
+    assert_eq!(items.len(), 1);
+    let item = &items[0];
+    let alarm = item.alarm();
+    assert_eq!((alarm.hour, alarm.minute), (11, 30));
+    assert_eq!(alarm.name, "Wake");
+    assert_eq!(
+        alarm.days,
+        Weekdays::NONE
+            .with(Weekday::Monday, true)
+            .with(Weekday::Friday, true)
+    );
+    assert_eq!((alarm.ring_minutes, alarm.snooze_minutes), (10, 1));
+    assert_eq!(alarm.sound, Sound::Bird);
+    assert!(item.active());
+    assert_eq!(item.time_label(), written(11, 30));
+    assert_eq!(item.days_label(), "Mon, Fri");
+    assert!(item.repeating());
+    assert_eq!(item.title(), "Wake");
+    assert!(item.titled());
+    // Tuesday 09:41 to Friday 11:30.
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 3 days, 1 hour, 49 minutes from now")
+    );
+    assert_eq!(kept_alarms(&settings), vec![alarm]);
+    window.destroy();
+}
+
+/// The chooser: silence first, then the sounds by their names; choosing
+/// plays, choosing again stops and plays again, silence plays nothing,
+/// and leaving the page stops the preview. The dialog's row names the
+/// sound chosen.
+fn sounds_chosen() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let setup = new_dialog(&window);
+    let chooser = chooser_of(&setup);
+    let items = chooser.items();
+    assert_eq!(items.len(), Sound::ALL.len());
+    assert_eq!(items[0].sound(), Sound::Silent);
+    let labels: Vec<String> = items[1..].iter().map(SoundItem::label).collect();
+    let mut sorted = labels.clone();
+    sorted.sort();
+    assert_eq!(labels, sorted, "the sounds are in the order of their names");
+    assert_eq!(chooser.chosen(), Sound::Toys, "a new alarm's sound");
+    let sound_label = part::<gtk::Label>(&setup, "sound_label");
+    assert_eq!(sound_label.label(), "Toys");
+    WidgetExt::activate(&part::<adw::ActionRow>(&setup, "sound_row"));
+    settled();
+    looks_with_dialog(&window, "alarm-sounds");
+    let item = |word: &str| {
+        chooser
+            .items()
+            .into_iter()
+            .find(|item| item.word() == word)
+            .unwrap_or_else(|| panic!("no {word}"))
+    };
+    let row = |word: &str| {
+        of_type::<SoundRow>(&chooser)
+            .into_iter()
+            .find(|row| row.item().is_some_and(|item| item.word() == word))
+            .unwrap_or_else(|| panic!("no row of {word}"))
+    };
+    act(&row("bird"), "sound.choose", Some(&"bird".to_variant()));
+    assert_eq!(chooser.chosen(), Sound::Bird);
+    assert!(item("bird").selected() && item("bird").ringing());
+    assert!(!item("toys").selected() && !item("toys").ringing());
+    assert_eq!(sound_label.label(), "Bird");
+    let bird_row = row("bird");
+    assert!(gtk::test_accessible_has_state(
+        &bird_row,
+        gtk::AccessibleState::Checked
+    ));
+    assert!(gtk::test_accessible_has_state(
+        &bird_row,
+        gtk::AccessibleState::Selected
+    ));
+    // Again: the preview stops; once more: it plays.
+    chooser.choose("bird");
+    assert!(item("bird").selected() && !item("bird").ringing());
+    chooser.choose("bird");
+    assert!(item("bird").ringing());
+    chooser.choose("silent");
+    assert!(item("silent").selected() && !item("silent").ringing());
+    assert_eq!(sound_label.label(), "Silent");
+    assert!(!gtk::test_accessible_has_state(
+        &bird_row,
+        gtk::AccessibleState::Checked
+    ));
+    chooser.choose("sonar");
+    assert!(item("sonar").ringing());
+    // Leaving the page stops the preview.
+    of_type::<adw::NavigationView>(&setup)[0].pop();
+    settled();
+    assert!(!item("sonar").ringing());
+    assert_eq!(chooser.chosen(), Sound::Sonar);
+    // An unknown word is the default sound.
+    chooser.set_sound("nothing");
+    assert_eq!(chooser.chosen(), Sound::default());
+    act(&setup, "setup.cancel", None);
+    assert!(
+        window.alarm().alarms().is_empty(),
+        "a cancelled dialog adds nothing"
+    );
+    window.destroy();
+}
+
+/// The 12-hour format: the hour from 1 to 12, the toggle of the half of
+/// the day, and the rows' times with their half.
+fn twelve_hour() {
+    let clock = clock();
+    let window = window_of_records(
+        &clock,
+        &[record_of(
+            21,
+            5,
+            "",
+            Weekdays::NONE,
+            Some(START + 11 * 3600 + 24 * 60),
+        )],
+    );
+    let face = window.alarm();
+    let item = face.alarms().remove(0);
+    clock.set_twelve_hour(true);
+    settled();
+    assert_eq!(item.time_label(), "09\u{200e}\u{2236}05\u{2009}PM");
+    let setup = new_dialog(&window);
+    assert_eq!(setup.period(), Some(Period::Am));
+    let hours = part::<gtk::SpinButton>(&setup, "h_spinbutton");
+    assert_eq!(hours.value_as_int(), 9);
+    assert!(part::<gtk::Button>(&setup, "period_button").is_visible());
+    let stack = part::<gtk::Stack>(&setup, "period_stack");
+    assert_eq!(stack.visible_child_name().as_deref(), Some("am"));
+    assert_eq!(part::<gtk::Label>(&setup, "am_label").label(), "AM");
+    assert_eq!(part::<gtk::Label>(&setup, "pm_label").label(), "PM");
+    looks_with_dialog(&window, "alarm-setup-12h");
+    act(&setup, "setup.toggle-period", None);
+    assert_eq!(setup.period(), Some(Period::Pm));
+    assert_eq!(stack.visible_child_name().as_deref(), Some("pm"));
+    assert_eq!(setup.alarm().hour, 21);
+    act(&setup, "setup.toggle-period", None);
+    assert_eq!(setup.alarm().hour, 9);
+    hours.set_value(12.0);
+    assert_eq!(setup.alarm().hour, 0, "12 AM is midnight");
+    act(&setup, "setup.cancel", None);
+    // Editing an alarm of the afternoon shows its half.
+    let editing = face
+        .edit(&item.identifier())
+        .unwrap_or_else(|| panic!("no dialog"));
+    settled();
+    assert_eq!(editing.period(), Some(Period::Pm));
+    act(&editing, "setup.cancel", None);
+    clock.set_twelve_hour(false);
+    settled();
+    assert_eq!(item.time_label(), written(21, 5));
+    window.destroy();
+}
+
+/// A time another alarm rings at on a day of the new one's is refused, by
+/// the banner and an insensitive "Add" (F17); other days are not.
+fn taken_times() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let face = window.alarm();
+    let mut monday = set(&clock, 10, 0, "Monday");
+    monday.days = Weekdays::NONE.with(Weekday::Monday, true);
+    monday.reset(&clock.now());
+    let item = alarm_added(&face, monday);
+    let setup = new_dialog(&window);
+    let banner = part::<adw::Banner>(&setup, "banner");
+    assert!(!banner.is_revealed(), "09:41 is free");
+    part::<gtk::SpinButton>(&setup, "h_spinbutton").set_value(10.0);
+    part::<gtk::SpinButton>(&setup, "m_spinbutton").set_value(0.0);
+    // An alarm that rings once rings on any day: Monday's too.
+    assert!(setup.is_taken());
+    assert!(banner.is_revealed());
+    assert!(!part::<gtk::Button>(&setup, "ok_button").is_sensitive());
+    let picker = part::<DayPickerRow>(&setup, "repeats");
+    let toggle = |wanted: Weekday| {
+        picker
+            .toggles()
+            .into_iter()
+            .find(|(day, _)| *day == wanted)
+            .map_or_else(|| panic!("no toggle"), |(_, toggle)| toggle)
+    };
+    toggle(Weekday::Tuesday).set_active(true);
+    settled();
+    assert!(!setup.is_taken(), "Tuesdays are free");
+    assert!(!banner.is_revealed());
+    assert!(part::<gtk::Button>(&setup, "ok_button").is_sensitive());
+    toggle(Weekday::Monday).set_active(true);
+    settled();
+    assert!(setup.is_taken());
+    // The name changes nothing, but is checked as upstream checks it.
+    part::<adw::EntryRow>(&setup, "name_entry").set_text("Again");
+    settled();
+    assert!(setup.is_taken());
+    act(&setup, "setup.cancel", None);
+    // Editing the alarm itself does not refuse its own time.
+    let editing = face
+        .edit(&item.identifier())
+        .unwrap_or_else(|| panic!("no dialog"));
+    settled();
+    assert!(!editing.is_taken());
+    // Switched off, it takes no time.
+    act(&editing, "setup.cancel", None);
+    item.set_active(false);
+    let setup = new_dialog(&window);
+    part::<gtk::SpinButton>(&setup, "h_spinbutton").set_value(10.0);
+    part::<gtk::SpinButton>(&setup, "m_spinbutton").set_value(0.0);
+    assert!(!setup.is_taken());
+    act(&setup, "setup.cancel", None);
+    window.destroy();
+}
+
+/// The row edits its alarm: the edit dialog says so, keeps the edit and
+/// sets the alarm on; cancelled it changes nothing; "Remove Alarm"
+/// removes it from the list and the settings.
+fn edited_and_removed() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let settings = current_settings();
+    let face = window.alarm();
+    let item = alarm_added(&face, set(&clock, 10, 0, "Tea"));
+    item.set_active(false);
+    settled();
+    let row = row_of_alarm(&window, &item);
+    WidgetExt::activate(&row);
+    settled();
+    let setup = dialog::<AlarmSetup>(&window);
+    assert_eq!(setup.title(), "Edit Alarm");
+    assert_eq!(
+        part::<gtk::Button>(&setup, "ok_button").label().as_deref(),
+        Some("_Done")
+    );
+    assert!(part::<adw::PreferencesGroup>(&setup, "delete_group").is_visible());
+    assert_eq!(part::<adw::EntryRow>(&setup, "name_entry").text(), "Tea");
+    part::<gtk::SpinButton>(&setup, "m_spinbutton").set_value(15.0);
+    act(&setup, "setup.cancel", None);
+    assert_eq!(item.alarm().minute, 0, "cancelled, nothing changes");
+    let setup = face
+        .edit(&item.identifier())
+        .unwrap_or_else(|| panic!("no dialog"));
+    settled();
+    part::<gtk::SpinButton>(&setup, "m_spinbutton").set_value(15.0);
+    part::<adw::EntryRow>(&setup, "name_entry").set_text("Coffee");
+    act(&setup, "setup.add", None);
+    let alarm = item.alarm();
+    assert_eq!(
+        (alarm.hour, alarm.minute, alarm.name.as_str()),
+        (10, 15, "Coffee")
+    );
+    assert!(item.active(), "an edited alarm is on");
+    assert_eq!(item.name(), "Coffee");
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 34 minutes from now")
+    );
+    assert_eq!(kept_alarms(&settings), vec![alarm]);
+    let setup = face
+        .edit(&item.identifier())
+        .unwrap_or_else(|| panic!("no dialog"));
+    settled();
+    act(&setup, "setup.remove", None);
+    assert!(window.visible_dialog().is_none());
+    assert_eq!(face.alarms(), Vec::<AlarmItem>::new());
+    assert_eq!(kept_alarms(&settings), Vec::<Alarm>::new());
+    assert!(face.edit("nothing").is_none(), "no alarm, no dialog");
+    window.destroy();
+}
+
+/// The switch: off, the alarm keeps no ring time and its toast goes; on, it
+/// is set again and toasted. Another alarm's toast stays.
+fn switched() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let settings = current_settings();
+    let face = window.alarm();
+    let first = alarm_added(&face, set(&clock, 10, 0, ""));
+    let row = row_of_alarm(&window, &first);
+    assert!(row.has_css_class("active"));
+    let switch = part::<gtk::Switch>(&row, "toggle");
+    assert!(switch.is_active());
+    switch.set_active(false);
+    settled();
+    assert!(!first.active());
+    assert!(!row.has_css_class("active"));
+    assert_eq!(face.toast_title(), None, "its toast is dismissed");
+    assert_eq!(kept_alarms(&settings)[0].ring_time(), None);
+    switch.set_active(true);
+    settled();
+    assert!(first.active());
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 19 minutes from now")
+    );
+    let second = alarm_added(&face, set(&clock, 11, 0, ""));
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 1 hour, 19 minutes from now")
+    );
+    first.set_active(false);
+    settled();
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 1 hour, 19 minutes from now"),
+        "another alarm's toast stays"
+    );
+    // The rows are sorted by their times.
+    let rows = of_type::<AlarmRow>(&window);
+    assert_eq!(rows[0].item(), Some(first.clone()));
+    assert_eq!(rows[1].item(), Some(second.clone()));
+    // The delete button removes the alarm.
+    part::<gtk::Button>(&row_of_alarm(&window, &second), "delete_button").emit_clicked();
+    settled();
+    assert_eq!(face.alarms(), vec![first]);
+    window.destroy();
+}
+
+/// At its time an alarm rings: the ringing page, the bell, the window's
+/// title; snoozed from the application it rings again ten minutes later,
+/// its title saying so; stopped, a one-time alarm is off.
+fn rings_snoozed_stopped() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    window.set_page("world");
+    let face = window.alarm();
+    let item = alarm_added(&face, set(&clock, 9, 45, "Tea"));
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 4 minutes from now")
+    );
+    clock.advance(MINUTE * 4);
+    settled();
+    assert!(item.ringing());
+    assert!(item.is_belling());
+    assert_eq!(window.page(), "ringing");
+    assert_eq!(
+        window.panel(),
+        Panel::Alarm,
+        "the alarms are shown under it"
+    );
+    assert_eq!(window.title().as_deref(), Some("Alarm"));
+    assert!(
+        !window.is_deletable(),
+        "a ringing alarm cannot be closed away"
+    );
+    let panel = of_type::<RingingPanel>(&window)
+        .pop()
+        .unwrap_or_else(|| panic!("no ringing page"));
+    assert_eq!(panel.item().as_ref(), Some(&item));
+    assert_eq!(part::<gtk::Label>(&panel, "title_label").label(), "Tea");
+    assert_eq!(
+        part::<gtk::Label>(&panel, "time_label").label(),
+        written(9, 45)
+    );
+    let stop = part::<gtk::Button>(&panel, "stop_button");
+    assert_eq!(stop.action_name().as_deref(), Some("app.stop-alarm"));
+    assert_eq!(
+        stop.action_target_value(),
+        Some(item.identifier().to_variant())
+    );
+    answer("snooze-alarm", &item);
+    assert!(item.snoozing());
+    assert!(!item.is_belling());
+    assert_eq!(window.page(), "main");
+    assert_eq!(
+        item.title(),
+        format!("Tea: Snoozed until {}", written(9, 55))
+    );
+    assert_eq!(
+        face.toast_title().as_deref(),
+        Some("Alarm set for 10 minutes from now")
+    );
+    assert_eq!(panel.item(), None);
+    assert_eq!(stop.action_name(), None, "no alarm, no action");
+    clock.advance(MINUTE * 10);
+    settled();
+    assert!(item.ringing());
+    assert_eq!(window.page(), "ringing");
+    assert_eq!(
+        part::<gtk::Label>(&panel, "time_label").label(),
+        written(9, 45),
+        "the page names the set time, as upstream's, after a snooze too"
+    );
+    answer("stop-alarm", &item);
+    assert!(!item.ringing() && !item.active());
+    assert_eq!(item.alarm().state(), State::Ready);
+    assert_eq!(item.title(), "Tea");
+    assert_eq!(window.page(), "main");
+    // An unnamed snoozed alarm.
+    let unnamed = alarm_added(&face, set(&clock, 10, 0, ""));
+    clock.advance(MINUTE * 5);
+    settled();
+    assert!(unnamed.ringing());
+    face.snooze(&unnamed.identifier());
+    settled();
+    assert_eq!(
+        unnamed.title(),
+        format!("Snoozed until {}", written(10, 10))
+    );
+    // An identifier of no alarm is no answer.
+    face.stop("nothing");
+    face.snooze("nothing");
+    registered().activate_action("stop-alarm", Some(&"nothing".to_variant()));
+    settled();
+    assert!(unnamed.snoozing());
+    window.destroy();
+}
+
+/// Unanswered for its minutes, an alarm is missed: its title says so, in
+/// the error style, and the row is invalid for assistive technologies;
+/// switched on again it is not.
+fn missed() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let face = window.alarm();
+    let named = alarm_added(&face, set(&clock, 9, 42, "Tea"));
+    let unnamed = alarm_added(&face, set(&clock, 9, 42, ""));
+    clock.advance(MINUTE);
+    settled();
+    assert!(named.ringing() && unnamed.ringing());
+    clock.advance(MINUTE * 5);
+    settled();
+    assert!(named.missed() && !named.ringing() && !named.active());
+    assert_eq!(named.title(), "Alarm Tea was missed");
+    assert_eq!(unnamed.title(), "Alarm was missed");
+    assert_eq!(window.page(), "main");
+    let row = row_of_alarm(&window, &named);
+    let title = part::<gtk::Label>(&row, "title");
+    assert!(title.has_css_class("error"));
+    assert!(gtk::test_accessible_has_state(
+        &row,
+        gtk::AccessibleState::Invalid
+    ));
+    named.set_active(true);
+    settled();
+    assert!(!named.missed());
+    assert!(!title.has_css_class("error"));
+    assert!(!gtk::test_accessible_has_state(
+        &row,
+        gtk::AccessibleState::Invalid
+    ));
+    window.destroy();
+}
+
+/// Removing an alarm while it rings stops its bell and leaves the ringing
+/// page (F15, F18).
+fn removed_while_ringing() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let face = window.alarm();
+    let item = alarm_added(&face, set(&clock, 9, 45, ""));
+    clock.advance(MINUTE * 4);
+    settled();
+    assert!(item.is_belling());
+    assert_eq!(window.page(), "ringing");
+    act(&face, "alarm.remove", Some(&item.identifier().to_variant()));
+    assert!(!item.is_belling());
+    assert!(!item.ringing());
+    assert_eq!(window.page(), "main");
+    assert_eq!(face.alarms(), Vec::<AlarmItem>::new());
+    face.remove("nothing");
+    window.destroy();
+}
+
+/// Two alarms ringing at once: stopping the first shows the second; the
+/// page leaves with the last.
+fn two_ringing() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let face = window.alarm();
+    let first = alarm_added(&face, set(&clock, 9, 45, "First"));
+    let second = alarm_added(&face, set(&clock, 9, 45, "Second"));
+    clock.advance(MINUTE * 4);
+    settled();
+    assert!(first.ringing() && second.ringing());
+    let panel = of_type::<RingingPanel>(&window)
+        .pop()
+        .unwrap_or_else(|| panic!("no ringing page"));
+    let shown = panel.item().unwrap_or_else(|| panic!("no alarm shown"));
+    let other = if shown == first { &second } else { &first };
+    answer("stop-alarm", &shown);
+    assert_eq!(window.page(), "ringing");
+    assert_eq!(panel.item().as_ref(), Some(other));
+    answer("stop-alarm", other);
+    assert_eq!(window.page(), "main");
+    window.destroy();
+}
+
+/// A zone change sets a waiting alarm for its wall-clock time in the new
+/// zone (F6).
+fn rezoned() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let face = window.alarm();
+    let item = alarm_added(&face, set(&clock, 10, 0, ""));
+    let at = |text: &str| {
+        text.parse::<Timestamp>()
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    assert_eq!(item.alarm().ring_time(), Some(at("2024-03-05T09:00:00Z")));
+    clock.set_zone(
+        TimeZone::get("Europe/London").unwrap_or_else(|error| panic!("{}", said(&error))),
+    );
+    settled();
+    assert_eq!(item.alarm().ring_time(), Some(at("2024-03-05T10:00:00Z")));
+    assert_eq!(item.time_label(), written(10, 0));
+    window.destroy();
+}
+
+/// A record of an alarm, at a time, with a ring time where it is on.
+fn record_of(hour: u8, minute: u8, name: &str, days: Weekdays, ring: Option<i64>) -> Record {
+    let mut alarm = Alarm::new(alarm::new_id(), hour, minute);
+    name.clone_into(&mut alarm.name);
+    alarm.days = days;
+    alarm.ring_minutes = 1;
+    alarm.restore(ring.map(|second| {
+        Timestamp::from_second(second).unwrap_or_else(|error| panic!("{}", said(&error)))
+    }));
+    record::alarm_record(&alarm)
+}
+
+/// The settings of a list: an alarm on, one repeating on weekdays, one
+/// off, and one whose minute passed while Clocks was closed.
+fn listed() {
+    let clock = clock();
+    let records = vec![
+        record_of(18, 0, "Gym", Weekdays::NONE, None),
+        record_of(
+            7,
+            30,
+            "Wake",
+            Weekdays::WORKDAYS,
+            Some(START + 22 * 3600 - 11 * 60),
+        ),
+        record_of(12, 15, "", Weekdays::NONE, Some(START + 2 * 3600 + 34 * 60)),
+        record_of(9, 30, "Call", Weekdays::NONE, Some(START - 11 * 60)),
+    ];
+    let window = window_of_records(&clock, &records);
+    let items = window.alarm().alarms();
+    assert_eq!(items.len(), 4);
+    assert!(!items[0].active() && !items[0].missed());
+    assert!(items[1].active() && items[1].repeating());
+    assert_eq!(items[1].days_label(), "Weekdays");
+    assert!(items[2].active() && !items[2].titled());
+    assert!(
+        items[3].missed(),
+        "its ringing ended while Clocks was closed"
+    );
+    assert_eq!(
+        window.alarm().toast_title(),
+        None,
+        "read alarms are not toasted"
+    );
+    looks(&window, "alarm-list");
+    window.destroy();
+}
+
+/// A record that does not read is left out; the others are read.
+fn unread_records() {
+    let clock = clock();
+    let settings = fresh_settings();
+    let mut broken = record_of(8, 0, "", Weekdays::NONE, None);
+    broken[0].1 = Value::Text("not an identifier".to_owned());
+    let records = vec![broken, record_of(8, 0, "Kept", Weekdays::NONE, None)];
+    settings
+        .set_value(setting::ALARMS, &records::written(&records))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_with(&clock, &settings);
+    let items = window.alarm().alarms();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].name(), "Kept");
+    window.destroy();
+}
+
+/// An alarm without a sound rings, silently.
+fn silent() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let mut alarm = set(&clock, 9, 42, "");
+    alarm.sound = Sound::Silent;
+    let item = alarm_added(&window.alarm(), alarm);
+    clock.advance(MINUTE);
+    settled();
+    assert!(item.ringing());
+    assert!(!item.is_belling());
+    item.stop();
+    settled();
+    window.destroy();
+}
+
+/// A face nobody attached knows no alarm and opens nothing; attached
+/// outside a window, it keeps its alarms but has nowhere to toast.
+fn face_alone() {
+    let face = glib::Object::new::<AlarmFace>();
+    let clock = clock();
+    face.add(set(&clock, 10, 0, ""));
+    assert_eq!(face.alarms(), Vec::<AlarmItem>::new());
+    assert!(face.item("nothing").is_none());
+    assert!(face.activate_new().is_none());
+    assert!(face.edit("nothing").is_none());
+    face.remove("nothing");
+    face.stop("nothing");
+    face.snooze("nothing");
+    assert_eq!(face.toast_title(), None);
+    let settings = fresh_settings();
+    face.attach(&clock, &settings);
+    let item = alarm_added(&face, set(&clock, 10, 0, ""));
+    assert_eq!(face.toast_title(), None, "outside a window, no toast");
+    let off = alarm_added(&face, Alarm::new(alarm::new_id(), 7, 0));
+    assert!(!off.active(), "an alarm added off waits for its switch");
+    assert_eq!(kept_alarms(&settings).len(), 2);
+    face.remove(&off.identifier());
+    assert!(item.conflicts(&set(&clock, 10, 0, "")));
+    assert!(!item.conflicts(&set(&clock, 10, 1, "")));
+    assert_eq!(kept_alarms(&settings).len(), 1);
+    // Ringing outside a window is said to whoever listens.
+    let rang = std::rc::Rc::new(std::cell::Cell::new(false));
+    face.connect_closure(
+        "ring",
+        false,
+        glib::closure_local!(
+            #[strong]
+            rang,
+            move |_: AlarmFace, _: AlarmItem| rang.set(true)
+        ),
+    );
+    clock.advance(MINUTE * 19);
+    settled();
+    assert!(rang.get());
+    item.silence();
+    assert!(!item.is_belling());
+    face.remove(&item.identifier());
+}
+
+/// The day picker: the toggles from the locale's first weekday, each with
+/// its letter, named by its day; a toggle counts its day.
+fn day_picker() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let setup = new_dialog(&window);
+    let picker = part::<DayPickerRow>(&setup, "repeats");
+    let toggles = picker.toggles();
+    let days: Vec<Weekday> = toggles.iter().map(|(day, _)| *day).collect();
+    assert_eq!(
+        days,
+        [
+            Weekday::Sunday,
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday
+        ]
+    );
+    let (_, sunday) = &toggles[0];
+    assert_eq!(sunday.label().as_deref(), Some("S"));
+    assert_eq!(sunday.tooltip_text().as_deref(), Some("Sunday"));
+    assert!(gtk::test_accessible_has_property(
+        sunday,
+        gtk::AccessibleProperty::Label
+    ));
+    let changes = std::rc::Rc::new(std::cell::Cell::new(0));
+    picker.connect_days_changed(glib::clone!(
+        #[strong]
+        changes,
+        move |_| changes.set(changes.get() + 1)
+    ));
+    sunday.set_active(true);
+    toggles[6].1.set_active(true);
+    settled();
+    assert_eq!(picker.days(), Weekdays::WEEKEND);
+    assert_eq!(changes.get(), 2);
+    sunday.set_active(false);
+    assert_eq!(picker.days(), Weekdays::NONE.with(Weekday::Saturday, true));
+    assert_eq!(setup.alarm().days, picker.days());
+    act(&setup, "setup.cancel", None);
+    window.destroy();
+}
+
+/// A bell of a sound the resource does not hold: the journal says the
+/// stream's error, and the bell stops all the same.
+fn bell_failing() {
+    let bell = Bell::new();
+    assert!(!bell.is_ringing());
+    bell.ring("no-such-sound.oga", false);
+    assert!(bell.is_ringing());
+    let deadline = Instant::now() + SECOND * 2;
+    let context = glib::MainContext::default();
+    while Instant::now() < deadline {
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    bell.stop();
+    assert!(!bell.is_ringing());
+    bell.ring("complete.oga", true);
+    assert!(bell.is_ringing());
+    drop(bell);
+}
+
+/// The ringing page as a person and a screen reader meet it.
+fn ringing_drawn() {
+    let clock = clock();
+    let window = window_of_records(
+        &clock,
+        &[record_of(
+            9,
+            42,
+            "Morning run",
+            Weekdays::NONE,
+            Some(START + 60),
+        )],
+    );
+    let item = window.alarm().alarms().remove(0);
+    clock.advance(MINUTE);
+    settled();
+    assert_eq!(window.page(), "ringing");
+    looks(&window, "alarm-ringing");
+    item.stop();
+    settled();
+    window.destroy();
+}
+
+/// An alarm whose time is edited takes its place in the list anew.
+fn resorted() {
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let face = window.alarm();
+    let eight = alarm_added(&face, set(&clock, 8, 0, "Eight"));
+    let ten = alarm_added(&face, set(&clock, 10, 0, "Ten"));
+    // The list's order, which the list box keeps apart from its
+    // children's.
+    let list = of_type::<gtk::ListBox>(&face).remove(0);
+    let order = || -> Vec<String> {
+        (0..)
+            .map_while(|index| list.row_at_index(index))
+            .filter_map(|row| row.downcast::<AlarmRow>().ok())
+            .filter_map(|row| row.item().map(|item| item.name()))
+            .collect()
+    };
+    assert_eq!(order(), ["Eight", "Ten"]);
+    ten.edit(&set(&clock, 6, 0, "Ten"));
+    settled();
+    assert_eq!(order(), ["Ten", "Eight"]);
+    eight.edit(&set(&clock, 9, 0, "Eight"));
+    settled();
+    assert_eq!(order(), ["Ten", "Eight"]);
+    window.destroy();
+}
+
+/// A row that is gone leaves no handler on its alarm: the list makes and
+/// drops rows as it is sorted and filtered.
+fn row_gone() {
+    let clock = clock();
+    let item = AlarmItem::new(set(&clock, 7, 0, ""), &clock);
+    let notify = glib::subclass::SignalId::lookup("notify", glib::Object::static_type())
+        .unwrap_or_else(|| panic!("no notify signal"));
+    let watched = |property: &str| {
+        glib::signal::signal_has_handler_pending(
+            &item,
+            notify,
+            Some(glib::Quark::from_str(property)),
+            true,
+        )
+    };
+    let row = AlarmRow::new(&item);
+    assert!(watched("missed"));
+    drop(row);
+    assert!(!watched("missed"));
+    assert!(!watched("active"));
+}
+
+/// A face outside a window has no application to notify through: its
+/// alarm rings, says so, and stops all the same.
+fn rings_outside_a_window() {
+    let clock = clock();
+    let face: AlarmFace = glib::Object::new();
+    face.attach(&clock, &fresh_settings());
+    let rung = Rc::new(Cell::new(0_u32));
+    let counted = rung.clone();
+    face.connect_closure(
+        "ring",
+        false,
+        glib::closure_local!(move |_: AlarmFace, _: AlarmItem| counted.set(counted.get() + 1)),
+    );
+    let item = alarm_added(&face, set(&clock, 9, 42, ""));
+    clock.advance(MINUTE);
+    settled();
+    assert!(item.ringing());
+    assert_eq!(rung.get(), 1, "the face says it rings");
+    face.stop(&item.identifier());
+    settled();
+    assert!(!item.ringing());
+    assert_eq!(rung.get(), 1);
+}
+
+/// A row made without its item, as a template would make it, binds
+/// nothing and shows nothing.
+fn rows_alone() {
+    let alarm_row = glib::Object::new::<AlarmRow>();
+    assert_eq!(alarm_row.item(), None);
+    assert!(!alarm_row.has_css_class("active"));
+    let sound_row = glib::Object::new::<SoundRow>();
+    assert_eq!(sound_row.item(), None);
+    assert_eq!(sound_row.action_name(), None);
+}

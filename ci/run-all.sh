@@ -368,6 +368,9 @@ stage_commit() {
 # is read as it ships rather than transliterated. Adding a path here is a
 # visible diff.
 LANGUAGE_ALLOWLIST=("crates/atomos-config/data/iso3166.tab")
+# The Clocks' places, written as libgweather writes them (decision 0121):
+# proper names, which libgweather's catalogue looks up by those very letters.
+LANGUAGE_ALLOWLIST+=("crates/atomos-clocks-model/data/locations.tsv")
 # A message catalogue is a translation by definition: atomos Desktop ships
 # every language (docs/desktop/rules.md section 9, decision 0105), so a
 # catalogue -- a desktop crate's po/<language>.po, or a test's catalogue
@@ -477,6 +480,7 @@ check_toolchain() {
 # One list, so that adding one is a visible diff here; the deps stage holds
 # it to the manifests and to what links them (ci/licence-boundary.py).
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
+GPL_CRATES+=(atomos-clocks atomos-clocks-model)
 
 # The crates of the atomos Desktop (§14, decision 0103): the GPL ones and
 # atomos's own Apache-2.0 kit and harness. Their programs run on
@@ -842,6 +846,8 @@ check_dependency_direction() {
         "atomos-desktop-testkit: atomos-gettext atomos-testkit"
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        "atomos-clocks-model: atomos-gettext"
+        "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -6223,6 +6229,17 @@ oracle_groups() {
         # test of a harness = false target, which runs whole in the crate's
         # general group and takes no filter.
         "atomos-calculator:/usr/bin/glib-compile-schemas"
+        # The tz database's own reader, which every zone of the Clocks' table
+        # of places is held to as jiff reads it (decision 0120); and
+        # libgweather's database, which the table is made from (decision
+        # 0121), a file and no program.
+        "atomos-clocks-model:/usr/bin/zdump"
+        "atomos-clocks-model:file=/usr/share/libgweather-4/Locations.xml:the_table_is_libgweather_s"
+        # The Clocks' settings schema and their bundle of icons and sounds,
+        # each compiled by GLib's compiler -- the bundle's SVG icons stripped
+        # by xmllint, as its list asks -- and held to the committed file the
+        # window tests read (decisions 0104 and 0122).
+        "atomos-clocks:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"

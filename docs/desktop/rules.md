@@ -144,6 +144,9 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
       de.ts13.atomos.<App>.metainfo.xml.in
       icons/hicolor/scalable/apps/de.ts13.atomos.<App>.svg
       icons/hicolor/symbolic/apps/de.ts13.atomos.<App>-symbolic.svg
+      resources/                  the app's own in-window icons and sounds,
+                                  their list, and the compiled GResource
+                                  (R10.3, decision 0122), where it has any
     po/
       atomos-<app>.pot  LINGUAS  untranslated.tsv  <language>.po ...
     src/
@@ -245,8 +248,10 @@ Model-View-ViewModel.)*
 - **R5.2** *(extends §3)* A template is embedded with
   `#[template(file = "../../data/ui/<name>.ui")]` in
   `src/<widget>/imp.rs` (R3.5): the path is `include_bytes!`'s underneath,
-  relative to the file that names it, and so tracked by cargo. There is no GResource, no resource
-  compiler and no build script (decision 0104).
+  relative to the file that names it, and so tracked by cargo. Templates
+  are not in a GResource, and there is no build script (decision 0104);
+  the one GResource an app may have holds its own icons and sounds, compiled
+  as a developer's step (R10.3, decision 0122).
 - **R5.3** Every interface opens `<interface domain="atomos-<app>">`, so
   that GtkBuilder translates it in the app's own domain, whatever another
   crate in the process binds.
@@ -435,7 +440,12 @@ Model-View-ViewModel.)*
 - **R10.3** Icons come from the Adwaita icon theme, which libadwaita requires
   anyway. The app's own icons are its two app icons, installed by the image
   as `de.ts13.atomos.<App>.svg` and `-symbolic.svg`. An icon of its own
-  inside the window is a reason to make a GResource and to amend this rule.
+  inside the window, where Adwaita has none, and a sound of its own are in
+  the app's one GResource *(decision 0122)*: listed in `data/resources/`,
+  compiled once by `glib-compile-resources` as a developer's step, committed,
+  embedded with `include_bytes!`, registered with `gio::resources_register`
+  and `IconTheme::add_resource_path`, and held to the compiler's output by an
+  oracle test, as R8.4's fixture is.
 
 ## 11. Accessibility
 

@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! An alarm and its state machine: `Alarm.Item` of
+//! `src/alarm-item.vala:45-383`, the title its row shows
+//! (`Alarm.Row.update`, `src/alarm-row.vala:76-118`) and the durations its
+//! dialog offers (`src/alarm-setup-dialog.vala:41-46`).
+//!
+//! An alarm is a wall-clock time, the days it repeats on and its settings;
+//! while it is on, its [`Schedule`] holds the instant it rings next and the
+//! state it is in: ready, ringing, snoozing, or missed when it rang
+//! unanswered. The program hands every change the wall clock, the current
+//! instant in the current zone, and the alarm says what follows.
+//!
+//! Where it departs from upstream (the porting specification, section 9):
+//!
+//! - an alarm is due at its ring time, not only after it (F14: upstream's
+//!   `now > ring_time` at the minute's tick rang a minute late), and its
+//!   ringing ends once its minutes have passed, not a tick later;
+//! - when the zone changes, an alarm that waits for its time is set again
+//!   from its wall-clock time ([`Alarm::rezoned`], F6, issue 375);
+//! - a second alarm conflicts only with one that would ring at the same
+//!   minute on some day ([`Alarm::conflicts`], F17, issue 367);
+//! - an alarm named "Alarm" is not taken for an unnamed one, upstream's
+//!   compatibility with releases before 3.36: there is no compatibility
+//!   before atomos 1.0.
+
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use jiff::civil::{Date, Time};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
+
+use crate::sound::Sound;
+use crate::text::{
+    FIFTEEN_MINUTES, FIVE_MINUTES, MISSED, MISSED_NAMED, Message, ONE_MINUTE, SNOOZED,
+    SNOOZED_NAMED, TEN_MINUTES, THIRTY_MINUTES, TWENTY_MINUTES, Text,
+};
+use crate::weekdays::Weekdays;
+
+/// The minutes an alarm may ring for, or snooze for, as its dialog offers
+/// them.
+pub const DURATIONS: [u8; 6] = [1, 5, 10, 15, 20, 30];
+
+/// A new alarm's snooze, in minutes (`snooze_minutes`'s default).
+pub const SNOOZE_MINUTES: u8 = 10;
+
+/// A new alarm's ringing, in minutes (`ring_minutes`'s default).
+pub const RING_MINUTES: u8 = 5;
+
+/// The label of one of [`DURATIONS`]; `None` for another number.
+#[must_use]
+pub fn duration_label(minutes: u8) -> Option<Message> {
+    match minutes {
+        1 => Some(ONE_MINUTE),
+        5 => Some(FIVE_MINUTES),
+        10 => Some(TEN_MINUTES),
+        15 => Some(FIFTEEN_MINUTES),
+        20 => Some(TWENTY_MINUTES),
+        30 => Some(THIRTY_MINUTES),
+        _ => None,
+    }
+}
+
+/// Where an alarm is in its ringing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum State {
+    /// It waits for its ring time, or is off.
+    #[default]
+    Ready,
+    /// It rings now.
+    Ringing,
+    /// It was snoozed, and rings again at its ring time.
+    Snoozing,
+    /// It rang unanswered until its ringing ended.
+    Missed,
+}
+
+/// When an alarm rings next, and where it is in its ringing: kept by the
+/// alarm's methods alone, so that an alarm that is off is always ready.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Schedule {
+    /// The instant it rings next; `None` while it is off.
+    ring_time: Option<Timestamp>,
+    /// Where it is in its ringing.
+    state: State,
+}
+
+/// An alarm: its settings, all public, and its schedule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Alarm {
+    /// The identifier that tells it from every other alarm, 32 hexadecimal
+    /// digits ([`new_id`]).
+    pub id: String,
+    /// Its name, possibly empty.
+    pub name: String,
+    /// The hour of the day it rings at, 0 to 23.
+    pub hour: u8,
+    /// The minute of the hour it rings at, 0 to 59.
+    pub minute: u8,
+    /// The days it repeats on; none for an alarm that rings once.
+    pub days: Weekdays,
+    /// How long a snooze lasts, in minutes, one of [`DURATIONS`].
+    pub snooze_minutes: u8,
+    /// How long it rings before it counts as missed, in minutes, one of
+    /// [`DURATIONS`].
+    pub ring_minutes: u8,
+    /// What it rings with.
+    pub sound: Sound,
+    /// When it rings next, and its state.
+    pub schedule: Schedule,
+}
+
+impl Alarm {
+    /// An alarm at a time -- an hour beyond 23 or a minute beyond 59 taken
+    /// as the last -- unnamed, ringing once, off, with upstream's defaults:
+    /// a snooze of ten minutes, five of ringing, and the sound `toys`.
+    #[must_use]
+    pub fn new(id: String, hour: u8, minute: u8) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            hour: hour.min(23),
+            minute: minute.min(59),
+            days: Weekdays::NONE,
+            snooze_minutes: SNOOZE_MINUTES,
+            ring_minutes: RING_MINUTES,
+            sound: Sound::default(),
+            schedule: Schedule::default(),
+        }
+    }
+
+    /// The wall-clock time it rings at.
+    #[must_use]
+    pub fn time(&self) -> Time {
+        let part = |value: u8, last: u8| i8::try_from(value.min(last)).unwrap_or_default();
+        jiff::civil::time(part(self.hour, 23), part(self.minute, 59), 0, 0)
+    }
+
+    /// The instant it rings next; `None` while it is off.
+    #[must_use]
+    pub fn ring_time(&self) -> Option<Timestamp> {
+        self.schedule.ring_time
+    }
+
+    /// Where it is in its ringing.
+    #[must_use]
+    pub fn state(&self) -> State {
+        self.schedule.state
+    }
+
+    /// Whether it is on.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.schedule.ring_time.is_some()
+    }
+
+    /// The first moment after `now` at its wall-clock time, in `now`'s
+    /// zone, on a day it repeats on, or on any day for an alarm without
+    /// days. A wall-clock time a change to daylight saving time skips is
+    /// moved forward by the gap, and one a change back repeats is its
+    /// first occurrence (jiff's `Disambiguation::Compatible`, as GLib's
+    /// `GDateTime` resolves them). At the end of the time jiff counts, where
+    /// no such moment exists, `now`.
+    #[must_use]
+    pub fn next_ring_time(&self, now: &ZonedDateTime) -> ZonedDateTime {
+        let time = self.time();
+        let mut date = now.date();
+        // A week and a day: the day after today's time has passed, and
+        // every weekday after it.
+        for _ in 0..=8 {
+            if let Some(candidate) = wall(date, time, now.time_zone())
+                && candidate.timestamp() > now.timestamp()
+                && (self.days.is_empty() || self.days.contains(date.weekday()))
+            {
+                return candidate;
+            }
+            match date.tomorrow() {
+                Ok(next) => date = next,
+                Err(_) => break,
+            }
+        }
+        now.clone()
+    }
+
+    /// Switches it on, ready for its next ring time, or off; an alarm
+    /// already so is left as it is (`active`'s setter).
+    pub fn set_active(&mut self, active: bool, now: &ZonedDateTime) {
+        if active == self.is_active() {
+            return;
+        }
+        self.schedule = Schedule {
+            ring_time: active.then(|| self.next_ring_time(now).timestamp()),
+            state: State::Ready,
+        };
+    }
+
+    /// After an edit: on, its ring time worked out anew, ready (`reset`).
+    pub fn reset(&mut self, now: &ZonedDateTime) {
+        self.schedule = Schedule {
+            ring_time: Some(self.next_ring_time(now).timestamp()),
+            state: State::Ready,
+        };
+    }
+
+    /// Snoozed: it rings again its snooze minutes after its ring time. An
+    /// alarm that is off stays off.
+    pub fn snooze(&mut self) {
+        if let Some(ring_time) = self.schedule.ring_time {
+            self.schedule = Schedule {
+                ring_time: Some(later(ring_time, self.snooze_minutes)),
+                state: State::Snoozing,
+            };
+        }
+    }
+
+    /// Stopped, answered or `missed`: an alarm that rings once is switched
+    /// off, a repeating one set for its next day; ready, or missed.
+    pub fn stop(&mut self, now: &ZonedDateTime, missed: bool) {
+        self.schedule = Schedule {
+            ring_time: (!self.days.is_empty()).then(|| self.next_ring_time(now).timestamp()),
+            state: if missed { State::Missed } else { State::Ready },
+        };
+    }
+
+    /// The state at `now`: an alarm that is on rings from its ring time
+    /// on, and counts as missed once its ring minutes have passed. Whether
+    /// its state changed.
+    pub fn tick(&mut self, now: &ZonedDateTime) -> bool {
+        let Some(ring_time) = self.schedule.ring_time else {
+            return false;
+        };
+        let last = self.schedule.state;
+        let at = now.timestamp();
+        if at >= later(ring_time, self.ring_minutes) {
+            self.stop(now, true);
+        } else if last != State::Ringing && at >= ring_time {
+            self.schedule.state = State::Ringing;
+        }
+        self.schedule.state != last
+    }
+
+    /// The zone changed: an alarm that waits for its ring time, ready or
+    /// missed, is set for its wall-clock time in the new zone, `now`'s; one
+    /// that rings or snoozes keeps its instant (F6).
+    pub fn rezoned(&mut self, now: &ZonedDateTime) {
+        if self.is_active() && matches!(self.schedule.state, State::Ready | State::Missed) {
+            self.schedule.ring_time = Some(self.next_ring_time(now).timestamp());
+        }
+    }
+
+    /// Whether the two would ring at the same minute on some day: both on,
+    /// at one time, on days that overlap, an alarm without days counting as
+    /// one of every day (F17).
+    #[must_use]
+    pub fn conflicts(&self, other: &Alarm) -> bool {
+        let days = |alarm: &Alarm| {
+            if alarm.days.is_empty() {
+                Weekdays::EVERY_DAY
+            } else {
+                alarm.days
+            }
+        };
+        self.is_active()
+            && other.is_active()
+            && self.time() == other.time()
+            && days(self).overlaps(days(other))
+    }
+
+    /// The ring time a record holds, ready: on with it, off without.
+    pub fn restore(&mut self, ring_time: Option<Timestamp>) {
+        self.schedule = Schedule {
+            ring_time,
+            state: State::Ready,
+        };
+    }
+}
+
+/// The instant a wall-clock time on a date is in a zone, a time in a gap
+/// or a fold resolved as `Compatible`; `None` beyond the times jiff counts.
+fn wall(date: Date, time: Time, zone: &TimeZone) -> Option<ZonedDateTime> {
+    zone.to_ambiguous_zoned_datetime(date.to_datetime(time))
+        .compatible()
+        .ok()
+}
+
+/// An instant some minutes later, the last instant jiff counts at most.
+fn later(at: Timestamp, minutes: u8) -> Timestamp {
+    at.saturating_add(SignedDuration::from_mins(i64::from(minutes)))
+        .unwrap_or(Timestamp::MAX)
+}
+
+/// The title of an alarm's row, as `Alarm.Row.update` writes it: its name,
+/// with the time it is snoozed until (`ring_time_text`, written by the
+/// program in the desktop's clock format) or that it was missed; `None`
+/// where there is nothing to show -- an unnamed alarm that is neither.
+#[must_use]
+pub fn row_title(alarm: &Alarm, ring_time_text: &str) -> Option<Text> {
+    let name = (!alarm.name.is_empty()).then(|| Text::Literal(alarm.name.clone()));
+    let time = Text::Literal(ring_time_text.to_owned());
+    match (alarm.state(), name) {
+        (State::Snoozing, Some(name)) => Some(Text::with(SNOOZED_NAMED, vec![name, time])),
+        (State::Snoozing, None) => Some(Text::with(SNOOZED, vec![time])),
+        (State::Missed, Some(name)) => Some(Text::with(MISSED_NAMED, vec![name])),
+        (State::Missed, None) => Some(Text::of(MISSED)),
+        (State::Ready | State::Ringing, name) => name,
+    }
+}
+
+/// The number of identifiers this process made so far.
+static IDENTIFIERS: AtomicU64 = AtomicU64::new(0);
+
+/// A new alarm's identifier: 128 bits as 32 lowercase hexadecimal digits,
+/// as upstream's `GLib.DBus.generate_guid` gave it.
+///
+/// The bits are two `SipHash` values of a count of this process's
+/// identifiers, each under the random keys of a new [`RandomState`], which
+/// the standard library draws from the operating system's randomness once
+/// per thread and steps for each state. The count makes every identifier
+/// of a process its own; the keys make two processes' unlikely to meet.
+/// An identifier tells one alarm from another and guards nothing, so it
+/// need not be unpredictable, only unique among a person's alarms -- the
+/// reason no cryptographic generator is asked.
+#[must_use]
+pub fn new_id() -> String {
+    let count = IDENTIFIERS.fetch_add(1, Ordering::Relaxed);
+    let half = |part: u64| {
+        let mut hasher = RandomState::new().build_hasher();
+        hasher.write_u64(part);
+        hasher.write_u64(count);
+        hasher.finish()
+    };
+    format!("{:016x}{:016x}", half(0), half(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::{Weekday, time};
+    use jiff::tz::TimeZone;
+    use jiff::{Timestamp, ZonedDateTime};
+
+    use super::{Alarm, DURATIONS, State, duration_label, later, new_id, row_title};
+    use crate::weekdays::Weekdays;
+
+    /// A moment in UTC, from its RFC 3339 text.
+    fn utc(text: &str) -> ZonedDateTime {
+        let instant: Timestamp = text
+            .parse()
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)));
+        instant.to_zoned_datetime(TimeZone::UTC)
+    }
+
+    #[test]
+    fn every_duration_has_its_label() {
+        for minutes in DURATIONS {
+            let label = duration_label(minutes).map(|message| message.identifier);
+            assert!(
+                label.is_some_and(|label| label.starts_with(&minutes.to_string())),
+                "{minutes}: {label:?}"
+            );
+        }
+        assert_eq!(duration_label(2), None);
+    }
+
+    #[test]
+    fn a_new_alarm_is_off_and_ready() {
+        let alarm = Alarm::new("a".to_owned(), 30, 70);
+        assert_eq!((alarm.hour, alarm.minute), (23, 59));
+        assert_eq!(alarm.time(), time(23, 59, 0, 0));
+        assert!(!alarm.is_active());
+        assert_eq!(alarm.state(), State::Ready);
+        assert_eq!(alarm.ring_time(), None);
+    }
+
+    #[test]
+    fn an_hour_set_out_of_range_reads_as_the_last() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        alarm.hour = 99;
+        alarm.minute = 99;
+        assert_eq!(alarm.time(), time(23, 59, 0, 0));
+    }
+
+    #[test]
+    fn a_one_time_alarm_rings_today_or_tomorrow() {
+        let alarm = Alarm::new("a".to_owned(), 7, 0);
+        let now = utc("2026-12-18T06:00:00Z");
+        assert_eq!(
+            alarm.next_ring_time(&now).timestamp().to_string(),
+            "2026-12-18T07:00:00Z"
+        );
+        let now = utc("2026-12-18T07:00:00Z");
+        assert_eq!(
+            alarm.next_ring_time(&now).timestamp().to_string(),
+            "2026-12-19T07:00:00Z",
+            "the very minute has passed"
+        );
+    }
+
+    #[test]
+    fn a_repeating_alarm_rings_on_its_next_day() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        alarm.days = Weekdays::NONE.with(Weekday::Monday, true);
+        let now = utc("2026-12-18T06:00:00Z");
+        assert_eq!(
+            alarm.next_ring_time(&now).timestamp().to_string(),
+            "2026-12-21T07:00:00Z"
+        );
+    }
+
+    #[test]
+    fn at_the_end_of_time_the_next_ring_is_now() {
+        let alarm = Alarm::new("a".to_owned(), 23, 0);
+        let now = utc("9999-12-30T21:00:00Z");
+        assert_eq!(alarm.next_ring_time(&now), now);
+        assert_eq!(later(Timestamp::MAX, 5), Timestamp::MAX);
+    }
+
+    #[test]
+    fn an_alarm_rings_snoozes_and_is_missed() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        let evening = utc("2026-12-17T20:00:00Z");
+        assert!(!alarm.tick(&evening), "an alarm that is off does nothing");
+        alarm.set_active(true, &evening);
+        alarm.set_active(true, &evening);
+        assert!(alarm.is_active());
+        assert!(!alarm.tick(&utc("2026-12-18T06:59:59Z")));
+        assert!(alarm.tick(&utc("2026-12-18T07:00:00Z")), "due at its time");
+        assert_eq!(alarm.state(), State::Ringing);
+        assert!(!alarm.tick(&utc("2026-12-18T07:01:00Z")));
+        alarm.snooze();
+        assert_eq!(alarm.state(), State::Snoozing);
+        assert_eq!(
+            alarm.ring_time().map(|instant| instant.to_string()),
+            Some("2026-12-18T07:10:00Z".to_owned())
+        );
+        assert!(alarm.tick(&utc("2026-12-18T07:10:00Z")));
+        assert!(
+            alarm.tick(&utc("2026-12-18T07:15:00Z")),
+            "its five minutes passed"
+        );
+        assert_eq!(alarm.state(), State::Missed);
+        assert!(!alarm.is_active(), "an alarm that rings once is off");
+        alarm.snooze();
+        assert!(!alarm.is_active(), "an alarm that is off is not snoozed");
+    }
+
+    #[test]
+    fn a_stopped_repeating_alarm_waits_for_its_next_day() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        alarm.days = Weekdays::EVERY_DAY;
+        let morning = utc("2026-12-18T07:00:30Z");
+        alarm.reset(&utc("2026-12-18T06:00:00Z"));
+        assert!(alarm.tick(&morning));
+        alarm.stop(&morning, false);
+        assert_eq!(alarm.state(), State::Ready);
+        assert_eq!(
+            alarm.ring_time().map(|instant| instant.to_string()),
+            Some("2026-12-19T07:00:00Z".to_owned())
+        );
+        alarm.set_active(false, &morning);
+        assert!(!alarm.is_active());
+    }
+
+    #[test]
+    fn a_change_of_zone_moves_a_waiting_alarm_alone() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        let now = utc("2026-12-18T06:00:00Z");
+        alarm.reset(&now);
+        let elsewhere = now.with_time_zone(TimeZone::fixed(jiff::tz::offset(-5)));
+        alarm.rezoned(&elsewhere);
+        assert_eq!(
+            alarm.ring_time().map(|instant| instant.to_string()),
+            Some("2026-12-18T12:00:00Z".to_owned())
+        );
+        alarm.snooze();
+        alarm.rezoned(&now);
+        assert_eq!(
+            alarm.ring_time().map(|instant| instant.to_string()),
+            Some("2026-12-18T12:10:00Z".to_owned()),
+            "a snoozed alarm keeps its instant"
+        );
+    }
+
+    #[test]
+    fn alarms_conflict_at_one_minute_on_a_shared_day() {
+        let now = utc("2026-12-18T06:00:00Z");
+        let mut monday = Alarm::new("a".to_owned(), 7, 0);
+        monday.days = Weekdays::NONE.with(Weekday::Monday, true);
+        let mut weekend = Alarm::new("b".to_owned(), 7, 0);
+        weekend.days = Weekdays::WEEKEND;
+        let mut once = Alarm::new("c".to_owned(), 7, 0);
+        assert!(!monday.conflicts(&once), "both off");
+        monday.reset(&now);
+        weekend.reset(&now);
+        once.reset(&now);
+        assert!(!monday.conflicts(&weekend));
+        assert!(monday.conflicts(&once), "once counts as every day");
+        assert!(once.conflicts(&weekend));
+        let later_one = Alarm::new("d".to_owned(), 7, 1);
+        assert!(!once.conflicts(&later_one));
+    }
+
+    #[test]
+    fn a_restored_alarm_is_ready() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        let instant: Timestamp = Timestamp::from_second(0).unwrap_or(Timestamp::UNIX_EPOCH);
+        alarm.restore(Some(instant));
+        assert_eq!(alarm.ring_time(), Some(instant));
+        assert_eq!(alarm.state(), State::Ready);
+    }
+
+    #[test]
+    fn a_row_shows_the_name_the_snooze_and_the_miss() {
+        let now = utc("2026-12-18T06:00:00Z");
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        let title = |alarm: &Alarm| row_title(alarm, "07:10").map(|text| text.to_string());
+        assert_eq!(title(&alarm), None);
+        alarm.name = "Work".to_owned();
+        assert_eq!(title(&alarm).as_deref(), Some("Work"));
+        alarm.reset(&now);
+        alarm.snooze();
+        assert_eq!(title(&alarm).as_deref(), Some("Work: Snoozed until 07:10"));
+        alarm.name.clear();
+        assert_eq!(title(&alarm).as_deref(), Some("Snoozed until 07:10"));
+        alarm.stop(&now, true);
+        assert_eq!(title(&alarm).as_deref(), Some("Alarm was missed"));
+        alarm.name = "Work".to_owned();
+        assert_eq!(title(&alarm).as_deref(), Some("Alarm Work was missed"));
+    }
+
+    #[test]
+    fn identifiers_are_32_hexadecimal_digits_and_unique() {
+        let first = new_id();
+        let second = new_id();
+        assert_eq!(first.len(), 32);
+        assert!(
+            first
+                .chars()
+                .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit))
+        );
+        assert_ne!(first, second);
+    }
+}

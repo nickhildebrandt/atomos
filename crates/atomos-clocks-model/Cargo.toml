@@ -1,0 +1,31 @@
+[package]
+name = "atomos-clocks-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Clocks' engine, without a screen: GNOME Clocks' places, times, alarms, timers and stopwatch ported, the sun's elevation and every place's zone computed over the system's tz database"
+
+[dependencies]
+# The desktop's one printf-style filler of a message's placeholders, which
+# the program fills translations with too: Apache-licensed and GTK-free, so
+# the engine stays free of GTK.
+atomos-gettext = { workspace = true }
+# Instants, civil times and the zones of the system's tz database, with
+# their transitions and how a wall-clock time in a gap or a fold resolves
+# (decision 0120).
+jiff = { workspace = true }
+thiserror = { workspace = true }
+# Unicode's canonical decomposition: a place's name and the text searched
+# for are folded alike, accents and case removed (decision 0121).
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,129 @@
+Window AtomosClocksWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToastOverlay
+          Group AdwNavigationView
+            Group AdwNavigationPage [named]
+              Group AdwToolbarView
+                Group AdwViewStack
+                  TabPanel AdwViewStackPage [named]
+                  TabPanel AdwViewStackPage [named]
+                  TabPanel AdwViewStackPage [named]
+                    Generic AtomosClocksStopwatchFace
+                      Group AdwToolbarView
+                        Generic GtkScrolledWindow
+                          Generic GtkViewport
+                            Generic GtkBox
+                              Generic GtkBox
+                                Label GtkLabel "00\u{200e}" [named]
+                                Label GtkLabel "\u{2236}" [named]
+                                Label GtkLabel "00\u{200e}" [named]
+                                Label GtkLabel "\u{2236}" [named]
+                                Label GtkLabel "45" [named]
+                                Label GtkLabel "." [named]
+                                Label GtkLabel "0" [named]
+                              Group GtkRevealer
+                                Group AdwClamp
+                                  List GtkListBox
+                                    ListItem AtomosClocksLapRow
+                                      Generic GtkBox
+                                        Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 20. 0" [named]
+                                        Label GtkLabel "+ 00\u{200e} \u{2236} 00\u{200e} \u{2236} 15. 0" [named]
+                                        Label GtkLabel "Lap 4" [named]
+                                    ListItem AtomosClocksLapRow
+                                      Generic GtkBox
+                                        Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 05. 0" [named]
+                                        Label GtkLabel "- 00\u{200e} \u{2236} 00\u{200e} \u{2236} 05. 0" [named]
+                                        Label GtkLabel "Lap 3" [named]
+                                    ListItem AtomosClocksLapRow
+                                      Generic GtkBox
+                                        Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 10. 0" [named]
+                                        Label GtkLabel "+ 00\u{200e} \u{2236} 00\u{200e} \u{2236} 00. 0" [named]
+                                        Label GtkLabel "Lap 2" [named]
+                                    ListItem AtomosClocksLapRow
+                                      Generic GtkBox
+                                        Label GtkLabel "00\u{200e} \u{2236} 00\u{200e} \u{2236} 10. 0" [named]
+                                        Label GtkLabel ""
+                                        Label GtkLabel "Lap 1" [named]
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox
+                              Group AdwClamp
+                                Generic GtkBox
+                                  Button GtkButton "R_esume" [named]
+                                    Label GtkLabel "R_esume" [named]
+                                  Button GtkButton "_Clear" [named]
+                                    Label GtkLabel "_Clear" [named]
+                  TabPanel AdwViewStackPage [named]
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox
+                      Group AdwHeaderBar
+                        Generic GtkWindowHandle
+                          Generic GtkCenterBox
+                            Generic AdwGizmo
+                            Generic AdwBin
+                              TabList AdwViewSwitcher
+                                Tab AdwViewSwitcherButton [named]
+                                  Group GtkStack
+                                    TabPanel GtkStackPage
+                                      Generic GtkBox
+                                        Generic AdwIndicatorBin
+                                          Generic AdwGizmo
+                                          Generic AdwGizmo
+                                          Presentation GtkImage
+                                        Label GtkLabel "_World" [named]
+                                    TabPanel GtkStackPage
+                                Tab AdwViewSwitcherButton [named]
+                                  Group GtkStack
+                                    TabPanel GtkStackPage
+                                      Generic GtkBox
+                                        Generic AdwIndicatorBin
+                                          Generic AdwGizmo
+                                          Generic AdwGizmo
+                                          Presentation GtkImage
+                                        Label GtkLabel "Ala_rms" [named]
+                                    TabPanel GtkStackPage
+                                Tab AdwViewSwitcherButton [named]
+                                  Group GtkStack
+                                    TabPanel GtkStackPage
+                                      Generic GtkBox
+                                        Generic AdwIndicatorBin
+                                          Generic AdwGizmo
+                                          Generic AdwGizmo
+                                          Presentation GtkImage
+                                        Label GtkLabel "_Stopwatch" [named]
+                                    TabPanel GtkStackPage
+                                Tab AdwViewSwitcherButton [named]
+                                  Group GtkStack
+                                    TabPanel GtkStackPage
+                                      Generic GtkBox
+                                        Generic AdwIndicatorBin
+                                          Generic AdwGizmo
+                                          Generic AdwGizmo
+                                          Presentation GtkImage
+                                        Label GtkLabel "_Timer" [named]
+                                    TabPanel GtkStackPage
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkMenuButton [named]
+                                  ToggleButton GtkToggleButton [named]
+                                    Generic GtkBox
+                                      Presentation GtkImage
+                                Group GtkWindowControls
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox
+                      Generic AdwViewSwitcherBar
+                        Generic GtkActionBar
+                          Group GtkRevealer

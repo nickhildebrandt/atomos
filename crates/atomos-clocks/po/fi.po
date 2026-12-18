@@ -1,0 +1,667 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-02-18 19:06+0200\n"
+"Last-Translator: Jiri Grönroos\n"
+"Language-Team: suomi\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr "Lisää _herätys…"
+
+msgid "Repeats"
+msgstr "Toistuu"
+
+msgid "Enable Alarm"
+msgstr "Käytä herätystä"
+
+msgid "Delete"
+msgstr "Poista"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Uusi herätys"
+
+msgid "_Cancel"
+msgstr "_Peru"
+
+msgid "_Add"
+msgstr "_Lisää"
+
+msgid "You already have an alarm for this time"
+msgstr "Olet jo asettanut herätyksen tähän aikaan"
+
+msgid "Hours"
+msgstr "Tunnit"
+
+msgid "Minutes"
+msgstr "Minuutit"
+
+msgid "Name"
+msgstr "Nimi"
+
+msgid "Alarm Sound"
+msgstr "Herätyksen ääni"
+
+msgid "Ring Duration"
+msgstr "Soiton kesto"
+
+msgid "Snooze Duration"
+msgstr "Torkutuksen kesto"
+
+msgid "R_emove Alarm"
+msgstr "_Poista herätys"
+
+msgid "Repeat"
+msgstr "Toisto"
+
+msgid "Time"
+msgstr "Aika"
+
+msgid "Difference"
+msgstr "Ero"
+
+msgid "Add World Clock"
+msgstr "Lisää maailmankello"
+
+msgid "Search cities"
+msgstr "Etsi kaupunkeja"
+
+msgid "Perform a Search"
+msgstr "Suorita haku"
+
+msgid "The search results will appear here"
+msgstr "Hakutulokset ilmestyvät tähän"
+
+msgid "No Results Found"
+msgstr "Tuloksia ei löytynyt"
+
+msgid "Try a different search"
+msgstr "Kokeile eri hakuehtoja"
+
+msgid "_Stop"
+msgstr "_Pysäytä"
+
+msgid "S_nooze"
+msgstr "_Torkku"
+
+msgid "St_art"
+msgstr "_Käynnistä"
+
+msgid "Title…"
+msgstr "Otsikko…"
+
+msgid "Pause"
+msgstr "Keskeytä"
+
+msgid "Start"
+msgstr "Käynnistä"
+
+msgid "Reset"
+msgstr "Nollaa"
+
+msgid "Quick Start"
+msgstr "Pikakäynnistys"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "1 minuutti"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "2 minuuttia"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "3 minuuttia"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "5 minuuttia"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "30 minuuttia"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "15 minuuttia"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "45 minuuttia"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 min"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "1 tunti"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Aseta ajastin"
+
+msgid "Seconds"
+msgstr "Sekunnit"
+
+msgid "Title"
+msgstr "Otsikko"
+
+msgid "New Timer"
+msgstr "Uusi ajastin"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "_Help"
+msgstr "_Ohje"
+
+msgid "_About Clocks"
+msgstr "_Tietoja - Kellot"
+
+msgid "Clocks"
+msgstr "Kellot"
+
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgid "_World"
+msgstr "_Maailma"
+
+msgid "Ala_rms"
+msgstr "_Herätykset"
+
+msgid "_Stopwatch"
+msgstr "_Sekuntikello"
+
+msgid "_Timer"
+msgstr "_Ajastin"
+
+msgid "Clock"
+msgstr "Kello"
+
+msgid "Alarm Ringing"
+msgstr "Herätys soi"
+
+msgid "_Add World Clock…"
+msgstr "Lisää _maailmankello…"
+
+msgid "Sunrise"
+msgstr "Auringonnousu"
+
+msgid "Sunset"
+msgstr "Auringonlasku"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Nykyinen aikavyöhyke"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s tunnin jäljessä"
+msgstr[1] "%s tuntia jäljessä"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s tunnin edellä"
+msgstr[1] "%s tuntia edellä"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "Ma"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "Ti"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "Ke"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "To"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "Pe"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "La"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "Su"
+
+msgid "Mondays"
+msgstr "Maanantaisin"
+
+msgid "Tuesdays"
+msgstr "Tiistaisin"
+
+msgid "Wednesdays"
+msgstr "Keskiviikkoisin"
+
+msgid "Thursdays"
+msgstr "Torstaisin"
+
+msgid "Fridays"
+msgstr "Perjantaisin"
+
+msgid "Saturdays"
+msgstr "Lauantaisin"
+
+msgid "Sundays"
+msgstr "Sunnuntaisin"
+
+msgid "Every Day"
+msgstr "Päivittäin"
+
+msgid "Weekdays"
+msgstr "Arkisin"
+
+msgid "Weekends"
+msgstr "Viikonloppuisin"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s päivä"
+msgstr[1] "%s päivää"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s tunti"
+msgstr[1] "%s tuntia"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minuutti"
+msgstr[1] "%s minuuttia"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Huomenna"
+
+msgid "Yesterday"
+msgstr "Eilen"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Torkutettu %s asti"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Torkutettu %s asti"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Herätys %s meni ohi"
+
+msgid "Alarm was missed"
+msgstr "Herätys meni ohi"
+
+msgid "1 minute"
+msgstr "1 minuutti"
+
+msgid "5 minutes"
+msgstr "5 minuuttia"
+
+msgid "10 minutes"
+msgstr "10 minuuttia"
+
+msgid "15 minutes"
+msgstr "15 minuuttia"
+
+msgid "20 minutes"
+msgstr "20 minuuttia"
+
+msgid "30 minutes"
+msgstr "30 minuuttia"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Äänetön"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Piippaus"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Lintu"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Rovio"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Buduaari"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Pomppiva"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Varovaiset askeleet"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Viserrys"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Koululuokan esitys"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Ylityskello"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Päiväunilla"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digiääni"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Lumoava"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Lasikello"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Kitara"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Iloinen"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Mysteeri"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Koulukello"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Kaikuluotain"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Säkenöivä"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Kihelmöivä"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Lelut"
+
+msgid "Lap %i"
+msgstr "Kierros %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Jiri Grönroos, JR-Fi"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Kellot eri puolille maailmaa, herätykset, sekuntikello ja ajastin"
+
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja poistu"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Lisää sijainti"
+
+msgid "Edit Alarm"
+msgstr "Muokkaa herätystä"
+
+msgid "_Done"
+msgstr "_Valmis"
+
+msgid "Alarm"
+msgstr "Herätys"
+
+msgid "Stop"
+msgstr "Pysäytä"
+
+msgid "Snooze"
+msgstr "Torkku"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "%s herätykseen"
+
+msgid "Time is up!"
+msgstr "Aika loppui!"
+
+msgid "Timer countdown finished"
+msgstr "Ajastimen laskenta valmistui"
+
+msgid "_Pause"
+msgstr "_Keskeytä"
+
+msgid "_Lap"
+msgstr "_Kierros"
+
+msgid "R_esume"
+msgstr "_Jatka"
+
+msgid "_Clear"
+msgstr "_Tyhjennä"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Avaa valikko"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Siirry seuraavaan osioon"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Siirry edelliseen osioon"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Siirry Maailma-osioon"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Siirry Herätykset-osioon"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Siirry Sekuntikello-osioon"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Siirry Ajastin-osioon"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Maailmankellot"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Lisää maailmankello"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Herätys"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Lisää herätys"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Sekuntikello"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Nollaa"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Ajastin"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Keskeytä kaikki"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Uusi ajastin"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;timer;alarm;world clock;stopwatch;time zone;aika;ajastin;hälytys;herätys;maailmankello;aikavyöhyke;"
+
+msgid "Keep track of time"
+msgstr "Pysy ajan tasalla"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Yksinkertainen ja nätti kellosovellus. Sisältää maailmankellot, herätykset, sekuntikellon ja ajastimet."
+
+msgid "Show the time in different cities around the world"
+msgstr "Vertaa aikoja eri kaupungeissa ympäri maailman"
+
+msgid "Set alarms to wake you up"
+msgstr "Aseta herätyksiä"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Mittaa kulunut aika tarkalla sekuntikellolla"
+
+msgid "Set timers to properly cook your food"
+msgstr "Käytä ajastimia vaikkapa ruokaa valmistaessasi"
+
+msgid "Configured world clocks"
+msgstr "Määritetyt maailmankellot"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Määritetyt herätykset"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Määritetyt ajastimet"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Paneelin tila"
+
+msgid "Current clock panel."
+msgstr "Nykyinen kello -paneeli."
+
+msgid "Window width and height"
+msgstr "Ikkunan leveys ja korkeus"
+
+msgid "Width and height of the window."
+msgstr "Ikkunan leveys ja korkeus."
+
+msgid "Window maximized"
+msgstr "Suurennettu ikkuna"
+
+msgid "Whether the window is maximized."
+msgstr "Onko ikkuna suurennettu."

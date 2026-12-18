@@ -1,0 +1,667 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2022-09-08 02:52+0545\n"
+"Last-Translator: Pawan Chitrakar\n"
+"Language-Team: Nepali Translation Team\n"
+"Language: ne\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n !=1;\n"
+
+msgid "Add A_larm…"
+msgstr ""
+
+msgid "Repeats"
+msgstr "दोहोर्याउनुस्"
+
+msgid "Enable Alarm"
+msgstr ""
+
+msgid "Delete"
+msgstr "मेट्नुहोस्"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "नयां सचेतक घडी"
+
+msgid "_Cancel"
+msgstr "रद्द गर्नुहोस्"
+
+msgid "_Add"
+msgstr "थप्नुहोस्"
+
+msgid "You already have an alarm for this time"
+msgstr ""
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "नाम"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr "घण्टी अवधि"
+
+msgid "Snooze Duration"
+msgstr "स्नूज अवधि"
+
+msgid "R_emove Alarm"
+msgstr "संसूचक हटाउनुहोस्"
+
+msgid "Repeat"
+msgstr "दोहो-याउनु"
+
+msgid "Time"
+msgstr "समय"
+
+msgid "Difference"
+msgstr "भिन्नता"
+
+msgid "Add World Clock"
+msgstr ""
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr ""
+
+msgid "Title…"
+msgstr "शीर्षक…"
+
+msgid "Pause"
+msgstr "पज गर्नुहोस्"
+
+msgid "Start"
+msgstr "सुरुआत गर्नुहोस्"
+
+msgid "Reset"
+msgstr "रिसेट गर्नुहोस्"
+
+msgid "Quick Start"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "१ मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "२ मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "३ मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "५ मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "३० मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "१५ मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "४५ मिनेट"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "१ घण्टा"
+
+msgid "Set Timer"
+msgstr ""
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr ""
+
+msgid "New Timer"
+msgstr "नया समयक"
+
+msgid "_Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट"
+
+msgid "_Help"
+msgstr "सहयोग"
+
+msgid "_About Clocks"
+msgstr "घडीका बारेमा"
+
+msgid "Clocks"
+msgstr "घडिहरू"
+
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgid "_World"
+msgstr ""
+
+msgid "Ala_rms"
+msgstr ""
+
+msgid "_Stopwatch"
+msgstr ""
+
+msgid "_Timer"
+msgstr ""
+
+msgid "Clock"
+msgstr ""
+
+msgid "Alarm Ringing"
+msgstr ""
+
+msgid "_Add World Clock…"
+msgstr ""
+
+msgid "Sunrise"
+msgstr "सूर्योदय"
+
+msgid "Sunset"
+msgstr "सूर्यास्त"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "हालको समय क्षेत्र"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "W"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "F"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "S"
+
+msgid "Mondays"
+msgstr "सोमबार"
+
+msgid "Tuesdays"
+msgstr "मंगलबार"
+
+msgid "Wednesdays"
+msgstr "बुधबार"
+
+msgid "Thursdays"
+msgstr "बिहिबार"
+
+msgid "Fridays"
+msgstr "शुक्रबार"
+
+msgid "Saturdays"
+msgstr "शनिबार"
+
+msgid "Sundays"
+msgstr "आईतबार"
+
+msgid "Every Day"
+msgstr "प्रत्येकदिन"
+
+msgid "Weekdays"
+msgstr "सप्ताहदिन"
+
+msgid "Weekends"
+msgstr "सप्ताहन्त"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "भोलि"
+
+msgid "Yesterday"
+msgstr "हिजो"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr ""
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr ""
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr ""
+
+msgid "Alarm was missed"
+msgstr ""
+
+msgid "1 minute"
+msgstr "१ मिनेट"
+
+msgid "5 minutes"
+msgstr "५ मिनेट"
+
+msgid "10 minutes"
+msgstr "१० मिनेट"
+
+msgid "15 minutes"
+msgstr "१५ मिनेट"
+
+msgid "20 minutes"
+msgstr "२० मिनेट"
+
+msgid "30 minutes"
+msgstr "३० मिनेट"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "ल्याप %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Pawan Chitrakar"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "विश्व समय, प्लस संसूचक, स्टपवाच र टाइमरका लागि घडी"
+
+msgid "Print version information and exit"
+msgstr "मुद्रण संस्करण विवरण अनि बाहिरनुहोस्"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "स्थान थप्नुहोस्"
+
+msgid "Edit Alarm"
+msgstr "सचेतक घडी संसोधन"
+
+msgid "_Done"
+msgstr ""
+
+msgid "Alarm"
+msgstr "सचेतक घडी"
+
+msgid "Stop"
+msgstr "रोक्नुहोस्"
+
+msgid "Snooze"
+msgstr "स्नूज"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr ""
+
+msgid "Time is up!"
+msgstr "समय समाप्ति"
+
+msgid "Timer countdown finished"
+msgstr "समय गणना समाप्त भयो"
+
+msgid "_Pause"
+msgstr ""
+
+msgid "_Lap"
+msgstr ""
+
+msgid "R_esume"
+msgstr ""
+
+msgid "_Clear"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "मद्दत देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "मेनु खोल्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकटहरू"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "अर्को खण्डमा जानुहोस्"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "अघिल्लो खण्डमा जानुहोस्"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "विश्व खण्डमा जानुहोस्"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "संसूचक खण्डमा जानुहोस्"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "स्टपवाच खण्डमा जानुहोस्"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "टाइमर खण्डमा जानुहोस्"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "विश्व घडि"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "विश्व घडी थप्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "सचेतक घडी"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "संसूचक थप्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "रोकिने घडी"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "रिसेट गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "समयक"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "सबै पज गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "नया समयक"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "समय;समयसूचक;संसूचक;विश्व घडी;रोकिने घडी;समय क्षेत्र;"
+
+msgid "Keep track of time"
+msgstr ""
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr ""
+
+msgid "Show the time in different cities around the world"
+msgstr "विश्वभरका विभिन्न शहरमा समय देखाउनुहोस्"
+
+msgid "Set alarms to wake you up"
+msgstr "तपाईँलाई ब्यूँझाउन संसूचक सेट गर्नुहोस्"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "सही स्टपवाचसँग बितेको समय मापन गर्नुहोस्"
+
+msgid "Set timers to properly cook your food"
+msgstr "तपाईँको खाना राम्रोसँग पकाउन टाइमर सेट गर्नुहोस्"
+
+msgid "Configured world clocks"
+msgstr "कन्फिगर गरिएको विश्व घडी"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "सचेतकका लागि चयन गरिएको समयहरू"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "कन्फिगर गरिएको टाइमर"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "प्यानल स्थिति"
+
+msgid "Current clock panel."
+msgstr "हालको घडी प्यानल"
+
+msgid "Window width and height"
+msgstr "सञ्झ्यालको उचाइ र चौडाई"
+
+msgid "Width and height of the window."
+msgstr "सञ्झ्यालको उचाइ र चौडाई"
+
+msgid "Window maximized"
+msgstr "सञ्झ्यालको अधिकतम"
+
+msgid "Whether the window is maximized."
+msgstr "सञ्झ्याल अघिकतम पारिएको छ कि छैन ।"

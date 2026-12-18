@@ -35,3 +35,5 @@ crates/atomos-jinja/src/defaults.rs:center	Jinja2's filter center, which a templ
 crates/atomos-jinja/src/filters.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name
 crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a template writes by that name
 tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)
+crates/atomos-clocks-model/src/locations/search.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+crates/atomos-clocks/src/clock/system.rs:canceled	rustix's Errno::CANCELED, the kernel's ECANCELED

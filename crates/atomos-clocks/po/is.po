@@ -1,0 +1,667 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2023-06-18 09:48+0000\n"
+"Last-Translator: Sveinn í Felli\n"
+"Language-Team: Icelandic\n"
+"Language: is\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Add A_larm…"
+msgstr "Bæta við á_minningu…"
+
+msgid "Repeats"
+msgstr "Endurtekningar"
+
+msgid "Enable Alarm"
+msgstr ""
+
+msgid "Delete"
+msgstr "Eyða"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Ný áminning"
+
+msgid "_Cancel"
+msgstr "_Hætta við"
+
+msgid "_Add"
+msgstr "Bæt_a við"
+
+msgid "You already have an alarm for this time"
+msgstr ""
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "Heiti"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr "Lengd hringingar"
+
+msgid "Snooze Duration"
+msgstr "Lengd blunds"
+
+msgid "R_emove Alarm"
+msgstr "F_jarlægja áminningu"
+
+msgid "Repeat"
+msgstr "Endurtaka"
+
+msgid "Time"
+msgstr "Tími"
+
+msgid "Difference"
+msgstr "Mismunur"
+
+msgid "Add World Clock"
+msgstr ""
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr ""
+
+msgid "Title…"
+msgstr "Titill…"
+
+msgid "Pause"
+msgstr "Hlé"
+
+msgid "Start"
+msgstr "Byrja"
+
+msgid "Reset"
+msgstr "Frumstilla"
+
+msgid "Quick Start"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 mín"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 klst"
+
+msgid "Set Timer"
+msgstr ""
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr ""
+
+msgid "New Timer"
+msgstr "Ný niðurtalning"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Flýtily_klar"
+
+msgid "_Help"
+msgstr "_Hjálp"
+
+msgid "_About Clocks"
+msgstr "_Um klukkuforritið"
+
+msgid "Clocks"
+msgstr "Klukkur"
+
+msgid "Main Menu"
+msgstr "Aðalvalmynd"
+
+msgid "_World"
+msgstr "_Heimurinn"
+
+msgid "Ala_rms"
+msgstr "Áminninga_r"
+
+msgid "_Stopwatch"
+msgstr "_Skeiðklukka"
+
+msgid "_Timer"
+msgstr "_Niðurtalning"
+
+msgid "Clock"
+msgstr ""
+
+msgid "Alarm Ringing"
+msgstr ""
+
+msgid "_Add World Clock…"
+msgstr "Bæt_a við heimsklukku…"
+
+msgid "Sunrise"
+msgstr "Sólarupprás"
+
+msgid "Sunset"
+msgstr "Sólsetur"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Núverandi tímabelti"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s klukkustund eftir"
+msgstr[1] "%s klukkustundum eftir"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s klukkustund fyrir"
+msgstr[1] "%s klukkustundum fyrir"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "Þ"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "F"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "F"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "L"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "S"
+
+msgid "Mondays"
+msgstr "Mánudögum"
+
+msgid "Tuesdays"
+msgstr "Þriðjudögum"
+
+msgid "Wednesdays"
+msgstr "Miðvikudögum"
+
+msgid "Thursdays"
+msgstr "Fimmtudögum"
+
+msgid "Fridays"
+msgstr "Föstudögum"
+
+msgid "Saturdays"
+msgstr "Laugardögum"
+
+msgid "Sundays"
+msgstr "Sunnudögum"
+
+msgid "Every Day"
+msgstr "Alla daga"
+
+msgid "Weekdays"
+msgstr "Virka daga"
+
+msgid "Weekends"
+msgstr "Helgar"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Á morgun"
+
+msgid "Yesterday"
+msgstr "í gær"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr ""
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr ""
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr ""
+
+msgid "Alarm was missed"
+msgstr ""
+
+msgid "1 minute"
+msgstr "1 mínúta"
+
+msgid "5 minutes"
+msgstr "5 mínútur"
+
+msgid "10 minutes"
+msgstr "10 mínútur"
+
+msgid "15 minutes"
+msgstr "15 mínútur"
+
+msgid "20 minutes"
+msgstr "40 mínútur"
+
+msgid "30 minutes"
+msgstr "30 mínútur"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "Umferð %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Sveinn í Felli,"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Klukkur á ýmsum stöðum, vekjaraklukkur, skeiðklukka og niðurteljari."
+
+msgid "Print version information and exit"
+msgstr "Birta upplýsingar um útgáfu og hætta"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Bæta við staðsetningu"
+
+msgid "Edit Alarm"
+msgstr "Breyta áminningu"
+
+msgid "_Done"
+msgstr ""
+
+msgid "Alarm"
+msgstr "Áminning"
+
+msgid "Stop"
+msgstr "Stöðva"
+
+msgid "Snooze"
+msgstr "Blunda"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr ""
+
+msgid "Time is up!"
+msgstr "Tíminn er búinn!"
+
+msgid "Timer countdown finished"
+msgstr "Niðurtalningu lokið"
+
+msgid "_Pause"
+msgstr ""
+
+msgid "_Lap"
+msgstr ""
+
+msgid "R_esume"
+msgstr ""
+
+msgid "_Clear"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Opna valmynd"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Fara í næsta hluta"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Fara í fyrri hluta"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Fara í Heimsklukku-hlutann"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Fara í Áminninga-hlutann"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Fara í Skeiðklukku-hlutann"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Fara í Niðurtalningar-hlutann"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Heimsklukkur"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Bæta við heimsklukku"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Áminning"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Bæta við áminningu"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Skeiðklukka"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Frumstilla"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Niðurtalning"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Setja allt í bið"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Ný niðurtalning"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "tími;heimsklukka;vekjari;skeiðklukka;niðurteljari;tímabelti;"
+
+msgid "Keep track of time"
+msgstr "Fylgstu með tímanum"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Einfalt og glæsilegt klukkuforrit. Það innifelur heimsklukkur, vekjara, skeiðklukku og niðurteljara."
+
+msgid "Show the time in different cities around the world"
+msgstr "Sýna tímann á mismunandi stöðum um allan heim"
+
+msgid "Set alarms to wake you up"
+msgstr "Setja áminningar til að vekja þig"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Mæla tíma með nákvæmri skeiðklukku"
+
+msgid "Set timers to properly cook your food"
+msgstr "Settu af stað niðurtalningu til að geta eldað almennilegan mat"
+
+msgid "Configured world clocks"
+msgstr "Stilltar heimsklukkur"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Stilltar áminningar"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Stilltar niðurtalningar"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Staða spjalds"
+
+msgid "Current clock panel."
+msgstr "Núverandi klukkuspjald."
+
+msgid "Window width and height"
+msgstr "Breidd og hæð glugga"
+
+msgid "Width and height of the window."
+msgstr "Breidd og hæð gluggans"
+
+msgid "Window maximized"
+msgstr "Gluggi hámarkaður"
+
+msgid "Whether the window is maximized."
+msgstr "Hvort glugginn sé hámarkaður."

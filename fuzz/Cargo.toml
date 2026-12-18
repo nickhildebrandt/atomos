@@ -72,6 +72,9 @@ atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
 # display's presses (`evaluate_expression`).
 atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
+# The Clocks' table of places, the settings' records of alarms and timers,
+# and a search for a place (`read_clocks_records`).
+atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -404,3 +407,7 @@ path = "targets/read_po_catalogue.rs"
 [[bin]]
 name = "evaluate_expression"
 path = "targets/evaluate_expression.rs"
+
+[[bin]]
+name = "read_clocks_records"
+path = "targets/read_clocks_records.rs"

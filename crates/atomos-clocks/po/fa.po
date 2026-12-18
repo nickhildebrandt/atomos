@@ -1,0 +1,669 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-01-05 00:13+0330\n"
+"Last-Translator: Danial Behzadi\n"
+"Language-Team: Persian\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+msgid "Add A_larm…"
+msgstr "افزودن _هشدار…"
+
+msgid "Repeats"
+msgstr "تکرارها"
+
+msgid "Enable Alarm"
+msgstr "به کار انداختن زنگ"
+
+msgid "Delete"
+msgstr "حذف"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "زنگ جدید"
+
+msgid "_Cancel"
+msgstr "_لغو"
+
+msgid "_Add"
+msgstr "_افزودن"
+
+msgid "You already have an alarm for this time"
+msgstr "از پیش زنگی برای این زمان دارید"
+
+msgid "Hours"
+msgstr "ساعت"
+
+msgid "Minutes"
+msgstr "دقیقه"
+
+msgid "Name"
+msgstr "نام"
+
+msgid "Alarm Sound"
+msgstr "صدای زنگ"
+
+msgid "Ring Duration"
+msgstr "طول زنگ"
+
+msgid "Snooze Duration"
+msgstr "طول چُرت"
+
+msgid "R_emove Alarm"
+msgstr "_برداشتن هشدار"
+
+msgid "Repeat"
+msgstr "تکرار"
+
+msgid "Time"
+msgstr "زمان"
+
+msgid "Difference"
+msgstr "تفاوت"
+
+msgid "Add World Clock"
+msgstr "افزودن ساعت جهانی"
+
+msgid "Search cities"
+msgstr "جست‌وجوی شهرها"
+
+msgid "Perform a Search"
+msgstr "انجام جست‌وجو"
+
+msgid "The search results will appear here"
+msgstr "نتایج جست‌وجو این‌جا ظاهر خواهند شد"
+
+msgid "No Results Found"
+msgstr "نتیجه‌ای پیدا نشد"
+
+msgid "Try a different search"
+msgstr "جست‌وجویی دیگر را بیازمایید"
+
+msgid "_Stop"
+msgstr "_توقّف"
+
+msgid "S_nooze"
+msgstr "_چُرت"
+
+msgid "St_art"
+msgstr "آ_غاز"
+
+msgid "Title…"
+msgstr "عنوان…"
+
+msgid "Pause"
+msgstr "مکث"
+
+msgid "Start"
+msgstr "شروع"
+
+msgid "Reset"
+msgstr "بازنشانی"
+
+msgid "Quick Start"
+msgstr "آغاز سریع"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "یک دقیقه"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "۱ د"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "دو دقیقه"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "۲ د"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "سه دقیقه"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "۳ د"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "پنج دقیقه"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "۵ د"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "سی دقیقه"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "۳۰ د"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "پانزده دقیقه"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "۱۵ د"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "چهل و پنج دقیقه"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "۴۵ د"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "یک ساعت"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "۱ س"
+
+msgid "Set Timer"
+msgstr "تنظیم شمارشگر"
+
+msgid "Seconds"
+msgstr "ثانیه"
+
+msgid "Title"
+msgstr "عنوان"
+
+msgid "New Timer"
+msgstr "شمارشگر جدید"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_میان‌برهای صفحه‌کلید"
+
+msgid "_Help"
+msgstr "_راهنما"
+
+msgid "_About Clocks"
+msgstr "_دربارهٔ ساعت‌ها"
+
+msgid "Clocks"
+msgstr "ساعت‌ها"
+
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgid "_World"
+msgstr "_جهان"
+
+msgid "Ala_rms"
+msgstr "_هشدارها"
+
+msgid "_Stopwatch"
+msgstr "_زمان‌سنج"
+
+msgid "_Timer"
+msgstr "_شمارشگر"
+
+msgid "Clock"
+msgstr "ساعت"
+
+msgid "Alarm Ringing"
+msgstr "زنگ زدن هشدار"
+
+msgid "_Add World Clock…"
+msgstr "_افزودن ساعت جهانی…"
+
+msgid "Sunrise"
+msgstr "طلوع"
+
+msgid "Sunset"
+msgstr "غروب"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "منطقهٔ زمانی کنونی"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s ساعت عقب‌تر"
+msgstr[1] "%s ساعت عقب‌تر"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s ساعت جلوتر"
+msgstr[1] "%s ساعت جلوتر"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "د"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "س"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "چ"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "پ"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "آ"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "ش"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "ی"
+
+msgid "Mondays"
+msgstr "دوشنبه‌ها"
+
+msgid "Tuesdays"
+msgstr "سه‌شنبه‌ها"
+
+msgid "Wednesdays"
+msgstr "چهارشنبه‌ها"
+
+msgid "Thursdays"
+msgstr "پنج‌شنبه‌ها"
+
+msgid "Fridays"
+msgstr "آدینه‌ها"
+
+msgid "Saturdays"
+msgstr "شنبه‌ها"
+
+msgid "Sundays"
+msgstr "یک‌شنبه‌ها"
+
+msgid "Every Day"
+msgstr "هر روز"
+
+msgid "Weekdays"
+msgstr "روزهای هفته"
+
+msgid "Weekends"
+msgstr "پایان‌هفته‌ها"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s روز"
+msgstr[1] "%s روز"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s ساعت"
+msgstr[1] "%s ساعت"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s دقیقه"
+msgstr[1] "%s دقیقه"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "فردا"
+
+msgid "Yesterday"
+msgstr "دیروز"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: چرت تا %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "چرت تا %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "هشدار %s از دست رفت"
+
+msgid "Alarm was missed"
+msgstr "هشدار از دست رفت"
+
+msgid "1 minute"
+msgstr "۱ دقیقه"
+
+msgid "5 minutes"
+msgstr "۵ دقیقه"
+
+msgid "10 minutes"
+msgstr "۱۰ دقیقه"
+
+msgid "15 minutes"
+msgstr "۱۵ دقیقه"
+
+msgid "20 minutes"
+msgstr "۲۰ دقیقه"
+
+msgid "30 minutes"
+msgstr "۳۰ دقیقه"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "بی‌صدا"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "بوق بوق"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "پرنده"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "آتش"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "بودوار"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "جهش"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "گام‌های محتاطانه"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "جیرجیر"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "قانون طبقاتی"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "زنگوله"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "رویا بینی"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "آوای دیجیتالی"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "مسحورگر"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "زنگولهٔ شیشه‌ای"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "گیتار"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "خوشحالی"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "رازآلود"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "پینگ پینگ"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "زنگ مدرسه"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "سونار"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "درخشان"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "سوزن سوزن"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "اسباب‌بازی‌ها"
+
+msgid "Lap %i"
+msgstr "دور %Ii"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"آرش موسوی\n"
+"دانیال بهزادی"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "ساعت‌هایی برای زمان‌های جهانی، به همراه زنگ‌ها، زمان‌سنج و شمارشگر"
+
+msgid "Print version information and exit"
+msgstr "چاپ اطّلاعات نگارش و خروج"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "افزودن مکان"
+
+msgid "Edit Alarm"
+msgstr "ویرایش زنگ"
+
+msgid "_Done"
+msgstr "انجام _شد"
+
+msgid "Alarm"
+msgstr "زنگ"
+
+msgid "Stop"
+msgstr "توقف"
+
+msgid "Snooze"
+msgstr "چُرت"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "هشدار برای %s از اکنون تنظیم شد"
+
+msgid "Time is up!"
+msgstr "زمان تمام شد!"
+
+msgid "Timer countdown finished"
+msgstr "شمارش معکوس زمان پایان یافت"
+
+msgid "_Pause"
+msgstr "_مکث"
+
+msgid "_Lap"
+msgstr "_دور"
+
+msgid "R_esume"
+msgstr "_از سرگیری"
+
+msgid "_Clear"
+msgstr "_پاک کردن"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "گشودن فهرست"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "رفتن به قسمت بعدی"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "رفتن به قسمت پیشین"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "رفتن به بخش جهان"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "رفتن به بخش زنگ‌ها"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "رفتن به بخش زمان‌سنج"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "رفتن به بخش شمارشگر"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "ساعت‌های جهانی"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "افزودن یک ساعت جهانی"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "زنگ"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "افزودن یک زنگ"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "زمان‌سنج"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "بازنشانی"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "شمارشگر"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "مکث همه"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "شمارشگر جدید"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;timer;alarm;world clock;stopwatch;time zone;زمان;زمان‌سنج;زنگ;ساعت;شمارشگر;"
+
+msgid "Keep track of time"
+msgstr "نگه داشتن آمار زمان"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "یک برنامهٔ ساعت ساده و زیبا. شامل ساعت‌های جهانی، زنگ‌ها، زمان‌سنج و شمارشگرها."
+
+msgid "Show the time in different cities around the world"
+msgstr "نمایش زمان برای شهرهای مختلف در اطراف جهان"
+
+msgid "Set alarms to wake you up"
+msgstr "تنظیم زنگ برای بیدار شدن"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "اندازه‌گیری زمان سپری شده با یک زمان‌سنج دقیق"
+
+msgid "Set timers to properly cook your food"
+msgstr "تنظیم شمارشگر برای پخت درست غذا"
+
+msgid "Configured world clocks"
+msgstr "پیکربندی ساعت‌های جهانی"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "زنگ‌های پیکربندی‌شده"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "زمان‌سنج‌های پیکربندی‌شده"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "وضعیت تابلو"
+
+msgid "Current clock panel."
+msgstr "تابلوی ساعت فعلی."
+
+msgid "Window width and height"
+msgstr "پهنا و بلندای پنجره"
+
+msgid "Width and height of the window."
+msgstr "پهنا و بلندای پنجره."
+
+msgid "Window maximized"
+msgstr "پنجره بیشینه شد"
+
+msgid "Whether the window is maximized."
+msgstr "این که پنجره بیشینه است یا نه."

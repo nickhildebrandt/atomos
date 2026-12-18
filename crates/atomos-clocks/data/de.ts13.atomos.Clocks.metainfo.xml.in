@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Ported from GNOME Clocks 51.0's AppStream metainfo (data/org.gnome.clocks.metainfo.xml.in.in). -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.Clocks</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Clocks</name>
+  <summary>Keep track of time</summary>
+  <description>
+    <p>
+      A simple and elegant clock application.
+      It includes world clocks, alarms, a stopwatch, and timers.
+    </p>
+    <ul>
+      <li>Show the time in different cities around the world</li>
+      <li>Set alarms to wake you up</li>
+      <li>Measure elapsed time with an accurate stopwatch</li>
+      <li>Set timers to properly cook your food</li>
+    </ul>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#b3adbf</color>
+    <color type="primary" scheme_preference="dark">#59526c</color>
+  </branding>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="help">https://atomos.ts13.de/manual/clocks/</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-clocks</translation>
+  <launchable type="desktop-id">de.ts13.atomos.Clocks.desktop</launchable>
+  <provides>
+    <binary>atomos-clocks</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

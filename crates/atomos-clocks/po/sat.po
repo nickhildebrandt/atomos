@@ -1,0 +1,672 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-03-11 19:57+0000\n"
+"Last-Translator: FULL NAME\n"
+"Language-Team: Santali\n"
+"Language: sat\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : n==2 ? 1 : 2;\n"
+
+msgid "Add A_larm…"
+msgstr "ᱮ_ᱞᱟᱨᱢ ᱥᱮᱞᱮᱫ ᱢᱮ..."
+
+msgid "Repeats"
+msgstr "ᱜᱚᱦᱨᱟᱣ"
+
+msgid "Enable Alarm"
+msgstr "ᱟᱞᱨᱟᱢ ᱮᱢ ᱪᱷᱚ"
+
+msgid "Delete"
+msgstr "ᱢᱮᱴᱟᱣ"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "ᱱᱟᱶᱟ ᱟᱞᱨᱟᱢ"
+
+msgid "_Cancel"
+msgstr "ᱵᱟᱹᱰᱨᱟᱹ"
+
+msgid "_Add"
+msgstr "_ᱥᱮᱞᱮᱫ ᱢᱮ"
+
+msgid "You already have an alarm for this time"
+msgstr "ᱱᱚᱣᱟ ᱚᱠᱛᱚ ᱞᱟᱹᱜᱤᱫ ᱟᱢ ᱴᱷᱮᱱ ᱞᱟᱦᱟ ᱠᱷᱚᱱ ᱜᱮ ᱮᱞᱟᱨᱟᱢ ᱢᱮᱱᱟᱜᱼᱟ"
+
+msgid "Hours"
+msgstr "ᱴᱟᱲᱟᱝ"
+
+msgid "Minutes"
+msgstr "ᱴᱤᱯᱤᱡ"
+
+msgid "Name"
+msgstr "ᱧᱩᱛᱩᱢ"
+
+msgid "Alarm Sound"
+msgstr "ᱟᱞᱨᱟᱢ ᱥᱟᱰᱮ"
+
+msgid "Ring Duration"
+msgstr "ᱥᱟᱰᱮ ᱚᱠᱛᱚ"
+
+msgid "Snooze Duration"
+msgstr "ᱟᱨ ᱢᱤᱫ ᱱᱚᱰᱮᱠ ᱛᱟᱮᱸᱪᱷᱚ ᱚᱠᱛᱚ"
+
+msgid "R_emove Alarm"
+msgstr "ᱟᱞᱟᱨᱟᱢ ᱚᱪᱚᱜᱽ ᱢᱮ"
+
+msgid "Repeat"
+msgstr "ᱫᱦᱨᱟ"
+
+msgid "Time"
+msgstr "ᱥᱚᱢᱚᱭ"
+
+msgid "Difference"
+msgstr "ᱵᱷᱮᱜᱟᱨ"
+
+msgid "Add World Clock"
+msgstr "ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ ᱥᱮᱞᱮᱫ ᱢᱮ"
+
+msgid "Search cities"
+msgstr "ᱥᱚᱦᱚᱨ ᱠᱚ ᱥᱮᱸᱫᱽᱨᱟ ᱢᱮ"
+
+msgid "Perform a Search"
+msgstr "ᱢᱤᱫ ᱥᱮᱸᱫᱽᱨᱟ ᱠᱚᱨᱟᱣ ᱢᱮ"
+
+msgid "The search results will appear here"
+msgstr "ᱥᱮᱸᱫᱽᱨᱟ ᱛᱮᱞᱟ ᱱᱚᱸᱰᱮ ᱧᱮᱞᱚᱜᱼᱟ"
+
+msgid "No Results Found"
+msgstr "ᱪᱮᱫ ᱛᱮᱞᱟ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ"
+
+msgid "Try a different search"
+msgstr "ᱮᱴᱟᱜ ᱥᱮᱸᱫᱽᱨᱟ ᱨᱮᱭᱟᱜ ᱠᱩᱨᱩᱢᱩᱴᱩᱭ ᱢᱮ"
+
+msgid "_Stop"
+msgstr "_ᱛᱷᱩᱢ"
+
+msgid "S_nooze"
+msgstr "ᱟᱨ ᱠᱟᱹᱡ"
+
+msgid "St_art"
+msgstr "ᱮᱛᱦᱚᱵ"
+
+msgid "Title…"
+msgstr "ᱧᱩᱛᱩᱢ…"
+
+msgid "Pause"
+msgstr "ᱛᱷᱩᱢ"
+
+msgid "Start"
+msgstr "ᱮᱛᱦᱮᱵ"
+
+msgid "Reset"
+msgstr "ᱨᱤᱥᱮᱴ"
+
+msgid "Quick Start"
+msgstr "ᱞᱚᱜᱚᱱ ᱮᱛᱦᱚᱵ"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "ᱢᱤᱫ ᱴᱤᱯᱤᱡ"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "ᱵᱟᱨ ᱴᱤᱯᱤᱡᱠᱚ"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "ᱯᱮ ᱴᱤᱯᱤᱡ"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "ᱢᱚᱲᱮ ᱴᱤᱯᱤᱡ"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "ᱯᱮ ᱜᱮᱞ ᱴᱤᱯᱤᱡ"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "ᱜᱮᱢᱚᱬ ᱴᱤᱯᱤᱡ"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "ᱯᱩᱱ ᱜᱮᱞ ᱢᱚᱬᱮ ᱴᱤᱯᱤᱡ"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "ᱢᱤᱫ ᱴᱟᱲᱟᱝ"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "ᱴᱟᱭᱢᱚᱨ ᱥᱮᱴ ᱢᱮ"
+
+msgid "Seconds"
+msgstr "ᱴᱤᱡ"
+
+msgid "Title"
+msgstr "ᱧᱩᱛᱩᱢ"
+
+msgid "New Timer"
+msgstr "ᱱᱟᱶᱟ ᱴᱟᱭᱢᱚᱨ"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgid "_Help"
+msgstr "_ᱜᱚᱲᱚ"
+
+msgid "_About Clocks"
+msgstr "ᱜᱷᱚᱲᱤ ᱵᱚᱵᱚᱛ"
+
+msgid "Clocks"
+msgstr "ᱜᱷᱚᱲᱤ"
+
+msgid "Main Menu"
+msgstr "ᱢᱩᱬᱩᱛ ᱢᱮᱱᱩ"
+
+msgid "_World"
+msgstr "ᱡᱮᱜᱮᱛ"
+
+msgid "Ala_rms"
+msgstr "ᱟᱞᱟᱨᱟᱢ"
+
+msgid "_Stopwatch"
+msgstr "ᱥᱴᱚᱯᱣᱟᱪ"
+
+msgid "_Timer"
+msgstr "ᱴᱟᱭᱢᱚᱨ"
+
+msgid "Clock"
+msgstr "ᱜᱷᱩᱲᱤ"
+
+msgid "Alarm Ringing"
+msgstr "ᱟᱞᱟᱨᱟᱢ ᱥᱟᱰᱮ ᱠᱟᱱᱟ"
+
+msgid "_Add World Clock…"
+msgstr "ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ ᱥᱮᱞᱮᱫ ᱢᱮ..."
+
+msgid "Sunrise"
+msgstr "ᱵᱮᱲᱟ ᱨᱟᱠᱟᱵ"
+
+msgid "Sunset"
+msgstr "ᱵᱮᱲᱟ ᱦᱟᱹᱥᱩᱨ"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "ᱱᱤᱛᱚᱜ ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s ᱴᱟᱲᱟᱝ ᱛᱟᱭᱚᱢ ᱨᱮ"
+msgstr[1] "%s ᱴᱟᱲᱟᱝ ᱛᱟᱭᱚᱢ ᱨᱮ"
+msgstr[2] "%s ᱴᱟᱲᱟᱝ ᱛᱟᱭᱚᱢ ᱨᱮ"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s ᱴᱟᱲᱟᱝ ᱞᱟᱦᱟ"
+msgstr[1] "%s ᱴᱟᱲᱟᱝ ᱞᱟᱦᱟ"
+msgstr[2] "%s ᱴᱟᱲᱟᱝ ᱞᱟᱦᱟ"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "W"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "F"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "S"
+
+msgid "Mondays"
+msgstr "ᱚᱛᱮ ᱢᱟᱦᱟᱸ"
+
+msgid "Tuesdays"
+msgstr "ᱵᱟᱞᱮ ᱢᱟᱦᱟᱸ"
+
+msgid "Wednesdays"
+msgstr "ᱥᱟᱹᱜᱩᱱ ᱢᱟᱦᱟᱸ"
+
+msgid "Thursdays"
+msgstr "ᱥᱟᱹᱨᱫᱤ ᱢᱟᱦᱟᱸ"
+
+msgid "Fridays"
+msgstr "ᱡᱟᱹᱨᱩᱢ ᱢᱟᱦᱟᱸ"
+
+msgid "Saturdays"
+msgstr "ᱧᱩᱦᱩᱢ ᱢᱟᱦᱟᱸ"
+
+msgid "Sundays"
+msgstr "ᱥᱤᱸᱜᱤ ᱢᱟᱦᱟ"
+
+msgid "Every Day"
+msgstr "ᱥᱟᱱᱟᱢ ᱢᱟᱦᱟᱸ"
+
+msgid "Weekdays"
+msgstr "ᱦᱟᱴ ᱨᱮᱭᱟᱜ ᱢᱟᱦᱟ"
+
+msgid "Weekends"
+msgstr "ᱦᱟᱯᱛᱟ ᱢᱩᱪᱟᱹᱫ"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "ᱜᱟᱯᱟ"
+
+msgid "Yesterday"
+msgstr "ᱦᱚᱞᱟ"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: %s ᱦᱟᱹᱵᱤᱡ ᱟᱨ ᱠᱟᱹᱡ"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "%s ᱦᱟᱹᱵᱤᱡ ᱟᱨ ᱠᱟᱹᱡ"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "ᱟᱞᱟᱨᱟᱢ %s ᱯᱩᱥᱠᱩᱡ ᱞᱮᱱᱟ"
+
+msgid "Alarm was missed"
+msgstr "ᱟᱞᱟᱨᱟᱢ ᱫᱚ ᱯᱩᱥᱠᱩᱡ ᱞᱮᱱᱟ"
+
+msgid "1 minute"
+msgstr "1 ᱴᱤᱯᱤᱡ"
+
+msgid "5 minutes"
+msgstr "5 ᱴᱤᱯᱤᱡ"
+
+msgid "10 minutes"
+msgstr "10 ᱴᱤᱯᱤᱡ"
+
+msgid "15 minutes"
+msgstr "15 ᱴᱤᱯᱤᱡ"
+
+msgid "20 minutes"
+msgstr "20 ᱴᱤᱯᱤᱡ"
+
+msgid "30 minutes"
+msgstr "30 ᱴᱤᱯᱤᱡ"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "ᱪᱩᱯ"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "ᱵᱤᱯᱼᱵᱤᱯ"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "ᱪᱮᱬᱮ"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "ᱵᱚᱱᱯᱷᱟᱭᱟᱨ"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "ᱵᱚᱣᱰᱚᱣᱮᱨ"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "ᱴᱷᱤᱠᱨᱟᱹᱣ"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "ᱦᱩᱥᱤᱭᱟᱹᱨ ᱛᱟᱲᱟᱢ"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "ᱪᱤᱯ ᱪᱤᱲᱤᱯ"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "ᱠᱞᱟᱥ ᱮᱠᱴ"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "ᱠᱨᱚᱥᱤᱝ ᱵᱮᱞ"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "ᱥᱤᱧ ᱠᱩᱠᱢᱩ ᱧᱮᱞ"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "ᱰᱤᱡᱤᱴᱚᱱ"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "ᱮᱱᱪᱟᱱᱴᱤᱝ"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "ᱜᱞᱟᱥ ᱜᱷᱚᱱᱴᱤ"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "ᱜᱤᱴᱟᱹᱨ"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "ᱡᱚᱞᱤ"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "ᱩᱠᱩᱱᱟᱹ"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "ᱯᱤᱝ ᱯᱤᱝ"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "ᱟᱥᱲᱟ ᱨᱮᱱᱟᱜ ᱵᱮᱞ"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "ᱥᱳᱱᱟᱨ"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "ᱥᱯᱟᱨᱠᱞᱤᱝ"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "ᱴᱤᱝᱜᱤᱝ"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "ᱠᱷᱮᱞᱱᱟ"
+
+msgid "Lap %i"
+msgstr "ᱞᱮᱯ %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "ᱡᱮᱜᱮᱫ ᱨᱮᱭᱟᱜ ᱚᱠᱛᱚ ᱞᱟᱹᱜᱤᱫ ᱚᱠᱛᱚ, ᱟᱨ ᱟᱞᱟᱨᱟᱢ, ᱥᱴᱚᱯ ᱣᱟᱪ ᱟᱨ ᱢᱤᱫᱴᱟᱹᱝ ᱴᱟᱭᱢᱚᱨ ᱾"
+
+msgid "Print version information and exit"
+msgstr "ᱵᱷᱟᱨᱥᱚᱱ ᱵᱤᱵᱨᱚᱬ ᱪᱷᱟᱯᱟᱭ ᱢᱮ ᱟᱨ ᱚᱰᱚᱠᱚᱜ ᱢᱮ"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "ᱡᱟᱭᱜᱟ ᱥᱮᱞᱮᱫ ᱢᱮ"
+
+msgid "Edit Alarm"
+msgstr "ᱟᱞᱟᱨᱟᱢ ᱥᱟᱯᱲᱟᱣ ᱢᱮ"
+
+msgid "_Done"
+msgstr "ᱦᱩᱭᱮᱱᱟ"
+
+msgid "Alarm"
+msgstr "ᱟᱞᱟᱨᱟᱢ"
+
+msgid "Stop"
+msgstr "ᱛᱷᱩᱢ"
+
+msgid "Snooze"
+msgstr "ᱟᱨ ᱠᱟᱹᱡ"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "ᱱᱤᱛ ᱠᱷᱚᱱ %s ᱞᱟᱹᱜᱤᱫ ᱟᱞᱟᱨᱟᱢ ᱥᱮᱴ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
+
+msgid "Time is up!"
+msgstr "ᱚᱠᱛᱚ ᱪᱟᱵᱟ ᱮᱱᱟ!"
+
+msgid "Timer countdown finished"
+msgstr "ᱚᱠᱛᱚ ᱞᱮᱠᱷᱟ ᱪᱟᱵᱟ ᱮᱱᱟ"
+
+msgid "_Pause"
+msgstr "ᱛᱷᱩᱢ"
+
+msgid "_Lap"
+msgstr "ᱞᱮᱯ"
+
+msgid "R_esume"
+msgstr "ᱞᱟᱦᱟ"
+
+msgid "_Clear"
+msgstr "ᱯᱷᱟᱨᱪᱟᱭ"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ᱥᱟᱫᱷᱟᱨᱚᱬ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ᱜᱚᱲᱚ ᱫᱮᱠᱷᱟᱣᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "ᱢᱮᱱᱩ ᱡᱷᱤᱡᱽ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "ᱫᱚᱥᱟᱨ ᱛᱷᱚᱠ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "ᱞᱟᱦᱟ ᱛᱷᱚᱠ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "ᱫᱷᱟᱹᱨᱛᱤ ᱛᱷᱚᱠ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "ᱮᱞᱟᱨᱢ ᱥᱮᱠᱥᱚᱱ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "ᱥᱴᱚᱯᱣᱟᱪ ᱥᱮᱠᱥᱚᱱ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "ᱚᱠᱛᱚ ᱛᱷᱚᱠ ᱨᱮ ᱥᱮᱱᱚᱜ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "ᱡᱮᱜᱮᱛ ᱜᱷᱩᱲᱤ"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "ᱢᱤᱫ ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ ᱥᱮᱞᱮᱫ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "ᱟᱞᱟᱨᱟᱢ"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "ᱢᱤᱫᱴᱟᱹᱝ ᱟᱞᱟᱨᱟᱢ ᱥᱮᱞᱮᱫ ᱢᱮ"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "ᱥᱴᱚᱯᱣᱟᱪ"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "ᱨᱤᱥᱮᱴ"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "ᱴᱟᱭᱢᱚᱨ"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "ᱡᱷᱚᱛᱚ ᱛᱷᱩᱢ ᱪᱷᱚ"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "ᱱᱟᱶᱟ ᱴᱟᱭᱢᱚᱨ"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "ᱚᱠᱛᱚ; ᱴᱟᱭᱢᱚᱨ; ᱟᱞᱟᱨᱟᱢ; ᱡᱮᱜᱮᱫ ᱜᱷᱚᱲᱤ; ᱥᱴᱚᱯ ᱣᱟᱪ; ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ;"
+
+msgid "Keep track of time"
+msgstr "ᱚᱠᱛᱚ ᱨᱮᱭᱟᱜ ᱴᱨᱮᱠ ᱫᱚᱦᱚᱭ ᱢᱮ"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "ᱢᱤᱫ ᱟᱞᱜᱟ ᱟᱨ ᱨᱩᱪᱤ ᱜᱷᱚᱰᱤ ᱮᱯᱞᱤᱠᱮᱥᱚᱱ ᱾ ᱱᱚᱣᱟ ᱨᱮ ᱡᱮᱜᱮᱛ ᱜᱷᱚᱰᱤ, ᱮᱞᱟᱨᱢ, ᱥᱴᱚᱯᱣᱟᱪ ᱟᱨ ᱴᱟᱭᱢᱟᱨ ᱥᱮᱞᱮᱫ ᱢᱮᱱᱟᱜᱼᱟ ᱾"
+
+msgid "Show the time in different cities around the world"
+msgstr "ᱡᱮᱜᱮᱛ ᱨᱮᱱᱟᱜ ᱮᱴᱟᱜ ᱮᱴᱟᱜ ᱥᱚᱦᱚᱨ ᱠᱚᱨᱮᱠᱚᱣᱟᱜ ᱚᱠᱛᱚ ᱫᱮᱠᱷᱟᱣ ᱢᱮ"
+
+msgid "Set alarms to wake you up"
+msgstr "ᱟᱢ ᱵᱮᱨᱮᱫ ᱞᱟᱹᱜᱤᱫ ᱮᱞᱟᱨᱢ ᱥᱮᱴ ᱢᱮ"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "ᱢᱤᱫ ᱴᱷᱤᱠ ᱥᱴᱚᱯᱣᱟᱪ ᱥᱟᱶ ᱯᱟᱨᱚᱢᱚᱜ ᱠᱟᱱ ᱚᱠᱛᱚ ᱡᱚᱠᱷᱟᱭ ᱢᱮ"
+
+msgid "Set timers to properly cook your food"
+msgstr "ᱟᱢᱟᱜ ᱡᱚᱢᱟᱜ ᱵᱮᱥ ᱞᱮᱠᱟ ᱤᱥᱤᱱ ᱞᱟᱹᱜᱤᱫ ᱚᱠᱛᱚ ᱥᱮᱴ ᱢᱮ"
+
+msgid "Configured world clocks"
+msgstr "ᱡᱮᱜᱮᱫ ᱨᱮᱭᱟᱜ ᱜᱷᱟᱹᱰᱤᱠᱚ ᱥᱟᱹᱛ ᱟᱠᱟᱱᱟ ᱾"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "ᱟᱞᱨᱟᱢ ᱜᱷᱚᱲᱤ ᱥᱮᱴ ᱟᱠᱟᱱᱟ"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "ᱴᱟᱭᱢᱚᱨ ᱥᱮᱴ ᱟᱠᱟᱱᱟ"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "ᱯᱮᱱᱟᱞ ᱨᱮᱭᱟᱜ ᱫᱚᱥᱟ"
+
+msgid "Current clock panel."
+msgstr "ᱱᱤᱛᱚᱜ ᱜᱷᱚᱰᱤ ᱯᱮᱱᱮᱞ ᱾"
+
+msgid "Window width and height"
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱚᱥᱟᱨ ᱟᱨ ᱩᱥᱩᱞ"
+
+msgid "Width and height of the window."
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱨᱮᱭᱟᱜ ᱚᱥᱟᱨ ᱟᱨ ᱩᱥᱩᱞ"
+
+msgid "Window maximized"
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱢᱟᱨᱟᱝ ᱪᱷᱚ ᱮᱱᱟ"
+
+msgid "Whether the window is maximized."
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱫᱚ ᱢᱟᱨᱟᱝ ᱟᱠᱟᱱᱟ ᱥᱮ ᱵᱟᱝᱟ ᱾"

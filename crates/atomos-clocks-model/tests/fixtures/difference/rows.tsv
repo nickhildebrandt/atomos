@@ -1,0 +1,18 @@
+# get_time_difference_message of GNOME Clocks 51.0, src/utils.vala:54-83: the local offset minus the place's, in seconds, and the English message filled.
+# Whole hours as %.0f, a half as %.1f, anything else as %.2f; the plural counts the whole hours, truncated ((int) diff).abs ().
+# A fraction of one whole hour counts 1 and takes the singular ("1.5 hour behind"), as upstream's count does; kept as upstream has it.
+# line	seconds	radix	expected
+67	0	.	Current timezone
+72	3600	.	1 hour behind
+72	18000	.	5 hours behind
+72	1800	.	0.5 hours behind
+72	5400	.	1.5 hour behind
+72	45900	,	12,75 hours behind
+78	-3600	.	1 hour ahead
+78	-37800	.	10.5 hours ahead
+78	-20700	.	5.75 hours ahead
+78	-45900	.	12.75 hours ahead
+78	-49500	.	13.75 hours ahead
+78	-93600	.	26 hours ahead
+78	-4800	.	1.33 hour ahead
+78	-900	,	0,25 hours ahead
