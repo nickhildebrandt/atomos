@@ -36,12 +36,12 @@ use atomos_config::warnings::{self, Warning};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_oci::fetch::Wanted;
 use serde::Deserialize;
 
 use crate::manifest::{Archive, Package, Variable};
 use crate::plan::Plan;
-use crate::run::Download;
-use crate::snapshot::Snapshot;
+use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
 use crate::upstream::{self, Fetch, Heard, ReleaseFile, Unfetched};
 use crate::variables::Filled;
@@ -391,6 +391,20 @@ pub enum Origin {
 }
 
 impl Origin {
+    /// Where the file the archive keeps at `url` is taken from, in the
+    /// order it is asked: the archive; snapshot.debian.org's imports; or
+    /// the archive first and the imports after it.
+    #[must_use]
+    pub fn addresses(&self, url: &str) -> Vec<String> {
+        match self {
+            Self::Archive => vec![url.to_owned()],
+            Self::Snapshot(taken) => taken.addresses(url),
+            Self::Pinned(taken) => std::iter::once(url.to_owned())
+                .chain(taken.addresses(url))
+                .collect(),
+        }
+    }
+
     /// The file the archive keeps at `url`, from where this build takes it.
     ///
     /// # Errors
@@ -421,7 +435,8 @@ impl Origin {
 /// What a build hears of the archive it installs from: the archive asked as
 /// it is now ([`upstream::ask`]), or -- for a build from a record -- the
 /// state the record names, from snapshot.debian.org ([`upstream::recall`]).
-/// And where it takes the indexes and packages from.
+/// And where it takes the indexes and packages from. snapshot.debian.org's
+/// import of the state is waited for as `patience` waits.
 ///
 /// # Errors
 ///
@@ -434,6 +449,7 @@ pub fn heard(
     installs: bool,
     fetch: Fetch<'_>,
     now: SystemTime,
+    patience: &Patience,
 ) -> Result<(Heard, Origin), Refusal> {
     let asked = |installs| upstream::ask(registry, cache, installs, fetch, now);
     let Some(recorded) = recorded else {
@@ -451,30 +467,88 @@ pub fn heard(
                 .to_owned(),
         )),
         (Some((state, releases)), true) => {
-            let (heard, snapshot) = upstream::recall(registry, (&state, releases), fetch)
+            let (heard, snapshot) = upstream::recall(registry, (&state, releases), fetch, patience)
                 .map_err(|error| Refusal(atomos_journal::said(&error)))?;
             Ok((heard, Origin::Snapshot(snapshot)))
         }
     }
 }
 
-/// What a build gives its steps' programs for each package they want, of
-/// at most a size: fetched with `download` from where the build takes them
-/// -- and, for a build from a record, only a package the record names. The
-/// bytes are held to the hash the verified index names by whoever asked, as
-/// every package is.
-pub fn packages<'a>(
-    recorded: Option<&'a Recorded>,
-    origin: &'a Origin,
-    download: &'a Download<'a>,
-) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync + 'a {
-    move |url: &str, size: u64| {
-        if recorded.is_some_and(|recorded| !recorded.names(url)) {
+/// What a build gives its steps' programs for each package they want:
+/// fetched by the invocation's fetcher from where the build takes them
+/// ([`Origin::addresses`]) -- and, for a build from a record, only a package
+/// the record names. Each is held to the hash the verified index names on
+/// its way into the pool, as every package is.
+pub struct Taken<'a> {
+    /// The record a build from one takes its inputs from.
+    pub recorded: Option<&'a Recorded>,
+    /// Where the build takes what it installs from.
+    pub origin: &'a Origin,
+    /// What fetches them.
+    pub fetcher: &'a dyn crate::pool::Fetcher,
+}
+
+impl std::fmt::Debug for Taken<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Taken")
+            .field("origin", self.origin)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Taken<'a> {
+    /// What `fetcher` fetches from `origin`, of `recorded` where the build
+    /// is from a record.
+    #[must_use]
+    pub fn new(
+        recorded: Option<&'a Recorded>,
+        origin: &'a Origin,
+        fetcher: &'a dyn crate::pool::Fetcher,
+    ) -> Self {
+        Self {
+            recorded,
+            origin,
+            fetcher,
+        }
+    }
+
+    /// `wanted`, fetched from the places the build takes its file from: the
+    /// archive's address, or snapshot.debian.org's.
+    fn placed(&self, wanted: &Wanted) -> Result<Wanted, Unfetched> {
+        let url = wanted.sources.first().map_or("", String::as_str);
+        if self.recorded.is_some_and(|recorded| !recorded.names(url)) {
             return Err(Unfetched::Unrecorded {
                 url: url.to_owned(),
             });
         }
-        origin.fetch(url, &|address| download(address, size))
+        let sources = self.origin.addresses(url);
+        if sources.is_empty() {
+            return Err(Unfetched::from(Box::new(
+                crate::snapshot::Error::Unrecorded {
+                    url: url.to_owned(),
+                },
+            )));
+        }
+        Ok(Wanted {
+            sources,
+            ..wanted.clone()
+        })
+    }
+}
+
+impl crate::pool::Fetcher for Taken<'_> {
+    fn ahead(&self, wanted: Vec<Wanted>) {
+        self.fetcher.ahead(
+            wanted
+                .iter()
+                .filter_map(|one| self.placed(one).ok())
+                .collect(),
+        );
+    }
+
+    fn have(&self, wanted: &Wanted) -> Result<std::fs::File, Unfetched> {
+        self.fetcher.have(&self.placed(wanted)?)
     }
 }
 
@@ -504,8 +578,9 @@ impl crate::build::Prepared {
 mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::step::Step as Planned;
+    use atomos_oci::fetch::Wanted;
 
-    use super::{ATOMOS, Origin, Recorded, Refusal, Step, packages, unhex, warning};
+    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
     use crate::keys::Key;
     use crate::manifest::{Archive, Package, Variable};
     use crate::plan::{self, Plan};
@@ -981,36 +1056,111 @@ mod tests {
         }
     }
 
+    /// A fetcher that notes what it is asked for ahead, and answers a
+    /// package of `vim` bytes for any address it is waited on for.
+    #[derive(Default)]
+    struct Noting {
+        ahead: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl crate::pool::Fetcher for Noting {
+        fn ahead(&self, wanted: Vec<Wanted>) {
+            self.ahead
+                .lock()
+                .expect("held by nobody")
+                .extend(wanted.into_iter().map(|one| one.sources));
+        }
+
+        fn have(&self, wanted: &Wanted) -> Result<std::fs::File, crate::upstream::Unfetched> {
+            let answering = |_: &str, _: u64| Ok(b"vim".to_vec());
+            crate::pool::Fetcher::have(&answering, wanted)
+        }
+    }
+
+    /// The package at `url`, its bytes `vim`, wanted into `directory`.
+    fn wanted(url: &str, directory: &std::path::Path) -> Wanted {
+        let sha256 = crate::manifest::digest(b"vim");
+        Wanted {
+            sources: vec![url.to_owned()],
+            into: directory.join(format!("{sha256}.deb")),
+            sha256,
+            size: 3,
+            need: 0,
+        }
+    }
+
     #[test]
     fn the_programs_are_given_only_a_package_the_record_names() {
         let recorded = recorded();
-        let download = |url: &str, size: u64| Ok(format!("{url} {size}").into_bytes());
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let noting = Noting::default();
         let origin = Origin::Archive;
-        let given = packages(Some(&recorded), &origin, &download);
+        let given = Taken::new(Some(&recorded), &origin, &noting);
+        let vim = "http://deb.debian.org/debian/pool/main/vim.deb";
+        let emacs = "http://deb.debian.org/debian/pool/main/emacs.deb";
+        let mut file = crate::pool::Fetcher::have(&given, &wanted(vim, directory.path()))
+            .expect("a package the record names");
+        let mut read = String::new();
+        std::io::Read::read_to_string(&mut file, &mut read).expect("read");
+        assert_eq!(read, "vim");
         assert_eq!(
-            given("http://deb.debian.org/debian/pool/main/vim.deb", 7).ok(),
-            Some(b"http://deb.debian.org/debian/pool/main/vim.deb 7".to_vec())
-        );
-        assert_eq!(
-            given(
-                "http://deb.debian.org/debian/pool/main/busybox-static.deb",
-                7
-            )
-            .map(|bytes| bytes.len())
-            .ok(),
-            Some(59),
-            "the initramfs's"
-        );
-        assert_eq!(
-            given("http://deb.debian.org/debian/pool/main/emacs.deb", 7)
-                .map_err(|error| error.to_string()),
-            Err("not as recorded: the programs want \
+            crate::pool::Fetcher::have(&given, &wanted(emacs, directory.path()))
+                .map_err(|error| error.to_string())
+                .err(),
+            Some(
+                "not as recorded: the programs want \
                  http://deb.debian.org/debian/pool/main/emacs.deb, which the record does not \
                  name among its packages"
-                .to_owned())
+                    .to_owned()
+            )
+        );
+        // Asked for ahead, what the record does not name is left out.
+        crate::pool::Fetcher::ahead(
+            &given,
+            vec![
+                wanted(vim, directory.path()),
+                wanted(emacs, directory.path()),
+            ],
+        );
+        assert_eq!(
+            *noting.ahead.lock().expect("held by nobody"),
+            [vec![vim.to_owned()]]
         );
         // A build from no record is given whatever the verified index names.
-        let any = packages(None, &origin, &download);
-        assert!(any("http://deb.debian.org/debian/pool/main/emacs.deb", 1).is_ok());
+        let any = Taken::new(None, &origin, &noting);
+        assert!(crate::pool::Fetcher::have(&any, &wanted(emacs, directory.path())).is_ok());
+        assert!(
+            format!("{any:?}").starts_with("Taken { origin: Archive"),
+            "{any:?}"
+        );
+    }
+
+    #[test]
+    fn a_package_is_asked_of_every_place_the_build_takes_it_from_in_order() {
+        let vim = "http://deb.debian.org/debian/pool/main/vim.deb";
+        let none = crate::snapshot::Snapshot::default();
+        assert_eq!(Origin::Archive.addresses(vim), [vim]);
+        // A state no import of snapshot.debian.org holds: the archive alone
+        // where it is pinned, and nowhere for a build from a record -- said
+        // before anything is asked.
+        let pinned = Origin::Pinned(none.clone());
+        assert_eq!(pinned.addresses(vim), [vim]);
+        let snapshot = Origin::Snapshot(none);
+        assert_eq!(snapshot.addresses(vim), Vec::<String>::new());
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let noting = Noting::default();
+        let taken = Taken::new(None, &snapshot, &noting);
+        let refused = crate::pool::Fetcher::have(&taken, &wanted(vim, directory.path()))
+            .expect_err("no place has it");
+        assert!(
+            atomos_journal::said(&refused).contains(vim),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        crate::pool::Fetcher::ahead(&taken, vec![wanted(vim, directory.path())]);
+        assert_eq!(
+            *noting.ahead.lock().expect("held by nobody"),
+            Vec::<Vec<String>>::new()
+        );
     }
 }

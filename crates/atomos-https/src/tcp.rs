@@ -26,24 +26,77 @@
 //! address's fails at once for each, costing nothing. The last failure is
 //! said.
 //!
-//! No proxy is taken: atomos sets its own network path, and a proxy that
-//! reached this step -- one a request set, since [`crate::agent`] gives
-//! every agent none, the environment's `HTTPS_PROXY` among them -- is
-//! refused, never connected to in the target's place.
+//! A proxy is taken only where the agent was handed one
+//! ([`crate::agent_through`]) for the scheme of the address asked for, and
+//! it takes the host on the port asked for -- decided for each connection,
+//! a redirect's included ([`crate::Proxies::taking`]): the connection is
+//! made to it, its own address asked of the resolver the agent was given.
+//! The agent's resolver looks up no name a proxy takes ([`Through`]): the
+//! proxy resolves it. For an `https` address a tunnel to the target is
+//! opened through the proxy (`CONNECT`, [`crate::Proxy`]) before anything
+//! else is said, and TLS is made with the target inside it. For a
+//! plain-HTTP address the connection is the proxy's own, and each request
+//! is rewritten for it as it is sent: its line in absolute form, the
+//! proxy's credentials after it ([`Forwarding`]); a `407` it answers is its
+//! own, and ends the request. One `ureq` was told of -- one a request set,
+//! since [`crate::agent`] gives every agent none, the environment's
+//! `HTTPS_PROXY` among them -- is refused, never connected to in the
+//! target's place.
+//!
+//! The proxy's address looked up, the connection made and the tunnel
+//! opened share one deadline, the time to connect `ureq` names, reckoned
+//! from when it named it; the TLS step after them ends by the same.
 
 use std::fmt;
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::ExposeSecret as _;
 use atomos_cryptography::tls::Uninterrupted;
+use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{
-    Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport,
+    Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport, time,
 };
 
-/// The TCP step, the first of the chain: a connection opened.
-#[derive(Debug)]
-pub(crate) struct TcpConnector;
+use crate::proxy::{Unforwarded, Untunnelled};
+
+/// The TCP step, the first of the chain: a connection opened -- through
+/// the proxy of the address's scheme, where it was handed one that takes
+/// the host.
+#[derive(Debug, Default)]
+pub(crate) struct TcpConnector {
+    pub(crate) through: Option<Through>,
+}
+
+/// The proxies an agent is handed, and the resolver it was given. As the
+/// agent's resolver it answers no addresses for a name a proxy takes --
+/// `ureq` looks a name up before the TCP step is asked, wherever its own
+/// configuration names no proxy, which atomos's never does -- so that a
+/// network whose machines resolve their own names alone reaches every
+/// other through the proxy, and no name asked for reaches the machine's
+/// resolver; the TCP step asks the resolver given for the proxy's own
+/// address.
+#[derive(Debug, Clone)]
+pub(crate) struct Through {
+    pub(crate) proxies: crate::Proxies,
+    pub(crate) resolver: Arc<dyn Resolver>,
+}
+
+impl Resolver for Through {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        match self.proxies.taking(uri) {
+            Some(_) => Ok(self.empty()),
+            None => self.resolver.resolve(uri, config, timeout),
+        }
+    }
+}
 
 impl Connector for TcpConnector {
     type Out = TcpTransport;
@@ -57,12 +110,74 @@ impl Connector for TcpConnector {
         _: Option<()>,
     ) -> Result<Option<Self::Out>, ureq::Error> {
         unproxied(details.config)?;
-        let within = bound(details.timeout);
-        let stream = connected(&details.addrs, within, |address, share| match share {
+        // One deadline for all of it, reckoned from when `ureq` named the
+        // time to connect, as the TLS step after this one reckons it.
+        let ends = deadline(crate::reckoned(details.now), details.timeout);
+        let host = details.uri.host().unwrap_or_default();
+        let secure = details.needs_tls();
+        let port = details
+            .uri
+            .port_u16()
+            .unwrap_or(if secure { 443 } else { 80 });
+        let through = self.through.as_ref().and_then(|through| {
+            let proxy = through.proxies.taking(details.uri)?;
+            Some((proxy, &through.resolver))
+        });
+        let addresses = match through {
+            Some((proxy, resolver)) => {
+                let (host, port) = proxy.address();
+                let uri: ureq::http::Uri =
+                    format!("http://{host}:{port}/").parse().map_err(|_| {
+                        refused(Untunnelled::Unaddressed {
+                            proxy: proxy.to_string(),
+                        })
+                    })?;
+                resolver
+                    .resolve(&uri, details.config, left(ends, details.timeout.reason)?)
+                    .map_err(|error| match error {
+                        ureq::Error::Io(error) => ureq::Error::Io(unreached(Some(proxy), error)),
+                        ureq::Error::HostNotFound => ureq::Error::Io(unreached(
+                            Some(proxy),
+                            std::io::Error::new(ErrorKind::NotFound, "its name has no address"),
+                        )),
+                        other => other,
+                    })?
+            }
+            None => details.addrs.clone(),
+        };
+        let within = ends.map(|ends| ends.saturating_duration_since(Instant::now()));
+        let stream = connected(&addresses, within, |address, share| match share {
             Some(share) => TcpStream::connect_timeout(address, share),
             None => TcpStream::connect(address),
         })
-        .map_err(|error| timed(error, details.timeout))?;
+        .map_err(|error| {
+            timed(
+                unreached(through.map(|(proxy, _)| proxy), error),
+                details.timeout,
+            )
+        })?;
+        let forwarding = match through {
+            Some((proxy, _)) if secure => {
+                tunnelled(
+                    &stream,
+                    proxy,
+                    &format!("{host}:{port}"),
+                    ends,
+                    details.timeout,
+                )?;
+                None
+            }
+            // `ureq` keeps a connection for the scheme and authority it was
+            // made for, and asks over it again only for those: a forward
+            // proxy's connection carries requests to one origin alone.
+            Some((proxy, _)) => Some(Forwarding {
+                proxy: proxy.clone(),
+                origin: origin(host, port),
+                beginning: true,
+                answering: false,
+            }),
+            None => None,
+        };
         nagled_as(&stream, details.config)?;
         Ok(Some(TcpTransport::new(
             stream,
@@ -70,8 +185,52 @@ impl Connector for TcpConnector {
                 details.config.input_buffer_size(),
                 details.config.output_buffer_size(),
             ),
+            forwarding,
         )))
     }
+}
+
+/// The origin a request for `host` on `port` names in absolute form, a
+/// plain-HTTP address's: `http://host`, its port after it where it is not
+/// HTTP's own, 80.
+fn origin(host: &str, port: u16) -> String {
+    match port {
+        80 => format!("http://{host}"),
+        port => format!("http://{host}:{port}"),
+    }
+}
+
+/// A connection to a forward proxy, for one origin's plain-HTTP requests
+/// (RFC 9112 section 3.2.2): each request's line rewritten in absolute
+/// form, the proxy's credentials after it, as [`crate::Proxy`] forwards
+/// one. `ureq` writes a request's line whole at the start of the first
+/// output it sends of it and has no way to write it otherwise; a request
+/// begins with the connection's first output and with the first after it
+/// has awaited an answer. GET and HEAD alone are forwarded, which have no
+/// body: a body, and above all `Expect: 100-continue`, which awaits an
+/// answer before the body, would leave no sure mark of where a request
+/// begins.
+#[derive(Debug)]
+struct Forwarding {
+    proxy: crate::Proxy,
+    /// `http://host[:port]`.
+    origin: String,
+    /// Whether the next output begins a request.
+    beginning: bool,
+    /// Whether a request was sent whose answer's status line has not come
+    /// whole yet.
+    answering: bool,
+}
+
+/// A request not sent to a forward proxy, or its answer not taken, for
+/// `error`.
+fn unforwarded(error: Unforwarded) -> ureq::Error {
+    let kind = match error {
+        Unforwarded::Method { .. } => ErrorKind::Unsupported,
+        Unforwarded::Lineless => ErrorKind::InvalidData,
+        Unforwarded::Unauthorised { .. } => ErrorKind::PermissionDenied,
+    };
+    ureq::Error::Io(std::io::Error::new(kind, error))
 }
 
 /// Refused where `config` names a proxy: atomos connects to the address it
@@ -87,6 +246,67 @@ fn unproxied(config: &ureq::config::Config) -> Result<(), ureq::Error> {
             ),
         ))),
     }
+}
+
+/// A tunnel to `target` opened through `proxy` over `stream`: its
+/// `CONNECT` sent and its answer read to the end of its head, a byte at a
+/// time -- nothing of what follows is the proxy's to take -- by `ends`,
+/// what is left of `timeout`.
+fn tunnelled(
+    stream: &TcpStream,
+    proxy: &crate::Proxy,
+    target: &str,
+    ends: Option<Instant>,
+    timeout: NextTimeout,
+) -> Result<(), ureq::Error> {
+    /// The most a proxy's answer to `CONNECT` may say before its tunnel.
+    const HEAD: usize = 16 << 10;
+    let failed = |error| timed(error, timeout);
+    let mut socket = Uninterrupted::unbounded(stream);
+    socket.set_deadline(ends);
+    socket
+        .write_all(proxy.connect(target).expose_secret())
+        .map_err(failed)?;
+    let mut head = Vec::new();
+    let mut byte = [0u8];
+    while !crate::proxy::ended(&head) {
+        if head.len() >= HEAD {
+            return Err(refused(Untunnelled::Unending {
+                proxy: proxy.to_string(),
+                most: HEAD,
+            }));
+        }
+        match socket.read(&mut byte).map_err(failed)? {
+            0 => {
+                return Err(refused(Untunnelled::Closed {
+                    proxy: proxy.to_string(),
+                }));
+            }
+            _ => head.push(byte[0]),
+        }
+    }
+    proxy.opened(&head).map_err(refused)
+}
+
+/// `error`, met looking up or connecting to `proxy` where one is taken:
+/// of the same kind, naming the proxy. A lookup or a connection out of
+/// time stays `ureq`'s timeout, which names no host.
+fn unreached(proxy: Option<&crate::Proxy>, error: std::io::Error) -> std::io::Error {
+    match proxy {
+        Some(proxy) => std::io::Error::new(
+            error.kind(),
+            Untunnelled::Unreached {
+                proxy: proxy.to_string(),
+                why: error.to_string(),
+            },
+        ),
+        None => error,
+    }
+}
+
+/// A connection refused: no tunnel through the proxy, for `error`.
+fn refused(error: Untunnelled) -> ureq::Error {
+    ureq::Error::Io(std::io::Error::new(ErrorKind::ConnectionRefused, error))
 }
 
 /// `stream` sending each write at once, Nagle's algorithm off, where
@@ -109,6 +329,26 @@ fn bound(timeout: NextTimeout) -> Option<Duration> {
 /// does.
 pub(crate) fn deadline(from: Instant, timeout: NextTimeout) -> Option<Instant> {
     bound(timeout).map(|after| from + after)
+}
+
+/// What is left before `deadline`, as `ureq` names a timeout for `reason`:
+/// no bound where there is no deadline, and the timeout itself once it
+/// has passed.
+pub(crate) fn left(
+    deadline: Option<Instant>,
+    reason: ureq::Timeout,
+) -> Result<NextTimeout, ureq::Error> {
+    let after = match deadline {
+        None => time::Duration::NotHappening,
+        Some(deadline) => {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(ureq::Error::Timeout(reason));
+            }
+            time::Duration::Exact(left)
+        }
+    };
+    Ok(NextTimeout { after, reason })
 }
 
 /// What a failure to read, write or connect is said as: one whose time
@@ -174,19 +414,23 @@ fn connected(
 }
 
 /// A TCP connection, its socket read and written within what `ureq` says
-/// is left of its timeouts, a signal never ending a read or a write.
+/// is left of its timeouts, a signal never ending a read or a write; each
+/// request rewritten for the forward proxy it is made to, where it is made
+/// to one.
 pub(crate) struct TcpTransport {
     socket: Uninterrupted<TcpStream>,
     buffers: LazyBuffers,
+    forwarding: Option<Forwarding>,
 }
 
 impl TcpTransport {
     /// `stream`, each read and write on it bounded by the timeout `ureq`
-    /// gives with it.
-    fn new(stream: TcpStream, buffers: LazyBuffers) -> Self {
+    /// gives with it, and each request rewritten as `forwarding` says.
+    fn new(stream: TcpStream, buffers: LazyBuffers, forwarding: Option<Forwarding>) -> Self {
         Self {
             socket: Uninterrupted::unbounded(stream),
             buffers,
+            forwarding,
         }
     }
 }
@@ -210,12 +454,30 @@ impl Transport for TcpTransport {
         // cannot stretch it write by write.
         self.socket.set_deadline(deadline(Instant::now(), timeout));
         let output = &self.buffers.output()[..amount];
+        let forwarded;
+        let output = match &mut self.forwarding {
+            Some(forwarding) if forwarding.beginning => {
+                forwarded = forwarding
+                    .proxy
+                    .forwarded(output, &forwarding.origin)
+                    .map_err(unforwarded)?;
+                forwarding.beginning = false;
+                forwarding.answering = true;
+                forwarded.expose_secret().as_slice()
+            }
+            // The rest of a request's head goes as `ureq` wrote it.
+            _ => output,
+        };
         self.socket
             .write_all(output)
             .map_err(|error| timed(error, timeout))
     }
 
     fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
+        // What is sent after an answer is awaited begins the next request.
+        if let Some(forwarding) = &mut self.forwarding {
+            forwarding.beginning = true;
+        }
         self.socket.set_deadline(deadline(Instant::now(), timeout));
         let input = self.buffers.input_append_buf();
         let amount = self
@@ -223,6 +485,18 @@ impl Transport for TcpTransport {
             .read(input)
             .map_err(|error| timed(error, timeout))?;
         self.buffers.input_appended(amount);
+        // A forward proxy's answer, its status line whole: a `407` is its
+        // own, never the origin's.
+        if let Some(forwarding) = &mut self.forwarding
+            && forwarding.answering
+            && self.buffers.input().contains(&b'\n')
+        {
+            forwarding.answering = false;
+            forwarding
+                .proxy
+                .admitted(self.buffers.input())
+                .map_err(unforwarded)?;
+        }
         Ok(amount > 0)
     }
 
@@ -254,7 +528,8 @@ mod tests {
     use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
 
     use super::{
-        LEAST_SHARE, TcpTransport, bound, connected, nagled_as, open, share, timed, unproxied,
+        Forwarding, LEAST_SHARE, TcpTransport, bound, connected, nagled_as, open, origin, share,
+        timed, unproxied,
     };
 
     /// The timeout `ureq` names for an answer, `after` from now; none where
@@ -286,7 +561,32 @@ mod tests {
     }
 
     fn transport(stream: TcpStream) -> TcpTransport {
-        TcpTransport::new(stream, LazyBuffers::new(64, 64))
+        TcpTransport::new(stream, LazyBuffers::new(64, 64), None)
+    }
+
+    /// A transport to a forward proxy, `user:secret` its credentials, for
+    /// `http://archive.test:8080`.
+    fn forwarding(stream: TcpStream) -> TcpTransport {
+        let forwarding = Forwarding {
+            proxy: crate::Proxy::read("http://user:secret@proxy.test:3128").expect("a proxy"),
+            origin: origin("archive.test", 8080),
+            beginning: true,
+            answering: false,
+        };
+        TcpTransport::new(stream, LazyBuffers::new(64, 64), Some(forwarding))
+    }
+
+    /// `text` sent through `transport`, as `ureq` sends an output.
+    fn sent(transport: &mut TcpTransport, text: &[u8]) -> Result<(), ureq::Error> {
+        transport.buffers().output()[..text.len()].copy_from_slice(text);
+        transport.transmit_output(text.len(), answer())
+    }
+
+    /// The `length` bytes `server` was sent next, as text.
+    fn heard(server: &mut TcpStream, length: usize) -> String {
+        let mut bytes = vec![0_u8; length];
+        server.read_exact(&mut bytes).expect("heard");
+        String::from_utf8(bytes).expect("text")
     }
 
     #[test]
@@ -311,6 +611,25 @@ mod tests {
         assert!(
             matches!(&said, ureq::Error::Io(error) if error.kind() == ErrorKind::ConnectionReset),
             "{said:?}"
+        );
+    }
+
+    #[test]
+    fn what_is_left_of_a_deadline_is_a_timeout_until_it_has_passed() {
+        let left = |deadline| super::left(deadline, ureq::Timeout::Connect);
+        let unbounded = left(None).expect("no deadline");
+        assert_eq!(unbounded.after, time::Duration::NotHappening);
+        assert_eq!(unbounded.reason, ureq::Timeout::Connect);
+        let ahead = Timeout::Answer.duration();
+        let bounded = left(Some(std::time::Instant::now() + ahead)).expect("time left");
+        assert!(
+            *bounded.after <= ahead && *bounded.after > ahead / 2,
+            "{bounded:?}"
+        );
+        let passed = left(Some(std::time::Instant::now())).expect_err("passed");
+        assert!(
+            matches!(passed, ureq::Error::Timeout(ureq::Timeout::Connect)),
+            "{passed:?}"
         );
     }
 
@@ -402,15 +721,11 @@ mod tests {
 
     #[test]
     fn once_the_time_to_connect_has_passed_no_address_is_tried() {
-        let mut tried = 0;
-        let late = connected(&[address(1), address(2)], Some(Duration::ZERO), |_, _| {
-            tried += 1;
-            Err(std::io::Error::from(ErrorKind::TimedOut))
-        })
-        .expect_err("too late");
+        let passed = Some(Duration::ZERO);
+        let late = connected(&[address(1)], passed, |_, _| unreachable!("late"));
+        let late = late.expect_err("too late");
         assert_eq!(late.kind(), ErrorKind::TimedOut);
-        assert_eq!(late.to_string(), "no address of 2 taken in time");
-        assert_eq!(tried, 0);
+        assert_eq!(late.to_string(), "no address of 1 taken in time");
     }
 
     #[test]
@@ -489,7 +804,7 @@ mod tests {
             .timeout_recv_body(None);
         let agent = ureq::Agent::with_parts(
             crate::finished(config),
-            super::TcpConnector,
+            super::TcpConnector::default(),
             ureq::unversioned::resolver::DefaultResolver::default(),
         );
         let body = agent
@@ -500,6 +815,66 @@ mod tests {
         assert_eq!(body, "plain");
         let head = serving.join().expect("the server");
         assert!(head.starts_with(b"GET / HTTP/1.1\r\n"), "{head:?}");
+    }
+
+    #[test]
+    fn an_origin_names_its_port_only_where_it_is_not_http_s_own() {
+        assert_eq!(origin("archive.test", 80), "http://archive.test");
+        assert_eq!(origin("archive.test", 8080), "http://archive.test:8080");
+        assert_eq!(origin("[::1]", 3142), "http://[::1]:3142");
+    }
+
+    #[test]
+    fn each_request_to_a_forward_proxy_is_rewritten_at_its_start_and_its_rest_passed_on() {
+        let (client, mut server) = pair();
+        let mut transport = forwarding(client);
+        // A request's line and its first header, then the rest of its
+        // head in an output of its own: the first rewritten, the second
+        // sent as it is.
+        sent(
+            &mut transport,
+            b"GET /pool/a.deb?x=1 HTTP/1.1\r\nHost: archive.test\r\n",
+        )
+        .expect("sent");
+        let rewritten = "GET http://archive.test:8080/pool/a.deb?x=1 HTTP/1.1\r\n\
+                         Proxy-Authorization: Basic dXNlcjpzZWNyZXQ=\r\nHost: archive.test\r\n";
+        assert_eq!(heard(&mut server, rewritten.len()), rewritten);
+        sent(&mut transport, b"Accept: */*\r\n\r\n").expect("sent");
+        assert_eq!(heard(&mut server, 15), "Accept: */*\r\n\r\n");
+        // An answer awaited: the next request on the kept connection is
+        // rewritten again.
+        server.write_all(b"HTTP/1.1 200 OK\r\n").expect("answered");
+        assert!(transport.await_input(answer()).expect("read"));
+        sent(&mut transport, b"HEAD / HTTP/1.1\r\n\r\n").expect("sent");
+        let rewritten = "HEAD http://archive.test:8080/ HTTP/1.1\r\n\
+                         Proxy-Authorization: Basic dXNlcjpzZWNyZXQ=\r\n\r\n";
+        assert_eq!(heard(&mut server, rewritten.len()), rewritten);
+    }
+
+    #[test]
+    fn a_request_to_a_forward_proxy_that_is_no_get_or_no_request_is_refused_unsent() {
+        let (client, mut server) = pair();
+        let mut transport = forwarding(client);
+        let refused = sent(&mut transport, b"POST /upload HTTP/1.1\r\n").expect_err("refused");
+        assert!(
+            matches!(&refused, ureq::Error::Io(error) if error.kind() == ErrorKind::Unsupported),
+            "{refused:?}"
+        );
+        assert!(
+            refused.to_string().ends_with("and this request is POST"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        let refused = sent(&mut transport, b"x\r\n").expect_err("refused");
+        assert!(
+            matches!(&refused, ureq::Error::Io(error) if error.kind() == ErrorKind::InvalidData),
+            "{refused:?}"
+        );
+        // Nothing of either reached the proxy.
+        drop(transport);
+        let mut rest = Vec::new();
+        server.read_to_end(&mut rest).expect("the end");
+        assert!(rest.is_empty(), "{rest:?}");
     }
 
     #[test]

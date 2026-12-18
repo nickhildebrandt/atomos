@@ -129,6 +129,12 @@ pub(crate) fn then() -> SystemTime {
     moment(1_791_450_000)
 }
 
+/// A patience with snapshot.debian.org a test waits out: a millisecond
+/// first, `most` in all.
+pub(crate) fn patience(most: Duration) -> atomos_engine::snapshot::Patience {
+    atomos_engine::snapshot::Patience::new(Duration::from_millis(1), most)
+}
+
 /// Debian's archive keyring, as the archive publishes it: kept in the crate's
 /// `data/`, since another crate's tests verify Debian's archive against it too
 /// (§5d rule 7).

@@ -316,9 +316,12 @@ mod tests {
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (_root, cache) = cache("kept");
         let url = format!("{ARCHIVE}/{FILE}");
-        let fetched = std::cell::RefCell::new(Vec::new());
+        let fetched = std::sync::Mutex::new(Vec::new());
         let fetch = |asked: &str| {
-            fetched.borrow_mut().push(asked.to_owned());
+            fetched
+                .lock()
+                .expect("held by nobody")
+                .push(asked.to_owned());
             Ok(deb.clone())
         };
         let (first, unkept) = shell(&catalogue(&deb), &cache, &fetch).expect("a shell");
@@ -352,7 +355,10 @@ mod tests {
             []
         );
         assert_eq!(unkept, None);
-        assert_eq!(*fetched.borrow(), std::slice::from_ref(&url));
+        assert_eq!(
+            *fetched.lock().expect("held by nobody"),
+            std::slice::from_ref(&url)
+        );
         // The next build: from the store, nothing fetched.
         let nothing = |url: &str| Err(unfetched(url, "nothing is fetched"));
         let (again, _) = shell(&catalogue(&deb), &cache, &nothing).expect("kept");
@@ -399,7 +405,7 @@ mod tests {
 
     /// What fetching `url` says when it gets nothing, in `words`.
     fn unfetched(url: &str, words: &str) -> crate::upstream::Unfetched {
-        atomos_oci::archive::Error::Unfetched {
+        atomos_oci::fetch::Error::Unfetched {
             url: url.to_owned(),
             why: words.to_owned(),
         }

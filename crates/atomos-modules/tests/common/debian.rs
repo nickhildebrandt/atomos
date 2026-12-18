@@ -21,16 +21,16 @@ pub(crate) struct Debian {
     /// The moment its release files carry, every program's
     /// `SOURCE_DATE_EPOCH` as a build gives it (Q-277).
     pub(crate) epoch: Option<u64>,
-    client: atomos_oci::archive::Archive,
+    client: atomos_oci::fetch::Fetcher,
 }
 
 impl Debian {
     /// The archive the package module names, asked now.
     pub(crate) fn asked() -> Self {
-        let client = atomos_oci::archive::Archive::default();
+        let client = atomos_oci::fetch::Fetcher::default();
         let fetch = |url: &str| {
             client
-                .fetch(url, 64 << 20)
+                .bytes(url, 64 << 20)
                 .map_err(atomos_engine::upstream::Unfetched::from)
         };
         let registry = atomos_modules::registry().expect("it registers");
@@ -53,9 +53,7 @@ impl Debian {
 
     /// A package's file, at `url`, of `size` bytes.
     pub(crate) fn fetch(&self, url: &str, size: u64) -> Result<Vec<u8>, Unfetched> {
-        self.client
-            .fetch(url, size.saturating_add(1))
-            .map_err(Unfetched::from)
+        self.client.bytes(url, size).map_err(Unfetched::from)
     }
 }
 

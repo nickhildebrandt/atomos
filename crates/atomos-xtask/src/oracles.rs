@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use atomos_engine::lock::{Lock, Pinned};
-use atomos_engine::snapshot::Snapshot;
+use atomos_engine::snapshot::{Patience, Snapshot};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Unfetched};
 use atomos_modulekit::registry::Registry;
@@ -63,7 +63,7 @@ const LISTED_AT_MOST: u64 = 64 << 20;
 
 /// How a file is fetched, by its address and the most bytes it may be: the
 /// network for the program, a fixture for a test.
-pub(crate) type Download<'a> = &'a dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched>;
+pub(crate) type Download<'a> = &'a (dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync);
 
 /// Why the oracles' packages could not be pinned or laid out.
 #[derive(Debug, thiserror::Error)]
@@ -278,13 +278,15 @@ fn fetched(
                 located
             } else {
                 let listed = |url: &str| download(url, LISTED_AT_MOST);
-                Snapshot::locate(lock.releases(), &listed).map_err(|error| {
-                    refused(format!(
-                        "{}; and snapshot.debian.org cannot be asked: {}",
-                        atomos_journal::said(&archive),
-                        atomos_journal::said(&error)
-                    ))
-                })?
+                Snapshot::locate(lock.releases(), &listed, &Patience::default()).map_err(
+                    |error| {
+                        refused(format!(
+                            "{}; and snapshot.debian.org cannot be asked: {}",
+                            atomos_journal::said(&archive),
+                            atomos_journal::said(&error)
+                        ))
+                    },
+                )?
             };
             let sized = |url: &str| download(url, package.size);
             let deb = located.fetch(&package.url, &sized).map_err(|error| {
@@ -353,7 +355,6 @@ fn mode(bits: u32) -> std::fs::Permissions {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::cell::RefCell;
     use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
@@ -453,7 +454,7 @@ pub(crate) mod tests {
 
     /// What a server that does not have `url` answers.
     pub(crate) fn refused(url: &str) -> Unfetched {
-        Unfetched::from(atomos_oci::archive::Error::Refused {
+        Unfetched::from(atomos_oci::fetch::Error::Refused {
             url: url.to_owned(),
             status: 404,
         })
@@ -636,9 +637,9 @@ pub(crate) mod tests {
         let earlier = into.path().join("an-earlier-list");
         std::fs::create_dir_all(earlier.join("usr")).expect("made");
 
-        let asked = RefCell::new(Vec::new());
+        let asked = std::sync::Mutex::new(Vec::new());
         let counted = |url: &str, most: u64| {
-            asked.borrow_mut().push(url.to_owned());
+            asked.lock().expect("held by nobody").push(url.to_owned());
             archive(url, most)
         };
         let listed = workspace.path().join(LOCK);
@@ -651,7 +652,7 @@ pub(crate) mod tests {
             ))
         );
         assert_eq!(
-            asked.borrow().len(),
+            asked.lock().expect("held by nobody").len(),
             lock.packages().len(),
             "each package once"
         );
@@ -686,18 +687,21 @@ pub(crate) mod tests {
 
         // Laid out already: answered as it is, nothing fetched.
         assert_eq!(lay(&listed, into.path(), &counted).expect("laid out"), laid);
-        assert_eq!(asked.borrow().len(), lock.packages().len());
+        assert_eq!(
+            asked.lock().expect("held by nobody").len(),
+            lock.packages().len()
+        );
     }
 
     #[test]
     fn a_package_the_archive_has_no_more_is_had_from_its_import_at_snapshot_debian_org() {
         let (workspace, lock) = pinned();
         let into = directory();
-        let listed = RefCell::new(0);
+        let listed = std::sync::Mutex::new(0);
         // The archive as it is now has moved on: none of the packages.
         let moved = |url: &str, most: u64| {
             if url.starts_with(IMPORTS_ASKED) {
-                *listed.borrow_mut() += 1;
+                *listed.lock().expect("held by nobody") += 1;
                 return Ok(IMPORTS.to_vec());
             }
             if url.starts_with(ROOT) {
@@ -711,7 +715,7 @@ pub(crate) mod tests {
         let laid = lay(&workspace.path().join(LOCK), into.path(), &moved).expect("laid out");
         assert!(laid.join("usr/share/greeting/hello").is_file());
         assert_eq!(
-            *listed.borrow(),
+            *listed.lock().expect("held by nobody"),
             1,
             "its imports asked for once, for {} packages",
             lock.packages().len()

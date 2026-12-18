@@ -67,6 +67,9 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     let workspace = common::directory("hit");
     let cache = cache_at(&workspace);
     let (image, changed) = stepped();
+    // Told before any step runs: what decides whose packages are fetched
+    // ahead.
+    assert!(!cache.holds(&key()), "nothing kept yet");
 
     cache
         .keep(
@@ -76,6 +79,8 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
             &std::collections::BTreeSet::new(),
         )
         .expect("kept");
+    assert!(cache.holds(&key()));
+    assert!(!cache.holds(&crate_key(b"another step")));
 
     let mut fresh = Rootfs::new();
     assert!(restored(&cache, &key(), &mut fresh));
@@ -99,6 +104,7 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
             &std::collections::BTreeSet::new(),
         )
         .expect("nowhere to keep it");
+    assert!(!cache.holds(&key()));
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
@@ -512,6 +518,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     fresh.remember("the archive", &answer).expect("kept");
     fresh.keep_rescue_shell("ab", b"a shell").expect("kept");
 
+    assert!(!fresh.holds(&key()), "a fresh build runs every step");
     assert!(
         !restored(&fresh, &key(), &mut Rootfs::new()),
         "no step's result"
@@ -957,4 +964,51 @@ fn what_a_step_used_when_it_ran_is_used_again_whenever_its_result_is_served() {
             .any(|reference| reference.place == "recipes"),
         "a damaged list notes nothing"
     );
+}
+
+#[test]
+fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
+    use atomos_engine::{plan, run};
+
+    let workspace = common::directory("first-to-run");
+    let cache = cache_at(&workspace);
+    let mut registry = atomos_modulekit::registry::Registry::new();
+    registry.add(Box::new(Undeclared)).expect("registers");
+    let planned = |seed: &[u8]| plan::Planned {
+        step: atomos_modulekit::step::Step::new(
+            "writes",
+            "write a file",
+            atomos_modulekit::limit::Limit::minutes(1),
+        ),
+        module: "writes",
+        key: crate_key(seed),
+        installs: false,
+    };
+    let mut plan = plan::Plan {
+        steps: vec![planned(b"the first step"), planned(b"the second step")],
+    };
+    let first = |cache: &Cache| run::first_to_run(&plan, &registry, cache, None);
+    assert_eq!(first(&cache), 0, "nothing kept: every step runs");
+
+    let (image, changed) = stepped();
+    let keep = |key: &Key| {
+        cache
+            .keep(
+                key,
+                &image,
+                (&changed, &changed),
+                &std::collections::BTreeSet::new(),
+            )
+            .expect("kept");
+    };
+    keep(&plan.steps[0].key);
+    assert_eq!(first(&cache), 1, "the first kept: the second runs");
+    keep(&plan.steps[1].key);
+    assert_eq!(first(&cache), 2, "both kept: none runs");
+    // A build told to be fresh, or one with no cache, runs every step; and
+    // a step of a module nobody registered is one that runs, to fail.
+    assert_eq!(first(&cache.clone().fresh()), 0);
+    assert_eq!(first(&Cache::none()), 0);
+    plan.steps[1].module = "unregistered";
+    assert_eq!(run::first_to_run(&plan, &registry, &cache, None), 1);
 }

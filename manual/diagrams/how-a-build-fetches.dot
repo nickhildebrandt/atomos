@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How a build fetches (manual/src/concepts/how-a-build-fetches.md): what a
+// build knows before its first step, the one scheduler every source goes
+// through, and the cache a file is only kept in once it holds.
+
+digraph "How a build fetches" {
+    rankdir=LR;
+    node [shape=box];
+    edge [fontsize=12];
+
+    plan [label="The plan and the\nsigned indexes"];
+    served [label="Steps the cache\nserves: nothing"];
+    wanted [label="Every package of every\nstep that runs\nits size and SHA-256", class="accent"];
+
+    subgraph cluster_scheduler {
+        label="One scheduler an invocation";
+        queue [label="Ordered by need\nthe largest first"];
+        hosts [label="A queue a host\n16 connections,\nfewer when refused"];
+        ranges [label="Large files\nin four ranges"];
+    }
+
+    partial [label="A partial file\nhashed as it arrives\nresumed where cut"];
+    kept [label="The cache\nkept under its hash", class="accent"];
+    refused [label="Another hash\nthe build fails", class="refused"];
+    step [label="A step\nwaits for its own files"];
+
+    plan -> served;
+    plan -> wanted [label="asked ahead"];
+    wanted -> queue;
+    queue -> hosts;
+    hosts -> ranges;
+    hosts -> partial;
+    ranges -> partial;
+    partial -> kept [label="holds"];
+    partial -> refused [label="does not"];
+    kept -> step;
+}

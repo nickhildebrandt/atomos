@@ -537,7 +537,9 @@ fn ready(
             .with_context(|| format!("{display}: working out what to build"))
             .map_err(|error| read.lines.of(error))
     })?;
-    let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?;
+    // The invocation's one fetch scheduler, which every build of it shares.
+    let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?
+        .fetching(crate::fetching::shared()?);
     Ok(Ready {
         display,
         read,
@@ -1156,6 +1158,7 @@ fn summary(
     ]);
     summary.row(["Cache", &crate::cache::said(collected)]);
     summary.row(["Packages", &packages_said(built)]);
+    summary.row(["Fetched", &crate::fetching::summary(built.fetched)]);
     summary.row([
         "Root filesystem",
         &format!("{} paths, {}", built.entries, sized(built.root)),
@@ -1803,6 +1806,7 @@ mod tests {
             },
             bytes: 1,
             material: Material::default(),
+            fetched: atomos_oci::fetch::Totals::default(),
             manifest: manifest::Manifest {
                 atomos: "0.1.0",
                 commit: None,

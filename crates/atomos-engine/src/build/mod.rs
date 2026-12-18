@@ -71,6 +71,8 @@ pub struct Assembled {
     /// hand to the operator: the image is only half of what a build delivers
     /// (§13).
     pub material: Material,
+    /// What this build fetched, for its summary.
+    pub fetched: atomos_oci::fetch::Totals,
 }
 
 /// What a build did.
@@ -115,6 +117,10 @@ pub struct Built {
     /// keeps it -- which the caller writes where it is kept -- and none for
     /// a build held to it, or from a record ([`crate::lock`]).
     pub lock: Option<crate::lock::Lock>,
+    /// What this build fetched: its files, its bytes, how long some
+    /// transfer was in flight -- and, of the invocation's scheduler it
+    /// shares, the most connections at once.
+    pub fetched: atomos_oci::fetch::Totals,
 }
 
 /// What can go wrong building.
@@ -441,6 +447,10 @@ pub struct Prepared {
     pub(crate) recorded: Option<crate::recorded::Recorded>,
     /// The project's lock list, and how the build takes it.
     pub(crate) locking: Option<crate::lock::Locking>,
+    /// The build's own fetcher of the invocation's fetch scheduler, which
+    /// its builds share: one of a scheduler of the build's own where none is
+    /// given.
+    pub(crate) fetcher: Option<atomos_oci::fetch::Fetcher>,
 }
 
 impl Prepared {
@@ -455,6 +465,19 @@ impl Prepared {
     #[must_use]
     pub fn locked(self, locking: Option<crate::lock::Locking>) -> Self {
         Self { locking, ..self }
+    }
+
+    /// The same build, fetching by `fetcher`: its own, of the one fetch
+    /// scheduler of the invocation, which every build of it shares, so that
+    /// a file two of them want is fetched once and a host's connections are
+    /// counted once ([`atomos_oci::fetch`]). What it asked for ahead and
+    /// still wants when it ends is let go then.
+    #[must_use]
+    pub fn fetching(self, fetcher: atomos_oci::fetch::Fetcher) -> Self {
+        Self {
+            fetcher: Some(fetcher),
+            ..self
+        }
     }
 
     /// Every stage a build of this goes through, in order: what [`build`]
@@ -507,6 +530,7 @@ pub fn prepare(
         aux,
         recorded: None,
         locking: None,
+        fetcher: None,
     })
 }
 
@@ -719,6 +743,7 @@ fn held(
         manifest,
         outputs: files,
         lock: assembled.lock,
+        fetched: assembled.fetched,
     })
 }
 
@@ -1647,8 +1672,8 @@ fn assembled(
     at: &At,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
-    let recorded = prepared.recorded.take();
-    let locking = prepared.locking.take();
+    let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
+    let fetcher = prepared.fetcher.take().unwrap_or_default();
     let Prepared {
         material,
         plan,
@@ -1667,8 +1692,7 @@ fn assembled(
     // kept under the state of the archive too -- asked only when some step
     // does install (Q-079).
     let mut rootfs = Rootfs::new();
-    let archive = atomos_oci::archive::Archive::default();
-    let fetch = crate::supply::files_from(&archive);
+    let fetch = crate::supply::files_from(&fetcher);
     let mut supply = crate::supply::supplied(
         (recorded.as_ref(), locking.as_ref()),
         (registry, cache),
@@ -1697,26 +1721,26 @@ fn assembled(
         Asked::Nothing => cache.clone(),
         _ => cache.beyond(supply.upstream.state()),
     };
-    let downloaded = crate::supply::packages_from(&archive);
-    let fetching = crate::download::Fetching::new(&cache, &downloaded);
+    let downloaded = crate::supply::downloads_from(&fetcher);
+    let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
     let taken = (locking.as_ref(), &fetching);
     let (plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
-    let packages = crate::recorded::packages(recorded.as_ref(), &supply.origin, &downloaded);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
     // the store, the db key, and its sources fetched over HTTPS as the
     // packages are. Its environment is laid as every root is.
-    let recipes = crate::facility::Recipes::new(&cache, signer, &downloaded);
+    let recipes = crate::facility::Recipes::new(&cache, signer, (&downloaded, &fetcher));
     let supplies = run::Supplies {
         catalogue: &supply.catalogue,
         universe: &universe,
-        fetch: &packages,
+        fetch: &crate::recorded::Taken::new(recorded.as_ref(), &supply.origin, &fetcher),
         epoch: supply.upstream.epoch(),
         admitted: admitted.as_ref(),
         recipes: from_source.then_some(&recipes),
         downloads: Some(&fetching),
         usage: cache.usage(),
     };
+    ahead((&plan, registry), (&cache, sandbox), &supplies);
     let started = std::time::Instant::now();
     let mut report = run::watched(
         &plan,
@@ -1763,7 +1787,40 @@ fn assembled(
         lock,
         rootfs,
         material,
+        fetched: fetcher.totals(),
     })
+}
+
+/// Ask for every package the steps of `plan` that will run install, ahead
+/// of the first of them ([`crate::supply::ahead`]), into the pool the
+/// sandbox keeps -- none for a sandbox that keeps no pool, or a plan whose
+/// every step is kept: fetched at once while the steps before them run.
+fn ahead(
+    (plan, registry): (&plan::Plan, &Registry),
+    (cache, sandbox): (&Cache, &dyn Sandbox),
+    supplies: &run::Supplies<'_>,
+) {
+    let Some(pool) = sandbox.kept_packages() else {
+        return;
+    };
+    let first = run::first_to_run(plan, registry, cache, Some(supplies));
+    let wanted = crate::supply::ahead(
+        plan,
+        (supplies.catalogue, supplies.universe),
+        first,
+        supplies.admitted,
+    );
+    let directory = pool.join(crate::pool::DIRECTORY);
+    let wanted: Vec<atomos_oci::fetch::Wanted> = wanted
+        .into_iter()
+        .flat_map(|(package, need)| crate::pool::wanted(&[package], &directory, need))
+        .collect();
+    tracing::debug!(
+        "{} package(s) asked for ahead of the steps, from step {} on",
+        wanted.len(),
+        first + 1
+    );
+    supplies.fetch.ahead(wanted);
 }
 
 /// `plan` with the files its steps download pinned, before a step is keyed

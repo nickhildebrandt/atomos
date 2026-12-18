@@ -30,6 +30,9 @@ atomos-mounts = { path = "../crates/atomos-mounts" }
 # statement that the program protects it, which Kea's start reads
 # (`read_protection`).
 atomos-ingress = { path = "../crates/atomos-ingress" }
+# A registry's answers, a `Content-Range` as the fetch scheduler reads it
+# (`read_content_range`), and an answer to a part of a file as it judges it
+# (`judge_partial_answer`).
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
@@ -48,6 +51,10 @@ atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`).
 atomos-feeds = { path = "../crates/atomos-feeds" }
+# A proxy's address as `atomos build` reads it from the environment
+# (`read_proxy`), the heads atomos exchanges with a proxy
+# (`judge_proxy_heads`), and a `Retry-After` (`reckon_retry_after`).
+atomos-https = { path = "../crates/atomos-https" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -318,3 +325,23 @@ path = "targets/read_link_fdinfo.rs"
 [[bin]]
 name = "read_protection"
 path = "targets/read_protection.rs"
+
+[[bin]]
+name = "read_content_range"
+path = "targets/read_content_range.rs"
+
+[[bin]]
+name = "judge_partial_answer"
+path = "targets/judge_partial_answer.rs"
+
+[[bin]]
+name = "read_proxy"
+path = "targets/read_proxy.rs"
+
+[[bin]]
+name = "judge_proxy_heads"
+path = "targets/judge_proxy_heads.rs"
+
+[[bin]]
+name = "reckon_retry_after"
+path = "targets/reckon_retry_after.rs"

@@ -586,7 +586,10 @@ check_dependency_direction() {
         # the delivery names (decision 0086).
         # And what an image needs of a machine's hardware and what this
         # machine has, which the installer and doctor hold it to (Q-318).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware"
+        # And the proxy the build machine's environment names, read as the
+        # one HTTPS client takes it, for the invocation's fetch scheduler
+        # (PF-3).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -622,7 +625,11 @@ check_dependency_direction() {
         # and the names its unit and loader share (decision 0086).
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress"
         "atomos-cache: atomos-cryptography"
-        "atomos-oci: atomos-https atomos-cryptography"
+        # And an error made text, said with every cause under it (§5d rule
+        # 39): the fetch scheduler's stop names what stopped it whole. And
+        # the cache's lock a file arriving in a place of it is written under,
+        # which its collection takes part in (PF-3).
+        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-journal"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition

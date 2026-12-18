@@ -127,7 +127,29 @@ everything comes from the archive; where the archive moved on, the release
 files, the indexes and each package come from the mirror first and from
 snapshot.debian.org at the lock list's state after it -- each still
 verified as in section 1 -- and the build says
-[`lock-behind-archive`](../warnings/lock-behind-archive.md). Two modes:
+[`lock-behind-archive`](../warnings/lock-behind-archive.md). A state
+published a moment ago may not be at snapshot.debian.org yet -- its files
+are served when an import is done, all at once (measured: sixteen minutes
+after one began). The build waits (`snapshot::Patience`) only where
+snapshot.debian.org's own state shows an import due or under way: no
+import since a release file signed less than six hours ago, its import
+period (`snapshot::IMPORT_PERIOD`); or a 404 or 410 for a file of a
+release file's directory from the newest import it lists of that archive,
+begun less than six hours ago, which serves not even that release file
+(`Snapshot::pending`). Otherwise -- an import listed after it, its release
+file served, or an import begun a whole period ago and serving nothing --
+the file is lacking, not late, and the build is refused at once with that
+answer. A wait is asked again after 15 s, each pause twice the last, 30
+minutes in all, each said with its reason in the running step's line (an
+INFO line of the log, laid out with `--verbose`; a wait is no finding, so
+no catalogue warning), and refused after the bound with the last answer and how long it waited. A
+package of the import is not waited for: its release file was served first.
+Where a lock list's release file comes from the archive rather than from
+an import, no import served it first; a package that neither the archive's
+pool nor the import has is then refused at once rather than waited for --
+a small risk, since the archive keeps a package in its pool while any
+suite names it.
+Two modes:
 
 - **By default** a package step's answer is taken as it is; what the image
   installs is pinned for it, what it no longer installs taken off, the file
@@ -205,30 +227,68 @@ store holds them no more, and either way are held to the pinned size and
 SHA-256 before the module sees a byte: a publisher that posted a different
 file under the same address fails the build, never changes the image.
 
-## 3. Fetched at once, from the one mirror
+## 3. Fetched ahead, by one scheduler
 
-A step's packages come from the one archive the sources file names, in two
-rounds:
+Every package a build installs is fetched by the invocation's one fetch
+scheduler (`atomos_oci::fetch::Fetcher`, PF-3), which every source goes
+through; the manual explains it for a reader
+([how a build fetches](../../manual/src/concepts/how-a-build-fetches.md)).
 
-1. **Each large one alone**, eight mebibytes and more (`archive::ALONE`),
-   over a connection of its own, opened for it: a file that size fills the
-   line by itself.
-2. **The rest at once**, over at most four connections kept between requests
-   (`pool::CONNECTIONS`), the largest first: a package of a few hundred
-   kilobytes is a round trip rather than a transfer, and one connection at a
-   time spends most of its time waiting on them.
+1. **Asked for ahead.** Once the indexes are read and the catalogue made,
+   the build works out the first step the cache will not serve
+   (`run::first_to_run`), and walks the plan from there as the resolver
+   will (`supply::ahead`): the root each installing step lays and the
+   packages each adds. Every package of every step that will run is asked
+   for at once, each with the index of the step that needs it; a lock
+   list's admission filters them as it filters the step's own. Nothing is
+   asked for a step the cache serves.
+2. **Waited for by the step.** A step's hand-over (`Pool::hand_over`) asks
+   for its own packages again -- a no-op for those already queued -- and
+   waits for each (`have`), which moves it to the front of its queue.
+3. **Per host, sixteen connections from the start** (`fetch::controller`),
+   fewer only on evidence: a `429`, or a `503` with `Retry-After` or
+   within 30 s of another, halves the number, and so do lost transfers
+   beyond one in eight of eight or more; one reduction an epoch, a
+   transfer begun before the last change being no evidence, each ending
+   judged as it arrives, before any probe. Endings are counted for 30 s at
+   least; a count that ends healthy begins afresh, and doubles the number
+   where eight transfers or more ended in it (a number never used is not
+   probed, RFC 7661), one with too many losses goes on. The quiet doubles
+   with each probe refused or lost in a row, up to 8 minutes, and a probe
+   borne clears it. snapshot.debian.org is held to two.
+4. **Large files in four ranges**, sixteen mebibytes and more, joined
+   into a file of their own; the first range alone first, so that a server
+   without ranges is asked once -- the other three as soon as its answer
+   is the range asked, while its body still arrives.
+5. **Streamed, verified, resumed.** Into `.<sha256>.<start>.partial` beside
+   the place, locked against a second build; asked again from its last
+   byte when cut; hashed as it is on disk after its last byte, and renamed
+   into place only when its size and SHA-256 hold and its lock is still
+   held. The lock, `.<sha256>.lock`, the cache's own
+   (`atomos_cache::arriving`), is held from the first byte to the rename,
+   so a second build sharing the cache waits for the file or goes on from
+   where the first stopped; the cache's collection takes away what a killed
+   build left only holding that lock itself. A package this build asked
+   for ahead that cannot be had stops this build's transfers -- those no
+   other build of the invocation wants -- and no other build's: a build
+   that is going to fail says so before it fetches what it will not use
+   (§13, both paths).
+6. **Untrusted answers.** A range is used only where its `Content-Range`
+   names exactly the bytes asked (`fetch::range::judged`, without
+   overflow); any other answer to a range marks the host as one without
+   ranges, whose files are fetched whole from then on. At most five
+   redirects, never from HTTPS to plain HTTP; a `Retry-After` is followed
+   for up to a minute. A file that comes out wrong from a place is a
+   failure of the build, not a reason to try the next place: only `404`
+   and `410` hand a file on (whether a mismatch should too is M15.36).
 
-Each is held to its hash on the thread that fetched it, and the first that
-cannot be had stops the rest: a build that is going to fail says so before it
-fetches what it will not use (§13, both paths).
-
-Why in this order, and why not everything at once: fetched beside the small
-ones, the kernel's hundred megabytes shared the line with them, and over a
-kept connection that had done so it never had the whole line again -- it took
-twice as long as alone. Large first on a fresh connection, then the small
-ones at once, was the fastest of the orders measured; more than four
-connections bought nothing, and the mirror is somebody else's
-([measurement 0085](../measurements/0085-packages-fetched-at-once.md)).
+The order of the old path -- each package of eight mebibytes or more alone
+over a fresh connection, then the rest four at once, step by step -- is
+gone with it: its reason, a kept connection that shared the line keeping
+only a share of it ([measurement 0085](../measurements/0085-packages-fetched-at-once.md)),
+does not hold for ranges over fresh connections, and the step-by-step
+rounds left the line idle while steps ran
+([measurement 0100](../measurements/0100-one-fetch-scheduler.md)).
 
 ## 4. Kept by what they are, for every project
 

@@ -46,6 +46,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use crate::index::Catalogue;
 use crate::recorded::{Origin, Recorded};
+use crate::snapshot::Patience;
 use crate::store::Cache;
 use crate::upstream::{self, Asked, Fetch, Heard, Named, ReleaseFile};
 
@@ -939,7 +940,8 @@ pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
 /// while it still has the file ([`Origin::Pinned`]); and that it has moved on
 /// is said, loudly where its security suite has ([`behind`], Q-372). A
 /// lock list that names no state yet takes the archive as it is now, and
-/// the build adds that state to it.
+/// the build adds that state to it. snapshot.debian.org's import of a
+/// state published a moment ago is waited for as `patience` waits.
 ///
 /// # Errors
 ///
@@ -952,12 +954,19 @@ pub fn heard(
     installs: bool,
     fetch: Fetch<'_>,
     now: SystemTime,
+    patience: &Patience,
 ) -> Result<(Heard, Origin, Option<Warning>), crate::build::Error> {
     let locking = match (recorded, locking) {
         (None, Some(locking)) if installs => locking,
         _ => {
-            let (heard, origin) =
-                crate::recorded::heard(recorded, (registry, cache), installs, fetch, now)?;
+            let (heard, origin) = crate::recorded::heard(
+                recorded,
+                (registry, cache),
+                installs,
+                fetch,
+                now,
+                patience,
+            )?;
             return Ok((heard, origin, None));
         }
     };
@@ -981,13 +990,15 @@ pub fn heard(
         return Ok((asked, Origin::Archive, None));
     }
     let said = behind(&locking.lock, &asked.asked);
-    let (heard, snapshot) = upstream::recall(registry, (&state, &locking.lock.releases), fetch)
-        .map_err(|error| {
-            Unlocked(format!(
-                "the archive's state the lock list names: {}",
-                atomos_journal::said(&error)
-            ))
-        })?;
+    let (heard, snapshot) =
+        upstream::recall(registry, (&state, &locking.lock.releases), fetch, patience).map_err(
+            |error| {
+                Unlocked(format!(
+                    "the archive's state the lock list names: {}",
+                    atomos_journal::said(&error)
+                ))
+            },
+        )?;
     Ok((heard, Origin::Pinned(snapshot), said))
 }
 

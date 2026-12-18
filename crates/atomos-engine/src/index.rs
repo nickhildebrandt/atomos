@@ -390,6 +390,10 @@ impl std::fmt::Display for Unknown {
 /// megabytes.
 const LARGEST: u64 = 512 << 20;
 
+/// An index's table, unpacked, and the entry the cache could not keep of
+/// it, where one.
+type Table = (Vec<u8>, Option<Unstored>);
+
 /// Read every index into one catalogue, fetching an index only when the store
 /// does not hold what was read of it before -- and say which the store could
 /// not keep.
@@ -404,24 +408,59 @@ pub fn read(
     cache: &Cache,
     fetch: Fetch<'_>,
 ) -> Result<(Catalogue, Vec<Unstored>), Error> {
+    // Every index at once, each fetched and unpacked on a thread of its
+    // own: the main suite's takes 0.7 s to unpack, and the others need not
+    // wait for it (the performance research of 2026-12-17, §9 rank 4). Two
+    // suites' indexes of the same bytes -- each empty one -- are fetched
+    // once. Added in the order given, so that the same indexes are the same
+    // catalogue.
+    let mut firsts = std::collections::BTreeSet::new();
+    let distinct: Vec<&Index> = indexes
+        .iter()
+        .filter(|index| firsts.insert(index.sha256.as_str()))
+        .collect();
+    let tables: Vec<Result<Table, Error>> = std::thread::scope(|scope| {
+        let reading: Vec<_> = distinct
+            .iter()
+            .map(|index| scope.spawn(move || table(index, cache, fetch)))
+            .collect();
+        reading
+            .into_iter()
+            .map(|reading| {
+                reading
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    let mut tables: std::collections::BTreeMap<&str, Result<Table, Error>> = distinct
+        .iter()
+        .map(|index| index.sha256.as_str())
+        .zip(tables)
+        .collect();
+    let mut read: std::collections::BTreeMap<&str, Vec<u8>> = std::collections::BTreeMap::new();
     let mut catalogue = Catalogue::default();
     let mut unkept = Vec::new();
     for index in indexes {
-        catalogue.add(&table(index, cache, fetch, &mut unkept)?, &index.archive)?;
+        let sha256 = index.sha256.as_str();
+        let table = match tables.remove(sha256) {
+            Some(table) => {
+                let (table, unstored) = table?;
+                unkept.extend(unstored);
+                read.entry(sha256).or_insert(table)
+            }
+            None => read.entry(sha256).or_default(),
+        };
+        catalogue.add(table, &index.archive)?;
     }
     Ok((catalogue, unkept))
 }
 
 /// What is kept of one index: from the store, or fetched, read and kept --
 /// and, where the store could not keep it, why, for the build to say.
-fn table(
-    index: &Index,
-    cache: &Cache,
-    fetch: Fetch<'_>,
-    unkept: &mut Vec<Unstored>,
-) -> Result<Vec<u8>, Error> {
+fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error> {
     if let Some(table) = cache.index_table(&index.sha256) {
-        return Ok(table);
+        return Ok((table, None));
     }
     let table = derived(&unpacked(index, fetch)?).map_err(|why| Error::NotAnIndex {
         dists: index.dists.clone(),
@@ -430,13 +469,14 @@ fn table(
     })?;
     // A store that cannot keep it costs the next build a download; this one
     // has what it needs.
-    if let Err(error) = cache.keep_index_table(&index.sha256, &table) {
-        unkept.push(Unstored {
+    let unkept = cache
+        .keep_index_table(&index.sha256, &table)
+        .err()
+        .map(|error| Unstored {
             summary: format!("{}/{}", index.dists, index.path),
             why: error.to_string(),
         });
-    }
-    Ok(table)
+    Ok((table, unkept))
 }
 
 /// An index in its xz form, fetched by its hash and held to it: the bytes the
@@ -1032,7 +1072,7 @@ mod tests {
             )
             .expect("kept");
         let nowhere = |url: &str| {
-            Err(atomos_oci::archive::Error::Unfetched {
+            Err(atomos_oci::fetch::Error::Unfetched {
                 url: url.to_owned(),
                 why: "nothing is fetched".to_owned(),
             }

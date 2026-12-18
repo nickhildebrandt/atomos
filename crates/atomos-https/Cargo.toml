@@ -13,6 +13,9 @@ description = "One HTTPS client over atomos-cryptography's TLS, with the machine
 # list of roots compiled in (Q-237): the one TLS client atomos has
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+# A proxy's address that does not read, said as every library's error is
+# (§5d rule 22).
+thiserror = { workspace = true }
 # HTTP, with no TLS of its own: the TLS step is this crate's.
 ureq = { workspace = true }
 
@@ -23,6 +26,9 @@ atomos-journal = { workspace = true }
 # a root, a server certificate and `openssl s_server`, the server the agent
 # is asked against.
 atomos-testkit = { workspace = true }
+# Property tests of the readers of a proxy's address, of its answers and of
+# a `Retry-After` (§7: every parser boundary).
+proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

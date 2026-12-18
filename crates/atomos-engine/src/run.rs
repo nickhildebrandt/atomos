@@ -255,8 +255,8 @@ pub struct Supplies<'a> {
     /// The same, as the resolver reads it: each package's one candidate
     /// ([`crate::resolve`]).
     pub universe: &'a crate::resolve::Universe<'a>,
-    /// Fetch a file of at most this many bytes.
-    pub fetch: &'a Download<'a>,
+    /// What has a package in the pool: fetched where it is not there yet.
+    pub fetch: &'a dyn crate::pool::Fetcher,
     /// The moment the programs stamp for now, in seconds since the epoch:
     /// the newest date of the archive's release files (Q-277), handed to
     /// each as `SOURCE_DATE_EPOCH` -- what `useradd` and `systemd-sysusers`
@@ -302,8 +302,9 @@ fn stamped(
     }
 }
 
-/// Fetching a file given where it is and how large it is at most: its bytes,
-/// or why not.
+/// Fetching a file given where it is and how large it is at most, whose
+/// consumer reads it whole -- a pinned download, a recipe's source: its
+/// bytes, or why not.
 pub type Download<'a> =
     dyn Fn(&str, u64) -> Result<Vec<u8>, crate::upstream::Unfetched> + Sync + 'a;
 
@@ -1014,6 +1015,50 @@ fn signed_by(
         .map(crate::facility::Recipes::signed_by)
 }
 
+/// Where the result of a step of `module` under `key` is kept, if anywhere:
+/// past the packages, under the archive's state as well; for a step that
+/// signs what it installs, under the key that signed it too -- a result
+/// signed with one key is never served to a build with another.
+fn stored_at(
+    cache: &Cache,
+    key: &crate::keys::Key,
+    past_packages: bool,
+    module: &dyn atomos_modulekit::module::Module,
+    supplies: Option<&Supplies<'_>>,
+) -> Option<crate::keys::Key> {
+    cache
+        .stored_under(key, past_packages)
+        .map(|stored| match signed_by(module, supplies) {
+            Some(signer) => stored.beyond(&signer),
+            None => stored,
+        })
+}
+
+/// The first step of `plan` that will run rather than come from `cache`,
+/// as [`watched`] decides it: the first whose result is not kept -- every
+/// step after it runs too, built on what it did. The plan's length where
+/// every one is kept.
+#[must_use]
+pub fn first_to_run(
+    plan: &Plan,
+    registry: &Registry,
+    cache: &Cache,
+    supplies: Option<&Supplies<'_>>,
+) -> usize {
+    let mut past_packages = false;
+    plan.steps
+        .iter()
+        .position(|planned| {
+            past_packages |= planned.installs;
+            let Some(implementation) = registry.get(planned.module) else {
+                return true;
+            };
+            !stored_at(cache, &planned.key, past_packages, implementation, supplies)
+                .is_some_and(|stored| cache.holds(&stored))
+        })
+        .unwrap_or(plan.steps.len())
+}
+
 /// Run every step of a plan.
 ///
 /// # Errors
@@ -1091,15 +1136,7 @@ pub fn watched(
                 module,
             });
         };
-        // A step that signs what it installs is kept under the key that
-        // signed it as well: a result signed with one key is never served
-        // to a build with another.
-        let stored = cache.stored_under(key, past_packages).map(|stored| {
-            match signed_by(implementation, supplies) {
-                Some(signer) => stored.beyond(&signer),
-                None => stored,
-            }
-        });
+        let stored = stored_at(cache, key, past_packages, implementation, supplies);
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.

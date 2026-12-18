@@ -41,7 +41,7 @@ fn served(url: &str) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
     if url == wanted {
         Ok(common::fixture("index", "Packages.xz"))
     } else {
-        Err(atomos_oci::archive::Error::Refused {
+        Err(atomos_oci::fetch::Error::Refused {
             url: url.to_owned(),
             status: 404,
         }
@@ -89,6 +89,38 @@ fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
     let mut longer = named();
     longer.size += 1;
     assert!(index::read(&[longer], &Cache::none(), &served).is_err());
+}
+
+#[test]
+fn two_suites_indexes_of_the_same_bytes_are_fetched_once_and_each_read() {
+    let asked = std::sync::Mutex::new(0);
+    let counted = |url: &str| {
+        *asked.lock().expect("held by nobody") += 1;
+        served(url)
+    };
+    let twin = Index {
+        archive: "http://deb.debian.org/twin".to_owned(),
+        ..named()
+    };
+    let catalogue = index::read(&[named(), twin], &Cache::none(), &counted)
+        .expect("read")
+        .0;
+    assert_eq!(*asked.lock().expect("held by nobody"), 1);
+    assert!(catalogue.names("zlib1g"));
+}
+
+#[test]
+fn a_fetch_that_panics_on_its_thread_is_the_reads_own_panic() {
+    // Each index is read on a thread of its own; the thread's panic is
+    // carried to the caller as it was, never lost as an index unread.
+    let panicking = |_: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        panic!("the fetch broke down")
+    };
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        index::read(&[named()], &Cache::none(), &panicking)
+    }))
+    .expect_err("the read panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"the fetch broke down"));
 }
 
 #[test]

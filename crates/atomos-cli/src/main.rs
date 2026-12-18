@@ -26,6 +26,7 @@ mod cache;
 mod derived;
 mod dns;
 mod doctor;
+mod fetching;
 mod git_signing;
 mod init;
 mod install;

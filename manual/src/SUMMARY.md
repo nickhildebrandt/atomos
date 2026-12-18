@@ -76,6 +76,7 @@
   - [XDP before the network stack](concepts/xdp-before-the-stack.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [The build cache](concepts/the-build-cache.md)
+  - [How a build fetches](concepts/how-a-build-fetches.md)
   - [Security model and hardening](concepts/security-model.md)
   - [DNS threat protection](concepts/dns-threat-protection.md)
   - [IP reputation and countries](concepts/ip-reputation-and-countries.md)

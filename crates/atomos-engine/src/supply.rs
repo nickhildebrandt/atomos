@@ -22,6 +22,7 @@ use crate::lock::Locking;
 use crate::plan::Plan;
 use crate::progress::{self, Progress};
 use crate::recorded::{Origin, Recorded};
+use crate::snapshot::Patience;
 use crate::store::{Cache, Unstored};
 use crate::upstream::{self, Asked, Fetch};
 
@@ -79,6 +80,7 @@ pub(crate) fn supplied(
             plan.installs(),
             fetch,
             SystemTime::now(),
+            &Patience::default(),
         )
     })?;
     // From where this takes what it installs: the archive, or the imports
@@ -100,30 +102,97 @@ pub(crate) fn supplied(
 }
 
 /// The archive's other files -- its release files, its indexes -- fetched
-/// from `archive` up to a generous size: what is fetched is held to its
-/// exact size afterwards, a release file to what one is, an index to what
-/// its release file says.
+/// by `fetcher` up to a generous size: what is fetched is held to its exact
+/// size afterwards, a release file to what one is, an index to what its
+/// release file says.
 pub(crate) fn files_from(
-    archive: &atomos_oci::archive::Archive,
-) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + '_ {
+    fetcher: &atomos_oci::fetch::Fetcher,
+) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
     move |url: &str| {
-        archive
-            .fetch(url, FETCHED_AT_MOST)
+        fetcher
+            .bytes(url, FETCHED_AT_MOST)
             .map_err(upstream::Unfetched::from)
     }
 }
 
-/// What the programs get in place of a network (§15.5): each package a
-/// verified index names, fetched for them from `archive` as a package of
-/// its size: a large one over a connection of its own.
-pub(crate) fn packages_from(
-    archive: &atomos_oci::archive::Archive,
+/// A small file no hash names yet, whose consumer reads it whole -- a
+/// download fetched to be pinned, a source's list of checksums -- fetched by
+/// `fetcher`, of at most a size. What a pin names comes as every file of a
+/// known hash does ([`crate::facility::fetched`]).
+pub(crate) fn downloads_from(
+    fetcher: &atomos_oci::fetch::Fetcher,
 ) -> impl Fn(&str, u64) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
-    move |url: &str, size: u64| {
-        archive
-            .fetch_package(url, size)
-            .map_err(upstream::Unfetched::from)
+    move |url: &str, most: u64| fetcher.bytes(url, most).map_err(upstream::Unfetched::from)
+}
+
+/// The packages the steps of `plan` from `first` on install, each with the
+/// position of the first step that needs it: what a build asks for before
+/// its first step runs (the performance research of 2026-12-17, §6.1).
+///
+/// The resolver chooses them as the steps will -- it needs nothing but the
+/// indexes and what the steps before install, never dpkg ([`crate::resolve`])
+/// -- step after step, each into what the ones before hold, the root laid
+/// by the first that installs anything. A step that installs what its
+/// declaration does not name -- a recipe's environment -- fetches the rest
+/// when it asks: what is asked for here is never more than the steps
+/// install, and a step finds the rest fetched as it always has.
+pub(crate) fn ahead(
+    plan: &Plan,
+    (catalogue, universe): (&Catalogue, &crate::resolve::Universe<'_>),
+    first: usize,
+    admitted: Option<&crate::lock::Admitted>,
+) -> Vec<(crate::pool::Package, u32)> {
+    let mut held = crate::resolve::Held::default();
+    let mut rooted = false;
+    let mut wanted: std::collections::BTreeMap<String, (crate::pool::Package, u32)> =
+        std::collections::BTreeMap::new();
+    for (index, planned) in plan.steps.iter().enumerate() {
+        if !planned.installs {
+            continue;
+        }
+        let mut chosen = Vec::new();
+        if !std::mem::replace(&mut rooted, true)
+            && let Ok(root) = crate::resolve::root(universe)
+        {
+            chosen.extend(root.all().cloned());
+        }
+        let mut into = held.clone();
+        for one in &chosen {
+            into.add(&one.name, &one.version, provided(catalogue, one));
+        }
+        if let Ok(installed) = crate::resolve::install(universe, &into, &planned.step.installs) {
+            chosen.extend(installed.into_iter().flatten());
+        }
+        let need = u32::try_from(index).unwrap_or(u32::MAX);
+        for one in chosen {
+            held.add(&one.name, &one.version, provided(catalogue, &one));
+            let Some(entry) = catalogue.entry(&one.name, &one.version, &one.architecture) else {
+                continue;
+            };
+            let admitted = admitted.is_none_or(|admitted| admitted.sha256.contains(&entry.sha256));
+            if index >= first && admitted {
+                wanted.entry(entry.sha256.clone()).or_insert_with(|| {
+                    (
+                        crate::pool::Package {
+                            url: entry.url.clone(),
+                            file: one.file.file.clone(),
+                            sha256: entry.sha256.clone(),
+                            size: entry.size,
+                        },
+                        need,
+                    )
+                });
+            }
+        }
     }
+    wanted.into_values().collect()
+}
+
+/// What `chosen` provides, as the indexes say.
+fn provided<'c>(catalogue: &'c Catalogue, chosen: &atomos_modulekit::packages::Chosen) -> &'c str {
+    catalogue
+        .entry(&chosen.name, &chosen.version, &chosen.architecture)
+        .map_or("", |entry| entry.provides.as_str())
 }
 
 /// What the archive's indexes say of each package -- `indexes`, of the
@@ -198,8 +267,8 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::step::Step;
 
-    use super::{catalogue, nothing_named, unread};
-    use crate::index::Index;
+    use super::{ahead, catalogue, nothing_named, unread};
+    use crate::index::{Catalogue, Index};
     use crate::keys::Key;
     use crate::plan::{Plan, Planned};
     use crate::store::Cache;
@@ -286,5 +355,87 @@ mod tests {
         )
         .expect("nothing to install");
         assert!(catalogue.is_empty() && warning.is_none());
+    }
+
+    /// A line of a kept index: `name` at version 1, needing `depends`,
+    /// essential where `essential` says `yes`, of `size` bytes.
+    fn row(name: &str, depends: &str, essential: &str, size: u64) -> String {
+        format!(
+            "{name}\t1\tamd64\t{}\tpool/main/{name}_1_amd64.deb\t{size}\t0\t\t{depends}\t\t{essential}\t\t\t\t\n",
+            crate::manifest::digest(name.as_bytes())
+        )
+    }
+
+    #[test]
+    fn a_build_asks_ahead_for_what_each_step_that_runs_installs_by_its_step() {
+        let table = [
+            row("base", "", "yes", 10),
+            row("dash", "", "no", 20),
+            row("curl", "libcurl", "no", 30),
+            row("libcurl", "", "no", 40),
+        ]
+        .concat();
+        let catalogue = Catalogue::of(&table, "http://archive").expect("a kept table");
+        let universe = crate::resolve::Universe::of(&catalogue);
+        let step = |names: &[&str]| Planned {
+            step: Step::new("apt", "packages", Limit::minutes(2)).installs(names.to_vec()),
+            module: "apt",
+            key: Key::root(),
+            installs: !names.is_empty(),
+        };
+        let plan = Plan {
+            steps: vec![step(&[]), step(&["dash"]), step(&["curl"])],
+        };
+        let asked = |first: usize, admitted: Option<&crate::lock::Admitted>| {
+            let mut asked: Vec<(String, u32)> =
+                ahead(&plan, (&catalogue, &universe), first, admitted)
+                    .into_iter()
+                    .map(|(package, need)| (package.file, need))
+                    .collect();
+            asked.sort();
+            asked
+        };
+        let named = |pairs: &[(&str, u32)]| -> Vec<(String, u32)> {
+            pairs
+                .iter()
+                .map(|(name, need)| (format!("{name}_1_amd64.deb"), *need))
+                .collect()
+        };
+        // The root comes with the first step that installs anything, and
+        // what a package needs with the step that installs it.
+        assert_eq!(
+            asked(0, None),
+            named(&[("base", 1), ("curl", 2), ("dash", 1), ("libcurl", 2)])
+        );
+        // Steps the cache serves fetch nothing: only what the later ones
+        // add to what the earlier ones hold.
+        assert_eq!(asked(2, None), named(&[("curl", 2), ("libcurl", 2)]));
+        assert_eq!(asked(3, None), named(&[]));
+        // A build held to its lock list asks for nothing it does not pin.
+        let pinned = crate::lock::Admitted {
+            image: "gw01".to_owned(),
+            sha256: [crate::manifest::digest(b"curl")].into_iter().collect(),
+        };
+        assert_eq!(asked(0, Some(&pinned)), named(&[("curl", 2)]));
+        // A step whose packages do not resolve asks for none of them -- it
+        // fails as it runs, and says why -- and the steps after it still ask.
+        let unresolved = Plan {
+            steps: vec![step(&["nowhere"]), step(&["dash"])],
+        };
+        let files = |catalogue: &Catalogue| -> Vec<String> {
+            let mut files: Vec<String> = ahead(&unresolved, (catalogue, &universe), 0, None)
+                .into_iter()
+                .map(|(package, _)| package.file)
+                .collect();
+            files.sort();
+            files
+        };
+        assert_eq!(files(&catalogue), ["base_1_amd64.deb", "dash_1_amd64.deb"]);
+        // And what the resolver chose that the indexes do not name -- a
+        // catalogue read apart from it -- is not asked for: there is no
+        // place to ask it of.
+        let fewer =
+            Catalogue::of(&row("dash", "", "no", 20), "http://archive").expect("a kept table");
+        assert_eq!(files(&fewer), ["dash_1_amd64.deb"]);
     }
 }

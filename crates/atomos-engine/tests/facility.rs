@@ -262,7 +262,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     let cache = Cache::at(directory.path()).expect("a store");
     let now = after_the_release();
     let unasked = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
-        Err(Unfetched::from(atomos_oci::archive::Error::Refused {
+        Err(Unfetched::from(atomos_oci::fetch::Error::Refused {
             url: url.to_owned(),
             status: 404,
         }))
@@ -273,18 +273,20 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     let digest = atomos_oci::digest::Digest::read(&format!("sha256:{small}")).expect("a digest");
     cache.keep_blob(&digest, b"release").expect("kept");
     assert_eq!(
-        facility::source(&cache, &unasked, &the_release(&small, KEY_SHA256), now).expect("kept"),
+        facility::source(
+            &cache,
+            (&unasked, &unasked),
+            &the_release(&small, KEY_SHA256),
+            now
+        )
+        .expect("kept"),
         b"release"
     );
 
     let refused = |download: &Download, pinned: Pinned<'_>, why: &str| {
-        let refusal = facility::source(
-            &cache,
-            &|url: &str, limit: u64| download(url, limit),
-            &pinned,
-            now,
-        )
-        .expect_err("refused");
+        let fetch = |url: &str, limit: u64| download(url, limit);
+        let refusal =
+            facility::source(&cache, (&fetch, &fetch), &pinned, now).expect_err("refused");
         assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
     };
     refused(
@@ -307,7 +309,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     refused(
         &answering,
         the_release(SHA256, KEY_SHA256),
-        "and atomos pins",
+        "is not the file asked for: its SHA-256 is",
     );
     // And a list that does not hold costs no download of the release.
     let forged = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
@@ -399,7 +401,7 @@ fn a_build_signs_its_modules_with_its_db_key() {
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let keyed = Recipes::new(&cache, &signer, &fetched);
+    let keyed = Recipes::new(&cache, &signer, (&fetched, &fetched));
     assert!(
         keyed
             .sign_module(b"\x7fELF")
@@ -641,7 +643,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(&cache, &signer, &fetched);
+    let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
     let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
@@ -718,7 +720,7 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(&cache, &signer, &fetched);
+    let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
     let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
@@ -737,7 +739,7 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     let (other_key, other_certificate) = db_key();
     let other =
         atomos_engine::secure_boot::Signer::new(&other_key, &other_certificate).expect("a signer");
-    let otherwise = Recipes::new(&cache, &other, &fetched);
+    let otherwise = Recipes::new(&cache, &other, (&fetched, &fetched));
     let reused = |recipes: &Recipes<'_>| {
         let mut image = Rootfs::new();
         let report = atomos_engine::run::watched(
@@ -792,7 +794,7 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
     said();
     let build = || {
         let cache = Cache::at(directory.path()).expect("a store");
-        let recipes = Recipes::new(&cache, &signer, &fetched);
+        let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
         let report = atomos_engine::run::watched(
             &plan,
             &registry,

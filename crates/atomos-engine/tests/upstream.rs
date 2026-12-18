@@ -344,6 +344,20 @@ fn the_moment_is_the_date_of_the_release_s_own_suite() {
 }
 
 #[test]
+fn a_fetch_that_panics_on_its_thread_is_the_asks_own_panic() {
+    // Each release file is asked on a thread of its own; the thread's
+    // panic is carried to the caller as it was, never lost as no answer.
+    let panicking =
+        |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("the fetch broke down") };
+    let registry = registry_of(archive());
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        upstream::ask(&registry, &Cache::none(), true, &panicking, common::then())
+    }))
+    .expect_err("the ask panics");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"the fetch broke down"));
+}
+
+#[test]
 fn a_build_that_installs_nothing_asks_nothing() {
     let answering = archive();
     let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("not one request") };
@@ -768,7 +782,7 @@ fn an_answer_the_cache_cannot_keep_is_said() {
 
 /// What fetching `url` says when it gets nothing, in `words`.
 fn unfetched(url: &str, words: &str) -> upstream::Unfetched {
-    atomos_oci::archive::Error::Unfetched {
+    atomos_oci::fetch::Error::Unfetched {
         url: url.to_owned(),
         why: words.to_owned(),
     }

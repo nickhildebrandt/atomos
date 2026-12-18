@@ -1,0 +1,1479 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A proxy the machine's operator gives, as the address it is at and the
+//! hosts it is not asked for (the owner's decision: atomos uses a proxy it
+//! is given and hosts none). Never one an agent finds for itself: an agent
+//! is handed its proxies ([`crate::agent_through`], [`Proxies`]) by whoever
+//! read them from where the operator says them -- `atomos` on the build
+//! machine, from the environment's `http_proxy`, `https_proxy` and
+//! `no_proxy`, as apt, curl and cargo take them. `ALL_PROXY` is not read:
+//! apt does not read it either, and it names a SOCKS proxy as often as not,
+//! which atomos does not speak.
+//!
+//! Which proxy a request goes through is decided for each request, by the
+//! scheme of the address it is made to -- a redirect from `http://` to
+//! `https://` goes through the `https` proxy, or through none where only
+//! the other is given -- and no name a proxy takes is looked up on the
+//! machine: the proxy resolves it, as a network whose machines know their
+//! own names alone needs.
+//!
+//! A plain-HTTP address -- what Debian's archive is asked over -- is asked
+//! of the proxy itself, each request in absolute form, `GET
+//! http://host[:port]/path HTTP/1.1` (RFC 9112 section 3.2.2), as apt and
+//! curl ask one: Squid's default configuration, and apt-cacher-ng's, refuse
+//! `CONNECT` to any port but 443, so that a tunnel to port 80 fails where
+//! an operator's `http_proxy` works for every other tool. The proxy reads
+//! such a request whole, as everything between the machine and the archive
+//! can; what is fetched so is checked against the archive's signed index,
+//! never trusted for the way it came. An `https` address is a tunnel,
+//! `CONNECT host:port` (RFC 9110 section 9.3.6), the request and its TLS
+//! end to end inside it, the origin's certificate verified: the proxy sees
+//! the host asked for and nothing of what is said.
+//!
+//! The credentials `user:password@` names are percent-decoded (RFC 3986
+//! section 2.1) and sent as `Proxy-Authorization: Basic` (RFC 7617) -- on
+//! the `CONNECT`, and on every request a plain-HTTP address is asked with
+//! -- and are never said: not by `Display`, `Debug` or any error. They are
+//! held in atomos-cryptography's box, once for every clone, and every
+//! buffer they are written into for a proxy is one too: wiped when it goes.
+//!
+//! `no_proxy` is read as curl reads it, its networks as curl reads them
+//! from 7.86: entries between commas, white space around each and an empty
+//! one passed over; `*` for every host; a name standing for itself and
+//! every name under it, with `.` or `*.` before it or not -- `example.com`,
+//! `.example.com` and `*.example.com` alike, where Go's `httpproxy` spares
+//! the name itself only where it is written bare; an address; either with
+//! `:port`, spared on that port alone; an IPv6 address in brackets, with
+//! one or not (`[::1]:8080`); and a network in CIDR form (`10.0.0.0/8`,
+//! `fd00::/8`). An entry of no such form -- a network with more leading
+//! bits than its address has, a bracket not closed, a scheme -- is refused,
+//! never taken for a name no host has (CONTRIBUTING.md §6a). Nothing is
+//! spared that no entry names: neither `localhost` nor a loopback address
+//! goes around the proxy unless it is listed, where Go's spares both always.
+
+use std::fmt;
+use std::net::{IpAddr, Ipv6Addr};
+use std::sync::Arc;
+
+use atomos_cryptography::{ExposeSecret as _, SecretBox};
+
+/// A proxy: where it is, who it takes a request from, and what is not
+/// asked through it.
+#[derive(Clone)]
+pub struct Proxy {
+    host: String,
+    port: u16,
+    /// `user:password`, percent-decoded, in base64 as `Proxy-Authorization:
+    /// Basic` sends it: a secret, never said, wiped when the last clone of
+    /// the proxy goes.
+    credentials: Option<Arc<SecretBox<Vec<u8>>>>,
+    exempt: Vec<Exempt>,
+}
+
+impl PartialEq for Proxy {
+    /// The same place, the same hosts spared, and the same credentials,
+    /// compared in a time that tells nothing of them.
+    fn eq(&self, other: &Self) -> bool {
+        let credentials = match (&self.credentials, &other.credentials) {
+            (None, None) => true,
+            (Some(one), Some(another)) => {
+                atomos_cryptography::secret::equal(one.expose_secret(), another.expose_secret())
+            }
+            (Some(_), None) | (None, Some(_)) => false,
+        };
+        credentials
+            && self.host == other.host
+            && self.port == other.port
+            && self.exempt == other.exempt
+    }
+}
+
+impl Eq for Proxy {}
+
+/// The proxies an agent is handed ([`crate::agent_through`]): one for
+/// plain-HTTP addresses and one for `https` ones, each taken for a request
+/// by the scheme of the address it is made to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Proxies {
+    /// For `http://` addresses: `http_proxy`'s.
+    pub http: Option<Proxy>,
+    /// For `https://` addresses: `https_proxy`'s.
+    pub https: Option<Proxy>,
+}
+
+impl Proxies {
+    /// The proxy a request to `uri` goes through, where it goes through
+    /// one: its scheme's, where that takes its host on its port -- the
+    /// address's own, or its scheme's where it names none.
+    #[must_use]
+    pub fn taking(&self, uri: &ureq::http::Uri) -> Option<&Proxy> {
+        let secure = uri.scheme() == Some(&ureq::http::uri::Scheme::HTTPS);
+        let (proxy, port) = if secure {
+            (&self.https, 443)
+        } else {
+            (&self.http, 80)
+        };
+        let host = uri.host().unwrap_or_default();
+        let port = uri.port_u16().unwrap_or(port);
+        proxy.as_ref().filter(|proxy| proxy.takes(host, port))
+    }
+}
+
+/// An entry of `no_proxy`: what it spares.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Exempt {
+    /// `*`: every host.
+    Every,
+    /// A network, `10.0.0.0/8`: every address in it, on every port.
+    Network {
+        /// Its address.
+        address: IpAddr,
+        /// How many of the address's leading bits it is named by.
+        prefix: u8,
+    },
+    /// An address, on `port` alone where one is given.
+    Address {
+        /// The address.
+        address: IpAddr,
+        /// The one port it is spared on.
+        port: Option<u16>,
+    },
+    /// A name and every name under it, on `port` alone where one is given.
+    Name {
+        /// The name, its leading `.` or `*.` taken off.
+        name: String,
+        /// The one port it is spared on.
+        port: Option<u16>,
+    },
+}
+
+impl Exempt {
+    /// What `entry`, one of `no_proxy`'s, trimmed and not empty, spares: a
+    /// network, an address, a name, each with a port or not, or every
+    /// host.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`], naming the entry as it is written, where it reads
+    /// as none of these.
+    fn of(entry: &str) -> Result<Self, Unreadable> {
+        let lowered = entry.to_ascii_lowercase();
+        let written = || entry.to_owned();
+        if lowered == "*" {
+            return Ok(Self::Every);
+        }
+        if lowered.contains("://") {
+            return Err(Unreadable::Scheme { entry: written() });
+        }
+        if let Some((address, prefix)) = lowered.split_once('/') {
+            return network(address, prefix)
+                .ok_or_else(|| Unreadable::Network { entry: written() });
+        }
+        if let Some(inside) = lowered.strip_prefix('[') {
+            // An IPv6 address in brackets, with a port after it or not.
+            let (address, after) = inside
+                .split_once(']')
+                .ok_or_else(|| Unreadable::Bracketed { entry: written() })?;
+            let address: Ipv6Addr = address
+                .parse()
+                .map_err(|_| Unreadable::Bracketed { entry: written() })?;
+            let port = match after {
+                "" => None,
+                after => {
+                    let port = after
+                        .strip_prefix(':')
+                        .ok_or_else(|| Unreadable::Bracketed { entry: written() })?;
+                    Some(port_of(port).ok_or_else(|| Unreadable::Port { entry: written() })?)
+                }
+            };
+            return Ok(Self::Address {
+                address: IpAddr::V6(address),
+                port,
+            });
+        }
+        // An IPv6 address alone is all colons; a name or an IPv4 address
+        // has one before its port.
+        if let Ok(address) = lowered.parse() {
+            return Ok(Self::Address {
+                address,
+                port: None,
+            });
+        }
+        let (host, port) = match lowered.rsplit_once(':') {
+            Some((host, port)) => (
+                host,
+                Some(port_of(port).ok_or_else(|| Unreadable::Port { entry: written() })?),
+            ),
+            None => (lowered.as_str(), None),
+        };
+        if let Ok(address) = host.parse() {
+            return Ok(Self::Address { address, port });
+        }
+        let name = host
+            .strip_prefix("*.")
+            .or_else(|| host.strip_prefix('.'))
+            .unwrap_or(host);
+        if !named(name) {
+            return Err(Unreadable::Name { entry: written() });
+        }
+        Ok(Self::Name {
+            name: name.to_owned(),
+            port,
+        })
+    }
+
+    /// Whether it spares `host` -- `address`, where the host is one -- on
+    /// `port`.
+    fn spares(&self, host: &str, address: Option<IpAddr>, port: u16) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Network {
+                address: network,
+                prefix,
+            } => address.is_some_and(|address| within(address, *network, *prefix)),
+            Self::Address {
+                address: exempt,
+                port: only,
+            } => address == Some(*exempt) && only.is_none_or(|only| only == port),
+            Self::Name { name, port: only } => {
+                only.is_none_or(|only| only == port)
+                    && (host == name
+                        || host
+                            .strip_suffix(name.as_str())
+                            .is_some_and(|above| above.ends_with('.')))
+            }
+        }
+    }
+}
+
+/// Whether `name` is a host's name: labels between dots, none empty, each
+/// of letters, digits, `-` and `_` -- the last, which DNS allows and
+/// RFC 952 does not, is a name an internal zone often has.
+fn named(name: &str) -> bool {
+    name.split('.').all(|label| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    })
+}
+
+/// The number `text` writes in decimal digits and nothing else; none for
+/// any other text -- a sign included, which Rust's own reading takes.
+fn decimal(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// The port `text` names: a number from 1 to 65535, in digits alone.
+fn port_of(text: &str) -> Option<u16> {
+    decimal(text)
+        .and_then(|port| u16::try_from(port).ok())
+        .filter(|port| *port > 0)
+}
+
+/// The network `address/prefix` names in CIDR form: an address, and no
+/// more leading bits than it has.
+fn network(address: &str, prefix: &str) -> Option<Exempt> {
+    let address: IpAddr = address.parse().ok()?;
+    let most = if address.is_ipv4() { 32 } else { 128 };
+    let prefix = decimal(prefix).filter(|prefix| *prefix <= most)?;
+    Some(Exempt::Network {
+        address,
+        prefix: u8::try_from(prefix).ok()?,
+    })
+}
+
+/// Whether `address` is in the network of `prefix` leading bits of
+/// `network`: an address of the other family never is.
+fn within(address: IpAddr, network: IpAddr, prefix: u8) -> bool {
+    let kept = |bits: u32| u128::MAX.checked_shl(bits - u32::from(prefix)).unwrap_or(0);
+    match (address, network) {
+        (IpAddr::V4(address), IpAddr::V4(network)) => {
+            let mask = kept(32);
+            u128::from(u32::from(address)) & mask == u128::from(u32::from(network)) & mask
+        }
+        (IpAddr::V6(address), IpAddr::V6(network)) => {
+            let mask = kept(128);
+            u128::from(address) & mask == u128::from(network) & mask
+        }
+        _ => false,
+    }
+}
+
+/// Why a proxy's address does not read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// Not `http://host:port`.
+    #[error("not `http://[user:password@]host[:port]`")]
+    Form,
+    /// A scheme other than `http`: a proxy asked over TLS is one atomos
+    /// does not speak.
+    #[error("a proxy is asked over plain HTTP, `http://`; another scheme is not spoken")]
+    Scheme,
+    /// A port that is no port.
+    #[error("a port that is not a number from 1 to 65535")]
+    Port,
+}
+
+/// An entry of `no_proxy` that reads as none of its forms, named as it is
+/// written: never taken for a name, which no host would have and which
+/// would send the host the operator meant to spare through the proxy.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unreadable {
+    /// `scheme://`: an entry names a host, never an address of a scheme.
+    #[error("`{entry}` names a scheme, and an entry is a host, an address or a network alone")]
+    Scheme {
+        /// The entry.
+        entry: String,
+    },
+    /// A `/` after something that is no network in CIDR form.
+    #[error(
+        "`{entry}` is no network in CIDR form: an address, `/`, and no more leading bits than the address has"
+    )]
+    Network {
+        /// The entry.
+        entry: String,
+    },
+    /// A `[` that opens no IPv6 address, or one followed by more than
+    /// `:port`.
+    #[error("`{entry}` is no IPv6 address in brackets, with `:port` after it or not")]
+    Bracketed {
+        /// The entry.
+        entry: String,
+    },
+    /// A `:port` that is no port.
+    #[error("`{entry}` names a port that is not a number from 1 to 65535")]
+    Port {
+        /// The entry.
+        entry: String,
+    },
+    /// Something that is no host's name.
+    #[error(
+        "`{entry}` is no host name: labels of letters, digits, `-` and `_` between dots, with `.` or `*.` before them or not"
+    )]
+    Name {
+        /// The entry.
+        entry: String,
+    },
+}
+
+/// `text` with each `%` and the two hexadecimal digits after it made the
+/// byte they name (RFC 3986 section 2.1), in a box that wipes them: never
+/// grown as it is written, so that no copy is left behind.
+///
+/// # Errors
+///
+/// [`Malformed::Form`] where a `%` is not followed by two such digits.
+fn decoded(text: &str) -> Result<SecretBox<Vec<u8>>, Malformed> {
+    let mut whole = true;
+    let decoded = SecretBox::init_with_mut(|bytes: &mut Vec<u8>| {
+        bytes.reserve_exact(text.len());
+        let mut rest = text.as_bytes();
+        while let Some((&byte, after)) = rest.split_first() {
+            if byte != b'%' {
+                bytes.push(byte);
+                rest = after;
+                continue;
+            }
+            let Some(escaped) = after
+                .get(..2)
+                .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+                .and_then(|digits| std::str::from_utf8(digits).ok())
+                .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+            else {
+                whole = false;
+                return;
+            };
+            bytes.push(escaped);
+            rest = &after[2..];
+        }
+    });
+    if whole {
+        Ok(decoded)
+    } else {
+        Err(Malformed::Form)
+    }
+}
+
+/// The parts of `parts` one after the other, in a box that wipes them:
+/// made as long as they are at once, so that no copy is left behind.
+fn joined(parts: &[&[u8]]) -> SecretBox<Vec<u8>> {
+    SecretBox::init_with_mut(|bytes: &mut Vec<u8>| {
+        bytes.reserve_exact(parts.iter().map(|part| part.len()).sum());
+        for part in parts {
+            bytes.extend_from_slice(part);
+        }
+    })
+}
+
+/// The name a `Proxy-Authorization` line begins with, and what ends it.
+const AUTHORISATION: &[u8] = b"Proxy-Authorization: Basic ";
+const LINE_END: &[u8] = b"\r\n";
+
+impl Proxy {
+    /// The proxy a variable such as `https_proxy` names: `http://host:port`,
+    /// `host:port` -- curl's and apt's form without a scheme -- and either
+    /// with `user:password@` before the host, percent-encoded where it
+    /// holds a reserved character (`p%40ss` for `p@ss`). The port is 80
+    /// where none is given, HTTP's own, as apt and Go take it -- curl takes
+    /// 1080, SOCKS's, which atomos does not speak.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`]: no host, a scheme other than `http`, a port that is
+    /// no port, a `%` in the credentials without two hexadecimal digits
+    /// after it, white space or a control character anywhere.
+    pub fn read(text: &str) -> Result<Self, Malformed> {
+        let text = text.trim();
+        if text.is_empty()
+            || text
+                .chars()
+                .any(|character| character.is_whitespace() || character.is_control())
+        {
+            return Err(Malformed::Form);
+        }
+        let rest = match text.split_once("://") {
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => rest,
+            Some(_) => return Err(Malformed::Scheme),
+            None => text,
+        };
+        let authority = rest.split('/').next().unwrap_or(rest);
+        let (credentials, place) = match authority.rsplit_once('@') {
+            Some((credentials, place)) if !credentials.is_empty() => {
+                let decoded = decoded(credentials)?;
+                let encoded = atomos_cryptography::base64::encode(decoded.expose_secret());
+                // The text's own buffer, boxed: no copy of it is made.
+                let encoded = SecretBox::new(Box::new(encoded.into_bytes()));
+                (Some(Arc::new(encoded)), place)
+            }
+            Some(_) => return Err(Malformed::Form),
+            None => (None, authority),
+        };
+        // An IPv6 address is written in brackets, its colons its own
+        // (RFC 3986 section 3.2.2); a port follows the bracket.
+        let (host, port) = match place.strip_prefix('[') {
+            Some(inside) => {
+                let (address, after) = inside.split_once(']').ok_or(Malformed::Form)?;
+                let host = &place[..=address.len() + 1];
+                match after {
+                    "" => (host, None),
+                    _ => (host, Some(after.strip_prefix(':').ok_or(Malformed::Form)?)),
+                }
+            }
+            None => match place.rsplit_once(':') {
+                Some((host, port)) => (host, Some(port)),
+                None => (place, None),
+            },
+        };
+        let port = match port {
+            Some(port) => port_of(port).ok_or(Malformed::Port)?,
+            None => 80,
+        };
+        if host.is_empty() {
+            return Err(Malformed::Form);
+        }
+        Ok(Self {
+            host: host.to_owned(),
+            port,
+            credentials,
+            exempt: Vec::new(),
+        })
+    }
+
+    /// The same, not asked for the hosts `list` names -- `no_proxy`'s form,
+    /// entries between commas, an empty one passed over: a name standing
+    /// for itself and every name under it (`example.com`, `.example.com`,
+    /// `*.example.com`), an address, either with a port after it that it
+    /// is spared on alone (`example.com:8080`, `10.0.0.1:3142`,
+    /// `[::1]:8080`), a network in CIDR form standing for every address in
+    /// it (`10.0.0.0/8`, `fd00::/8`), `*` for every host.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`]: the first entry that reads as none of these.
+    pub fn sparing(self, list: &str) -> Result<Self, Unreadable> {
+        let exempt = list
+            .split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(Exempt::of)
+            .collect::<Result<_, _>>()?;
+        Ok(Self { exempt, ..self })
+    }
+
+    /// Whether `host` on `port` -- the address's own, or its scheme's where
+    /// it names none -- is asked through it: not where an exempt entry
+    /// names it, a name above it or a network it is in, on that port or on
+    /// any.
+    #[must_use]
+    pub fn takes(&self, host: &str, port: u16) -> bool {
+        let host = host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_ascii_lowercase();
+        let address = host.parse::<IpAddr>().ok();
+        !self
+            .exempt
+            .iter()
+            .any(|exempt| exempt.spares(&host, address, port))
+    }
+
+    /// Its host and port, as a connection is made to it.
+    pub(crate) fn address(&self) -> (&str, u16) {
+        (&self.host, self.port)
+    }
+
+    /// `before`, the proxy's credentials in their `Proxy-Authorization`
+    /// line where it has any, and `after`, in a box that wipes them.
+    fn written(&self, before: &[&[u8]], after: &[u8]) -> SecretBox<Vec<u8>> {
+        let mut parts = before.to_vec();
+        if let Some(credentials) = &self.credentials {
+            parts.extend([
+                AUTHORISATION,
+                credentials.expose_secret().as_slice(),
+                LINE_END,
+            ]);
+        }
+        parts.push(after);
+        joined(&parts)
+    }
+
+    /// The request that opens a tunnel to `target`, a `host:port`.
+    pub(crate) fn connect(&self, target: &str) -> SecretBox<Vec<u8>> {
+        let target = target.as_bytes();
+        self.written(
+            &[
+                &b"CONNECT "[..],
+                target,
+                b" HTTP/1.1\r\nHost: ",
+                target,
+                LINE_END,
+            ],
+            LINE_END,
+        )
+    }
+
+    /// `request`, the start of one as `ureq` writes it -- its request line
+    /// whole, in origin form, `GET /path?query HTTP/1.1` -- as it is sent
+    /// to the proxy for `origin`, `http://host[:port]`: the line in
+    /// absolute form, `GET http://host[:port]/path?query HTTP/1.1` (RFC
+    /// 9112 section 3.2.2), and the proxy's credentials after it.
+    ///
+    /// GET and HEAD alone are forwarded. The line is rewritten where a
+    /// request begins, and a request with a body -- above all one that
+    /// says `Expect: 100-continue`, which awaits the proxy's answer before
+    /// its body -- leaves no sure mark of where the next begins; atomos
+    /// asks nothing else through a proxy.
+    ///
+    /// # Errors
+    ///
+    /// [`Unforwarded`]: a method other than GET or HEAD, or a start that
+    /// is no request line.
+    pub fn forwarded(
+        &self,
+        request: &[u8],
+        origin: &str,
+    ) -> Result<SecretBox<Vec<u8>>, Unforwarded> {
+        let end = request
+            .windows(2)
+            .position(|pair| pair == LINE_END)
+            .ok_or(Unforwarded::Lineless)?;
+        let line = std::str::from_utf8(&request[..end]).map_err(|_| Unforwarded::Lineless)?;
+        let fields: Vec<&str> = line.split(' ').collect();
+        let [method, target, version] = fields.as_slice() else {
+            return Err(Unforwarded::Lineless);
+        };
+        let versioned = version.strip_prefix("HTTP/1.").is_some_and(|minor| {
+            minor.len() == 1 && minor.bytes().all(|byte| byte.is_ascii_digit())
+        });
+        if method.is_empty()
+            || !method.bytes().all(|byte| byte.is_ascii_uppercase())
+            || !target.starts_with('/')
+            || !versioned
+        {
+            return Err(Unforwarded::Lineless);
+        }
+        if !matches!(*method, "GET" | "HEAD") {
+            return Err(Unforwarded::Method {
+                method: (*method).to_owned(),
+            });
+        }
+        Ok(self.written(
+            &[
+                method.as_bytes(),
+                b" ",
+                origin.as_bytes(),
+                target.as_bytes(),
+                b" ",
+                version.as_bytes(),
+                LINE_END,
+            ],
+            &request[end + 2..],
+        ))
+    }
+
+    /// What this proxy answered a `CONNECT` with, its head read whole
+    /// (`ended`): whether the tunnel is open -- a `2xx` -- or why not.
+    ///
+    /// # Errors
+    ///
+    /// [`Untunnelled`]: a status that is not `2xx`, or no status line as
+    /// RFC 9112 section 4 writes one.
+    pub fn opened(&self, head: &[u8]) -> Result<(), Untunnelled> {
+        let (status, line) = status(head);
+        let proxy = self.to_string();
+        match status {
+            Some(200..=299) => Ok(()),
+            Some(407) => Err(Untunnelled::Unauthorised { proxy, line }),
+            Some(status) => Err(Untunnelled::Refused {
+                proxy,
+                status,
+                line,
+            }),
+            None => Err(Untunnelled::Statusless { proxy, line }),
+        }
+    }
+
+    /// Whether an answer this forward proxy sent, which begins `answer` --
+    /// its status line whole -- is one to pass on: any but a `407`, which
+    /// is the proxy's own and no origin's (RFC 9110 section 15.5.8).
+    ///
+    /// # Errors
+    ///
+    /// [`Unforwarded::Unauthorised`] for a `407`.
+    pub(crate) fn admitted(&self, answer: &[u8]) -> Result<(), Unforwarded> {
+        match status(answer) {
+            (Some(407), line) => Err(Unforwarded::Unauthorised {
+                proxy: self.to_string(),
+                line,
+            }),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether `head`, what a proxy has sent so far, is a head of an answer
+/// read whole: ended by an empty line, its line ends `CRLF` or a bare `LF`,
+/// which RFC 9112 section 2.2 lets a recipient take for one -- so that a
+/// proxy that ends its lines so opens a tunnel at once, rather than when
+/// the time to connect is over.
+pub(crate) fn ended(head: &[u8]) -> bool {
+    head.ends_with(b"\n\n") || head.ends_with(b"\n\r\n")
+}
+
+/// The status the first line of `head` gives, and the line itself, escaped
+/// as a person reads it: `HTTP/1.0` or `HTTP/1.1`, a space, exactly three
+/// digits from 100 to 599, then a space or the line's end (RFC 9112
+/// section 4, RFC 9110 section 15); no status for a line of any other
+/// form.
+fn status(head: &[u8]) -> (Option<u16>, String) {
+    let line = head.split(|&byte| byte == b'\n').next().unwrap_or_default();
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    let status = line
+        .strip_prefix(b"HTTP/1.1 ")
+        .or_else(|| line.strip_prefix(b"HTTP/1.0 "))
+        .filter(|rest| matches!(rest.get(3), None | Some(b' ')))
+        .and_then(|rest| rest.get(..3))
+        .and_then(|digits| std::str::from_utf8(digits).ok())
+        .and_then(decimal)
+        .and_then(|status| u16::try_from(status).ok())
+        .filter(|status| (100..=599).contains(status));
+    let line = String::from_utf8_lossy(line).escape_default().to_string();
+    (status, line)
+}
+
+impl fmt::Display for Proxy {
+    /// Where it is, never who it takes a request from.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "http://{}:{}", self.host, self.port)
+    }
+}
+
+impl fmt::Debug for Proxy {
+    /// As it is said: the credentials left out.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Proxy")
+            .field("at", &format_args!("{self}"))
+            .field("exempt", &self.exempt)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a request was not sent to a forward proxy, or its answer not taken:
+/// never its target, which may hold what is not the log's, and never the
+/// proxy's credentials.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unforwarded {
+    /// A method other than GET or HEAD.
+    #[error(
+        "a plain-HTTP address is asked through a proxy with GET or HEAD alone, and this request is {method}"
+    )]
+    Method {
+        /// The method.
+        method: String,
+    },
+    /// Its start is no request line, `METHOD /target HTTP/1.x`.
+    #[error("the request to forward does not begin with a request line, `METHOD /target HTTP/1.x`")]
+    Lineless,
+    /// The proxy answered `407`: it asks for credentials, or refused those
+    /// it was given.
+    #[error(
+        "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
+    )]
+    Unauthorised {
+        /// The proxy.
+        proxy: String,
+        /// Its status line.
+        line: String,
+    },
+}
+
+/// Why a proxy opened no tunnel, said with the proxy -- never its
+/// credentials -- and, where it answered, its status line, escaped as a
+/// person reads it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Untunnelled {
+    /// Its address names no place to connect to.
+    #[error("the proxy {proxy} is no address")]
+    Unaddressed {
+        /// The proxy.
+        proxy: String,
+    },
+    /// `407`: it asks for credentials, or refused those it was given.
+    #[error(
+        "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
+    )]
+    Unauthorised {
+        /// The proxy.
+        proxy: String,
+        /// Its status line.
+        line: String,
+    },
+    /// Any other status that is not `2xx`.
+    #[error("the proxy {proxy} refused the tunnel: {line}")]
+    Refused {
+        /// The proxy.
+        proxy: String,
+        /// The status.
+        status: u16,
+        /// Its status line.
+        line: String,
+    },
+    /// No HTTP status line at all.
+    #[error("the proxy {proxy} answered no HTTP status: {line}")]
+    Statusless {
+        /// The proxy.
+        proxy: String,
+        /// What it sent in its place.
+        line: String,
+    },
+    /// More before its tunnel than a head of an answer is.
+    #[error("the proxy {proxy} said more than {most} bytes before its tunnel")]
+    Unending {
+        /// The proxy.
+        proxy: String,
+        /// The most it may say.
+        most: usize,
+    },
+    /// The connection closed before the tunnel opened.
+    #[error("the proxy {proxy} closed the connection before its tunnel")]
+    Closed {
+        /// The proxy.
+        proxy: String,
+    },
+    /// Its name found no address, or no address took a connection: the
+    /// proxy named, so that a mistyped `http_proxy` does not read as the
+    /// origin's failure.
+    #[error("the proxy {proxy} cannot be reached: {why}")]
+    Unreached {
+        /// The proxy.
+        proxy: String,
+        /// Why, as the lookup or the connection said.
+        why: String,
+    },
+}
+
+impl Untunnelled {
+    /// Whether the proxy would say the same to a tunnel asked for again: a
+    /// refusal of its own -- its address no address, a status of `4xx`,
+    /// an answer that is no HTTP -- and not a status of `5xx`, the proxy
+    /// failing to reach the target, or a connection it closed.
+    #[must_use]
+    pub fn lasting(&self) -> bool {
+        match self {
+            Self::Unaddressed { .. }
+            | Self::Unauthorised { .. }
+            | Self::Statusless { .. }
+            | Self::Unending { .. } => true,
+            Self::Refused { status, .. } => (400..=499).contains(status),
+            Self::Closed { .. } | Self::Unreached { .. } => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_cryptography::ExposeSecret as _;
+    use proptest::prelude::*;
+
+    use super::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled, ended, status};
+
+    /// What `proxy` sends to open a tunnel to `target`, as text.
+    fn connecting(proxy: &Proxy, target: &str) -> String {
+        String::from_utf8(proxy.connect(target).expose_secret().clone()).expect("text")
+    }
+
+    #[test]
+    fn a_proxy_reads_as_the_environment_writes_one() {
+        let proxy = Proxy::read("http://proxy.example:3128/").expect("reads");
+        assert_eq!(proxy.address(), ("proxy.example", 3128));
+        assert_eq!(proxy.to_string(), "http://proxy.example:3128");
+        assert_eq!(
+            Proxy::read("proxy.example:8080").expect("reads").address(),
+            ("proxy.example", 8080)
+        );
+        // No port: HTTP's own, as apt and Go take it.
+        assert_eq!(
+            Proxy::read("HTTP://proxy").expect("reads").address(),
+            ("proxy", 80)
+        );
+        assert_eq!(
+            Proxy::read("http://[::1]:3128").expect("reads").address(),
+            ("[::1]", 3128)
+        );
+        assert_eq!(
+            Proxy::read("http://[::1]").expect("reads").address(),
+            ("[::1]", 80)
+        );
+        let with = Proxy::read("http://alice:s3cret@proxy:3128").expect("reads");
+        assert_eq!(with.address(), ("proxy", 3128));
+        // The credentials go to the proxy, and nowhere a person reads.
+        assert!(
+            connecting(&with, "deb.debian.org:443")
+                .contains("Proxy-Authorization: Basic YWxpY2U6czNjcmV0\r\n")
+        );
+        assert!(!with.to_string().contains("s3cret") && !format!("{with:?}").contains("s3cret"));
+        assert_eq!(
+            connecting(
+                &Proxy::read("proxy:1").expect("reads"),
+                "deb.debian.org:443"
+            ),
+            "CONNECT deb.debian.org:443 HTTP/1.1\r\nHost: deb.debian.org:443\r\n\r\n"
+        );
+        for (text, why) in [
+            ("", Malformed::Form),
+            ("http://", Malformed::Form),
+            ("http://@proxy:1", Malformed::Form),
+            ("http://pro xy:1", Malformed::Form),
+            ("https://proxy:443", Malformed::Scheme),
+            ("socks5://proxy:1080", Malformed::Scheme),
+            ("proxy:0", Malformed::Port),
+            ("proxy:65536", Malformed::Port),
+            ("proxy:port", Malformed::Port),
+            ("proxy:+3128", Malformed::Port),
+            ("http://[::1", Malformed::Form),
+            ("http://[::1]3128", Malformed::Form),
+            ("http://[::1]:", Malformed::Port),
+        ] {
+            assert_eq!(Proxy::read(text), Err(why), "{text:?}");
+        }
+        assert!(Malformed::Scheme.to_string().contains("plain HTTP"));
+    }
+
+    #[test]
+    fn two_proxies_are_the_same_only_with_the_same_credentials() {
+        let read = |text: &str| Proxy::read(text).expect("reads");
+        assert_eq!(read("http://a:b@proxy:1"), read("http://a:b@proxy:1"));
+        assert_ne!(read("http://a:b@proxy:1"), read("http://a:c@proxy:1"));
+        assert_ne!(read("http://a:b@proxy:1"), read("http://proxy:1"));
+        assert_ne!(read("http://proxy:1"), read("http://a:b@proxy:1"));
+        assert_eq!(read("http://proxy:1"), read("proxy:1"));
+        assert_ne!(read("http://proxy:1"), read("http://proxy:2"));
+        assert_ne!(read("http://proxy:1"), read("http://other:1"));
+        let spared = read("proxy:1").sparing("inside.example").expect("reads");
+        assert_ne!(read("proxy:1"), spared);
+        // A clone holds the same credentials, not a copy of them.
+        let with = read("http://a:b@proxy:1");
+        let clone = with.clone();
+        assert!(std::sync::Arc::ptr_eq(
+            with.credentials.as_ref().expect("credentials"),
+            clone.credentials.as_ref().expect("credentials")
+        ));
+    }
+
+    #[test]
+    fn percent_encoded_credentials_are_sent_as_they_decode_and_never_said() {
+        // `user:p@ss`, its `@` escaped so that it is not the end of the
+        // credentials, in base64 as RFC 7617 sends it.
+        let proxy = Proxy::read("http://user:p%40ss@proxy:3128").expect("reads");
+        assert_eq!(proxy.address(), ("proxy", 3128));
+        assert!(
+            connecting(&proxy, "deb.debian.org:443")
+                .contains("\r\nProxy-Authorization: Basic dXNlcjpwQHNz\r\n")
+        );
+        // Escapes in either case, a colon escaped in the password, and the
+        // percent sign itself.
+        let proxy = Proxy::read("http://user:p%40ss%3aword@proxy").expect("reads");
+        assert!(
+            connecting(&proxy, "deb.debian.org:443").contains("Basic dXNlcjpwQHNzOndvcmQ=\r\n")
+        );
+        let percent = Proxy::read("http://user:%25@proxy").expect("reads");
+        assert!(connecting(&percent, "a:443").contains("Basic dXNlcjol\r\n"));
+        for said in [proxy.to_string(), format!("{proxy:?}")] {
+            assert!(!said.contains("p@ss") && !said.contains("%40"), "{said}");
+            assert!(!said.contains("dXNlcjpwQHNz"), "{said}");
+        }
+        for text in [
+            "http://user:p%4@proxy",
+            "http://user:p%@proxy",
+            "http://user:p%zz@proxy",
+            "http://user:p%+1@proxy",
+            "http://user:p%%40@proxy",
+        ] {
+            assert_eq!(Proxy::read(text), Err(Malformed::Form), "{text:?}");
+        }
+    }
+
+    /// A proxy sparing what `list` names.
+    fn sparing(list: &str) -> Proxy {
+        Proxy::read("proxy:3128")
+            .expect("reads")
+            .sparing(list)
+            .expect("every entry reads")
+    }
+
+    #[test]
+    fn no_proxy_spares_a_host_its_names_and_every_name_under_them() {
+        let proxy =
+            sparing(" localhost, .internal.example,10.0.0.1 ,,*.wild.example, Upper_Case.example,");
+        assert!(!proxy.takes("localhost", 80));
+        assert!(!proxy.takes("internal.example", 443));
+        assert!(!proxy.takes("mirror.INTERNAL.example", 8080));
+        assert!(!proxy.takes("10.0.0.1", 80));
+        assert!(proxy.takes("10.0.0.2", 80));
+        assert!(proxy.takes("notinternal.example", 80));
+        assert!(proxy.takes("deb.debian.org", 80));
+        // `*.` as `.`: the name and every name under it.
+        assert!(!proxy.takes("wild.example", 80));
+        assert!(!proxy.takes("a.b.wild.example", 80));
+        assert!(!proxy.takes("upper_case.example", 80));
+        // No loopback is spared that no entry names.
+        assert!(proxy.takes("127.0.0.1", 80));
+        assert!(proxy.takes("[::1]", 80));
+        assert!(!sparing("*").takes("deb.debian.org", 443));
+        for entry in ["::1", "[::1]"] {
+            assert!(!sparing(entry).takes("[::1]", 80), "{entry}");
+        }
+        // Nothing at all: every host taken.
+        assert!(sparing(" , ,").takes("localhost", 80));
+    }
+
+    #[test]
+    fn no_proxy_spares_a_host_with_a_port_on_that_port_alone() {
+        let proxy = sparing("archive.example:8080, 10.0.0.1:3142, [fd00::1]:8080, [::1]");
+        assert!(!proxy.takes("archive.example", 8080));
+        assert!(!proxy.takes("mirror.archive.example", 8080));
+        assert!(proxy.takes("archive.example", 80));
+        assert!(!proxy.takes("10.0.0.1", 3142));
+        assert!(proxy.takes("10.0.0.1", 80));
+        assert!(!proxy.takes("[fd00::1]", 8080));
+        assert!(proxy.takes("[fd00::1]", 80));
+        assert!(!proxy.takes("[::1]", 1));
+        assert!(proxy.takes("[::2]", 1));
+    }
+
+    #[test]
+    fn no_proxy_spares_every_address_of_a_network_in_cidr_form() {
+        let proxy = sparing("10.0.0.0/8, fd00::/8, 192.168.1.7/32");
+        for spared in [
+            "10.0.0.1",
+            "10.255.255.255",
+            "[fd00::1]",
+            "[fdff::]",
+            "192.168.1.7",
+        ] {
+            assert!(!proxy.takes(spared, 443), "{spared}");
+        }
+        for taken in [
+            "11.0.0.1",
+            "9.255.255.255",
+            "[fe80::1]",
+            "192.168.1.8",
+            "10.example",
+        ] {
+            assert!(proxy.takes(taken, 443), "{taken}");
+        }
+        // A network of no leading bits holds every address of its family,
+        // and none of the other.
+        let every_ipv4 = sparing("0.0.0.0/0");
+        assert!(!every_ipv4.takes("203.0.113.9", 80));
+        assert!(every_ipv4.takes("[2001:db8::1]", 80));
+        let every_ipv6 = sparing("::/0");
+        assert!(!every_ipv6.takes("[2001:db8::1]", 80));
+        assert!(every_ipv6.takes("10.0.0.1", 80));
+    }
+
+    #[test]
+    fn a_no_proxy_entry_of_no_form_is_refused_with_the_entry_and_what_it_is_not() {
+        let refusal = |form: &str, entry: String| match form {
+            "Scheme" => Unreadable::Scheme { entry },
+            "Network" => Unreadable::Network { entry },
+            "Bracketed" => Unreadable::Bracketed { entry },
+            "Port" => Unreadable::Port { entry },
+            _ => Unreadable::Name { entry },
+        };
+        for (entry, why) in [
+            ("10.0.0.0/33", "Network"),
+            ("::/129", "Network"),
+            ("[fd00::]/8", "Network"),
+            ("x/8", "Network"),
+            ("10.0.0.0/+8", "Network"),
+            ("10.0.0.0/", "Network"),
+            ("[::1", "Bracketed"),
+            ("[::1]x", "Bracketed"),
+            ("[10.0.0.1]", "Bracketed"),
+            ("[::1]:port", "Port"),
+            ("[::1]:0", "Port"),
+            ("archive.example:port", "Port"),
+            ("archive.example:65536", "Port"),
+            ("a:b:c", "Port"),
+            ("http://mirror.local", "Scheme"),
+            ("HTTPS://Mirror.local", "Scheme"),
+            (".", "Name"),
+            ("*.", "Name"),
+            ("..example", "Name"),
+            ("example..com", "Name"),
+            ("example.com.", "Name"),
+            ("*example.com", "Name"),
+            ("mirror.local:8080:", "Port"),
+            ("mir ror", "Name"),
+            ("m\u{fc}nchen.example", "Name"),
+        ] {
+            let refused = Proxy::read("proxy")
+                .expect("reads")
+                .sparing(&format!("inside.example, {entry} ,"))
+                .expect_err("refused");
+            assert_eq!(refused, refusal(why, entry.to_owned()), "{entry:?}");
+        }
+        let said = Proxy::read("proxy")
+            .expect("reads")
+            .sparing("10.0.0.0/33")
+            .expect_err("refused")
+            .to_string();
+        assert_eq!(
+            said,
+            "`10.0.0.0/33` is no network in CIDR form: an address, `/`, and no more \
+             leading bits than the address has"
+        );
+        for (form, said) in [
+            (
+                "Scheme",
+                "`x` names a scheme, and an entry is a host, an address or a network alone",
+            ),
+            (
+                "Bracketed",
+                "`x` is no IPv6 address in brackets, with `:port` after it or not",
+            ),
+            (
+                "Port",
+                "`x` names a port that is not a number from 1 to 65535",
+            ),
+            (
+                "Name",
+                "`x` is no host name: labels of letters, digits, `-` and `_` between dots, \
+                 with `.` or `*.` before them or not",
+            ),
+        ] {
+            assert_eq!(refusal(form, "x".to_owned()).to_string(), said);
+        }
+    }
+
+    #[test]
+    fn each_request_is_given_the_proxy_of_its_own_scheme() {
+        let http = Proxy::read("plain:3128").expect("reads");
+        let https = Proxy::read("secure:3129")
+            .expect("reads")
+            .sparing("inside.example")
+            .expect("reads");
+        let both = Proxies {
+            http: Some(http.clone()),
+            https: Some(https.clone()),
+        };
+        let uri = |text: &str| text.parse::<ureq::http::Uri>().expect("a URI");
+        assert_eq!(both.taking(&uri("http://archive.test/")), Some(&http));
+        assert_eq!(both.taking(&uri("https://archive.test/")), Some(&https));
+        assert_eq!(both.taking(&uri("https://inside.example/")), None);
+        // The port the address names, or its scheme's.
+        let spared = Proxies {
+            https: Some(
+                https
+                    .clone()
+                    .sparing("archive.test:443, archive.test:8080")
+                    .expect("reads"),
+            ),
+            ..Proxies::default()
+        };
+        assert_eq!(spared.taking(&uri("https://archive.test/")), None);
+        assert_eq!(spared.taking(&uri("https://archive.test:8080/")), None);
+        assert!(spared.taking(&uri("https://archive.test:8443/")).is_some());
+        // Only the other scheme's given: none.
+        assert_eq!(spared.taking(&uri("http://archive.test/")), None);
+        assert_eq!(Proxies::default().taking(&uri("https://a.test/")), None);
+    }
+
+    #[test]
+    fn a_request_is_forwarded_in_absolute_form_with_the_proxys_credentials() {
+        let plain = Proxy::read("proxy:3128").expect("reads");
+        let forwarded = |proxy: &Proxy, request: &[u8], origin: &str| {
+            String::from_utf8(
+                proxy
+                    .forwarded(request, origin)
+                    .expect("forwarded")
+                    .expose_secret()
+                    .clone(),
+            )
+            .expect("text")
+        };
+        assert_eq!(
+            forwarded(
+                &plain,
+                b"GET / HTTP/1.1\r\nHost: archive.test\r\n",
+                "http://archive.test"
+            ),
+            "GET http://archive.test/ HTTP/1.1\r\nHost: archive.test\r\n"
+        );
+        assert_eq!(
+            forwarded(
+                &plain,
+                b"HEAD /dists/trixie/InRelease?by-hash=1 HTTP/1.0\r\n",
+                "http://archive.test:8080"
+            ),
+            "HEAD http://archive.test:8080/dists/trixie/InRelease?by-hash=1 HTTP/1.0\r\n"
+        );
+        let with = Proxy::read("http://user:p%40ss@proxy:3128").expect("reads");
+        assert_eq!(
+            forwarded(
+                &with,
+                b"GET /pool/a.deb HTTP/1.1\r\nHost: [::1]:8080\r\n\r\n",
+                "http://[::1]:8080"
+            ),
+            "GET http://[::1]:8080/pool/a.deb HTTP/1.1\r\n\
+             Proxy-Authorization: Basic dXNlcjpwQHNz\r\nHost: [::1]:8080\r\n\r\n"
+        );
+    }
+
+    #[test]
+    fn a_request_other_than_get_or_head_or_no_request_line_is_not_forwarded() {
+        let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
+        for method in ["POST", "PUT", "CONNECT", "OPTIONS"] {
+            let request = format!("{method} /upload HTTP/1.1\r\n");
+            let refused = proxy
+                .forwarded(request.as_bytes(), "http://archive.test")
+                .map(|_| ())
+                .expect_err("refused");
+            assert_eq!(
+                refused,
+                Unforwarded::Method {
+                    method: method.to_owned()
+                }
+            );
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "a plain-HTTP address is asked through a proxy with GET or HEAD alone, \
+                     and this request is {method}"
+                )
+            );
+        }
+        for request in [
+            &b""[..],
+            b"GET / HTTP/1.1",
+            b"\r\n",
+            b"GET  / HTTP/1.1\r\n",
+            b"GET / HTTP/1.1 x\r\n",
+            b"get / HTTP/1.1\r\n",
+            b"GET http://archive.test/ HTTP/1.1\r\n",
+            b"GET / HTTP/2\r\n",
+            b"GET / HTTP/1.10\r\n",
+            b"GET / HTTP/1.x\r\n",
+            b"GET /\xff HTTP/1.1\r\n",
+            b"Host: archive.test\r\n",
+        ] {
+            let refused = proxy
+                .forwarded(request, "http://archive.test")
+                .map(|_| ())
+                .expect_err("no request line");
+            assert_eq!(refused, Unforwarded::Lineless, "{request:?}");
+        }
+        assert_eq!(
+            Unforwarded::Lineless.to_string(),
+            "the request to forward does not begin with a request line, `METHOD /target HTTP/1.x`"
+        );
+    }
+
+    #[test]
+    fn a_tunnel_is_open_on_a_success_and_refused_with_the_proxys_words() {
+        let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
+        for head in [
+            &b"HTTP/1.1 200 Connection established\r\n\r\n"[..],
+            b"HTTP/1.0 200 OK\r\n\r\n",
+            b"HTTP/1.1 204\r\n\r\n",
+            b"HTTP/1.1 299 \n\n",
+        ] {
+            assert_eq!(proxy.opened(head), Ok(()), "{head:?}");
+        }
+        let refused = proxy
+            .opened(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "the proxy http://proxy:3128 refused the tunnel: HTTP/1.1 403 Forbidden"
+        );
+        assert!(matches!(refused, Untunnelled::Refused { status: 403, .. }));
+        let unauthorised = proxy
+            .opened(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+            .expect_err("refused");
+        assert_eq!(
+            unauthorised.to_string(),
+            "the proxy http://proxy:3128 asks for credentials, or refused those it was given: \
+             HTTP/1.1 407 Proxy Authentication Required; they are written into its address, \
+             `http://user:password@host:port`"
+        );
+        let nothing = proxy.opened(b"\x1b[2Jhello\r\n").expect_err("no status");
+        assert_eq!(
+            nothing.to_string(),
+            "the proxy http://proxy:3128 answered no HTTP status: \\u{1b}[2Jhello"
+        );
+        // A status line of any other form is none: four digits, no space
+        // after the version, a version HTTP/1 has not, a status no class
+        // has.
+        for head in [
+            &b"HTTP/1.1 2000 OK\r\n\r\n"[..],
+            b"HTTP/1.1X200 OK\r\n\r\n",
+            b"HTTP/1.9 200 OK\r\n\r\n",
+            b"HTTP/1.1 20 OK\r\n\r\n",
+            b"HTTP/1.1 2x0 OK\r\n\r\n",
+            b"HTTP/1.1 +20 OK\r\n\r\n",
+            b"HTTP/1.1 099 Low\r\n\r\n",
+            b"HTTP/1.1 600 High\r\n\r\n",
+            b"HTTP/2 200\r\n\r\n",
+            b" HTTP/1.1 200 OK\r\n\r\n",
+        ] {
+            assert!(
+                matches!(proxy.opened(head), Err(Untunnelled::Statusless { .. })),
+                "{head:?}"
+            );
+        }
+        for said in [
+            Untunnelled::Unaddressed {
+                proxy: "http://p:1".to_owned(),
+            }
+            .to_string(),
+            Untunnelled::Unending {
+                proxy: "http://p:1".to_owned(),
+                most: 16,
+            }
+            .to_string(),
+            Untunnelled::Closed {
+                proxy: "http://p:1".to_owned(),
+            }
+            .to_string(),
+            Untunnelled::Unreached {
+                proxy: "http://p:1".to_owned(),
+                why: "Connection refused".to_owned(),
+            }
+            .to_string(),
+        ] {
+            assert!(said.starts_with("the proxy http://p:1 "), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_of_the_proxy_s_own_lasts_and_a_failure_to_reach_the_target_does_not() {
+        let proxy = || "http://p:1".to_owned();
+        let line = || "HTTP/1.1".to_owned();
+        for lasting in [
+            Untunnelled::Unaddressed { proxy: proxy() },
+            Untunnelled::Unauthorised {
+                proxy: proxy(),
+                line: line(),
+            },
+            Untunnelled::Statusless {
+                proxy: proxy(),
+                line: line(),
+            },
+            Untunnelled::Unending {
+                proxy: proxy(),
+                most: 1,
+            },
+            Untunnelled::Refused {
+                proxy: proxy(),
+                status: 403,
+                line: line(),
+            },
+        ] {
+            assert!(lasting.lasting(), "{lasting:?}");
+        }
+        for passing in [
+            Untunnelled::Refused {
+                proxy: proxy(),
+                status: 502,
+                line: line(),
+            },
+            Untunnelled::Refused {
+                proxy: proxy(),
+                status: 101,
+                line: line(),
+            },
+            Untunnelled::Closed { proxy: proxy() },
+            Untunnelled::Unreached {
+                proxy: proxy(),
+                why: line(),
+            },
+        ] {
+            assert!(!passing.lasting(), "{passing:?}");
+        }
+    }
+
+    #[test]
+    fn a_forward_proxy_s_407_is_its_own_and_any_other_answer_the_origin_s() {
+        let proxy = Proxy::read("http://user:secret@proxy:3128").expect("reads");
+        assert_eq!(proxy.admitted(b"HTTP/1.1 200 OK\r\n"), Ok(()));
+        assert_eq!(proxy.admitted(b"HTTP/1.1 403 Forbidden\r\n"), Ok(()));
+        assert_eq!(proxy.admitted(b"garbage\n"), Ok(()));
+        let refused = proxy
+            .admitted(
+                b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic\r\n",
+            )
+            .expect_err("the proxy's own");
+        assert_eq!(
+            refused,
+            Unforwarded::Unauthorised {
+                proxy: "http://proxy:3128".to_owned(),
+                line: "HTTP/1.1 407 Proxy Authentication Required".to_owned(),
+            }
+        );
+        assert!(
+            !refused.to_string().contains("secret"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+    }
+
+    #[test]
+    fn a_head_ends_at_an_empty_line_whatever_ends_its_lines() {
+        for head in [
+            &b"HTTP/1.1 200 OK\r\n\r\n"[..],
+            b"HTTP/1.1 200 OK\n\n",
+            b"HTTP/1.1 200 OK\r\n\n",
+            b"HTTP/1.1 200 OK\n\r\n",
+        ] {
+            assert!(ended(head), "{head:?}");
+        }
+        for head in [
+            &b"HTTP/1.1 200 OK\r\n"[..],
+            b"HTTP/1.1 200 OK\r\n\r",
+            b"HTTP/1.1 200 OK\n",
+            b"",
+        ] {
+            assert!(!ended(head), "{head:?}");
+        }
+    }
+
+    proptest! {
+        /// Whatever a variable holds, it reads or is refused, and what
+        /// reads has a host and a port.
+        #[test]
+        fn anything_reads_or_is_refused(text in ".{0,60}") {
+            if let Ok(proxy) = Proxy::read(&text) {
+                let (host, port) = proxy.address();
+                prop_assert!(!host.is_empty() && port > 0);
+                prop_assert!(connecting(&proxy, "deb.debian.org:443").starts_with("CONNECT deb.debian.org:443 HTTP/1.1\r\n"));
+            }
+        }
+
+        /// Whatever `no_proxy` holds and whatever host and port are asked
+        /// for, it is refused or the answer is a yes or a no; `*` spares
+        /// every one.
+        #[test]
+        fn any_host_on_any_port_is_taken_or_spared(
+            list in "[a-z0-9.:/\\[\\]*, ]{0,40}",
+            host in ".{0,30}",
+            port in any::<u16>(),
+        ) {
+            let proxy = Proxy::read("proxy:3128").expect("reads");
+            if let Ok(spared) = proxy.clone().sparing(&list) {
+                let _ = spared.takes(&host, port);
+            }
+            prop_assert!(!proxy.sparing("*").expect("reads").takes(&host, port));
+        }
+
+        /// A status line of `HTTP/1.0` or `HTTP/1.1` and three digits
+        /// opens a tunnel for a `2xx` alone, and is refused with its
+        /// status otherwise.
+        #[test]
+        fn a_status_line_opens_a_tunnel_for_a_success_alone(
+            minor in 0_u8..=1,
+            code in 100_u16..=599,
+            reason in "[ -~]{0,20}",
+        ) {
+            let head = format!("HTTP/1.{minor} {code} {reason}\r\n\r\n");
+            prop_assert_eq!(status(head.as_bytes()).0, Some(code));
+            let proxy = Proxy::read("proxy:3128").expect("reads");
+            let opened = proxy.opened(head.as_bytes());
+            match code {
+                200..=299 => prop_assert_eq!(opened, Ok(())),
+                407 => prop_assert!(
+                    matches!(opened, Err(Untunnelled::Unauthorised { .. })),
+                    "{:?}",
+                    opened
+                ),
+                _ => prop_assert!(
+                    matches!(opened, Err(Untunnelled::Refused { status, .. }) if status == code),
+                    "{:?}",
+                    opened
+                ),
+            }
+        }
+
+        /// Whatever a proxy answers, the answer is judged and nothing
+        /// panics; a tunnel opens only where the line says `2xx`.
+        #[test]
+        fn any_answer_is_judged(head in proptest::collection::vec(any::<u8>(), 0..64)) {
+            let proxy = Proxy::read("proxy:3128").expect("reads");
+            if proxy.opened(&head).is_ok() {
+                prop_assert!(head.starts_with(b"HTTP/1.1 2") || head.starts_with(b"HTTP/1.0 2"));
+            }
+            let _ = proxy.admitted(&head);
+            let _ = ended(&head);
+        }
+
+        /// A GET or HEAD whose target is a path is forwarded in absolute
+        /// form, the rest of it as it was; anything else is refused.
+        #[test]
+        fn a_request_line_is_forwarded_or_refused(
+            method in "GET|HEAD|POST|get",
+            target in "/[!-~]{0,20}",
+            rest in "[ -~\r\n]{0,30}",
+        ) {
+            let proxy = Proxy::read("proxy:3128").expect("reads");
+            let request = format!("{method} {target} HTTP/1.1\r\n{rest}");
+            match proxy.forwarded(request.as_bytes(), "http://a.test") {
+                Ok(forwarded) => {
+                    prop_assert!(matches!(method.as_str(), "GET" | "HEAD"));
+                    let expected = format!("{method} http://a.test{target} HTTP/1.1\r\n{rest}");
+                    prop_assert_eq!(forwarded.expose_secret().as_slice(), expected.as_bytes());
+                }
+                Err(Unforwarded::Method { method: refused }) => prop_assert_eq!(refused, method),
+                Err(refused) => {
+                    prop_assert_eq!(refused, Unforwarded::Lineless);
+                    prop_assert_eq!(method, "get");
+                }
+            }
+        }
+    }
+}

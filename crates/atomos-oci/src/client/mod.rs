@@ -82,14 +82,21 @@ pub(crate) const ANSWER: Duration = Duration::from_secs(30);
 /// them: thirty megabytes of a layer over a slow line take minutes and are worth
 /// waiting for, and a four-megabyte manifest that has not arrived in half a
 /// minute is not coming.
-const SLOWEST: u64 = 128 * 1024;
+pub(crate) const SLOWEST: u64 = 128 * 1024;
 
 /// And never less than this for a body, however small.
-const BODY_AT_LEAST: Duration = Duration::from_secs(30);
+pub(crate) const BODY_AT_LEAST: Duration = Duration::from_secs(30);
 
 /// How long the body of an answer of at most `limit` bytes may take.
 pub(crate) fn body_budget(limit: u64) -> Duration {
-    Duration::from_secs(limit / SLOWEST).max(BODY_AT_LEAST)
+    body_budget_at(limit, SLOWEST, BODY_AT_LEAST)
+}
+
+/// How long the body of an answer of at most `limit` bytes may take at
+/// `slowest` bytes a second, and never less than `at_least`.
+pub(crate) fn body_budget_at(limit: u64, slowest: u64, at_least: Duration) -> Duration {
+    let micros = u128::from(limit) * 1_000_000 / u128::from(slowest.max(1));
+    Duration::from_micros(u64::try_from(micros).unwrap_or(u64::MAX)).max(at_least)
 }
 
 /// An HTTP client with this crate's patience and trust.
@@ -108,13 +115,6 @@ pub(crate) fn agent() -> ureq::Agent {
     configured(true)
 }
 
-/// [`agent`], for Debian's archive, asked over plain HTTP as apt asks it:
-/// every byte of it is held to a hash a release file names, whose signature
-/// is checked, and none is a secret.
-pub(crate) fn archive_agent() -> ureq::Agent {
-    configured(false)
-}
-
 /// The client, asking over HTTPS alone where `https_only` says so.
 fn configured(https_only: bool) -> ureq::Agent {
     // Over OpenSSL, with the machine's own trust store, not a bundle compiled
@@ -125,7 +125,7 @@ fn configured(https_only: bool) -> ureq::Agent {
 }
 
 /// This crate's patience, and HTTPS alone where `https_only` says so.
-fn config(https_only: bool) -> atomos_https::Configuration {
+pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
     ureq::Agent::config_builder()
         .https_only(https_only)
         .timeout_resolve(Some(RESOLVE))
@@ -149,7 +149,7 @@ fn config(https_only: bool) -> atomos_https::Configuration {
 /// lasts minutes; an address the archive moves within one is the next
 /// build's to find.
 #[derive(Debug, Default)]
-struct Remembering {
+pub(crate) struct Remembering {
     asked: atomos_https::Patient,
     known: std::sync::Mutex<
         std::collections::BTreeMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>,
@@ -169,22 +169,19 @@ impl ureq::unversioned::resolver::Resolver for Remembering {
             uri.authority()
                 .map_or_default(ureq::http::uri::Authority::as_str)
         );
-        let known = |known: &Self| {
-            known
-                .known
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .get(&host)
-                .cloned()
-        };
-        if let Some(addresses) = known(self) {
-            return Ok(addresses);
+        // Held while the resolver is asked, so that requests to one host
+        // made at once -- the archive's release files, the first packages
+        // of a build -- ask it once between them rather than each: several
+        // lookups at once of one name once stalled a build five seconds.
+        let mut known = self
+            .known
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(addresses) = known.get(&host) {
+            return Ok(addresses.clone());
         }
         let addresses = self.asked.resolve(uri, config, timeout)?;
-        self.known
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(host, addresses.clone());
+        known.insert(host, addresses.clone());
         Ok(addresses)
     }
 }
@@ -707,7 +704,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Error, agent, archive_agent, body_budget, detail_of, failure};
+    use super::{Error, agent, body_budget, configured, detail_of, failure};
 
     #[test]
     fn a_registry_is_asked_over_https_alone_and_the_archive_over_http_too() {
@@ -722,7 +719,7 @@ mod tests {
             atomos_journal::said(&refused)
         );
         // The archive's is let out over HTTP, and finds nobody there.
-        let unanswered = archive_agent()
+        let unanswered = configured(false)
             .get("http://127.0.0.1:9/debian/dists/stable/InRelease")
             .call()
             .expect_err("nobody listens");
@@ -1256,7 +1253,7 @@ mod tests {
                     );
                 }
             });
-            let agent = crate::client::archive_agent();
+            let agent = crate::client::configured(false);
             for _ in 0..2 {
                 let answer = agent
                     .get(&format!("http://localhost:{port}/"))

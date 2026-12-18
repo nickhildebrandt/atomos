@@ -13,7 +13,7 @@
 //! into a trigger. An answer's texts are printable, whatever its bytes.
 
 use atomos_feeds::zone::{Action, Trigger, written};
-use atomos_feeds::{addresses, asked, fetch, kept, name, rpz, settings};
+use atomos_feeds::{addresses, asked, kept, name, rpz, settings};
 
 /// One run: read the rest as what the first byte says it is.
 fn exercise(data: &[u8]) {
@@ -67,7 +67,7 @@ fn exercise(data: &[u8]) {
         }
         (3, Some(text)) => {
             // Seconds are what they say; a date is never past the year 9999.
-            if let Some(seconds) = fetch::retry_after(text, 1_797_292_800) {
+            if let Some(seconds) = atomos_https::retry_after(text, 1_797_292_800) {
                 match text.trim().parse::<u64>() {
                     Ok(said) => assert_eq!(seconds, said),
                     Err(_) => assert!(seconds < 253_402_300_800, "{text:?}"),

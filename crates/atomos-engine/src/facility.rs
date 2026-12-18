@@ -22,9 +22,12 @@
 //!   what made it.
 //! - **A pinned source** is fetched once and kept in the blob store by its
 //!   SHA-256 -- the downloads every build and project share -- after its
-//!   hash and its project's signature were checked: the clear-signed list
-//!   of checksums, against the one key atomos pins by its SHA-256, with
-//!   atomos's own OpenPGP reader ([`crate::openpgp`]).
+//!   project's signature was checked: the clear-signed list of checksums,
+//!   against the one key atomos pins by its SHA-256, with atomos's own
+//!   OpenPGP reader ([`crate::openpgp`]). The source itself comes the way
+//!   every file of a known hash comes (`fetched`): through the fetch
+//!   scheduler, streamed, in ranges where it is large, resumed where it
+//!   was cut short, and held to its hash on the way.
 //! - **A result** is kept in the step store under the key its module worked
 //!   out, as a layer of every path it holds ([`crate::layer`]).
 //! - **A signature** is the db key's ([`crate::secure_boot::Signer`]), made
@@ -33,12 +36,14 @@
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 use std::collections::BTreeSet;
+use std::io::Read as _;
 use std::time::SystemTime;
 
 use atomos_modulekit::facility::{Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
+use atomos_oci::fetch::Wanted;
 
 use crate::index::Catalogue;
 use crate::openpgp::{Keyring, verify};
@@ -55,8 +60,11 @@ pub struct Recipes<'a> {
     pub cache: &'a Cache,
     /// The operator's Secure Boot db key, which every build has (Q-405).
     pub signer: &'a Signer,
-    /// Fetching a file of at most this many bytes: a source over HTTPS.
+    /// Fetching a small file no hash names, of at most so many bytes: a
+    /// source's list of checksums.
     pub download: &'a Download<'a>,
+    /// What has a file of a known hash in its place: a source.
+    pub files: &'a dyn crate::pool::Fetcher,
 }
 
 impl std::fmt::Debug for Recipes<'_> {
@@ -70,14 +78,19 @@ impl std::fmt::Debug for Recipes<'_> {
 }
 
 impl<'a> Recipes<'a> {
-    /// What a build gives its recipes: `cache`, `signer` and `download`, as
-    /// the fields name them.
+    /// What a build gives its recipes: `cache`, `signer`, `download` and
+    /// `files`, as the fields name them.
     #[must_use]
-    pub fn new(cache: &'a Cache, signer: &'a Signer, download: &'a Download<'a>) -> Self {
+    pub fn new(
+        cache: &'a Cache,
+        signer: &'a Signer,
+        (download, files): (&'a Download<'a>, &'a dyn crate::pool::Fetcher),
+    ) -> Self {
         Self {
             cache,
             signer,
             download,
+            files,
         }
     }
 
@@ -87,7 +100,12 @@ impl<'a> Recipes<'a> {
     ///
     /// As [`source`].
     pub fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-        source(self.cache, self.download, pinned, SystemTime::now())
+        source(
+            self.cache,
+            (self.download, self.files),
+            pinned,
+            SystemTime::now(),
+        )
     }
 
     /// [`atomos_modulekit::facility::Facility::sign_module`]: signed with
@@ -174,8 +192,9 @@ pub fn holds_only(environment: &Rootfs, named: &[Package]) -> Result<(), Refusal
 
 /// `pinned`, held to its SHA-256 and to its project's signature, as of `now`:
 /// from the blob store, where an earlier build kept it once it held, or
-/// fetched -- its list of checksums first, so that a signature that does not
-/// hold costs no download of the release.
+/// fetched -- its list of checksums first, by `download`, so that a
+/// signature that does not hold costs no download of the release, and the
+/// release by `files` (`fetched`).
 ///
 /// # Errors
 ///
@@ -184,7 +203,7 @@ pub fn holds_only(environment: &Rootfs, named: &[Package]) -> Result<(), Refusal
 /// or a file that is not the one pinned.
 pub fn source(
     cache: &Cache,
-    download: &Download<'_>,
+    (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
     pinned: &Pinned<'_>,
     now: SystemTime,
 ) -> Result<Vec<u8>, Refusal> {
@@ -208,14 +227,62 @@ pub fn source(
     let checksums = download(pinned.checksums, LARGEST_CHECKSUMS)
         .map_err(|error| Refusal(atomos_journal::said(&error)))?;
     signed_for(pinned, name, &checksums, now)?;
-    let fetched = download(pinned.url, pinned.size);
-    let bytes = fetched.map_err(|error| Refusal(atomos_journal::said(&error)))?;
-    kept(
+    fetched(
         cache,
+        files,
         (pinned.url, pinned.sha256, pinned.size),
         &digest,
-        bytes,
     )
+}
+
+/// The file at `url`, pinned as `sha256` and `size` -- `digest` in the blob
+/// store -- had by `files` into the store's place for what arrives: streamed
+/// there, in ranges where it is large, resumed where an earlier build was
+/// cut short, and held to its hash on the way (the fetch scheduler,
+/// [`atomos_oci::fetch`]). Read whole -- what a step is given is bytes --
+/// kept in the blob store, and its arriving file taken away.
+///
+/// # Errors
+///
+/// A [`Refusal`]: a build that keeps no cache, a file that could not be
+/// had, or one that cannot be read.
+pub(crate) fn fetched(
+    cache: &Cache,
+    files: &dyn crate::pool::Fetcher,
+    (url, sha256, size): (&str, &str, u64),
+    digest: &Digest,
+) -> Result<Vec<u8>, Refusal> {
+    let into = cache.arriving(digest).ok_or_else(|| {
+        Refusal(format!(
+            "{url}: a build that keeps no cache has no place to fetch it into"
+        ))
+    })?;
+    let wanted = Wanted {
+        sources: vec![url.to_owned()],
+        sha256: sha256.to_owned(),
+        size,
+        into,
+        need: 0,
+    };
+    let mut file = files.have(&wanted).map_err(|error| {
+        let said = atomos_journal::said(&error);
+        if matches!(&error, crate::upstream::Unfetched::Archive(fetch) if fetch.absent()) {
+            Refusal(format!("{url}, pinned and kept no more: {said}"))
+        } else {
+            Refusal(said)
+        }
+    })?;
+    let mut bytes = Vec::new();
+    let read = file.read_to_end(&mut bytes);
+    let _ = std::fs::remove_file(&wanted.into);
+    read.map_err(|error| {
+        Refusal(format!(
+            "{}: {}",
+            wanted.into.display(),
+            atomos_journal::said(&error)
+        ))
+    })?;
+    kept(cache, (url, sha256, size), digest, bytes)
 }
 
 /// `bytes`, kept in the blob store under `digest` once they are the file
@@ -403,6 +470,46 @@ mod tests {
             kept(&unkept, pinned, &digest, b"release".to_vec()).expect("not kept, not refused"),
             b"release"
         );
+    }
+
+    /// A fetcher that hands over the directory it was made with, whatever
+    /// is asked: a file that opens and does not read.
+    struct Unreadable(std::path::PathBuf);
+
+    impl crate::pool::Fetcher for Unreadable {
+        fn ahead(&self, _: Vec<atomos_oci::fetch::Wanted>) {}
+
+        fn have(
+            &self,
+            _: &atomos_oci::fetch::Wanted,
+        ) -> Result<std::fs::File, crate::upstream::Unfetched> {
+            Ok(std::fs::File::open(&self.0).expect("the directory"))
+        }
+    }
+
+    #[test]
+    fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        let url = "https://example.org/release.tar.gz";
+        let unreadable = Unreadable(directory.path().to_owned());
+        let refused = super::fetched(&Cache::none(), &unreadable, (url, &sha256, 7), &digest)
+            .expect_err("no cache");
+        assert_eq!(
+            refused.0,
+            format!("{url}: a build that keeps no cache has no place to fetch it into")
+        );
+        let cache = Cache::at(directory.path().join("cache")).expect("a store");
+        let refused = super::fetched(&cache, &unreadable, (url, &sha256, 7), &digest)
+            .expect_err("a directory, no file");
+        let arriving = cache.arriving(&digest).expect("a place to arrive in");
+        assert!(
+            refused.0.starts_with(&format!("{}: ", arriving.display())),
+            "{}",
+            refused.0
+        );
+        assert_eq!(cache.blob(&digest), None, "nothing kept of it");
     }
 
     #[test]

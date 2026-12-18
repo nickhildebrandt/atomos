@@ -127,7 +127,7 @@ pub(crate) fn snapshot(
 
 /// What a server says that has no file at `url`.
 pub(crate) fn not_found(url: &str) -> upstream::Unfetched {
-    atomos_oci::archive::Error::Refused {
+    atomos_oci::fetch::Error::Refused {
         url: url.to_owned(),
         status: 404,
     }

@@ -16,18 +16,16 @@
 //! it by, in a directory that is the build's own -- a clone that shares the
 //! pool file's blocks where the filesystem can, so it costs nothing, and never
 //! a second name for the pool's file, which one build's programs could then
-//! change under every other build. The large packages the step wants are
-//! fetched first, each alone, and then the rest **at once** -- from the one
-//! configured mirror, over several connections -- rather than one after
-//! another; those already here are checked while the others arrive.
+//! change under every other build. What is not here yet is fetched into it by
+//! the invocation's one fetch scheduler ([`atomos_oci::fetch`]) -- most of it
+//! asked for before the first step ([`Fetcher::ahead`]), so that a step finds its
+//! files there -- streamed into the pool and held to its hash on the way.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-use atomos_oci::archive::ALONE;
+use atomos_oci::fetch::Wanted;
 
-use crate::run::Download;
 use crate::upstream::Unfetched;
 
 /// The directory, inside the package cache, the pool is.
@@ -36,14 +34,6 @@ pub const DIRECTORY: &str = "pool";
 /// What a pool's file ends with, and the only files of it that count towards
 /// the cache's ceiling (Q-213).
 pub const ENDING: &str = ".deb";
-
-/// How many packages are fetched at once: the most connections a build opens
-/// to the one mirror. A package of a few hundred kilobytes is mostly a round
-/// trip rather than a transfer, and one connection spends most of its time
-/// waiting on them; past four the round trips overlap already, and the
-/// mirror is somebody else's
-/// ([measurement 0085](../../../docs/measurements/0085-packages-fetched-at-once.md)).
-pub const CONNECTIONS: usize = 4;
 
 /// Why a package could not be handed over.
 #[derive(Debug, thiserror::Error)]
@@ -113,19 +103,124 @@ pub struct Handed {
     pub kept: usize,
 }
 
-/// What became of one package, by its place in the order given: the bytes
-/// fetched for it, nothing for one the pool had, or why it could not be had.
-type Outcome = (usize, Result<Option<u64>, Error>);
+/// What has a file of the pool in its place: the invocation's fetch
+/// scheduler, through where the build takes its files from
+/// ([`crate::recorded::Taken`]) -- or a function that answers a file's
+/// bytes, a source that is no network, as a test's archive is.
+pub trait Fetcher: Sync {
+    /// Start fetching `wanted` ahead of need, and return at once.
+    fn ahead(&self, wanted: Vec<Wanted>);
+
+    /// The file `wanted` names, in its place and opened: fetched first
+    /// where it is not there, held to its size and its SHA-256 either way.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be had, or what came is not it.
+    fn have(&self, wanted: &Wanted) -> Result<File, Unfetched>;
+}
+
+impl Fetcher for atomos_oci::fetch::Fetcher {
+    fn ahead(&self, wanted: Vec<Wanted>) {
+        atomos_oci::fetch::Fetcher::ahead(self, wanted);
+    }
+
+    fn have(&self, wanted: &Wanted) -> Result<File, Unfetched> {
+        atomos_oci::fetch::Fetcher::have(self, wanted).map_err(Unfetched::from)
+    }
+}
+
+/// A function answering the bytes at an address of at most a size: what is
+/// asked for ahead is had when it is waited for, each of its places asked in
+/// turn as the scheduler asks them, and what it answers is held to the
+/// file's size and hash before it is kept.
+impl<F> Fetcher for F
+where
+    F: Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync,
+{
+    fn ahead(&self, _: Vec<Wanted>) {}
+
+    fn have(&self, wanted: &Wanted) -> Result<File, Unfetched> {
+        if let Some(file) = held(&wanted.into, &wanted.sha256, wanted.size) {
+            return Ok(file);
+        }
+        let (url, bytes) = answered(self, wanted)?;
+        let found = crate::manifest::digest(&bytes);
+        if bytes.len() as u64 != wanted.size || found != wanted.sha256 {
+            return Err(Unfetched::Archive(atomos_oci::fetch::Error::NotNamed {
+                url,
+                why: format!("its SHA-256 is {found}, not {}", wanted.sha256),
+            }));
+        }
+        let io = |source: std::io::Error| {
+            Unfetched::Archive(atomos_oci::fetch::Error::Io {
+                path: wanted.into.clone(),
+                source: std::sync::Arc::new(source),
+            })
+        };
+        wanted
+            .into
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .map_err(io)?;
+        let fresh = wanted.into.with_file_name(format!(
+            ".{}.{}.answered",
+            wanted.sha256,
+            std::process::id()
+        ));
+        std::fs::write(&fresh, &bytes)
+            .and_then(|()| std::fs::rename(&fresh, &wanted.into))
+            .map_err(|source| {
+                let _ = std::fs::remove_file(&fresh);
+                io(source)
+            })?;
+        File::open(&wanted.into).map_err(io)
+    }
+}
+
+/// The bytes the first of `wanted`'s places answers with, and that place:
+/// a place that has not got it hands it to the next, and where none has, each
+/// is named.
+fn answered(
+    answering: &(impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + ?Sized),
+    wanted: &Wanted,
+) -> Result<(String, Vec<u8>), Unfetched> {
+    let mut tried = Vec::new();
+    for url in &wanted.sources {
+        match answering(url, wanted.size) {
+            Ok(bytes) => return Ok((url.clone(), bytes)),
+            Err(Unfetched::Archive(missing)) if missing.absent() => tried.push(missing),
+            Err(other) => return Err(other),
+        }
+    }
+    Err(Unfetched::Archive(match tried.len() {
+        1 => tried.remove(0),
+        _ => atomos_oci::fetch::Error::Nowhere { tried },
+    }))
+}
+
+/// What `packages` will be, wanted into the pool at `directory`, each
+/// needed by `need`: what a build asks for ahead of its steps.
+#[must_use]
+pub fn wanted(packages: &[Package], directory: &Path, need: u32) -> Vec<Wanted> {
+    packages
+        .iter()
+        .filter(|package| nameable(package))
+        .map(|package| Wanted {
+            sources: vec![package.url.clone()],
+            sha256: package.sha256.clone(),
+            size: package.size,
+            into: directory.join(format!("{}{ENDING}", package.sha256)),
+            need,
+        })
+        .collect()
+}
 
 /// The pool, on a directory.
 #[derive(Debug, Clone)]
 pub struct Pool {
     directory: PathBuf,
 }
-
-/// Temporary names only have to be unique: within this process by the
-/// sequence, across processes by the process's id.
-static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 impl Pool {
     /// The pool kept in `directory`, made when something is first kept.
@@ -138,143 +233,68 @@ impl Pool {
 
     /// Hand `packages` over into `archives`, each a copy of its own of its
     /// file in the pool, never a link to it, under the name apt looks for it
-    /// by: fetched by `download` first where the pool has not got it, and
-    /// held to its hash. First each one of
-    /// at least [`ALONE`], alone -- `download` gives it a connection of its
-    /// own -- then the smaller ones, at most [`CONNECTIONS`] at once, the
-    /// largest of them first.
+    /// by: had from `fetcher` -- fetched where the pool has not got it, all
+    /// of them at once, and held to its hash.
     ///
     /// # Errors
     ///
     /// Of the packages that could not be had or handed over, the first in
-    /// the order given. Once one fails no other is started: a build that is
-    /// going to fail does not fetch what it will not use (§13).
+    /// the order given -- one whose name cannot be a file's before anything
+    /// is fetched.
     pub fn hand_over(
         &self,
         packages: &[Package],
-        download: &Download<'_>,
+        fetcher: &dyn Fetcher,
         archives: &Path,
     ) -> Result<Handed, Error> {
-        let mut order: Vec<usize> = (0..packages.len()).collect();
-        order.sort_by_key(|&index| std::cmp::Reverse(packages[index].size));
-        let (alone, at_once): (Vec<usize>, Vec<usize>) = order
-            .into_iter()
-            .partition(|&index| packages[index].size >= ALONE);
-        let stopped = AtomicBool::new(false);
-        let outcomes: Mutex<Vec<Outcome>> = Mutex::new(Vec::new());
-        for (indices, connections) in [(alone, 1), (at_once, CONNECTIONS)] {
-            let next = AtomicUsize::new(0);
-            let work = || {
-                while !stopped.load(Ordering::Relaxed) {
-                    let Some(&index) = indices.get(next.fetch_add(1, Ordering::Relaxed)) else {
-                        break;
-                    };
-                    let outcome = self.one(&packages[index], download, archives);
-                    stopped.fetch_or(outcome.is_err(), Ordering::Relaxed);
-                    outcomes
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .push((index, outcome));
-                }
-            };
-            std::thread::scope(|scope| {
-                for _ in 1..connections.min(indices.len()) {
-                    scope.spawn(work);
-                }
-                work();
-            });
-        }
-        let mut outcomes = outcomes
-            .into_inner()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        outcomes.sort_by_key(|(index, _)| *index);
-        let mut handed = Handed::default();
-        for (_, outcome) in outcomes {
-            match outcome? {
-                Some(bytes) => {
-                    handed.fetched += 1;
-                    handed.bytes += bytes;
-                }
-                None => handed.kept += 1,
-            }
-        }
-        Ok(handed)
-    }
-
-    /// One package: in the pool, held to its hash -- fetched first if it is
-    /// not -- and handed into `archives`. Answers how many bytes were
-    /// fetched, or nothing for a package the pool had.
-    fn one(
-        &self,
-        package: &Package,
-        download: &Download<'_>,
-        archives: &Path,
-    ) -> Result<Option<u64>, Error> {
-        if !nameable(package) {
+        if let Some(package) = packages.iter().find(|package| !nameable(package)) {
             return Err(Error::Unnameable {
                 file: package.file.clone(),
                 sha256: package.sha256.clone(),
             });
         }
-        let kept = self.directory.join(format!("{}{ENDING}", package.sha256));
-        let handed = archives.join(&package.file);
-        if let Some(mut file) = held(&kept, package) {
+        let wanted = wanted(packages, &self.directory, 0);
+        let mut handed = Handed::default();
+        for one in &wanted {
+            if present(&one.into, one.size) {
+                handed.kept += 1;
+            } else {
+                handed.fetched += 1;
+                handed.bytes += one.size;
+            }
+        }
+        fetcher.ahead(wanted.clone());
+        for (package, one) in packages.iter().zip(&wanted) {
+            let mut file = fetcher.have(one).map_err(|source| match source {
+                Unfetched::Archive(atomos_oci::fetch::Error::NotNamed { .. }) => Error::NotNamed {
+                    url: package.url.clone(),
+                },
+                source => Error::Unfetched {
+                    url: package.url.clone(),
+                    source,
+                },
+            })?;
             // Used now: what keeps a collection beside the build from
             // taking it, and the last of them to go under a cap. One that
             // cannot be marked is an error, never handed over unmarked --
             // never in a cache a lease was taken on, which is this
             // account's.
-            atomos_cache::marked_used(&file, &kept)?;
+            atomos_cache::marked_used(&file, &one.into)?;
             // From the file that was held to the hash, not from its name
             // again: what is handed over is what was checked.
-            hand(&handed, |target| clone(&mut file, target))?;
-            Ok(None)
-        } else {
-            let bytes =
-                download(&package.url, package.size).map_err(|source| Error::Unfetched {
-                    url: package.url.clone(),
-                    source,
-                })?;
-            if bytes.len() as u64 != package.size
-                || crate::manifest::digest(&bytes) != package.sha256
-            {
-                return Err(Error::NotNamed {
-                    url: package.url.clone(),
-                });
-            }
-            self.keep(&kept, &bytes)?;
-            hand(&handed, |target| std::io::Write::write_all(target, &bytes))?;
-            tracing::debug!("fetched {}: {} bytes", package.url, bytes.len());
-            Ok(Some(bytes.len() as u64))
+            hand(&archives.join(&package.file), |target| {
+                clone(&mut file, target)
+            })?;
         }
+        Ok(handed)
     }
+}
 
-    /// Write `bytes` as `kept`, whole or not at all: to a file beside it
-    /// whose name starts with a dot -- which nothing counts or hands over --
-    /// then over it.
-    fn keep(&self, kept: &Path, bytes: &[u8]) -> Result<(), Error> {
-        let io = |path: &Path| {
-            let path = path.to_owned();
-            move |source| Error::Io { path, source }
-        };
-        std::fs::create_dir_all(&self.directory).map_err(io(&self.directory))?;
-        let fresh = self.directory.join(format!(
-            ".{}.{}.{}.atomos",
-            std::process::id(),
-            SEQUENCE.fetch_add(1, Ordering::Relaxed),
-            kept.file_name()
-                .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
-        ));
-        std::fs::write(&fresh, bytes)
-            .and_then(|()| std::fs::rename(&fresh, kept))
-            .map_err(|source| {
-                let _ = std::fs::remove_file(&fresh);
-                Error::Io {
-                    path: kept.to_owned(),
-                    source,
-                }
-            })
-    }
+/// Whether a file of `size` bytes is at `path`: what a package asked for
+/// ahead is not fetched for. Its hash is held when it is had.
+fn present(path: &Path, size: u64) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() == size)
 }
 
 /// Whether a package's hash and file name can name files: sixty-four
@@ -291,24 +311,26 @@ fn nameable(package: &Package) -> bool {
         && !package.file.starts_with('.')
 }
 
-/// The file at `kept`, opened, if it is the package: a file itself rather
-/// than a link to one -- nothing in the pool is followed anywhere -- its
-/// size, then its hash, read through the hash rather than into memory.
-fn held(kept: &Path, package: &Package) -> Option<std::fs::File> {
+/// The file at `kept`, opened, if it is the file of `size` bytes and the
+/// SHA-256 `sha256`: a file itself rather than a link to one -- nothing in
+/// the pool is followed anywhere -- its size, then its hash, read through
+/// the hash rather than into memory.
+fn held(kept: &Path, sha256: &str, size: u64) -> Option<File> {
     let mut file = rustix::fs::open(
         kept,
         rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::CLOEXEC,
         rustix::fs::Mode::empty(),
     )
-    .map(std::fs::File::from)
+    .map(File::from)
     .ok()?;
     let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() != package.size {
+    if !metadata.is_file() || metadata.len() != size {
         return None;
     }
     let mut hasher = atomos_cryptography::digest::Sha256::new();
     std::io::copy(&mut file, &mut hasher).ok()?;
-    (hex::encode(hasher.finish()) == package.sha256).then_some(file)
+    std::io::Seek::rewind(&mut file).ok()?;
+    (hex::encode(hasher.finish()) == sha256).then_some(file)
 }
 
 /// Put a package at `handed`, a file of this build's own, written by `fill`.
@@ -358,9 +380,8 @@ fn clone(source: &mut std::fs::File, target: &mut std::fs::File) -> std::io::Res
 mod tests {
     use std::path::Path;
     use std::sync::Mutex;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use super::{ALONE, CONNECTIONS, DIRECTORY, ENDING, Error, Handed, Package, Pool, clone, hand};
+    use super::{DIRECTORY, ENDING, Error, Handed, Package, Pool, clone, hand};
     use crate::manifest::digest;
     use crate::upstream::Unfetched;
 
@@ -531,103 +552,55 @@ mod tests {
     }
 
     #[test]
-    fn several_packages_are_fetched_at_once_and_each_handed_over() {
+    fn a_steps_packages_are_fetched_at_once_by_the_scheduler_and_each_handed_over() {
+        use atomos_testkit::hosted::{Fault, Hosted};
+
         let temporary = directory("several");
         let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
         std::fs::create_dir(&archives).expect("apt's archives");
-        let contents: Vec<Vec<u8>> = (0..CONNECTIONS * 3)
-            .map(|index| vec![u8::try_from(index).expect("small"); index + 1])
+        let host = Hosted::start();
+        let contents: Vec<Vec<u8>> = (0..12u8)
+            .map(|index| vec![index; usize::from(index) * 1000 + 1])
             .collect();
         let packages: Vec<Package> = contents
             .iter()
             .enumerate()
-            .map(|(index, bytes)| package(&format!("p{index}"), bytes))
+            .map(|(index, bytes)| {
+                let path = format!("/debian/pool/main/p{index}_1_amd64.deb");
+                host.host(&path, bytes.clone(), Fault::default());
+                Package {
+                    url: host.url(&path),
+                    ..package(&format!("p{index}"), bytes)
+                }
+            })
             .collect();
-        let served: Vec<(&Package, &[u8])> = packages
-            .iter()
-            .zip(&contents)
-            .map(|(package, bytes)| (package, bytes.as_slice()))
-            .collect();
-        let archive = Archive::serving(&served);
-        // How many are fetched at the same moment, at most: more than one,
-        // and never more than the connections a build opens.
-        let (now, most) = (AtomicUsize::new(0), AtomicUsize::new(0));
-        let download = |url: &str, size: u64| {
-            let at_once = now.fetch_add(1, Ordering::SeqCst) + 1;
-            most.fetch_max(at_once, Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            now.fetch_sub(1, Ordering::SeqCst);
-            archive.download(url, size)
-        };
+        let fetcher = atomos_oci::fetch::Fetcher::default();
         let handed = Pool::at(&pool)
-            .hand_over(&packages, &download, &archives)
+            .hand_over(&packages, &fetcher, &archives)
             .expect("handed over");
         assert_eq!(handed.fetched, packages.len());
         assert_eq!(
             handed.bytes,
             contents.iter().map(|bytes| bytes.len() as u64).sum::<u64>()
         );
-        let most = most.load(Ordering::SeqCst);
-        assert!((2..=CONNECTIONS).contains(&most), "{most} at once");
+        assert!(host.most_open() > 1, "one at a time");
         for (package, bytes) in packages.iter().zip(&contents) {
             assert_eq!(
                 &std::fs::read(archives.join(&package.file)).expect("handed over"),
                 bytes
             );
+            assert_eq!(
+                &std::fs::read(pool.join(format!("{}{ENDING}", package.sha256))).expect("kept"),
+                bytes
+            );
         }
-    }
-
-    #[test]
-    fn a_large_package_is_fetched_alone_before_the_small_ones() {
-        let temporary = directory("alone");
-        let (pool, archives) = (temporary.path().join(DIRECTORY), temporary.path().join("a"));
-        std::fs::create_dir(&archives).expect("apt's archives");
-        let large = vec![7u8; usize::try_from(ALONE).expect("small enough")];
-        let contents: Vec<Vec<u8>> = (0..CONNECTIONS * 2)
-            .map(|index| vec![u8::try_from(index).expect("small"); 3])
-            .chain(std::iter::once(large))
-            .collect();
-        // The large one last in the order given, so that its being fetched
-        // first is the pool's doing.
-        let packages: Vec<Package> = contents
-            .iter()
-            .enumerate()
-            .map(|(index, bytes)| package(&format!("p{index}"), bytes))
-            .collect();
-        let served: Vec<(&Package, &[u8])> = packages
-            .iter()
-            .zip(&contents)
-            .map(|(package, bytes)| (package, bytes.as_slice()))
-            .collect();
-        let archive = Archive::serving(&served);
-        let now = AtomicUsize::new(0);
-        // Every fetch, in the order it started, with how many ran beside it.
-        let started: Mutex<Vec<(String, usize)>> = Mutex::new(Vec::new());
-        let download = |url: &str, size: u64| {
-            let beside = now.fetch_add(1, Ordering::SeqCst);
-            started
-                .lock()
-                .expect("held by nobody")
-                .push((url.to_owned(), beside));
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            now.fetch_sub(1, Ordering::SeqCst);
-            archive.download(url, size)
-        };
-        Pool::at(&pool)
-            .hand_over(&packages, &download, &archives)
-            .expect("handed over");
-        let started = started.into_inner().expect("held by nobody");
-        assert_eq!(started.len(), packages.len());
-        let large = packages.last().expect("the large one");
-        assert_eq!(
-            started.first(),
-            Some(&(large.url.clone(), 0)),
-            "the large one first, and nothing beside it: {started:?}"
-        );
-        assert!(
-            started.iter().any(|(_, beside)| *beside > 0),
-            "the small ones at once: {started:?}"
-        );
+        // Again: nothing fetched, each held to its hash where it is.
+        let asked = host.heard().len();
+        let handed = Pool::at(&pool)
+            .hand_over(&packages, &fetcher, &archives)
+            .expect("handed over again");
+        assert_eq!(handed.kept, packages.len());
+        assert_eq!(host.heard().len(), asked);
     }
 
     #[test]
@@ -675,6 +648,51 @@ mod tests {
                 .expect("nothing to do"),
             Handed::default()
         );
+    }
+
+    #[test]
+    fn a_package_no_place_has_names_every_place_asked_and_a_failure_ends_the_asking() {
+        use super::Fetcher as _;
+
+        let temporary = directory("nowhere");
+        let asked = Mutex::new(Vec::new());
+        let missing = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+            asked.lock().expect("held by nobody").push(url.to_owned());
+            Err(Unfetched::Archive(atomos_oci::fetch::Error::Refused {
+                url: url.to_owned(),
+                status: if url.ends_with("/gone") { 410 } else { 404 },
+            }))
+        };
+        let wanted = atomos_oci::fetch::Wanted {
+            sources: vec![
+                "http://first/gone".to_owned(),
+                "http://second/missing".to_owned(),
+            ],
+            sha256: digest(b"nowhere"),
+            size: 7,
+            into: temporary.path().join("pool/nowhere.deb"),
+            need: 0,
+        };
+        let said = missing.have(&wanted).expect_err("no place has it");
+        assert!(
+            matches!(&said, Unfetched::Archive(atomos_oci::fetch::Error::Nowhere { tried }) if tried.len() == 2),
+            "{said:?}"
+        );
+        assert_eq!(
+            *asked.lock().expect("held by nobody"),
+            ["http://first/gone", "http://second/missing"]
+        );
+        assert!(!wanted.into.exists());
+        // A place that fails otherwise is the answer: the next is not asked.
+        let broken = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+            Err(Unfetched::Unrecorded {
+                url: url.to_owned(),
+            })
+        };
+        assert!(matches!(
+            broken.have(&wanted),
+            Err(Unfetched::Unrecorded { url }) if url == "http://first/gone"
+        ));
     }
 
     #[test]
@@ -732,7 +750,8 @@ mod tests {
         let good = package("good", b"good bytes");
         let archive = Archive::serving(&[(&good, b"good bytes")]);
         let download = |url: &str, size: u64| archive.download(url, size);
-        // A pool where a file is.
+        // A pool where a file is: the package could not be kept, named by
+        // where.
         let blocked = temporary.path().join("blocked");
         std::fs::write(&blocked, b"").expect("a file");
         let archives = temporary.path().join("a");
@@ -741,10 +760,14 @@ mod tests {
             .hand_over(std::slice::from_ref(&good), &download, &archives)
             .expect_err("refused");
         assert!(
-            matches!(&said, Error::Io { path, .. } if *path == blocked),
+            matches!(&said, Error::Unfetched { url, .. } if *url == good.url),
             "{said:?}"
         );
-        // A pool nothing may be written into.
+        assert!(
+            atomos_journal::said(&said).contains(&blocked.display().to_string()),
+            "{said:?}"
+        );
+        // A pool nothing may be written into: the same, and nothing left in it.
         let closed = temporary.path().join("closed");
         std::fs::create_dir(&closed).expect("the pool");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("closed");
@@ -755,10 +778,9 @@ mod tests {
             .expect("open again");
         let kept = closed.join(format!("{}{ENDING}", good.sha256));
         assert!(
-            matches!(&said, Error::Io { path, .. } if *path == kept),
+            atomos_journal::said(&said).contains(&kept.display().to_string()),
             "{said:?}"
         );
-        assert_eq!(said.to_string(), kept.display().to_string());
         assert_eq!(std::fs::read_dir(&closed).expect("the pool").count(), 0);
         // Archives that are not there.
         let pool = temporary.path().join(DIRECTORY);

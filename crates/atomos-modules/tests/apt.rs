@@ -908,6 +908,32 @@ fn differ(
     None
 }
 
+/// A build's fetcher that notes every package it is asked for and does not
+/// find in its place already: what goes to the archive.
+struct Counted<'a> {
+    asked: std::sync::Mutex<Vec<String>>,
+    fetch: &'a dyn atomos_engine::pool::Fetcher,
+}
+
+impl atomos_engine::pool::Fetcher for Counted<'_> {
+    fn ahead(&self, wanted: Vec<atomos_oci::fetch::Wanted>) {
+        self.fetch.ahead(wanted);
+    }
+
+    fn have(
+        &self,
+        wanted: &atomos_oci::fetch::Wanted,
+    ) -> Result<std::fs::File, atomos_engine::upstream::Unfetched> {
+        if !wanted.into.is_file() {
+            self.asked
+                .lock()
+                .expect("held by nobody")
+                .push(wanted.sources.join(" "));
+        }
+        self.fetch.have(wanted)
+    }
+}
+
 /// The package cache every build shares (§13), claim by claim.
 ///
 /// Two installs through it: the first fetches, the second must ask the
@@ -936,11 +962,11 @@ fn through_the_cache(
     .expect("a sandbox of its own")
     .with_packages(packages);
     // Every package the archive is asked for through the cache, in order.
-    let asked = std::sync::Mutex::new(Vec::<String>::new());
-    let asking = |url: &str, size: u64| {
-        asked.lock().expect("held by nobody").push(url.to_owned());
-        (supplies.fetch)(url, size)
+    let asking = Counted {
+        asked: std::sync::Mutex::new(Vec::new()),
+        fetch: supplies.fetch,
     };
+    let asked = &asking.asked;
     let counted = atomos_engine::run::Supplies {
         fetch: &asking,
         ..*supplies

@@ -170,6 +170,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
+ "atomos-oci",
  "atomos-output",
  "atomos-pools",
  "atomos-pppoe",
@@ -330,7 +331,9 @@ dependencies = [
  "atomos-cryptography",
  "atomos-journal",
  "atomos-testkit",
+ "proptest",
  "tempfile",
+ "thiserror",
  "ureq",
 ]
 
@@ -481,6 +484,7 @@ dependencies = [
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
+ "atomos-cache",
  "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
@@ -489,6 +493,7 @@ dependencies = [
  "hex",
  "openssl",
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "tar",

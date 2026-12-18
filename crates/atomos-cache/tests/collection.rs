@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_cache::Store;
+use atomos_cache::arriving::Lock;
 use atomos_cache::collection::{
     Amount, Bound, Domain, GRACE, Keeping, Layout, Place, Policy, RootStanding, Standing,
 };
@@ -616,6 +617,14 @@ fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
         10,
         SystemTime::now(),
     );
+    // A file arriving in staging -- a pinned download -- a day old, whose
+    // lock a build holds: going on with it.
+    let resumed = staging.join(".4343.0.partial");
+    fs::write(&resumed, b"half a download").expect("written");
+    aged(&resumed, long_ago(0));
+    let holder = Lock::taken(&staging.join(".4343.lock"))
+        .expect("looked")
+        .expect("free");
     let _ = cache
         .domain()
         .collect(&Policy::reached(None))
@@ -625,6 +634,7 @@ fn what_a_crash_left_half_written_goes_once_it_is_a_day_old() {
         "a crash's leftovers"
     );
     assert!(writing.exists() && fetching.exists(), "writes in progress");
+    assert!(resumed.exists() && holder.held(), "held by a build");
 }
 
 #[test]

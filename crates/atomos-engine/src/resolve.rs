@@ -397,7 +397,7 @@ impl Held {
     }
 
     /// `name` at `version`, providing what `provided` names.
-    fn add(&mut self, name: &str, version: &str, provided: &str) {
+    pub(crate) fn add(&mut self, name: &str, version: &str, provided: &str) {
         self.versions.insert(name.to_owned(), version.to_owned());
         for (virtual_name, at) in provides(provided) {
             self.provides

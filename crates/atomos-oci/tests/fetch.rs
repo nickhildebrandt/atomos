@@ -1,0 +1,1951 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The fetch scheduler against hosts of the test's own on the loopback
+//! (`atomos_testkit::hosted`): every file kept by its hash whatever the
+//! number of connections, large files in ranges, and each way a transfer
+//! goes wrong -- a slow host, a connection cut short, a byte changed on the
+//! way, a place that has not got the file, a build killed halfway -- met
+//! as the module says.
+
+use std::path::Path;
+use std::time::Duration;
+
+use atomos_oci::fetch::controller::MOST;
+use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
+use atomos_testkit::hosted::{Fault, Hosted};
+use atomos_testkit::timeout::Timeout;
+use proptest::prelude::*;
+
+/// The SHA-256 of `bytes`, as the cache names a file.
+fn sha256(bytes: &[u8]) -> String {
+    hex::encode(atomos_cryptography::digest::sha256(bytes))
+}
+
+/// `length` bytes no two files of a test share.
+fn bytes(seed: u8, length: usize) -> Vec<u8> {
+    (0..length)
+        .map(|index| u8::try_from(index % 251).unwrap_or(0) ^ seed.wrapping_mul(37))
+        .collect()
+}
+
+/// A directory of the test's own.
+fn directory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("atomos-fetch-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// Settings a test waits little under: a short pause before asking again.
+fn quick() -> Settings {
+    Settings {
+        pause: Duration::from_millis(10),
+        ..Settings::default()
+    }
+}
+
+/// `content`, hosted at `path` on `hosted` as `fault` says, wanted into
+/// `cache` by its hash.
+fn hosted(hosted: &Hosted, cache: &Path, path: &str, content: &[u8], fault: Fault) -> Wanted {
+    hosted.host(path, content.to_vec(), fault);
+    wanted(&[hosted.url(path)], cache, content)
+}
+
+fn wanted(sources: &[String], cache: &Path, content: &[u8]) -> Wanted {
+    let sha256 = sha256(content);
+    Wanted {
+        sources: sources.to_vec(),
+        into: cache.join(format!("{sha256}.deb")),
+        sha256,
+        size: content.len() as u64,
+        need: 1,
+    }
+}
+
+/// What a cache directory holds: every file's name and bytes, in order --
+/// once the transfers of cuts superseded, which may still be in flight when
+/// a build has its file, have ended and taken their names with them.
+fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        let held = listed(cache);
+        let pending = held.iter().any(|(name, _)| name.starts_with('.'));
+        if !pending || std::time::Instant::now() >= deadline {
+            return held;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// What a cache directory holds now: every file's name and bytes, in order.
+fn listed(cache: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut held: Vec<(String, Vec<u8>)> = std::fs::read_dir(cache)
+        .expect("the cache directory")
+        .map(|entry| {
+            let entry = entry.expect("an entry");
+            (
+                entry.file_name().to_string_lossy().into_owned(),
+                std::fs::read(entry.path()).expect("its bytes"),
+            )
+        })
+        .collect();
+    held.sort();
+    held
+}
+
+/// The file `have` handed over, read whole.
+fn had(fetcher: &Fetcher, wanted: &Wanted) -> Vec<u8> {
+    let mut file = fetcher
+        .have(wanted)
+        .unwrap_or_else(|error| panic!("{}: {}", wanted.sources[0], atomos_journal::said(&error)));
+    let mut read = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut read).expect("read");
+    read
+}
+
+#[test]
+fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
+    let host = Hosted::start();
+    let cache = directory();
+    let contents: Vec<Vec<u8>> = (0..24u8)
+        .map(|seed| bytes(seed, 1000 + usize::from(seed) * 700))
+        .collect();
+    let wanted: Vec<Wanted> = contents
+        .iter()
+        .enumerate()
+        .map(|(index, content)| {
+            hosted(
+                &host,
+                cache.path(),
+                &format!("/pool/p{index}.deb"),
+                content,
+                Fault::default(),
+            )
+        })
+        .collect();
+    let scheduler = Scheduler::new(quick());
+    let fetcher = scheduler.fetcher();
+    fetcher.ahead(wanted.clone());
+    for (one, content) in wanted.iter().zip(&contents) {
+        assert_eq!(&had(&fetcher, one), content);
+    }
+    // More than one connection at once, and never more than a host is
+    // given.
+    assert!(
+        (2..=MOST).contains(&host.most_open()),
+        "{} at once",
+        host.most_open()
+    );
+    let totals = fetcher.totals();
+    assert_eq!(totals.files, contents.len());
+    assert_eq!(
+        totals.bytes,
+        contents
+            .iter()
+            .map(|content| content.len() as u64)
+            .sum::<u64>()
+    );
+    assert!(
+        totals.peak >= 2 && totals.busy > Duration::ZERO,
+        "{totals:?}"
+    );
+    // Each kept under its hash, nothing beside it.
+    let expected: Vec<(String, Vec<u8>)> = {
+        let mut expected: Vec<_> = contents
+            .iter()
+            .map(|content| (format!("{}.deb", sha256(content)), content.clone()))
+            .collect();
+        expected.sort();
+        expected
+    };
+    assert_eq!(held(cache.path()), expected);
+    // Asked again, ahead and now, by another fetcher: nothing is fetched,
+    // each is held to its hash where it is.
+    let asked = host.heard().len();
+    let again = Scheduler::new(quick()).fetcher();
+    again.ahead(wanted.clone());
+    for (one, content) in wanted.iter().zip(&contents) {
+        assert_eq!(&had(&again, one), content);
+    }
+    assert_eq!(host.heard().len(), asked);
+    assert_eq!(again.totals().files, 0);
+    assert!(
+        scheduler.connections().values().all(|&bound| bound == MOST),
+        "a host that answers keeps its most"
+    );
+}
+
+#[test]
+fn a_large_file_comes_in_four_ranges_at_once_and_whole_from_a_host_that_gives_none() {
+    let host = Hosted::start();
+    let cache = directory();
+    let settings = Settings {
+        ranged: 64 << 10,
+        ..quick()
+    };
+    let large = bytes(1, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault::default(),
+    );
+    let fetcher = Scheduler::new(settings.clone()).fetcher();
+    assert_eq!(had(&fetcher, &one), large);
+    // The first range first: its answer says the host gives ranges, and
+    // the other three are asked then, at once.
+    let ranges: Vec<Option<String>> = host
+        .heard()
+        .into_iter()
+        .map(|request| request.range)
+        .collect();
+    assert_eq!(ranges[0].as_deref(), Some("bytes=0-262143"));
+    let mut later: Vec<String> = ranges[1..].iter().flatten().cloned().collect();
+    later.sort();
+    assert_eq!(
+        later,
+        [
+            "bytes=262144-524287",
+            "bytes=524288-786431",
+            "bytes=786432-1048575"
+        ]
+    );
+    assert_eq!(
+        held(cache.path()).len(),
+        1,
+        "the ranges joined, nothing left beside"
+    );
+
+    // A host that answers the first range with the whole file: taken
+    // whole, and the rest never asked.
+    let other = Hosted::start();
+    other.give_ranges(false);
+    let cache = directory();
+    let one = hosted(
+        &other,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault::default(),
+    );
+    assert_eq!(had(&Scheduler::new(settings).fetcher(), &one), large);
+    assert_eq!(other.heard().len(), 1);
+    assert_eq!(held(cache.path()).len(), 1);
+}
+
+#[test]
+fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
+    // Every range a half second long: the others asked once the first
+    // range's answer says the host gives ranges, while its body still
+    // arrives -- four connections open at once -- and not once it is in,
+    // which would open three.
+    let host = Hosted::start();
+    let cache = directory();
+    let large = bytes(2, 256 << 10);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault {
+            slow: Some(128 << 10),
+            ..Fault::default()
+        },
+    );
+    let settings = Settings {
+        ranged: 64 << 10,
+        ..quick()
+    };
+    assert_eq!(
+        had(&Scheduler::new(settings.clone()).fetcher(), &one),
+        large
+    );
+    assert_eq!(host.heard().len(), 4, "{:?}", host.heard());
+    assert_eq!(host.most_open(), 4);
+    // The first range the slow one alone: the other three are in before
+    // it, and the file is joined when the first comes last.
+    let host = Hosted::start();
+    let cache = directory();
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault {
+            slow: Some(128 << 10),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    assert_eq!(had(&Scheduler::new(settings).fetcher(), &one), large);
+    assert_eq!(host.heard().len(), 4, "{:?}", host.heard());
+    assert_eq!(held(cache.path()).len(), 1, "joined, nothing left beside");
+}
+
+#[test]
+fn a_connection_cut_short_is_asked_again_from_its_last_byte() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(2, 300_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/cut.deb",
+        &content,
+        Fault {
+            cut_after: Some(100_000),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    let ranges: Vec<Option<String>> = host
+        .heard()
+        .into_iter()
+        .map(|request| request.range)
+        .collect();
+    assert_eq!(ranges, [None, Some("bytes=100000-299999".to_owned())]);
+    assert_eq!(fetcher.totals().resumed, 1);
+    assert_eq!(held(cache.path()).len(), 1);
+}
+
+#[test]
+fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(3, 200_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/changed.deb",
+        &content,
+        Fault {
+            changed_at: Some(150_000),
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let error = fetcher.have(&one).expect_err("refused");
+    assert!(
+        matches!(&error, Error::NotNamed { url, .. } if url.ends_with("/pool/changed.deb")),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(atomos_journal::said(&error).contains("is not the file asked for"));
+    assert_eq!(
+        held(cache.path()),
+        Vec::new(),
+        "nothing kept, no partial file left"
+    );
+    // Asked for once: bytes fetched whole that are not the file are no
+    // transfer to go on with.
+    assert_eq!(host.heard().len(), 1);
+
+    // In ranges, the same: the ranges joined are not the file.
+    let cache = directory();
+    let large = bytes(4, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/changed-large.deb",
+        &large,
+        Fault {
+            changed_at: Some(700_000),
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(Settings {
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    assert!(matches!(fetcher.have(&one), Err(Error::NotNamed { .. })));
+    assert_eq!(held(cache.path()), Vec::new());
+}
+
+#[test]
+fn a_build_killed_halfway_leaves_its_transfer_for_the_next_to_go_on_with() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(5, 400_000);
+    // Slow enough that the build is stopped while the file arrives.
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/slow.deb",
+        &content,
+        Fault {
+            slow: Some(100_000),
+            ..Fault::default()
+        },
+    );
+    let first = Scheduler::new(quick()).fetcher();
+    first.ahead([one.clone()]);
+    let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
+    let started = std::time::Instant::now();
+    while std::fs::metadata(&partial).map_or(0, |metadata| metadata.len()) < 40_000 {
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "nothing arrived: {:?}, {:?}",
+            std::fs::read_dir(cache.path()).map(|entries| entries
+                .flatten()
+                .map(|entry| entry.file_name())
+                .collect::<Vec<_>>()),
+            host.heard()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The build ends: its fetcher dropped, what nobody else wants stops.
+    drop(first);
+    std::thread::sleep(Duration::from_millis(100));
+    let partly = std::fs::metadata(&partial)
+        .expect("the partial file stays")
+        .len();
+    assert!(partly > 0 && partly < content.len() as u64, "{partly}");
+
+    // The next build goes on from where it stopped, and the file is whole.
+    host.host("/pool/slow.deb", content.clone(), Fault::default());
+    let next = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&next, &one), content);
+    let last = host.heard().pop().expect("asked");
+    let from: u64 = last
+        .range
+        .as_deref()
+        .and_then(|range| {
+            range
+                .strip_prefix("bytes=")?
+                .split('-')
+                .next()?
+                .parse()
+                .ok()
+        })
+        .expect("a range from where it stopped");
+    assert!(from >= partly, "{from} < {partly}");
+    assert_eq!(next.totals().resumed, 1);
+    assert_eq!(held(cache.path()).len(), 1);
+}
+
+#[test]
+fn a_partial_file_that_is_not_the_files_start_is_fetched_again_from_its_first_byte() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(6, 100_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/p.deb",
+        &content,
+        Fault::default(),
+    );
+    std::fs::write(
+        cache.path().join(format!(".{}.0.partial", one.sha256)),
+        b"not its start",
+    )
+    .expect("planted");
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    let ranges: Vec<Option<String>> = host
+        .heard()
+        .into_iter()
+        .map(|request| request.range)
+        .collect();
+    assert_eq!(ranges, [Some("bytes=13-99999".to_owned()), None]);
+    assert_eq!(held(cache.path()).len(), 1);
+}
+
+#[test]
+fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() {
+    let (archive, snapshot) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let content = bytes(7, 5_000);
+    snapshot.host(
+        "/archive/debian/1/pool/p.deb",
+        content.clone(),
+        Fault {
+            status: Some(503),
+            times: 2,
+            ..Fault::default()
+        },
+    );
+    let one = wanted(
+        &[
+            archive.url("/pool/p.deb"),
+            snapshot.url("/archive/debian/1/pool/p.deb"),
+        ],
+        cache.path(),
+        &content,
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    assert_eq!(archive.heard().len(), 1);
+    let statuses: Vec<u16> = snapshot
+        .heard()
+        .into_iter()
+        .map(|request| request.status)
+        .collect();
+    assert_eq!(statuses, [503, 503, 200]);
+
+    // At the last place, the end, named by it.
+    let cache = directory();
+    let missing = wanted(&[archive.url("/pool/gone.deb")], cache.path(), b"gone");
+    let error = fetcher.have(&missing).expect_err("refused");
+    assert!(
+        matches!(&error, Error::Refused { status: 404, url } if url.ends_with("/pool/gone.deb")),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // At none of several places: each named, with what it answered.
+    let nowhere = wanted(
+        &[
+            archive.url("/pool/lost.deb"),
+            snapshot.url("/archive/debian/1/pool/lost.deb"),
+        ],
+        cache.path(),
+        b"lost",
+    );
+    let error = fetcher.have(&nowhere).expect_err("nowhere");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "no place it is at gave it: {} answered 404; {} answered 404",
+            archive.url("/pool/lost.deb"),
+            snapshot.url("/archive/debian/1/pool/lost.deb")
+        )
+    );
+    // Answers that never stop failing: asked the settings' times, then
+    // said.
+    archive.host(
+        "/pool/down.deb",
+        b"down".to_vec(),
+        Fault {
+            status: Some(503),
+            ..Fault::default()
+        },
+    );
+    let down = wanted(&[archive.url("/pool/down.deb")], cache.path(), b"down");
+    let error = fetcher.have(&down).expect_err("refused");
+    assert!(
+        matches!(&error, Error::Unfetched { why, .. } if why == "answered 503"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert_eq!(
+        archive
+            .heard()
+            .iter()
+            .filter(|request| request.path == "/pool/down.deb")
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn a_file_asked_for_ahead_that_cannot_be_had_stops_every_transfer() {
+    let (fast, slow) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let content = bytes(8, 2_000_000);
+    let slowly = hosted(
+        &slow,
+        cache.path(),
+        "/pool/slow.deb",
+        &content,
+        Fault {
+            slow: Some(20_000),
+            ..Fault::default()
+        },
+    );
+    let missing = wanted(&[fast.url("/pool/missing.deb")], cache.path(), b"missing");
+    let fetcher = Scheduler::new(quick()).fetcher();
+    fetcher.ahead([slowly.clone(), missing.clone()]);
+    let started = std::time::Instant::now();
+    let error = fetcher.have(&slowly).expect_err("stopped");
+    assert!(
+        matches!(&error, Error::Stopped { why } if why.contains("/pool/missing.deb answered 404")),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // Long before the slow file could have arrived: a hundred seconds at
+    // its rate.
+    assert!(
+        started.elapsed() < Timeout::Answer.duration(),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(matches!(fetcher.have(&missing), Err(Error::Stopped { .. })));
+    assert!(matches!(
+        fetcher.bytes(&fast.url("/x"), 10),
+        Err(Error::Stopped { .. })
+    ));
+}
+
+#[test]
+fn a_slow_host_holds_up_no_other_and_a_stalled_transfer_is_asked_again() {
+    let (fast, slow) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let content = bytes(9, 60_000);
+    // At most this many bytes a second are waited out, the least for a
+    // body a tenth of a second: the slow host's 20 KB/s cannot give the
+    // file in time, and is asked again from where it stopped.
+    let settings = Settings {
+        slowest: 200_000,
+        body_at_least: Duration::from_millis(100),
+        ..quick()
+    };
+    let stalled = hosted(
+        &slow,
+        cache.path(),
+        "/pool/stalled.deb",
+        &content,
+        Fault {
+            slow: Some(20_000),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let quick_ones: Vec<(Wanted, Vec<u8>)> = (0..8u8)
+        .map(|seed| {
+            let content = bytes(20 + seed, 10_000);
+            (
+                hosted(
+                    &fast,
+                    cache.path(),
+                    &format!("/pool/f{seed}.deb"),
+                    &content,
+                    Fault::default(),
+                ),
+                content,
+            )
+        })
+        .collect();
+    let fetcher = Scheduler::new(settings).fetcher();
+    fetcher.ahead(
+        std::iter::once(stalled.clone()).chain(quick_ones.iter().map(|(one, _)| one.clone())),
+    );
+    for (one, content) in &quick_ones {
+        assert_eq!(&had(&fetcher, one), content);
+    }
+    assert_eq!(had(&fetcher, &stalled), content);
+    let asked = slow.heard();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(
+        asked[1]
+            .range
+            .as_deref()
+            .is_some_and(|range| !range.starts_with("bytes=0-")),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn two_builds_at_once_fetch_a_file_they_share_once() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(10, 600_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/shared.deb",
+        &content,
+        Fault {
+            slow: Some(3_000_000),
+            ..Fault::default()
+        },
+    );
+    let (first, second) = (
+        Scheduler::new(quick()).fetcher(),
+        Scheduler::new(quick()).fetcher(),
+    );
+    std::thread::scope(|scope| {
+        let a = scope.spawn(|| had(&first, &one));
+        let b = scope.spawn(|| had(&second, &one));
+        assert_eq!(a.join().expect("the first"), content);
+        assert_eq!(b.join().expect("the second"), content);
+    });
+    assert_eq!(held(cache.path()).len(), 1);
+    // The second found the first writing it and waited, then took it: the
+    // file asked for from its first byte once, and any other request a
+    // transfer going on from where one stopped.
+    let heard = host.heard();
+    let from_start = heard
+        .iter()
+        .filter(|request| {
+            request
+                .range
+                .as_deref()
+                .is_none_or(|range| range.starts_with("bytes=0-"))
+        })
+        .count();
+    assert_eq!(from_start, 1, "{heard:?}");
+}
+
+#[test]
+fn what_cannot_name_a_file_of_the_cache_is_refused_before_anything_is_asked() {
+    let host = Hosted::start();
+    let cache = directory();
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let good = wanted(&[host.url("/p.deb")], cache.path(), b"good");
+    for wrong in [
+        Wanted {
+            sha256: good.sha256.to_uppercase(),
+            ..good.clone()
+        },
+        Wanted {
+            sha256: "../".repeat(21) + "a",
+            ..good.clone()
+        },
+        Wanted {
+            sources: Vec::new(),
+            ..good.clone()
+        },
+        Wanted {
+            into: "/".into(),
+            ..good.clone()
+        },
+    ] {
+        assert!(
+            matches!(fetcher.have(&wrong), Err(Error::Unnameable { .. })),
+            "{wrong:?}"
+        );
+        fetcher.ahead([wrong]);
+    }
+    assert_eq!(host.heard(), Vec::new());
+}
+
+#[test]
+fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
+    let host = Hosted::start();
+    host.host(
+        "/dists/trixie/InRelease",
+        b"signed".to_vec(),
+        Fault::default(),
+    );
+    host.host(
+        "/flaky",
+        b"flaky".to_vec(),
+        Fault {
+            status: Some(503),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(
+        fetcher
+            .bytes(&host.url("/dists/trixie/InRelease"), 64)
+            .expect("fetched"),
+        b"signed"
+    );
+    assert_eq!(
+        fetcher.bytes(&host.url("/flaky"), 64).expect("asked again"),
+        b"flaky"
+    );
+    let missing = fetcher.bytes(&host.url("/dists/sid/InRelease"), 64);
+    assert!(
+        matches!(missing, Err(Error::Refused { status: 404, .. })),
+        "{missing:?}"
+    );
+    let long = fetcher.bytes(&host.url("/dists/trixie/InRelease"), 3);
+    assert!(
+        matches!(&long, Err(Error::Unfetched { why, .. }) if why == "longer than the 3 bytes it may be"),
+        "{long:?}"
+    );
+    // Nobody there: no answer at all, asked the settings' times.
+    let (_held, at) = atomos_testkit::listening::refusing();
+    assert!(matches!(
+        fetcher.bytes(&format!("http://{at}/"), 64),
+        Err(Error::Unfetched { .. })
+    ));
+}
+
+proptest! {
+    // Each case starts a host and fetches up to a dozen files over the
+    // loopback with two builds at once, some cut short and asked again: a
+    // tier's case count would take minutes for what two dozen cases cover.
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    /// Whatever the number of connections, the size from which files come
+    /// in ranges, the transfers cut short or reset on the way, a host that
+    /// stops giving ranges halfway, and a second build fetching the same
+    /// files into the same cache at once, the cache ends holding exactly
+    /// every file by its hash, and nothing else -- and each build had each.
+    #[test]
+    fn the_cache_ends_the_same_whatever_the_concurrency(
+        sizes in proptest::collection::vec(0usize..200_000, 1..12),
+        most in 1usize..=16,
+        ranged in prop_oneof![Just(u64::MAX), 1u64..150_000],
+        cut in proptest::collection::vec(proptest::option::of(1usize..100_000), 12),
+        reset in proptest::collection::vec(any::<bool>(), 12),
+        ranges_for in proptest::collection::vec(proptest::option::of(0usize..4), 12),
+    ) {
+        let host = Hosted::start();
+        let cache = directory();
+        let contents: Vec<Vec<u8>> = sizes
+            .iter()
+            .enumerate()
+            .map(|(index, &size)| bytes(u8::try_from(index).unwrap_or(0) + 40, size))
+            .collect();
+        let wanted: Vec<Wanted> = contents
+            .iter()
+            .enumerate()
+            .map(|(index, content)| {
+                hosted(
+                    &host,
+                    cache.path(),
+                    &format!("/pool/p{index}.deb"),
+                    content,
+                    Fault {
+                        cut_after: cut[index],
+                        reset: reset[index],
+                        ranges_for: ranges_for[index],
+                        times: 1,
+                        ..Fault::default()
+                    },
+                )
+            })
+            .collect();
+        let settings = Settings { most, ranged, ..quick() };
+        let (first, second) = (
+            Scheduler::new(settings.clone()).fetcher(),
+            Scheduler::new(settings).fetcher(),
+        );
+        first.ahead(wanted.clone());
+        let (a, b) = std::thread::scope(|scope| {
+            let a = scope.spawn(|| wanted.iter().map(|one| had(&first, one)).collect::<Vec<_>>());
+            let b = scope.spawn(|| wanted.iter().rev().map(|one| had(&second, one)).collect::<Vec<_>>());
+            (a.join().expect("the first"), b.join().expect("the second"))
+        });
+        prop_assert_eq!(&a, &contents);
+        prop_assert_eq!(b.into_iter().rev().collect::<Vec<_>>(), contents.clone());
+        let mut expected: Vec<(String, Vec<u8>)> = contents
+            .iter()
+            .map(|content| (format!("{}.deb", sha256(content)), content.clone()))
+            .collect();
+        expected.sort();
+        expected.dedup();
+        prop_assert_eq!(held(cache.path()), expected);
+        prop_assert!(host.most_open() <= 2 * most, "{} open at once", host.most_open());
+    }
+}
+
+#[test]
+fn what_a_build_fetched_is_what_the_totals_grew_by_since_it_began() {
+    let earlier = Totals {
+        files: 2,
+        bytes: 200,
+        resumed: 1,
+        busy: Duration::from_secs(1),
+        peak: 4,
+    };
+    let later = Totals {
+        files: 5,
+        bytes: 500,
+        busy: Duration::from_secs(3),
+        peak: 8,
+        ..earlier
+    };
+    assert_eq!(
+        later.since(earlier),
+        Totals {
+            files: 3,
+            bytes: 300,
+            resumed: 0,
+            busy: Duration::from_secs(2),
+            peak: 8,
+        }
+    );
+    // Totals of another scheduler, larger: nothing, not an underflow.
+    assert_eq!(earlier.since(later).files, 0);
+}
+
+/// The ranges `host` was asked for, in order: none for a whole file.
+fn ranges_asked(host: &Hosted) -> Vec<(Option<String>, u16)> {
+    host.heard()
+        .into_iter()
+        .map(|request| (request.range, request.status))
+        .collect()
+}
+
+#[test]
+fn a_refusal_is_the_files_answer_and_a_partial_file_the_host_disowns_is_begun_again() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(20, 50_000);
+    let forbidden = hosted(
+        &host,
+        cache.path(),
+        "/pool/forbidden.deb",
+        &content,
+        Fault {
+            status: Some(403),
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let refused = fetcher.have(&forbidden);
+    assert!(
+        matches!(&refused, Err(Error::Refused { status: 403, .. })),
+        "{refused:?}"
+    );
+    assert_eq!(host.heard().len(), 1, "a refusal is not asked again");
+
+    // Answered 416 to the rest of a partial file: the partial file is not
+    // this file's start, and the file is asked for whole.
+    let other = bytes(21, 50_000);
+    let disowned = hosted(
+        &host,
+        cache.path(),
+        "/pool/disowned.deb",
+        &other,
+        Fault {
+            status: Some(416),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    std::fs::write(
+        cache.path().join(format!(".{}.0.partial", disowned.sha256)),
+        b"abc",
+    )
+    .expect("planted");
+    assert_eq!(had(&fetcher, &disowned), other);
+    assert_eq!(
+        ranges_asked(&host)[1..],
+        [(Some("bytes=3-49999".to_owned()), 416), (None, 200)]
+    );
+}
+
+#[test]
+fn a_place_that_stops_giving_ranges_halfway_is_taken_whole_from_then_on() {
+    let host = Hosted::start();
+    let cache = directory();
+    let large = bytes(22, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault {
+            ranges_for: Some(1),
+            ..Fault::default()
+        },
+    );
+    // One connection: the ranges are asked one after another.
+    let fetcher = Scheduler::new(Settings {
+        most: 1,
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    assert_eq!(had(&fetcher, &one), large);
+    let asked = ranges_asked(&host);
+    assert_eq!(
+        asked[..2],
+        [
+            (Some("bytes=0-262143".to_owned()), 206),
+            (Some("bytes=262144-524287".to_owned()), 200)
+        ]
+    );
+    // Its ranges are not to be relied on: the whole file, from its first
+    // byte, asked for without a range.
+    assert_eq!(asked[2..], [(None, 200)]);
+    assert_eq!(held(cache.path()).len(), 1, "nothing left beside it");
+}
+
+#[test]
+fn a_large_file_its_first_place_has_not_is_asked_of_the_next_range_by_range() {
+    let first = Hosted::start();
+    let next = Hosted::start();
+    let cache = directory();
+    let large = bytes(23, 1 << 20);
+    next.host("/pool/kernel.deb", large.clone(), Fault::default());
+    let one = wanted(
+        &[first.url("/pool/kernel.deb"), next.url("/pool/kernel.deb")],
+        cache.path(),
+        &large,
+    );
+    let fetcher = Scheduler::new(Settings {
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    assert_eq!(had(&fetcher, &one), large);
+    assert_eq!(
+        ranges_asked(&first),
+        [(Some("bytes=0-262143".to_owned()), 404)]
+    );
+    assert_eq!(next.heard().len(), 4, "in its four ranges");
+}
+
+#[test]
+fn a_range_or_a_file_whole_in_its_partial_file_already_is_not_asked_for() {
+    let host = Hosted::start();
+    let cache = directory();
+    let large = bytes(24, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault::default(),
+    );
+    std::fs::write(
+        cache.path().join(format!(".{}.262144.partial", one.sha256)),
+        &large[262_144..524_288],
+    )
+    .expect("planted");
+    let fetcher = Scheduler::new(Settings {
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    assert_eq!(had(&fetcher, &one), large);
+    let mut asked: Vec<String> = ranges_asked(&host)
+        .into_iter()
+        .filter_map(|(range, _)| range)
+        .collect();
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            "bytes=0-262143",
+            "bytes=524288-786431",
+            "bytes=786432-1048575"
+        ]
+    );
+
+    // A file of one range, all of it there from a transfer that ended
+    // before it was kept: held to its hash, kept, and nothing asked.
+    let small = bytes(25, 40_000);
+    let whole = hosted(
+        &host,
+        cache.path(),
+        "/pool/small.deb",
+        &small,
+        Fault::default(),
+    );
+    std::fs::write(
+        cache.path().join(format!(".{}.0.partial", whole.sha256)),
+        &small,
+    )
+    .expect("planted");
+    let before = host.heard().len();
+    assert_eq!(had(&fetcher, &whole), small);
+    assert_eq!(host.heard().len(), before);
+}
+
+#[test]
+fn a_file_in_its_place_that_is_not_the_one_named_is_taken_away_and_fetched() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(26, 30_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/p.deb",
+        &content,
+        Fault::default(),
+    );
+    std::fs::write(&one.into, bytes(27, 30_000)).expect("planted");
+    assert_eq!(had(&Scheduler::new(quick()).fetcher(), &one), content);
+    assert_eq!(host.heard().len(), 1);
+
+    // A place that is no directory: said with the path.
+    let file = cache.path().join("a-file");
+    std::fs::write(&file, b"not a directory").expect("planted");
+    let unplaceable = Wanted {
+        into: file.join("p.deb"),
+        ..one
+    };
+    let failed = Scheduler::new(quick()).fetcher().have(&unplaceable);
+    assert!(
+        matches!(&failed, Err(Error::Io { path, .. }) if path.starts_with(&file)),
+        "{failed:?}"
+    );
+}
+
+#[test]
+fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
+    let host = Hosted::start();
+    host.host(
+        "/dists/trixie/InRelease",
+        bytes(28, 5_000),
+        Fault {
+            cut_after: Some(100),
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let cut = fetcher.bytes(&host.url("/dists/trixie/InRelease"), 10_000);
+    assert!(matches!(&cut, Err(Error::Unfetched { .. })), "{cut:?}");
+    assert_eq!(host.heard().len(), 4, "asked the settings' times");
+
+    // Stopped while it waits to ask again: the stop is its answer.
+    host.host(
+        "/dists/sid/InRelease",
+        b"busy".to_vec(),
+        Fault {
+            status: Some(503),
+            ..Fault::default()
+        },
+    );
+    let patient = Scheduler::new(Settings {
+        pause: Timeout::Answer.duration(),
+        ..quick()
+    })
+    .fetcher();
+    let cache = directory();
+    let missing = wanted(&[host.url("/pool/missing.deb")], cache.path(), b"missing");
+    let stopped = std::thread::scope(|scope| {
+        let (url, patient) = (host.url("/dists/sid/InRelease"), &patient);
+        let asking = scope.spawn(move || patient.bytes(&url, 64));
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        while host.heard().len() < 5 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // A file the build asked for ahead cannot be had: its fetching stops.
+        patient.ahead([missing.clone()]);
+        asking.join().expect("the asking thread")
+    });
+    assert!(
+        matches!(&stopped, Err(Error::Stopped { why }) if why.contains("/pool/missing.deb answered 404")),
+        "{stopped:?}"
+    );
+}
+
+#[test]
+fn a_file_taken_off_its_place_halfway_is_had_from_the_next_with_the_ranges_it_gave() {
+    let first = Hosted::start();
+    let next = Hosted::start();
+    let cache = directory();
+    let large = bytes(29, 1 << 20);
+    first.host(
+        "/pool/kernel.deb",
+        large.clone(),
+        Fault {
+            gone_after: Some(2),
+            ..Fault::default()
+        },
+    );
+    next.host("/pool/kernel.deb", large.clone(), Fault::default());
+    let one = wanted(
+        &[first.url("/pool/kernel.deb"), next.url("/pool/kernel.deb")],
+        cache.path(),
+        &large,
+    );
+    // One connection: the ranges one after another, the third gone.
+    let fetcher = Scheduler::new(Settings {
+        most: 1,
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    assert_eq!(had(&fetcher, &one), large);
+    assert_eq!(
+        ranges_asked(&first),
+        [
+            (Some("bytes=0-262143".to_owned()), 206),
+            (Some("bytes=262144-524287".to_owned()), 206),
+            (Some("bytes=524288-786431".to_owned()), 404)
+        ]
+    );
+    // The next place is asked only for what the first did not give.
+    let mut asked: Vec<String> = ranges_asked(&next)
+        .into_iter()
+        .filter_map(|(range, _)| range)
+        .collect();
+    asked.sort();
+    assert_eq!(asked, ["bytes=524288-786431", "bytes=786432-1048575"]);
+}
+
+#[test]
+fn ranges_that_cannot_be_joined_into_their_place_say_the_place() {
+    let host = Hosted::start();
+    let cache = directory();
+    let large = bytes(30, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault::default(),
+    );
+    // A directory where the file is to be kept.
+    std::fs::create_dir(&one.into).expect("in the way");
+    let fetcher = Scheduler::new(Settings {
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    let failed = fetcher.have(&one);
+    assert!(
+        matches!(&failed, Err(Error::Io { path, .. }) if *path == one.into),
+        "{failed:?}"
+    );
+    assert_eq!(host.heard().len(), 4, "every range was fetched");
+}
+
+#[test]
+fn a_place_nobody_answers_at_is_asked_the_settings_times_and_said_as_unfetched() {
+    let (_held, at) = atomos_testkit::listening::refusing();
+    let cache = directory();
+    let content = bytes(31, 1_000);
+    let one = wanted(&[format!("http://{at}/pool/p.deb")], cache.path(), &content);
+    let failed = Scheduler::new(quick()).fetcher().have(&one);
+    assert!(
+        matches!(&failed, Err(Error::Unfetched { url, .. }) if *url == one.sources[0]),
+        "{failed:?}"
+    );
+    assert!(!one.into.exists());
+}
+
+#[test]
+fn two_builds_at_once_fetch_a_large_file_they_share_once_and_both_have_it() {
+    // Two schedulers on one cache: two builds, as two processes are.
+    let large = bytes(32, 1 << 20);
+    for round in 0..8u8 {
+        let host = Hosted::start();
+        let cache = directory();
+        let one = hosted(
+            &host,
+            cache.path(),
+            "/pool/kernel.deb",
+            &large,
+            Fault {
+                slow: Some(4_000_000),
+                ..Fault::default()
+            },
+        );
+        let settings = Settings {
+            ranged: 64 << 10,
+            ..quick()
+        };
+        let (first, second) = (
+            Scheduler::new(settings.clone()).fetcher(),
+            Scheduler::new(settings).fetcher(),
+        );
+        std::thread::scope(|scope| {
+            let a = scope.spawn(|| had(&first, &one));
+            let b = scope.spawn(|| had(&second, &one));
+            assert_eq!(a.join().expect("the first"), large, "round {round}");
+            assert_eq!(b.join().expect("the second"), large, "round {round}");
+        });
+        let name = format!("{}.deb", one.sha256);
+        assert_eq!(
+            held(cache.path()),
+            [(name, large.clone())],
+            "round {round}: the file, and nothing beside it"
+        );
+        // One build fetched it, in its four ranges; the other waited and
+        // took what it kept.
+        assert_eq!(host.heard().len(), 4, "round {round}: {:?}", host.heard());
+    }
+}
+
+#[test]
+fn a_place_that_gives_ranges_to_some_requests_and_not_others_is_taken_whole() {
+    let host = Hosted::start();
+    let cache = directory();
+    let large = bytes(33, 1 << 20);
+    // Behind a balancer: two requests for ranges get them, every later one
+    // the whole file -- while the four ranges are in flight at once.
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault {
+            ranges_for: Some(2),
+            slow: Some(2_000_000),
+            ..Fault::default()
+        },
+    );
+    let scheduler = Scheduler::new(Settings {
+        most: 4,
+        ranged: 64 << 10,
+        ..quick()
+    });
+    let fetcher = scheduler.fetcher();
+    assert_eq!(had(&fetcher, &one), large);
+    assert_eq!(held(cache.path()).len(), 1, "nothing left beside it");
+    // From then on the host's files are asked for whole.
+    let other = bytes(34, 1 << 20);
+    let two = hosted(
+        &host,
+        cache.path(),
+        "/pool/other.deb",
+        &other,
+        Fault::default(),
+    );
+    assert_eq!(had(&fetcher, &two), other);
+    let asked: Vec<(Option<String>, u16)> = host
+        .heard()
+        .into_iter()
+        .filter(|request| request.path == "/pool/other.deb")
+        .map(|request| (request.range, request.status))
+        .collect();
+    assert_eq!(asked, [(None, 200)]);
+}
+
+#[test]
+fn a_range_said_to_be_another_or_to_end_past_any_byte_is_no_range_and_the_file_comes_whole() {
+    for said in [
+        "bytes 0-18446744073709551615/*",
+        "bytes 0-18446744073709551615/18446744073709551615",
+        "bytes 1-262144/1048576",
+        "bytes 0-262143/1048577",
+        "bytes",
+    ] {
+        let host = Hosted::start();
+        let cache = directory();
+        let large = bytes(35, 1 << 20);
+        let one = hosted(
+            &host,
+            cache.path(),
+            "/pool/kernel.deb",
+            &large,
+            Fault {
+                content_range: Some(said.to_owned()),
+                times: 1,
+                ..Fault::default()
+            },
+        );
+        let fetcher = Scheduler::new(Settings {
+            ranged: 64 << 10,
+            ..quick()
+        })
+        .fetcher();
+        assert_eq!(had(&fetcher, &one), large, "{said}");
+        assert_eq!(
+            ranges_asked(&host),
+            [(Some("bytes=0-262143".to_owned()), 206), (None, 200)],
+            "{said}"
+        );
+        assert_eq!(
+            held(cache.path()).len(),
+            1,
+            "{said}: nothing left beside it"
+        );
+    }
+}
+
+#[test]
+fn a_file_that_moved_is_followed_a_few_times_and_never_more() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(36, 20_000);
+    // A chain of moves: /m0 to /m1, and so on, the file at its end.
+    let chain = |name: &str, hops: usize| -> String {
+        for hop in 0..hops {
+            host.host(
+                &format!("/{name}{hop}"),
+                Vec::new(),
+                Fault {
+                    moved_to: Some(host.url(&format!("/{name}{}", hop + 1))),
+                    ..Fault::default()
+                },
+            );
+        }
+        host.host(&format!("/{name}{hops}"), content.clone(), Fault::default());
+        host.url(&format!("/{name}0"))
+    };
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let five = wanted(&[chain("five", 5)], cache.path(), &content);
+    assert_eq!(had(&fetcher, &five), content);
+    assert_eq!(
+        fetcher.bytes(&chain("small", 5), 30_000).expect("followed"),
+        content
+    );
+    // A sixth is one too many, refused and not asked again.
+    let cache = directory();
+    let six = wanted(&[chain("six", 6)], cache.path(), &content);
+    let refused = fetcher.have(&six).expect_err("too many");
+    assert!(
+        matches!(&refused, Error::Unfetched { why, .. } if why.contains("at most 5 redirects")),
+        "{}",
+        atomos_journal::said(&refused)
+    );
+    let asked = host
+        .heard()
+        .iter()
+        .filter(|request| request.path == "/six0")
+        .count();
+    assert_eq!(asked, 1, "a refusal is not asked again");
+    assert!(matches!(
+        fetcher.bytes(&chain("many", 6), 30_000),
+        Err(Error::Unfetched { .. })
+    ));
+}
+
+#[test]
+fn a_file_one_build_asked_for_ahead_stops_that_build_alone() {
+    let (fast, slow) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let slowly = hosted(
+        &slow,
+        cache.path(),
+        "/pool/slow.deb",
+        &bytes(37, 2_000_000),
+        Fault {
+            slow: Some(20_000),
+            ..Fault::default()
+        },
+    );
+    let content = bytes(38, 30_000);
+    let other = hosted(
+        &fast,
+        cache.path(),
+        "/pool/other.deb",
+        &content,
+        Fault::default(),
+    );
+    let missing = wanted(&[fast.url("/pool/missing.deb")], cache.path(), b"missing");
+    let scheduler = Scheduler::new(quick());
+    let (stopping, going) = (scheduler.fetcher(), scheduler.fetcher());
+    stopping.ahead([slowly.clone(), missing.clone()]);
+    let stopped = stopping.have(&slowly).expect_err("stopped");
+    assert!(
+        matches!(&stopped, Error::Stopped { why } if why.contains("/pool/missing.deb answered 404")),
+        "{}",
+        atomos_journal::said(&stopped)
+    );
+    assert!(matches!(stopping.have(&other), Err(Error::Stopped { .. })));
+    assert!(matches!(
+        stopping.bytes(&fast.url("/pool/other.deb"), 64),
+        Err(Error::Stopped { .. })
+    ));
+    // Another build of the same scheduler fetches on, and asks again for
+    // what failed: its own attempt.
+    assert_eq!(had(&going, &other), content);
+    let before = fast.heard().len();
+    assert!(matches!(
+        going.have(&missing),
+        Err(Error::Refused { status: 404, .. })
+    ));
+    assert_eq!(fast.heard().len(), before + 1);
+    // The slow file nobody wants any more was let go: its partial file
+    // stays, short of the file, for a later build.
+    std::thread::sleep(Duration::from_millis(200));
+    let partial = cache.path().join(format!(".{}.0.partial", slowly.sha256));
+    let partly = std::fs::metadata(&partial).map_or(0, |metadata| metadata.len());
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        std::fs::metadata(&partial).map_or(0, |metadata| metadata.len()),
+        partly,
+        "nothing more written"
+    );
+    assert!(!slowly.into.exists());
+}
+
+#[test]
+fn a_host_that_asks_for_fewer_and_a_pause_gets_both() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(39, 40_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/busy.deb",
+        &content,
+        Fault {
+            status: Some(429),
+            retry_after: Some("1".to_owned()),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let scheduler = Scheduler::new(quick());
+    let fetcher = scheduler.fetcher();
+    let started = std::time::Instant::now();
+    assert_eq!(had(&fetcher, &one), content);
+    assert!(
+        started.elapsed() >= Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        scheduler.connections()[&host.url("").trim_end_matches('/').to_owned()],
+        MOST / 2
+    );
+    // A small file the same: 503 and a pause named, then the file.
+    host.host(
+        "/dists/trixie/InRelease",
+        b"signed".to_vec(),
+        Fault {
+            status: Some(503),
+            retry_after: Some("1".to_owned()),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let started = std::time::Instant::now();
+    assert_eq!(
+        fetcher
+            .bytes(&host.url("/dists/trixie/InRelease"), 64)
+            .expect("asked again"),
+        b"signed"
+    );
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert_eq!(
+        scheduler.connections()[&host.url("").trim_end_matches('/').to_owned()],
+        MOST / 4
+    );
+}
+
+#[test]
+fn a_burst_of_refusals_halves_a_host_once_and_a_lone_503_not_at_all() {
+    let host = Hosted::start();
+    let cache = directory();
+    // Eight files asked at once, each refused once as too many, the
+    // refusals held by the host until all eight were asked: one halving.
+    let refused = |status: u16| Fault {
+        status: Some(status),
+        times: 1,
+        ..Fault::default()
+    };
+    let wanted: Vec<(Wanted, Vec<u8>)> = (0..8u8)
+        .map(|index| {
+            let content = bytes(index + 60, 20_000);
+            let one = hosted(
+                &host,
+                cache.path(),
+                &format!("/pool/burst{index}.deb"),
+                &content,
+                Fault {
+                    gathered: Some(8),
+                    ..refused(429)
+                },
+            );
+            (one, content)
+        })
+        .collect();
+    let scheduler = Scheduler::new(quick());
+    let fetcher = scheduler.fetcher();
+    fetcher.ahead(wanted.iter().map(|(one, _)| one.clone()));
+    for (one, content) in &wanted {
+        assert_eq!(&had(&fetcher, one), content);
+    }
+    let host_lane = host.url("").trim_end_matches('/').to_owned();
+    assert_eq!(scheduler.connections()[&host_lane], MOST / 2);
+    // A 503 that names no pause, alone in its epoch: maintenance as often
+    // as too many, and no evidence.
+    let content = bytes(70, 20_000);
+    let lone = hosted(
+        &host,
+        cache.path(),
+        "/pool/lone.deb",
+        &content,
+        refused(503),
+    );
+    assert_eq!(had(&fetcher, &lone), content);
+    assert_eq!(scheduler.connections()[&host_lane], MOST / 2);
+}
+
+#[test]
+fn a_connection_reset_is_asked_again_from_its_last_byte() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(40, 300_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/reset.deb",
+        &content,
+        Fault {
+            cut_after: Some(100_000),
+            reset: true,
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    let asked = ranges_asked(&host);
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(
+        asked[1]
+            .0
+            .as_deref()
+            .is_some_and(|range| range.starts_with("bytes=") && range.ends_with("-299999")),
+        "{asked:?}"
+    );
+    assert_eq!(fetcher.totals().resumed, 1);
+}
+
+#[test]
+fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
+    // What a killed build leaves: its lock's name, held by nobody -- the
+    // kernel releases a lock with its holder -- and a range half written.
+    let host = Hosted::start();
+    let cache = directory();
+    let large = bytes(41, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kernel.deb",
+        &large,
+        Fault::default(),
+    );
+    let lock = cache.path().join(format!(".{}.lock", one.sha256));
+    let holder = std::fs::File::create(&lock).expect("its lock");
+    holder.try_lock().expect("held");
+    std::fs::write(
+        cache.path().join(format!(".{}.0.partial", one.sha256)),
+        &large[..100_000],
+    )
+    .expect("a range half written");
+    // While it is held, nothing is fetched.
+    let fetcher = Scheduler::new(Settings {
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    fetcher.ahead([one.clone()]);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(host.heard(), Vec::new(), "held by another");
+    // Killed: the lock released, its name left.
+    drop(holder);
+    assert_eq!(had(&fetcher, &one), large);
+    let asked = ranges_asked(&host);
+    assert!(
+        asked.contains(&(Some("bytes=100000-262143".to_owned()), 206)),
+        "went on from the range half written: {asked:?}"
+    );
+    assert_eq!(
+        held(cache.path()),
+        [(format!("{}.deb", one.sha256), large)],
+        "the lock's name gone with the rest"
+    );
+}
+
+/// What tells this test binary, run again, that it is the build to kill:
+/// the cache it fetches into, and the address of the file.
+const KILLED_CACHE: &str = "ATOMOS_FETCH_KILLED_CACHE";
+const KILLED_URL: &str = "ATOMOS_FETCH_KILLED_URL";
+
+#[test]
+fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go_on_with() {
+    let large = bytes(43, 1 << 20);
+    // The child: a build of its own, fetching the file until it is killed.
+    if let (Some(cache), Some(url)) = (
+        std::env::var_os(KILLED_CACHE),
+        std::env::var(KILLED_URL).ok(),
+    ) {
+        let one = wanted(&[url], Path::new(&cache), &large);
+        let _ = Scheduler::new(quick()).fetcher().have(&one);
+        return;
+    }
+    let host = Hosted::start();
+    let cache = directory();
+    // Slow, so that the child is killed with the file half written.
+    let slow = Fault {
+        slow: Some(200_000),
+        ..Fault::default()
+    };
+    let one = hosted(&host, cache.path(), "/pool/firmware.deb", &large, slow);
+    let mut child = std::process::Command::new(std::env::current_exe().expect("this test"))
+        .args([
+            "--exact",
+            "a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go_on_with",
+            "--test-threads=1",
+        ])
+        .env(KILLED_CACHE, cache.path())
+        .env(KILLED_URL, &one.sources[0])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("started");
+    let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
+    let written = || std::fs::metadata(&partial).map_or(0, |metadata| metadata.len());
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    while written() < 40_000 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the child wrote nothing"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.kill().expect("killed");
+    let _ = child.wait().expect("ended");
+    let partly = written();
+    assert!(partly > 0 && partly < large.len() as u64, "{partly}");
+    let lock = cache.path().join(format!(".{}.lock", one.sha256));
+    assert!(lock.exists(), "a killed build takes no name away");
+
+    // The next build takes the lock its holder's death released, and goes
+    // on from the bytes the killed one wrote.
+    host.host("/pool/firmware.deb", large.clone(), Fault::default());
+    let next = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&next, &one), large);
+    let from: u64 = host
+        .heard()
+        .pop()
+        .and_then(|last| {
+            last.range?
+                .strip_prefix("bytes=")?
+                .split('-')
+                .next()?
+                .parse()
+                .ok()
+        })
+        .expect("a range from where the killed build stopped");
+    assert!(from >= partly, "{from} < {partly}");
+    assert_eq!(next.totals().resumed, 1);
+    assert_eq!(
+        held(cache.path()),
+        [(format!("{}.deb", one.sha256), large)],
+        "the file, its lock's name gone with the rest"
+    );
+}
+
+#[test]
+fn a_place_that_fails_once_with_a_server_error_is_asked_again() {
+    let host = Hosted::start();
+    let cache = directory();
+    let failing = Fault {
+        status: Some(500),
+        times: 1,
+        ..Fault::default()
+    };
+    let content = bytes(44, 3_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/a.deb",
+        &content,
+        failing.clone(),
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    host.host("/dists/sid/InRelease", b"Suite: sid\n".to_vec(), failing);
+    assert_eq!(
+        fetcher
+            .bytes(&host.url("/dists/sid/InRelease"), 64)
+            .expect("asked again"),
+        b"Suite: sid\n"
+    );
+    let statuses: Vec<u16> = host
+        .heard()
+        .into_iter()
+        .map(|request| request.status)
+        .collect();
+    assert_eq!(statuses, [500, 200, 500, 200]);
+}
+
+#[test]
+fn a_partial_file_longer_than_its_range_is_begun_again() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(45, 2_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/a.deb",
+        &content,
+        Fault::default(),
+    );
+    // Left by a cut of the file that was longer: none of it is taken.
+    std::fs::write(
+        cache.path().join(format!(".{}.0.partial", one.sha256)),
+        bytes(46, 2_500),
+    )
+    .expect("an earlier cut's bytes");
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    assert_eq!(
+        ranges_asked(&host),
+        [(None, 200)],
+        "asked from its first byte"
+    );
+    assert_eq!(fetcher.totals().resumed, 0);
+    assert_eq!(held(cache.path()).len(), 1);
+}
+
+#[test]
+fn a_partial_file_that_cannot_be_written_is_said_with_its_path() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(47, 2_000);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/a.deb",
+        &content,
+        Fault::default(),
+    );
+    // A pipe where the partial file goes: opened, and never cut or
+    // written to its place.
+    let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &partial,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::from_raw_mode(0o644),
+        0,
+    )
+    .expect("a pipe");
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert!(matches!(
+        fetcher.have(&one),
+        Err(Error::Io { path, .. }) if path == partial
+    ));
+    assert!(!one.into.exists(), "nothing kept");
+}
+
+#[test]
+fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(48, 1_000);
+    host.host("/pool/a.deb", content.clone(), Fault::default());
+    let fetcher = Scheduler::new(quick()).fetcher();
+    // More: refused at the first byte past the file's size.
+    let shorter = wanted(&[host.url("/pool/a.deb")], cache.path(), &content[..900]);
+    assert!(matches!(
+        fetcher.have(&shorter),
+        Err(Error::NotNamed { why, .. }) if why == "more than its 900 bytes"
+    ));
+    // Fewer: cut short every time it is asked, and not had.
+    let mut longer = content.clone();
+    longer.extend_from_slice(&bytes(49, 100));
+    let longer = wanted(&[host.url("/pool/a.deb")], cache.path(), &longer);
+    assert!(matches!(
+        fetcher.have(&longer),
+        Err(Error::Unfetched { why, .. }) if why == "cut short after 1000 bytes"
+    ));
+    // Given up, its partial files stay for whoever asks next: nothing else.
+    assert!(
+        listed(cache.path())
+            .iter()
+            .all(|(name, _)| name.starts_with('.')),
+        "nothing kept"
+    );
+}
+
+/// `path`'s time of change set `ago` back, as a file a build left then has.
+fn aged(path: &Path, ago: Duration) {
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_modified(std::time::SystemTime::now() - ago))
+        .expect("aged");
+}
+
+/// Wait until the partial file at `path` holds `least` bytes: a transfer
+/// under way.
+fn written(path: &Path, least: u64) {
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while std::fs::metadata(path).map_or(0, |metadata| metadata.len()) < least {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{} never grew",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_collection_beside_a_build_takes_neither_its_lock_nor_what_it_writes() {
+    let host = Hosted::start();
+    let cache = directory();
+    let pool = cache.path().join("pool");
+    std::fs::create_dir_all(&pool).expect("the pool");
+    // Half a megabyte a second: two seconds of transfer to run a
+    // collection in.
+    let content = bytes(80, 1 << 20);
+    let mut one = hosted(
+        &host,
+        cache.path(),
+        "/pool/kept-going.deb",
+        &content,
+        Fault {
+            slow: Some(512 << 10),
+            ..Fault::default()
+        },
+    );
+    one.into = pool.join(format!("{}.deb", one.sha256));
+    // A build killed three days ago left its lock and a quarter of the
+    // file; this one goes on with both.
+    let lock = pool.join(format!(".{}.lock", one.sha256));
+    let partial = pool.join(format!(".{}.0.partial", one.sha256));
+    std::fs::write(&lock, b"").expect("left");
+    std::fs::write(&partial, &content[..256 << 10]).expect("left");
+    let three_days = Duration::from_hours(72);
+    aged(&lock, three_days);
+    aged(&partial, three_days);
+    let domain = atomos_cache::collection::Domain::new(
+        cache.path(),
+        &[atomos_cache::collection::Place {
+            name: "pool",
+            layout: atomos_cache::collection::Layout::Files { ending: ".deb" },
+        }],
+    );
+    let scheduler = Scheduler::new(quick());
+    std::thread::scope(|scope| {
+        let fetching = scope.spawn(|| had(&scheduler.fetcher(), &one));
+        written(&partial, 384 << 10);
+        // Taken, and refreshed as it was taken.
+        let day_ago = std::time::SystemTime::now() - Duration::from_hours(24);
+        let changed = std::fs::metadata(&lock).and_then(|metadata| metadata.modified());
+        assert!(
+            changed.is_ok_and(|changed| changed > day_ago),
+            "the lock marked when taken"
+        );
+        // A build that has held it for three days, as far as its age
+        // tells: only the lock itself shows it held.
+        aged(&lock, three_days);
+        aged(&partial, three_days);
+        // Collected while the build holds the lock and writes.
+        let _ = domain
+            .collect(&atomos_cache::collection::Policy::reached(None))
+            .expect("collected");
+        assert!(lock.exists(), "a held lock taken away");
+        assert!(partial.exists(), "a held lock's partial file taken away");
+        // Its lock still held when the file is renamed: the file handed out.
+        assert_eq!(fetching.join().expect("the build"), content);
+    });
+    assert!(
+        !lock.exists() && !partial.exists(),
+        "nothing left beside it"
+    );
+}
+
+#[test]
+fn a_build_whose_bytes_another_writer_changed_on_disk_is_never_handed_them() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(81, 1 << 20);
+    let one = hosted(
+        &host,
+        cache.path(),
+        "/pool/written-over.deb",
+        &content,
+        Fault {
+            slow: Some(512 << 10),
+            ..Fault::default()
+        },
+    );
+    let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
+    let lock = cache.path().join(format!(".{}.lock", one.sha256));
+    let scheduler = Scheduler::new(quick());
+    let fetcher = scheduler.fetcher();
+    std::thread::scope(|scope| {
+        let fetching = scope.spawn(|| fetcher.have(&one).map(|_| ()));
+        written(&partial, 256 << 10);
+        // What keeps to no protocol: the lock taken away by hand, and the
+        // first bytes written over through the partial file's name, as a
+        // second writer that took a lock of its own would.
+        std::fs::remove_file(&lock).expect("the lock taken from under its holder");
+        let file = std::fs::File::options()
+            .write(true)
+            .open(&partial)
+            .expect("the same partial file");
+        std::os::unix::fs::FileExt::write_all_at(&file, &[0u8; 4096], 0).expect("written over");
+        drop(file);
+        let said = fetching.join().expect("the build");
+        assert!(said.is_err(), "handed bytes it did not fetch");
+    });
+    assert!(!one.into.exists(), "nothing kept in its place");
+}
