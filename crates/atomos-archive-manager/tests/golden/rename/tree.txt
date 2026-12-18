@@ -1,0 +1,27 @@
+AlertDialog AdwAlertDialog [named] [described]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Generic AdwGizmo
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Generic GtkScrolledWindow
+                  Generic GtkViewport
+                    Generic GtkBox
+                      Generic AdwGizmo
+                        Label GtkLabel "Rename" [named]
+                      Generic AdwBin
+                        List GtkListBox
+                          ListItem AdwEntryRow "notes.txt" [named]
+                            Generic GtkBox
+                              Generic AdwGizmo
+                                Label GtkLabel "_New file name:" [named]
+                                Label GtkLabel "_New file name:" [named]
+                                TextBox GtkText "notes.txt" [named]
+                Generic AdwGizmo
+                  Button GtkButton "_Cancel" [named]
+                    Label GtkLabel "_Cancel" [named]
+                  Button GtkButton "_Rename" [named]
+                    Label GtkLabel "_Rename" [named]

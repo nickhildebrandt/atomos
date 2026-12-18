@@ -1,0 +1,757 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2025-08-21 18:13+0200\n"
+"Last-Translator: Nathan Follens\n"
+"Language-Team: GNOME-NL\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Verwijderen"
+
+msgid "_Cancel"
+msgstr "_Annuleren"
+
+msgid "_Delete"
+msgstr "_Verwijderen"
+
+msgid "_All files"
+msgstr "_Alle bestanden"
+
+msgid "_Selected files"
+msgstr "_Geselecteerde bestanden"
+
+msgid "_Files:"
+msgstr "_Bestanden:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Uitpakken"
+
+msgid "_Extract"
+msgstr "_Uitpakken"
+
+msgid "Location"
+msgstr "Locatie"
+
+msgid "_Keep directory structure"
+msgstr "Mappenstructuur _behouden"
+
+msgid "Do not _overwrite newer files"
+msgstr "Nieuwere bestanden niet _overschrijven"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Nieuw archief"
+
+msgid "C_reate"
+msgstr "Aan_maken"
+
+msgid "File"
+msgstr "Bestand"
+
+msgid "Extension"
+msgstr "Extensie"
+
+msgid "Properties"
+msgstr "Eigenschappen"
+
+msgid "Last Modified"
+msgstr "Laatst gewijzigd"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Compressed Size"
+msgstr "Gecomprimeerde grootte"
+
+msgid "Uncompressed Size"
+msgstr "Niet-gecomprimeerde grootte"
+
+msgid "Compression Ratio"
+msgstr "Compressieverhouding"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Aantal bestanden"
+
+msgid "_New Archive…"
+msgstr "_Nieuw archief…"
+
+msgid "_Open…"
+msgstr "_Openen…"
+
+msgid "_Save As…"
+msgstr "Op_slaan als…"
+
+msgid "_Test Integrity"
+msgstr "Correctheid _testen"
+
+msgid "_Properties"
+msgstr "Eigenscha_ppen"
+
+msgid "View All _Files"
+msgstr "_Alle bestanden weergeven"
+
+msgid "View as a F_older"
+msgstr "Weergeven als een _map"
+
+msgid "Side_bar"
+msgstr "Zij_balk"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Sneltoetsen"
+
+msgid "_Help"
+msgstr "_Hulp"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Openen"
+
+msgid "_Open With…"
+msgstr "_Openen met…"
+
+msgid "Open _Item Location"
+msgstr "Bestandslocat_ie openen"
+
+msgid "_Extract…"
+msgstr "_Uitpakken…"
+
+msgid "_Rename…"
+msgstr "_Hernoemen…"
+
+msgid "Extract Files"
+msgstr "Bestanden uitpakken"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Uitpakken…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Bestanden toevoegen"
+
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Forward"
+msgstr "Vooruit"
+
+msgid "Up"
+msgstr "Omhoog"
+
+msgid "Home"
+msgstr "Persoonlijke map"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Locatie:"
+
+msgid "No Archive Opened"
+msgstr "Geen archief geopend"
+
+msgid "Open an archive or create a new one."
+msgstr "Open een archief of maak een nieuw."
+
+msgid "New Archive"
+msgstr "Nieuw archief"
+
+msgid "Folders"
+msgstr "Mappen"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Naam"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Grootte"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Type"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Gewijzigd"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Locatie"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Bewerking stoppen"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Wouter Bolsterlee\n"
+"Tino Meinen\n"
+"Michiel Sikkes\n"
+"Kees van den Broek\n"
+"Hongli Lai\n"
+"Hannie Dumoleyn\n"
+"Erwin Poeze\n"
+"Nathan Follens\n"
+"Reinout van Schouwen\n"
+"Dick Groskamp\n"
+"Meer info over GNOME-NL"
+
+msgid "Archive Manager"
+msgstr "Archiefbeheer"
+
+msgid "Create and modify an archive"
+msgstr "Maak en pas archieven aan"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "bestanden toevoegen aan het opgegeven archief en programma afsluiten"
+
+msgid "ARCHIVE"
+msgstr "ARCHIEF"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "naam voor het archief vragen, bestanden toevoegen en afsluiten"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Archieven uitpakken naar de opgegeven map en programma afsluiten"
+
+msgid "FOLDER"
+msgstr "MAP"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "naam van de doelmap vragen, bestanden uitpakken en afsluiten"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "inhoud van de archieven uitpakken in de archiefmap en de toepassing afsluiten"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "standaardmap voor het gebruik van de opdrachten ‘--add’ en ‘--extract’"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "doelmap aanmaken zonder toestemming te vragen"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "notificatiesysteem gebruiken om afronding van de bewerking te melden"
+
+msgid "Show version"
+msgstr "versie tonen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "‘%s’ laden"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Uitpakken van bestanden uit ‘%s’"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Bestanden aan ‘%s’ toevoegen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Bestanden uit ‘%s’ verwijderen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Bestanden in ‘%s’ hernoemen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "‘%s’ opslaan"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "‘%s’ controleren"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "‘%s’ aanmaken"
+
+msgid "Getting the file list"
+msgstr "Bestandenlijst ophalen"
+
+msgid "Extraction completed successfully"
+msgstr "Uitpakken voltooid"
+
+msgid "_Show the Files"
+msgstr "Bestanden _tonen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "‘%s’ is aangemaakt"
+
+msgid "_Close"
+msgstr "_Sluiten"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Kon ‘%s’ niet openen"
+
+msgid "Could not create the archive"
+msgstr "Kon het archief niet aanmaken"
+
+msgid "An error occurred while extracting files."
+msgstr "Het uitpakken van bestanden is mislukt."
+
+msgid "Could not add the files to the archive"
+msgstr "Kon de bestanden niet toevoegen aan het archief"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Het verwijderen van bestanden uit het archief is mislukt."
+
+msgid "An error occurred while testing archive."
+msgstr "Het testen van het archief is mislukt."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Kon het archief ‘%s’ niet opslaan"
+
+msgid "Could not rename the file"
+msgstr "Kon het archief niet hernoemen"
+
+msgid "Could not rename the folder"
+msgstr "Kon de map niet hernoemen"
+
+msgid "Could not perform the operation"
+msgstr "Kon de bewerking niet uitvoeren"
+
+msgid "Extraction not performed"
+msgstr "Archief niet uitgepakt"
+
+msgid "Archive type not supported."
+msgstr "Archieftype wordt niet ondersteund."
+
+msgid "This archive type cannot be modified"
+msgstr "Dit archieftype kan niet gewijzigd worden"
+
+msgid "You can’t add an archive to itself."
+msgstr "U kunt een archief niet aan zichzelf toevoegen."
+
+msgid "You don’t have the right permissions."
+msgstr "U beschikt niet over de juiste rechten."
+
+msgid "You have to specify an archive name."
+msgstr "U dient een archiefnaam op te geven."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "U heeft geen rechten om een archief in deze map aan te maken"
+
+msgid "New name is void, please type a name."
+msgstr "Een nieuwe naam ontbreekt, voer een naam in."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "De naam is gelijk aan de bestaande, gebruik een andere naam."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "De naam ‘%s’ is niet geldig omdat het een of meer van de volgende tekens bevat: %s. Kies een andere naam."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Er bestaat al een bestand met de naam ‘%s’.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Er bestaat al een map met de naam ‘%s’.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Gebruik een andere naam."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Er bestaat al een bestand met de naam ‘%s’.  Wilt u het vervangen?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Het bestand bestaat al in ‘%s’.  Bij vervangen zal de inhoud worden overschreven."
+
+msgid "_Replace"
+msgstr "Ve_rvangen"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Bestand ‘%s’ vervangen?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Er bestaat al een bestand met dezelfde naam in ‘%s’."
+
+msgid "Replace _All"
+msgstr "_Alles vervangen"
+
+msgid "Replace _Nothing"
+msgstr "_Niets vervangen"
+
+msgid "_Skip"
+msgstr "_Overslaan"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Doelmap ‘%s’ bestaat niet.\n"
+"\n"
+"Wilt u die maken?"
+
+msgid "Create _Folder"
+msgstr "_Nieuwe map"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Kon de doelmap ‘%s’ niet aanmaken."
+
+msgid "Test Result"
+msgstr "Testresultaten"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Hernoemen"
+
+msgid "_New file name:"
+msgstr "_Nieuwe bestandsnaam:"
+
+msgid "_New folder name:"
+msgstr "_Nieuwe mapnaam:"
+
+msgid "_Rename"
+msgstr "_Hernoemen"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Openen"
+
+msgid "All archives"
+msgstr "Alle archieven"
+
+msgid "All files"
+msgstr "Alle bestanden"
+
+msgid "Folder"
+msgstr "Map"
+
+msgid "[read only]"
+msgstr "[alleen-lezen]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Er is een fout opgetreden."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Toevoegen"
+
+msgid "_Open the Archive"
+msgstr "Het archief _openen"
+
+msgid "Archive not found"
+msgstr "Archief niet gevonden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Archief"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Nieuw archief aanmaken"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Een archief openen"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Bestanden uit archief uitpakken"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Bestanden aan archief toevoegen"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Opslaan met andere naam"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Archiefeigenschappen bekijken"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Bestand of map in archief hernoemen"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Weergave"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Boomstructuur van mappen in zijbalk weergeven"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Inhoud van archief als bestandenlijst bekijken"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Inhoud van archief als mappenstructuur bekijken"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Vernieuwen"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Locatie focussen"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Zoeken"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Alles selecteren"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Selectie opheffen"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Bestanden of mappen uit archief verwijderen"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;archiveren;uitpakken;comprimeren;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Openen, bewerken en creëren van gecomprimeerde archiefbestanden"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "GZIP-archieven (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "ZIP-archieven (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "XZ-archieven (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Hoe bestanden te sorteren"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Geeft aan welke criteria gebruikt worden om bestanden te sorteren. Mogelijke waarden zijn ‘name’ (naam), ‘size’ (grootte), ‘type’, ‘time’ en ‘path’ (pad)."
+
+msgid "Sort type"
+msgstr "Sorteertype"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Geeft aan of er in oplopende of aflopende volgorde gesorteerd dient te worden. Mogelijke waarden zijn ‘ascending’ (oplopend) en ‘descending’ (aflopend)."
+
+msgid "List Mode"
+msgstr "Lijstmodus"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Gebruik ‘all-files’ om alle bestanden in het archief als een enkele lijst te tonen. Gebruik ‘as-folder’ om het archief als een map door te bladeren."
+
+msgid "Display type"
+msgstr "Type tonen"
+
+msgid "Display the type column in the main window."
+msgstr "De kolom ‘type’ tonen in het hoofdvenster."
+
+msgid "Display size"
+msgstr "Grootte tonen"
+
+msgid "Display the size column in the main window."
+msgstr "De kolom ‘grootte’ tonen in het hoofdvenster."
+
+msgid "Display time"
+msgstr "Tijd tonen"
+
+msgid "Display the time column in the main window."
+msgstr "De kolom ‘tijd’ tonen in het hoofdvenster."
+
+msgid "Display path"
+msgstr "Pad tonen"
+
+msgid "Display the path column in the main window."
+msgstr "De kolom ‘pad’ tonen in het hoofdvenster."
+
+msgid "Name column width"
+msgstr "Breedte van de naam-kolom"
+
+msgid "The default width of the name column in the file list."
+msgstr "De standaardbreedte van de naamkolom in de bestandenlijst."
+
+msgid "View the sidebar"
+msgstr "Zijbalk tonen"
+
+msgid "Whether to display the sidebar."
+msgstr "Geeft aan of de zijbalk getoond wordt."
+
+msgid "Compression level"
+msgstr "Compressieniveau"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Compressieniveau gebruikt bij het toevoegen van bestanden aan een archief. Mogelijke waarden: ‘very-fast’ (heel snel), ‘fast’ (snel), ‘normal’, ‘maximum’."
+
+msgid "Do not overwrite newer files"
+msgstr "Nieuwere bestanden niet overschrijven"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "De mappen in het archief opnieuw aanmaken"

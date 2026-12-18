@@ -1,0 +1,754 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-02-22 17:56+0200\n"
+"Last-Translator: Jiri Grönroos\n"
+"Language-Team: suomi\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Poista"
+
+msgid "_Cancel"
+msgstr "_Peru"
+
+msgid "_Delete"
+msgstr "_Poista"
+
+msgid "_All files"
+msgstr "_Kaikki tiedostot"
+
+msgid "_Selected files"
+msgstr "_Valitut tiedostot"
+
+msgid "_Files:"
+msgstr "_Tiedostot:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Pura"
+
+msgid "_Extract"
+msgstr "_Pura"
+
+msgid "Location"
+msgstr "Sijainti"
+
+msgid "_Keep directory structure"
+msgstr "_Säilytä hakemistorakenne"
+
+msgid "Do not _overwrite newer files"
+msgstr "_Älä korvaa uudempia tiedostoja"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Uusi arkisto"
+
+msgid "C_reate"
+msgstr "_Luo"
+
+msgid "File"
+msgstr "Tiedosto"
+
+msgid "Extension"
+msgstr "Pääte"
+
+msgid "Properties"
+msgstr "Ominaisuudet"
+
+msgid "Last Modified"
+msgstr "Viimeksi muokattu"
+
+msgid "Type"
+msgstr "Tyyppi"
+
+msgid "Compressed Size"
+msgstr "Pakattu koko"
+
+msgid "Uncompressed Size"
+msgstr "Pakkaamaton koko"
+
+msgid "Compression Ratio"
+msgstr "Pakkaussuhde"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Tiedostojen määrä"
+
+msgid "_New Archive…"
+msgstr "_Uusi arkisto…"
+
+msgid "_Open…"
+msgstr "_Avaa…"
+
+msgid "_Save As…"
+msgstr "_Tallenna nimellä…"
+
+msgid "_Test Integrity"
+msgstr "_Tarkista eheys"
+
+msgid "_Properties"
+msgstr "_Ominaisuudet"
+
+msgid "View All _Files"
+msgstr "Näytä kaikki tie_dostot"
+
+msgid "View as a F_older"
+msgstr "Näytä _kansiona"
+
+msgid "Side_bar"
+msgstr "_Sivupalkki"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "_Help"
+msgstr "O_hje"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Avaa"
+
+msgid "_Open With…"
+msgstr "Avaa _ohjelmalla…"
+
+msgid "Open _Item Location"
+msgstr "Avaa _kohteen sijainti"
+
+msgid "_Extract…"
+msgstr "_Pura…"
+
+msgid "_Rename…"
+msgstr "_Nimeä uudelleen…"
+
+msgid "Extract Files"
+msgstr "Pura tiedostot"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Pura…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Lisää tiedostoja"
+
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgid "Search"
+msgstr "Etsi"
+
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Forward"
+msgstr "Seuraava"
+
+msgid "Up"
+msgstr "Ylös"
+
+msgid "Home"
+msgstr "Koti"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Sijainti:"
+
+msgid "No Archive Opened"
+msgstr "Arkistoa ei ole avattu"
+
+msgid "Open an archive or create a new one."
+msgstr "Avaa arkisto tai luo uusi arkisto."
+
+msgid "New Archive"
+msgstr "Uusi arkisto"
+
+msgid "Folders"
+msgstr "Kansiot"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Nimi"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Koko"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Tyyppi"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Muokattu"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Sijainti"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Pysäytä nykyinen toiminto"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Jiri Grönroos, 2012-2026\n"
+"Tommi Vainikainen, 2010-2011\n"
+"Ilkka Tuohela , 2005-2009\n"
+"Pauli Virtanen, 2003-2004"
+
+msgid "Archive Manager"
+msgstr "Pakettienkäsittely"
+
+msgid "Create and modify an archive"
+msgstr "Luo arkisto tai muokkaa arkistoa"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Lisää tiedostot annettuun arkistoon ja lopeta"
+
+msgid "ARCHIVE"
+msgstr "ARKISTO"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Kysy arkiston nimeä, lisää tiedostot siihen ja lopeta"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Pura arkistot annettuun kansioon ja lopeta"
+
+msgid "FOLDER"
+msgstr "KANSIO"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Kysy kansion nimeä, pura arkistot sinne ja lopeta"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Pura arkiston sisältö arkistokansioon ja lopeta ohjelma"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "“--add”- ja “--extract”-komentojen oletusarvoinen kansio"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Luo kohdekansio kysymättä"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Käytä ilmoitusjärjestelmää toimenpiteiden valmistumisesta ilmoittamiseen"
+
+msgid "Show version"
+msgstr "Näytä versio"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Ladataan “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Puretaan tiedostoja arkistosta “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Lisätään tiedostoja arkistoon “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Poistetaan tiedostoja arkistosta “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Muutetaan tiedostojen nimiä arkistossa “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Tallennetaan “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Testataan arkistoa “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Luodaan “%s”"
+
+msgid "Getting the file list"
+msgstr "Haetaan tiedostolista"
+
+msgid "Extraction completed successfully"
+msgstr "Purkaminen valmistui onnistuneesti"
+
+msgid "_Show the Files"
+msgstr "_Näytä tiedostot"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s” luotiin onnistuneesti"
+
+msgid "_Close"
+msgstr "_Sulje"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Tiedoston “%s” avaaminen epäonnistui"
+
+msgid "Could not create the archive"
+msgstr "Arkiston luominen ei onnistunut"
+
+msgid "An error occurred while extracting files."
+msgstr "Tiedostojen purkamisessa tapahtui virhe."
+
+msgid "Could not add the files to the archive"
+msgstr "Tiedostojen lisääminen arkistoon epäonnistui"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Tiedostojen arkistosta poistamisessa tapahtui virhe."
+
+msgid "An error occurred while testing archive."
+msgstr "Arkiston testaamisessa tapahtui virhe."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Arkiston “%s” tallentaminen epäonnistui"
+
+msgid "Could not rename the file"
+msgstr "Tiedoston nimen muuttaminen epäonnistui"
+
+msgid "Could not rename the folder"
+msgstr "Kansion nimen muuttaminen epäonnistui"
+
+msgid "Could not perform the operation"
+msgstr "Toiminto ei onnistunut"
+
+msgid "Extraction not performed"
+msgstr "Mitään ei purettu"
+
+msgid "Archive type not supported."
+msgstr "Arkistotyyppi ei ole tuettu."
+
+msgid "This archive type cannot be modified"
+msgstr "Tätä arkistotyyppiä ei voi muokata"
+
+msgid "You can’t add an archive to itself."
+msgstr "Arkistoa ei voi lisätä itseensä."
+
+msgid "You don’t have the right permissions."
+msgstr "Sinulla ei ole tarvittavia oikeuksia."
+
+msgid "You have to specify an archive name."
+msgstr "Arkiston nimi täytyy antaa."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Sinulla ei ole oikeuksia luoda arkistoa tähän kansioon"
+
+msgid "New name is void, please type a name."
+msgstr "Uusi nimi ei ole kelvollinen, yritä antaa toinen nimi."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Uusi nimi on sama kuin vanha nimi, yritä antaa toinen nimi."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Nimi “%s” ei kelpaa, koska nimi sisältää seuraavia merkkejä: %s. Anna tiedostolle toinen nimi."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Tiedosto “%s” on jo olemassa.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Kansio “%s” on jo olemassa.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Käytä eri nimeä."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Tiedosto nimeltä “%s” on jo olemassa. Haluatko korvata sen?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Tiedosto on olemassa kohteessa “%s”. Tiedoston korvaaminen korvaa nykyisen tiedoston sisällön."
+
+msgid "_Replace"
+msgstr "_Korvaa"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Korvataanko tiedosto “%s”?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Toinen tiedosto samalla nimellä on jo olemassa kohteessa “%s”."
+
+msgid "Replace _All"
+msgstr "Korvaa k_aikki"
+
+msgid "Replace _Nothing"
+msgstr "_Älä korvaa mitään"
+
+msgid "_Skip"
+msgstr "_Ohita"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Kohdekansiota “%s” ei ole olemassa.\n"
+"\n"
+"Haluatko luoda sen?"
+
+msgid "Create _Folder"
+msgstr "_Luo kansio"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Kohdekansion luonti ei onnistunut: %s."
+
+msgid "Test Result"
+msgstr "Testin tulos"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+msgid "_New file name:"
+msgstr "_Tiedoston uusi nimi:"
+
+msgid "_New folder name:"
+msgstr "Kansion _uusi nimi:"
+
+msgid "_Rename"
+msgstr "_Nimeä uudelleen"
+
+msgid "Save"
+msgstr "Tallenna"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Avaa"
+
+msgid "All archives"
+msgstr "Kaikki arkistot"
+
+msgid "All files"
+msgstr "Kaikki tiedostot"
+
+msgid "Folder"
+msgstr "Kansio"
+
+msgid "[read only]"
+msgstr "[vain luku]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Tapahtui virhe."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Lisää"
+
+msgid "_Open the Archive"
+msgstr "_Avaa arkisto"
+
+msgid "Archive not found"
+msgstr "Arkistoa ei löydy"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Arkisto"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Luo uusi arkisto"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Avaa arkisto"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Pura tiedostot arkistosta"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Lisää tiedostoja arkistoon"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Tallenna toisella nimellä"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Näytä arkiston ominaisuudet"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Nimeä arkistossa oleva kansio tai tiedosto uudelleen"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Näkymä"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Näytä kansioiden puurakenne sivupalkissa"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Näytä arkiston sisältö tiedostoluettelona"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Näytä arkiston sisältö kansiorakenteena"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Päivitä"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Kohdista sijaintiin"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Tavallisimmat"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Etsi"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Valitse kaikki"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Älä valitse mitään"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Poista tiedostoja tai kansioita arkistosta"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;pura;pakkaa;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Avaa, muokkaa ja luo pakattuja arkistotiedostoja"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip-arkistot (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip-arkistot (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz-arkistot (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Kuinka tiedostot lajitellaan"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr ""
+"Mitä kriteeriä käytetään tiedostojen lajitteluun. Mahdolliset arvot\n"
+"ovat: nimi, koko, tyyppi, aika, polku."
+
+msgid "Sort type"
+msgstr "Lajittelutyyppi"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Lajitellaanko nousevaan vai laskevaan järjestykseen. Mahdolliset arvot ovat: ascending, descending."
+
+msgid "List Mode"
+msgstr "Luettelotapa"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Käytä “all-files” nähdäksesi kaikki tiedostot arkistossa yhtenä luettelona, käytä “as-folder” navigoidaksesi arkistoa kuin kansiota."
+
+msgid "Display type"
+msgstr "Näytä tyyppi"
+
+msgid "Display the type column in the main window."
+msgstr "Näytä tyyppi sarakkeessa pääikkunassa."
+
+msgid "Display size"
+msgstr "Näytä koko"
+
+msgid "Display the size column in the main window."
+msgstr "Näytä koko sarakkeessa pääikkunassa."
+
+msgid "Display time"
+msgstr "Näytä aika"
+
+msgid "Display the time column in the main window."
+msgstr "Näytä aika sarakkeessa pääikkunassa."
+
+msgid "Display path"
+msgstr "Näytä polku"
+
+msgid "Display the path column in the main window."
+msgstr "Näytä polku sarakkeessa pääikkunassa."
+
+msgid "Name column width"
+msgstr "Nimi-sarakkeen leveys"
+
+msgid "The default width of the name column in the file list."
+msgstr "Tiedostoluettelon Nimi-sarakkeen oletusleveys."
+
+msgid "View the sidebar"
+msgstr "Näytä sivupalkki"
+
+msgid "Whether to display the sidebar."
+msgstr "Näytetäänkö sivupalkki vai ei."
+
+msgid "Compression level"
+msgstr "Pakkaustaso"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr ""
+"Pakkaustaso, jota käytetään kun lisätään arkistoon tiedostoja.\n"
+"Mahdolliset arvot: erittäin nopea, nopea, tavallinen, maksimi."
+
+msgid "Do not overwrite newer files"
+msgstr "Älä korvaa uudempia tiedostoja"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Uudelleenluodaanko kansiot, jotka on tallennettu arkistossa"

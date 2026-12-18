@@ -1,0 +1,740 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2015-10-05 01:45+0800\n"
+"Last-Translator: tomoe_musashi\n"
+"Language-Team: Chinese (Hong Kong)\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Delete"
+msgstr "刪除"
+
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+msgid "_Delete"
+msgstr "刪除(_D)"
+
+msgid "_All files"
+msgstr "所有檔案(_A)"
+
+msgid "_Selected files"
+msgstr "已選檔案(_S)"
+
+msgid "_Files:"
+msgstr "檔案(_F):"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr ""
+
+msgid "_Extract"
+msgstr "解開(_E)"
+
+msgid "Location"
+msgstr "位置"
+
+msgid "_Keep directory structure"
+msgstr "保持目錄結構(_K)"
+
+msgid "Do not _overwrite newer files"
+msgstr "不要覆蓋較新的檔案(_O)"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "建立(_R)"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "屬性"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "新增壓縮檔(_N)…"
+
+msgid "_Open…"
+msgstr "開啟(_O)…"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "測試完整性(_T)"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "顯示所有檔案(_F)"
+
+msgid "View as a F_older"
+msgstr "以資料夾方式顯示(_O)"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "求助(_H)"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr ""
+
+msgid "_Open With…"
+msgstr "以此開啟檔案(_O)…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "解開(_E)…"
+
+msgid "_Rename…"
+msgstr "重新命名(_R)…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "位置(_L):"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "新壓縮檔"
+
+msgid "Folders"
+msgstr "資料夾"
+
+msgctxt "File"
+msgid "Name"
+msgstr "名稱"
+
+msgctxt "File"
+msgid "Size"
+msgstr "大小"
+
+msgctxt "File"
+msgid "Type"
+msgstr "類型"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "最後修改"
+
+msgctxt "File"
+msgid "Location"
+msgstr "位置"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"如對翻譯有任何意見，請送一封電子郵件給\n"
+"以下地址，GNOME 翻譯隊伍會盡快回覆你：\n"
+"\n"
+"Woodman Tuen, 2004-07\n"
+"Ben Wu, 2002-03"
+
+msgid "Archive Manager"
+msgstr "壓縮檔管理員"
+
+msgid "Create and modify an archive"
+msgstr "建立及更改壓縮檔"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "將檔案加入到指定的壓縮檔，然後離開程式"
+
+msgid "ARCHIVE"
+msgstr "壓縮檔"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "加入檔案並詢問壓縮檔的名稱，然後離開程式"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "解開壓縮檔到指定的資料夾，然後離開程式"
+
+msgid "FOLDER"
+msgstr "資料夾"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "解開壓縮檔並詢問目的地資料夾，然後離開程式"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "在壓縮檔的資料夾下解開壓縮檔的內容，然後結束程式"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "無需確認便建立目的地資料夾"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "使用通知系統來通知操作已完成"
+
+msgid "Show version"
+msgstr "顯示版本"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr ""
+
+msgid "Getting the file list"
+msgstr "取得檔案清單"
+
+msgid "Extraction completed successfully"
+msgstr "解壓縮成功的結束"
+
+msgid "_Show the Files"
+msgstr "顯示檔案(_S)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr ""
+
+msgid "_Close"
+msgstr "關閉(_C)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr ""
+
+msgid "Could not create the archive"
+msgstr "無法建立壓縮檔"
+
+msgid "An error occurred while extracting files."
+msgstr "解開檔案時發生錯誤。"
+
+msgid "Could not add the files to the archive"
+msgstr "無法將檔案加入至壓縮檔中"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "在壓縮檔中刪除檔案時發生錯誤。"
+
+msgid "An error occurred while testing archive."
+msgstr "測試壓縮檔時發生錯誤。"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr ""
+
+msgid "Could not rename the file"
+msgstr "檔案無法重新命名"
+
+msgid "Could not rename the folder"
+msgstr "資料夾無法重新命名"
+
+msgid "Could not perform the operation"
+msgstr "操作無法進行"
+
+msgid "Extraction not performed"
+msgstr "未進行解壓縮"
+
+msgid "Archive type not supported."
+msgstr "不支援這種壓縮類型。"
+
+msgid "This archive type cannot be modified"
+msgstr "不能修改這種壓縮類型"
+
+msgid "You can’t add an archive to itself."
+msgstr ""
+
+msgid "You don’t have the right permissions."
+msgstr ""
+
+msgid "You have to specify an archive name."
+msgstr "你必須指定壓縮檔的名稱。"
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr ""
+
+msgid "New name is void, please type a name."
+msgstr "新的名稱無效，請輸入一個名稱。"
+
+msgid "New name is the same as old one, please type other name."
+msgstr "新的名稱和舊名稱相同，請輸入另一個名稱。"
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "Please use a different name."
+msgstr "請使用其它的名字。"
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr "取代(_R)"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr "全部取代(_A)"
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr "略過(_S)"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "建立資料夾(_F)"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "無法建立目的地資料夾：%s。"
+
+msgid "Test Result"
+msgstr "測試結果"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "重新命名"
+
+msgid "_New file name:"
+msgstr "新的檔案名稱(_N):"
+
+msgid "_New folder name:"
+msgstr "新的資料夾名稱(_N):"
+
+msgid "_Rename"
+msgstr "重新命名(_R)"
+
+msgid "Save"
+msgstr "儲存"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr ""
+
+msgid "All archives"
+msgstr "所有壓縮檔"
+
+msgid "All files"
+msgstr "所有檔案"
+
+msgid "Folder"
+msgstr "資料夾"
+
+msgid "[read only]"
+msgstr "[唯讀]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "發生錯誤。"
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "開啟壓縮檔(_O)"
+
+msgid "Archive not found"
+msgstr "找不到壓縮檔"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;解壓縮;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "開啟、編輯與建立壓縮過的壓縮檔"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "壓縮檔管理員支援廣泛且不同的壓縮檔，包含："
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip 壓縮檔 (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip 壓縮檔 (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz 壓縮檔 (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "如何排序檔案"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "要使用何種條件來排列檔案。可用的數值有：name、size、type、time、path。"
+
+msgid "Sort type"
+msgstr "排序類型"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "要以遞增或遞減的方式排序。可用的數值有：ascending、descending。"
+
+msgid "List Mode"
+msgstr "清單模式"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "顯示類型"
+
+msgid "Display the type column in the main window."
+msgstr "在主視窗中顯示類型欄位。"
+
+msgid "Display size"
+msgstr "顯示大小"
+
+msgid "Display the size column in the main window."
+msgstr "在主視窗中顯示大小欄位。"
+
+msgid "Display time"
+msgstr "顯示時刻"
+
+msgid "Display the time column in the main window."
+msgstr "在主視窗中顯示時刻欄位。"
+
+msgid "Display path"
+msgstr "顯示路徑"
+
+msgid "Display the path column in the main window."
+msgstr "在主視窗中顯示路徑欄位。"
+
+msgid "Name column width"
+msgstr "名稱欄位闊度"
+
+msgid "The default width of the name column in the file list."
+msgstr "在檔案清單中名稱欄位的預設闊度。"
+
+msgid "View the sidebar"
+msgstr "顯示側邊欄"
+
+msgid "Whether to display the sidebar."
+msgstr "是否顯示側邊欄。"
+
+msgid "Compression level"
+msgstr "壓縮等級"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "將檔案加入至壓縮檔時使用的壓縮等級：可用的數值：very-fast、fast、normal、maximum。"
+
+msgid "Do not overwrite newer files"
+msgstr "不要覆蓋較新的檔案"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "重新建立儲存在壓縮檔中的資料夾"

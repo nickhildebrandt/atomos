@@ -1,0 +1,737 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2016-07-23 18:00+0200\n"
+"Last-Translator: વિશાલ ભલાણી\n"
+"Language-Team: American English\n"
+"Language: gu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+msgid "Delete"
+msgstr "કાઢી નાખો"
+
+msgid "_Cancel"
+msgstr "રદ કરો (_C)"
+
+msgid "_Delete"
+msgstr "કાઢી નાખો (_D)"
+
+msgid "_All files"
+msgstr "બધી ફાઇલો (_A)"
+
+msgid "_Selected files"
+msgstr "પસંદ કરેલી ફાઇલો (_S)"
+
+msgid "_Files:"
+msgstr "ફાઇલો (_F):"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr ""
+
+msgid "_Extract"
+msgstr "અર્ક કાઢવો (_E)"
+
+msgid "Location"
+msgstr "સ્થાન"
+
+msgid "_Keep directory structure"
+msgstr "ડિરેક્ટરી બંધારણને રાખો (_K)"
+
+msgid "Do not _overwrite newer files"
+msgstr "નવી ફાઇલો ઉપર લખો નહિં (_o)"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "બનાવો (_r)"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "ગુણધર્મો"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "નવી પેટી (_N)…"
+
+msgid "_Open…"
+msgstr "ખોલો (_O)…"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "સંકલિત ચકાસો (_T)"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "બધી ફાઇલો જુઓ (_F)"
+
+msgid "View as a F_older"
+msgstr "ફોલ્ડર તરીકે જુઓ (_o)"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "મદદ (_H)"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr ""
+
+msgid "_Open With…"
+msgstr "આની સાથે ખોલો (_O)..."
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "અર્ક કાઢો (_E)..."
+
+msgid "_Rename…"
+msgstr "નામ બદલો (_R)..."
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "સ્થાન (_L):"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "નવી પેટી"
+
+msgid "Folders"
+msgstr "ફોલ્ડરો"
+
+msgctxt "File"
+msgid "Name"
+msgstr "નામ"
+
+msgctxt "File"
+msgid "Size"
+msgstr "માપ"
+
+msgctxt "File"
+msgid "Type"
+msgstr "પ્રકાર"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "સુધારેલ"
+
+msgctxt "File"
+msgid "Location"
+msgstr "સ્થાન"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "અંકિત પટેલ, શ્ર્વેતા કોઠારી"
+
+msgid "Archive Manager"
+msgstr "પેટીનો વ્યવસ્થાપક"
+
+msgid "Create and modify an archive"
+msgstr "પેટી બનાવો અને સુધારો"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "ફાઇલોને સ્પષ્ટ કરેલી પેટીમાં ઉમેરો અને કાર્યક્રમની બહાર નીકડી જાઓ"
+
+msgid "ARCHIVE"
+msgstr "પેટી"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "ફાઇલ ઉમેરતી વખતે પેટીનું નામ જાણો અને પછી કાર્યક્રમની બહાર નીકડી જાઓ"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "પેટીનો સ્પષ્ટ કરેલા ફોલ્ડરમાં અર્ક કાઢો અને કાર્યક્રમની બહાર નીકડી જાઓ"
+
+msgid "FOLDER"
+msgstr "ફોલ્ડર"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "પેટી નો અર્ક કાઢતી વખતે અંતિમ મુકામના ફોલ્ડરનું નામ પૂછો અને કાર્યક્રમની બહાર નીકડી જાઓ"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "પેટી ફોલ્ડરમાં પેટીઓનાં સમાવિષ્ટોનો અર્ક કાઢો અને કાર્યક્રમની બહાર નીકળી જાઓ"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "પુછ્યા વગર અંતિમ મુકામ માટેનું ફોલ્ડર બનાવો "
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "ક્રિયા સંપૂર્ણને સૂચિત કરવા માટે સૂચના સિસ્ટમને વાપરો"
+
+msgid "Show version"
+msgstr "આવૃત્તિ બતાવો"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr ""
+
+msgid "Getting the file list"
+msgstr "ફાઇલોની યાદી મેળવી રહ્યુ છે"
+
+msgid "Extraction completed successfully"
+msgstr "અર્ક સફળતાપૂર્વક સમાપ્ત થઇ ગયો"
+
+msgid "_Show the Files"
+msgstr "ફાઇલોને બતાવો (_S)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr ""
+
+msgid "_Close"
+msgstr "બંધ કરો (_C)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr ""
+
+msgid "Could not create the archive"
+msgstr "પેટી બનાવી શકતી નથી"
+
+msgid "An error occurred while extracting files."
+msgstr "ફાઇલોનો અર્ક કાઢતી વખતે ભૂલ આવી."
+
+msgid "Could not add the files to the archive"
+msgstr "ફાઇલો પેટીમાં ઉમેરી શકાતી નથી"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "પેટીમાંથી ફાઇલો કાઢી નાખતી વખતે ભૂલ ઉદ઼ભવી."
+
+msgid "An error occurred while testing archive."
+msgstr "અર્ક ચકાસતી વખતે ભૂલ ઉદ઼ભવી."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr ""
+
+msgid "Could not rename the file"
+msgstr "ફાઈલને ફરીથી નામ આપી શકાયુ નથી"
+
+msgid "Could not rename the folder"
+msgstr "ફોલ્ડરને ફરીથી નામ આપી શકાયુ નથી"
+
+msgid "Could not perform the operation"
+msgstr "પ્રક્રિયા થઈ શકી નહિ"
+
+msgid "Extraction not performed"
+msgstr "અર્ક કાઢી શકાયો નહિં"
+
+msgid "Archive type not supported."
+msgstr "પેટીનો પ્રકાર આધાર આપતો નથી."
+
+msgid "This archive type cannot be modified"
+msgstr "પેટીનો પ્રકાર ને બદલી શકાતો નથી"
+
+msgid "You can’t add an archive to itself."
+msgstr ""
+
+msgid "You don’t have the right permissions."
+msgstr ""
+
+msgid "You have to specify an archive name."
+msgstr "તમારે પેટીનું નામ સ્પષ્ટ કરવું પડશે."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr ""
+
+msgid "New name is void, please type a name."
+msgstr "નવું નામ વ્યર્થ છે. મહેરબાની કરીને નામ લખો."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "નવું નામ એ જૂનાં જેવુ જ છે, મહેરબાની કરીને બીજુ નામ લખો."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "Please use a different name."
+msgstr "મહેરબાની કરીને અલગ નામ વાપરો."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr "બદલો (_R)"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr "બધુ બદલો (_A)"
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr "છોડો (_S)"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "ફોલ્ડર બનાવો (_F)"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "અંતિમ મુકામ માટેની ફાઇલ બનાવી શકાતી નથી: %s."
+
+msgid "Test Result"
+msgstr "પરિણામ ચકાસો"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "ફરીથી નામ આપો"
+
+msgid "_New file name:"
+msgstr "ફાઈલનુ નવુ નામ (_N):"
+
+msgid "_New folder name:"
+msgstr "નવું ફોલ્ડર નામ (_N):"
+
+msgid "_Rename"
+msgstr "ફરીથી નામ આપો (_R)"
+
+msgid "Save"
+msgstr "સંગ્રહો"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr ""
+
+msgid "All archives"
+msgstr "પેટી (_A)"
+
+msgid "All files"
+msgstr "બધી ફાઇલો"
+
+msgid "Folder"
+msgstr "ફોલ્ડર"
+
+msgid "[read only]"
+msgstr "[માત્ર વાંચી શકાય તેવું]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "ભૂલ ઉત્પન્ન થયેલ છે."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "પેટીને ખોલો (_O)"
+
+msgid "Archive not found"
+msgstr "પેટી મળી નથી"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "સંકોચાયેલ અર્ક ફાઇલોને ખોલો, બદલો અને બનાવો"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "અર્ક સંચાલક વિવિધ અર્ક ફાઇલોની વિશાળ સીમાને આધાર આપે છે, સમાવી રહ્યા છે:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip પેટી (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip પેટી (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz પેટી (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "ફાઇલો કેવી રીતે ક્રમમાં કરવુ"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "ફાઇલો ગોઠવવા માટે ક્યા માપદંડનો ઉપયોગ કરવો જ જોઇએ. શક્ય કિંમતો: નામ, માપ, પ્રકાર, સમય, પાથ."
+
+msgid "Sort type"
+msgstr "ક્રમ પ્રકાર"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "ક્યાંતો ચઢતા અથવા ઉતરતી દિશામાં ક્રમ ગોઠવો. શક્ય કિંમતો: ascending, descending."
+
+msgid "List Mode"
+msgstr "યાદી સ્થિતિ"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "પ્રકારને દર્શાવો"
+
+msgid "Display the type column in the main window."
+msgstr "મુખ્ય વિન્ડોમાં પ્રકાર સ્તંભને દર્શાવો."
+
+msgid "Display size"
+msgstr "માપ દર્શાવો"
+
+msgid "Display the size column in the main window."
+msgstr "મુખ્ય વિન્ડોમાં માપ સ્તંભને દર્શાવો."
+
+msgid "Display time"
+msgstr "સમયને દર્શાવો"
+
+msgid "Display the time column in the main window."
+msgstr "મુખ્ય વિન્ડોમાં સમય સ્તંભને દર્શાવો."
+
+msgid "Display path"
+msgstr "પાથ દર્શાવો"
+
+msgid "Display the path column in the main window."
+msgstr "મુખ્ય વિન્ડોમાં પાથ સ્તંભને દર્શાવો."
+
+msgid "Name column width"
+msgstr "નામ સ્તંભ પહોળાઇ"
+
+msgid "The default width of the name column in the file list."
+msgstr "ફાઇલ યાદીમાં નામ સ્તંભની મૂળભૂત પહોળાઇ."
+
+msgid "View the sidebar"
+msgstr "બાજુપટ્ટીને જુઓ"
+
+msgid "Whether to display the sidebar."
+msgstr "ક્યાંતો બાજુપટ્ટીને દર્શાવો."
+
+msgid "Compression level"
+msgstr "સંકોચન દર"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "કમ્પ્રેશન લેવલ વાપરેલ છે જ્યારે પેટીમાં ફાઇલોને ઉમેરી રહ્યા હોય. શક્ય કિંમતો: ઘણી-ઝડપી, ઝડપી, સામાન્ય, મહત્તમ."
+
+msgid "Do not overwrite newer files"
+msgstr "નવી ફાઇલો ઉપર લખો નહિં"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "પેટીમાં સંગ્રહ થયેલ ફોલ્ડરોને પુન:બનાવો"

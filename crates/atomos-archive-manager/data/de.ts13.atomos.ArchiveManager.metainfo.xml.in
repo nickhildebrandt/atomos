@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Copyright 2014 Richard Hughes, Paolo Bacchilega -->
+<!-- Ported from File Roller 44.8's AppStream metainfo. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.ArchiveManager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Archive Manager</name>
+  <summary>Open, modify and create compressed archive files</summary>
+  <description>
+    <p>
+      Archive Manager is an application for opening, creating, and
+      modifying archive and compressed archive files.
+    </p>
+    <p>
+      Archive Manager supports a wide range of different archive files, including:
+    </p>
+    <ul>
+      <li>gzip archives (.tar.gz, .tgz)</li>
+      <li>bzip2 archives (.tar.bz2, .tbz2)</li>
+      <li>zip archives (.zip)</li>
+      <li>xz archives (.tar.xz)</li>
+      <li>zstd archives (.tar.zst)</li>
+    </ul>
+  </description>
+  <kudos>
+    <kudo>HiDpiIcon</kudo>
+    <kudo>ModernToolkit</kudo>
+    <kudo>UserDocs</kudo>
+  </kudos>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="help">https://atomos.ts13.de/manual/archive-manager/</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-archive-manager</translation>
+  <launchable type="desktop-id">de.ts13.atomos.ArchiveManager.desktop</launchable>
+  <provides>
+    <binary>atomos-archive-manager</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

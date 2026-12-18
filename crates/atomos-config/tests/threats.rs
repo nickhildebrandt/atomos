@@ -850,6 +850,9 @@ fn reached_by_nobody(host: &str) -> bool {
             "db-ip.com",
             "atomos.ts13.de",
             "apps.gnome.org",
+            // GNOME's pages of Clocks and File Roller, which the About
+            // pages of the Clocks and the Archive Manager link as their
+            // origins: links a person may follow, never fetched.
             "gitlab.gnome.org",
         ]
         .contains(&host)

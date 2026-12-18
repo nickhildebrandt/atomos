@@ -1,0 +1,751 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-07-28 21:59+0300\n"
+"Last-Translator: Yuri Chornoivan\n"
+"Language-Team: Ukrainian\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Delete"
+msgstr "Вилучити"
+
+msgid "_Cancel"
+msgstr "_Скасувати"
+
+msgid "_Delete"
+msgstr "_Вилучити"
+
+msgid "_All files"
+msgstr "_Всі файли"
+
+msgid "_Selected files"
+msgstr "Виді_лені файли"
+
+msgid "_Files:"
+msgstr "_Файли:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Розпакувати"
+
+msgid "_Extract"
+msgstr "_Розпакувати"
+
+msgid "Location"
+msgstr "Шлях"
+
+msgid "_Keep directory structure"
+msgstr "_Зберегти структуру каталогу"
+
+msgid "Do not _overwrite newer files"
+msgstr "Не п_ерезаписувати новіші файли"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Створити архів"
+
+msgid "C_reate"
+msgstr "С_творити"
+
+msgid "File"
+msgstr "Файл"
+
+msgid "Extension"
+msgstr "Суфікс"
+
+msgid "Properties"
+msgstr "Властивості"
+
+msgid "Last Modified"
+msgstr "Востаннє змінено"
+
+msgid "Type"
+msgstr "Тип"
+
+msgid "Compressed Size"
+msgstr "Стиснутий розмір"
+
+msgid "Uncompressed Size"
+msgstr "Нестиснутий розмір"
+
+msgid "Compression Ratio"
+msgstr "Рівень стискання"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Кількість файлів"
+
+msgid "_New Archive…"
+msgstr "_Створити архів…"
+
+msgid "_Open…"
+msgstr "_Відкрити…"
+
+msgid "_Save As…"
+msgstr "Зберегти _як…"
+
+msgid "_Test Integrity"
+msgstr "Перевірити _цілісність"
+
+msgid "_Properties"
+msgstr "В_ластивості"
+
+msgid "View All _Files"
+msgstr "Показувати список _файлів"
+
+msgid "View as a F_older"
+msgstr "Показувати як _теку"
+
+msgid "Side_bar"
+msgstr "_Бічна панель"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Клавіатурні скорочення"
+
+msgid "_Help"
+msgstr "_Довідка"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Відкрити"
+
+msgid "_Open With…"
+msgstr "Відкрити _через…"
+
+msgid "Open _Item Location"
+msgstr "Відкрити _місце пункту"
+
+msgid "_Extract…"
+msgstr "_Розпакувати…"
+
+msgid "_Rename…"
+msgstr "Пере_йменувати…"
+
+msgid "Extract Files"
+msgstr "Розпакувати файли"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Розпакувати…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Додати файли"
+
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgid "Search"
+msgstr "Шукати"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Forward"
+msgstr "Вперед"
+
+msgid "Up"
+msgstr "Вгору"
+
+msgid "Home"
+msgstr "Домівка"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Адреса:"
+
+msgid "No Archive Opened"
+msgstr "Не відкрито жодного архіву"
+
+msgid "Open an archive or create a new one."
+msgstr "Відкрийте архів або створіть його."
+
+msgid "New Archive"
+msgstr "Створити архів"
+
+msgid "Folders"
+msgstr "Теки"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Назва"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Розмір"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Тип"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Змінено"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Адреса"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Припинити виконання дії"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Юрій Сирота\n"
+"Максим Дзюманенко\n"
+"Daniel Korostil"
+
+msgid "Archive Manager"
+msgstr "Менеджер архівів"
+
+msgid "Create and modify an archive"
+msgstr "Програма створення та зміни архівів"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Додати файли у вказаний архів і вийти"
+
+msgid "ARCHIVE"
+msgstr "АРХІВ"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Додати файли у архів із запитом назви архіву і вийти."
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Розпакувати у вказану теку і вийти."
+
+msgid "FOLDER"
+msgstr "ТЕКА"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Розпакувати файли із запитом назви цільової теки і вийти."
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Розпакувати вміст архівів до вказаної теки і вийти з програми."
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Типова тека для використання з командами «--add» і «--extract»"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Створювати цільову теку, не вимагаючи підтвердження"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Використовувати систему сповіщень, щоб сповіщати про завершення операцій"
+
+msgid "Show version"
+msgstr "Показати версію"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Завантаження «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Розпакування файлів з «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Додавання файлів до «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Вилучення файлів з «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Перейменування файлів у «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Збереження «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Випробування «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Створення «%s»"
+
+msgid "Getting the file list"
+msgstr "Отримується список файлів"
+
+msgid "Extraction completed successfully"
+msgstr "Розпакування успішно завершено"
+
+msgid "_Show the Files"
+msgstr "_Показати файли"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "«%s» успішно створено "
+
+msgid "_Close"
+msgstr "_Закрити"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Не вдалось відкрити «%s»"
+
+msgid "Could not create the archive"
+msgstr "Не вдалось створити архів"
+
+msgid "An error occurred while extracting files."
+msgstr "Помилка при розпаковуванні файлів."
+
+msgid "Could not add the files to the archive"
+msgstr "Не вдалось додати файли до архіву"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Помилка при видаленні файлів з архіву."
+
+msgid "An error occurred while testing archive."
+msgstr "Помилка при перевірці архіву."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Не вдалось зберегти архів «%s»"
+
+msgid "Could not rename the file"
+msgstr "Не вдалось перейменувати архів"
+
+msgid "Could not rename the folder"
+msgstr "Не вдалось перейменувати теку"
+
+msgid "Could not perform the operation"
+msgstr "Не вдалось виконати операцію"
+
+msgid "Extraction not performed"
+msgstr "Розпаковування не здійснено"
+
+msgid "Archive type not supported."
+msgstr "Непідтримуваний тип архіву."
+
+msgid "This archive type cannot be modified"
+msgstr "Тип архіву не може бути змінений"
+
+msgid "You can’t add an archive to itself."
+msgstr "Не можна додавати архів до самого себе."
+
+msgid "You don’t have the right permissions."
+msgstr "У вас недостатньо прав."
+
+msgid "You have to specify an archive name."
+msgstr "Необхідно вказати назву архіву."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "У вас недостатньо прав для створення архівів у цій теці"
+
+msgid "New name is void, please type a name."
+msgstr "Нова назва недійсна, введіть назву."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Нова назва така ж як і стара, введіть інакшу."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Назва «%s» недійсна, бо містить щонайменше один із таких символів: %s. Введіть іншу назву."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Файл з назвою «%s» вже існує.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Тека з назвою «%s» вже існує.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Вкажіть іншу назву."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Файл з назвою «%s» вже існує. Замінити його?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Файл уже існує в «%s». Замінювання призведе до втрати вмісту."
+
+msgid "_Replace"
+msgstr "_Замінити"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Замінити файл «%s»?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Інший файл з такою ж назвою вже існує в «%s»."
+
+msgid "Replace _All"
+msgstr "Замінити _все"
+
+msgid "Replace _Nothing"
+msgstr "_Нічого не замінювати"
+
+msgid "_Skip"
+msgstr "_Пропустити"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Теки призначення «%s» не існує.\n"
+"\n"
+"Створити її?"
+
+msgid "Create _Folder"
+msgstr "Створити _теку"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Не вдалось створити цільову теку: %s."
+
+msgid "Test Result"
+msgstr "Результат перевірки"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Перейменування"
+
+msgid "_New file name:"
+msgstr "_Нова назва файла:"
+
+msgid "_New folder name:"
+msgstr "_Нова назва теки:"
+
+msgid "_Rename"
+msgstr "Перей_менувати"
+
+msgid "Save"
+msgstr "Зберегти"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Відкрити"
+
+msgid "All archives"
+msgstr "Всі архіви"
+
+msgid "All files"
+msgstr "Всі файли"
+
+msgid "Folder"
+msgstr "Тека"
+
+msgid "[read only]"
+msgstr "[лише для зчитування]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Помилка."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Додати"
+
+msgid "_Open the Archive"
+msgstr "_Відкрити архів"
+
+msgid "Archive not found"
+msgstr "Архів не знайдено"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальні"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Архівувати"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Створити архів"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Відкриття архіву"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Видобути файли з архіву"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Додати файли до архіву"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Зберегти з іншою назвою"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Переглянути властивості архіву"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Перейменувати файл або теку в архіві"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Переглянути"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Показати панель ієрархії тек на бічній панелі"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Показати вміст архіву як список файлів"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Показати вміст архіву як структуру тек"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Оновити"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Фокусувати місце"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Типове"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Знайти"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Вибрати все"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Зняти позначення з усіх"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Вилучити файли або теки з архіву"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;архів;розпакувати;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Відкриття, редагування та створення архівів"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "Архіви gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "Архіви zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "Архіви xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Як впорядковувати файли"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Які критерії потрібно використовувати для впорядкування файлів. Можливі значення: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Впорядкувати тип"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Чи впорядковувати за напрямком зростанням, чи спаданням. Можливі значення: ascending, descending."
+
+msgid "List Mode"
+msgstr "Режим списку"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Використайте «all-files», щоб переглянути всі файли у архіві у єдиному списку. Використайте «as-folder», щоб переміщатись по архіву як теці."
+
+msgid "Display type"
+msgstr "Показати тип"
+
+msgid "Display the type column in the main window."
+msgstr "Показати стовпець типу в головному вікні."
+
+msgid "Display size"
+msgstr "Показати розмір"
+
+msgid "Display the size column in the main window."
+msgstr "Покази стовпець розміру в головному вікні."
+
+msgid "Display time"
+msgstr "Показати час"
+
+msgid "Display the time column in the main window."
+msgstr "Показати стовпець часу в головному вікні."
+
+msgid "Display path"
+msgstr "Показати шлях"
+
+msgid "Display the path column in the main window."
+msgstr "Показати стовпець шляху в головному вікні."
+
+msgid "Name column width"
+msgstr "Ширина назви стовпця"
+
+msgid "The default width of the name column in the file list."
+msgstr "Типова ширина назви стовпця у списку файлів."
+
+msgid "View the sidebar"
+msgstr "Показувати бічну панель"
+
+msgid "Whether to display the sidebar."
+msgstr "Чи показувати бічну стану."
+
+msgid "Compression level"
+msgstr "Рівень стиснення"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "рівень стиснення використовується при доданні файлів у архів. Можливі значення: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "Не перезаписувати новіші файли"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Відновити теки, збережені в архіві"

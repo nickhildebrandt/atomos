@@ -1,0 +1,759 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2022-08-18 17:33+0200\n"
+"Last-Translator: gogo\n"
+"Language-Team: Croatian\n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+
+msgid "Delete"
+msgstr "Obriši"
+
+msgid "_Cancel"
+msgstr "_Odustani"
+
+msgid "_Delete"
+msgstr "_Obriši"
+
+msgid "_All files"
+msgstr "_Sve datoteke"
+
+msgid "_Selected files"
+msgstr "_Odabrane datoteke"
+
+msgid "_Files:"
+msgstr "_Datoteke:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Raspakiraj"
+
+msgid "_Extract"
+msgstr "_Raspakiraj"
+
+msgid "Location"
+msgstr "Lokacija"
+
+msgid "_Keep directory structure"
+msgstr "_Zadrži strukturu direktorija"
+
+msgid "Do not _overwrite newer files"
+msgstr "Ne _prepisuj novije datoteke"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "S_tvori"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Svojstva"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "_Nova arhiva…"
+
+msgid "_Open…"
+msgstr "_Otvori…"
+
+msgid "_Save As…"
+msgstr "_Spremi kao…"
+
+msgid "_Test Integrity"
+msgstr "_Testiraj integritet"
+
+msgid "_Properties"
+msgstr "_Svojstva"
+
+msgid "View All _Files"
+msgstr "Prikaži _sve datoteke"
+
+msgid "View as a F_older"
+msgstr "Prikaži kao _mapu"
+
+msgid "Side_bar"
+msgstr "Bočna _traka"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Prečaci tipkovnice"
+
+msgid "_Help"
+msgstr "_Priručnik"
+
+msgid "_About Archive Manager"
+msgstr "_O Upravitelju arhivom"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Otvori"
+
+msgid "_Open With…"
+msgstr "_Otvori s…"
+
+msgid "Open _Item Location"
+msgstr "Otvori _lokaciju stavke"
+
+msgid "_Extract…"
+msgstr "_Raspakiraj…"
+
+msgid "_Rename…"
+msgstr "_Preimenuj…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dodaj datoteke"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Lokacija:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Nova arhiva"
+
+msgid "Folders"
+msgstr "Mape"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Naziv"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Veličina"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Vrsta"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Promijenjeno"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Lokacija"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Zaustavi radnju"
+
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgid "translator-credits"
+msgstr ""
+"Launchpad Contributions:\n"
+"  Ante Karamatić\n"
+"  Dražen Odobašić\n"
+"  Frane\n"
+"  Ivica Petrinic\n"
+"  Krešo Kunjas\n"
+"  Mario Đanić\n"
+"  Miroslav Matejaš\n"
+"  Saša Teković\n"
+"  antisa\n"
+"  gogo"
+
+msgid "Archive Manager"
+msgstr "Upravitelj arhivom"
+
+msgid "Create and modify an archive"
+msgstr "Stvori i promijeni arhivu"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Dodaj datoteke u navedenu arhivu i izađi iz programa"
+
+msgid "ARCHIVE"
+msgstr "ARHIVA"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Dodaj datoteke pitajući za naziv arhive i izađi iz programa"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Raspakiraj arhive u navedenu mapu i izađi iz programa"
+
+msgid "FOLDER"
+msgstr "MAPA"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Raspakiraj arhive pitajući za odredišnu mapu i izađi iz programa"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Raspakiraj sadržaj arhiva u mapu arhive i izađi iz programa"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Zadana mapa koja se koristi za “--add“ i “--extract“ naredbe"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Stvori odredišnu mapu bez potvrđivanja"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Koristi sustav obavijesti za obavijest o završetku radnje"
+
+msgid "Show version"
+msgstr "Prikaži inačicu"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Učitavam \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Raspakiravm datoteke s \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Dodavanje datoteka u \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Brišem datoteke s \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Preimenovanje datoteka u \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Spremam \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Testiram \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Stvaram \"%s\""
+
+msgid "Getting the file list"
+msgstr "Preuzimam popis datoteka"
+
+msgid "Extraction completed successfully"
+msgstr "Raspakiravanje uspješno završeno"
+
+msgid "_Show the Files"
+msgstr "_Prikaži datoteke"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "\"%s\" je uspješno stvoren"
+
+msgid "_Close"
+msgstr "_Zatvori"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Nemoguće otvaranje \"%s\""
+
+msgid "Could not create the archive"
+msgstr "Nemoguće stvaranje arhive"
+
+msgid "An error occurred while extracting files."
+msgstr "Dogodila se greška prilikom raspakiravanja datoteka."
+
+msgid "Could not add the files to the archive"
+msgstr "Nemoguće dodavanje datoteke u arhivu"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Dogodila se greška prilikom uklanjanja datoteka iz arhive."
+
+msgid "An error occurred while testing archive."
+msgstr "Dogodila se greška prilikom testiranja arhive."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Nemoguće spremanje arhive \"%s\""
+
+msgid "Could not rename the file"
+msgstr "Nemoguća promjena naziva datoteke"
+
+msgid "Could not rename the folder"
+msgstr "Nemoguća promjena naziva mape"
+
+msgid "Could not perform the operation"
+msgstr "Nemoguće obavljanje radnje"
+
+msgid "Extraction not performed"
+msgstr "Raspakiravanje nije izvedeno"
+
+msgid "Archive type not supported."
+msgstr "Vrsta arhive nije podržana."
+
+msgid "This archive type cannot be modified"
+msgstr "Ovu vrstu arhive nije moguće promijeniti"
+
+msgid "You can’t add an archive to itself."
+msgstr "Ne možete dodati arhivu u samu sebe."
+
+msgid "You don’t have the right permissions."
+msgstr "Nemate odgovarajuće dozvole."
+
+msgid "You have to specify an archive name."
+msgstr "Morate navesti naziv arhive."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Nemate dozvolu za stvaranje arhive u ovoj mapi"
+
+msgid "New name is void, please type a name."
+msgstr "Novi naziv je prazan, upišite naziv."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Novi naziv je isti kao stari, upišite novi naziv."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Naziv \"%s\" nije valjan jer sadrži najmanje jedan od sljedećih znakova: %s, upišite novi naziv."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Datoteka naziva \"%s\" već postoji.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Mapa naziva \"%s\" već postoji.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Upotrijebite drugačiji naziv."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Datoteka naziva \"%s\" već postoji. Želite li ju zamijeniti?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Datoteka već postoji u \"%s\". Zamjena će prebrisati njen sadržaj."
+
+msgid "_Replace"
+msgstr "_Zamijeni"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Zamijeni datoteku \"%s\"?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Druga datoteka s istim nazivom već postoji u \"%s\"."
+
+msgid "Replace _All"
+msgstr "_Zamijeni sve"
+
+msgid "Replace _Nothing"
+msgstr "_Zamijeni ništa"
+
+msgid "_Skip"
+msgstr "_Preskoči"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Odredišna mapa \"%s\" ne postoji.\n"
+"\n"
+"Želite li ju stvoriti?"
+
+msgid "Create _Folder"
+msgstr "Stvori _mapu"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Nemoguće stvaranje odredišne mape: %s."
+
+msgid "Test Result"
+msgstr "Rezultat testa"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Preimenuj"
+
+msgid "_New file name:"
+msgstr "_Novi naziv datoteke:"
+
+msgid "_New folder name:"
+msgstr "_Novi naziv mape:"
+
+msgid "_Rename"
+msgstr "_Promijeni naziv"
+
+msgid "Save"
+msgstr "Spremi"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Otvori"
+
+msgid "All archives"
+msgstr "Sve arhive"
+
+msgid "All files"
+msgstr "Sve datoteke"
+
+msgid "Folder"
+msgstr "Mapa"
+
+msgid "[read only]"
+msgstr "[samo za čitanje]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Dogodila se greška."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Otvori arhivu"
+
+msgid "Archive not found"
+msgstr "Arhiva nije pronađena"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Arhiva"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Stvori novu arhivu"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Otvori arhivu"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Spremi pod drugim nazivom"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Prikaži svojstva arhive"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Preimenuj datoteku ili mapu u arhivi"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Prikaz"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Prikaži pogled stabla mapa u bočnom panelu"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Prikaži sadržaj arhive kao popis datoteka"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Prikaži sadržaj arhive kao strukturu mape"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Osvježi"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Uobičajeno"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Pretraži"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Odaberi sve"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "U_kloni odabir"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Obriši datoteke ili mape iz arhive"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;raspakiraj;zapakiraj;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Otvorite, promijenjite i stvorite zapakiranu arhivu datoteka"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "Upravitelj arhivom podržava širok raspon različitih arhiva datoteka, uključujući:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip arhive (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip arhive (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz arhive (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Kako razvrstati datoteke"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Koji se kriteriji moraju koristiti pri organizaciji datoteka. Moguće vrijednosti su: naziv, veličina, vrsta, vrijeme, putanja."
+
+msgid "Sort type"
+msgstr "Vrsta razvrstavanja"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Hoće li se razvrstati uzlaznim ili silaznim redom. Moguće vrijednosti su: uzlazno, silazno."
+
+msgid "List Mode"
+msgstr "Način popisa"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Koristite \"sve datoteke\" kako bi vidjeli sve datoteke u arhivi na jednom popisu i \"kao mapu\" kako bi se kretali arhivom kao u mapi."
+
+msgid "Display type"
+msgstr "Vrsta prikaza"
+
+msgid "Display the type column in the main window."
+msgstr "Prikaži stupac vrste u glavnom prozoru."
+
+msgid "Display size"
+msgstr "Veličina prikaza"
+
+msgid "Display the size column in the main window."
+msgstr "Prikaži stupac veličine u glavnom prozoru."
+
+msgid "Display time"
+msgstr "Prikaži vrijeme"
+
+msgid "Display the time column in the main window."
+msgstr "Prikaži stupac vremena u glavnom prozoru."
+
+msgid "Display path"
+msgstr "Prikaži putanju"
+
+msgid "Display the path column in the main window."
+msgstr "Prikaži stupac putanje u glavnom prozoru."
+
+msgid "Name column width"
+msgstr "Širina stupca naziva"
+
+msgid "The default width of the name column in the file list."
+msgstr "Uobičajena širina stupca naziva u popisu datoteka."
+
+msgid "View the sidebar"
+msgstr "Prikaži bočnu traku"
+
+msgid "Whether to display the sidebar."
+msgstr "Treba li biti prikazana bočna traka."
+
+msgid "Compression level"
+msgstr "Razina sažimanja"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Razina sažimanja koja se koristi pri dodavanju datoteka u arhivu. Moguće vrijednosti su: vrlo brzo, brzo, normalno, najbrže."
+
+msgid "Do not overwrite newer files"
+msgstr "Nemoj prepisati preko novih datoteka"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Ponovo stvori mape spremljene u arhivi"

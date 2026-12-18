@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the engine's integration tests share: a directory of the test's
+//! own, a tree of files laid out and read back, and archives opened and
+//! made with the engine's defaults.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use atomos_archive_manager_model::codec::Level;
+use atomos_archive_manager_model::control::{Control, Limits};
+use atomos_archive_manager_model::format::Format;
+use atomos_archive_manager_model::path::EntryPath;
+use atomos_archive_manager_model::reading::{self, Archive};
+use atomos_archive_manager_model::sources;
+use atomos_archive_manager_model::time::Utc;
+use atomos_archive_manager_model::writing;
+
+/// A directory of the test's own (§5d rule 31).
+pub(crate) fn scratch() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("archive-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+}
+
+/// What a test's failure says of an error: all of it.
+pub(crate) fn said(error: &dyn std::error::Error) -> String {
+    atomos_journal::said(error)
+}
+
+/// One thing in a tree: a file's content, a folder, or a link's target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Node {
+    /// A file and its content.
+    File(Vec<u8>),
+    /// A folder.
+    Folder,
+    /// A symbolic link and its target.
+    Link(Vec<u8>),
+}
+
+/// Lays `nodes` out under `root`: a name ending in `/` a folder, a target
+/// after `->` a link.
+pub(crate) fn lay_out(root: &Path, nodes: &[(&str, &str)]) {
+    for (name, content) in nodes {
+        let path = root.join(name.trim_end_matches('/'));
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        if name.ends_with('/') {
+            fs::create_dir_all(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        } else if let Some(target) = content.strip_prefix("-> ") {
+            std::os::unix::fs::symlink(target, &path)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        } else {
+            fs::write(&path, content).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+    }
+}
+
+/// Everything under `root`, by its path relative to `root`.
+pub(crate) fn tree(root: &Path) -> BTreeMap<String, Node> {
+    let mut found = BTreeMap::new();
+    walk(root, root, &mut found);
+    found
+}
+
+/// Adds what `folder` holds to `found`.
+fn walk(root: &Path, folder: &Path, found: &mut BTreeMap<String, Node>) {
+    let mut children: Vec<PathBuf> = fs::read_dir(folder)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .map(|child| child.map(|child| child.path()))
+        .collect::<Result<_, _>>()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    children.sort();
+    for child in children {
+        let name = child
+            .strip_prefix(root)
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .to_string_lossy()
+            .into_owned();
+        let metadata =
+            fs::symlink_metadata(&child).unwrap_or_else(|error| panic!("{}", said(&error)));
+        if metadata.file_type().is_symlink() {
+            let target = fs::read_link(&child).unwrap_or_else(|error| panic!("{}", said(&error)));
+            found.insert(name, Node::Link(target.as_os_str().as_bytes().to_vec()));
+        } else if metadata.is_dir() {
+            found.insert(name, Node::Folder);
+            walk(root, &child, found);
+        } else {
+            let content = fs::read(&child).unwrap_or_else(|error| panic!("{}", said(&error)));
+            found.insert(name, Node::File(content));
+        }
+    }
+}
+
+/// The permission bits of `path`.
+pub(crate) fn mode(path: &Path) -> u32 {
+    fs::symlink_metadata(path)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .permissions()
+        .mode()
+        & 0o7777
+}
+
+/// The archive at `path`, opened with the default limits.
+pub(crate) fn opened(path: &Path) -> Archive {
+    reading::open(path, &Limits::default(), &Control::new())
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
+}
+
+/// A new archive of `format` at `target` holding what `paths` hold, at the
+/// archive's root.
+pub(crate) fn created(target: &Path, format: Format, paths: &[PathBuf]) {
+    let additions = sources::gathered(
+        paths,
+        &EntryPath::root(),
+        &Limits::default(),
+        &Control::new(),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    writing::create(
+        target,
+        format,
+        Level::Fast,
+        &additions,
+        &Utc,
+        &Control::new(),
+    )
+    .unwrap_or_else(|error| panic!("{}: {}", target.display(), said(&error)));
+}
+
+/// An entry path, read with the default limits.
+pub(crate) fn entry_path(name: &str) -> EntryPath {
+    EntryPath::read(name.as_bytes(), &Limits::default())
+        .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+}

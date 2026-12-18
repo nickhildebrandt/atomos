@@ -1,0 +1,755 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-01-06 18:17+0200\n"
+"Last-Translator: Efstathios Iosifidis\n"
+"Language-Team: Ελληνικά <>\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "_Cancel"
+msgstr "Ακύ_ρωση"
+
+msgid "_Delete"
+msgstr "_Διαγραφή"
+
+msgid "_All files"
+msgstr "Ό_λα τα αρχεία"
+
+msgid "_Selected files"
+msgstr "Επι_λεγμένα αρχεία"
+
+msgid "_Files:"
+msgstr "Αρ_χεία:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Αποσυμπίεση"
+
+msgid "_Extract"
+msgstr "Αποσυ_μπίεση"
+
+msgid "Location"
+msgstr "Τοποθεσία"
+
+msgid "_Keep directory structure"
+msgstr "_Διατήρηση δομής καταλόγου"
+
+msgid "Do not _overwrite newer files"
+msgstr "Να μην αντι_καθιστώνται νεότερα αρχεία"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Νέο συμπιεσμένο αρχείο"
+
+msgid "C_reate"
+msgstr "_Δημιουργία"
+
+msgid "File"
+msgstr "Αρχείο"
+
+msgid "Extension"
+msgstr "Επέκταση"
+
+msgid "Properties"
+msgstr "Ιδιότητες"
+
+msgid "Last Modified"
+msgstr "Τελευταία τροποποίηση"
+
+msgid "Type"
+msgstr "Τύπος"
+
+msgid "Compressed Size"
+msgstr "Συμπιεσμένο μέγεθος"
+
+msgid "Uncompressed Size"
+msgstr "Μη συμπιεσμένο μέγεθος"
+
+msgid "Compression Ratio"
+msgstr "Αναλογία συμπίεσης"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Αριθμός αρχείων"
+
+msgid "_New Archive…"
+msgstr "_Νέο συμπιεσμένο αρχείο…"
+
+msgid "_Open…"
+msgstr "Άν_οιγμα…"
+
+msgid "_Save As…"
+msgstr "_Αποθήκευση ως…"
+
+msgid "_Test Integrity"
+msgstr "Δοκι_μή ακεραιότητας"
+
+msgid "_Properties"
+msgstr "_Ιδιότητες"
+
+msgid "View All _Files"
+msgstr "Προβολή ό_λων των αρχείων"
+
+msgid "View as a F_older"
+msgstr "Προβολή ως _φάκελος"
+
+msgid "Side_bar"
+msgstr "Πλευρική _στήλη"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Συντομεύσεις πληκτρολογίου"
+
+msgid "_Help"
+msgstr "_Βοήθεια"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Άνοιγμα"
+
+msgid "_Open With…"
+msgstr "Ά_νοιγμα με…"
+
+msgid "Open _Item Location"
+msgstr "Άνοιγμα τοποθεσίας _αντικειμένου"
+
+msgid "_Extract…"
+msgstr "_Αποσυμπίεση…"
+
+msgid "_Rename…"
+msgstr "_Μετονομασία…"
+
+msgid "Extract Files"
+msgstr "Αποσυμπίεση αρχείων"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Αποσυμπίεση…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Προσθήκη αρχείων"
+
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgid "Search"
+msgstr "Αναζήτηση"
+
+msgid "Back"
+msgstr "Πίσω"
+
+msgid "Forward"
+msgstr "Μπροστά"
+
+msgid "Up"
+msgstr "Πάνω"
+
+msgid "Home"
+msgstr "Προσωπικός φάκελος"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Τοποθεσία:"
+
+msgid "No Archive Opened"
+msgstr "Κανένα ανοικτό συμπιεσμένο αρχείο"
+
+msgid "Open an archive or create a new one."
+msgstr "Ανοίξτε ένα συμπιεσμένο αρχείο ή δημιουργήστε ένα νέο."
+
+msgid "New Archive"
+msgstr "Νέο συμπιεσμένο αρχείο"
+
+msgid "Folders"
+msgstr "Φάκελοι"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Όνομα"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Μέγεθος"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Τύπος"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Τροποποιήθηκε"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Τοποθεσία"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Διακοπή της λειτουργίας"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ελληνική μεταφραστική ομάδα GNOME\n"
+" Δημήτρης Σπίγγος\n"
+" Κώστας Παπαδήμας\n"
+" Κωνσταντίνος Κουράτορας\n"
+" Μαρία Θουκυδίδου\n"
+" Μαρία Μαυρίδου\n"
+" Ευστάθιος Ιωσηφίδης\n"
+"\n"
+"Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα"
+
+msgid "Archive Manager"
+msgstr "Διαχειριστής συμπιεσμένων αρχείων"
+
+msgid "Create and modify an archive"
+msgstr "Δημιουργία και τροποποίηση ενός συμπιεσμένου αρχείου"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Προσθήκη αρχείων στο καθορισμένο συμπιεσμένο αρχείο και έξοδος από το πρόγραμμα"
+
+msgid "ARCHIVE"
+msgstr "ΑΡΧΕΙΟ"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Προσθήκη αρχείων με ερώτηση για το όνομα του συμπιεσμένου αρχείου και έξοδος από το πρόγραμμα"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Αποσυμπίεση στον καθορισμένο φάκελο και έξοδος από το πρόγραμμα"
+
+msgid "FOLDER"
+msgstr "ΦΑΚΕΛΟΣ"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Προσθήκη αρχείων με ερώτηση για το φάκελο προορισμού και έξοδος από το πρόγραμμα"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Αποσυμπίεση του περιεχομένου στον φάκελο αρχειοθήκης και έξοδος από το πρόγραμμα"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Προεπιλεγμένος φάκελος που θα χρησιμοποιείται για τις εντολές «--add» και «--extract»"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Δημιουργία φακέλου προορισμού χωρίς ερώτηση επιβεβαίωσης"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Χρήση του συστήματος ειδοποιήσεων για την ενημέρωση ολοκλήρωσης της ενέργειας"
+
+msgid "Show version"
+msgstr "Προβολή έκδοσης"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Φόρτωση του «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Αποσυμπίεση των αρχείων από το «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Προσθήκη αρχείων στο «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Διαγραφή αρχείων από το «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Μετονομασία των αρχείων στο «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Aποθήκευση «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Δοκιμή του «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Δημιουργία του «%s»"
+
+msgid "Getting the file list"
+msgstr "Λήψη της λίστας αρχείου"
+
+msgid "Extraction completed successfully"
+msgstr "Η αποσυμπίεση ολοκληρώθηκε επιτυχώς"
+
+msgid "_Show the Files"
+msgstr "Προβολή των αρ_χείων"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "Το «%s» δημιουργήθηκε με επιτυχία"
+
+msgid "_Close"
+msgstr "_Κλείσιμο"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Αδυναμία ανοίγματος «%s»"
+
+msgid "Could not create the archive"
+msgstr "Αδυναμία δημιουργίας του συμπιεσμένου αρχείου"
+
+msgid "An error occurred while extracting files."
+msgstr "Δημιουργήθηκε σφάλμα κατά την αποσυμπίεση αρχείων."
+
+msgid "Could not add the files to the archive"
+msgstr "Αδυναμία προσθήκης αρχείων στο συμπιεσμένο αρχείο"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Δημιουργήθηκε σφάλμα κατά τη διαγραφή αρχείων από το συμπιεσμένο αρχείο."
+
+msgid "An error occurred while testing archive."
+msgstr "Δημιουργήθηκε σφάλμα κατά τη δοκιμή του συμπιεσμένου αρχείου."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Αδυναμία αποθήκευσης του συμπιεσμένου αρχείου «%s»"
+
+msgid "Could not rename the file"
+msgstr "Αδυναμία μετονομασίας του αρχείου"
+
+msgid "Could not rename the folder"
+msgstr "Αδυναμία μετονομασίας του φακέλου"
+
+msgid "Could not perform the operation"
+msgstr "Αδυναμία εκτέλεσης της λειτουργίας"
+
+msgid "Extraction not performed"
+msgstr "Δεν πραγματοποιήθηκε η αποσυμπίεση"
+
+msgid "Archive type not supported."
+msgstr "Δεν υποστηρίζεται ο τύπος αρχείου."
+
+msgid "This archive type cannot be modified"
+msgstr "Ο τύπος συμπιεσμένου αρχείου δε μπορεί να μετατραπεί"
+
+msgid "You can’t add an archive to itself."
+msgstr "Δεν μπορείτε να προσθέσετε ένα συμπιεσμένο αρχείο στον εαυτό του."
+
+msgid "You don’t have the right permissions."
+msgstr "Δεν έχετε τα απαραίτητα δικαιώματα."
+
+msgid "You have to specify an archive name."
+msgstr "Θα πρέπει να καθορίσετε ένα όνομα συμπιεσμένου αρχείου."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Δεν έχετε δικαιώματα να δημιουργήσετε ένα συμπιεσμένο αρχείο σε αυτόν το φάκελο"
+
+msgid "New name is void, please type a name."
+msgstr "Το νέο όνομα είναι κενό, παρακαλούμε πληκτρολογήστε ένα όνομα."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Το νέο όνομα είναι ίδιο με το παλιό, παρακαλούμε πληκτρολογήστε άλλο όνομα."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Το όνομα «%s» δεν είναι έγκυρο επειδή περιέχει τουλάχιστον έναν από τους ακόλουθους χαρακτήρες: %s, παρακαλούμε πληκτρολογήστε άλλο όνομα."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Ένα αρχείο με το όνομα «%s» υπάρχει ήδη.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Ένας φάκελος με το όνομα «%s» υπάρχει ήδη.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Παρακαλούμε χρησιμοποιήστε ένα διαφορετικό όνομα."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Υπάρχει ήδη αρχείο με το όνομα «%s». Θέλετε να αντικατασταθεί;"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Το αρχείο υπάρχει ήδη στο «%s». Η αντικατάσταση του θα αλλάξει τα περιεχόμενα του."
+
+msgid "_Replace"
+msgstr "Α_ντικατάσταση"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Αντικατάσταση αρχείου «%s»;"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Ένα άλλο αρχείο με το ίδιο όνομα υπάρχει ήδη στο «%s»."
+
+msgid "Replace _All"
+msgstr "Αντικατάσταση ό_λων"
+
+msgid "Replace _Nothing"
+msgstr "Να μην αντικατασταθεί _κανένα"
+
+msgid "_Skip"
+msgstr "Παράλει_ψη"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Ο φάκελος προορισμού «%s» δεν υπάρχει.\n"
+"\n"
+"Θέλετε να δημιουργηθεί;"
+
+msgid "Create _Folder"
+msgstr "Δημιουργία _φακέλου"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Αδυναμία δημιουργίας φακέλου προορισμού: %s."
+
+msgid "Test Result"
+msgstr "Αποτέλεσμα δοκιμής"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Μετονομασία"
+
+msgid "_New file name:"
+msgstr "_Νέο όνομα αρχείου:"
+
+msgid "_New folder name:"
+msgstr "_Νέο όνομα φακέλου:"
+
+msgid "_Rename"
+msgstr "_Μετονομασία"
+
+msgid "Save"
+msgstr "Αποθήκευση"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Άνοιγμα"
+
+msgid "All archives"
+msgstr "Όλα τα συμπιεσμένα αρχεία"
+
+msgid "All files"
+msgstr "Όλα τα αρχεία"
+
+msgid "Folder"
+msgstr "Φάκελος"
+
+msgid "[read only]"
+msgstr "[μόνο για ανάγνωση]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Παρουσιάστηκε ένα σφάλμα."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Προσθήκη"
+
+msgid "_Open the Archive"
+msgstr "Άν_οιγμα συμπιεσμένου αρχείου"
+
+msgid "Archive not found"
+msgstr "Δε βρέθηκε το αρχείο"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Εμφάνιση βοήθειας"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Συντομεύσεις πληκτρολογίου"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Κλείσιμο παραθύρου"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Έξοδος"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Συμπιεσμένο αρχείο"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Δημιουργία νέου συμπιεσμένου αρχείου"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Άνοιγμα συμπιεσμένου αρχείου"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Αποσυμπίεση αρχείων από το συμπιεσμένο αρχείο"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Προσθήκη αρχείων στο συμπιεσμένο αρχείο"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Αποθήκευση με άλλο όνομα"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Προβολή ιδιοτήτων συμπιεσμένου αρχείου"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Μετονομασία αρχείου ή φακέλου σε ένα συμπιεσμένο αρχείο"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Προβολή"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Εμφάνιση προβολής δέντρου των φακέλων μέσα στην πλευρική στήλη"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Προβολή του περιεχομένου ενός συμπιεσμένου αρχείου ως λίστα αρχείων"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Προβολή περιεχομένου ενός συμπιεσμένου αρχείου ως δομή φακέλου"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Ανανέωση"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Εστίαση στην τοποθεσία"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Κοινά"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Εύρεση"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Επιλογή όλων"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Αποεπιλογή όλων"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Διαγραφή αρχείων ή φακέλων από το συμπιεσμένο αρχείο"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;εξαγωγή;αποσυμπίεση;extract;unpack;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Ανοίξτε, τροποποιήστε και δημιουργήστε συμπιεσμένα αρχεία"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "αρχεία gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "αρχεία zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "αρχεία xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Πώς να ταξινομήσετε αρχεία"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Τι κριτήρια πρέπει να χρησιμοποιηθούν κατά την τακτοποίηση των αρχείων. Πιθανές τιμές: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Είδος ταξινόμησης"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Αν θα γίνει ταξινόμηση κατ' αύξουσα ή φθίνουσα κατεύθυνση. Πιθανές τιμές: ascending, descending."
+
+msgid "List Mode"
+msgstr "Λειτουργία λίστας"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Χρησιμοποιήστε το «all-files» για να προβάλετε όλα τα αρχεία σε μια ενιαία λίστα, χρησιμοποιήστε το «as-folder» για να περιηγηθείτε στο συμπιεσμένο αρχείο σαν σε φάκελο."
+
+msgid "Display type"
+msgstr "Εμφάνιση τύπου"
+
+msgid "Display the type column in the main window."
+msgstr "Εμφάνιση της στήλης τύπου στο κύριο παράθυρο."
+
+msgid "Display size"
+msgstr "Εμφάνιση μεγέθους"
+
+msgid "Display the size column in the main window."
+msgstr "Εμφάνιση της στήλης μεγέθους στο κύριο παράθυρο."
+
+msgid "Display time"
+msgstr "Εμφάνιση ώρας"
+
+msgid "Display the time column in the main window."
+msgstr "Εμφάνιση της στήλης ώρας στο κύριο παράθυρο."
+
+msgid "Display path"
+msgstr "Εμφάνιση διαδρομής"
+
+msgid "Display the path column in the main window."
+msgstr "Εμφάνιση της στήλης διαδρομής στο κύριο παράθυρο."
+
+msgid "Name column width"
+msgstr "Πλάτος στήλης ονόματος"
+
+msgid "The default width of the name column in the file list."
+msgstr "Το προεπιλεγμένο πλάτος της στήλης ονόματος της λίστας αρχείων."
+
+msgid "View the sidebar"
+msgstr "Προβολή της πλευρικής στήλης"
+
+msgid "Whether to display the sidebar."
+msgstr "Αν θα εμφανίζεται η πλευρική στήλη."
+
+msgid "Compression level"
+msgstr "Επίπεδο συμπίεσης"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Το επίπεδο συμπίεσης που θα χρησιμοποιηθεί κατά την προσθήκη αρχείων σε μια αρχειοθήκη. Πιθανές τιμές: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "Να μην αντικαθιστώνται νεότερα αρχεία"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Αναδημιουργία των φακέλων που είναι αποθηκευμένοι στο συμπιεσμένο αρχείο"

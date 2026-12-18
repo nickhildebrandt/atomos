@@ -1,0 +1,746 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2020-03-29 00:01+0300\n"
+"Last-Translator: Jwtiyar Nariman\n"
+"Language-Team: Kurdish (Sorani)\n"
+"Language: ckb\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Delete"
+msgstr "سڕینەوە"
+
+msgid "_Cancel"
+msgstr "_هەڵوەشاندنەوە"
+
+msgid "_Delete"
+msgstr "_سڕینەوە"
+
+msgid "_All files"
+msgstr "_هەموو پەڕگەکان"
+
+msgid "_Selected files"
+msgstr "_پەڕگە دیاریکراوەکان"
+
+msgid "_Files:"
+msgstr "_پەڕگەکان:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "دەرهێنان"
+
+msgid "_Extract"
+msgstr "_دەرهێنان"
+
+msgid "Location"
+msgstr "شوێن"
+
+msgid "_Keep directory structure"
+msgstr ""
+
+msgid "Do not _overwrite newer files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "_دروستی بکە"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "تایبەتمەندییەکان"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "_ئەرشیفی نوێ..."
+
+msgid "_Open…"
+msgstr "_بیکەرەوە..."
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr ""
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr ""
+
+msgid "View as a F_older"
+msgstr ""
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_یارمەتی"
+
+msgid "_About Archive Manager"
+msgstr "_دەربارەی ڕێکخەری ئەرشیف"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "کردنەوە"
+
+msgid "_Open With…"
+msgstr "_بیکەرەوە بەهۆی…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "_دەرهێنان…"
+
+msgid "_Rename…"
+msgstr "_ناولێنانەوە..."
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "زیادکردنی پەڕگەکان"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_شوێن:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "ئەرشیفی نوێ"
+
+msgid "Folders"
+msgstr "بوخچەکان"
+
+msgctxt "File"
+msgid "Name"
+msgstr "ناو"
+
+msgctxt "File"
+msgid "Size"
+msgstr "قەبارە"
+
+msgctxt "File"
+msgid "Type"
+msgstr "جۆر"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "دەستکاریکراوە"
+
+msgctxt "File"
+msgid "Location"
+msgstr "شوێن"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"‫Launchpad Contributions:\n"
+"  Aras\n"
+"  Jwtiyar Nariman"
+
+msgid "Archive Manager"
+msgstr "ڕێکخەری ئەرشیف"
+
+msgid "Create and modify an archive"
+msgstr "دروستکردن و دەستکاریکردنی ئەرشیف"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr ""
+
+msgid "ARCHIVE"
+msgstr "ARCHIVE"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr ""
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr ""
+
+msgid "FOLDER"
+msgstr "FOLDER"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr ""
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr ""
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "بوخچەی داواکراو درووستبکە بێ داواکردنی دڵنیابوونەوە"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr ""
+
+msgid "Show version"
+msgstr "وەشان پیشان بدە"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "باکردنی “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "دەرهێنانی پەڕگە لە “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "زیادکردنی پەڕگە بۆ “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "سڕینەوەی پەڕگە لە “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "ناولێنانی پەڕگەکان لەناو “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "پاشەکەوتکردنی “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "تاقیکردنەوەی “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "دروستکردنی “%s”"
+
+msgid "Getting the file list"
+msgstr "هێنانی لیستەی پەڕگە"
+
+msgid "Extraction completed successfully"
+msgstr "دەرهێنان بەسەرکەوتووی تەواو بوو"
+
+msgid "_Show the Files"
+msgstr "_پەڕگەکان پیشانبدە"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s” بەسەرکەوتووی درووستکرا"
+
+msgid "_Close"
+msgstr "_داخستن"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "ناتوانرێت “%s”  بکرێتەوە"
+
+msgid "Could not create the archive"
+msgstr "نەتوان ئەرشیف درووست بکرێت"
+
+msgid "An error occurred while extracting files."
+msgstr "هەڵەیەک ڕوویدا لە کاتی دەرهێنانی پەڕگەکان."
+
+msgid "Could not add the files to the archive"
+msgstr "نەتوانرا پەڕگەکان بخرێتە سەر ئەرشیف"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "هەڵەیەک ڕوویدا لە کاتی سڕینەوەی پەڕگە لەناو ئەرشیف."
+
+msgid "An error occurred while testing archive."
+msgstr "هەڵەیەک ڕوویدا لە کاتی تاقیکردنەوەی ئەرشیف."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "نەتوانرا ئەرشیف پاشەکەوتبکرێت “%s”"
+
+msgid "Could not rename the file"
+msgstr "نەتوانرا پەڕگە ناوبنرێت"
+
+msgid "Could not rename the folder"
+msgstr "نەتوانرا ئەم بوخچە ناوبنرێت"
+
+msgid "Could not perform the operation"
+msgstr "ئەم کارە ناتوانرێت ئەنجام بدرێت"
+
+msgid "Extraction not performed"
+msgstr "دەرهێنان جێبەجێنەکرا"
+
+msgid "Archive type not supported."
+msgstr "جۆری ئەرشیف پشتگیرنەکراوە."
+
+msgid "This archive type cannot be modified"
+msgstr "ئەم جۆرە ئەرشیفە دەستکاری ناکرێت"
+
+msgid "You can’t add an archive to itself."
+msgstr "ناتوانیت ئەرشیف بکەیتە ناو خۆیەوە."
+
+msgid "You don’t have the right permissions."
+msgstr "تۆ دەسەڵاتی پێویستت نیە."
+
+msgid "You have to specify an archive name."
+msgstr "پێویستە ناوی ئەرشیف دیاریبکەیت."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "دەسەڵاتی پێویستت نیە بۆ دروستکردنی ئەرشیف لەم بوخچەیەدا"
+
+msgid "New name is void, please type a name."
+msgstr "ناوی نوێ بەتاڵە، تکایە ناوێک بنووسە."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "ناوەکە وەکو ناوە کۆنەکەیە، تکایە ناوێکی تر بنووسە."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"پەڕگە بە ناوی “%s” پێشترهەبووە.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"بوخچە بە ناوی “%s” پێشترهەبووە.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "تکایە ناوێکی جیاواز بنووسە."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr "_جێگرتنەوە"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "جێگۆڕکێی پەڕگەی “%s”؟"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr "جێگۆڕکردنی_هەموو"
+
+msgid "Replace _Nothing"
+msgstr "جێگۆڕکێی_هیچ"
+
+msgid "_Skip"
+msgstr "_پەڕاندن"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "بوخچە_دروستبکە"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "نەتوانرا بوخچە دروستبکرێت: %s."
+
+msgid "Test Result"
+msgstr "ئەنجامی تاقیکردنەوە"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "ناولێنان"
+
+msgid "_New file name:"
+msgstr "_ناوی پەڕگەی نوێ:"
+
+msgid "_New folder name:"
+msgstr "_ناوی بوخچەی نوێ:"
+
+msgid "_Rename"
+msgstr "_ناوگۆڕین"
+
+msgid "Save"
+msgstr "پاشەکەوتکردن"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "کردنەوە"
+
+msgid "All archives"
+msgstr "هەموو ئەرشیفەکان"
+
+msgid "All files"
+msgstr "هەموو پەڕگەکان"
+
+msgid "Folder"
+msgstr "بوخچە"
+
+msgid "[read only]"
+msgstr "[read only]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "هەڵەیەک ڕوویدا."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_ئەرشیف بکەرەوە"
+
+msgid "Archive not found"
+msgstr "ئەرشیف نەدۆزرایەوە"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "کردنەوە، دەستکاری و دروستکردنی پەڕگەی ئەرشیفی پەستێنراو"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "ڕێکخەری ئەرشیف پشتگییری چەند جۆرێکی زۆری پەڕگەی ئەرشیفی وەک:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "ئەرشیفی gzip  (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "ئەرشیفی  (.zip)zip"
+
+msgid "xz archives (.tar.xz)"
+msgstr "ئەرشیفی xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "چۆنیەتی ڕیزکردنی پەڕگەکان"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "پەڕگەکان لەسەر چ پێوانەیەک ڕیز بکرێن. بۆی هەیە لەسەر یەکێک لەم سیفاتانەی پەڕگە بتوانرێ پەڕگەکان ڕیز ببن: ناو، قەبارە، جۆر، کات، ڕێڕەو"
+
+msgid "Sort type"
+msgstr "جۆری ڕیزکردن"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr ""
+
+msgid "List Mode"
+msgstr "دۆخی لیستە"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "جۆری پیشاندان"
+
+msgid "Display the type column in the main window."
+msgstr "جۆرە ستوونەکان لە پەنجەرەی سەرەکی پیشان بدات."
+
+msgid "Display size"
+msgstr "قەبارەی پیشاندان"
+
+msgid "Display the size column in the main window."
+msgstr ""
+
+msgid "Display time"
+msgstr "کاتی پیشاندان"
+
+msgid "Display the time column in the main window."
+msgstr ""
+
+msgid "Display path"
+msgstr "ڕێڕەوی پیشاندان"
+
+msgid "Display the path column in the main window."
+msgstr ""
+
+msgid "Name column width"
+msgstr "پانی ئەستوونی ناو"
+
+msgid "The default width of the name column in the file list."
+msgstr ""
+
+msgid "View the sidebar"
+msgstr "لاتوڵ ببینە"
+
+msgid "Whether to display the sidebar."
+msgstr "چ کاتێک لاتوڵ پیشانبدرێت."
+
+msgid "Compression level"
+msgstr "ئاستی پەستان"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr ""
+
+msgid "Do not overwrite newer files"
+msgstr "پەڕگە نوێیەکان جێگۆڕکێ پێمەکە"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "ئەو بوخچانە دروست بکەرەوە کە هەڵگیراون لە ئەرشیف"

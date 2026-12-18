@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- File Roller 44.8's new archive dialog, src/ui/new-archive-dialog.ui and -->
+<!-- src/fr-new-archive-dialog.c, without its encryption and volume rows (the porting -->
+<!-- specification, D3 and D4). -->
+<interface domain="atomos-archive-manager">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosArchiveManagerNewArchive" parent="AdwDialog">
+    <property name="title" translatable="yes" context="Window title">New Archive</property>
+    <property name="content-width">440</property>
+    <property name="default-widget">create_button</property>
+    <property name="focus-widget">name_row</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <property name="show-start-title-buttons">false</property>
+            <property name="show-end-title-buttons">false</property>
+            <child type="start">
+              <object class="GtkButton">
+                <property name="label" translatable="yes">_Cancel</property>
+                <property name="use-underline">true</property>
+                <signal name="clicked" handler="cancelled" swapped="true"/>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="create_button">
+                <property name="label" translatable="yes">C_reate</property>
+                <property name="use-underline">true</property>
+                <signal name="clicked" handler="chosen" swapped="true"/>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwEntryRow" id="name_row">
+                    <property name="title" translatable="yes">File</property>
+                    <property name="activates-default">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwComboRow" id="extension_row">
+                    <property name="title" translatable="yes">Extension</property>
+                    <property name="model">
+                      <object class="GtkStringList" id="extensions"/>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="location_row">
+                    <property name="title" translatable="yes">Location</property>
+                    <property name="activatable">true</property>
+                    <signal name="activated" handler="choose_folder" swapped="true"/>
+                    <child type="suffix">
+                      <object class="GtkImage">
+                        <property name="icon-name">folder-open-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

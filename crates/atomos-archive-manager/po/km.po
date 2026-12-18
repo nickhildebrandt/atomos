@@ -1,0 +1,735 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2012-02-24 15:50+0700\n"
+"Last-Translator: Seng Sutha\n"
+"Language-Team: Khmer\n"
+"Language: km\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Delete"
+msgstr "លុប"
+
+msgid "_Cancel"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "_All files"
+msgstr "ឯកសារ​ទាំងអស់"
+
+msgid "_Selected files"
+msgstr "ឯកសារ​ដែល​បាន​ជ្រើស"
+
+msgid "_Files:"
+msgstr "ឯកសារ ៖"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr ""
+
+msgid "_Extract"
+msgstr "ស្រង់​ចេញ"
+
+msgid "Location"
+msgstr "ទីតាំង"
+
+msgid "_Keep directory structure"
+msgstr ""
+
+msgid "Do not _overwrite newer files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "បង្កើត"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr ""
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr ""
+
+msgid "_Open…"
+msgstr ""
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "សាកល្បង​ភាព​ត្រឹមត្រូវ"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "មើល​ថត​ទាំងអស់"
+
+msgid "View as a F_older"
+msgstr "មើល​ថត"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "ជំនួយ"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr ""
+
+msgid "_Open With…"
+msgstr "បើក​ជាមួយ…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "ស្រង់ចេញ…"
+
+msgid "_Rename…"
+msgstr "ប្ដូរ​ឈ្មោះ…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "ទីតាំង ៖"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr ""
+
+msgid "Folders"
+msgstr "ថត"
+
+msgctxt "File"
+msgid "Name"
+msgstr "ឈ្មោះ"
+
+msgctxt "File"
+msgid "Size"
+msgstr "ទំហំ"
+
+msgctxt "File"
+msgid "Type"
+msgstr "ប្រភេទ"
+
+msgctxt "File"
+msgid "Modified"
+msgstr ""
+
+msgctxt "File"
+msgid "Location"
+msgstr "ទីតាំង"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ខឹម សុខែម, ម៉ន ម៉េត, សេង សុត្ថា, ចាន់ សម្បត្តិរតនៈ, សុខ សុភា"
+
+msgid "Archive Manager"
+msgstr "កម្មវិធី​គ្រប់គ្រង​ប័ណ្ណសារ"
+
+msgid "Create and modify an archive"
+msgstr "បង្កើត និង​កែប្រែ​ប័ណ្ណសារ"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "បន្ថែម​ឯកសារ​ទៅកាន់​ប័ណ្ណសារ​​ដែល​បាន​បញ្ជាក់ ហើយ​បោះបង់​កម្មវិធី"
+
+msgid "ARCHIVE"
+msgstr "ប័ណ្ណសារ"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "បន្ថែម​ឯកសារ​ដែល​​សួរ​រក​ឈ្មោះ​ប័ណ្ណសារ​ ហើយ​បោះបង់​កម្មវិធី"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "ស្រង់​ប័ណ្ណសារ​ទៅកាន់​ថត​ដែល​បាន​បញ្ជាក់ ហើយ​បោះបង់​កម្មវិធី"
+
+msgid "FOLDER"
+msgstr "ថត"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "ស្រង់​ប័ណ្ណសារ​ដែល​បាន​សួររក​ថត​ទិសដៅ​ចេញ ហើយ​បោះបង់​កម្មវិធី"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "ស្រង់​មាតិកា​របស់​ប័ណ្ណសារ​នៅ​ក្នុង​ថត​ប័ណ្ណសារ​ចេញ ហើយ​បោះបង់​កម្មវិធី"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "បង្កើត​ថត​ទិសដៅ​ដោយ​មិន​ចាំបាច់​សួរ​រក​ការ​អះអាង"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr ""
+
+msgid "Show version"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr ""
+
+msgid "Getting the file list"
+msgstr "ទទួល​បញ្ជី​ឯកសារ"
+
+msgid "Extraction completed successfully"
+msgstr "ការ​ស្រង់​ចេញ​បាន​បញ្ចប់​ដោយ​ជោគជ័យ"
+
+msgid "_Show the Files"
+msgstr "បង្ហាញ​ឯកសារ"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr ""
+
+msgid "Could not create the archive"
+msgstr "មិន​អាច​បង្កើត​ប័ណ្ណសារ​បាន​ទេ"
+
+msgid "An error occurred while extracting files."
+msgstr "កំហុស​បាន​កើត​ឡើង ខណៈ​ពេល​ស្រង់​ឯកសារ​ចេញ ។"
+
+msgid "Could not add the files to the archive"
+msgstr "មិន​អាច​បន្ថែម​ឯកសារ​ទៅកាន់​ប័ណ្ណសារ​បាន​ទេ"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "កំហុស​បាន​កើតឡើង ខណៈ​ពេល​លុប​ឯកសារ​ពី​ប័ណ្ណសារ ។"
+
+msgid "An error occurred while testing archive."
+msgstr "កំហុស​បាន​កើត​ឡើង ខណៈ​ពេល​សាកល្បង​ប័ណ្ណសារ ។"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr ""
+
+msgid "Could not rename the file"
+msgstr "មិន​អាច​ប្ដូរ​ឈ្មោះ​ឯកសារ​បាន​ទេ"
+
+msgid "Could not rename the folder"
+msgstr "មិន​អាច​ប្ដូរ​ឈ្មោះ​ថត​បាន​ទេ"
+
+msgid "Could not perform the operation"
+msgstr "មិន​អាច​ប្រតិបត្តិ​បាន​ទេ"
+
+msgid "Extraction not performed"
+msgstr "មិន​បាន​ប្រតិបត្តិ​ការស្រង់ចេញ"
+
+msgid "Archive type not supported."
+msgstr "ប្រភេទ​ប័ណ្ណសារ​មិន​បាន​គាំទ្រ ។"
+
+msgid "This archive type cannot be modified"
+msgstr "មិន​អាច​បញ្ជាក់​ប្រភេទ​​ប័ណ្ណសារ​នេះ​បាន​ទេ"
+
+msgid "You can’t add an archive to itself."
+msgstr ""
+
+msgid "You don’t have the right permissions."
+msgstr ""
+
+msgid "You have to specify an archive name."
+msgstr "អ្នក​ត្រូវ​បញ្ជាក់​​ឈ្មោះ​ប័ណ្ណសារ ។"
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr ""
+
+msgid "New name is void, please type a name."
+msgstr "គ្មាន​ឈ្មោះ​ថ្មី​ឡើយ សូម​វា​ឈ្មោះ ។"
+
+msgid "New name is the same as old one, please type other name."
+msgstr "ឈ្មោះ​ថ្មី​គឺ​ដូច​ជា​ឈ្មោះ​ចាស់ សូម​វាយ​ឈ្មោះ​ផ្សេង​ទៀត ។"
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "Please use a different name."
+msgstr "សូម​ប្រើ​ឈ្មោះ​ផ្សេង​ទៀត ។"
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr ""
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "បង្កើត​ថត"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "មិន​អាច​បង្កើត​ថត​ទិសដៅ​ ៖ %s ។"
+
+msgid "Test Result"
+msgstr "លទ្ធផល​​​សាកល្បង"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "ប្ដូរ​ឈ្មោះ"
+
+msgid "_New file name:"
+msgstr "ឈ្មោះ​ថត​ថ្មី ៖"
+
+msgid "_New folder name:"
+msgstr "ឈ្មោះ​ថត​ថ្មី ៖"
+
+msgid "_Rename"
+msgstr "ប្ដូរឈ្មោះ"
+
+msgid "Save"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Open"
+msgstr ""
+
+msgid "All archives"
+msgstr "ប័ណ្ណសារ​ទាំងអស់"
+
+msgid "All files"
+msgstr "ឯកសារ​ទាំងអស់"
+
+msgid "Folder"
+msgstr "ថត"
+
+msgid "[read only]"
+msgstr "[បាន​តែអាន]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "កំហុស​មួយ​បាន​កើត​ឡើង ។"
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "បើក​ប័ណ្ណសារ"
+
+msgid "Archive not found"
+msgstr "រក​មិន​ឃើញ​ប័ណ្ណសារ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr ""
+
+msgid "Open, modify and create compressed archive files"
+msgstr ""
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr ""
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr ""
+
+msgid "xz archives (.tar.xz)"
+msgstr ""
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "របៀប​តម្រៀប​ឯកសារ"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "តើ​លក្ខណវិនិច្ឆ័យ​អ្វី​ដែល​ត្រូវ​បាន​ប្រើ​​ក្នុង​ការ​រៀបចំ​ឯកសារ ។ តម្លៃ​ដែល​មាន ៖ ឈ្មោះ ទំហំ ប្រភេទ ពេលវេលា ផ្លូវ ។"
+
+msgid "Sort type"
+msgstr "តម្រៀប​ប្រភេទ"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "ថា​តើ​ត្រូវ​តម្រៀប​នៅ​ក្នុង​ទិស​ឡើង ឬ​ទិស​ចុះ ។ តម្លៃ​ដែល​មាន លំដាប់​ឡើង លំដាប់​ចុះ ។"
+
+msgid "List Mode"
+msgstr "របៀប​រាយ​ជា​បញ្ជី"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "បង្ហាញ​ប្រភេទ"
+
+msgid "Display the type column in the main window."
+msgstr "បង្ហាញ​ជួរឈរ​ប្រភេទ​នៅ​ក្នុង​បង្អួច​មេ ។"
+
+msgid "Display size"
+msgstr "បង្ហាញ​ទំហំ"
+
+msgid "Display the size column in the main window."
+msgstr "បង្ហាញ​ជួរឈរ​ទំហំ​នៅ​ក្នុង​បង្អួច​មេ ។"
+
+msgid "Display time"
+msgstr "បង្ហាញ​ពេលវេលា"
+
+msgid "Display the time column in the main window."
+msgstr "បង្ហាញ​ជួរឈរ​ពេលវេលា​នៅ​ក្នុង​បង្អួច​មេ ។"
+
+msgid "Display path"
+msgstr "បង្ហាញ​ផ្លូវ"
+
+msgid "Display the path column in the main window."
+msgstr "បង្ហាញ​ជួរឈរ​ផ្លូវ​នៅ​ក្នុង​បង្អួច​មេ ។"
+
+msgid "Name column width"
+msgstr "ទទឹង​ជួរឈរ​ឈ្មោះ"
+
+msgid "The default width of the name column in the file list."
+msgstr ""
+
+msgid "View the sidebar"
+msgstr ""
+
+msgid "Whether to display the sidebar."
+msgstr ""
+
+msgid "Compression level"
+msgstr "កម្រិត​ការ​បង្ហាប់"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "កម្រិត​បង្ហាប់ ត្រូវ​បាន​ប្រើ​នៅ​ពេល​បន្ថែម​ឯកសារ​ទៅកាន់​ប័ណ្ណសារ ។ តម្លៃ​ដែល​អាច​ប្រើ​បាន ៖ លឿន​ខ្លាំង លឿន ធម្មតា អតិបរមា ។"
+
+msgid "Do not overwrite newer files"
+msgstr "កុំ​សរសេរ​ជាន់​លើ​ឯកសារ​ដែល​ថ្មី​ជាង"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "បង្កើត​ថត​ដែល​បាន​ស្ដារ​នៅ​ក្នុង​ប័ណ្ណសារ​ឡើងវិញ"

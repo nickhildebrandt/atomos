@@ -1,0 +1,97 @@
+Dialog AtomosArchiveManagerExtractDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group AdwPreferencesPage [described]
+              Generic GtkScrolledWindow
+                Generic GtkViewport
+                  Group AdwClamp
+                    Generic GtkBox
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Location" [named]
+                                    Label GtkLabel "<scratch>" [named]
+                                  Generic GtkBox
+                                    Presentation GtkImage
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Radio GtkCheckButton [named] [described]
+                                      Generic GtkBuiltinIcon
+                                  Generic GtkBox
+                                    Label GtkLabel "_All files" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Radio GtkCheckButton [named] [described]
+                                      Generic GtkBuiltinIcon
+                                  Generic GtkBox
+                                    Label GtkLabel "_Selected files" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Radio GtkCheckButton [named] [described]
+                                      Generic GtkBuiltinIcon
+                                  Generic GtkBox
+                                    Label GtkLabel "_Files:" [named]
+                                  Generic GtkBox
+                                    TextBox GtkEntry "" [named]
+                                      None GtkText ""
+                                        Label GtkLabel "*.txt; *.md" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              Switch AdwSwitchRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "_Keep directory structure" [named]
+                                  Generic GtkBox
+                                    Switch GtkSwitch [named] [described]
+                                      None GtkImage
+                                      None GtkImage
+                                      None GtkGizmo
+                              Switch AdwSwitchRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Do not _overwrite newer files" [named]
+                                  Generic GtkBox
+                                    Switch GtkSwitch [named] [described]
+                                      None GtkImage
+                                      None GtkImage
+                                      None GtkGizmo
+                Scrollbar GtkScrollbar
+                  Generic GtkRange
+                    None GtkGizmo
+                      Generic GtkGizmo
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton "_Cancel" [named]
+                              Label GtkLabel "_Cancel" [named]
+                        Generic AdwBin
+                          Label GtkLabel "Extract" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton "_Extract" [named]
+                              Label GtkLabel "_Extract" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

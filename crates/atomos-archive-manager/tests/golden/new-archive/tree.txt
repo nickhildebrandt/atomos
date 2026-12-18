@@ -1,0 +1,59 @@
+Dialog AtomosArchiveManagerNewArchive [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group AdwPreferencesPage [described]
+              Generic GtkScrolledWindow
+                Generic GtkViewport
+                  Group AdwClamp
+                    Generic GtkBox
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwEntryRow "New Archive" [named]
+                                Generic GtkBox
+                                  Generic AdwGizmo
+                                    Label GtkLabel "File" [named]
+                                    Label GtkLabel "File" [named]
+                                    TextBox GtkText "New Archive" [named]
+                              ComboBox AdwComboRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Extension" [named]
+                                  Generic GtkBox
+                                    List GtkListView
+                                      ListItem GtkListItemWidget
+                                        Generic GtkBox
+                                          Label GtkLabel ".tar.gz" [named]
+                                    Generic GtkBox
+                                      Presentation GtkImage
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Location" [named]
+                                    Label GtkLabel "<scratch>" [named]
+                                  Generic GtkBox
+                                    Presentation GtkImage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton "_Cancel" [named]
+                              Label GtkLabel "_Cancel" [named]
+                        Generic AdwBin
+                          Label GtkLabel "New Archive" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton "C_reate" [named]
+                              Label GtkLabel "C_reate" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

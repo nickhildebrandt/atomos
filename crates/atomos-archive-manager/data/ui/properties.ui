@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- File Roller 44.8's properties dialog, src/ui/properties.ui and src/dlg-prop.c. -->
+<interface domain="atomos-archive-manager">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosArchiveManagerProperties" parent="AdwDialog">
+    <property name="title" translatable="yes">Properties</property>
+    <property name="content-width">500</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <style>
+              <class name="flat"/>
+            </style>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup" id="file_group">
+                <child>
+                  <object class="AdwActionRow" id="location_row">
+                    <property name="title" translatable="yes">Location</property>
+                    <property name="activatable">true</property>
+                    <signal name="activated" handler="open_location" swapped="true"/>
+                    <child type="suffix">
+                      <object class="GtkImage">
+                        <property name="icon-name">folder-open-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="date_row">
+                    <property name="title" translatable="yes">Last Modified</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="type_row">
+                    <property name="title" translatable="yes">Type</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwActionRow" id="size_row">
+                    <property name="title" translatable="yes">Compressed Size</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="uncompressed_row">
+                    <property name="title" translatable="yes">Uncompressed Size</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="ratio_row">
+                    <property name="title" translatable="yes">Compression Ratio</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="count_row">
+                    <property name="title" translatable="yes" context="properties dialog">Number of Files</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

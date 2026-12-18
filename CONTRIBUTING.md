@@ -505,6 +505,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
+| `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
+| `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -1778,6 +1780,7 @@ asking is mandatory:
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate` and `dig` against its zone server — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, vendored with its checksums ([decision 0046](docs/decisions/0046-cyclonedx-only.md)) — every document a build writes, and a broken one refused |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
+| An archive the Archive Manager writes, and one GNU tar writes for it to read ([decision 0114](docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md)) | GNU `tar` and Info-ZIP's `unzip` extract what the engine writes — `unzip -t` checks every CRC-32 — to the tree it was made from, and the engine extracts GNU and pax archives `tar` writes to theirs; Debian's, pinned (decision 0077) |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds

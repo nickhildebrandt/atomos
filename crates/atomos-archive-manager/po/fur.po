@@ -1,0 +1,748 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2022-09-28 12:39+0200\n"
+"Last-Translator: Fabio Tomat\n"
+"Language-Team: Friulian\n"
+"Language: fur\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Elimine"
+
+msgid "_Cancel"
+msgstr "_Anule"
+
+msgid "_Delete"
+msgstr "_Elimine"
+
+msgid "_All files"
+msgstr "_Ducj i file"
+
+msgid "_Selected files"
+msgstr "File _selezionâts"
+
+msgid "_Files:"
+msgstr "_File:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Tire fûr"
+
+msgid "_Extract"
+msgstr "Tir_e fûr"
+
+msgid "Location"
+msgstr "Posizion"
+
+msgid "_Keep directory structure"
+msgstr "_Ten la struture de cartele"
+
+msgid "Do not _overwrite newer files"
+msgstr "No sta scrivi pars_ore dai file plui gnûfs"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "C_ree"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Propietâts"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "_Gnûf Archivi…"
+
+msgid "_Open…"
+msgstr "_Vierç…"
+
+msgid "_Save As…"
+msgstr "_Salve Come…"
+
+msgid "_Test Integrity"
+msgstr "Prove la in_tegritât"
+
+msgid "_Properties"
+msgstr "_Propietâts"
+
+msgid "View All _Files"
+msgstr "Viôt ducj i _file"
+
+msgid "View as a F_older"
+msgstr "Viôt c_ome une cartele"
+
+msgid "Side_bar"
+msgstr "Ricuadri _laterâl"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Scurtis di _tastiere"
+
+msgid "_Help"
+msgstr "_Jutori"
+
+msgid "_About Archive Manager"
+msgstr "_Informazions su Gjestôr di archivis"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Vierç"
+
+msgid "_Open With…"
+msgstr "_Vierç cun…"
+
+msgid "Open _Item Location"
+msgstr "Vierç posizion e_lement"
+
+msgid "_Extract…"
+msgstr "Tir_e fûr…"
+
+msgid "_Rename…"
+msgstr "_Cambie non…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Zonte file"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Posizion:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Gnûf Archivi"
+
+msgid "Folders"
+msgstr "Cartelis"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Non"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Dimension"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Gjenar"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Modificât"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Posizion"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Ferme la operazion"
+
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis tastiere"
+
+msgid "translator-credits"
+msgstr ""
+"Andrea Decorte\n"
+"Fabio Tomat"
+
+msgid "Archive Manager"
+msgstr "Gjestôr di archivis"
+
+msgid "Create and modify an archive"
+msgstr "Cree e modifiche un archivi"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Zonte file tal archivi specificât e siere il program"
+
+msgid "ARCHIVE"
+msgstr "ARCHIVI"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Zonte i file domandant il non dal archivi e siere il program"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Tire fûr i file inte cartele specificade e siere il program"
+
+msgid "FOLDER"
+msgstr "CARTELE"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Tire fûr i file domandant la cartele di destinazion e siere il program"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Tire fûr i file inte cartele specificade e siere il program"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Cartele predefinide di doprâ pai comants “--add” e “--extract”"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Cree cartele di destinazion cence domandâ conferme"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Dopre lis notifichis di sisteme par notificâ la fin de operazion"
+
+msgid "Show version"
+msgstr "Mostre version"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Daûr a cjariâ “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Daûr a tirâ fûr i file dal archivi “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Daûr a zontâ i file tal archivi “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Daûr a eliminâ i file dal archivi “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Daûr a cambiâ i nons dai file in “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Daûr a salvâ “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Verifiche di “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Daûr a creâ “%s”"
+
+msgid "Getting the file list"
+msgstr "Daûr a recuperâ la liste dai file"
+
+msgid "Extraction completed successfully"
+msgstr "Operazion di estrazion lade a bon fin"
+
+msgid "_Show the Files"
+msgstr "_Mostre i File"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "Creazion di “%s” lade a bon fin"
+
+msgid "_Close"
+msgstr "_Siere"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Impussibil vierzi “%s”"
+
+msgid "Could not create the archive"
+msgstr "No si pues creâ l'archivi"
+
+msgid "An error occurred while extracting files."
+msgstr "Al è vignût fûr un erôr dilunc la estrazion dai file."
+
+msgid "Could not add the files to the archive"
+msgstr "No si pues zontâ i file tal archivi"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Al è vignût fûr un erôr dilunc la eliminazion dai file dal archivi."
+
+msgid "An error occurred while testing archive."
+msgstr "Al è vignût fûr un erôr dilunc la prove dal archivi."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Impussibil salvâ l'archivi “%s”"
+
+msgid "Could not rename the file"
+msgstr "No si pues cambiâ non al file"
+
+msgid "Could not rename the folder"
+msgstr "No si pues cambiâ non ae cartele"
+
+msgid "Could not perform the operation"
+msgstr "No si pues eseguî la operazion"
+
+msgid "Extraction not performed"
+msgstr "Estrazion no eseguide"
+
+msgid "Archive type not supported."
+msgstr "Gjenar di archivi no supuartât."
+
+msgid "This archive type cannot be modified"
+msgstr "Chest gjenar di archivi no si pues modificâ"
+
+msgid "You can’t add an archive to itself."
+msgstr "No si pues zontâ un archivi a se stes."
+
+msgid "You don’t have the right permissions."
+msgstr "No si à i permès juscj."
+
+msgid "You have to specify an archive name."
+msgstr "Tu scugnis specificâ un non pal archivi."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "No si à i permès che a coventin par creâ un archivi in cheste cartele"
+
+msgid "New name is void, please type a name."
+msgstr "Il gnûf non al è vueit, par plasê scrîf un non."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Il non gnûf al è compagn dal vecjo, par plasê scrîf un altri non."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Il non “%s” nol è valit parcè che al à dentri almancul un di chescj caratars: %s, par plasê scrîf un altri non."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Un file clamât “%s” al esist za.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Une cartele clamade “%s” e esist za.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Dopre par plasê un non diviers."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Un file clamât “%s” al esist za.  Sostituîlu?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Il file al esist za in “%s”. Sostituîlu al significhe sorescrivi il so contignût."
+
+msgid "_Replace"
+msgstr "_Sostituìs"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Sostituî file “%s”?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Un altri file cul stes non al esist za in “%s”."
+
+msgid "Replace _All"
+msgstr "Sostituìs _Ducj"
+
+msgid "Replace _Nothing"
+msgstr "No sta sostituî _nuie"
+
+msgid "_Skip"
+msgstr "_Salte"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"La cartele di destinazion “%s” no esist.\n"
+"\n"
+"Creâle?"
+
+msgid "Create _Folder"
+msgstr "Cree carte_le"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "No si pues creâ la cartele di destinazion: %s."
+
+msgid "Test Result"
+msgstr "Risultâts de prove"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Cambie non"
+
+msgid "_New file name:"
+msgstr "_Gnûf non dal file:"
+
+msgid "_New folder name:"
+msgstr "_Gnûf non de cartele:"
+
+msgid "_Rename"
+msgstr "_Cambie non"
+
+msgid "Save"
+msgstr "Salve"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Vierç"
+
+msgid "All archives"
+msgstr "Ducj i archivis"
+
+msgid "All files"
+msgstr "Ducj i file"
+
+msgid "Folder"
+msgstr "Cartele"
+
+msgid "[read only]"
+msgstr "[dome leture]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Si è presentât un erôr."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Vierç l'archivi"
+
+msgid "Archive not found"
+msgstr "Archivi no cjatât"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Archivi"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Cree un gnûf archivi"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Vierç un archivi"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Salve cuntun altri non"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Viôt lis proprietâts dal archivi"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Cambie non a un file o une cartele intun archivi"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Viodude"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Mostre la viodude a arbul des cartelis intal ricuadri laterâl"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Viôt il contignût di un archivi come une liste di file"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Viôt il contignût di un archivi come une struture di cartelis"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Inzorne"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Comun"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Cjate"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Selezione dut"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Deselezione dut"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Elimine i file o lis cartelis di un archivi"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Vierç, modifiche e cree archivis comprimûts di file"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "Gjestôr di archivis al supuarte une largje schirie di formâts, dai cuai:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "archivis gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "archivis zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "archivis xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Ce mût ordenâ i file"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Ce criteri doprâ par organizâ i file. I valôrs pussibii a son: non, dimension, gjenar, timp, percors."
+
+msgid "Sort type"
+msgstr "Mût di ordin"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Specifiche se doprâ un ordin a cressi o a lâ jù. Valôrs pussibii: ascending, descending."
+
+msgid "List Mode"
+msgstr "Modalitât liste"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Dopre “all-files” par viodi ducj i file intal archivi, intune liste ugnule; dopre “as-folder” par esplorâ l'archivi come une cartele."
+
+msgid "Display type"
+msgstr "Mostre il gjenar"
+
+msgid "Display the type column in the main window."
+msgstr "Mostre la colone dal gjenar intal barcon principâl."
+
+msgid "Display size"
+msgstr "Mostre dimension"
+
+msgid "Display the size column in the main window."
+msgstr "Mostre la colone de dimension intal barcon principâl."
+
+msgid "Display time"
+msgstr "Mostre Timp"
+
+msgid "Display the time column in the main window."
+msgstr "Mostre la colone dal timp intal barcon principâl."
+
+msgid "Display path"
+msgstr "Mostre percors"
+
+msgid "Display the path column in the main window."
+msgstr "Mostre la colone dal percors intal barcon principâl."
+
+msgid "Name column width"
+msgstr "Largjece de colone dal non"
+
+msgid "The default width of the name column in the file list."
+msgstr "La largjece predefinide de colone dal non inte liste dai file."
+
+msgid "View the sidebar"
+msgstr "Viôt il ricuadri laterâl"
+
+msgid "Whether to display the sidebar."
+msgstr "Dîs se mostrâ il ricuadri laterâl."
+
+msgid "Compression level"
+msgstr "Tas di compression"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Nivel di compression doprât cuant che si zontin file intun archivi. I Valôr acetâts a son: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "No sta scrivi parsore dai file plui gnûfs"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Torne a creâ lis cartelis salvadis tal archivi"

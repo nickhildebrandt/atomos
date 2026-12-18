@@ -1,0 +1,749 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2020-01-27 17:17+0800\n"
+"Last-Translator: abuyop\n"
+"Language-Team: Pasukan Terjemahan GNOME Malaysia\n"
+"Language: ms\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Padam"
+
+msgid "_Cancel"
+msgstr "_Batal"
+
+msgid "_Delete"
+msgstr "Pa_dam"
+
+msgid "_All files"
+msgstr "_Semua fail"
+
+msgid "_Selected files"
+msgstr "Fail _terpilih"
+
+msgid "_Files:"
+msgstr "_Fail:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Ekstrak"
+
+msgid "_Extract"
+msgstr "_Ekstrak"
+
+msgid "Location"
+msgstr "Lokasi"
+
+msgid "_Keep directory structure"
+msgstr "_Kekalkan struktur direktori"
+
+msgid "Do not _overwrite newer files"
+msgstr "_Jangan tulis-ganti fail lebih baharu"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "_Cipta"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Ciri-ciri"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "Arkbi _Baharu…"
+
+msgid "_Open…"
+msgstr "_Buka…"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "_Uji Integriti"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "Lihat Semua _Fail"
+
+msgid "View as a F_older"
+msgstr "Lihat sebagai satu F_older"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_Bantuan"
+
+msgid "_About Archive Manager"
+msgstr "Perih_al Pengurus Arkib"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Buka"
+
+msgid "_Open With…"
+msgstr "_Buka Dengan…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "_Ekstrak…"
+
+msgid "_Rename…"
+msgstr "_Nama Semula…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Tambah Fail"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Lokasi:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Arkib Baharu"
+
+msgid "Folders"
+msgstr "Folder"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Nama"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Saiz"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Jenis"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Diubah Suai"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Lokasi"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"abuyop\n"
+"Ahmed Noor Kader Mustajir Md Eusoff <\n"
+"Umarzuki Bin Mochlis Moktar"
+
+msgid "Archive Manager"
+msgstr "Pengurus Arkib"
+
+msgid "Create and modify an archive"
+msgstr "Cipta dan ubah suai arkib"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Tambah fail ke dalam arkib tertentu kemudian keluar program"
+
+msgid "ARCHIVE"
+msgstr "ARKIB"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Tambah fail tanya nama bagi arkib dan keluar program"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Ekstrak arkib ke dalam folder yang dinyatakan kemudian keluar program"
+
+msgid "FOLDER"
+msgstr "FOLDER"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Ekstrak arkib tanya folder destinasi dan keluar program"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Ekstrak kandungan arkib dalam folder arkib dan keluar program"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Folder lalai yang digunakan untuk perintah  “--add” dan “--extract”"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Cipta folder destinasi tanpa bertanya pengesahan"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Guna sistem pemberitahuan untuk maklumkan pelengkapan operasi"
+
+msgid "Show version"
+msgstr "Tunjuk versi"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Memuatkan “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Mengekstrak fail daripada \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Menambah fail ke dalam \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Memadam fail daripada \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Menamakan semula fail di dalam “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Menyimpan “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Menguji “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Mencipta “%s”"
+
+msgid "Getting the file list"
+msgstr "Mendapatkan senarai fail"
+
+msgid "Extraction completed successfully"
+msgstr "Pengekstrakan berjaya diselesaikan"
+
+msgid "_Show the Files"
+msgstr "_Papar Fail"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s” berjaya dicipta"
+
+msgid "_Close"
+msgstr "_Tutup"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Tidak dapat membuka “%s”"
+
+msgid "Could not create the archive"
+msgstr "Tidak dapat mencipta arkib"
+
+msgid "An error occurred while extracting files."
+msgstr "Satu ralat berlaku ketika mengekstrak fail."
+
+msgid "Could not add the files to the archive"
+msgstr "Tidak dapat menambah fail ke dalam arkib"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Satu ralat berlaku ketika memadam fail daripada arkib."
+
+msgid "An error occurred while testing archive."
+msgstr "Satu ralat berlaku ketika menguji arkib."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Tidak dapat menyimpan arkib “%s”"
+
+msgid "Could not rename the file"
+msgstr "Tidak dapat menamakan semula fail"
+
+msgid "Could not rename the folder"
+msgstr "Tidak dapat menamakan semula folder"
+
+msgid "Could not perform the operation"
+msgstr "Tidak dapat membuat operasi"
+
+msgid "Extraction not performed"
+msgstr "Pengekstrakan tidak dilbuat"
+
+msgid "Archive type not supported."
+msgstr "Jenis arkib tidak disokong."
+
+msgid "This archive type cannot be modified"
+msgstr "Jenis arkib ini tidak boleh diubah suai"
+
+msgid "You can’t add an archive to itself."
+msgstr "Anda tidak boleh menambah arkib ke dalam dirinya sendiri."
+
+msgid "You don’t have the right permissions."
+msgstr "Anda tidak mempunyai keizinan."
+
+msgid "You have to specify an archive name."
+msgstr "Anda mesti nyatakan nama bagi arkib."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Anda tidak mendapat keizinan untuk mencipta arkib dalam folder ini"
+
+msgid "New name is void, please type a name."
+msgstr "Nama baharu tidak sah, sila taipkan satu nama."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Nama baharu sama dengan yang lama, sila taip nama lain."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Nama “%s” tidak sah kerana ia mengandungi sekurang-kurangnya salah satu aksara berikut: %s, sila taip nama lain."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Satu fail bernama “%s” sudah wujud.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Satu folder bernama “%s” sudah wujud.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Sila nyatakan satu nama lain."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Satu fail bernama \"%s\" sudah wujud. Anda hendak gantikannya?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Fail sudah wujud dalam \"%s\". Penggantiannya akan menulis-ganti kandungannya."
+
+msgid "_Replace"
+msgstr "_Ganti"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Ganti fail \"%s\"?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Fail lain dengan nama yang sama sudah wujud dalam \"%s\"."
+
+msgid "Replace _All"
+msgstr "Ganti Semu_a"
+
+msgid "Replace _Nothing"
+msgstr "Jangan _Ganti Apa-Apa"
+
+msgid "_Skip"
+msgstr "_Langkau"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Folder destinasi “%s” tidak wujud.\n"
+"\n"
+"Anda mahu menciptanya?"
+
+msgid "Create _Folder"
+msgstr "Cipta _Folder"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Tidak dapat mencipta folder destinasi: %s."
+
+msgid "Test Result"
+msgstr "Keputusan Ujian"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Tukarnama"
+
+msgid "_New file name:"
+msgstr "Nama fail _baharu:"
+
+msgid "_New folder name:"
+msgstr "Nama folder _baharu:"
+
+msgid "_Rename"
+msgstr "_Tukarnama"
+
+msgid "Save"
+msgstr "Simpan"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Buka"
+
+msgid "All archives"
+msgstr "Semua arkib"
+
+msgid "All files"
+msgstr "Semua fail"
+
+msgid "Folder"
+msgstr "Folder"
+
+msgid "[read only]"
+msgstr "[baca-saja]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Satu ralat berlaku."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Buka Arkib"
+
+msgid "Archive not found"
+msgstr "Arkib tidak ditemui"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;ekstrak;nyahpek;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Buka, ubahsuai dan cipta fail arkib termampat"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "Pengurus Arkib menyokong pelbagai jenis fail arkib, termasuklah:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "arkib gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "arkib zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "arkib xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Bagaimana hendak mengisih fail"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Apakah kriteria yang mesti digunakan untuk menyusun fail. Nilai yang mungkin: nama, saiz, jenis, masa, laluan."
+
+msgid "Sort type"
+msgstr "Jenis isih"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Sama ada hendak mengisih dalam arah menaik atau menurun. Nilai yang mungkin: menaik, menurun."
+
+msgid "List Mode"
+msgstr "Mod Senarai"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Guna “all-files” untuk melihat semua fail dalam arkib dengan satu senarai, guna “as-folder” untuk menavigasi arkib sebagai folder."
+
+msgid "Display type"
+msgstr "Papar jenis"
+
+msgid "Display the type column in the main window."
+msgstr "Papar lajur jenis dalam tetingkap utama."
+
+msgid "Display size"
+msgstr "Papar saiz"
+
+msgid "Display the size column in the main window."
+msgstr "Papar lajur saiz dalam tetingkap utama."
+
+msgid "Display time"
+msgstr "Papar masa"
+
+msgid "Display the time column in the main window."
+msgstr "Papar lajur masa dalam tetingkap utama."
+
+msgid "Display path"
+msgstr "Papar laluan"
+
+msgid "Display the path column in the main window."
+msgstr "Papar lajur laluan dalam tetingkap utama."
+
+msgid "Name column width"
+msgstr "Lebar lajur nama"
+
+msgid "The default width of the name column in the file list."
+msgstr "Lebar lalai bagi lajur nama dalam senarai fail."
+
+msgid "View the sidebar"
+msgstr "Lihat palang sisi"
+
+msgid "Whether to display the sidebar."
+msgstr "Sama ada hendak memaparkan palang sisi."
+
+msgid "Compression level"
+msgstr "Aras pemampatan"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Aras pemampatan digunakan bila menambah fail ke dalam arkib. Nilai yang mungkin: sangat-pantas, pantas, normal, maksimum."
+
+msgid "Do not overwrite newer files"
+msgstr "Jangan tulis-ganti fail yang lebih baharu"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Cipta semula folder yang tersimpan dalam arkib"

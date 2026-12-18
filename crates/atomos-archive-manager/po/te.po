@@ -1,0 +1,741 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2014-09-23 18:28+0530\n"
+"Last-Translator: Krishnababu Krothapalli\n"
+"Language-Team: Telugu\n"
+"Language: te\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+msgid "Delete"
+msgstr "తీసివేయి"
+
+msgid "_Cancel"
+msgstr "రద్దుచేయి (_C)"
+
+msgid "_Delete"
+msgstr "తొలగించు(_D)"
+
+msgid "_All files"
+msgstr "అన్ని దస్త్రాలు (_A)"
+
+msgid "_Selected files"
+msgstr "ఎంచుకున్న దస్త్రాలు (_S)"
+
+msgid "_Files:"
+msgstr "దస్త్రాలు (_F):"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr ""
+
+msgid "_Extract"
+msgstr "పొందు (_E)"
+
+msgid "Location"
+msgstr "స్థానం"
+
+msgid "_Keep directory structure"
+msgstr "సంచయ నిర్మాణాన్ని ఉంచు (_K)"
+
+msgid "Do not _overwrite newer files"
+msgstr "కొత్త దస్త్రాలను చెరిపివ్రాయవద్దు (_o)"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "సృష్టించు (_r)"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "లక్షణాలు"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "కొత్త ఆర్కైవ్ (_A)…"
+
+msgid "_Open…"
+msgstr "తెరువుము (_O)"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "పరీక్ష చిత్తశుద్ది (_T)"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "అన్ని దస్త్రాలను చూడండి (_F)"
+
+msgid "View as a F_older"
+msgstr "ఒక సంచయము వలె చూడు (_o)"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "సహాయం (_H)"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr ""
+
+msgid "_Open With…"
+msgstr "దీనితో తెరువు...(_O)"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "పొందు...(_E)"
+
+msgid "_Rename…"
+msgstr "పేరుమార్చు...(_R)"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "స్థానము(_L):"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "కొత్త ఆర్కైవ్"
+
+msgid "Folders"
+msgstr "సంచయములు"
+
+msgctxt "File"
+msgid "Name"
+msgstr "పేరు"
+
+msgctxt "File"
+msgid "Size"
+msgstr "పరిమాణం"
+
+msgctxt "File"
+msgid "Type"
+msgstr "రకము"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "సవరించబడినది"
+
+msgctxt "File"
+msgid "Location"
+msgstr "స్థానము"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"సౌజన్య, 2005\n"
+"స్రవంతి, 2005\n"
+"కృష్ణ, 2008-2013\n"
+"Praveen Illa, 2010-12."
+
+msgid "Archive Manager"
+msgstr "సంగ్రహ నిర్వాహకం"
+
+msgid "Create and modify an archive"
+msgstr "ఒక సంగ్రహమును సృష్టించు మరియు సవరించు"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "దస్త్రాలను నిర్దేశిత సంగ్రహమునకు జతచేసి కార్యక్రమము నుండి నిష్క్రమించు"
+
+msgid "ARCHIVE"
+msgstr "సంగ్రహము"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "సంగ్రహపేరును అడుగుతున్న దస్త్రాలను జతచేసి కార్యక్రమము నుండి నిష్క్రమించు"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "సంగ్రహములను నిర్దేశిత సంచయములో పొందు మరియు కార్యక్రమము నుండి నిష్క్రమించు"
+
+msgid "FOLDER"
+msgstr "సంచయము"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "గమ్యసంచమయమును అడుగుచున్న సంగ్రహములను పొందు మరియు కార్యక్రమము నుండి నిష్క్రమించు"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "సంగ్రహములోవున్న నిక్షిప్తాలను పొందు మరియు కార్యక్రమము నుండి నిష్క్రమించు"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "ధృవీకరణ అడగకుండానే గమ్య సంచయమును సృష్టించు"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "పరిక్రియ పూర్తయిందని "
+
+msgid "Show version"
+msgstr "రూపాంతరాన్ని చూపించు"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr ""
+
+msgid "Getting the file list"
+msgstr "దస్త్ర జాబితాను పొందుతోంది"
+
+msgid "Extraction completed successfully"
+msgstr "బయల్పరపు(ఎక్స్‍‌ట్రాక్షన్) సమర్ధవంతంగా పూర్తైనది"
+
+msgid "_Show the Files"
+msgstr "దస్త్రాలను చూపించు (_S)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr ""
+
+msgid "_Close"
+msgstr "మూసివేయి (_C)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr ""
+
+msgid "Could not create the archive"
+msgstr "సంగ్రహము సృష్టించుటవీలుకాదు"
+
+msgid "An error occurred while extracting files."
+msgstr "దస్త్రమును పొందుతున్నప్పుడు ఒక దోషం సంభవించినది."
+
+msgid "Could not add the files to the archive"
+msgstr "సంగ్రహమునకు దస్త్రాలు జతచేయలేరు"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "సంగ్రహము నుండి దస్త్రమును తీసివేస్తునప్పుడు ఒక దోషం సంభవించినది."
+
+msgid "An error occurred while testing archive."
+msgstr "సంగ్రహమును పరీక్షిస్తున్నప్పుడు ఒక దోషం సంభవించినది."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr ""
+
+msgid "Could not rename the file"
+msgstr "దస్త్రము యొక్క పేరు మార్చుట వీలుకాదు"
+
+msgid "Could not rename the folder"
+msgstr "సంచయము యొక్క పేరు మార్చుట వీలుకాదు"
+
+msgid "Could not perform the operation"
+msgstr "ఈ పరిక్రియ నిర్వహించబడదు"
+
+msgid "Extraction not performed"
+msgstr "పొందుట నిర్వహించబడలేదు"
+
+msgid "Archive type not supported."
+msgstr "సంగ్రహ రకమునకు సహకారంలేదు."
+
+msgid "This archive type cannot be modified"
+msgstr "ఈ రకపు సంగ్రహమును సవరించుట వీలుకాదు"
+
+msgid "You can’t add an archive to itself."
+msgstr ""
+
+msgid "You don’t have the right permissions."
+msgstr ""
+
+msgid "You have to specify an archive name."
+msgstr "మీరు ఒక సంగ్రహము పేరును పేర్కొనవలెను."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr ""
+
+msgid "New name is void, please type a name."
+msgstr "కొత్త పేరు ఖాళీగా ఉంది, దయచేసి ఒక కొత్త పేరును టైపుచేయండి."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "కొత్త పేరు పాత పేరులాగానే ఉంది, దయచేసి ఒక కొత్త పేరును టైపుచేయండి."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "Please use a different name."
+msgstr "దయచేసి వేరొక పేరును వాడండి."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr "ప్రతిస్థాపించు (_R)"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr "అన్నిటినీ ప్రతిస్థాపించు (_A)"
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr "దాటవేయి (_S)"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "సంచయమును సృష్టించు (_F)"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "గమ్యసంచయం సృష్టించుటవీలుకాదు: %s."
+
+msgid "Test Result"
+msgstr "పరీక్ష ఫలితము"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "పేరుమార్చు"
+
+msgid "_New file name:"
+msgstr "కొత్త దస్త్రము పేరు (_N):"
+
+msgid "_New folder name:"
+msgstr "కొత్త సంచయము పేరు (_N):"
+
+msgid "_Rename"
+msgstr "పేరుమార్చు (_R)"
+
+msgid "Save"
+msgstr "భద్రపరచు"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr ""
+
+msgid "All archives"
+msgstr "అన్ని సంగ్రహములు"
+
+msgid "All files"
+msgstr "అన్ని దస్త్రాలు"
+
+msgid "Folder"
+msgstr "సంచయము"
+
+msgid "[read only]"
+msgstr "[చదువుటకు మాత్రమే]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "ఒక దోషము సంభవించింది."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "సంగ్రహమును తెరువు (_O)"
+
+msgid "Archive not found"
+msgstr "ఆర్కైవ్ కనపడలేదు"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "కుదించిన అర్కైవ్ దస్త్రాలను తెరుచును, సవరించును మరియు సృష్టించును"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "ఆర్కైవ్ నిర్వాహిక వివిధ రకాల ఆర్కైవ్ దస్త్రాలకు తోడ్పాటునిచ్చును, వీటితో సహా:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip archives (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip archives (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz archives (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "దస్త్రాలను ఎలా క్రమబద్దీకరించాలి"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "దస్త్రమును అమర్చుటకు ఏ ప్రమాణమును వాడాలి. సాధ్యమైన విలువలు: పేరు, పరిమాణం, రకము, సమయం, పథం."
+
+msgid "Sort type"
+msgstr "క్రమబద్దీకరణ రకం"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "ఆరోహణ మరియు అవరోహణ క్రముముల్లో ఏ క్రమములో ఉంచాలి. సాధ్యమైన విలువలు: ఆరోహణక్రమం, అవరోహనక్రమం."
+
+msgid "List Mode"
+msgstr "జాబితా విధము"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "చూపు రకము"
+
+msgid "Display the type column in the main window."
+msgstr "ప్రధాన కిటికీలో రకము నిలువువరుసను చూపించు."
+
+msgid "Display size"
+msgstr "ప్రదర్శన పరిమాణం"
+
+msgid "Display the size column in the main window."
+msgstr "ప్రధాన కిటికీలో పరిమాణపు నిలువువరుసను చూపించు."
+
+msgid "Display time"
+msgstr "చూపించు సమయం"
+
+msgid "Display the time column in the main window."
+msgstr "ప్రధాన కిటికీలో సమయము నిలువువరుసను చూపించు."
+
+msgid "Display path"
+msgstr "ప్రదర్శన పథం"
+
+msgid "Display the path column in the main window."
+msgstr "ప్రధాన కిటికీలో త్రోవ నిలువువరుసను చూపించు."
+
+msgid "Name column width"
+msgstr "పేరు నిలువువరుస వెడల్పు"
+
+msgid "The default width of the name column in the file list."
+msgstr "దస్త్ర జాబితాలో నిలువువరుస పేరు యొక్క ఆప్రమేయ వెడల్పు"
+
+msgid "View the sidebar"
+msgstr "పక్కపట్టీను దర్శించు"
+
+msgid "Whether to display the sidebar."
+msgstr "పక్కపట్టీ ప్రదర్శించాలా వద్దా."
+
+msgid "Compression level"
+msgstr "కుదింపు నిష్పత్తి:"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "సంగ్రహమునకు దస్త్రాలను జతచేసినపుడు కుదింపు స్థాయి వాడబడుతుంది. సాధ్యమైన విలువలు: అతి-వేగము, వేగము, సాధారణము, అత్యధికము."
+
+msgid "Do not overwrite newer files"
+msgstr "పాత దస్త్రాలను చెరిపివ్రాయవద్దు (_x)"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "సంగ్రహములో దాచబడిన సంచయములను మళ్ళీ సృష్టించు"

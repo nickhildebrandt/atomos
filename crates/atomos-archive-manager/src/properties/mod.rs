@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The archive's properties: where it is, when it changed, its type, its
+//! sizes, how well it compresses and how many files it holds (File Roller
+//! 44.8's `src/dlg-prop.c` and `src/ui/properties.ui`). The date is the
+//! locale's, not upstream's translatable pattern (upstream issue 74).
+
+mod imp;
+
+use std::path::PathBuf;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_archive_manager_model::format;
+use atomos_archive_manager_model::reading::Archive;
+
+use crate::clock;
+
+glib::wrapper! {
+    /// The properties dialog.
+    pub struct Properties(ObjectSubclass<imp::Properties>)
+        @extends adw::Dialog, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
+}
+
+#[gtk::template_callbacks]
+impl Properties {
+    /// The properties of `archive`.
+    #[must_use]
+    pub fn new(archive: &Archive) -> Self {
+        let dialog: Self = glib::Object::new();
+        let imp = dialog.imp();
+        let folder = archive.path.parent().map_or_default(PathBuf::from);
+        let name = archive
+            .path
+            .file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned());
+        // The time the archive's file was read with, not looked up again
+        // on the main thread (the rulebook, R12.4).
+        let modified = archive.modified.map_or_default(clock::written);
+        // The type the archive was read as, by its name where that agrees.
+        let mime = format::by_name(&name)
+            .map(|(found, _)| found)
+            .filter(|found| found.format == archive.format)
+            .or_else(|| archive.format.default_type())
+            .map_or("", |found| found.mime);
+        let uncompressed = archive.listing.total_size();
+        // Upstream's ratio: what the files hold over the archive's size.
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a ratio shown with two decimals"
+        )]
+        let ratio = if uncompressed == 0 || archive.size == 0 {
+            0.0
+        } else {
+            uncompressed as f64 / archive.size as f64
+        };
+        imp.file_group.set_title(&glib::markup_escape_text(&name));
+        imp.location_row.set_subtitle(&folder.display().to_string());
+        imp.date_row.set_subtitle(&modified);
+        imp.type_row.set_subtitle(mime);
+        imp.size_row.set_subtitle(&glib::format_size_full(
+            archive.size,
+            glib::FormatSizeFlags::LONG_FORMAT,
+        ));
+        imp.uncompressed_row.set_subtitle(&glib::format_size_full(
+            uncompressed,
+            glib::FormatSizeFlags::LONG_FORMAT,
+        ));
+        imp.ratio_row.set_subtitle(&format!("{ratio:.2}"));
+        imp.count_row
+            .set_subtitle(&archive.listing.file_count().to_string());
+        imp.folder.replace(folder);
+        dialog
+    }
+
+    /// Opens the archive's folder.
+    #[template_callback]
+    fn open_location(&self) {
+        let folder = gio::File::for_path(&*self.imp().folder.borrow());
+        let parent = self.root().and_downcast::<gtk::Window>();
+        gtk::FileLauncher::new(Some(&folder)).launch(
+            parent.as_ref(),
+            gio::Cancellable::NONE,
+            |result| {
+                let _ = result.inspect_err(|error| {
+                    atomos_desktop_kit::journal::failed(
+                        atomos_journal::Priority::Warning,
+                        "the archive's folder could not be opened",
+                        error,
+                    );
+                });
+            },
+        );
+    }
+}

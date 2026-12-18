@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- File Roller 44.8's extract dialog: the folder chooser of src/dlg-extract.c and its -->
+<!-- options, src/ui/extract-dialog-options.ui, as a dialog of its own (the porting -->
+<!-- specification, D10). -->
+<interface domain="atomos-archive-manager">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosArchiveManagerExtractDialog" parent="AdwDialog">
+    <property name="title" translatable="yes" context="Window title">Extract</property>
+    <property name="content-width">440</property>
+    <property name="default-widget">extract_button</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <property name="show-start-title-buttons">false</property>
+            <property name="show-end-title-buttons">false</property>
+            <child type="start">
+              <object class="GtkButton">
+                <property name="label" translatable="yes">_Cancel</property>
+                <property name="use-underline">true</property>
+                <signal name="clicked" handler="cancelled" swapped="true"/>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="extract_button">
+                <property name="label" translatable="yes">_Extract</property>
+                <property name="use-underline">true</property>
+                <signal name="clicked" handler="chosen" swapped="true"/>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwActionRow" id="destination_row">
+                    <property name="title" translatable="yes">Location</property>
+                    <property name="activatable">true</property>
+                    <property name="subtitle-selectable">false</property>
+                    <signal name="activated" handler="choose_folder" swapped="true"/>
+                    <child type="suffix">
+                      <object class="GtkImage">
+                        <property name="icon-name">folder-open-symbolic</property>
+                        <property name="accessible-role">presentation</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="title" translatable="yes">_All files</property>
+                    <property name="use-underline">true</property>
+                    <property name="activatable-widget">all_check</property>
+                    <child type="prefix">
+                      <object class="GtkCheckButton" id="all_check">
+                        <property name="valign">center</property>
+                        <property name="active">true</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="selected_row">
+                    <property name="title" translatable="yes">_Selected files</property>
+                    <property name="use-underline">true</property>
+                    <property name="activatable-widget">selected_check</property>
+                    <child type="prefix">
+                      <object class="GtkCheckButton" id="selected_check">
+                        <property name="valign">center</property>
+                        <property name="group">all_check</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="title" translatable="yes">_Files:</property>
+                    <property name="use-underline">true</property>
+                    <property name="activatable-widget">pattern_check</property>
+                    <child type="prefix">
+                      <object class="GtkCheckButton" id="pattern_check">
+                        <property name="valign">center</property>
+                        <property name="group">all_check</property>
+                      </object>
+                    </child>
+                    <child type="suffix">
+                      <object class="GtkEntry" id="pattern_entry">
+                        <property name="valign">center</property>
+                        <property name="placeholder-text">*.txt; *.md</property>
+                        <property name="sensitive" bind-source="pattern_check" bind-property="active" bind-flags="sync-create"/>
+                        <accessibility>
+                          <property name="label" translatable="yes">Files</property>
+                        </accessibility>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwSwitchRow" id="keep_row">
+                    <property name="title" translatable="yes">_Keep directory structure</property>
+                    <property name="use-underline">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwSwitchRow" id="newer_row">
+                    <property name="title" translatable="yes">Do not _overwrite newer files</property>
+                    <property name="use-underline">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

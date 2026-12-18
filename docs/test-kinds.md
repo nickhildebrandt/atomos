@@ -19,6 +19,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
+| atomos-archive-manager | yes | yes | no -- an archive's bytes are the model's to read, held by the model's property tests and its fuzz target | yes |
+| atomos-archive-manager-model | yes | yes | yes | yes |
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | yes |

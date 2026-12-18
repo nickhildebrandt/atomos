@@ -1,0 +1,576 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The window File Roller 44.8 builds in code (src/fr-window.c, fr_window_init and -->
+<!-- fr_window_construct), its menus from src/ui/gears-menu.ui and src/ui/menus.ui. -->
+<interface domain="atomos-archive-manager">
+  <requires lib="gtk" version="4.18"/>
+  <menu id="main_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_New Archive…</attribute>
+        <attribute name="action">app.new</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Open…</attribute>
+        <attribute name="action">app.open</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Save As…</attribute>
+        <attribute name="action">win.save-as</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Test Integrity</attribute>
+        <attribute name="action">win.test-archive</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Properties</attribute>
+        <attribute name="action">win.view-properties</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">View All _Files</attribute>
+        <attribute name="action">win.list-mode</attribute>
+        <attribute name="target">all-files</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">View as a F_older</attribute>
+        <attribute name="action">win.list-mode</attribute>
+        <attribute name="target">as-folder</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Side_bar</attribute>
+        <attribute name="action">win.view-sidebar</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Help</attribute>
+        <attribute name="action">app.help</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_About Archive Manager</attribute>
+        <attribute name="action">app.about</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="add_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Add _Files…</attribute>
+        <attribute name="action">win.add-files</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Add F_olders…</attribute>
+        <attribute name="action">win.add-folders</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="file_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" context="Action">Open</attribute>
+        <attribute name="action">win.view-selection</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Open With…</attribute>
+        <attribute name="action">win.open-with</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Open _Item Location</attribute>
+        <attribute name="action">win.navigate-to</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Extract…</attribute>
+        <attribute name="action">win.extract-files</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Rename…</attribute>
+        <attribute name="action">win.rename</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Delete</attribute>
+        <attribute name="action">win.delete</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="folder_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" context="Action">Open</attribute>
+        <attribute name="action">win.open-folder</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Extract…</attribute>
+        <attribute name="action">win.extract-files</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Rename…</attribute>
+        <attribute name="action">win.rename</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Delete</attribute>
+        <attribute name="action">win.delete</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="AtomosArchiveManagerWindow" parent="AdwApplicationWindow">
+    <property name="default-width">600</property>
+    <property name="default-height">480</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <property name="content">
+      <object class="AdwToastOverlay" id="toasts">
+        <property name="child">
+          <object class="AdwToolbarView">
+            <child type="top">
+              <object class="AdwHeaderBar">
+                <child type="start">
+                  <object class="GtkButton" id="extract_button">
+                    <property name="action-name">win.extract-all-by-default</property>
+                    <property name="tooltip-text" translatable="yes">Extract Files</property>
+                    <property name="child">
+                      <object class="AdwButtonContent">
+                        <property name="icon-name">folder-download-symbolic</property>
+                        <property name="label" translatable="yes" context="Action">_Extract…</property>
+                        <property name="use-underline">true</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child type="start">
+                  <object class="GtkMenuButton" id="add_button">
+                    <property name="icon-name">list-add-symbolic</property>
+                    <property name="menu-model">add_menu</property>
+                    <property name="tooltip-text" translatable="yes" context="Action">Add Files</property>
+                    <accessibility>
+                      <property name="label" translatable="yes" context="Action">Add Files</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton" id="menu_button">
+                    <property name="icon-name">open-menu-symbolic</property>
+                    <property name="menu-model">main_menu</property>
+                    <property name="primary">true</property>
+                    <property name="tooltip-text" translatable="yes">Main Menu</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Main Menu</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkToggleButton" id="search_button">
+                    <property name="icon-name">edit-find-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Search</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Search</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child type="top">
+              <object class="GtkSearchBar" id="search_bar">
+                <property name="search-mode-enabled" bind-source="search_button" bind-property="active" bind-flags="bidirectional|sync-create"/>
+                <property name="child">
+                  <object class="GtkSearchEntry" id="search_entry">
+                    <property name="hexpand">true</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Search</property>
+                    </accessibility>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child type="top">
+              <object class="GtkBox" id="location_bar">
+                <property name="spacing">6</property>
+                <style>
+                  <class name="toolbar"/>
+                  <class name="locationbar"/>
+                </style>
+                <child>
+                  <object class="GtkButton">
+                    <property name="icon-name">go-previous-symbolic</property>
+                    <property name="action-name">win.go-back</property>
+                    <property name="tooltip-text" translatable="yes">Back</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Back</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="icon-name">go-next-symbolic</property>
+                    <property name="action-name">win.go-forward</property>
+                    <property name="tooltip-text" translatable="yes">Forward</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Forward</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="icon-name">go-up-symbolic</property>
+                    <property name="action-name">win.go-up</property>
+                    <property name="tooltip-text" translatable="yes">Up</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Up</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="icon-name">user-home-symbolic</property>
+                    <property name="action-name">win.go-home</property>
+                    <property name="tooltip-text" translatable="yes">Home</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Home</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <!-- Translators: after the colon there is a folder name. -->
+                    <property name="label" translatable="yes">_Location:</property>
+                    <property name="use-underline">true</property>
+                    <property name="mnemonic-widget">location_entry</property>
+                    <property name="margin-start">5</property>
+                    <property name="margin-end">5</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="location_entry">
+                    <property name="hexpand">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child type="top">
+              <object class="AdwBanner" id="refused_banner"/>
+            </child>
+            <property name="content">
+              <object class="GtkStack" id="pages">
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">empty</property>
+                    <property name="child">
+                      <object class="AdwStatusPage">
+                        <property name="icon-name">de.ts13.atomos.ArchiveManager</property>
+                        <property name="title" translatable="yes">No Archive Opened</property>
+                        <property name="description" translatable="yes">Open an archive or create a new one.</property>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="spacing">12</property>
+                            <property name="homogeneous">true</property>
+                            <property name="halign">center</property>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="label" translatable="yes" context="Action">Open</property>
+                                <property name="use-underline">true</property>
+                                <property name="action-name">app.open</property>
+                                <style>
+                                  <class name="pill"/>
+                                  <class name="suggested-action"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="label" translatable="yes">New Archive</property>
+                                <property name="use-underline">true</property>
+                                <property name="action-name">app.new</property>
+                                <style>
+                                  <class name="pill"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">archive</property>
+                    <property name="child">
+                      <object class="AdwOverlaySplitView" id="split_view">
+                        <property name="min-sidebar-width">150</property>
+                        <property name="sidebar">
+                          <object class="GtkScrolledWindow">
+                            <property name="hscrollbar-policy">never</property>
+                            <property name="child">
+                              <object class="GtkListView" id="sidebar_view">
+                                <style>
+                                  <class name="navigation-sidebar"/>
+                                </style>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Folders</property>
+                                </accessibility>
+                                <property name="factory">
+                                  <object class="GtkBuilderListItemFactory">
+                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkListItem">
+    <property name="child">
+      <object class="GtkTreeExpander">
+        <binding name="list-row">
+          <lookup name="item">GtkListItem</lookup>
+        </binding>
+        <property name="child">
+          <object class="GtkBox">
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkImage">
+                <property name="icon-name">folder-symbolic</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="xalign">0</property>
+                <property name="ellipsize">end</property>
+                <binding name="label">
+                  <lookup name="name" type="AtomosArchiveManagerItem">
+                    <lookup name="item" type="GtkTreeListRow">
+                      <lookup name="item">GtkListItem</lookup>
+                    </lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                                  </object>
+                                </property>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                        <property name="content">
+                          <object class="GtkScrolledWindow">
+                            <property name="vexpand">true</property>
+                            <property name="child">
+                              <object class="GtkColumnView" id="list">
+                                <property name="reorderable">false</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Files</property>
+                                </accessibility>
+                                <child>
+                                  <object class="GtkColumnViewColumn" id="name_column">
+                                    <property name="title" translatable="yes" context="File">Name</property>
+                                    <property name="id">name</property>
+                                    <property name="resizable">true</property>
+                                    <property name="expand">true</property>
+                                    <property name="factory">
+                                      <object class="GtkBuilderListItemFactory">
+                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkBox">
+        <property name="spacing">6</property>
+        <child>
+          <object class="GtkImage">
+            <binding name="gicon">
+              <lookup name="icon" type="AtomosArchiveManagerItem">
+                <lookup name="item">GtkColumnViewCell</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="xalign">0</property>
+            <property name="ellipsize">middle</property>
+            <binding name="label">
+              <lookup name="name" type="AtomosArchiveManagerItem">
+                <lookup name="item">GtkColumnViewCell</lookup>
+              </lookup>
+            </binding>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkColumnViewColumn" id="size_column">
+                                    <property name="title" translatable="yes" context="File">Size</property>
+                                    <property name="id">size</property>
+                                    <property name="resizable">true</property>
+                                    <property name="factory">
+                                      <object class="GtkBuilderListItemFactory">
+                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">1</property>
+        <binding name="label">
+          <lookup name="size-text" type="AtomosArchiveManagerItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="numeric"/>
+        </style>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkColumnViewColumn" id="type_column">
+                                    <property name="title" translatable="yes" context="File">Type</property>
+                                    <property name="id">type</property>
+                                    <property name="resizable">true</property>
+                                    <property name="factory">
+                                      <object class="GtkBuilderListItemFactory">
+                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <property name="ellipsize">end</property>
+        <binding name="label">
+          <lookup name="kind" type="AtomosArchiveManagerItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkColumnViewColumn" id="time_column">
+                                    <property name="title" translatable="yes" context="File">Modified</property>
+                                    <property name="id">time</property>
+                                    <property name="resizable">true</property>
+                                    <property name="factory">
+                                      <object class="GtkBuilderListItemFactory">
+                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <binding name="label">
+          <lookup name="modified" type="AtomosArchiveManagerItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="numeric"/>
+        </style>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkColumnViewColumn" id="path_column">
+                                    <property name="title" translatable="yes" context="File">Location</property>
+                                    <property name="id">path</property>
+                                    <property name="resizable">true</property>
+                                    <property name="factory">
+                                      <object class="GtkBuilderListItemFactory">
+                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <template class="GtkColumnViewCell">
+    <property name="child">
+      <object class="GtkLabel">
+        <property name="xalign">0</property>
+        <property name="ellipsize">start</property>
+        <binding name="label">
+          <lookup name="location" type="AtomosArchiveManagerItem">
+            <lookup name="item">GtkColumnViewCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </property>
+  </template>
+</interface>]]></property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+            <child type="bottom">
+              <object class="GtkActionBar" id="progress_bar">
+                <property name="revealed">false</property>
+                <child type="start">
+                  <object class="GtkLabel" id="progress_message">
+                    <property name="ellipsize">middle</property>
+                    <property name="xalign">0</property>
+                  </object>
+                </child>
+                <child type="center">
+                  <object class="GtkProgressBar" id="progress">
+                    <property name="valign">center</property>
+                    <property name="width-request">120</property>
+                    <accessibility>
+                      <relation name="labelled-by">progress_message</relation>
+                    </accessibility>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkButton">
+                    <property name="label" translatable="yes">_Cancel</property>
+                    <property name="use-underline">true</property>
+                    <property name="action-name">win.stop</property>
+                    <property name="tooltip-text" translatable="yes" context="shortcut window">Stop the operation</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

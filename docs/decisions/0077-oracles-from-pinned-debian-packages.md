@@ -82,3 +82,10 @@ where they cannot be had.**
   `network-manager`, so installing the oracle on a build machine removed
   its VM agent and the security extensions the agent manages. A program a
   package installs is the machine's business, never the tests'.
+- GNU tar, gzip, xz and Info-ZIP's unzip joined on 2026-12-18, the
+  Archive Manager's oracles (decision 0114), for the second and third
+  reasons above: the first build asked the machine's by bare name and had
+  `ci/host-setup.sh` install `unzip`, so the version asked was the
+  machine's, and a build machine that had it hid a pin that was missing.
+  `tar` and `gzip` are essential and in the environment anyway; they are
+  named because the oracle asks them.

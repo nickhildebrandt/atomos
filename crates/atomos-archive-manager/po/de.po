@@ -1,0 +1,757 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2023-10-15 10:06+0200\n"
+"Last-Translator: Jürgen Benvenuti\n"
+"Language-Team: Deutsch\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "_Cancel"
+msgstr "A_bbrechen"
+
+msgid "_Delete"
+msgstr "_Löschen"
+
+msgid "_All files"
+msgstr "A_lle Dateien"
+
+msgid "_Selected files"
+msgstr "_Gewählte Dateien"
+
+msgid "_Files:"
+msgstr "_Dateien:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Entpacken"
+
+msgid "_Extract"
+msgstr "_Entpacken"
+
+msgid "Location"
+msgstr "Ort"
+
+msgid "_Keep directory structure"
+msgstr "_Ordnerstruktur beibehalten"
+
+msgid "Do not _overwrite newer files"
+msgstr "_Keine neueren Dateien überschreiben"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Neues Archiv"
+
+msgid "C_reate"
+msgstr "A_nlegen"
+
+msgid "File"
+msgstr "Datei"
+
+msgid "Extension"
+msgstr "Erweiterung"
+
+msgid "Properties"
+msgstr "Eigenschaften"
+
+msgid "Last Modified"
+msgstr "Zuletzt geändert"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Compressed Size"
+msgstr "Komprimierte Größe"
+
+msgid "Uncompressed Size"
+msgstr "Unkomprimierte Größe"
+
+msgid "Compression Ratio"
+msgstr "Kompressionsgrad"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Anzahl der Dateien"
+
+msgid "_New Archive…"
+msgstr "_Neues Archiv …"
+
+msgid "_Open…"
+msgstr "Ö_ffnen …"
+
+msgid "_Save As…"
+msgstr "Speichern _unter …"
+
+msgid "_Test Integrity"
+msgstr "_Integritätsprüfung"
+
+msgid "_Properties"
+msgstr "_Eigenschaften"
+
+msgid "View All _Files"
+msgstr "Alle _Dateien anzeigen"
+
+msgid "View as a F_older"
+msgstr "Als _Ordner anzeigen"
+
+msgid "Side_bar"
+msgstr "Seiten_leiste"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Tasten_kombinationen"
+
+msgid "_Help"
+msgstr "_Hilfe"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "_Open With…"
+msgstr "Öffnen _mit …"
+
+msgid "Open _Item Location"
+msgstr "_Objektort öffnen"
+
+msgid "_Extract…"
+msgstr "_Entpacken …"
+
+msgid "_Rename…"
+msgstr "_Umbenennen …"
+
+msgid "Extract Files"
+msgstr "Dateien entpacken"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Entpacken …"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dateien hinzufügen"
+
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Forward"
+msgstr "Vor"
+
+msgid "Up"
+msgstr "Hoch"
+
+msgid "Home"
+msgstr "Persönlicher Ordner"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Ort:"
+
+msgid "No Archive Opened"
+msgstr "Kein Archiv geöffnet"
+
+msgid "Open an archive or create a new one."
+msgstr "Ein Archiv öffnen oder ein neues anlegen."
+
+msgid "New Archive"
+msgstr "Neues Archiv"
+
+msgid "Folders"
+msgstr "Ordner"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Name"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Größe"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Typ"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Geändert"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Ort"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Den Vorgang abbrechen"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Stefan Furtmayr\n"
+"Christian Neumair\n"
+"Hendrik Richter\n"
+"Christian Kirbach\n"
+"Mario Blättermann\n"
+"Paul Seyfert\n"
+"Hedda Peters\n"
+"Benjamin Steinwender\n"
+"Bernd Homuth\n"
+"Philipp Kiemle\n"
+"Jürgen Benvenuti"
+
+msgid "Archive Manager"
+msgstr "Archivverwaltung"
+
+msgid "Create and modify an archive"
+msgstr "Archive anlegen und verändern"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Dateien zum angegebenen Archiv hinzufügen und das Programm beenden"
+
+msgid "ARCHIVE"
+msgstr "ARCHIV"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Dateien zu einem anzugebenden Archiv hinzufügen und das Programm beenden"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Archive im angegebenen Ordner entpacken und das Programm beenden"
+
+msgid "FOLDER"
+msgstr "ORDNER"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Archive in einem anzugebenden Zielordner entpacken und das Programm beenden"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Inhalt der Archive im Archivordner entpacken und das Programm beenden"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Der Vorgabeordner für die »--add« und »--extract«-Befehle"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Den Zielordner ohne Nachfrage anlegen"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Benachrichtigungssystem nutzen, um den Abschluss des Vorgangs zu melden"
+
+msgid "Show version"
+msgstr "Version anzeigen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "»%s« wird geladen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Die Dateien werden aus »%s« entpackt"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Die Dateien werden zu »%s« hinzugefügt"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Die Dateien werden aus »%s« gelöscht"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Die Dateien in »%s« werden umbenannt"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "»%s« wird gespeichert"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "»%s« wird getestet"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "»%s« wird erstellt"
+
+msgid "Getting the file list"
+msgstr "Die Dateiliste wird abgerufen"
+
+msgid "Extraction completed successfully"
+msgstr "Archiv wurde erfolgreich entpackt"
+
+msgid "_Show the Files"
+msgstr "Dateien _anzeigen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "»%s« wurde erfolgreich erstellt"
+
+msgid "_Close"
+msgstr "S_chließen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "»%s« konnte nicht geöffnet werden"
+
+msgid "Could not create the archive"
+msgstr "Das Archiv konnte nicht angelegt werden"
+
+msgid "An error occurred while extracting files."
+msgstr "Beim Entpacken der Dateien ist ein Fehler aufgetreten."
+
+msgid "Could not add the files to the archive"
+msgstr "Die Dateien konnten nicht zum Archiv hinzugefügt werden"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Beim Löschen von Dateien aus dem Archiv ist ein Fehler aufgetreten."
+
+msgid "An error occurred while testing archive."
+msgstr "Beim Testen des Archivs ist ein Fehler aufgetreten."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Das Archiv »%s« konnte nicht gespeichert werden"
+
+msgid "Could not rename the file"
+msgstr "Die Datei konnte nicht umbenannt werden"
+
+msgid "Could not rename the folder"
+msgstr "Der Ordner konnte nicht umbenannt werden"
+
+msgid "Could not perform the operation"
+msgstr "Die Aktion konnte nicht ausgeführt werden"
+
+msgid "Extraction not performed"
+msgstr "Es wurden keine Dateien entpackt"
+
+msgid "Archive type not supported."
+msgstr "Archivtyp wird nicht unterstützt."
+
+msgid "This archive type cannot be modified"
+msgstr "Archive dieses Typs können nicht verändert werden"
+
+msgid "You can’t add an archive to itself."
+msgstr "Ein Archiv kann nicht zu sich selbst hinzugefügt werden."
+
+msgid "You don’t have the right permissions."
+msgstr "Sie haben nicht die erforderlichen Zugriffsrechte."
+
+msgid "You have to specify an archive name."
+msgstr "Sie müssen einen Namen für das Archiv angeben."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Sie haben nicht die erforderlichen Zugriffsrechte, um in diesem Ordner Archive anzulegen"
+
+msgid "New name is void, please type a name."
+msgstr "Der neue Name ist leer. Bitte geben Sie einen Namen an."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Der neue Name ist der selbe wie der alte. Bitte wählen Sie einen anderen Namen."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Der Name »%s« ist ungültig, da er eines der folgenden Zeichen enthält: %s. Bitte wählen Sie einen anderen Namen."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Es existiert bereits eine Datei namens »%s«.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Es existiert bereits ein Ordner namens »%s«.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Bitte geben Sie einen anderen Namen an."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Es existiert bereits eine Datei namens »%s«. Soll sie überschrieben werden?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Die Datei existiert bereits in »%s«. Wenn sie ersetzt wird, werden ihre Inhalte überschrieben."
+
+msgid "_Replace"
+msgstr "E_rsetzen"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Datei »%s« ersetzen?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Eine Datei gleichen Namens existiert bereits in »%s«."
+
+msgid "Replace _All"
+msgstr "_Alle ersetzen"
+
+msgid "Replace _Nothing"
+msgstr "_Nichts ersetzen"
+
+msgid "_Skip"
+msgstr "Ü_berspringen"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Der Zielordner »%s« existiert nicht.\n"
+"\n"
+"Soll er angelegt werden?"
+
+msgid "Create _Folder"
+msgstr "_Ordner anlegen"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Der Zielordner konnte nicht angelegt werden: %s."
+
+msgid "Test Result"
+msgstr "Ergebnis der Überprüfung"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Umbenennen"
+
+msgid "_New file name:"
+msgstr "_Neuer Dateiname:"
+
+msgid "_New folder name:"
+msgstr "_Neuer Ordnername:"
+
+msgid "_Rename"
+msgstr "_Umbenennen"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "All archives"
+msgstr "Alle Archive"
+
+msgid "All files"
+msgstr "Alle Dateien"
+
+msgid "Folder"
+msgstr "Ordner"
+
+msgid "[read only]"
+msgstr "[schreibgeschützt]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Es ist ein Fehler aufgetreten."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "_Open the Archive"
+msgstr "Archiv ö_ffnen"
+
+msgid "Archive not found"
+msgstr "Archiv wurde nicht gefunden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Tastenkombinationen"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Archiv"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Neues Archiv anlegen"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Ein Archiv öffnen"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Dateien aus dem Archiv entpacken"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Dateien zum Archiv hinzufügen"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Unter einem anderen Namen speichern"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Archiveigenschaften anzeigen"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Datei oder Ordner in einem Archiv umbenennen"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Anzeigen"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Die Baumansicht der Ordner in der Seitenleiste anzeigen"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Den Inhalt eines Archivs als Dateiliste anzeigen"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Den Inhalt eines Archivs als Ordnerstruktur anzeigen"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Neu laden"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Den Ort fokussieren"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Suchen"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Alle auswählen"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Alle abwählen"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Dateien oder Ordner aus einem Archiv löschen"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extrahieren;entpacken;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Öffnen, Erstellen und Verändern komprimierter Archivdateien"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "GZip-Archive (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "Zip-Archive (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "XZ-Archive (.tag.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Wie die Dateien sortiert werden sollen"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Welches Kriterium zum Sortieren der Dateien benutzt werden soll. Mögliche Werte sind: »name«, »size«, »type«, »time«, »path«."
+
+msgid "Sort type"
+msgstr "Sortiertyp"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Ob aufsteigend oder absteigend sortiert werden soll. Mögliche Werte sind: »ascending«, »descending«."
+
+msgid "List Mode"
+msgstr "Listenansicht"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Verwenden Sie »all-files«, um alle Dateien in einer einzigen Liste anzuzeigen, und verwenden Sie »as-folder«, um das Archiv wie einen Ordner zu durchsuchen."
+
+msgid "Display type"
+msgstr "Dateityp anzeigen"
+
+msgid "Display the type column in the main window."
+msgstr "Eine Spalte mit dem Dateityp im Hauptfenster anzeigen."
+
+msgid "Display size"
+msgstr "Größe anzeigen"
+
+msgid "Display the size column in the main window."
+msgstr "Eine Spalte mit der Dateigröße im Hauptfenster anzeigen."
+
+msgid "Display time"
+msgstr "Änderungsdatum anzeigen"
+
+msgid "Display the time column in the main window."
+msgstr "Eine Spalte mit dem Änderungsdatum im Hauptfenster anzeigen."
+
+msgid "Display path"
+msgstr "Pfad anzeigen"
+
+msgid "Display the path column in the main window."
+msgstr "Eine Spalte mit dem Pfad im Hauptfenster anzeigen."
+
+msgid "Name column width"
+msgstr "Breite der Dateinamensspalte"
+
+msgid "The default width of the name column in the file list."
+msgstr "Standardbreite der Namensspalte in der Dateiliste."
+
+msgid "View the sidebar"
+msgstr "Die Seitenleiste anzeigen"
+
+msgid "Whether to display the sidebar."
+msgstr "Legt fest, ob die Statusleiste angezeigt werden soll."
+
+msgid "Compression level"
+msgstr "Kompressionsgrad"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Kompressionsgrad beim Hinzufügen von Dateien zu einem Archiv. Mögliche Werte sind: »very-fast«, »fast«, »normal«, »maximum«."
+
+msgid "Do not overwrite newer files"
+msgstr "Keine neueren Dateien überschreiben"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Im Archiv gespeicherte Ordner wiederherstellen"

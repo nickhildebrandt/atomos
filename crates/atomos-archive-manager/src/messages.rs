@@ -1,0 +1,861 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Every message the program's own code shows, untranslated, as File Roller
+//! 44.8 wrote it (`src/*.c`, `src/ui/help-overlay.ui`) or as the port adds
+//! it, and the one way a message is translated: looked up in the program's
+//! domain, then filled.
+//!
+//! The engine has no text of its own: its errors are values
+//! ([`atomos_archive_manager_model::error::Error`]), which [`failure`] words
+//! here. The messages of the interface definitions are in `data/ui/`.
+//!
+//! Every placeholder is upstream's `printf` style (`%s`, `%d`), which
+//! [`atomos_gettext::filled`] fills, the desktop's one way; a message with a
+//! placeholder says to its translator what the placeholder stands for
+//! ([`note`]).
+
+use atomos_archive_manager_model::error::Error;
+use atomos_archive_manager_model::path::Refusal;
+use atomos_desktop_kit::translation;
+
+/// The program's translation domain.
+pub const DOMAIN: &str = "atomos-archive-manager";
+
+/// The context of the shortcuts dialog's titles, as upstream gives them.
+const SHORTCUTS: &str = "shortcut window";
+
+/// A message as the catalogue knows it: its context, its identifier and,
+/// for a plural, the identifier's plural form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Message {
+    /// The `msgctxt` that tells two uses of one text apart.
+    pub context: Option<&'static str>,
+    /// The `msgid`: the English original, and the key it is looked up by.
+    pub identifier: &'static str,
+    /// The `msgid_plural`, for a message whose form depends on a count.
+    pub plural: Option<&'static str>,
+}
+
+impl Message {
+    /// A message without context or plural form.
+    #[must_use]
+    pub const fn new(identifier: &'static str) -> Self {
+        Self {
+            context: None,
+            identifier,
+            plural: None,
+        }
+    }
+
+    /// A message with a context.
+    #[must_use]
+    pub const fn in_context(context: &'static str, identifier: &'static str) -> Self {
+        Self {
+            context: Some(context),
+            identifier,
+            plural: None,
+        }
+    }
+
+    /// A message whose form depends on a count.
+    #[must_use]
+    pub const fn counted(identifier: &'static str, plural: &'static str) -> Self {
+        Self {
+            context: None,
+            identifier,
+            plural: Some(plural),
+        }
+    }
+}
+
+/// The program's name, upstream's generic name (rules §17).
+pub const ARCHIVE_MANAGER: Message = Message::new("Archive Manager");
+/// The program's sentence, its desktop entry's comment.
+pub const SUMMARY: Message = Message::new("Create and modify an archive");
+
+/// The option `--add-to`.
+pub const OPTION_ADD_TO: Message =
+    Message::new("Add files to the specified archive and quit the program");
+/// The argument of `--add-to`.
+pub const OPTION_ARCHIVE: Message = Message::new("ARCHIVE");
+/// The option `--add`.
+pub const OPTION_ADD: Message =
+    Message::new("Add files asking the name of the archive and quit the program");
+/// The option `--extract-to`.
+pub const OPTION_EXTRACT_TO: Message =
+    Message::new("Extract archives to the specified folder and quit the program");
+/// The argument of `--extract-to` and `--default-dir`.
+pub const OPTION_FOLDER: Message = Message::new("FOLDER");
+/// The option `--extract`.
+pub const OPTION_EXTRACT: Message =
+    Message::new("Extract archives asking the destination folder and quit the program");
+/// The option `--extract-here`.
+pub const OPTION_EXTRACT_HERE: Message =
+    Message::new("Extract the contents of the archives in the archive folder and quit the program");
+/// The option `--default-dir`.
+pub const OPTION_DEFAULT_DIR: Message = Message::new(
+    "Default folder to use for the \u{201c}--add\u{201d} and \u{201c}--extract\u{201d} commands",
+);
+/// The option `--force`.
+pub const OPTION_FORCE: Message =
+    Message::new("Create destination folder without asking confirmation");
+/// The option `--notify`.
+pub const OPTION_NOTIFY: Message =
+    Message::new("Use the notification system to notify the operation completion");
+/// The option `--version`.
+pub const OPTION_VERSION: Message = Message::new("Show version");
+
+/// What the window says while it opens an archive, `%s` its name.
+pub const LOADING: Message = Message::new("Loading \u{201c}%s\u{201d}");
+/// While it extracts.
+pub const EXTRACTING: Message = Message::new("Extracting the files from \u{201c}%s\u{201d}");
+/// While it adds.
+pub const ADDING: Message = Message::new("Adding the files to \u{201c}%s\u{201d}");
+/// While it deletes.
+pub const DELETING: Message = Message::new("Deleting the files from \u{201c}%s\u{201d}");
+/// While it renames.
+pub const RENAMING: Message = Message::new("Renaming the files in \u{201c}%s\u{201d}");
+/// While it saves under another name or type.
+pub const SAVING: Message = Message::new("Saving \u{201c}%s\u{201d}");
+/// While it tests.
+pub const TESTING: Message = Message::new("Testing \u{201c}%s\u{201d}");
+/// While it creates.
+pub const CREATING: Message = Message::new("Creating \u{201c}%s\u{201d}");
+/// Before the files to add are known.
+pub const GETTING_FILE_LIST: Message = Message::new("Getting the file list");
+
+/// The extraction's end.
+pub const EXTRACTED: Message = Message::new("Extraction completed successfully");
+/// Showing the extracted files.
+pub const SHOW_FILES: Message = Message::new("_Show the Files");
+/// A new archive's end, `%s` its name.
+pub const CREATED: Message = Message::new("\u{201c}%s\u{201d} created successfully");
+/// Closing an alert.
+pub const CLOSE: Message = Message::new("_Close");
+/// Cancelling a dialog.
+pub const CANCEL: Message = Message::new("_Cancel");
+
+/// The heading of a failed opening, `%s` the archive's name.
+pub const COULD_NOT_OPEN: Message = Message::new("Could not open \u{201c}%s\u{201d}");
+/// Of a failed creation.
+pub const COULD_NOT_CREATE: Message = Message::new("Could not create the archive");
+/// Of a failed extraction.
+pub const EXTRACTING_FAILED: Message = Message::new("An error occurred while extracting files.");
+/// Of a failed addition.
+pub const ADDING_FAILED: Message = Message::new("Could not add the files to the archive");
+/// Of a failed deletion.
+pub const DELETING_FAILED: Message =
+    Message::new("An error occurred while deleting files from the archive.");
+/// Of a failed test.
+pub const TESTING_FAILED: Message = Message::new("An error occurred while testing archive.");
+/// Of a failed save, `%s` the new archive's name.
+pub const SAVING_FAILED: Message = Message::new("Could not save the archive \u{201c}%s\u{201d}");
+/// Of a failed rename of a file.
+pub const RENAMING_FILE_FAILED: Message = Message::new("Could not rename the file");
+/// Of a failed rename of a folder.
+pub const RENAMING_FOLDER_FAILED: Message = Message::new("Could not rename the folder");
+/// Of an operation that could not start.
+pub const NOT_PERFORMED: Message = Message::new("Could not perform the operation");
+/// Of an extraction that could not start.
+pub const EXTRACTION_NOT_PERFORMED: Message = Message::new("Extraction not performed");
+
+/// A type the engine does not read or write.
+pub const NOT_SUPPORTED: Message = Message::new("Archive type not supported.");
+/// A type the engine does not change.
+pub const NOT_MODIFIABLE: Message = Message::new("This archive type cannot be modified");
+/// The archive among the files to add.
+pub const ADDED_TO_ITSELF: Message = Message::new("You can\u{2019}t add an archive to itself.");
+/// Missing permissions.
+pub const NO_PERMISSION: Message = Message::new("You don\u{2019}t have the right permissions.");
+/// A new archive's name left empty.
+pub const NAME_MISSING: Message = Message::new("You have to specify an archive name.");
+/// A folder that may not hold a new archive.
+pub const NO_PERMISSION_TO_CREATE: Message =
+    Message::new("You don\u{2019}t have permission to create an archive in this folder");
+/// A new name left empty.
+pub const NAME_VOID: Message = Message::new("New name is void, please type a name.");
+/// A new name that is the old one.
+pub const NAME_SAME: Message =
+    Message::new("New name is the same as old one, please type other name.");
+/// A new name with characters a name cannot have, `%s` the name and `%s`
+/// the characters.
+pub const NAME_INVALID: Message = Message::new(
+    "Name \u{201c}%s\u{201d} is not valid because it contains at least one of the following characters: %s, please type other name.",
+);
+/// A new name a file has, `%s` the name and `%s` the request below.
+pub const FILE_EXISTS: Message =
+    Message::new("A file named \u{201c}%s\u{201d} already exists.\n\n%s");
+/// A new name a folder has.
+pub const FOLDER_EXISTS: Message =
+    Message::new("A folder named \u{201c}%s\u{201d} already exists.\n\n%s");
+/// What to do about a taken name.
+pub const USE_DIFFERENT_NAME: Message = Message::new("Please use a different name.");
+/// A new archive's name a file has, `%s` the name.
+pub const REPLACE_ARCHIVE: Message =
+    Message::new("A file named \u{201c}%s\u{201d} already exists.  Do you want to replace it?");
+/// What replacing it means, `%s` the folder.
+pub const REPLACE_ARCHIVE_DETAIL: Message = Message::new(
+    "The file already exists in \u{201c}%s\u{201d}.  Replacing it will overwrite its contents.",
+);
+/// Replacing.
+pub const REPLACE: Message = Message::new("_Replace");
+/// An extraction's question of a file there, `%s` the file's name.
+pub const REPLACE_FILE: Message = Message::new("Replace file \u{201c}%s\u{201d}?");
+/// Its detail, `%s` the folder.
+pub const REPLACE_FILE_DETAIL: Message =
+    Message::new("Another file with the same name already exists in \u{201c}%s\u{201d}.");
+/// Replacing every file there.
+pub const REPLACE_ALL: Message = Message::new("Replace _All");
+/// Replacing none.
+pub const REPLACE_NOTHING: Message = Message::new("Replace _Nothing");
+/// Skipping this one.
+pub const SKIP: Message = Message::new("_Skip");
+/// A destination folder that is not there, `%s` the folder.
+pub const CREATE_DESTINATION: Message = Message::new(
+    "Destination folder \u{201c}%s\u{201d} does not exist.\n\nDo you want to create it?",
+);
+/// Making it.
+pub const CREATE_FOLDER: Message = Message::new("Create _Folder");
+/// A destination folder that could not be made, `%s` the reason.
+pub const DESTINATION_UNMADE: Message =
+    Message::new("Could not create the destination folder: %s.");
+/// The heading of the test's result.
+pub const TEST_RESULT: Message = Message::new("Test Result");
+/// A test that found nothing wrong (new in the port: upstream showed the
+/// archiver program's output).
+pub const TEST_PASSED: Message = Message::new("No errors were found in the archive.");
+/// The title of the rename dialog.
+pub const RENAME: Message = Message::new("Rename");
+/// The new name of a file.
+pub const NEW_FILE_NAME: Message = Message::new("_New file name:");
+/// The new name of a folder.
+pub const NEW_FOLDER_NAME: Message = Message::new("_New folder name:");
+/// Renaming.
+pub const RENAME_RESPONSE: Message = Message::new("_Rename");
+/// The title of the save dialog.
+pub const SAVE: Message = Message::new("Save");
+/// The title of the open dialog.
+pub const OPEN: Message = Message::in_context("Window title", "Open");
+/// The filter of every archive type the program reads.
+pub const ALL_ARCHIVES: Message = Message::new("All archives");
+/// The filter of every file.
+pub const ALL_FILES: Message = Message::new("All files");
+/// The type of a folder in the list.
+pub const FOLDER: Message = Message::new("Folder");
+/// The window's title of a read-only archive, after its name.
+pub const READ_ONLY: Message = Message::new("[read only]");
+
+/// The heading of an operation that failed for a reason upstream had no
+/// words for.
+pub const OPERATION_FAILED: Message = Message::new("An error occurred.");
+/// The title of the file chooser of files to add.
+pub const ADD_FILES_TITLE: Message = Message::in_context("Window title", "Add");
+/// A new archive's name, before the person gives it one.
+pub const NEW_ARCHIVE_NAME: Message = Message::new("New Archive");
+/// The title of the new archive's folder chooser.
+pub const NEW_ARCHIVE_TITLE: Message = Message::in_context("Window title", "New Archive");
+/// Opening a new archive.
+pub const OPEN_ARCHIVE: Message = Message::new("_Open the Archive");
+/// An archive that is not there.
+pub const ARCHIVE_NOT_FOUND: Message = Message::new("Archive not found");
+/// The banner of entries whose names were refused (new in the port:
+/// upstream extracted some and silently dropped others), `%d` their count.
+pub const REFUSED: Message = Message::counted(
+    "%d entry has a name that leads outside the archive and is left out",
+    "%d entries have names that lead outside the archive and are left out",
+);
+/// Entries the extraction skipped (new in the port), `%d` their count.
+pub const SKIPPED: Message =
+    Message::counted("%d file was not extracted", "%d files were not extracted");
+/// A damaged archive (new in the port: upstream showed libarchive's or the
+/// program's own words).
+pub const DAMAGED: Message = Message::new("The archive is damaged.");
+/// An encrypted entry (new in the port: encryption is not supported), `%s`
+/// its name.
+pub const ENCRYPTED: Message =
+    Message::new("\u{201c}%s\u{201d} is encrypted, which is not supported.");
+/// Too many entries (new in the port), `%d` the limit.
+pub const TOO_MANY_ENTRIES: Message = Message::new("The archive holds more than %d entries.");
+/// A file that could not be written (new in the port), `%s` its path.
+pub const UNWRITABLE: Message = Message::new("\u{201c}%s\u{201d} could not be written.");
+/// A file not written for a full disk or quota (new in the port), `%s`
+/// its path.
+pub const DISK_FULL: Message =
+    Message::new("\u{201c}%s\u{201d} could not be written: the disk is full.");
+/// A file not written for a read-only file system (new in the port), `%s`
+/// its path.
+pub const READ_ONLY_DISK: Message =
+    Message::new("\u{201c}%s\u{201d} could not be written: the disk is read-only.");
+/// A file that could not be read (new in the port), `%s` its path.
+pub const UNREADABLE: Message = Message::new("\u{201c}%s\u{201d} could not be read.");
+/// A file that changed while it was added (new in the port), `%s` its path.
+pub const CHANGED: Message = Message::new("\u{201c}%s\u{201d} changed while it was read.");
+/// Too little space (new in the port), `%s` what is needed and `%s` what
+/// there is.
+pub const NO_SPACE: Message =
+    Message::new("There is not enough free space: %s are needed, %s are free.");
+/// A type that holds one file (new in the port).
+pub const SINGLE_FILE: Message = Message::new("This archive type holds exactly one file.");
+/// A name that is taken in the archive (new in the port), `%s` the name.
+pub const NAME_TAKEN: Message = Message::new("\u{201c}%s\u{201d} is already in the archive.");
+/// An archive holding refused names, which a change would lose (new in
+/// the port).
+pub const HAS_REFUSED: Message =
+    Message::new("The archive holds entries whose names were refused, and is not changed.");
+/// A name an archive cannot hold (new in the port), `%s` the name.
+pub const NAME_REFUSED: Message =
+    Message::new("\u{201c}%s\u{201d} cannot be a name in this archive.");
+/// The manual could not be opened (new in the port).
+pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opened");
+/// A member could not be opened in an application (new in the port).
+pub const UNLAUNCHED: Message = Message::new("The file could not be opened");
+/// A member that is a symbolic link, never handed to an application in
+/// place of what it names (new in the port), `%s` its name.
+pub const MEMBER_IS_LINK: Message =
+    Message::new("\u{201c}%s\u{201d} is a link; extract it to see where it points.");
+/// A member that is no regular file (new in the port), `%s` its name.
+pub const MEMBER_NOT_FILE: Message =
+    Message::new("\u{201c}%s\u{201d} is not a file; extract it to see what it is.");
+
+/// The shortcuts dialog's sections and titles (`src/ui/help-overlay.ui`).
+pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
+/// Showing the manual.
+pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show help");
+/// Showing the shortcuts.
+pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
+/// Closing the window.
+pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close window");
+/// Quitting.
+pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+/// The archive's section.
+pub const SECTION_ARCHIVE: Message = Message::in_context(SHORTCUTS, "Archive");
+/// A new archive.
+pub const SHORTCUT_NEW: Message = Message::in_context(SHORTCUTS, "Create new archive");
+/// Opening an archive.
+pub const SHORTCUT_OPEN: Message = Message::in_context(SHORTCUTS, "Open an archive");
+/// Extracting.
+pub const SHORTCUT_EXTRACT: Message =
+    Message::in_context(SHORTCUTS, "Extract files from the archive");
+/// Adding.
+pub const SHORTCUT_ADD: Message = Message::in_context(SHORTCUTS, "Add files to the archive");
+/// Saving as.
+pub const SHORTCUT_SAVE_AS: Message = Message::in_context(SHORTCUTS, "Save with another name");
+/// Properties.
+pub const SHORTCUT_PROPERTIES: Message = Message::in_context(SHORTCUTS, "View archive properties");
+/// Renaming.
+pub const SHORTCUT_RENAME: Message =
+    Message::in_context(SHORTCUTS, "Rename file or folder in an archive");
+/// The view's section.
+pub const SECTION_VIEW: Message = Message::in_context(SHORTCUTS, "View");
+/// The sidebar.
+pub const SHORTCUT_SIDEBAR: Message = Message::in_context(
+    SHORTCUTS,
+    "Display the tree view of the folders in the side pane",
+);
+/// Every file.
+pub const SHORTCUT_FLAT: Message = Message::in_context(
+    SHORTCUTS,
+    "View the content of an archive as a list of files",
+);
+/// The folders.
+pub const SHORTCUT_AS_FOLDER: Message = Message::in_context(
+    SHORTCUTS,
+    "View the content of an archive as a folder structure",
+);
+/// Reloading.
+pub const SHORTCUT_RELOAD: Message = Message::in_context(SHORTCUTS, "Refresh");
+/// The location.
+pub const SHORTCUT_LOCATION: Message = Message::in_context(SHORTCUTS, "Focus the location");
+/// Going back, as the location bar's button says it.
+pub const SHORTCUT_BACK: Message = Message::new("Back");
+/// Going forward.
+pub const SHORTCUT_FORWARD: Message = Message::new("Forward");
+/// Going up.
+pub const SHORTCUT_UP: Message = Message::new("Up");
+/// Going to the archive's top.
+pub const SHORTCUT_HOME: Message = Message::new("Home");
+/// The common section.
+pub const SECTION_COMMON: Message = Message::in_context(SHORTCUTS, "Common");
+/// Finding.
+pub const SHORTCUT_FIND: Message = Message::in_context(SHORTCUTS, "Find");
+/// Selecting all.
+pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select all");
+/// Selecting none.
+pub const SHORTCUT_DESELECT_ALL: Message = Message::in_context(SHORTCUTS, "Deselect all");
+/// Deleting.
+pub const SHORTCUT_DELETE: Message =
+    Message::in_context(SHORTCUTS, "Delete files or folders from an archive");
+/// Stopping.
+pub const SHORTCUT_STOP: Message = Message::in_context(SHORTCUTS, "Stop the operation");
+
+/// Every message of this module, for the translation template.
+#[must_use]
+pub fn all() -> Vec<Message> {
+    [operations(), outcomes(), shortcuts()].concat()
+}
+
+/// The program's names, its options, and what it says while it works.
+fn operations() -> Vec<Message> {
+    vec![
+        ARCHIVE_MANAGER,
+        SUMMARY,
+        OPTION_ADD_TO,
+        OPTION_ARCHIVE,
+        OPTION_ADD,
+        OPTION_EXTRACT_TO,
+        OPTION_FOLDER,
+        OPTION_EXTRACT,
+        OPTION_EXTRACT_HERE,
+        OPTION_DEFAULT_DIR,
+        OPTION_FORCE,
+        OPTION_NOTIFY,
+        OPTION_VERSION,
+        LOADING,
+        EXTRACTING,
+        ADDING,
+        DELETING,
+        RENAMING,
+        SAVING,
+        TESTING,
+        CREATING,
+        GETTING_FILE_LIST,
+        EXTRACTED,
+        SHOW_FILES,
+        CREATED,
+        CLOSE,
+        CANCEL,
+    ]
+}
+
+/// What the program says when an operation ends, and what it asks.
+fn outcomes() -> Vec<Message> {
+    vec![
+        COULD_NOT_OPEN,
+        COULD_NOT_CREATE,
+        EXTRACTING_FAILED,
+        ADDING_FAILED,
+        DELETING_FAILED,
+        TESTING_FAILED,
+        SAVING_FAILED,
+        RENAMING_FILE_FAILED,
+        RENAMING_FOLDER_FAILED,
+        NOT_PERFORMED,
+        EXTRACTION_NOT_PERFORMED,
+        NOT_SUPPORTED,
+        NOT_MODIFIABLE,
+        ADDED_TO_ITSELF,
+        NO_PERMISSION,
+        NAME_MISSING,
+        NO_PERMISSION_TO_CREATE,
+        NAME_VOID,
+        NAME_SAME,
+        NAME_INVALID,
+        FILE_EXISTS,
+        FOLDER_EXISTS,
+        USE_DIFFERENT_NAME,
+        REPLACE_ARCHIVE,
+        REPLACE_ARCHIVE_DETAIL,
+        REPLACE,
+        REPLACE_FILE,
+        REPLACE_FILE_DETAIL,
+        REPLACE_ALL,
+        REPLACE_NOTHING,
+        SKIP,
+        CREATE_DESTINATION,
+        CREATE_FOLDER,
+        DESTINATION_UNMADE,
+        TEST_RESULT,
+        TEST_PASSED,
+        RENAME,
+        NEW_FILE_NAME,
+        NEW_FOLDER_NAME,
+        RENAME_RESPONSE,
+        SAVE,
+        OPEN,
+        ALL_ARCHIVES,
+        ALL_FILES,
+        FOLDER,
+        READ_ONLY,
+        REFUSED,
+        SKIPPED,
+        DAMAGED,
+        ENCRYPTED,
+        TOO_MANY_ENTRIES,
+        UNWRITABLE,
+        DISK_FULL,
+        READ_ONLY_DISK,
+        UNREADABLE,
+        CHANGED,
+        NO_SPACE,
+        SINGLE_FILE,
+        NAME_TAKEN,
+        HAS_REFUSED,
+        NAME_REFUSED,
+        MANUAL_UNOPENED,
+        UNLAUNCHED,
+        MEMBER_IS_LINK,
+        MEMBER_NOT_FILE,
+        OPERATION_FAILED,
+        ADD_FILES_TITLE,
+        NEW_ARCHIVE_NAME,
+        NEW_ARCHIVE_TITLE,
+        OPEN_ARCHIVE,
+        ARCHIVE_NOT_FOUND,
+    ]
+}
+
+/// The sections and titles of the keyboard shortcuts.
+fn shortcuts() -> Vec<Message> {
+    vec![
+        SECTION_GENERAL,
+        SHORTCUT_HELP,
+        SHORTCUT_SHORTCUTS,
+        SHORTCUT_CLOSE,
+        SHORTCUT_QUIT,
+        SECTION_ARCHIVE,
+        SHORTCUT_NEW,
+        SHORTCUT_OPEN,
+        SHORTCUT_EXTRACT,
+        SHORTCUT_ADD,
+        SHORTCUT_SAVE_AS,
+        SHORTCUT_PROPERTIES,
+        SHORTCUT_RENAME,
+        SECTION_VIEW,
+        SHORTCUT_SIDEBAR,
+        SHORTCUT_FLAT,
+        SHORTCUT_AS_FOLDER,
+        SHORTCUT_RELOAD,
+        SHORTCUT_LOCATION,
+        SHORTCUT_BACK,
+        SHORTCUT_FORWARD,
+        SHORTCUT_UP,
+        SHORTCUT_HOME,
+        SECTION_COMMON,
+        SHORTCUT_FIND,
+        SHORTCUT_SELECT_ALL,
+        SHORTCUT_DESELECT_ALL,
+        SHORTCUT_DELETE,
+        SHORTCUT_STOP,
+    ]
+}
+
+/// A message without arguments, in the user's language.
+#[must_use]
+pub fn translated(message: Message) -> String {
+    filled(message, &[])
+}
+
+/// A message in the user's language, its placeholders filled by
+/// `arguments`: looked up by its context in the program's domain.
+#[must_use]
+pub fn filled(message: Message, arguments: &[&str]) -> String {
+    let template = match message.context {
+        Some(context) => translation::in_context(DOMAIN, context, message.identifier),
+        None => translation::text(DOMAIN, message.identifier),
+    };
+    atomos_gettext::filled(&template, arguments)
+}
+
+/// A plural message in the user's language, its form chosen by `count`,
+/// which fills its `%d`.
+#[must_use]
+pub fn counted(message: Message, count: u64) -> String {
+    let template = translation::plural(
+        DOMAIN,
+        message.identifier,
+        message.plural.unwrap_or(message.identifier),
+        count,
+    );
+    atomos_gettext::filled(&template, &[count.to_string()])
+}
+
+/// What a message's placeholders stand for, said to its translator in the
+/// template, for the messages that have any.
+#[must_use]
+pub fn note(message: Message) -> Option<&'static str> {
+    match message {
+        LOADING | EXTRACTING | ADDING | DELETING | RENAMING | SAVING | TESTING | CREATING
+        | CREATED | COULD_NOT_OPEN | SAVING_FAILED => {
+            Some("Translators: %s is the name of an archive, such as photos.zip.")
+        }
+        REPLACE_FILE | FILE_EXISTS | FOLDER_EXISTS | REPLACE_ARCHIVE | NAME_TAKEN
+        | NAME_REFUSED | ENCRYPTED | MEMBER_IS_LINK | MEMBER_NOT_FILE => {
+            Some("Translators: %s is the name of a file.")
+        }
+        REPLACE_FILE_DETAIL | REPLACE_ARCHIVE_DETAIL | CREATE_DESTINATION => {
+            Some("Translators: %s is the name of a folder.")
+        }
+        UNWRITABLE | DISK_FULL | READ_ONLY_DISK | UNREADABLE | CHANGED => {
+            Some("Translators: %s is the path of a file.")
+        }
+        NO_SPACE => Some(
+            "Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.",
+        ),
+        REFUSED | SKIPPED | TOO_MANY_ENTRIES => Some("Translators: %d is a number of entries."),
+        NAME_INVALID => Some(
+            "Translators: the first %s is the name typed, the second the characters it may not hold.",
+        ),
+        DESTINATION_UNMADE => Some("Translators: %s is the reason, as the system says it."),
+        _ => None,
+    }
+}
+
+/// What the person reads of an engine's failure: its reason in words, the
+/// heading being the operation's.
+#[must_use]
+pub fn failure(error: &Error) -> String {
+    let path = |path: &std::path::Path| path.display().to_string();
+    match error {
+        Error::Cancelled => String::new(),
+        Error::Open {
+            path: place,
+            source,
+        } => match source.kind() {
+            std::io::ErrorKind::NotFound => translated(ARCHIVE_NOT_FOUND),
+            std::io::ErrorKind::PermissionDenied => translated(NO_PERMISSION),
+            _ => filled(UNREADABLE, &[&path(place)]),
+        },
+        Error::Unsupported { .. } => translated(NOT_SUPPORTED),
+        Error::Damaged { .. } => translated(DAMAGED),
+        Error::Encrypted { entry } => filled(ENCRYPTED, &[entry]),
+        Error::TooManyEntries { limit } => filled(TOO_MANY_ENTRIES, &[&limit.to_string()]),
+        // What the system said decides what the person can do: free some
+        // space, write elsewhere, or ask for the right.
+        Error::Write {
+            path: place,
+            source,
+        } => match source.kind() {
+            std::io::ErrorKind::PermissionDenied => translated(NO_PERMISSION),
+            std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => {
+                filled(DISK_FULL, &[&path(place)])
+            }
+            std::io::ErrorKind::ReadOnlyFilesystem => filled(READ_ONLY_DISK, &[&path(place)]),
+            _ => filled(UNWRITABLE, &[&path(place)]),
+        },
+        Error::Source { path: place, .. } => filled(UNREADABLE, &[&path(place)]),
+        Error::Changed { path: place } => filled(CHANGED, &[&path(place)]),
+        Error::NoSpace { needed, available } => filled(
+            NO_SPACE,
+            &[&glib::format_size(*needed), &glib::format_size(*available)],
+        ),
+        Error::NotModifiable { .. } => translated(NOT_MODIFIABLE),
+        Error::SingleFile { .. } => translated(SINGLE_FILE),
+        Error::AddedToItself => translated(ADDED_TO_ITSELF),
+        Error::InvalidName { name, refusal } => refused_name(name, *refusal),
+        Error::HasRefused { .. } => translated(HAS_REFUSED),
+        Error::NameTaken { path: place } => filled(NAME_TAKEN, &[&place.file_name()]),
+    }
+}
+
+/// What the person reads of a name refused, as upstream's rename said it.
+#[must_use]
+pub fn refused_name(name: &str, refusal: Refusal) -> String {
+    match refusal {
+        Refusal::Empty => translated(NAME_VOID),
+        Refusal::Separator => filled(NAME_INVALID, &[name, "/"]),
+        _ => filled(NAME_REFUSED, &[name]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+    use std::path::PathBuf;
+
+    use atomos_archive_manager_model::control::Limits;
+    use atomos_archive_manager_model::error::Error;
+    use atomos_archive_manager_model::format::by_name;
+    use atomos_archive_manager_model::path::{EntryPath, Refusal};
+
+    use super::{ARCHIVE_MANAGER, Message, SKIPPED, all, counted, failure, note, refused_name};
+
+    /// An error of the system of `kind`.
+    fn system(kind: io::ErrorKind) -> io::Error {
+        io::Error::from(kind)
+    }
+
+    #[test]
+    fn every_failure_of_the_engine_is_worded() {
+        let path = PathBuf::from("/srv/project.zip");
+        let Some((gzip, _)) = by_name("x.gz") else {
+            panic!("no gzip");
+        };
+        let format = gzip.format;
+        let open = |kind| Error::Open {
+            path: path.clone(),
+            source: system(kind),
+        };
+        let worded = [
+            (Error::Cancelled, ""),
+            (open(io::ErrorKind::NotFound), "Archive not found"),
+            (
+                open(io::ErrorKind::PermissionDenied),
+                "You don\u{2019}t have the right permissions.",
+            ),
+            (
+                open(io::ErrorKind::InvalidData),
+                "\u{201c}/srv/project.zip\u{201d} could not be read.",
+            ),
+            (
+                Error::Unsupported { path: path.clone() },
+                "Archive type not supported.",
+            ),
+            (
+                Error::Damaged {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::InvalidData),
+                },
+                "The archive is damaged.",
+            ),
+            (
+                Error::Encrypted {
+                    entry: "secret.txt".to_owned(),
+                },
+                "\u{201c}secret.txt\u{201d} is encrypted, which is not supported.",
+            ),
+            (
+                Error::TooManyEntries { limit: 7 },
+                "The archive holds more than 7 entries.",
+            ),
+            (
+                Error::Write {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::Other),
+                },
+                "\u{201c}/srv/project.zip\u{201d} could not be written.",
+            ),
+            (
+                Error::Source {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::Other),
+                },
+                "\u{201c}/srv/project.zip\u{201d} could not be read.",
+            ),
+            (
+                Error::Changed { path: path.clone() },
+                "\u{201c}/srv/project.zip\u{201d} changed while it was read.",
+            ),
+            (
+                Error::NoSpace {
+                    needed: 2000,
+                    available: 1000,
+                },
+                "There is not enough free space: 2.0\u{a0}kB are needed, 1.0\u{a0}kB are free.",
+            ),
+            (
+                Error::NotModifiable { format },
+                "This archive type cannot be modified",
+            ),
+            (
+                Error::SingleFile { format },
+                "This archive type holds exactly one file.",
+            ),
+            (
+                Error::AddedToItself,
+                "You can\u{2019}t add an archive to itself.",
+            ),
+            (
+                Error::InvalidName {
+                    name: String::new(),
+                    refusal: Refusal::Empty,
+                },
+                "New name is void, please type a name.",
+            ),
+            (
+                Error::HasRefused { count: 2 },
+                "The archive holds entries whose names were refused, and is not changed.",
+            ),
+            (
+                Error::NameTaken {
+                    path: EntryPath::read(b"docs/notes.txt", &Limits::default())
+                        .unwrap_or_else(|refusal| panic!("{refusal:?}")),
+                },
+                "\u{201c}notes.txt\u{201d} is already in the archive.",
+            ),
+        ];
+        for (error, words) in worded {
+            assert_eq!(failure(&error), words, "{}", atomos_journal::said(&error));
+        }
+    }
+
+    #[test]
+    fn a_write_s_failure_says_what_the_person_can_do() {
+        let path = PathBuf::from("/srv/project.zip");
+        let worded = [
+            (
+                Error::Write {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::PermissionDenied),
+                },
+                "You don\u{2019}t have the right permissions.",
+            ),
+            (
+                Error::Write {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::StorageFull),
+                },
+                "\u{201c}/srv/project.zip\u{201d} could not be written: the disk is full.",
+            ),
+            (
+                Error::Write {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::QuotaExceeded),
+                },
+                "\u{201c}/srv/project.zip\u{201d} could not be written: the disk is full.",
+            ),
+            (
+                Error::Write {
+                    path: path.clone(),
+                    source: system(io::ErrorKind::ReadOnlyFilesystem),
+                },
+                "\u{201c}/srv/project.zip\u{201d} could not be written: the disk is read-only.",
+            ),
+        ];
+        for (error, words) in worded {
+            assert_eq!(failure(&error), words, "{}", atomos_journal::said(&error));
+        }
+    }
+
+    #[test]
+    fn every_refused_name_is_said_with_its_reason() {
+        assert_eq!(
+            refused_name("", Refusal::Empty),
+            "New name is void, please type a name."
+        );
+        assert_eq!(
+            refused_name("a/b", Refusal::Separator),
+            "Name \u{201c}a/b\u{201d} is not valid because it contains at least one of the following characters: /, please type other name."
+        );
+        for refusal in [
+            Refusal::Parent,
+            Refusal::Nul,
+            Refusal::TooLong,
+            Refusal::TooDeep,
+            Refusal::Encoding,
+        ] {
+            assert_eq!(
+                refused_name("..", refusal),
+                "\u{201c}..\u{201d} cannot be a name in this archive."
+            );
+        }
+    }
+
+    #[test]
+    fn messages_are_made_with_and_without_context() {
+        assert_eq!(
+            Message::new("Archive Manager"),
+            ARCHIVE_MANAGER,
+            "a message of no context"
+        );
+        let counted_message = Message::counted("%d file", "%d files");
+        assert_eq!(counted_message.plural, Some("%d files"));
+        assert_eq!(
+            Message::in_context("Window title", "Open").context,
+            Some("Window title")
+        );
+        assert_eq!(counted(SKIPPED, 1), "1 file was not extracted");
+        assert_eq!(counted(SKIPPED, 3), "3 files were not extracted");
+        assert!(all().contains(&ARCHIVE_MANAGER));
+        assert!(all().iter().any(|message| note(*message).is_some()));
+    }
+}

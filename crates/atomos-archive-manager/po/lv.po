@@ -1,0 +1,752 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2024-03-02 00:25+0200\n"
+"Last-Translator: Rūdolfs Mazurs\n"
+"Language-Team: Latvian\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+
+msgid "Delete"
+msgstr "Dzēst"
+
+msgid "_Cancel"
+msgstr "At_celt"
+
+msgid "_Delete"
+msgstr "_Dzēst"
+
+msgid "_All files"
+msgstr "_Visas datnes"
+
+msgid "_Selected files"
+msgstr "_Izvēlētās datnes"
+
+msgid "_Files:"
+msgstr "_Datnes:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Atspiest"
+
+msgid "_Extract"
+msgstr "_Atspiest"
+
+msgid "Location"
+msgstr "Vieta"
+
+msgid "_Keep directory structure"
+msgstr "_Paturēt direktoriju struktūru"
+
+msgid "Do not _overwrite newer files"
+msgstr "Ne_pārrakstīt jaunākas datnes"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Jauns arhīvs"
+
+msgid "C_reate"
+msgstr "_Izveidot"
+
+msgid "File"
+msgstr "Datne"
+
+msgid "Extension"
+msgstr "Paplašinājums"
+
+msgid "Properties"
+msgstr "Īpašības"
+
+msgid "Last Modified"
+msgstr "Pēdējoreiz modificēts"
+
+msgid "Type"
+msgstr "Tips"
+
+msgid "Compressed Size"
+msgstr "Saspiestais izmērs"
+
+msgid "Uncompressed Size"
+msgstr "Nesaspiestais izmērs"
+
+msgid "Compression Ratio"
+msgstr "Saspiešanas mērs"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Datņu skaits"
+
+msgid "_New Archive…"
+msgstr "Jau_ns arhīvs…"
+
+msgid "_Open…"
+msgstr "_Atvērt…"
+
+msgid "_Save As…"
+msgstr "_Saglabāt kā..."
+
+msgid "_Test Integrity"
+msgstr "Pārbaudī_t integritāti..."
+
+msgid "_Properties"
+msgstr "Ī_pašības"
+
+msgid "View All _Files"
+msgstr "Skatīt visas _datnes"
+
+msgid "View as a F_older"
+msgstr "Skatīt kā _mapi"
+
+msgid "Side_bar"
+msgstr "Sānu _josla"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatūras īsinājumtaustiņi"
+
+msgid "_Help"
+msgstr "_Palīdzība"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Atvērt"
+
+msgid "_Open With…"
+msgstr "_Atvērt ar..."
+
+msgid "Open _Item Location"
+msgstr "Atvērt v_ienuma vietu"
+
+msgid "_Extract…"
+msgstr "_Atspiest..."
+
+msgid "_Rename…"
+msgstr "Pā_rsaukt…"
+
+msgid "Extract Files"
+msgstr "Atspiest datnes"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Atspiest..."
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Pievienot datnes"
+
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgid "Search"
+msgstr "Meklēt"
+
+msgid "Back"
+msgstr "Atpakaļ"
+
+msgid "Forward"
+msgstr "Uz priekšu"
+
+msgid "Up"
+msgstr "Uz augšu"
+
+msgid "Home"
+msgstr "Mājas"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Vieta:"
+
+msgid "No Archive Opened"
+msgstr "Nav atvērtu arhīvu"
+
+msgid "Open an archive or create a new one."
+msgstr "Atvērt arhīvu vai izveidot jaunu."
+
+msgid "New Archive"
+msgstr "Jauns arhīvs"
+
+msgid "Folders"
+msgstr "Mapes"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Nosaukums"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Izmērs"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Tips"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Izmainīts"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Vieta"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Apturēt darbību"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Artis Trops\n"
+"Edgars Jēkabsons\n"
+"Pēteris Krišjānis\n"
+"Rūdolfs Mazurs"
+
+msgid "Archive Manager"
+msgstr "Arhīvu pārvaldnieks"
+
+msgid "Create and modify an archive"
+msgstr "Izveidot arhīvus un mainīt to saturu"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Pievienot datnes norādītajam arhīvam un iziet no programmas"
+
+msgid "ARCHIVE"
+msgstr "ARHĪVS"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Pievienot datnes, vaicājot pēc arhīva nosaukuma, un iziet no programmas"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Atspiest arhīvus norādītajā mērķa mapē un iziet no programmas"
+
+msgid "FOLDER"
+msgstr "MAPE"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Atspiest arhīvus, vaicājot pēc mērķa mapes, un iziet no programmas"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Atspiest arhīvu saturu arhīvu mapē un iziet no programmas"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Noklusējuma mape, kuru lietot kopā ar “--add” un “--extract” komandām"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Izveidot mērķa mapi, neprasot apstiprinājumu"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Izmantot paziņojumu sistēmu, lai ziņotu par darbību pabeigšanu"
+
+msgid "Show version"
+msgstr "Rādīt versiju"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Ielādē “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Atspiež datnes no “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Pievieno datnes “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Dzēš datnes no “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Pārsauc datnes “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Saglabā “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Testē “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Izveido “%s”"
+
+msgid "Getting the file list"
+msgstr "Iegūst datņu sarakstu"
+
+msgid "Extraction completed successfully"
+msgstr "Atspiešana pabeigta sekmīgi"
+
+msgid "_Show the Files"
+msgstr "_Rādīt datnes"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s” izveidots veiksmīgi"
+
+msgid "_Close"
+msgstr "_Aizvērt"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Nevarēja atvērt “%s”"
+
+msgid "Could not create the archive"
+msgstr "Nevarēja izveidot arhīvu"
+
+msgid "An error occurred while extracting files."
+msgstr "Datņu atspiešanas laikā gadījās kļūda."
+
+msgid "Could not add the files to the archive"
+msgstr "Nevarēja pievienot datnes arhīvam"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Gadījās kļūda, dzēšot datnes no arhīva."
+
+msgid "An error occurred while testing archive."
+msgstr "Gadījās kļūda, testējot arhīvu."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Nevarēja saglabāt arhīvu “%s”"
+
+msgid "Could not rename the file"
+msgstr "Nevarēja pārsaukt datni"
+
+msgid "Could not rename the folder"
+msgstr "Nevarēja pārsaukt mapi"
+
+msgid "Could not perform the operation"
+msgstr "Nevarēja veikt darbību"
+
+msgid "Extraction not performed"
+msgstr "Atspiešana nav veikta"
+
+msgid "Archive type not supported."
+msgstr "Arhīva veids nav atbalstīts."
+
+msgid "This archive type cannot be modified"
+msgstr "Šāda veida arhīvu nevar mainīt"
+
+msgid "You can’t add an archive to itself."
+msgstr "Jūs nevarat pievienot arhīvu sev pašam."
+
+msgid "You don’t have the right permissions."
+msgstr "Jums nav nepieciešamo atļauju."
+
+msgid "You have to specify an archive name."
+msgstr "Jums jānorāda arhīva nosaukums."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Jums nav atļaujas izveidot arhīvu šajā mapē"
+
+msgid "New name is void, please type a name."
+msgstr "Jaunais nosaukums ir tukšs. Lūdzu, ierakstiet nosaukumu."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Jaunais nosaukums sakrīt ar veco. Lūdzu, ierakstiet citu nosaukumu."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Nosaukums “%s” nav derīgs, jo satur kādu no šīm rakstzīmēm — %s. Lūdzu, ierakstiet citu nosaukumu."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Datne ar nosaukumu “%s” jau ir.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Mape ar nosaukumu “%s” jau ir.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Lūdzu, lietojiet citu nosaukumu."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Datne ar nosaukumu “%s” jau eksistē.  Vai vēlaties to pārrakstīt?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Datne jau eksistē “%s”. Aizvietojot to, tiks pārrakstīts tās saturs."
+
+msgid "_Replace"
+msgstr "_Aizvietot"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Aizvietot datni “%s”?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Cita datne ar šādu nosaukumu jau ir mapē “%s”."
+
+msgid "Replace _All"
+msgstr "Aizvietot _visus"
+
+msgid "Replace _Nothing"
+msgstr "Aizvietot _neko"
+
+msgid "_Skip"
+msgstr "Izlai_st"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Mērķa mape “%s” neeksistē.\n"
+"\n"
+"Vai vēlaties to izveidot?"
+
+msgid "Create _Folder"
+msgstr "Izveidot _mapi"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Nevarēja izveidot mērķa mapi — %s."
+
+msgid "Test Result"
+msgstr "Testa rezultāts"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Pārsaukt"
+
+msgid "_New file name:"
+msgstr "Jau_nais datnes nosaukums:"
+
+msgid "_New folder name:"
+msgstr "Jau_nais mapes nosaukums:"
+
+msgid "_Rename"
+msgstr "Pā_rsaukt"
+
+msgid "Save"
+msgstr "Saglabāt"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Atvērt"
+
+msgid "All archives"
+msgstr "Visi arhīvi"
+
+msgid "All files"
+msgstr "Visas datnes"
+
+msgid "Folder"
+msgstr "Mape"
+
+msgid "[read only]"
+msgstr "[tikai lasāms]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Gadījās kļūda."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Pievienot"
+
+msgid "_Open the Archive"
+msgstr "_Atvērt arhīvu"
+
+msgid "Archive not found"
+msgstr "Arhīvs nav atrasts"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Aizvērt logu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Arhivēt"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Izveidot jaunu arhīvu"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Atvērt arhīvu"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Atspiest datnes no arhīva"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Pievienot datnes arhīvam"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Saglabāt ar citu nosaukumu"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Skatīt arhīva īpašības"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Pārdēvēt datni vai mapi arhīvā"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Skats"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Sānu rūtī rādīt mapes koka skatā"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Skatīt arhīva saturu kā datņu sarakstu"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Skatīt arhīva saturu kā mapju struktūru"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Atsvaidzināt"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Fokusēties uz atrašanās vietu"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Kopīgs"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Meklēt"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Izvēlēties visu"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Neizvēlēties neko"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Dzēst datnes vai mapes no arhīva"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;izvilkt;atpakot;atspiest;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Atvērt, modificēt un izveidot saspiestas arhīva datnes"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip arhīvus (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip arhīvus (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz arhīvus (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Kā kārtot datnes"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Kādi kritēriji jāizmanto, lai sakārtotu datnes. Iespējamās vērtības: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Kārtošanas veids"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Vai kārtot augošā vai dilstošā secībā. Iespējamās vērtības: ascending, descending."
+
+msgid "List Mode"
+msgstr "Saraksta režīms"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Izmantojiet “all-files”, lai skatītu visas datnes arhīvā kā vienu sarakstu. Izmantojiet “as-folder”, lai pārvietotos pa arhīvu kā pa mapi."
+
+msgid "Display type"
+msgstr "Rādīt tipu"
+
+msgid "Display the type column in the main window."
+msgstr "Rādīt tipa kolonnu galvenajā logā."
+
+msgid "Display size"
+msgstr "Rādīt izmēru"
+
+msgid "Display the size column in the main window."
+msgstr "Rādīt izmēra kolonnu galvenajā logā."
+
+msgid "Display time"
+msgstr "Rādīt laiku"
+
+msgid "Display the time column in the main window."
+msgstr "Rādīt laika kolonnu galvenajā logā."
+
+msgid "Display path"
+msgstr "Rādīt ceļu"
+
+msgid "Display the path column in the main window."
+msgstr "Rādīt ceļa kolonnu galvenajā logā."
+
+msgid "Name column width"
+msgstr "Nosaukuma kolonnas platums"
+
+msgid "The default width of the name column in the file list."
+msgstr "Nosaukuma kolonnas noklusējuma platums datņu sarakstā."
+
+msgid "View the sidebar"
+msgstr "Skatīt sānjoslu"
+
+msgid "Whether to display the sidebar."
+msgstr "Vai rādīt sānjoslu."
+
+msgid "Compression level"
+msgstr "Saspiešanas līmenis"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Saspiešanas līmenis, kad arhīvam pievieno datnes. Iespējamās vērtības: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "Nepārrakstīt jaunākas datnes"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Atkārtoti izveidot mapes, kas saglabātas arhīvā"

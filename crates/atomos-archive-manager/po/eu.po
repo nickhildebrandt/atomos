@@ -1,0 +1,746 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2023-08-18 10:00+0100\n"
+"Last-Translator: Asier Sarasua Garmendia\n"
+"Language-Team: Basque\n"
+"Language: eu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Ezabatu"
+
+msgid "_Cancel"
+msgstr "_Utzi"
+
+msgid "_Delete"
+msgstr "Ez_abatu"
+
+msgid "_All files"
+msgstr "Fitxategi _denak"
+
+msgid "_Selected files"
+msgstr "_Hautatutako fitxategiak"
+
+msgid "_Files:"
+msgstr "_Fitxategiak:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Erauzi"
+
+msgid "_Extract"
+msgstr "_Erauzi"
+
+msgid "Location"
+msgstr "Kokalekua"
+
+msgid "_Keep directory structure"
+msgstr "_Mantendu direktorioaren egitura"
+
+msgid "Do not _overwrite newer files"
+msgstr "_Ez gainidatzi fitxategi berriagoak"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Artxibo berria"
+
+msgid "C_reate"
+msgstr "_Sortu"
+
+msgid "File"
+msgstr "Fitxategia"
+
+msgid "Extension"
+msgstr "Luzapena"
+
+msgid "Properties"
+msgstr "Propietateak"
+
+msgid "Last Modified"
+msgstr "Azken aldaketa"
+
+msgid "Type"
+msgstr "Mota"
+
+msgid "Compressed Size"
+msgstr "Konprimatutako tamaina"
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr "Konpresio-tasa"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Fitxategi kopurua"
+
+msgid "_New Archive…"
+msgstr "_Artxibo berria…"
+
+msgid "_Open…"
+msgstr "_Ireki…"
+
+msgid "_Save As…"
+msgstr "Gorde _honela…"
+
+msgid "_Test Integrity"
+msgstr "_Probatu osotasuna"
+
+msgid "_Properties"
+msgstr "_Propietateak"
+
+msgid "View All _Files"
+msgstr "Ikusi _fitxategi guztiak"
+
+msgid "View as a F_older"
+msgstr "Ikusi _karpeta bezala"
+
+msgid "Side_bar"
+msgstr "Alboko _barra"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Las_ter-teklak"
+
+msgid "_Help"
+msgstr "_Laguntza"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Ireki"
+
+msgid "_Open With…"
+msgstr "Ireki _honekin…"
+
+msgid "Open _Item Location"
+msgstr "Ireki elementuaren _kokalekua"
+
+msgid "_Extract…"
+msgstr "_Erauzi…"
+
+msgid "_Rename…"
+msgstr "Be_rrizendatu…"
+
+msgid "Extract Files"
+msgstr "Erauzi fitxategiak"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Erauzi…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Gehitu fitxategiak"
+
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgid "Search"
+msgstr "Bilatu"
+
+msgid "Back"
+msgstr "Atzera"
+
+msgid "Forward"
+msgstr "Aurrera"
+
+msgid "Up"
+msgstr "Gora"
+
+msgid "Home"
+msgstr "Karpeta nagusia"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Kokalekua:"
+
+msgid "No Archive Opened"
+msgstr "Ez da artxiborik ireki"
+
+msgid "Open an archive or create a new one."
+msgstr "Ireki artxibo bat edo sortu berria"
+
+msgid "New Archive"
+msgstr "Artxibo berria"
+
+msgid "Folders"
+msgstr "Karpetak"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Izena"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Tamaina"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Mota"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Aldatze-data"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Kokalekua"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Gelditu eragiketa"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Asier Sarasua Garmendia"
+
+msgid "Archive Manager"
+msgstr "Artxibo-kudeatzailea"
+
+msgid "Create and modify an archive"
+msgstr "Sortu eta aldatu artxibo bat"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Gehitu fitxategiak zehaztutako artxibora eta programatik irten"
+
+msgid "ARCHIVE"
+msgstr "ARTXIBOA"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Gehitu fitxategiak artxiboaren izena eskatuz eta programatik irten"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Erauzi artxiboak zehaztutako karpetara eta programatik irten"
+
+msgid "FOLDER"
+msgstr "KARPETA"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Erauzi artxiboak helburuko karpeta eskatuz eta programatik irten"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Erauzi artxiboen edukia artxiboaren karpetan eta programatik irten"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Karpeta lehenetsia, “--add” eta “--extract” komandoekin erabiltzeko"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Sortu helburuko karpeta berrespenik eskatu gabe"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Erabili jakinarazpenen sistema eragiketa osatzean jakinarazteko"
+
+msgid "Show version"
+msgstr "Erakutsi bertsioa"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "“%s” kargatzen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Fitxategiak ”%s”(e)tik erauzten"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Fitxategiak ”%s”(r)i gehitzen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "”%s”(e)tik fitxategiak ezabatzen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "”%s”(e)ko fitxategien izenak aldatzen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "“%s” gordetzen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "”%s” probatzen"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "”%s” sortzen"
+
+msgid "Getting the file list"
+msgstr "Fitxategi-zerrenda lortzen"
+
+msgid "Extraction completed successfully"
+msgstr "Erauzketa ongi burutu da"
+
+msgid "_Show the Files"
+msgstr "_Erakutsi fitxategiak"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "”%s” ongi sortu da"
+
+msgid "_Close"
+msgstr "It_xi"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Ezin izan da ”%s” ireki:"
+
+msgid "Could not create the archive"
+msgstr "Ezin izan da artxiboa sortu"
+
+msgid "An error occurred while extracting files."
+msgstr "Errorea gertatu da fitxategiak erauztean."
+
+msgid "Could not add the files to the archive"
+msgstr "Ezin izan dira fitxategiak artxiboari gehitu"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Errorea gertatu da artxibotik fitxategiak ezabatzean."
+
+msgid "An error occurred while testing archive."
+msgstr "Errorea gertatu da artxiboa probatzean."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Ezin izan da ”%s” artxiboa gorde"
+
+msgid "Could not rename the file"
+msgstr "Ezin izan da fitxategia izenez aldatu"
+
+msgid "Could not rename the folder"
+msgstr "Ezin izan da karpeta izenez aldatu"
+
+msgid "Could not perform the operation"
+msgstr "Ezin izan da eragiketa burutu"
+
+msgid "Extraction not performed"
+msgstr "Erauztea ez da burutu"
+
+msgid "Archive type not supported."
+msgstr "Artxibo mota ez da ezagutzen."
+
+msgid "This archive type cannot be modified"
+msgstr "Artxibo mota hau ezin da eraldatu"
+
+msgid "You can’t add an archive to itself."
+msgstr "Ezin diozu artxibo bat bere buruari gehitu."
+
+msgid "You don’t have the right permissions."
+msgstr "Ez dituzu baimen egokiak."
+
+msgid "You have to specify an archive name."
+msgstr "Artxibo-izen bat zehaztu behar duzu."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Ez duzu baimenik karpeta honetan artxibo bat sortzeko"
+
+msgid "New name is void, please type a name."
+msgstr "Izen berria hutsik dago, idatzi izen bat."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Izen berria zaharraren berdina da, idatzi bestelako izena."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "”%s” izena baliogabea da, gutxienez honako karaktereetariko bat duelako: %s. Idatzi beste izen bat."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"“%s” izeneko fitxategia badago lehendik ere.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"”%s” izeneko karpeta badago lehendik.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Erabil ezazu beste izen bat."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "“%s” izeneko fitxategia badago lehendik ere.  Hura ordeztu nahi duzu?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "'%s'(e)n badago fitxategia lehendik.  Hura ordeztean bere edukia gainidazten da."
+
+msgid "_Replace"
+msgstr "_Ordeztu"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Ordeztu “%s” fitxategia?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Badago izen bereko beste fitxategi bat “%s”(e)n."
+
+msgid "Replace _All"
+msgstr "Ordeztu _denak"
+
+msgid "Replace _Nothing"
+msgstr "Ez ordeztu _ezer"
+
+msgid "_Skip"
+msgstr "_Saltatu"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Helburuko “%s” karpeta ez dago.\n"
+"\n"
+"Sortu nahi duzu?"
+
+msgid "Create _Folder"
+msgstr "Sortu _karpeta"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Ezin izan da “%s” helburu karpeta sortu."
+
+msgid "Test Result"
+msgstr "Probaren emaitza"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Aldatu izena"
+
+msgid "_New file name:"
+msgstr "_Fitxategi berriaren izena:"
+
+msgid "_New folder name:"
+msgstr "_Karpeta berriaren izena:"
+
+msgid "_Rename"
+msgstr "_Aldatu izena"
+
+msgid "Save"
+msgstr "Gorde"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Ireki"
+
+msgid "All archives"
+msgstr "Artxibo guztiak"
+
+msgid "All files"
+msgstr "Fitxategi denak"
+
+msgid "Folder"
+msgstr "Karpeta"
+
+msgid "[read only]"
+msgstr "[irakurtzeko soilik]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Errorea gertatu da."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Gehitu"
+
+msgid "_Open the Archive"
+msgstr "_Ireki artxiboa"
+
+msgid "Archive not found"
+msgstr "Ez da artxiboa aurkitu."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Artxiboa"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Sortu artxibo berria"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Ireki artxiboa"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Erauzi fitxategiak artxibotik"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Gehitu fitxategiak artxiboari"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Gorde beste izen batekin"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Bistaratu artxiboen propietateak"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Aldatu izena artxibo bateko fitxategiari edo karpetari"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Ikusi"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Bistaratu karpeten zuhaitz-bista alboko panelean"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Bistaratu artxibo baten edukia fitxategien zerrenda gisa"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Bistaratu artxibo baten edukia karpeten egitura gisa"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Freskatu"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Fokuratu kokalekua"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Arrunta"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Bilatu"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Hautatu dena"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Desautatu dena"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Ezabatu artxibo bateko fitxategiak edo karpetak"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;erauzi;deskonprimatu;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Ireki, aldatu eta sortu konprimatutako artxiboak"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip artxiboak (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip artxiboak (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz artxiboak (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Nola ordenatu fitxategiak"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Zer irizpide erabili fitxategiak antolatzeko. Balio erabilgarriak: name (izena), size (tamaina), type (mota), time (denbora), path (bide-izena)."
+
+msgid "Sort type"
+msgstr "Ordenatze mota"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Gorantz edo beherantz ordenatuko den. Balio erabilgarriak: ascending (gorantz), descending (beherantz)."
+
+msgid "List Mode"
+msgstr "Zerrenda modua"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Erabili “all-files\" (fitxategi denak) artxiboko fitxategi guztiak zerrenda bakar batean ikusteko. Erabili “as-folder” (karpeta gisa) artxiboa karpeta baten antzera arakatzeko."
+
+msgid "Display type"
+msgstr "Bistaratu mota"
+
+msgid "Display the type column in the main window."
+msgstr "Bistaratu moten zutabea leiho nagusian."
+
+msgid "Display size"
+msgstr "Bistaratu tamaina"
+
+msgid "Display the size column in the main window."
+msgstr "Bistaratu tamainen zutabea leiho nagusian."
+
+msgid "Display time"
+msgstr "Bistaratu denbora"
+
+msgid "Display the time column in the main window."
+msgstr "Bistaratu denboren zutabea leiho nagusian."
+
+msgid "Display path"
+msgstr "Bistaratu bide-izena"
+
+msgid "Display the path column in the main window."
+msgstr "Bistaratu bide-izenen zutabea leiho nagusian."
+
+msgid "Name column width"
+msgstr "Izena zutabearen zabalera"
+
+msgid "The default width of the name column in the file list."
+msgstr "Izena zutabearen zabalera lehenetsia fitxategien zerrendan."
+
+msgid "View the sidebar"
+msgstr "Ikusi alboko barra"
+
+msgid "Whether to display the sidebar."
+msgstr "Albo-barra bistaratuko den edo ez."
+
+msgid "Compression level"
+msgstr "Konpresio-maila"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Fitxategiak artxiboari gehitzean erabiliko den konpresio-maila. Balio erabilgarriak: very-fast (oso-azkar), fast (azkar), normal (arrunta), maximum (gehienekoa)."
+
+msgid "Do not overwrite newer files"
+msgstr "Ez gainidatzi fitxategi berriagoak"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Sortu berriro artxiboan gordetako karpetak"

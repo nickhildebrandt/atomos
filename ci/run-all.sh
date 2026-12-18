@@ -482,6 +482,7 @@ check_toolchain() {
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
 GPL_CRATES+=(atomos-clocks atomos-clocks-model)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
+GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 
 # The crates of the atomos Desktop (§14, decision 0103): the GPL ones and
 # atomos's own Apache-2.0 kit and harness. Their programs run on
@@ -851,6 +852,8 @@ check_dependency_direction() {
         "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
+        "atomos-archive-manager-model:"
+        "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -6296,6 +6299,14 @@ oracle_groups() {
         "atomos-clocks:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # The Sound Recorder's, likewise.
         "atomos-sound-recorder:/usr/bin/glib-compile-schemas"
+        # The Archive Manager's schema alike.
+        "atomos-archive-manager:/usr/bin/glib-compile-schemas"
+        # GNU tar and Info-ZIP's unzip, which read what the Archive
+        # Manager's engine writes, and GNU tar's archives, which it reads
+        # (decision 0114): File Roller itself lists and extracts nothing
+        # from its command line. Debian's, pinned, never the machine's
+        # (decision 0077), gzip and xz with tar, which runs them.
+        "atomos-archive-manager-model:pinned /usr/bin/tar /usr/bin/gzip /usr/bin/xz /usr/bin/unzip unshare"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"
