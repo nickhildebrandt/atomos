@@ -502,7 +502,8 @@ fn extension(name: &str) -> Option<String> {
 ///
 /// What is kept never starts more often than either name would have. A
 /// set holding a name that is not atomos's is left as it is: it is not
-/// atomos's to repair.
+/// atomos's to repair. Names are compared as FAT does, without case, so a
+/// name that differs from the kept one only in case is never forgotten.
 #[must_use]
 pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
     let Some(names) = sharing
@@ -552,9 +553,11 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
     else {
         return Vec::new();
     };
+    // FAT compares names without case: a name that differs from the one
+    // kept only in case is that file, and forgetting it would remove it.
     sharing
         .iter()
-        .filter(|name| *name != kept)
+        .filter(|name| !name.eq_ignore_ascii_case(kept))
         .cloned()
         .collect()
 }
@@ -655,6 +658,29 @@ mod tests {
             "atomos_1+x-1.efi"
         ]));
         assert!(!left(&[]));
+    }
+
+    #[test]
+    fn a_name_that_differs_from_the_kept_one_only_in_case_is_never_forgotten() {
+        // FAT holds one file for both spellings: forgetting the other
+        // removes the file systemd-boot counts this try in (the proptest
+        // seed of 2026-12-18).
+        let counting = Started {
+            version: None,
+            counted: Some("AT3F2A~3.efi".to_owned()),
+        };
+        assert_eq!(
+            forgotten(&set(&["AT3F2A~3.EFI", "AT3F2A~3.efi"]), &counting),
+            Vec::<String>::new()
+        );
+        // Beside a name of another file, only that one is forgotten.
+        assert_eq!(
+            forgotten(
+                &set(&["AT3F2A~3.EFI", "AT3F2A~3.efi", "atomos_1+3-0.efi"]),
+                &counting
+            ),
+            ["atomos_1+3-0.efi"]
+        );
     }
 
     #[test]
@@ -785,14 +811,18 @@ mod tests {
             let forgot = forgotten(&sharing, &started);
             // Nothing a set does not hold, and one of it kept -- or, a
             // name of it not atomos's, nothing forgotten.
+            // FAT holds one file for names that differ only in case, so
+            // what is left is the names of one file.
             proptest::prop_assert!(forgot.iter().all(|name| sharing.contains(name)));
+            let left: Vec<&String> = sharing.iter().filter(|name| !forgot.contains(name)).collect();
             proptest::prop_assert!(
-                forgot.is_empty() || forgot.len() == sharing.len() - 1,
+                forgot.is_empty() || left.iter().all(|name| name.eq_ignore_ascii_case(left[0])),
                 "{sharing:?} {forgot:?}"
             );
-            // The file systemd-boot counts this try in is never forgotten.
+            // The file systemd-boot counts this try in is never forgotten,
+            // by any spelling of its name.
             if let Some(counted) = &started.counted {
-                proptest::prop_assert!(!forgot.iter().any(|name| name == counted));
+                proptest::prop_assert!(!forgot.iter().any(|name| name.eq_ignore_ascii_case(counted)));
             }
         }
 
