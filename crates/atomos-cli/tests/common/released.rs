@@ -110,19 +110,22 @@ pub(crate) fn options(command: &str) -> Vec<String> {
 /// the laptop and red on the first fresh host). Copied once a run of the
 /// tests, whole and then put in place under its name, so that a run beside
 /// this one never starts half a program -- and written by a process of its
-/// own (§5d rule 36).
+/// own (§5d rule 36). A copy already in place with the same bytes, another
+/// test process's of the same build, is kept: the effect stage starts each
+/// test in a process of its own, and put in place again, it is another file
+/// under every build that runs it (the stage of 2026-12-17).
 pub(crate) fn alone() -> &'static Path {
     static ALONE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     ALONE.get_or_init(|| {
         let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-alone");
         std::fs::create_dir_all(&directory).expect("a directory for atomos alone");
         let program = directory.join("atomos");
+        let built = std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read");
+        if std::fs::read(&program).is_ok_and(|placed| placed == built) {
+            return program;
+        }
         let partial = directory.join(format!("atomos.{}.partial", std::process::id()));
-        atomos_testkit::executable::write(
-            &partial,
-            std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
-            0o755,
-        );
+        atomos_testkit::executable::write(&partial, built, 0o755);
         std::fs::rename(&partial, &program).expect("atomos, in place");
         program
     })

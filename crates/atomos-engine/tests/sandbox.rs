@@ -22,6 +22,19 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
+/// The same, for the inside whose outermost part puts another program in
+/// place of the file it was started from before it starts the next part:
+/// what an upgrade of atomos does to a build that runs.
+const REPLACED: &str = "__sandbox_replaced";
+
+/// What this binary answers to when it is a build, given its directory:
+/// the file it was started from replaced, as an upgrade replaces it, and a
+/// sandbox then made as the shipped program makes one ([`Sandbox::new`]).
+const BUILD_REPLACED: &str = "__build_replaced";
+
+/// What the program put in place of this one says, as a file.
+const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
+
 /// A static shell to run inside the image. Every test here needs *something*
 /// from the image to execute, and a static binary is the only kind that works
 /// in a tree with nothing else in it.
@@ -103,6 +116,14 @@ const TESTS: &[(&str, Test)] = &[
         fails_and_leaves_nothing,
     ),
     ("several programs run in order", in_order),
+    (
+        "a program replaced on disk while it runs the sandbox runs it to its end",
+        replaced_while_it_runs,
+    ),
+    (
+        "a build whose program was replaced before it made its sandbox runs it to its end",
+        replaced_before_the_sandbox,
+    ),
     (
         "what only root can set survives the round trip",
         what_only_root_can_set,
@@ -189,6 +210,17 @@ const TESTS: &[(&str, Test)] = &[
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
+        return common::sandbox_inside(&arguments);
+    }
+    if arguments.get(1).map(String::as_str) == Some(BUILD_REPLACED) {
+        return built_replaced(Path::new(&arguments[2]));
+    }
+    if arguments.get(1).map(String::as_str) == Some(REPLACED) {
+        // The outermost part alone, which has the work directory and no mark
+        // after the sentinel: the parts it starts must still be this program.
+        if arguments.len() == 3 {
+            replace_this_program();
+        }
         return common::sandbox_inside(&arguments);
     }
 
@@ -1784,6 +1816,114 @@ fn directories(work: &Path) -> Vec<PathBuf> {
 fn set_mode(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+}
+
+/// The file this process was started from, replaced as a package manager
+/// replaces it: another program written beside it and renamed over it.
+fn replace_this_program() {
+    let program = std::env::current_exe().expect("this program's path");
+    let another = program.with_extension("another");
+    atomos_testkit::executable::write(&another, ANOTHER_PROGRAM, 0o755);
+    std::fs::rename(&another, &program).expect("another program in this one's place");
+}
+
+/// A sandbox whose program is replaced on disk once its outermost part runs
+/// -- an upgrade of atomos while a build runs, or a test's copy of it put in
+/// place again by the next test -- runs to its end: each part starts the
+/// next from the program the kernel holds, not from the path, which names
+/// another program now, or, as the process's own link reads it,
+/// `<path> (deleted)`.
+fn replaced_while_it_runs(work: &Path) {
+    let program = work.join("program");
+    atomos_testkit::executable::write(
+        &program,
+        std::fs::read(std::env::current_exe().expect("this binary")).expect("this binary, read"),
+        0o755,
+    );
+    let sandbox = Sandbox::with_helper(work.join("sandboxes"), &program, REPLACED)
+        .expect("a sandbox of its own");
+    let produced = sandbox
+        .ran(
+            with_a_shell(),
+            &[vec![
+                "/usr/bin/busybox".to_owned(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "echo ran > /etc/marker".to_owned(),
+            ]],
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        produced.read("/etc/marker").expect("the file it wrote"),
+        b"ran\n"
+    );
+    assert_eq!(
+        std::fs::read(&program).expect("the program in its place"),
+        ANOTHER_PROGRAM.as_bytes(),
+        "the program was replaced while the sandbox ran"
+    );
+}
+
+/// A build, in a process of its own: its program replaced first, then a
+/// sandbox made by [`Sandbox::new`] -- the shipped program's way, which
+/// starts the outermost part itself -- and a program run in it. Succeeds
+/// where what the program wrote came back, and says why it did not.
+fn built_replaced(work: &Path) -> ExitCode {
+    replace_this_program();
+    let ran = Sandbox::new(work.join("sandboxes")).and_then(|sandbox| {
+        sandbox.ran(
+            with_a_shell(),
+            &[vec![
+                "/usr/bin/busybox".to_owned(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "echo ran > /etc/marker".to_owned(),
+            ]],
+            &path_only(),
+        )
+    });
+    match ran {
+        Ok(produced) if produced.read("/etc/marker") == Some(&b"ran\n"[..]) => ExitCode::SUCCESS,
+        Ok(_) => {
+            eprintln!("the sandbox ran, and what the program wrote did not come back");
+            ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("{}", atomos_journal::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// A build whose program is replaced on disk before it makes its sandbox
+/// -- what the effect stage did to every build beside the next test's
+/// start, and what an upgrade does to one that runs (2026-12-17) -- starts
+/// the sandbox all the same: [`Sandbox::new`] starts its outermost part
+/// from the program the kernel holds, where the path names another
+/// program now, or, as the process's own link reads it, `<path> (deleted)`.
+fn replaced_before_the_sandbox(work: &Path) {
+    let program = work.join("program");
+    atomos_testkit::executable::write(
+        &program,
+        std::fs::read(std::env::current_exe().expect("this binary")).expect("this binary, read"),
+        0o755,
+    );
+    let built = std::process::Command::new(&program)
+        .arg(BUILD_REPLACED)
+        .arg(work)
+        .output()
+        .expect("the build starts");
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    assert_eq!(
+        std::fs::read(&program).expect("the program in its place"),
+        ANOTHER_PROGRAM.as_bytes(),
+        "the program was replaced before the sandbox was made"
+    );
 }
 
 /// A program the image does not have: the step says it could not be started,

@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The pairwise variants ([`atomos_testkit::variants`]) made ready as
+//! `atomos test` is handed one: written, their administrator admitted
+//! where they have a vault, the vault holding what they reference, and
+//! every choice their levels leave out written as recommended (decision
+//! 0100). One way for the acceptance tests, which boot them, and for the
+//! stage-2 test that reads every one as `atomos test` reads it.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use atomos_testkit::variants::Variant;
+
+/// What a variant's vault holds for each secret it references: base64, as
+/// a TSIG key is written, and long enough for a WLAN's passphrase.
+pub(crate) const A_SECRET: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+
+/// `variant`'s one machine, assembled with its project as a build
+/// assembles it, every choice its levels leave out filled as recommended,
+/// as the modules' tests read it: before an administrator is admitted, so
+/// without what only an admitted one is asked, which [`prepared`] writes.
+///
+/// # Errors
+///
+/// What the reader said, naming the variant.
+pub(crate) fn assembled(variant: &Variant) -> Result<atomos_config::schema::Config, String> {
+    atomos_config::recommended::machine(&variant.project, &variant.name, &variant.machine)
+        .map_err(|error| refused(variant, &atomos_journal::said(&error)))
+}
+
+/// `variant` written into `directory` as `atomos test` is handed it, by
+/// the administrator whose key is at `key`, opened with `passphrase`: its
+/// machine's file.
+///
+/// Where it has a vault, the administrator is admitted to its project --
+/// which then acknowledges that it has one -- and the vault holds every
+/// secret it references but what the build makes itself: the internal CA's
+/// root and each `WireGuard` key. Then every choice it leaves out is written
+/// into its files ([`choices_written`]): after the admission, as what an
+/// admitted administrator is asked is a choice too.
+///
+/// # Errors
+///
+/// What refused the variant, naming it and how to boot it again.
+pub(crate) fn prepared(
+    directory: &Path,
+    variant: &Variant,
+    key: &Path,
+    passphrase: &str,
+) -> Result<PathBuf, String> {
+    let configuration = variant.write(directory);
+    let config = assembled(variant)?;
+    if config.vault.is_some() {
+        let named = configuration.as_os_str();
+        crate::common::administrator::admitted_at(key, named, passphrase);
+        crate::common::administrator::alone_acknowledged(
+            &configuration.with_file_name(atomos_config::project::FILE),
+        );
+        let entries: std::collections::BTreeSet<String> = config
+            .references()
+            .iter()
+            .map(|reference| reference.entry.to_string())
+            .collect();
+        for entry in entries
+            .iter()
+            .filter(|entry| *entry != atomos_config::schema::vault::CA_ROOT)
+            .filter(|entry| !entry.starts_with("wireguard_"))
+        {
+            crate::common::administrator::atomos_typed_as(
+                key,
+                &[
+                    OsStr::new("vault"),
+                    OsStr::new("set"),
+                    named,
+                    OsStr::new(entry),
+                ],
+                &[passphrase, A_SECRET],
+            );
+        }
+    }
+    choices_written(variant, &configuration)?;
+    Ok(configuration)
+}
+
+/// Every choice the variant `variant`, written at `configuration`, leaves
+/// out written into its files as recommended. Where a warning that weakens
+/// the machine is then raised that a test's bench means -- versions by stick
+/// alone, the machine on no network the project runs -- the machine's file
+/// acknowledges it, as it is raised at its line there: asked of the
+/// warnings the configuration raises, never worked out again here.
+fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String> {
+    atomos_config::recommended::write(configuration).map_err(|error| {
+        refused(
+            variant,
+            &format!(
+                "its choices could not be written: {}",
+                atomos_journal::said(&error)
+            ),
+        )
+    })?;
+    let read = |path: &Path| {
+        std::fs::read_to_string(path)
+            .map_err(|error| refused(variant, &atomos_journal::said(&error)))
+    };
+    let config = atomos_config::recommended::machine(
+        &read(&configuration.with_file_name(atomos_config::project::FILE))?,
+        &variant.name,
+        &read(configuration)?,
+    )
+    .map_err(|error| refused(variant, &atomos_journal::said(&error)))?;
+    let stick = &atomos_config::warnings::UPDATES_BY_STICK_ALONE;
+    if atomos_config::caveats::derive(&config)
+        .iter()
+        .any(|warning| warning.id() == stick.id)
+    {
+        crate::common::administrator::acknowledged(
+            configuration,
+            stick.id,
+            "a test's bench, which boots its first build and pushes no version to it",
+        );
+    }
+    Ok(())
+}
+
+/// What refused `variant`, named so that it can be booted again alone.
+fn refused(variant: &Variant, said: &str) -> String {
+    format!(
+        "{} ({}) -- ATOMOS_VARIANT={} boots it again: {said}",
+        variant.name, variant.levels, variant.name
+    )
+}

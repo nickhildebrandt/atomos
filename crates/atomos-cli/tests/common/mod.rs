@@ -9,6 +9,7 @@ pub(crate) mod manual;
 pub(crate) mod released;
 pub(crate) mod summary;
 pub(crate) mod transcript;
+pub(crate) mod variants;
 
 use std::io::Write as _;
 use std::path::Path;

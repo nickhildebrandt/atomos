@@ -71,14 +71,54 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
 /// told nothing. Beside what the project acknowledges already, or in a list
 /// of its own.
 pub(crate) fn alone_acknowledged(file: &Path) {
-    let text = std::fs::read_to_string(file).expect("the project's file");
-    let entry = "  - warning: single-administrator\n    because: a test's bench, whose one \
-                 administrator is the test itself\n";
+    acknowledged(
+        file,
+        "single-administrator",
+        "a test's bench, whose one administrator is the test itself",
+    );
+}
+
+/// The file `file` -- a project's, or a machine's where the warning is
+/// raised at a line of its own -- acknowledging the warning `warning` for
+/// the reason `because`: beside what it acknowledges already, or in a list
+/// of its own.
+pub(crate) fn acknowledged(file: &Path, warning: &str, because: &str) {
+    let text = std::fs::read_to_string(file).expect("the file to acknowledge in");
+    let entry = format!("  - warning: {warning}\n    because: {because}\n");
     let text = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}\nacknowledge:\n{entry}"),
     };
-    std::fs::write(file, text).expect("the project acknowledges");
+    std::fs::write(file, text).expect("the file acknowledges");
+}
+
+/// `atomos <arguments>` as the administrator whose key is at `key`, with
+/// these lines on standard input, done within [`Timeout::Start`]: what it
+/// said.
+pub(crate) fn atomos_typed_as(
+    key: &Path,
+    arguments: &[&std::ffi::OsStr],
+    typed: &[&str],
+) -> String {
+    let out = snapbox::cmd::Command::new(crate::common::released::alone())
+        .env("ATOMOS_ADMIN_KEY", key)
+        .args(arguments)
+        .stdin(
+            typed
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect::<String>(),
+        )
+        .timeout(Timeout::Start.duration())
+        .output()
+        .expect("atomos runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "atomos {arguments:?} failed:\n{said}");
+    said
 }
 
 /// The lock beside the key at `key`, held: its directory made as `atomos

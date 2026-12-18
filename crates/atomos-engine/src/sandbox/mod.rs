@@ -76,6 +76,7 @@ pub(crate) mod tree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Write as _};
 use std::os::fd::AsFd as _;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -370,6 +371,11 @@ pub struct Sandbox {
     /// another name, because only our own code can be trusted to be what runs
     /// between `unshare` and `pivot_root`.
     helper: PathBuf,
+    /// What the inside is called: the first word of each part's command
+    /// line, and what an error that it could not be started names. This
+    /// program's own name for a sandbox of [`Self::new`], whose helper is a
+    /// link no person reads; the helper's path otherwise.
+    name: std::ffi::OsString,
     /// The argument that tells it so.
     sentinel: String,
     /// Where Debian's packages are kept between builds, if anywhere.
@@ -388,6 +394,26 @@ pub struct Sandbox {
 
 /// The argument the shipped binary answers to.
 pub const SENTINEL: &str = "__sandbox";
+
+/// The program this process runs, as the kernel holds it: what the build
+/// starts the inside from, and what each part of the inside starts the next
+/// one from. Not its path, which `current_exe` reads from this link's text:
+/// a program replaced on disk while a build runs -- an upgrade of atomos,
+/// or a test's copy of it put in place again by the next test -- is
+/// `<path> (deleted)` there, which no `execve(2)` finds, and the file now at
+/// `<path>` is another version, which would read the commands this one
+/// hands it. The link itself leads to the file this process was started
+/// from, replaced or not (proc(5)), so every part of a run is the same
+/// program as the build that started it.
+const THIS_PROGRAM: &str = "/proc/self/exe";
+
+/// This process's own name (`argv[0]`): what a sandbox of [`Sandbox::new`]
+/// starts its outermost part under, and each part the next, so that a list
+/// of processes names the program rather than the link it is started from
+/// ([`THIS_PROGRAM`]).
+fn own_name() -> std::ffi::OsString {
+    std::env::args_os().next().unwrap_or_default()
+}
 
 /// What tells the parts of the inside apart on their command lines: one,
 /// two or three of it after the work directory ([`inside`]). The commands
@@ -443,17 +469,16 @@ fn handed_on(command: &mut Command, commands: &[u8]) -> std::io::Result<std::pro
 
 impl Sandbox {
     /// A sandbox of its own, among the others in a directory, run by this
-    /// binary.
+    /// binary as the kernel holds it, `/proc/self/exe`: the file this process
+    /// was started from, whatever has been put at its path since.
     ///
     /// # Errors
     ///
-    /// As [`Self::with_helper`], and [`Error::Unavailable`] if this program
-    /// cannot say where it is, which is the one thing it needs to know to start
-    /// a copy of itself.
+    /// As [`Self::with_helper`].
     pub fn new(beside: impl Into<PathBuf>) -> Result<Self, Error> {
-        let helper =
-            std::env::current_exe().or_unavailable("this program cannot find its own path")?;
-        Self::with_helper(beside, helper, SENTINEL)
+        let mut sandbox = Self::with_helper(beside, THIS_PROGRAM, SENTINEL)?;
+        sandbox.name = own_name();
+        Ok(sandbox)
     }
 
     /// The same, told what to run as the inside.
@@ -498,9 +523,11 @@ impl Sandbox {
             source,
         })?;
         let (work, held) = claim(&beside)?;
+        let helper = helper.into();
         let sandbox = Self {
             work,
-            helper: helper.into(),
+            name: helper.clone().into_os_string(),
+            helper,
             sentinel: sentinel.into(),
             packages: None,
             held,
@@ -638,6 +665,7 @@ impl Sandbox {
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
 
         let mut child = Command::new(&self.helper)
+            .arg0(&self.name)
             .arg(&self.sentinel)
             .arg(&self.work)
             // The commands are not on its command line, which every account
@@ -661,7 +689,7 @@ impl Sandbox {
             .spawn()
             .or_unavailable(format_args!(
                 "{} could not be started",
-                self.helper.display()
+                Path::new(&self.name).display()
             ))?;
         let listening = Said::listen(&mut child);
         let helper = child.id();
@@ -1158,6 +1186,11 @@ fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool
 ///
 /// [`Error`], which the helper turns into an exit status and a message.
 pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
+    // The kernel names a process after the file it was started from, which
+    // for each part is the link `exe` ([`THIS_PROGRAM`]): named so instead,
+    // the sandbox is what a list of processes, the journal and the audit
+    // log say. A name it cannot take changes nothing it does.
+    let _named = rustix::thread::set_name(c"atomos-sandbox");
     if arguments.iter().any(|argument| argument != MARK) || arguments.len() > 3 {
         return Err(Error::Unavailable {
             why: "the sandbox takes its commands on its standard input, and nothing but its \
@@ -1241,14 +1274,17 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     let failed = |error: std::io::Error| {
         unavailable("the sandbox could not start its first process", &error)
     };
-    let helper = std::env::current_exe().map_err(failed)?;
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
         failed(std::io::Error::other(
             "this process was not started as the sandbox",
         ))
     })?;
     let status = handed_on(
-        Command::new(helper).arg(sentinel).arg(work).arg(MARK),
+        Command::new(THIS_PROGRAM)
+            .arg0(own_name())
+            .arg(sentinel)
+            .arg(work)
+            .arg(MARK),
         &commands,
     )
     .map_err(failed)?;
@@ -1434,14 +1470,14 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
         rustix::thread::unshare(rustix::thread::UnshareFlags::NEWPID)
             .map_err(|error| failed(error.into()))?;
     }
-    let helper = std::env::current_exe().map_err(failed)?;
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
         failed(std::io::Error::other(
             "this process was not started as the sandbox",
         ))
     })?;
-    let mut command = Command::new(helper);
+    let mut command = Command::new(THIS_PROGRAM);
     command
+        .arg0(own_name())
         .arg(sentinel)
         .arg(work)
         .args(std::iter::repeat_n(MARK, marks));

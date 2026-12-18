@@ -1793,10 +1793,17 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/firewall/behaviour.sh"
         );
+        // The pipes its steps say they are ready through, in a directory
+        // the test removes however the script ends.
+        let pipes = tempfile::Builder::new()
+            .prefix("firewall-behaviour-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
         let asked = std::process::Command::new("timeout")
             .args(["60", "unshare", "--map-root-user", "--net", "sh", script])
             .arg(temporary.path())
             .arg(mode)
+            .arg(pipes.path())
             .output()
             .expect("timeout, unshare and sh are installed");
         format!(
@@ -1812,15 +1819,16 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     );
 
     // Full of somebody else, the set of senders accepted refuses -- for as
-    // long as its entry lasts, and no longer: here two seconds of the ten
-    // minutes, and a question after them is answered.
+    // long as its entry lasts, and no longer: here four seconds of the ten
+    // minutes -- room for two programs to start on a loaded machine before
+    // the first question -- and a question after them is answered.
     let declared = "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\t\
                     flags dynamic,timeout\n\t\ttimeout 10m\n\t}";
     assert!(written.contains(declared), "{written}");
     let full = written.replace(
         declared,
         "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 1\n\t\t\
-         flags dynamic,timeout\n\t\ttimeout 2s\n\t\telements = { 10.9.9.9 }\n\t}",
+         flags dynamic,timeout\n\t\ttimeout 4s\n\t\telements = { 10.9.9.9 }\n\t}",
     );
     let said = asked(&full, "expiring");
     assert!(

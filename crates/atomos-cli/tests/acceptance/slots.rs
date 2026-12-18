@@ -51,8 +51,9 @@ use super::building::{
     machine_keys, output, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed, atomos_typed_as};
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
 use super::vm::changed_in_its_project;
+use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
 

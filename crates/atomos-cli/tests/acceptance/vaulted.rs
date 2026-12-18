@@ -111,34 +111,7 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
 ///
 /// [`Timeout::Start`]: atomos_testkit::timeout::Timeout::Start
 pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
-    atomos_typed_as(ADMINISTRATOR_KEY.as_ref(), arguments, typed)
-}
-
-/// [`atomos_typed`], as the administrator whose key is at `key`.
-pub(crate) fn atomos_typed_as(
-    key: &Path,
-    arguments: &[&std::ffi::OsStr],
-    typed: &[&str],
-) -> String {
-    let out = snapbox::cmd::Command::new(crate::common::released::alone())
-        .env("ATOMOS_ADMIN_KEY", key)
-        .args(arguments)
-        .stdin(
-            typed
-                .iter()
-                .flat_map(|line| [*line, "\n"])
-                .collect::<String>(),
-        )
-        .timeout(atomos_testkit::timeout::Timeout::Start.duration())
-        .output()
-        .expect("atomos runs");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "atomos {arguments:?} failed:\n{said}");
-    said
+    crate::common::administrator::atomos_typed_as(ADMINISTRATOR_KEY.as_ref(), arguments, typed)
 }
 
 /// What the vaulted machine cannot make true in its harness: past the PPPoE
