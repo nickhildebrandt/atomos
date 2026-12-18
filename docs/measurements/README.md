@@ -130,3 +130,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0103](0103-the-calculator-s-start-and-memory.md) | Does the Calculator's port start as fast and take as little memory as Debian's GNOME Calculator on the same machine? |
 | [0104](0104-the-clocks-start-and-memory.md) | Does the Clocks' port start as fast and take as little memory as Debian's GNOME Clocks on the same machine? |
 | [0105](0105-the-sound-recorder-s-start-and-memory.md) | Does the Sound Recorder's port start as fast and take as little memory as Debian's GNOME Sound Recorder 43.beta on the same machine? |
+| [0106](0106-the-compositor-s-frame-time-headless.md) | How long does a frame of the compositor take on its headless screen, on the GPU and on llvmpipe, against the rulebook's frame-time budget? |

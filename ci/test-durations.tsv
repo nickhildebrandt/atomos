@@ -148,3 +148,5 @@ crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(7)	the time since boot
 crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by which a test recording is aged through its modification time
 crates/atomos-archive-manager-model/tests/archives.rs	Duration::from_hours(24)	a file a day newer than the archive's entry, set as its modification time
 crates/atomos-archive-manager-model/tests/failures.rs	Duration::from_hours(24 * 3650)	ten years before 1970, a time neither a DOS time nor a ZIP extended timestamp holds
+crates/atomos-compositor/tests/harness/mod.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
+crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a refused accept carries, which the session is handed and passes over

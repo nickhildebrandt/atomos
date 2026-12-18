@@ -1,0 +1,9 @@
+# Others' crates kept under forks/ as their authors published them, but for a
+# change recorded here (decision 0112). They are no atomos code and no member
+# of either workspace: ci/forks.py holds each to what was published instead.
+# Each line: the fork's directory, a tab, the crate, a tab, its version, a
+# tab, the SHA-256 of the .crate file crates.io serves (the checksum
+# Cargo.lock held for it before the fork), a tab, what the change is for.
+# ci/forks/<crate>.sha256 is every published file's SHA-256, as sha256sum
+# writes it; ci/forks/<crate>.diff is the change, as diff -u writes it.
+forks/calloop	calloop	0.14.5	43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e	its tracing without the log feature, which no feature of calloop's turns off and which unified into every crate's tracing a log fallback no atomos program asked for

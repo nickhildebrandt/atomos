@@ -66,6 +66,7 @@ exceptions = [
     { crate = "atomos-sound-recorder-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-archive-manager", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-archive-manager-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-compositor", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
     { crate = "gmp-mpfr-sys", allow = ["LGPL-3.0-or-later"] },
     { crate = "rug", allow = ["LGPL-3.0-or-later"] },
@@ -143,6 +144,12 @@ deny = [
 # And `system-deps` 7, which the build scripts of libadwaita-sys and
 # sourceview5-sys ask pkg-config through, beside the 9 of the rest of
 # gtk-rs: a build dependency alone, in no binary (decision 0104).
+#
+# And the one in a shipped binary: `linux-raw-sys` 0.9, which drm-sys 0.8,
+# under drm 0.15, the newest, generates its kernel bindings from, beside the
+# 0.12 of rustix 1. It is the kernel's constants and structure layouts and
+# no function, so the two cannot behave apart; it goes when drm-sys moves
+# (decision 0112).
 skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's and sourceview5-sys's build scripts, in no binary (decision 0104)" },
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-xtask's manual, in no shipped binary (decisions 0070, 0086)" },
@@ -152,6 +159,7 @@ skip = [
     { crate = "parking_lot@0.12", reason = "gitoxide's progress through prodash, in a build script alone and no binary (decision 0068)" },
     { crate = "parking_lot_core@0.9", reason = "parking_lot 0.12's, under gitoxide's progress, in a build script alone and no binary (decision 0068)" },
     { crate = "lock_api@0.4", reason = "parking_lot 0.12's, under gitoxide's progress, in a build script alone and no binary (decision 0068)" },
+    { crate = "linux-raw-sys@0.9", reason = "drm-sys 0.8's kernel constants and structures under drm 0.15, the newest; types only, no code that behaves (decision 0112)" },
 ]
 
 [sources]

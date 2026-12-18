@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! One frame of the desktop drawn: the background, then every window's
+//! surfaces bottom to top -- what Mutter's stage paint does, before its
+//! effects, shadows and damage tracking, which come with the shell
+//! (`docs/desktop/ports/compositor.md`).
+
+use atomos_graphics::{Colour, Frame, Rect, Size};
+use atomos_wayland::geometry::{Logical, Rectangle};
+
+use crate::desktop::Desktop;
+
+/// What shows where no window is, until the shell draws a background:
+/// `#241f31`, the darkest colour of GNOME's default background.
+pub const BACKGROUND: Colour = Colour {
+    red: 36.0 / 255.0,
+    green: 31.0 / 255.0,
+    blue: 49.0 / 255.0,
+    alpha: 1.0,
+};
+
+/// Draws `desktop` on `frame`, an output of `size`, all of it.
+pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
+    let whole = [Rect::of(size)];
+    frame.clear(BACKGROUND, &whole);
+    for (texture, place) in desktop.visible() {
+        frame.draw(texture, Rect::of(texture.size()), rect(place), 1.0, &whole);
+    }
+}
+
+/// A logical rectangle in the output's pixels, at scale 1.
+fn rect(place: Rectangle<Logical>) -> Rect {
+    Rect {
+        x: place.location.x,
+        y: place.location.y,
+        width: u32::try_from(place.size.width).unwrap_or_default(),
+        height: u32::try_from(place.size.height).unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_wayland::geometry::{Point, Rectangle, Size};
+
+    use super::rect;
+
+    #[test]
+    fn a_place_becomes_the_same_rectangle_of_pixels() {
+        let place = Rectangle::new(Point::new(-3, 4), Size::new(10, 20));
+        let drawn = rect(place);
+        assert_eq!(
+            (drawn.x, drawn.y, drawn.width, drawn.height),
+            (-3, 4, 10, 20)
+        );
+        let negative = rect(Rectangle::new(Point::new(0, 0), Size::new(-1, 5)));
+        assert_eq!(negative.width, 0);
+    }
+}

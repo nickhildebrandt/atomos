@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The atomos Desktop's compositor: one program for the desktop, the login
+//! screen and the kiosk, drawing on the GPU.
+//!
+//! It is the port of Mutter and gnome-shell (51) to Rust that the owner
+//! decided, on atomos's own fork of Smithay's protocol frontend
+//! (`atomos-wayland`, decision 0112) and atomos's one graphics crate
+//! (`atomos-graphics`, decision 0113). This first part holds what shows a
+//! window: Clutter's frame clock ([`frame_clock`]), the desktop's Wayland
+//! state ([`desktop`]), its painting ([`paint`]), a headless screen
+//! ([`headless`]) and a DRM one ([`kms`]), and the session that turns them
+//! ([`session`]). The map of what follows, and of what of Mutter each part
+//! ports, is `docs/desktop/ports/compositor.md`.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod desktop;
+pub mod frame_clock;
+pub mod headless;
+pub mod journal;
+pub mod kms;
+pub mod paint;
+pub mod session;
+pub mod time;
+pub mod timing;

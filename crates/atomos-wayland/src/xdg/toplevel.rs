@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
+// the Smithay contributors, under the MIT licence, whose notice is in this
+// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
+
+//! `xdg_toplevel`: a window's title, application id, parent and size
+//! limits, and what it asks of the window manager.
+
+use std::sync::Arc;
+
+use wayland_protocols::xdg::shell::server::xdg_toplevel::{self, XdgToplevel};
+use wayland_server::backend::ClientId;
+use wayland_server::protocol::wl_surface::WlSurface;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
+
+use crate::compositor::with_inner;
+use crate::geometry::Size;
+use crate::locking::locked;
+use crate::quota;
+use crate::serial::Serial;
+use crate::xdg::{
+    Kind, RoleState, ToplevelState, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
+    role_state,
+};
+
+/// What an `xdg_toplevel` carries: its surface and its role state.
+#[derive(Debug)]
+pub struct ToplevelData {
+    pub(crate) role: Arc<RoleState>,
+    pub(crate) surface: WlSurface,
+}
+
+impl ToplevelData {
+    /// The compositor's handle of the window, made as `shell` makes it.
+    fn handle(&self, shell: &XdgShellState) -> ToplevelSurface {
+        ToplevelSurface {
+            surface: self.surface.clone(),
+            role: self.role.clone(),
+            serials: shell.serials.clone(),
+        }
+    }
+
+    fn with_state<T>(&self, action: impl FnOnce(&mut ToplevelState) -> T) -> Option<T> {
+        match &mut locked(&self.role.inner).kind {
+            Kind::Toplevel(state) => Some(action(state)),
+            _ => None,
+        }
+    }
+}
+
+impl<D> Dispatch<XdgToplevel, ToplevelData, D> for XdgShellState
+where
+    D: Dispatch<XdgToplevel, ToplevelData> + XdgShellHandler + 'static,
+{
+    fn request(
+        state: &mut D,
+        _client: &Client,
+        toplevel: &XdgToplevel,
+        request: xdg_toplevel::Request,
+        data: &ToplevelData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        let window_request = match request {
+            xdg_toplevel::Request::SetParent { parent } => {
+                let parent = parent.and_then(|parent| {
+                    parent
+                        .data::<ToplevelData>()
+                        .map(|parent| parent.surface.clone())
+                });
+                if parent
+                    .as_ref()
+                    .is_some_and(|parent| would_loop(&data.surface, parent))
+                {
+                    toplevel.post_error(
+                        xdg_toplevel::Error::InvalidParent,
+                        "a window cannot be its own ancestor",
+                    );
+                    return;
+                }
+                data.with_state(|state| state.parent = parent);
+                return;
+            }
+            xdg_toplevel::Request::SetTitle { title } => {
+                data.with_state(|state| state.title = Some(quota::cut(title, quota::TITLE_BYTES)));
+                return;
+            }
+            xdg_toplevel::Request::SetAppId { app_id } => {
+                let app_id = (app_id.len() <= quota::APP_ID_BYTES).then_some(app_id);
+                data.with_state(|state| state.app_id = app_id);
+                return;
+            }
+            xdg_toplevel::Request::SetMaxSize { width, height } => {
+                sized(toplevel, &data.surface, width, height, false);
+                return;
+            }
+            xdg_toplevel::Request::SetMinSize { width, height } => {
+                sized(toplevel, &data.surface, width, height, true);
+                return;
+            }
+            xdg_toplevel::Request::ShowWindowMenu { serial, x, y, .. } => {
+                WindowRequest::WindowMenu(Serial::from(serial), x, y)
+            }
+            xdg_toplevel::Request::Move { serial, .. } => WindowRequest::Move(Serial::from(serial)),
+            xdg_toplevel::Request::Resize { serial, edges, .. } => match edges {
+                WEnum::Value(edges) => WindowRequest::Resize(Serial::from(serial), edges),
+                WEnum::Unknown(_) => {
+                    toplevel.post_error(
+                        xdg_toplevel::Error::InvalidResizeEdge,
+                        "the edge is none of the protocol's",
+                    );
+                    return;
+                }
+            },
+            xdg_toplevel::Request::SetMaximized => WindowRequest::Maximise,
+            xdg_toplevel::Request::UnsetMaximized => WindowRequest::Unmaximise,
+            xdg_toplevel::Request::SetFullscreen { .. } => WindowRequest::Fullscreen,
+            xdg_toplevel::Request::UnsetFullscreen => WindowRequest::Unfullscreen,
+            xdg_toplevel::Request::SetMinimized => WindowRequest::Minimise,
+            // Destroy: the destructor below does the work.
+            _ => return,
+        };
+        let handle = data.handle(state.xdg_shell_state());
+        state.window_request(handle, window_request);
+    }
+
+    fn destroyed(state: &mut D, _client: ClientId, _toplevel: &XdgToplevel, data: &ToplevelData) {
+        data.with_state(|held| held.resource = None);
+        // xdg-shell.xml: destroying the role object unmaps the surface.
+        locked(&data.role.inner).mapped = false;
+        let shell = state.xdg_shell_state();
+        shell.toplevels.retain(|held| held.surface != data.surface);
+        let handle = data.handle(shell);
+        state.toplevel_destroyed(handle);
+    }
+}
+
+/// The window's smallest or largest size, whose dimensions may not be
+/// negative; nought says none.
+fn sized(toplevel: &XdgToplevel, surface: &WlSurface, width: i32, height: i32, smallest: bool) {
+    if width < 0 || height < 0 {
+        toplevel.post_error(
+            xdg_toplevel::Error::InvalidSize,
+            "a window's size limit must not be negative",
+        );
+        return;
+    }
+    with_inner(surface, |inner| {
+        let size = Size::new(width, height);
+        if smallest {
+            inner.pending.min_size = size;
+        } else {
+            inner.pending.max_size = size;
+        }
+    });
+}
+
+/// Whether making `parent` the parent of `window` closes a loop: whether
+/// `window` is `parent` or one of its ancestors.
+fn would_loop(window: &WlSurface, parent: &WlSurface) -> bool {
+    // Loops are refused when they would be made, so every chain ends.
+    let mut next = Some(parent.clone());
+    while let Some(current) = next {
+        if &current == window {
+            return true;
+        }
+        next = role_state(&current).and_then(|role| match &locked(&role.inner).kind {
+            Kind::Toplevel(state) => state.parent.clone(),
+            _ => None,
+        });
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use wayland_server::backend::ObjectId;
+    use wayland_server::protocol::wl_surface::WlSurface;
+    use wayland_server::{Display, Resource};
+
+    use crate::xdg::ToplevelData;
+    use crate::xdg::tests::undecided;
+
+    #[test]
+    fn a_window_s_data_over_another_role_holds_no_window_state() {
+        let display = Display::<()>::new().expect("a display");
+        let handle = display.handle();
+        let data = ToplevelData {
+            role: undecided(&handle),
+            surface: WlSurface::from_id(&handle, ObjectId::null()).expect("an inert object"),
+        };
+        assert_eq!(data.with_state(|state| state.title.clone()), None);
+    }
+}

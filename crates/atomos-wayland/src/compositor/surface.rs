@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
+// the Smithay contributors, under the MIT licence, whose notice is in this
+// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
+
+//! `wl_compositor` and `wl_surface`: making surfaces, and each request that
+//! changes a surface's pending state or commits it.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use wayland_server::backend::ClientId;
+use wayland_server::protocol::wl_callback::WlCallback;
+use wayland_server::protocol::wl_compositor::{self, WlCompositor};
+use wayland_server::protocol::wl_region::WlRegion;
+use wayland_server::protocol::wl_surface::{self, WlSurface};
+use wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+};
+
+use crate::compositor::{
+    BufferAssignment, CompositorHandler, CompositorState, Damage, Inner, Layer, RegionData,
+    add_damage, commit, data_of, exhausted, with_inner,
+};
+use crate::geometry::{Point, Rectangle, Size};
+use crate::locking::locked;
+use crate::quota;
+
+/// What a `wl_surface` of this crate carries: its state and its place in
+/// the subsurface tree.
+#[derive(Debug, Default)]
+pub struct SurfaceData {
+    pub(crate) inner: Mutex<Inner>,
+    alive: AtomicBool,
+}
+
+impl SurfaceData {
+    fn new() -> Self {
+        Self {
+            inner: Mutex::default(),
+            alive: AtomicBool::new(true),
+        }
+    }
+
+    /// Whether the surface is not yet destroyed.
+    #[must_use]
+    pub fn is_alive(&self) -> bool {
+        self.alive.load(Ordering::Acquire)
+    }
+}
+
+impl<D> GlobalDispatch<WlCompositor, (), D> for CompositorState
+where
+    D: GlobalDispatch<WlCompositor, ()> + Dispatch<WlCompositor, ()> + 'static,
+{
+    fn bind(
+        _state: &mut D,
+        _handle: &DisplayHandle,
+        _client: &Client,
+        resource: New<WlCompositor>,
+        _global_data: &(),
+        data_init: &mut DataInit<'_, D>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl<D> Dispatch<WlCompositor, (), D> for CompositorState
+where
+    D: Dispatch<WlCompositor, ()>
+        + Dispatch<WlSurface, SurfaceData>
+        + Dispatch<WlRegion, RegionData>
+        + CompositorHandler
+        + 'static,
+{
+    fn request(
+        state: &mut D,
+        _client: &Client,
+        _compositor: &WlCompositor,
+        request: wl_compositor::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            wl_compositor::Request::CreateSurface { id } => {
+                let surface = data_init.init(id, SurfaceData::new());
+                state.new_surface(&surface);
+            }
+            wl_compositor::Request::CreateRegion { id } => {
+                data_init.init(id, RegionData::default());
+            }
+            // The protocol's two requests are matched; the enumeration is
+            // open to what a newer one may add.
+            _ => {}
+        }
+    }
+}
+
+/// The dispatch of an object that asks nothing of the compositor:
+/// `wl_callback`, which has no requests, and `wl_buffer`, whose one request
+/// is its destructor and whose data goes with it. One dispatch for both, as
+/// what each needs is the same: nothing.
+#[derive(Debug)]
+pub struct Inert;
+
+impl<I, U, D> Dispatch<I, U, D> for Inert
+where
+    I: Resource,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &I,
+        _request: I::Request,
+        _data: &U,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        // A destructor's work is the backend's: the object and its data go.
+    }
+}
+
+impl<D> Dispatch<WlSurface, SurfaceData, D> for CompositorState
+where
+    D: Dispatch<WlSurface, SurfaceData> + Dispatch<WlCallback, ()> + CompositorHandler + 'static,
+{
+    fn request(
+        state: &mut D,
+        client: &Client,
+        surface: &WlSurface,
+        request: wl_surface::Request,
+        data: &SurfaceData,
+        handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            wl_surface::Request::Attach { buffer, x, y } => {
+                // Since version 5 an offset goes by wl_surface.offset alone.
+                if surface.version() >= 5 && (x != 0 || y != 0) {
+                    surface.post_error(
+                        wl_surface::Error::InvalidOffset,
+                        "an attach of version 5 or later moves nothing; wl_surface.offset does",
+                    );
+                    return;
+                }
+                let mut inner = locked(&data.inner);
+                if x != 0 || y != 0 {
+                    inner.pending.buffer_delta = Some(Point::new(x, y));
+                }
+                inner.pending.buffer =
+                    Some(buffer.map_or(BufferAssignment::Removed, BufferAssignment::New));
+            }
+            wl_surface::Request::Damage {
+                x,
+                y,
+                width,
+                height,
+            } => damaged(
+                data,
+                Rectangle::new(Point::new(x, y), Size::new(width, height)),
+                Damage::Surface,
+            ),
+            wl_surface::Request::DamageBuffer {
+                x,
+                y,
+                width,
+                height,
+            } => damaged(
+                data,
+                Rectangle::new(Point::new(x, y), Size::new(width, height)),
+                Damage::Buffer,
+            ),
+            wl_surface::Request::Frame { callback } => {
+                let mut inner = locked(&data.inner);
+                // Pending and waiting in the cache count together: a
+                // synchronised subsurface's commits add their callbacks up
+                // until its parent's applies them.
+                let held = inner.pending.frame_callbacks.len()
+                    + inner
+                        .cached
+                        .as_ref()
+                        .map_or(0, |cached| cached.state.frame_callbacks.len());
+                if held >= quota::FRAME_CALLBACKS {
+                    drop(inner);
+                    exhausted(
+                        client,
+                        handle,
+                        &format!(
+                            "a surface may hold {} frame callbacks not yet applied",
+                            quota::FRAME_CALLBACKS
+                        ),
+                    );
+                    return;
+                }
+                let callback = data_init.init(callback, ());
+                inner.pending.frame_callbacks.push(callback);
+            }
+            wl_surface::Request::SetOpaqueRegion { region } => {
+                let region =
+                    region.and_then(|region| region.data::<RegionData>().map(RegionData::snapshot));
+                locked(&data.inner).pending.opaque_region = region;
+            }
+            wl_surface::Request::SetInputRegion { region } => {
+                let region =
+                    region.and_then(|region| region.data::<RegionData>().map(RegionData::snapshot));
+                locked(&data.inner).pending.input_region = region;
+            }
+            wl_surface::Request::SetBufferTransform { transform } => match transform {
+                WEnum::Value(transform) => {
+                    locked(&data.inner).pending.buffer_transform = transform.into();
+                }
+                WEnum::Unknown(_) => surface.post_error(
+                    wl_surface::Error::InvalidTransform,
+                    "the buffer transform is none of wl_output's",
+                ),
+            },
+            wl_surface::Request::SetBufferScale { scale } => {
+                if scale < 1 {
+                    surface.post_error(
+                        wl_surface::Error::InvalidScale,
+                        "the buffer scale must be 1 or more",
+                    );
+                    return;
+                }
+                locked(&data.inner).pending.buffer_scale = scale;
+            }
+            wl_surface::Request::Offset { x, y } => {
+                locked(&data.inner).pending.buffer_delta = Some(Point::new(x, y));
+            }
+            wl_surface::Request::Commit if crate::xdg::pre_commit(surface) => {
+                commit(surface, |applied| state.commit(applied));
+            }
+            // Destroy: the resource's destructor does the work.
+            _ => {}
+        }
+    }
+
+    fn destroyed(state: &mut D, _client: ClientId, surface: &WlSurface, data: &SurfaceData) {
+        data.alive.store(false, Ordering::Release);
+        let (parent, children) = {
+            let mut inner = locked(&data.inner);
+            let mut layers = std::mem::take(&mut inner.pending_stack);
+            layers.append(&mut inner.current_stack);
+            let children: Vec<WlSurface> = layers
+                .into_iter()
+                .filter_map(|layer| match layer {
+                    Layer::Child(child) => Some(child),
+                    Layer::Itself => None,
+                })
+                .collect();
+            (inner.parent.take(), children)
+        };
+        // A destroyed parent leaves its subsurfaces unmapped and orphaned.
+        for child in children {
+            with_inner(&child, |inner| inner.parent = None);
+        }
+        // A destroyed subsurface's surface leaves its parent's stacks.
+        if let Some(parent) = parent {
+            with_inner(&parent, |inner| {
+                let this = Layer::Child(surface.clone());
+                inner.pending_stack.retain(|layer| *layer != this);
+                inner.current_stack.retain(|layer| *layer != this);
+            });
+        }
+        state.destroyed(surface);
+    }
+}
+
+/// `rectangle`, as `kind` says it, added to the surface's pending damage;
+/// an empty rectangle is none, as the protocol says.
+fn damaged<Kind>(
+    data: &SurfaceData,
+    rectangle: Rectangle<Kind>,
+    kind: fn(Rectangle<Kind>) -> Damage,
+) {
+    if !rectangle.size.is_empty() {
+        add_damage(&mut locked(&data.inner).pending.damage, [kind(rectangle)]);
+    }
+}
+
+/// Whether `surface` is one of this crate's, alive.
+pub(crate) fn is_ours(surface: &WlSurface) -> bool {
+    data_of(surface).is_some_and(SurfaceData::is_alive)
+}

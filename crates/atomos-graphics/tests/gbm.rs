@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A display on a GBM device and a surface on it, presented frame after
+//! frame: what the KMS backend does, on the machine's render node. No build
+//! machine has one, so it is a measurement run by hand: how long a present
+//! (swap and lock) takes, and that a surface runs out of buffers while
+//! every one is held for scanout.
+
+use std::os::fd::OwnedFd;
+use std::time::Instant;
+
+use atomos_graphics::{Colour, Display, Error, GbmTarget, Rect, Renderer, ScanoutBuffer, Size};
+
+/// The first render node, where the kernel makes it.
+const RENDER_NODE: &str = "/dev/dri/renderD128";
+
+/// The GBM display on the render node; none where `LIBGL_ALWAYS_SOFTWARE=1`
+/// alone would put EGL and GBM on two drivers, which it refuses.
+fn gbm_display() -> Option<Display> {
+    let node = OwnedFd::from(
+        std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(RENDER_NODE)
+            .expect("the render node"),
+    );
+    match Display::gbm(node) {
+        Err(Error::SoftwareForEglOnly) => None,
+        made => Some(made.expect("the GBM display")),
+    }
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+fn frames_on_a_gbm_surface_are_presented_until_every_buffer_is_held() {
+    let Some(display) = gbm_display() else {
+        return;
+    };
+    assert!(display.gbm_device().is_some());
+    let mut renderer = Renderer::new(&display).expect("a renderer");
+    let size = Size {
+        width: 1920,
+        height: 1080,
+    };
+    if renderer.name().starts_with("llvmpipe") {
+        // GBM_ALWAYS_SOFTWARE=1: kms_swrast needs dumb buffers, which a
+        // render node does not have, so no surface is made.
+        assert!(matches!(
+            GbmTarget::new(&renderer, size),
+            Err(Error::SoftwareOnRenderNode)
+        ));
+        return;
+    }
+    let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
+    assert_eq!(target.size(), size);
+    let mut held: Vec<ScanoutBuffer> = Vec::new();
+    let began = Instant::now();
+    let failed = loop {
+        let mut frame = match target.frame(&mut renderer) {
+            Ok(frame) => frame,
+            Err(error) => break error,
+        };
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        frame.fill(
+            Rect {
+                x: 10,
+                y: 10,
+                width: 100,
+                height: 100,
+            },
+            Colour {
+                red: 1.0,
+                green: 0.0,
+                blue: 0.0,
+                alpha: 1.0,
+            },
+            &[Rect::of(size)],
+        );
+        frame.finish().expect("the frame");
+        let buffer = target.present().expect("the buffer for scanout");
+        assert_eq!((buffer.width(), buffer.height()), (size.width, size.height));
+        held.push(buffer);
+    };
+    eprintln!(
+        "{} frames presented in {:?} before the surface had no buffer free",
+        held.len(),
+        began.elapsed()
+    );
+    assert!(matches!(failed, Error::NoFreeBuffer), "{failed}");
+    assert!(held.len() >= 2, "double buffering at least");
+    // A buffer given back after its flip frees the surface again.
+    held.remove(0);
+    assert!(target.frame(&mut renderer).is_ok());
+    // Another renderer, on the same display, draws into none of this one's
+    // targets (GR-3).
+    let mut other = Renderer::new(&display).expect("another renderer");
+    assert!(matches!(
+        target.frame(&mut other).map(drop),
+        Err(Error::Foreign { what: "GBM target" })
+    ));
+    // A display that is no GBM display makes no GBM surface.
+    let surfaceless = Renderer::new(&Display::surfaceless().expect("the surfaceless display"))
+        .expect("a renderer");
+    assert!(matches!(
+        GbmTarget::new(&surfaceless, size),
+        Err(Error::EglExtension { .. })
+    ));
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+fn a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13() {
+    // GR-10: the buffer's release calls back into the EGL surface, which the
+    // buffer keeps alive past the target; under Valgrind, no read of freed
+    // memory.
+    let Some(display) = gbm_display() else {
+        return;
+    };
+    let mut renderer = Renderer::new(&display).expect("a renderer");
+    let size = Size {
+        width: 64,
+        height: 32,
+    };
+    if renderer.name().starts_with("llvmpipe") {
+        return;
+    }
+    let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
+    let mut frame = target.frame(&mut renderer).expect("a frame");
+    frame.clear(Colour::BLACK, &[Rect::of(size)]);
+    frame.finish().expect("the frame");
+    let buffer = target.present().expect("the buffer for scanout");
+    drop(target);
+    assert_eq!((buffer.width(), buffer.height()), (64, 32));
+    assert!(buffer.stride() >= 64 * 4);
+    assert_eq!(buffer.format() as u32, u32::from_le_bytes(*b"XR24"));
+    eprintln!("the scanout buffer's modifier: {:#x}", buffer.modifier());
+    // GR-13: GBM's GEM handle of the buffer, the same each time it is
+    // asked, while the buffer lives.
+    let handle = buffer.handle();
+    assert_ne!(handle, 0);
+    assert_eq!(buffer.handle(), handle);
+    let dmabuf = buffer.fd().expect("the dmabuf");
+    drop(buffer);
+    drop(dmabuf);
+    drop(renderer);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+fn a_gbm_display_torn_down_leaves_its_thread_free_for_the_next_renderer_gr_1() {
+    // GR-1: a GBM display is terminated only when nothing made on it is
+    // left, its context released among them; then a renderer on another
+    // display, on the same thread, draws and reads back. Both orders a
+    // backend drops in: the target first, and the renderer first.
+    let size = Size {
+        width: 64,
+        height: 32,
+    };
+    for renderer_first in [false, true] {
+        let Some(display) = gbm_display() else {
+            return;
+        };
+        let mut renderer = Renderer::new(&display).expect("a renderer");
+        if renderer.name().starts_with("llvmpipe") {
+            return;
+        }
+        let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
+        let mut frame = target.frame(&mut renderer).expect("a frame");
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        frame.finish().expect("the frame");
+        let buffer = target.present().expect("the buffer for scanout");
+        if renderer_first {
+            drop(renderer);
+            drop(buffer);
+            drop(target);
+        } else {
+            drop(buffer);
+            drop(target);
+            drop(renderer);
+        }
+        drop(display);
+        let mut next = Renderer::new(&Display::surfaceless().expect("the surfaceless display"))
+            .expect("the next renderer");
+        let mut output = next.offscreen(size).expect("an output");
+        let mut frame = next.frame(&mut output).expect("its frame");
+        frame.clear(Colour::BLACK, &[Rect::of(size)]);
+        frame.fill(
+            Rect::of(size),
+            Colour {
+                red: 0.0,
+                green: 1.0,
+                blue: 0.0,
+                alpha: 1.0,
+            },
+            &[Rect::of(size)],
+        );
+        frame.finish().expect("its frame");
+        let pixels = next.read(&output, Rect::of(size)).expect("its pixels");
+        assert!(pixels.chunks(4).all(|pixel| pixel == [0, 255, 0, 255]));
+    }
+}

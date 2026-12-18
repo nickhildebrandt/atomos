@@ -1,0 +1,196 @@
+# 0112 -- atomos's own Smithay fork serves the Wayland protocol, and the compositor ports Mutter on it
+
+**Date:** 2026-12-18 · **Status:** accepted (the owner's decision of
+2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter and
+gnome-shell ported on top, no X11 session) · **Paragraphs:** §3, §4, §5,
+§11 · [the porting record](../desktop/ports/compositor.md)
+
+## Context
+
+The atomos Desktop needs a compositor that looks and moves like GNOME's,
+draws on the GPU and never drops a frame. The owner decided:
+
+- Smithay, the Rust compositor library, becomes atomos's own fork.
+- Mutter and gnome-shell are ported on top of it.
+- The port improves on what it takes, never just adopts it.
+
+The research behind the desktop (`rust-desktop.md`, `desktop-quality.md`,
+strand `unsafe`) read Smithay at `master` and measured it:
+
+- It has 112,543 lines.
+- Its `unsafe` lies in its renderer, its `wl_shm` pools and its user-data
+  map.
+- It has defects that end a compositor:
+  - an `accept(2)` failure ends the event loop;
+  - a `SIGBUS` handler guards mapped client memory;
+  - per-client resources are unbounded.
+
+The porting record lists them, F-1 to F-10.
+
+## Decision
+
+1. **`atomos-wayland`** is the fork of Smithay's protocol frontend, at
+   commit `c132890145517efe8a114767357afa392b7862dc`. It holds:
+   - `wl_compositor`, `wl_subcompositor`, `wl_shm`, `wl_output`;
+   - xdg-shell at version 6;
+   - the listening socket.
+
+   Each module was rewritten along Smithay's design:
+   - typed state, with no `Any`, `TypeId` or `UserDataMap`;
+   - every per-client resource bounded (`quota`);
+   - `pread` instead of mapped pools;
+   - a pool's file taken only where it is memory (F-12);
+   - a socket that backs off;
+   - poisoned locks taken over;
+   - no `tracing`, and `#![forbid(unsafe_code)]`.
+
+   Licence: Apache-2.0, carrying Smithay's MIT notice in its
+   `ATTRIBUTION.md` and in each file's header. Nothing of it is GPL, so
+   decision 0103's boundary does not reach it.
+2. **`atomos-compositor`** is the program and the port of Mutter and
+   gnome-shell, GPL-3.0-or-later from its first commit (decision 0103).
+   - Its first ported part is Clutter's frame clock.
+   - It draws through `atomos-graphics` (decision 0113), on a headless
+     screen or one DRM monitor.
+   - `#![forbid(unsafe_code)]`.
+3. **The fork is atomos code** (CONTRIBUTING §3): it is held to every
+   paragraph. Upstream Smithay is neither followed nor offered back. A fix
+   upstream makes is read and ported by hand when it touches what the fork
+   kept, and the porting record names the commit.
+4. **New dependencies**, each the newest on crates.io when it was added:
+   - **`wayland-server` 0.31.14** and **`wayland-backend` 0.3.17** under
+     it, without the `server_system` feature: the wire protocol and object
+     map in pure Rust, as Smithay uses them. libwayland-server is not
+     linked.
+   - **`wayland-protocols` 0.32.13** (`server`; `client` for tests): the
+     generated bindings of xdg-shell and later protocols.
+   - **`calloop` 0.14.5**: the event loop Smithay and `wayland-server`'s
+     users share. The compositor uses its `Generic` sources, and its
+     `signals` feature (`signalfd` through `nix` 0.31) for SIGTERM and
+     SIGINT. On either, the program stops cleanly, as Mutter's does, and
+     removes its socket.
+   - **`drm` 0.15.0**: mode setting and page flips, safe, over `rustix` 1.
+     A scanout buffer's framebuffer is made of the handle GBM holds for it
+     on the same open of the device, as Mutter's is, read through
+     `atomos-graphics`; so `gbm` goes without its `drm-support`, whose
+     drm 0.14 would bring rustix 0.38. (A dma-buf import on that open
+     would return Mesa's own handle, and closing it would break Mesa; a
+     second open would need DRM's legacy authentication.) drm-sys 0.8 under it brings `linux-raw-sys` 0.9 beside
+     rustix's 0.12: the kernel's constants and structures, no code. This
+     is `deny.toml`'s one skip in a shipped binary, with its reason.
+   - **`wayland-client` 0.31.15**: the compositor's protocol tests only.
+
+   Each is MIT. `cargo deny` and `cargo audit` hold them like every
+   dependency; calloop, a path source since point 5, by point 5's audit.
+5. **calloop is forked by one line of its manifest.** calloop 0.14.5 asks
+   for tracing with its `log` feature, and no feature of calloop's turns it
+   off. Cargo unifies features over a workspace, so every crate's tracing
+   got it. Every event macro then compiles a second expansion, a fallback
+   to `log` for a program with no tracing subscriber. Two harms follow:
+   - Every program of a workspace build carried a fallback no atomos crate
+     asked for.
+   - The fallback is a branch no test under a dispatcher runs, so llvm-cov
+     counted 41 argument lines of atomos-engine's `info!` and `debug!`
+     uncovered once the compositor joined the workspace.
+
+   Nothing relied on it. No atomos program installs a `log` logger, and
+   the desktop crates use no tracing at all; calloop's own few events had
+   nowhere to go before, and have nowhere now. The fork is therefore a
+   different kind from `atomos-wayland`: not atomos code rewritten, but
+   the published crate kept as it is.
+   - **Where it lives:** `forks/calloop/` is the `.crate` file crates.io
+     serves for calloop 0.14.5 (SHA-256
+     `43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`, the
+     checksum `Cargo.lock` held), unpacked, all 36 files. Both `Cargo.toml` and
+     `fuzz/Cargo.toml` put it in place of the published crate with
+     `[patch.crates-io]`. It is no member of either workspace, and no check
+     of atomos code reads it: its `unsafe` and its style are upstream's.
+     Only the scans of the whole tree, for secrets and stale components,
+     read it, as they read every file. CONTRIBUTING §5d rule 4 makes this
+     the one way to change another's crate.
+   - **The change, its whole diff to upstream** (`ci/forks/calloop.diff`):
+
+     ```diff
+     --- a/Cargo.toml
+     +++ b/Cargo.toml
+     @@ -114,7 +114,6 @@
+      
+      [dependencies.tracing]
+      version = "0.1.40"
+     -features = ["log"]
+      default-features = false
+      
+      [dev-dependencies.criterion]
+     ```
+
+   - **How it is checked, at every run of the `deps` stage:**
+     - `ci/forks.py` undoes the recorded diff and compares every file with
+       the SHA-256 of the published one (`ci/forks/calloop.sha256`). A file
+       more or less, a link, or any other change fails. So does anything
+       under `forks/` that `ci/forks.tsv` does not record, and a manifest
+       that does not patch calloop to the fork. The fork is read as git
+       sees it, so a file its own `.gitignore` would keep out of a commit
+       is missing. Where cargo's cache holds the `.crate`, its checksum and
+       its files are held to the record too. With the patch in place cargo
+       never fetches it again, so on a machine whose cache lacks it the
+       record is taken as `forks.py record` wrote it, and a change of the
+       fork and its list together is a change review has to see.
+     - `cargo tree` shows tracing's features in both lock files, on every
+       target and with every feature. A `log` feature anywhere fails.
+     - A path source hides a crate from `cargo audit` and `cargo deny`, so
+       the published calloop 0.14.5 is audited by name and version from a
+       lock file `ci/forks.py` writes, with `--deny warnings`: an
+       advisory, or a yanked, unmaintained or unsound release, fails as
+       `deny.toml` fails it for every other crate.
+     - A change under `forks/` makes the `affected` stage test every crate,
+       as a change of `Cargo.lock` does. The Debian copyright file names a
+       fork where the source tree holds it (`forks/calloop/*`), with its
+       licence, once a shipped program links it.
+   - **On each calloop update:** write the new version and the checksum
+     the crates.io index gives into `ci/forks.tsv`, and fetch the `.crate`.
+     `python3 -I ci/forks.py record . <calloop>-<version>.crate` refuses a
+     file of any other checksum, and writes `ci/forks/calloop.sha256` from
+     it. Unpack it into `forks/calloop/` and apply the recorded diff. If the
+     diff no longer applies, or upstream has made `log` optional, the fork
+     is reconsidered rather than carried.
+   - **What no check does:** with the patch in place, `cargo update` no
+     longer offers calloop's releases, and nothing reports a newer one.
+     calloop's releases are followed by hand, as its repository announces
+     them.
+   - **Upstream:** a request to make `log` optional is written, kept with
+     the block's records outside the repository, and filed only with the
+     owner's permission. Once calloop makes `log` a feature, the fork is
+     dropped.
+
+## Consequences
+
+- **wayland-backend's own defects are out of the fork's reach**: an
+  unbounded queue of received file descriptors, no `wl_display.error` for a
+  malformed message, and unaligned sizes accepted (D-1, D-2 of the porting
+  record). Fixing them means forking wayland-backend's server side as
+  atomos code; that is a question to the owner.
+- Every protocol the desktop serves later is added to `atomos-wayland` with
+  its quotas and its errors tested. Every part of Mutter is ported into
+  `atomos-compositor` and named in its `ATTRIBUTION.md`.
+- Reversing this means taking Smithay as a dependency again, its `unsafe`
+  and defects with it.
+
+## Alternatives
+
+- **Smithay as a dependency.** Its `unsafe` (the user-data map, the shm
+  `SIGBUS` handler, the renderer) and its defects F-1 to F-8 would be
+  atomos's, unfixable but by upstream, and A-3 rules out contributing.
+- **A verbatim copy of Smithay's tree, trimmed.** 112,543 lines to hold
+  to 100 % coverage, with the type-erased state and the panicking hooks
+  kept. The rewrite along its design is 4,516 lines for the same protocols.
+- **The fork under GPL-3.0-or-later**, as the brief put it. CONTRIBUTING
+  §11 draws the boundary no wider than the port, and Smithay is MIT.
+- **libwayland-server through `server_system`.** It is C, and it is the
+  code whose `SIGBUS` handler F-4 removes.
+- **calloop as published, its `log` fallback accepted.** The fallback's
+  lines would be excepted from coverage, or the gaps raised, in every crate
+  that logs. Lists of gaps are only lowered, and the fallback would stay in
+  every program.
+- **An event loop of atomos's own on epoll instead of calloop.** That is
+  more code to own and test than one line of a manifest, for the same
+  result.

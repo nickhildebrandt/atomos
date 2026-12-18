@@ -1,0 +1,722 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The renderer on the surfaceless display: what a frame draws, read back
+//! pixel by pixel, and what it refuses before GL is called.
+
+use atomos_graphics::{Colour, Display, Error, Format, Misfit, Offscreen, Rect, Renderer, Size};
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+const BLACK: [u8; 4] = [0, 0, 0, 255];
+const WHITE: Colour = Colour {
+    red: 1.0,
+    green: 1.0,
+    blue: 1.0,
+    alpha: 1.0,
+};
+
+fn renderer() -> Renderer {
+    Renderer::new(&Display::surfaceless().expect("the surfaceless display")).expect("a renderer")
+}
+
+/// An offscreen output of `size`, cleared black.
+fn output(renderer: &mut Renderer, size: Size) -> Offscreen {
+    let mut output = renderer.offscreen(size).expect("an offscreen framebuffer");
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.clear(Colour::BLACK, &[Rect::of(size)]);
+    frame.finish().expect("the frame");
+    output
+}
+
+/// The pixel at `x`, `y` of what `pixels`, `width` pixels a row, hold.
+fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+    let start = ((y * width + x) * 4) as usize;
+    pixels[start..start + 4].try_into().expect("four bytes")
+}
+
+/// Red then green, two pixels in `format`'s byte order, with `alpha` in an
+/// alpha byte and nought in an unused one.
+fn red_then_green(format: Format) -> Vec<u8> {
+    match format {
+        Format::Argb8888 => vec![0, 0, 255, 255, 0, 255, 0, 255],
+        Format::Xrgb8888 => vec![0, 0, 255, 0, 0, 255, 0, 0],
+        Format::Abgr8888 => vec![255, 0, 0, 255, 0, 255, 0, 255],
+        Format::Xbgr8888 => vec![255, 0, 0, 0, 0, 255, 0, 0],
+    }
+}
+
+#[test]
+fn a_filled_rectangle_is_where_it_was_drawn_counted_from_the_top_left() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 8,
+        height: 4,
+    };
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.fill(
+        Rect {
+            x: 1,
+            y: 0,
+            width: 2,
+            height: 1,
+        },
+        Colour {
+            red: 1.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 1.0,
+        },
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+    assert_eq!(pixels.len(), 8 * 4 * 4);
+    for y in 0..4 {
+        for x in 0..8 {
+            let expected = if y == 0 && (1..3).contains(&x) {
+                RED
+            } else {
+                BLACK
+            };
+            assert_eq!(pixel(&pixels, 8, x, y), expected, "at {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn every_format_is_sampled_as_its_colours() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 2,
+        height: 1,
+    };
+    for format in Format::ALL {
+        let mut output = output(&mut renderer, size);
+        let texture = renderer
+            .upload(format, size, 8, &red_then_green(format))
+            .expect("the texture");
+        assert_eq!((texture.size(), texture.format()), (size, format));
+        let mut frame = renderer.frame(&mut output).expect("a frame");
+        frame.draw(
+            &texture,
+            Rect::of(size),
+            Rect::of(size),
+            1.0,
+            &[Rect::of(size)],
+        );
+        frame.finish().expect("the frame");
+        let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+        assert_eq!(
+            [pixel(&pixels, 2, 0, 0), pixel(&pixels, 2, 1, 0)],
+            [RED, GREEN],
+            "{format:?}"
+        );
+    }
+}
+
+#[test]
+fn a_frame_draws_only_inside_its_damage() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 4,
+        height: 4,
+    };
+    let mut output = output(&mut renderer, size);
+    let damage = [
+        Rect {
+            x: 2,
+            y: 1,
+            width: 1,
+            height: 1,
+        },
+        Rect {
+            x: 0,
+            y: 3,
+            width: 1,
+            height: 1,
+        },
+    ];
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.fill(Rect::of(size), WHITE, &damage);
+    frame.finish().expect("the frame");
+    let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+    let white = [255; 4];
+    for y in 0..4 {
+        for x in 0..4 {
+            let expected = if (x, y) == (2, 1) || (x, y) == (0, 3) {
+                white
+            } else {
+                BLACK
+            };
+            assert_eq!(pixel(&pixels, 4, x, y), expected, "at {x},{y}");
+        }
+    }
+    // A clear inside damage alone, too.
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.clear(
+        Colour::TRANSPARENT,
+        &[Rect {
+            x: 3,
+            y: 3,
+            width: 1,
+            height: 1,
+        }],
+    );
+    frame.finish().expect("the frame");
+    let corner = renderer
+        .read(
+            &output,
+            Rect {
+                x: 2,
+                y: 3,
+                width: 2,
+                height: 1,
+            },
+        )
+        .expect("the pixels");
+    assert_eq!(corner, [0, 0, 0, 255, 0, 0, 0, 0]);
+}
+
+#[test]
+fn a_damaged_region_is_uploaded_again_from_its_band_and_nothing_else() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 4,
+        height: 4,
+    };
+    let stride = 20;
+    let red: Vec<u8> = (0..stride * 4)
+        .map(|byte| {
+            if byte % 4 == 0 || byte % 4 == 3 {
+                255
+            } else {
+                0
+            }
+        })
+        .collect();
+    let texture = renderer
+        .upload(Format::Abgr8888, size, stride, &red)
+        .expect("the texture");
+    // The band a compositor reads of the client's buffer: from the
+    // region's first row, at column 0, up to the region's right edge in
+    // its last row. Pixels of the band outside the region are not taken.
+    let region = Rect {
+        x: 1,
+        y: 1,
+        width: 2,
+        height: 2,
+    };
+    let mut band = vec![0x55; stride + 3 * 4];
+    for row in band.chunks_mut(stride) {
+        for pixel in row[4..12].chunks_mut(4) {
+            pixel.copy_from_slice(&GREEN);
+        }
+    }
+    assert!(matches!(
+        renderer.update(&texture, region, stride, &band[..band.len() - 1]),
+        Err(Error::Upload(Misfit::Short {
+            length: 31,
+            needed: 32
+        }))
+    ));
+    renderer
+        .update(&texture, region, stride, &band)
+        .expect("the update");
+    // A region with no pixel uploads nothing and is refused as outside.
+    assert!(matches!(
+        renderer.update(
+            &texture,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 0,
+                height: 1
+            },
+            stride,
+            &band
+        ),
+        Err(Error::Outside { .. })
+    ));
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.draw(
+        &texture,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+    for y in 0..4 {
+        for x in 0..4 {
+            let expected = if (1..3).contains(&y) && (1..3).contains(&x) {
+                GREEN
+            } else {
+                RED
+            };
+            assert_eq!(pixel(&pixels, 4, x, y), expected, "at {x},{y}");
+        }
+    }
+}
+
+#[test]
+fn a_texture_is_scaled_and_blended_with_its_alpha() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 4,
+        height: 4,
+    };
+    let texture = renderer
+        .upload(
+            Format::Abgr8888,
+            Size {
+                width: 1,
+                height: 1,
+            },
+            4,
+            &[0, 255, 0, 255],
+        )
+        .expect("the texture");
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.draw(
+        &texture,
+        Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        Rect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        },
+        1.0,
+        &[Rect::of(size)],
+    );
+    frame.draw(
+        &texture,
+        Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        Rect {
+            x: 2,
+            y: 2,
+            width: 2,
+            height: 2,
+        },
+        0.5,
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+    assert_eq!(pixel(&pixels, 4, 1, 1), GREEN);
+    let half = pixel(&pixels, 4, 3, 3);
+    // Half of green over black: about 128 green, still opaque.
+    assert!(
+        (127..=128).contains(&half[1]) && half[0] == 0 && half[2] == 0 && half[3] == 255,
+        "{half:?}"
+    );
+    assert_eq!(pixel(&pixels, 4, 3, 0), BLACK);
+}
+
+#[test]
+fn what_does_not_fit_an_upload_is_refused_before_gl_is_called() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 2,
+        height: 2,
+    };
+    assert!(matches!(
+        renderer.upload(
+            Format::Argb8888,
+            Size {
+                width: 0,
+                height: 2
+            },
+            8,
+            &[0; 16]
+        ),
+        Err(Error::Upload(Misfit::Empty { .. }))
+    ));
+    assert!(matches!(
+        renderer.upload(Format::Argb8888, size, 4, &[0; 16]),
+        Err(Error::Upload(Misfit::StrideShort { stride: 4, row: 8 }))
+    ));
+    assert!(matches!(
+        renderer.upload(Format::Argb8888, size, 8, &[0; 15]),
+        Err(Error::Upload(Misfit::Short {
+            length: 15,
+            needed: 16
+        }))
+    ));
+    let maximum = renderer.maximum_texture();
+    let wide = Size {
+        width: maximum + 1,
+        height: 1,
+    };
+    let row = (maximum as usize + 1) * 4;
+    assert!(matches!(
+        renderer.upload(Format::Argb8888, wide, row, &vec![0; row]),
+        Err(Error::TooLarge { .. })
+    ));
+    let tall = Size {
+        width: 1,
+        height: maximum + 1,
+    };
+    assert!(matches!(
+        renderer.upload(Format::Argb8888, tall, 4, &vec![0; row]),
+        Err(Error::TooLarge { .. })
+    ));
+}
+
+#[test]
+fn what_does_not_fit_a_texture_or_an_output_is_refused_before_gl_is_called() {
+    let mut renderer = renderer();
+    let size = Size {
+        width: 2,
+        height: 2,
+    };
+    let texture = renderer
+        .upload(Format::Argb8888, size, 8, &[0; 16])
+        .expect("the texture");
+    assert!(matches!(
+        renderer.update(
+            &texture,
+            Rect {
+                x: 1,
+                y: 1,
+                width: 2,
+                height: 1
+            },
+            8,
+            &[0; 16]
+        ),
+        Err(Error::Outside { .. })
+    ));
+    assert!(matches!(
+        renderer.update(
+            &texture,
+            Rect {
+                x: 1,
+                y: 0,
+                width: 1,
+                height: 2
+            },
+            8,
+            &[0; 15]
+        ),
+        Err(Error::Upload(Misfit::Short {
+            length: 15,
+            needed: 16
+        }))
+    ));
+    assert!(matches!(
+        renderer.offscreen(Size {
+            width: 0,
+            height: 1
+        }),
+        Err(Error::Empty { .. })
+    ));
+    assert!(matches!(
+        renderer.offscreen(Size {
+            width: u32::MAX,
+            height: 1
+        }),
+        Err(Error::TooLarge { .. })
+    ));
+    let output = output(&mut renderer, size);
+    assert_eq!(output.size(), size);
+    assert!(matches!(
+        renderer.read(
+            &output,
+            Rect {
+                x: 1,
+                y: 0,
+                width: 2,
+                height: 2
+            }
+        ),
+        Err(Error::Outside { .. })
+    ));
+    assert!(matches!(
+        renderer.read(
+            &output,
+            Rect {
+                x: 0,
+                y: -1,
+                width: 1,
+                height: 1
+            }
+        ),
+        Err(Error::Outside { .. })
+    ));
+}
+
+#[test]
+fn two_renderers_on_one_thread_each_draw_in_their_own_context_gr_3() {
+    // GR-3: each call makes its own context current first, so names of one
+    // context never reach the other's.
+    let size = Size {
+        width: 1,
+        height: 1,
+    };
+    let (mut first, mut second) = (renderer(), renderer());
+    let mut red = first.offscreen(size).expect("the first output");
+    let mut green = second.offscreen(size).expect("the second output");
+    let mut frame = first.frame(&mut red).expect("a frame");
+    frame.clear(
+        Colour {
+            red: 1.0,
+            green: 0.0,
+            blue: 0.0,
+            alpha: 1.0,
+        },
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    let mut frame = second.frame(&mut green).expect("a frame");
+    frame.clear(
+        Colour {
+            red: 0.0,
+            green: 1.0,
+            blue: 0.0,
+            alpha: 1.0,
+        },
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    assert_eq!(
+        first.read(&red, Rect::of(size)).expect("the first pixels"),
+        RED
+    );
+    assert_eq!(
+        second
+            .read(&green, Rect::of(size))
+            .expect("the second pixels"),
+        GREEN
+    );
+}
+
+#[test]
+fn a_texture_outlives_its_renderer_and_is_deleted_in_its_own_context_gr_8() {
+    // GR-8: the texture keeps the context, and deletes its name in it.
+    let mut renderer = renderer();
+    let texture = renderer
+        .upload(
+            Format::Argb8888,
+            Size {
+                width: 1,
+                height: 1,
+            },
+            4,
+            &[0; 4],
+        )
+        .expect("the texture");
+    let framebuffer = renderer
+        .offscreen(Size {
+            width: 1,
+            height: 1,
+        })
+        .expect("an output");
+    drop(renderer);
+    drop(framebuffer);
+    drop(texture);
+    // Made and dropped many times over, names are reused and stay right.
+    let mut renderer = self::renderer();
+    for _ in 0..200 {
+        drop(
+            renderer
+                .upload(
+                    Format::Argb8888,
+                    Size {
+                        width: 4,
+                        height: 4,
+                    },
+                    16,
+                    &[0; 64],
+                )
+                .expect("a texture"),
+        );
+    }
+    let size = Size {
+        width: 1,
+        height: 1,
+    };
+    let texture = renderer
+        .upload(Format::Abgr8888, size, 4, &GREEN)
+        .expect("the texture");
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    frame.draw(
+        &texture,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    assert_eq!(
+        renderer.read(&output, Rect::of(size)).expect("the pixels"),
+        GREEN
+    );
+}
+
+#[test]
+fn the_display_s_dmabuf_formats_are_read_into_zeroed_memory_gr_5() {
+    // GR-5: Smithay read `external_only` from memory it had reserved and
+    // never written, which Mesa's software driver leaves unwritten; here it
+    // is zero-filled, so a format nobody marked external is not one.
+    // valgrind's memcheck runs this test with no error (decision 0113).
+    let renderer = renderer();
+    let formats = renderer.dmabuf_formats().expect("the formats");
+    assert!(!formats.is_empty(), "Mesa imports dmabufs on every driver");
+    let argb = u32::from_le_bytes(*b"AR24");
+    assert!(
+        formats.iter().any(|format| format.fourcc == argb),
+        "{formats:?}"
+    );
+    // ARGB8888 is sampled as an ordinary texture on every driver: a choice
+    // made on unwritten memory would be a coin toss, which memcheck reports.
+    let external: Vec<u32> = formats
+        .iter()
+        .filter(|format| format.external_only)
+        .map(|format| format.fourcc)
+        .collect();
+    assert!(!external.contains(&argb), "{external:?}");
+}
+
+#[test]
+fn the_renderer_names_itself_and_waits_for_gl() {
+    let mut renderer = renderer();
+    assert_ne!(renderer.name(), "");
+    assert!(renderer.maximum_texture() >= 2048);
+    renderer.finish().expect("finished");
+}
+
+#[test]
+fn a_frame_draws_in_its_own_context_whatever_a_drop_made_current_gr_3() {
+    // GR-3: renderer A's texture, dropped while B's frame is drawn, makes
+    // A's context current to delete itself; B's next call makes its own
+    // current again, so B's output gets B's green.
+    let size = Size {
+        width: 2,
+        height: 2,
+    };
+    let mut first = renderer();
+    let theirs = first
+        .upload(Format::Abgr8888, size, 8, &RED.repeat(4))
+        .expect("A's texture");
+    let their_output = first.offscreen(size).expect("A's output");
+    drop(first);
+    let mut second = renderer();
+    let ours = second
+        .upload(Format::Abgr8888, size, 8, &GREEN.repeat(4))
+        .expect("B's texture");
+    let mut output = output(&mut second, size);
+    let mut frame = second.frame(&mut output).expect("B's frame");
+    drop(theirs);
+    frame.draw(
+        &ours,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    drop(their_output);
+    frame.fill(
+        Rect {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        WHITE,
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("the frame");
+    let pixels = second.read(&output, Rect::of(size)).expect("the pixels");
+    assert_eq!(pixel(&pixels, 2, 0, 0), [255, 255, 255, 255]);
+    assert_eq!(pixel(&pixels, 2, 1, 1), GREEN);
+}
+
+#[test]
+fn what_another_renderer_made_is_refused_and_never_reaches_gl_gr_3() {
+    let size = Size {
+        width: 2,
+        height: 2,
+    };
+    let mut first = renderer();
+    let mut second = renderer();
+    let theirs = first
+        .upload(Format::Abgr8888, size, 8, &RED.repeat(4))
+        .expect("A's texture");
+    let mut their_output = output(&mut first, size);
+    let foreign = |result: Result<(), Error>, named: &str| {
+        let error = result.expect_err("refused");
+        assert!(
+            matches!(error, Error::Foreign { what } if what == named),
+            "{}",
+            atomos_journal::said(&error)
+        );
+    };
+    foreign(
+        second.update(&theirs, Rect::of(size), 8, &GREEN.repeat(4)),
+        "texture",
+    );
+    foreign(
+        second.read(&their_output, Rect::of(size)).map(drop),
+        "offscreen target",
+    );
+    foreign(
+        second.frame(&mut their_output).map(drop),
+        "offscreen target",
+    );
+    // A frame that is handed A's texture draws none of it, nor anything
+    // after it, and says why.
+    let ours = second
+        .upload(Format::Abgr8888, size, 8, &GREEN.repeat(4))
+        .expect("B's texture");
+    let mut output = output(&mut second, size);
+    let mut frame = second.frame(&mut output).expect("B's frame");
+    frame.draw(
+        &theirs,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    frame.draw(
+        &ours,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    frame.clear(WHITE, &[Rect::of(size)]);
+    frame.fill(Rect::of(size), WHITE, &[Rect::of(size)]);
+    foreign(frame.finish(), "texture");
+    let pixels = second.read(&output, Rect::of(size)).expect("the pixels");
+    assert_eq!(pixel(&pixels, 2, 1, 1), BLACK);
+    // A's own still draw in A.
+    let mut frame = first.frame(&mut their_output).expect("A's frame");
+    frame.draw(
+        &theirs,
+        Rect::of(size),
+        Rect::of(size),
+        1.0,
+        &[Rect::of(size)],
+    );
+    frame.finish().expect("A's frame");
+    let pixels = first
+        .read(&their_output, Rect::of(size))
+        .expect("A's pixels");
+    assert_eq!(pixel(&pixels, 2, 1, 1), RED);
+}

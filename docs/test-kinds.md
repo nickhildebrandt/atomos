@@ -29,6 +29,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-sound-recorder | yes | yes | no -- the one file it reads itself, the waveform cache, is the model's to read, held by the model's property tests; its media are GStreamer's to read | yes |
 | atomos-sound-recorder-model | yes | yes | yes | yes |
+| atomos-compositor | yes | yes | yes | no -- what a client sends is read by atomos-wayland, fuzzed there as `check_shm_buffer`; the program reads only its two arguments |
 | atomos-desktop-kit | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's | no -- likewise |
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | no -- its readers are the other crates', held there | no -- its arguments are clap's to read |
@@ -38,6 +39,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
 | atomos-gettext | yes | yes | yes | yes |
+| atomos-graphics | yes | yes | yes | yes |
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
@@ -66,5 +68,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the commit is read by `atomos-revision`, which has them | no -- reads nothing |
+| atomos-wayland | yes | yes | yes | yes |
 | atomos-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |

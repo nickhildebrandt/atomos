@@ -1,0 +1,25 @@
+[package]
+name = "atomos-graphics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface"
+
+[dependencies]
+# Mesa's buffer manager: the device a display on a DRM node is made on, and
+# the surfaces whose buffers are scanned out (decision 0113).
+gbm = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# How long a test waits for its threads before it fails (§5d rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

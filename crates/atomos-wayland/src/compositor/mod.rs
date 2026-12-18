@@ -1,0 +1,796 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
+// the Smithay contributors, under the MIT licence, whose notice is in this
+// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
+
+//! The core of the protocol: `wl_compositor`, `wl_surface`, `wl_region`,
+//! `wl_subcompositor` and `wl_subsurface`.
+//!
+//! A surface holds three copies of its state, as the protocol defines it:
+//! the *pending* state its requests change, the *cached* state of a
+//! synchronised subsurface's commits that wait for its parent, and the
+//! *current* state the compositor draws. A commit moves pending into
+//! current -- or into cached, for a subsurface that is synchronised itself
+//! or through any of its ancestors -- and applying a surface's state applies
+//! its synchronised children's cached state with it. A commit carries its
+//! subsurfaces' places and stacking order as they were when it was made, and
+//! they apply with it, not as they are when it applies.
+//! [`CompositorHandler::commit`] is told of each
+//! surface whose state was applied, a parent before its children.
+//!
+//! What atomos changed against Smithay's module, and why:
+//!
+//! - **The state is one typed record** ([`SurfaceState`]), not a map of
+//!   type-erased caches found by `TypeId` at run time, whose wrong type was a
+//!   panic: every double-buffered field a protocol of this crate defines is
+//!   a field.
+//! - **A role is a type** ([`Role`]), not a string compared by value.
+//! - **No hook is registered at run time**: the one role check before a
+//!   commit, xdg-shell's, is called by name; Smithay's hooks asserted the
+//!   compositor's state type and panicked on another.
+//! - **Every bound of [`crate::quota`] holds**: damage, regions, frame
+//!   callbacks, the depth, breadth and size of the subsurface tree. The tree
+//!   is walked without recursion.
+//! - **Offsets of synchronised commits add up**: Smithay kept only the last
+//!   commit's, so a client that moved its buffer in two commits a parent
+//!   applied at once lost the first move.
+//! - **No lock is unwrapped** (the `locking` module), and no data a resource of
+//!   this crate carries is assumed: a resource made by anyone else is refused
+//!   as the protocol's `bad_surface` would be.
+
+mod region;
+mod subsurface;
+mod surface;
+
+use std::ffi::CString;
+use std::sync::Arc;
+
+use wayland_server::backend::GlobalId;
+use wayland_server::backend::protocol::Interface;
+use wayland_server::protocol::wl_buffer::WlBuffer;
+use wayland_server::protocol::wl_callback::WlCallback;
+use wayland_server::protocol::wl_compositor::WlCompositor;
+use wayland_server::protocol::wl_subcompositor::WlSubcompositor;
+use wayland_server::protocol::wl_surface::WlSurface;
+use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
+
+use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
+use crate::locking::locked;
+use crate::quota;
+use crate::xdg::RoleState;
+
+pub use region::{Operation, Region, RegionData};
+pub use subsurface::SubsurfaceData;
+pub use surface::{Inert, SurfaceData};
+
+/// The version of `wl_compositor` served: 6, which adds the preferred
+/// buffer scale and transform a surface is told.
+pub const COMPOSITOR_VERSION: u32 = 6;
+
+/// What a surface is, once it is something: the one role it keeps for its
+/// lifetime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Role {
+    /// A part of another surface, placed relative to it.
+    Subsurface,
+    /// A window.
+    XdgToplevel,
+    /// A menu, a tooltip or another short-lived surface placed against its
+    /// parent.
+    XdgPopup,
+}
+
+/// A surface already had another role than the one it was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the surface already has the role {0:?}")]
+pub struct RoleTaken(pub Role);
+
+/// What a commit does with the surface's buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BufferAssignment {
+    /// The surface shows no buffer: it is unmapped.
+    Removed,
+    /// The surface shows this buffer.
+    New(WlBuffer),
+}
+
+/// A part of a surface that changed and has to be drawn again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Damage {
+    /// A rectangle in the surface's logical space.
+    Surface(Rectangle<Logical>),
+    /// A rectangle in the buffer's own pixels.
+    Buffer(Rectangle<Buffer>),
+    /// Everything: what more than [`quota::DAMAGE_RECTANGLES`] rectangles
+    /// become.
+    Whole,
+}
+
+/// A surface's double-buffered state: every field a protocol of this crate
+/// defines as applied by a commit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceState {
+    /// A buffer attached or removed and not yet taken by the compositor.
+    pub buffer: Option<BufferAssignment>,
+    /// How far the buffer's origin moved, not yet taken by the compositor.
+    pub buffer_delta: Option<Point<Logical>>,
+    /// The scale the buffer was drawn at.
+    pub buffer_scale: i32,
+    /// How the buffer is turned.
+    pub buffer_transform: Transform,
+    /// What changed and has to be drawn again, not yet taken by the
+    /// compositor.
+    pub damage: Vec<Damage>,
+    /// What part of the surface hides what is beneath it.
+    pub opaque_region: Option<Region>,
+    /// What part of the surface takes input; all of it where `None`.
+    pub input_region: Option<Region>,
+    /// Callbacks to answer once a frame drawn with this state is shown.
+    pub frame_callbacks: Vec<WlCallback>,
+    /// The part of the surface that is the window, without its shadows
+    /// (`xdg_surface.set_window_geometry`).
+    pub window_geometry: Option<Rectangle<Logical>>,
+    /// The smallest size a window asks for; nought where it asks none.
+    pub min_size: Size<Logical>,
+    /// The largest size a window asks for; nought where it asks none.
+    pub max_size: Size<Logical>,
+}
+
+impl Default for SurfaceState {
+    fn default() -> Self {
+        Self {
+            buffer: None,
+            buffer_delta: None,
+            buffer_scale: 1,
+            buffer_transform: Transform::Normal,
+            damage: Vec::new(),
+            opaque_region: None,
+            input_region: None,
+            frame_callbacks: Vec::new(),
+            window_geometry: None,
+            min_size: Size::default(),
+            max_size: Size::default(),
+        }
+    }
+}
+
+impl SurfaceState {
+    /// What a commit takes from the pending state: the fields that apply
+    /// once (buffer, offset, damage, callbacks) are taken and the pending
+    /// state forgets them; the others stay, as the protocol says, until the
+    /// client changes them.
+    fn take_commit(&mut self) -> Self {
+        Self {
+            buffer: self.buffer.take(),
+            buffer_delta: self.buffer_delta.take(),
+            buffer_scale: self.buffer_scale,
+            buffer_transform: self.buffer_transform,
+            damage: std::mem::take(&mut self.damage),
+            opaque_region: self.opaque_region.clone(),
+            input_region: self.input_region.clone(),
+            frame_callbacks: std::mem::take(&mut self.frame_callbacks),
+            window_geometry: self.window_geometry,
+            min_size: self.min_size,
+            max_size: self.max_size,
+        }
+    }
+
+    /// This commit applied over `into`, an earlier one or the current state.
+    fn merge_into(self, into: &mut Self) {
+        if let Some(assignment) = self.buffer {
+            // A buffer the compositor never took is the client's again.
+            if let Some(BufferAssignment::New(replaced)) = into.buffer.replace(assignment.clone())
+                && assignment != BufferAssignment::New(replaced.clone())
+            {
+                replaced.release();
+            }
+        }
+        if let Some(delta) = self.buffer_delta {
+            into.buffer_delta = Some(into.buffer_delta.unwrap_or_default().offset(delta));
+        }
+        into.buffer_scale = self.buffer_scale;
+        into.buffer_transform = self.buffer_transform;
+        add_damage(&mut into.damage, self.damage);
+        into.opaque_region = self.opaque_region;
+        into.input_region = self.input_region;
+        into.frame_callbacks.extend(self.frame_callbacks);
+        into.window_geometry = self.window_geometry;
+        into.min_size = self.min_size;
+        into.max_size = self.max_size;
+    }
+}
+
+/// `more` damage added to `damage`, which stays within
+/// [`quota::DAMAGE_RECTANGLES`]: past it, the damage is the whole surface.
+pub(crate) fn add_damage(damage: &mut Vec<Damage>, more: impl IntoIterator<Item = Damage>) {
+    if damage.first() == Some(&Damage::Whole) {
+        return;
+    }
+    for rectangle in more {
+        if rectangle == Damage::Whole || damage.len() >= quota::DAMAGE_RECTANGLES {
+            damage.clear();
+            damage.push(Damage::Whole);
+            return;
+        }
+        damage.push(rectangle);
+    }
+}
+
+/// The compositor's two globals, `wl_compositor` and `wl_subcompositor`.
+#[derive(Debug)]
+pub struct CompositorState {
+    compositor: GlobalId,
+    subcompositor: GlobalId,
+}
+
+impl CompositorState {
+    /// The two globals, made on `display`.
+    #[must_use]
+    pub fn new<D>(display: &DisplayHandle) -> Self
+    where
+        D: GlobalDispatch<WlCompositor, ()> + GlobalDispatch<WlSubcompositor, ()> + 'static,
+    {
+        Self {
+            compositor: display.create_global::<D, WlCompositor, ()>(COMPOSITOR_VERSION, ()),
+            subcompositor: display.create_global::<D, WlSubcompositor, ()>(1, ()),
+        }
+    }
+
+    /// The `wl_compositor` global.
+    #[must_use]
+    pub fn compositor_global(&self) -> GlobalId {
+        self.compositor.clone()
+    }
+
+    /// The `wl_subcompositor` global.
+    #[must_use]
+    pub fn subcompositor_global(&self) -> GlobalId {
+        self.subcompositor.clone()
+    }
+}
+
+/// What the compositor is told by this module.
+pub trait CompositorHandler {
+    /// A new surface was made.
+    fn new_surface(&mut self, surface: &WlSurface) {
+        let _ = surface;
+    }
+
+    /// `surface`'s state was applied: its buffer, damage and callbacks are
+    /// current, to be taken with [`with_state`].
+    fn commit(&mut self, surface: &WlSurface);
+
+    /// `surface` was destroyed.
+    fn destroyed(&mut self, surface: &WlSurface) {
+        let _ = surface;
+    }
+
+    /// `surface`'s `wl_subsurface` was destroyed: the surface is unmapped
+    /// and has left its parent's tree, which is to be drawn again without
+    /// it. Told after it left.
+    fn subsurface_destroyed(&mut self, surface: &WlSurface) {
+        let _ = surface;
+    }
+}
+
+/// A surface's place in the subsurface tree, and what it holds of its own.
+#[derive(Debug)]
+pub(crate) struct Inner {
+    pub(crate) role: Option<Role>,
+    pub(crate) pending: SurfaceState,
+    /// The commits of a synchronised subsurface that wait for its parent,
+    /// added up into one.
+    pub(crate) cached: Option<Committed>,
+    pub(crate) current: SurfaceState,
+    /// Whether the last buffer applied is a buffer rather than its removal:
+    /// what the compositor may since have taken out of `current`.
+    pub(crate) buffer_applied: bool,
+    /// Whether a `wl_subsurface` of the surface lives: while it does, the
+    /// surface is a subsurface, of its parent or, the parent gone, of none.
+    pub(crate) subsurface: bool,
+    /// The parent, while the surface is a subsurface whose `wl_subsurface`
+    /// and parent live.
+    pub(crate) parent: Option<WlSurface>,
+    /// Whether the surface, as a subsurface, waits for its parent.
+    pub(crate) synchronised: bool,
+    pub(crate) pending_position: Point<Logical>,
+    pub(crate) position: Point<Logical>,
+    /// The surface and its subsurfaces, bottom to top, as the next commit
+    /// will stack them.
+    pub(crate) pending_stack: Vec<Layer>,
+    /// The same, as they are stacked now.
+    pub(crate) current_stack: Vec<Layer>,
+    /// The xdg-shell role's state, where the surface has one.
+    pub(crate) xdg: Option<Arc<RoleState>>,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            role: None,
+            pending: SurfaceState::default(),
+            cached: None,
+            current: SurfaceState::default(),
+            buffer_applied: false,
+            subsurface: false,
+            parent: None,
+            synchronised: true,
+            pending_position: Point::default(),
+            position: Point::default(),
+            pending_stack: vec![Layer::Itself],
+            current_stack: vec![Layer::Itself],
+            xdg: None,
+        }
+    }
+}
+
+/// One layer of a surface's stack: the surface itself, or a subsurface.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Layer {
+    /// The parent surface's own content.
+    Itself,
+    /// A subsurface.
+    Child(WlSurface),
+}
+
+/// What one commit of a surface applies: its state, and its subsurfaces'
+/// stacking order and places as they were when it was committed. The order
+/// and the places are the parent's to commit, as wayland.xml says of
+/// `wl_subsurface.set_position` and `place_above`, so they wait in the cache
+/// with the parent's state while the parent waits for its own.
+#[derive(Debug)]
+pub(crate) struct Committed {
+    pub(crate) state: SurfaceState,
+    stack: Vec<Layer>,
+    places: Vec<(WlSurface, Point<Logical>)>,
+}
+
+impl Committed {
+    /// `later`, a commit that waited after this one, added to it: the state
+    /// adds up, and the order and places are the later commit's.
+    fn absorb(&mut self, later: Self) {
+        later.state.merge_into(&mut self.state);
+        self.stack = later.stack;
+        self.places = later.places;
+    }
+}
+
+/// The subsurfaces of `stack`, bottom to top.
+fn children(stack: &[Layer]) -> Vec<WlSurface> {
+    stack
+        .iter()
+        .filter_map(|layer| match layer {
+            Layer::Child(child) => Some(child.clone()),
+            Layer::Itself => None,
+        })
+        .collect()
+}
+
+/// The data of a surface this crate made; `None` for one it did not.
+pub(crate) fn data_of(surface: &WlSurface) -> Option<&SurfaceData> {
+    surface.data::<SurfaceData>()
+}
+
+/// `action` with `surface`'s place in the tree, where this crate made it.
+pub(crate) fn with_inner<T>(
+    surface: &WlSurface,
+    action: impl FnOnce(&mut Inner) -> T,
+) -> Option<T> {
+    data_of(surface).map(|data| action(&mut locked(&data.inner)))
+}
+
+/// `action` with `surface`'s current state: what the compositor draws, and
+/// where it takes a new buffer, the damage and the frame callbacks from.
+/// `None` for a surface this crate did not make.
+pub fn with_state<T>(
+    surface: &WlSurface,
+    action: impl FnOnce(&mut SurfaceState) -> T,
+) -> Option<T> {
+    with_inner(surface, |inner| action(&mut inner.current))
+}
+
+/// `surface`'s role, if it has one.
+#[must_use]
+pub fn role(surface: &WlSurface) -> Option<Role> {
+    with_inner(surface, |inner| inner.role).flatten()
+}
+
+/// Gives `surface` the role `role`; giving it the role it has already is
+/// allowed, since a role object destroyed may be made again.
+///
+/// # Errors
+///
+/// [`RoleTaken`] when it has another role, or is no surface of this crate's.
+pub fn give_role(surface: &WlSurface, role: Role) -> Result<(), RoleTaken> {
+    with_inner(surface, |inner| match inner.role {
+        Some(held) if held != role => Err(RoleTaken(held)),
+        _ => {
+            inner.role = Some(role);
+            Ok(())
+        }
+    })
+    .unwrap_or(Err(RoleTaken(role)))
+}
+
+/// The parent of a subsurface.
+#[must_use]
+pub fn parent(surface: &WlSurface) -> Option<WlSurface> {
+    with_inner(surface, |inner| inner.parent.clone()).flatten()
+}
+
+/// Whether `surface` alive: not yet destroyed.
+#[must_use]
+pub fn is_alive(surface: &WlSurface) -> bool {
+    data_of(surface).is_some_and(SurfaceData::is_alive)
+}
+
+/// Whether a commit of `surface` waits for its parent: a subsurface that is
+/// synchronised itself, or one of whose ancestors is.
+#[must_use]
+pub fn is_synchronised(surface: &WlSurface) -> bool {
+    let mut current = surface.clone();
+    loop {
+        let Some((parent, synchronised)) =
+            with_inner(&current, |inner| (inner.parent.clone(), inner.synchronised))
+        else {
+            return false;
+        };
+        match parent {
+            None => return false,
+            Some(_) if synchronised => return true,
+            Some(parent) => current = parent,
+        }
+    }
+}
+
+/// `surface` and its own subsurfaces, bottom to top as they are stacked
+/// now, each subsurface with its place relative to `surface`, and
+/// `surface` itself at the origin: the one level of the tree its commit
+/// changes. Empty for a surface this crate did not make.
+#[must_use]
+pub fn layers(surface: &WlSurface) -> Vec<(WlSurface, Point<Logical>)> {
+    let stack = with_inner(surface, |inner| inner.current_stack.clone()).unwrap_or_default();
+    stack
+        .into_iter()
+        .map(|layer| match layer {
+            Layer::Itself => (surface.clone(), Point::default()),
+            Layer::Child(child) => {
+                let position = with_inner(&child, |inner| inner.position).unwrap_or_default();
+                (child, position)
+            }
+        })
+        .collect()
+}
+
+/// `root` and every subsurface under it, bottom to top as they are stacked
+/// now, each with its place relative to `root`. The tree's depth is bounded
+/// ([`quota::SUBSURFACE_DEPTH`]) and walked without recursion.
+#[must_use]
+pub fn surface_tree(root: &WlSurface) -> Vec<(WlSurface, Point<Logical>)> {
+    surface_tree_of(root, Point::default())
+}
+
+/// The surfaces of the tree under `root`, placed at `place`, in drawing
+/// order: a surface's subsurfaces below it, then the surface, then those
+/// above it, each subsurface's own tree whole before the next.
+fn surface_tree_of(root: &WlSurface, place: Point<Logical>) -> Vec<(WlSurface, Point<Logical>)> {
+    // Each frame: the surface, its place, and the layers still to visit.
+    enum Step {
+        Visit(WlSurface, Point<Logical>),
+        Draw(WlSurface, Point<Logical>),
+    }
+    let mut drawn = Vec::new();
+    let mut work = vec![Step::Visit(root.clone(), place)];
+    while let Some(step) = work.pop() {
+        match step {
+            Step::Draw(surface, place) => drawn.push((surface, place)),
+            Step::Visit(surface, place) => {
+                let Some(stack) = with_inner(&surface, |inner| inner.current_stack.clone()) else {
+                    continue;
+                };
+                // The work list is a stack: push the top layer first so the
+                // bottom one is visited first.
+                for layer in stack.into_iter().rev() {
+                    match layer {
+                        Layer::Itself => work.push(Step::Draw(surface.clone(), place)),
+                        Layer::Child(child) => {
+                            let position =
+                                with_inner(&child, |inner| inner.position).unwrap_or_default();
+                            work.push(Step::Visit(child, place.offset(position)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    drawn
+}
+
+/// `wl_display.error`'s `no_memory`, as wayland.xml numbers it:
+/// `wayland-server` hands out no type for the display object's errors.
+const NO_MEMORY: u32 = 2;
+
+/// The display object's interface, by the name the backend finds it by: its
+/// requests and events are the backend's own, and none is sent through this.
+static WL_DISPLAY: Interface = Interface {
+    name: "wl_display",
+    version: 1,
+    requests: &[],
+    events: &[],
+    c_ptr: None,
+};
+
+/// Ends `client` with `wl_display.no_memory`: what a client is told when it
+/// asks the compositor to hold more than [`crate::quota`] allows. The error
+/// is posted on the client's display object, its id 1, as libwayland's
+/// `wl_client_post_no_memory` posts it; `Client::kill` would only disconnect
+/// the client, which then never learns why.
+pub(crate) fn exhausted(client: &Client, handle: &DisplayHandle, why: &str) {
+    let backend = handle.backend_handle();
+    // A client already gone has no display object left to be told on.
+    if let Ok(display) = backend.object_for_protocol_id(client.id(), &WL_DISPLAY, 1) {
+        backend.post_error(display, NO_MEMORY, CString::new(why).unwrap_or_default());
+    }
+}
+
+/// Where a commit goes: into the cache, or applied with every synchronised
+/// child's cached commit, each surface applied handed to `applied` parent
+/// first.
+pub(crate) fn commit(surface: &WlSurface, mut applied: impl FnMut(&WlSurface)) {
+    let Some((state, stack)) = with_inner(surface, |inner| {
+        (inner.pending.take_commit(), inner.pending_stack.clone())
+    }) else {
+        return;
+    };
+    let places = children(&stack)
+        .into_iter()
+        .map(|child| {
+            let place = with_inner(&child, |inner| inner.pending_position).unwrap_or_default();
+            (child, place)
+        })
+        .collect();
+    let mut commit = Committed {
+        state,
+        stack,
+        places,
+    };
+    if is_synchronised(surface) {
+        with_inner(surface, |inner| match inner.cached.as_mut() {
+            Some(cached) => cached.absorb(commit),
+            None => inner.cached = Some(commit),
+        });
+        return;
+    }
+    // What waited while the surface was synchronised -- its parent since
+    // gone, or its wl_subsurface -- applies with this commit, beneath it.
+    if let Some(mut cached) = with_inner(surface, |inner| inner.cached.take()).flatten() {
+        cached.absorb(commit);
+        commit = cached;
+    }
+    apply(surface, commit, &mut applied);
+}
+
+/// What waited in `surface`'s cache applied, now that the surface no longer
+/// waits: what `wl_subsurface.set_desync` does, as wayland.xml says. Its
+/// pending state stays pending.
+pub(crate) fn apply_cached(surface: &WlSurface, mut applied: impl FnMut(&WlSurface)) {
+    if is_synchronised(surface) {
+        return;
+    }
+    if let Some(cached) = with_inner(surface, |inner| inner.cached.take()).flatten() {
+        apply(surface, cached, &mut applied);
+    }
+}
+
+/// `commit` applied to `surface`, and with it each subsurface's commit that
+/// waited for it, each surface handed to `applied` parent first.
+fn apply(surface: &WlSurface, commit: Committed, applied: &mut impl FnMut(&WlSurface)) {
+    let mut work = vec![(surface.clone(), commit)];
+    while let Some((next, commit)) = work.pop() {
+        let Committed {
+            state,
+            mut stack,
+            places,
+        } = commit;
+        // A subsurface that left since the commit -- its surface or its
+        // wl_subsurface destroyed, or it made another's -- leaves the order,
+        // and its place is no longer this surface's to set.
+        let ours = |child: &WlSurface| parent(child).as_ref() == Some(&next);
+        stack.retain(|layer| match layer {
+            Layer::Itself => true,
+            Layer::Child(child) => ours(child),
+        });
+        for (child, place) in places {
+            if ours(&child) {
+                with_inner(&child, |inner| inner.position = place);
+            }
+        }
+        let children = children(&stack);
+        with_inner(&next, |inner| {
+            if let Some(assignment) = &state.buffer {
+                inner.buffer_applied = matches!(assignment, BufferAssignment::New(_));
+            }
+            state.merge_into(&mut inner.current);
+            inner.current_stack = stack;
+        });
+        applied(&next);
+        // The work list is a stack: push the top child first so the bottom
+        // one is applied first.
+        for child in children.into_iter().rev() {
+            if let Some(cached) = with_inner(&child, |inner| inner.cached.take()).flatten() {
+                work.push((child, cached));
+            }
+        }
+    }
+}
+
+/// How many surfaces lie above `surface` in its tree, and the tree's root.
+pub(crate) fn ancestry(surface: &WlSurface) -> (usize, WlSurface) {
+    let mut depth = 0;
+    let mut root = surface.clone();
+    while let Some(above) = parent(&root) {
+        depth += 1;
+        root = above;
+    }
+    (depth, root)
+}
+
+/// The tree under `surface`: how many levels of subsurfaces lie below it,
+/// and how many surfaces it holds, itself among them. Every tree holds at
+/// most [`quota::SUBSURFACE_TREE`] surfaces, so the walk is bounded.
+pub(crate) fn extent(surface: &WlSurface) -> (usize, usize) {
+    let mut highest = 0;
+    let mut surfaces = 0;
+    let mut work = vec![(surface.clone(), 0)];
+    while let Some((next, level)) = work.pop() {
+        highest = highest.max(level);
+        surfaces += 1;
+        with_inner(&next, |inner| {
+            for layer in &inner.pending_stack {
+                if let Layer::Child(child) = layer {
+                    work.push((child.clone(), level + 1));
+                }
+            }
+        });
+    }
+    (highest, surfaces)
+}
+
+/// Whether `candidate` is `surface` or lies above it in its tree.
+pub(crate) fn is_ancestor_or_itself(candidate: &WlSurface, surface: &WlSurface) -> bool {
+    let mut next = Some(surface.clone());
+    while let Some(current) = next {
+        if &current == candidate {
+            return true;
+        }
+        next = parent(&current);
+    }
+    false
+}
+
+/// Delegates the five interfaces of this module to [`CompositorState`] for
+/// the compositor's state type `$state`.
+#[macro_export]
+macro_rules! delegate_compositor {
+    ($state:ty) => {
+        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_global_dispatch!($state: [wayland_server::protocol::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
+        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        wayland_server::delegate_dispatch!($state: [wayland_server::protocol::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
+
+    use wayland_server::backend::ObjectId;
+    use wayland_server::protocol::wl_surface::WlSurface;
+    use wayland_server::{Display, Resource};
+
+    use super::{Damage, SurfaceState, WL_DISPLAY, add_damage, commit, exhausted};
+    use crate::geometry::{Logical, Point, Rectangle, Size, Transform};
+    use crate::quota;
+
+    #[test]
+    fn a_client_exhausted_is_told_on_its_display_and_one_gone_is_told_nothing() {
+        let mut display = Display::<()>::new().expect("a display");
+        let mut handle = display.handle();
+        let (theirs, mut ours) = UnixStream::pair().expect("a socket pair");
+        ours.set_nonblocking(true)
+            .expect("a socket that does not wait");
+        let client = handle
+            .insert_client(theirs, Arc::new(()))
+            .expect("a client");
+        exhausted(&client, &handle, "too much");
+        // The error is flushed as it is posted.
+        let mut told = [0; 256];
+        let read = ours.read(&mut told).expect("the error read");
+        assert!(
+            told[..read].windows(8).any(|bytes| bytes == b"too much"),
+            "{told:?}"
+        );
+        // Gone -- its end closed, and the display done with it -- the client
+        // has no display object left to be told on.
+        drop(ours);
+        display
+            .dispatch_clients(&mut ())
+            .expect("the client let go");
+        assert!(
+            handle
+                .backend_handle()
+                .object_for_protocol_id(client.id(), &WL_DISPLAY, 1)
+                .is_err()
+        );
+        exhausted(&client, &handle, "too much again");
+    }
+
+    #[test]
+    fn a_surface_of_no_client_s_commits_nothing() {
+        let display = Display::<()>::new().expect("a display");
+        let surface =
+            WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
+        let mut applied = 0;
+        commit(&surface, |_| applied += 1);
+        assert_eq!(applied, 0);
+    }
+
+    fn rectangle(x: i32) -> Damage {
+        Damage::Surface(Rectangle::<Logical>::new(Point::new(x, 0), Size::new(1, 1)))
+    }
+
+    #[test]
+    fn damage_past_its_bound_becomes_the_whole_surface() {
+        let mut damage = Vec::new();
+        add_damage(&mut damage, (0..10).map(rectangle));
+        assert_eq!(damage.len(), 10);
+        add_damage(&mut damage, (0..1000).map(rectangle));
+        assert_eq!(damage, [Damage::Whole]);
+        // Once whole, it stays whole and holds nothing more.
+        add_damage(&mut damage, [rectangle(1)]);
+        assert_eq!(damage, [Damage::Whole]);
+        let mut exactly = Vec::new();
+        add_damage(
+            &mut exactly,
+            (0..i32::try_from(quota::DAMAGE_RECTANGLES).unwrap()).map(rectangle),
+        );
+        assert_eq!(exactly.len(), quota::DAMAGE_RECTANGLES);
+        let mut whole = vec![rectangle(0)];
+        add_damage(&mut whole, [Damage::Whole]);
+        assert_eq!(whole, [Damage::Whole]);
+    }
+
+    #[test]
+    fn a_commit_takes_what_applies_once_and_keeps_the_rest_pending() {
+        let mut pending = SurfaceState {
+            buffer_delta: Some(Point::new(2, 3)),
+            buffer_scale: 2,
+            buffer_transform: Transform::Rotated90,
+            damage: vec![rectangle(0)],
+            min_size: Size::new(10, 10),
+            ..SurfaceState::default()
+        };
+        let snapshot = pending.take_commit();
+        assert_eq!(snapshot.buffer_delta, Some(Point::new(2, 3)));
+        assert_eq!(snapshot.damage, [rectangle(0)]);
+        assert_eq!(pending.buffer_delta, None);
+        assert_eq!(pending.damage, []);
+        assert_eq!(pending.buffer_scale, 2);
+        assert_eq!(pending.min_size, Size::new(10, 10));
+        // Two commits applied at once move the buffer by both offsets.
+        let mut current = SurfaceState::default();
+        snapshot.clone().merge_into(&mut current);
+        snapshot.merge_into(&mut current);
+        assert_eq!(current.buffer_delta, Some(Point::new(4, 6)));
+        assert_eq!(current.buffer_scale, 2);
+        assert_eq!(current.buffer_transform, Transform::Rotated90);
+        assert_eq!(current.damage.len(), 2);
+    }
+}
