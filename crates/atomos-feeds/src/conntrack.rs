@@ -64,6 +64,11 @@ const HEADER: usize = 16;
 const NETFILTER: usize = 4;
 /// `ENOENT`: an entry gone before it was deleted.
 const GONE: i32 = 2;
+/// `MAX_ERRNO` (`include/linux/err.h`): the highest error number the
+/// kernel has, so that the error of an `NLMSG_ERROR` -- `0` or an error
+/// number negated (`include/uapi/linux/netlink.h`) -- is in
+/// `-MAX_ERRNO..=0`.
+const MAX_ERRNO: i32 = 4095;
 /// The most one read of a dump holds: the kernel's dump never fills more
 /// than 32 KiB for one read.
 const READ: usize = 64 * 1024;
@@ -89,6 +94,10 @@ pub enum Unread {
     /// The kernel refused the request, with this error number.
     #[error("the kernel refused to list its connections: error {0}")]
     Refused(i32),
+    /// An error message whose error is neither `0` nor an error number
+    /// negated: no answer the kernel gives.
+    #[error("a netlink error message carrying {0}, which is no error number")]
+    Unnumbered(i32),
 }
 
 /// The entries of one read of the tracker's dump, `messages`, added to
@@ -97,7 +106,8 @@ pub enum Unread {
 ///
 /// # Errors
 ///
-/// [`Unread`]: a message cut short, or the kernel's refusal.
+/// [`Unread`]: a message cut short, the kernel's refusal, or an error
+/// message that names no error number.
 pub fn read(messages: &[u8], found: &mut Vec<Tracked>) -> Result<bool, Unread> {
     let mut at = 0;
     while at + HEADER <= messages.len() {
@@ -113,6 +123,9 @@ pub fn read(messages: &[u8], found: &mut Vec<Tracked>) -> Result<bool, Unread> {
                 let error = (message.len() >= 4)
                     .then(|| i32::from_ne_bytes(four(message)))
                     .ok_or(Unread::Cut)?;
+                if !(-MAX_ERRNO..=0).contains(&error) {
+                    return Err(Unread::Unnumbered(error));
+                }
                 return Err(Unread::Refused(-error));
             }
             ENTRY if message.len() >= NETFILTER && message[0] == INET => {
@@ -300,8 +313,9 @@ fn retried<T>(mut call: impl FnMut() -> rustix::io::Result<T>) -> std::io::Resul
 ///
 /// # Errors
 ///
-/// [`Unread::Refused`] with the error it names; [`Unread::Cut`] where it is
-/// no acknowledgement at all.
+/// [`Unread::Refused`] with the error it names; [`Unread::Unnumbered`]
+/// where it names none; [`Unread::Cut`] where it is no acknowledgement at
+/// all.
 pub fn acknowledged(messages: &[u8]) -> Result<(), Unread> {
     match read(messages, &mut Vec::new()) {
         Err(Unread::Refused(0)) => Ok(()),
@@ -317,8 +331,8 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{
-        DELETE, ENTRY, FAILED, GET, GONE, REQUEST, Tracked, Unread, acknowledged, chosen, deleted,
-        forget, read, request, retried,
+        DELETE, ENTRY, FAILED, GET, GONE, MAX_ERRNO, REQUEST, Tracked, Unread, acknowledged,
+        chosen, deleted, forget, read, request, retried,
     };
     use crate::networks::{Network, cover};
 
@@ -442,6 +456,20 @@ mod tests {
         assert_eq!(read(&liar, &mut found), Err(Unread::Cut));
         assert_eq!(read(&message(FAILED, &[1]), &mut found), Err(Unread::Cut));
         assert_eq!(read(&[0; 8], &mut found), Ok(false));
+        // An error that is no error number negated: `i32::MIN`, which has
+        // no negation (found by the fuzz target `read_conntrack_dump`), one
+        // past the highest error number, and any above nought.
+        for unnumbered in [i32::MIN, -MAX_ERRNO - 1, 1, i32::MAX] {
+            assert_eq!(
+                read(&message(FAILED, &unnumbered.to_ne_bytes()), &mut found),
+                Err(Unread::Unnumbered(unnumbered))
+            );
+        }
+        assert_eq!(
+            read(&failed(MAX_ERRNO), &mut found),
+            Err(Unread::Refused(MAX_ERRNO))
+        );
+        assert_eq!(found, Vec::new());
     }
 
     #[test]
@@ -455,6 +483,11 @@ mod tests {
             "the kernel refused to list its connections: error 1"
         );
         assert_eq!(Unread::Cut.to_string(), "a netlink message cut short");
+        assert_eq!(acknowledged(&failed(-1)), Err(Unread::Unnumbered(1)));
+        assert_eq!(
+            Unread::Unnumbered(1).to_string(),
+            "a netlink error message carrying 1, which is no error number"
+        );
     }
 
     #[test]

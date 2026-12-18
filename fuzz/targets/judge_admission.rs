@@ -9,8 +9,6 @@
 //! seed is a certificate that administrator issued, valid at the target's
 //! fixed now, so that a byte changed in it reaches every check.
 
-use std::io::Read as _;
-
 use atomos_cryptography::tls::admission::{Admitted, judged};
 
 /// The moment it is judged at, in seconds since 1970: the seed's.
@@ -49,6 +47,7 @@ fn main() {
 /// Without it, one input from stdin: how a crash gets reproduced.
 #[cfg(not(fuzzing))]
 fn main() {
+    use std::io::Read as _;
     let mut data = Vec::new();
     if std::io::stdin().read_to_end(&mut data).is_err() {
         eprintln!("judge_admission: could not read the input from stdin");
