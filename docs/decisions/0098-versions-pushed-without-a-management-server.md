@@ -176,7 +176,11 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   source that proved who it is". Nothing else of the push is judged by
   the clock but the certificate, which the receiver holds to the window
   above. `time-sync.target` is not pulled in: it would hold back every
-  unit ordered after it while no source is reached.
+  unit ordered after it while no source is reached. **Amended
+  2026-12-18** ([decision 0078](0078-the-tpm-anchored-minimum-version.md)'s
+  amendment of that day): where nothing the machine reaches can set its
+  clock, the clock's unit asks chrony once, so a push is refused at once;
+  `updates:writer_clock` claims there that the writer sees no clock set.
 - **Units.** The receiver's socket and template; per slot a push socket
   and its writer template, `OnSuccess=` a reboot unit that restarts the
   machine only where the writer wrote; the clock's unit; the report socket

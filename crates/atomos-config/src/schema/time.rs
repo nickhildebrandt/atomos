@@ -111,6 +111,68 @@ pub fn routers(config: &super::Config) -> Vec<&str> {
     out
 }
 
+/// The time servers this machine keeps time from, where it has a way to
+/// them: for atomos's own, on the internet, a network the internet is behind
+/// (Q-330); for those its configuration names, an address on any network it
+/// has, and a name through that way out too -- a name is asked of the
+/// world's resolvers, which only it reaches. None on a machine with a way to
+/// none: a network it joins whose `internet` is none carries no default
+/// route.
+#[must_use]
+pub fn reached(config: &super::Config) -> Option<Vec<&str>> {
+    let way_out = config
+        .networks
+        .iter()
+        .any(|network| network.reaches_internet().is_some());
+    // The clock of the machine that runs a network it is on, on that
+    // network, whatever else it reaches (Q-243).
+    let routers = routers(config);
+    let others: Vec<&str> = match &config.time {
+        None => Vec::new(),
+        Some(time) => time
+            .value
+            .servers
+            .iter()
+            .map(|server| server.value.as_str())
+            .filter(|server| {
+                if super::networks::parse_octets(server).is_some() {
+                    !config.networks.is_empty()
+                } else {
+                    way_out
+                }
+            })
+            .collect(),
+    };
+    let reached: Vec<&str> = routers.into_iter().chain(others).collect();
+    (!reached.is_empty()).then_some(reached)
+}
+
+/// Whether the machine is built to read its hypervisor's clock: a virtual
+/// machine, which chrony reads it on where the hypervisor is KVM (round
+/// 16, M5.7) -- which only the machine running finds out.
+#[must_use]
+pub fn reads_the_hypervisor_clock(config: &super::Config) -> bool {
+    config.target.value == super::Target::Vm
+}
+
+/// Whether anything can set this machine's clock: a time server it has a
+/// way to ([`reached`]), or its hypervisor's clock
+/// ([`reads_the_hypervisor_clock`]). Where nothing can, chrony never sets
+/// the clock, and a wait for it to is a verdict delayed and never changed:
+/// the updater asks chrony once rather than for minutes (decisions 0067,
+/// 0078 and 0098), and the claims hold the machine to what it does without
+/// a clock -- no version judged by its day, no minimum raised, every push
+/// refused. Judged from the configuration, as [`reached`] is: a server a
+/// network without the internet answers by a name of its own is taken for
+/// none -- such a machine asks chrony once wherever it would have waited,
+/// and still judges by a clock chrony set by then -- and a virtual machine
+/// on another hypervisor than KVM, which reads no clock of it, for one --
+/// such a machine waits as one whose servers do not answer.
+#[must_use]
+pub fn settable(config: &super::Config) -> bool {
+    reads_the_hypervisor_clock(config) || reached(config).is_some()
+}
+
 /// The name this machine is asked for NTS under from `network`, one it runs:
 /// under the network's subdomain where it has one.
 #[must_use]

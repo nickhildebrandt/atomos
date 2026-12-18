@@ -236,7 +236,8 @@ pub enum Error {
     /// tell the minimum ahead of it by.
     #[error(
         "{version} runs, and this machine's TPM holds a minimum version of {floor}, a later day, \
-         and chrony did not set the clock within {seconds} seconds: a minimum ahead of the clock \
+         and chrony had not set the clock when asked -- for {seconds} seconds, or once where \
+         nothing this machine reaches can set it: a minimum ahead of the clock \
          is not enforced, and the firmware's clock, which whoever reaches its setup may set \
          back, would make any minimum look ahead -- so the version is held below it. One on \
          trial falls back; one started by hand from the boot menu is said so, and judged again \
@@ -617,7 +618,8 @@ mod tests {
         for told in [
             "20261212T2359Z runs, and this machine's TPM holds a minimum version of 2027-03-01, a \
              later day",
-            "chrony did not set the clock within 120 seconds",
+            "chrony had not set the clock when asked -- for 120 seconds, or once where nothing \
+             this machine reaches can set it",
             "One on trial falls back",
         ] {
             assert!(said.contains(told), "{told}: {said}");

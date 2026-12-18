@@ -1315,12 +1315,14 @@ pub fn take(
     status
 }
 
-/// What a push is refused with where chrony did not set the clock within
-/// the five minutes the clock's unit asked it (decision 0098).
-pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is, five \
-                               minutes after the push arrived, and a version's days and its \
-                               signer's are judged by it: nothing is judged before it is -- \
-                               chrony's sources, and the network to them, say why";
+/// What a push is refused with where chrony did not set the clock when the
+/// clock's unit asked it -- for five minutes, or once where nothing the
+/// machine reaches can set it (decision 0098).
+pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is -- chrony \
+                               was asked for five minutes after the push arrived, or once where \
+                               nothing this machine reaches can set its clock -- and a version's \
+                               days and its signer's are judged by it: nothing is judged before \
+                               it is -- chrony's sources, and the network to them, say why";
 
 /// Whether `error` is a refusal of what was pushed -- nothing written, and
 /// nothing wrong with the machine: what was pushed is not taken, or the

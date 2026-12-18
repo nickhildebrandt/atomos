@@ -441,7 +441,27 @@ the verdict without changing it), and leaves the answer as a mark
 | Of an earlier day | no | fails, said at the highest priority (`Error::Unsynchronised`): closed, not open |
 
 The raise and the writer judge by the clock after their units' own wait for
-it (`CLOCK_WAIT`), as before.
+it (`clock_wait`), as before.
+
+**Amended 2026-12-18 (block `fix/installation-clock`), nothing waits for a
+clock nothing can set:** whether anything can set a machine's clock is known
+when it is built -- a time server it has a way to, or on a virtual machine
+its hypervisor's clock (`atomos_config::schema::time::settable`). Where
+nothing can, chrony never sets it (measured on the pairwise variant v18: no
+source at all, not synchronised, for as long as it ran), and every wait is
+the verdict above delayed and never changed. So there the unit that reads
+the minimum, the raise and the push's clock unit ask chrony once, and the
+raise says why it raises nothing at every pass ("nothing this machine
+reaches can set its clock"). The table above is unchanged: such a machine
+is closed, its minimum never raised. Its claims `updates:floor` and
+`updates:recorded` hold it to that: the raise loaded and its command never
+started this boot, and each half still what the reading unit read at boot,
+the TPM having refused it nothing, and no more than the count of the
+version that runs. Not the raise's
+result, which `systemctl reset-failed` forgets, nor its words, which the
+journal's retention drops -- the first held to them failed on v18's
+breaking run, as the run forgets every unit's result before each breaker;
+what the raise said is told where they fail.
 
 ### The boot assessment by role
 

@@ -50,8 +50,10 @@ pub(crate) fn changed_in_its_project(
 
 /// The machine's file `machine` -- its path below the crate -- that has no
 /// project, as atomos's own prober has none, copied into `at` as the one
-/// machine of a project that declares nothing else, called as its file is
-/// named: what a command is given, which never reads a machine alone.
+/// machine of a project that declares nothing else but the site every
+/// machine stands at (decision 0100), on UTC -- the project atomos itself
+/// reads such a machine in (`alone_s`) -- called as its file is named: what
+/// a command is given, which never reads a machine alone.
 /// Answers the machine's file.
 pub(crate) fn alone_in_a_project(at: &Path, machine: &str) -> PathBuf {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(machine);
@@ -65,7 +67,7 @@ pub(crate) fn alone_in_a_project(at: &Path, machine: &str) -> PathBuf {
     std::fs::copy(&fixture, &file).expect("the machine");
     std::fs::write(
         at.join(atomos_config::project::FILE),
-        format!("name: {name}\nmachines:\n  - name: {name}\n    instances: one\n"),
+        atomos_config::project::alone_s(name),
     )
     .expect("the project");
     file

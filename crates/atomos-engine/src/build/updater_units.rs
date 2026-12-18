@@ -10,10 +10,10 @@
 //! with.
 
 use atomos_config::schema::update::{
-    BRAKE_CLOCK, CLOCK, CLOCK_TIMEOUT, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE,
-    MARKED_GOOD, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
-    RECEIVER_KEY, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS,
-    SOCKETS, STILL_ON_TRIAL, TAKE_REFUSED, push_socket, pushed_at, writer,
+    BRAKE_CLOCK, CLOCK, CLOCK_TIMEOUT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, MARKED_GOOD,
+    PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY,
+    RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS,
+    STILL_ON_TRIAL, TAKE_REFUSED, push_socket, pushed_at, writer,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -103,17 +103,21 @@ DevicePolicy=closed
 /// receiver runs, versions `pushed` and not taken by stick alone -- the
 /// receiver's socket and the receiver, each slot's socket and writer, the
 /// clock's, the reboot, the velocity brake's clock, and the report's socket
-/// and reporter.
-pub(crate) fn updater_units(pushed: bool) -> Vec<(String, String)> {
+/// and reporter. Each unit that asks chrony whether it set the clock waits
+/// for it where something can set it, `settable`
+/// ([`atomos_config::schema::time::settable`]), and asks once where nothing
+/// the machine reaches can: a wait would delay that verdict and never
+/// change it.
+pub(crate) fn updater_units(pushed: bool, settable: bool) -> Vec<(String, String)> {
     let mut units = Vec::new();
     if pushed {
         units.extend(receiver_units());
         units.extend(writer_units());
-        units.push(clock_unit());
+        units.push(clock_unit(settable));
         units.extend(reporter_units());
     }
     units.extend(fallback_units());
-    units.extend(floor_units());
+    units.extend(floor_units(settable));
     units.push(hardware_unit());
     units
 }
@@ -121,15 +125,16 @@ pub(crate) fn updater_units(pushed: bool) -> Vec<(String, String)> {
 /// The unit each push's writer wants and starts after ([`CLOCK`]): chrony
 /// asked outside the sandbox -- whose `ProtectClock=` refuses even reading
 /// the kernel's state of the clock -- for five minutes at most whether it
-/// set the clock from a source that proved who it is, the answer left
-/// where the writer reads it, and nothing else. Asked again for every
-/// push: it keeps nothing once it ended, but the directory it answers in.
-fn clock_unit() -> (String, String) {
+/// set the clock from a source that proved who it is -- once, where nothing
+/// can set it (`settable`) -- the answer left where the writer reads it,
+/// and nothing else. Asked again for every push: it keeps nothing once it
+/// ended, but the directory it answers in.
+fn clock_unit(settable: bool) -> (String, String) {
     use atomos_image::floor::{CLOCK_ASKED_EVERY, PUSH_CLOCK, PUSH_CLOCK_PATIENCE};
     let runtime = PUSH_CLOCK.trim_start_matches("/run/");
     let clock = in_unit(&atomos_image::floor::clock_commands(
         PUSH_CLOCK,
-        PUSH_CLOCK_PATIENCE,
+        if settable { PUSH_CLOCK_PATIENCE } else { 0 },
         CLOCK_ASKED_EVERY,
     ));
     (
@@ -199,11 +204,13 @@ fn hardware_unit() -> (String, String) {
 /// 0078) through `tpm2-tools`, the program holding what they read:
 /// [`FLOOR`] reads it, defining the counter where the TPM has none, asks
 /// chrony whether it set the clock -- outside the sandbox, two minutes at
-/// most ([`atomos_image::floor::CLOCK_PATIENCE`]) -- and holds the version
+/// most ([`atomos_image::floor::CLOCK_PATIENCE`]), once where nothing can
+/// set it (`settable`) -- and holds the version
 /// that runs to it -- a check of `boot-complete.target`, after the TPM's
 /// device, a minute of tries ([`atomos_image::floor::READ_PATIENCE`]);
 /// [`RAISE`] raises it to the
-/// version marked good, the clock set, five minutes of tries
+/// version marked good, the clock set ([`atomos_config::schema::update::clock_wait`]),
+/// five minutes of tries
 /// ([`atomos_image::floor::RAISE_PATIENCE`]) -- the record of the last
 /// version proven and marked good beside it first, in the TPM as well
 /// ([`atomos_image::floor::proven`], decision 0094), where nothing else
@@ -213,7 +220,7 @@ fn hardware_unit() -> (String, String) {
 /// member rather than by a capability that passes every file's mode --
 /// leaving what they read in a directory of their own, shown the writer
 /// read-only.
-fn floor_units() -> [(String, String); 2] {
+fn floor_units(settable: bool) -> [(String, String); 2] {
     use atomos_image::floor::{
         CLOCK_ASKED_EVERY, CLOCK_PATIENCE, DIRECTORY, RAISE_PATIENCE, READ_PATIENCE,
     };
@@ -224,9 +231,10 @@ fn floor_units() -> [(String, String); 2] {
     ));
     let clock = in_unit(&atomos_image::floor::clock_commands(
         DIRECTORY,
-        CLOCK_PATIENCE,
+        if settable { CLOCK_PATIENCE } else { 0 },
         CLOCK_ASKED_EVERY,
     ));
+    let clock_wait = atomos_config::schema::update::clock_wait(settable);
     let raise = in_unit(&atomos_image::floor::raise_commands(
         DIRECTORY,
         &format!("{PROGRAM} floor raise"),
@@ -302,7 +310,7 @@ fn floor_units() -> [(String, String); 2] {
                  # last version proven raised in the TPM first, whatever the counter\n\
                  # does (decision 0094).\n\
                  ExecCondition={MARKED_GOOD}\n\
-                 ExecCondition={CLOCK_WAIT}\n\
+                 ExecCondition={clock_wait}\n\
                  ExecStart={PROGRAM} floor record\n\
                  ExecStart=/bin/sh -c '{record}'\n\
                  ExecStart=/bin/sh -c '{raise}'\n\

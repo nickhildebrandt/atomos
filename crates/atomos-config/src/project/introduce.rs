@@ -141,7 +141,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                 .as_ref()
                 .and_then(|instance| network.names_domain(&instance.value));
             let clock = crate::schema::time::served_names(provider)
-                .and(crate::expectations::time::reached(provider))
+                .and(crate::schema::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
             for (other, there, ..) in &neighbours {
                 match named

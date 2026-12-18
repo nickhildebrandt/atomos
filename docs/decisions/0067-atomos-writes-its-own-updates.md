@@ -231,7 +231,12 @@ design as first set): it ships in `systemd-timesyncd`, which chrony's
 package conflicts with, so no image carries it; and `time-sync.target`
 would hold back every unit ordered after it while no server is reached.
 The claim `updates:units` holds that every unit the updater's units
-require or want is there, and that chrony answers. **Nor is a version
+require or want is there, and that chrony answers. **Amended 2026-12-18**
+([decision 0078](0078-the-tpm-anchored-minimum-version.md)'s amendment of
+that day): where nothing the machine reaches can set its clock, the
+starter asks chrony once rather than for five minutes, and `updates:units`
+asks chrony nothing; the claims of the minimum hold such a machine to what
+it does without a clock. **Nor is a version
 written again that is written and in place**, with tries left or marked
 good, while another runs: systemd-boot starts the newest version with
 tries left by itself, so another was chosen over it -- writing it again

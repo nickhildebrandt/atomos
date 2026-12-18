@@ -58,8 +58,9 @@ use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    BRAKE, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, HARDWARE, PROVEN_INDEX, RAISE,
-    RAISE_TIMEOUT, RECOVERY,
+    BRAKE, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, FLOOR_READ_COUNT,
+    FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_PUBLIC,
+    FLOOR_READ_RECORD_REFUSED, HARDWARE, PROVEN_INDEX, RAISE, RAISE_TIMEOUT, RECOVERY,
 };
 
 mod pushed;
@@ -252,18 +253,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             |written| Origin::declared("updates.reachable_from", written.defined.line()),
         )));
     }
-    claims.push(floored(origin.clone()));
+    // Whether anything can set the machine's clock: where nothing can, the
+    // claims hold it to what it does without one (decision 0078).
+    let settable = crate::schema::time::settable(config);
+    claims.push(floored(origin.clone(), settable));
     claims.push(checks_ordered(origin.clone()));
     claims.push(checks_fall_back(origin.clone()));
-    claims.push(recorded(origin.clone()));
+    claims.push(recorded(origin.clone(), settable));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
     // after the clock's unit, answered at once where `updates:units` saw
-    // chrony set the clock.
+    // chrony set the clock -- and where nothing can set it, as the unit
+    // then asks chrony once.
     if pushed {
         claims.extend(pushed::receiver_claims(&origin));
-        claims.push(pushed::units(origin.clone()));
-        claims.extend(pushed::writer_claims(&origin));
+        claims.push(pushed::units(origin.clone(), settable));
+        claims.extend(pushed::writer_claims(&origin, settable));
     }
     claims.extend(hardware_claims(&origin));
     claims.extend(braked(config, &published.brake));
@@ -381,6 +386,39 @@ struct Floored<'a> {
     /// How long the unit that raises the minimum is waited for at the
     /// most, in seconds, where its end is not seen.
     seconds: u32,
+    /// Where nothing the machine reaches can set its clock
+    /// ([`crate::schema::time::settable`]): what else holds the claim.
+    unset: Option<Unset<'a>>,
+}
+
+/// What the claims of the minimum hold a machine to whose clock nothing can
+/// set (decision 0078: closed, not open): the unit that raises the minimum
+/// is loaded and never started its command this boot, and the half is what
+/// the unit that reads the minimum read of it at boot -- or, for a record
+/// the TPM held none of then, or none written, none still -- and no more
+/// than the count of the version that runs. Asked of what stays for the
+/// boot: not the raise's result, which `systemctl reset-failed` forgets --
+/// the breaking run asks it before each breaker, and an administrator may
+/// -- nor its words, which the journal's retention drops. What the raise
+/// said ([`crate::schema::update::CLOCK_NEVER_SET`]) is told where the
+/// claim fails.
+struct Unset<'a> {
+    /// The command that succeeds where the unit that raises the minimum is
+    /// loaded and its command never started this boot -- so that nothing
+    /// but the unit that reads the minimum wrote the half's file.
+    never_ran: &'a str,
+    /// The command that writes what the unit that raises the minimum said
+    /// this boot on its standard output.
+    raised: &'a str,
+    /// The file the unit that reads the minimum left the half's eight bytes
+    /// in at boot.
+    read: &'a str,
+    /// The mark it leaves where the TPM refused it the half: none read for
+    /// a refusal is no reading.
+    refused: &'a str,
+    /// The marks it leaves where the TPM held no value of the half: for
+    /// the record, none at its handle, or one never written.
+    none: &'a [&'a str],
 }
 
 /// Where a machine has them: `tpm2_nvread` of the index `index` told the
@@ -402,8 +440,10 @@ fn on_the_machine(index: u32) -> String {
 /// manifest lies beside the version's UKI and the minimum is not anchored
 /// -- a disk an older build laid, or one a test wrote without it, whose
 /// version nothing proves -- it holds where the unit that reads the minimum said so
-/// instead, as it raises nothing (decision 0078). Under `timeout`, ten
-/// seconds past its wait.
+/// instead, as it raises nothing (decision 0078). Where nothing the
+/// machine reaches can set its clock, it holds as well where the half is
+/// still what was read at boot ([`Unset`]). Under
+/// `timeout`, ten seconds past its wait.
 fn floor_held(asked: &Floored<'_>) -> Vec<String> {
     let Floored {
         os_release,
@@ -413,11 +453,46 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
         said,
         half,
         seconds,
+        unset,
     } = asked;
     let held = match half {
         Half::Counter => "count",
         Half::Record => "record",
     };
+    // Where nothing can set the clock: the half as it was read at boot --
+    // there, or for the record, its absence marked -- first in what a
+    // failure says, as a report keeps only the start of it, and the raise's
+    // word last.
+    let (unraised, read_at_boot, why_unraised) = unset.as_ref().map_or_else(
+        || (String::new(), String::new(), String::new()),
+        |Unset {
+             never_ran,
+             raised,
+             read,
+             refused,
+             none,
+         }| {
+            let there = none
+                .iter()
+                .fold("[ -n \"$read\" ]".to_owned(), |there, mark| {
+                    format!("{there} || [ -e {mark} ]")
+                });
+            (
+                format!(
+                    "read=$(od -An -tu8 --endian=big {read} 2>/dev/null | tr -d ' '); \
+                     [ \"${held}\" = \"$read\" ] && {{ {there}; }} && [ ! -e {refused} ] && \
+                     {{ [ -z \"${held}\" ] || [ \"${held}\" -le \"$want\" ]; }} && \
+                     {never_ran} && exit 0; "
+                ),
+                format!("the {held} read at boot ${{read:-unread}}; "),
+                format!(
+                    "; {RAISE} started its command at $(systemctl show -P \
+                     ExecMainStartTimestampMonotonic {RAISE} 2>&1) us and said: $({raised} \
+                     2>&1 | grep -F 'atomos-update: ' | tail -n 1)"
+                ),
+            )
+        },
+    );
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
@@ -435,19 +510,19 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          count=$({counted} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          record=$({recorded} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          [ \"${held}\" = \"$want\" ] && exit 0; \
-         else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
+         {unraised}else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
          [ -z \"$ended\" ] || break; \
          [ $SECONDS -lt $deadline ] || break; \
          sleep 1; done; \
          [ -f \"$manifest\" ] || {{ echo \"no manifest of $IMAGE_VERSION lies at $manifest, and \
          {FLOOR} did not say the version is unproven and the minimum not anchored: $({said} 2>&1 | tail -n 2 | \
          tr \"\\n\" \" \")\"; exit 1; }}; \
-         echo \"the TPM's counter is ${{count:-unread}}, the record of the last version proven \
+         echo \"{read_at_boot}the TPM's counter is ${{count:-unread}}, the record of the last version proven \
          beside it ${{record:-unread}}, and $IMAGE_VERSION runs, whose day is the count $want; \
          {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
          $(journalctl -b -o cat -n 2 --no-pager -u {FLOOR} 2>&1 | tr \"\\n\" \" \"); \
          {RAISE}: $(systemctl show -P ActiveState {RAISE} 2>&1) \
-         $(systemctl show -P Result {RAISE} 2>&1)\"; exit 1"
+         $(systemctl show -P Result {RAISE} 2>&1){why_unraised}\"; exit 1"
     );
     vec![
         "timeout".to_owned(),
@@ -458,8 +533,31 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
     ]
 }
 
-/// What the claims of the minimum ask on the machine, of `half`.
-fn floored_on_the_machine(half: Half) -> Check {
+/// What the claims of the minimum ask on the machine, of `half` -- and,
+/// where nothing it reaches can set its clock (`settable` false), what it
+/// does without one.
+fn floored_on_the_machine(half: Half, settable: bool) -> Check {
+    let never_ran = format!(
+        "[ \"$(systemctl show -P LoadState {RAISE} 2>/dev/null)\" = loaded ] && \
+         [ \"$(systemctl show -P ExecMainStartTimestampMonotonic {RAISE} 2>/dev/null)\" = 0 ]"
+    );
+    let raised = format!("journalctl -b -o cat --no-pager -u {RAISE}");
+    let unset = (!settable).then(|| match half {
+        Half::Counter => Unset {
+            never_ran: &never_ran,
+            raised: &raised,
+            read: FLOOR_READ_COUNT,
+            refused: FLOOR_READ_COUNT_REFUSED,
+            none: &[],
+        },
+        Half::Record => Unset {
+            never_ran: &never_ran,
+            raised: &raised,
+            read: FLOOR_READ_RECORD,
+            refused: FLOOR_READ_RECORD_REFUSED,
+            none: &[FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD_PUBLIC],
+        },
+    });
     Check::CommandSucceeds {
         argv: floor_held(&Floored {
             os_release: "/etc/os-release",
@@ -471,6 +569,7 @@ fn floored_on_the_machine(half: Half) -> Check {
             // The raise's own timeout, and half a minute for the claim to
             // read once more after it.
             seconds: RAISE_TIMEOUT + 30,
+            unset,
         }),
     }
 }
@@ -478,7 +577,7 @@ fn floored_on_the_machine(half: Half) -> Check {
 /// The claim `updates:floor` ([`floor_held`] of the counter): broken by an
 /// `os-release` bound over the machine's whose version is of the epoch's
 /// day, which no version marked good is of.
-fn floored(origin: Origin) -> Expectation {
+fn floored(origin: Origin, settable: bool) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: RENAMED.to_owned(),
@@ -487,7 +586,7 @@ fn floored(origin: Origin) -> Expectation {
         id: "updates:floor".to_owned(),
         level: Level::Three,
         origin,
-        check: floored_on_the_machine(Half::Counter),
+        check: floored_on_the_machine(Half::Counter, settable),
     }
 }
 
@@ -520,7 +619,7 @@ const RENAMED_INSTEAD: &str = "/run/atomos-broken-record.renamed";
 /// the version's day; the record's index looked for first, as lowering one
 /// that is not there fails (the pairwise variants' breaking runs of
 /// 02559723).
-fn recorded(origin: Origin) -> Expectation {
+fn recorded(origin: Origin, settable: bool) -> Expectation {
     let tpm = "TPM2TOOLS_TCTI=device:/dev/tpmrm0";
     let index = format!("{PROVEN_INDEX:#x}");
     let written = |from: &str| {
@@ -547,7 +646,7 @@ fn recorded(origin: Origin) -> Expectation {
         id: "updates:recorded".to_owned(),
         level: Level::Three,
         origin,
-        check: floored_on_the_machine(Half::Record),
+        check: floored_on_the_machine(Half::Record, settable),
     }
 }
 
@@ -862,6 +961,33 @@ mod tests {
         (count, record): (Option<u64>, Option<u64>),
         (proven, said): (bool, &str),
     ) -> (bool, String) {
+        floor_asked_unset((version, half), (count, record), (proven, said), None)
+    }
+
+    /// What the unit that reads the minimum left of a half at boot.
+    #[derive(Debug, Clone, Copy)]
+    enum AtBoot {
+        /// Its eight bytes.
+        Read(u64),
+        /// None, the TPM holding none, and marked so.
+        Marked,
+        /// Nothing at all: no bytes, and no mark.
+        Nothing,
+        /// None, marked so, beside the mark that the TPM refused it: a
+        /// record there that could not be read.
+        Refused,
+    }
+
+    /// What [`floor_asked`] says on a machine whose clock nothing can set,
+    /// where `unset` is whether the raise is loaded and never started its
+    /// command, what it said this boot, and what the unit that reads the
+    /// minimum left of the half at boot.
+    fn floor_asked_unset(
+        (version, half): (&str, Half),
+        (count, record): (Option<u64>, Option<u64>),
+        (proven, said): (bool, &str),
+        unset: Option<(bool, &str, AtBoot)>,
+    ) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let linux = at.join("efi/EFI/Linux");
@@ -885,6 +1011,35 @@ mod tests {
             std::fs::write(&written, record.to_be_bytes()).expect("written");
         }
         let recorded = format!("cat {}", written.display());
+        let raised_log = at.join("raised");
+        let raised = format!("cat {}", raised_log.display());
+        let read = at.join("read");
+        let absent = at.join("absent");
+        let refusal = at.join("refused");
+        let refused = refusal.display().to_string();
+        let (read_path, absent_path) = (read.display().to_string(), absent.display().to_string());
+        let none = [absent_path.as_str()];
+        let unset = unset.map(|(never_ran, raise_said, at_boot)| {
+            std::fs::write(&raised_log, raise_said).expect("written");
+            match at_boot {
+                AtBoot::Read(at_boot) => {
+                    std::fs::write(&read, at_boot.to_be_bytes()).expect("written");
+                }
+                AtBoot::Marked => std::fs::write(&absent, b"").expect("written"),
+                AtBoot::Nothing => {}
+                AtBoot::Refused => {
+                    std::fs::write(&absent, b"").expect("written");
+                    std::fs::write(&refusal, b"proven\nrefused\n").expect("written");
+                }
+            }
+            super::Unset {
+                never_ran: if never_ran { "true" } else { "false" },
+                raised: &raised,
+                read: &read_path,
+                refused: &refused,
+                none: if half == Half::Record { &none } else { &[] },
+            }
+        });
         let argv = floor_held(&Floored {
             os_release: &os_release.display().to_string(),
             esp: &at.join("efi").display().to_string(),
@@ -893,6 +1048,7 @@ mod tests {
             said: &format!("cat {}", log.display()),
             half,
             seconds: 1,
+            unset,
         });
         let out = Command::new(&argv[0])
             .args(&argv[1..])
@@ -904,15 +1060,16 @@ mod tests {
     }
 
     /// A machine pushed to (decision 0098) whose vault opens at boot, and
-    /// so gives the receiver its key: every claim of the updater's.
+    /// so gives the receiver its key, and whose clock a time server on its
+    /// network sets: every claim of the updater's.
     pub(super) fn receiving() -> crate::schema::Config {
-        // A network it provides, which its file names for the receiver;
-        // and a vault opened at boot: a project that admits an administrator
-        // references the receiver's key in it, so that it opens for
-        // something.
+        // A network it provides, which its file names for the receiver, and
+        // a time server there; and a vault opened at boot: a project that
+        // admits an administrator references the receiver's key in it, so
+        // that it opens for something.
         let mut config = crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-             vlan: 10\n",
+             vlan: 10\ntime:\n  servers: [192.168.10.123]\n",
             "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
@@ -927,6 +1084,16 @@ mod tests {
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
+        assert!(crate::schema::time::settable(&config));
+        config
+    }
+
+    /// The same machine with no time server: nothing it reaches can set its
+    /// clock -- an installation, on a network the internet is not on.
+    pub(super) fn unclocked() -> crate::schema::Config {
+        let mut config = receiving();
+        config.time = None;
+        assert!(!crate::schema::time::settable(&config));
         config
     }
 
@@ -956,6 +1123,7 @@ mod tests {
                 said: "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
                 half,
                 seconds: 1230,
+                unset: None,
             });
             assert_eq!(argv[..4], ["timeout", "1240", "bash", "-c"]);
             for asked in [
@@ -1059,6 +1227,179 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "an oracle: needs timeout, bash, date, od, tr, cat, grep, tail, systemctl and journalctl, and the mechanism stage runs it"]
+    fn a_minimum_nothing_could_raise_holds_where_it_is_still_as_read_at_boot() {
+        // Nothing the machine reaches can set its clock: the raise says so
+        // and raises nothing (decision 0078: closed, not open). Each half
+        // holds where the raise never started its command and the half is
+        // what was read at boot -- the record's absence too, as marked --
+        // and no more than the version's count, whatever is left of what
+        // the raise said; and not where the raise ran, the half moved
+        // since, was read neither then nor now, is above the version that
+        // runs, or the version is another than the one its manifest proves.
+        use AtBoot::{Marked, Nothing, Read, Refused};
+        let never = format!(
+            "atomos-update: {}, so no version is judged by its day and its minimum is not \
+             raised\n",
+            crate::schema::update::CLOCK_NEVER_SET
+        );
+        // As journalctl -u gives it: the raise's line, and systemd's after.
+        let said = format!(
+            "{never}Condition check resulted in atomos-update-raise.service being skipped.\n"
+        );
+        let proven = (true, "");
+        let counter = (VERSION, Half::Counter);
+        let record = (VERSION, Half::Record);
+        for (asked, now, at_boot) in [
+            (counter, (Some(1), None), Read(1)),
+            (record, (Some(1), None), Marked),
+            (record, (Some(1), Some(9)), Read(9)),
+        ] {
+            for words in [said.as_str(), ""] {
+                // Its words gone with the journal's retention, or its result
+                // forgotten by `systemctl reset-failed`, the half is still
+                // what it was.
+                assert_eq!(
+                    floor_asked_unset(asked, now, proven, Some((true, words, at_boot))),
+                    (true, String::new()),
+                    "{asked:?} {now:?} {at_boot:?} {words:?}"
+                );
+            }
+        }
+        // The day of the version that runs holds as it does anywhere.
+        assert_eq!(
+            floor_asked_unset(
+                counter,
+                (Some(347), None),
+                proven,
+                Some((false, "", Read(1)))
+            ),
+            (true, String::new())
+        );
+        for (asked, now, (never_ran, at_boot)) in [
+            // The raise ran its command, which reads the half again.
+            (counter, (Some(1), None), (false, Read(1))),
+            // Moved since it was read: raised, or lowered by a breaker.
+            (counter, (Some(2), None), (true, Read(1))),
+            (record, (Some(1), Some(8)), (true, Read(9))),
+            // Written where none was.
+            (record, (Some(1), Some(9)), (true, Marked)),
+            // Read neither at boot nor now: a counter is always there, and
+            // a record's absence is marked.
+            (counter, (None, None), (true, Marked)),
+            (record, (Some(1), None), (true, Nothing)),
+            // None read, as the TPM refused it the record then -- and now.
+            (record, (Some(1), None), (true, Refused)),
+            // Above the version that runs, as read at boot: a version older
+            // than the minimum.
+            (counter, (Some(348), None), (true, Read(348))),
+            (record, (Some(1), Some(348)), (true, Read(348))),
+        ] {
+            let (held, told) =
+                floor_asked_unset(asked, now, proven, Some((never_ran, &said, at_boot)));
+            assert!(!held, "{asked:?} {now:?} {never_ran} {at_boot:?}");
+            let half = if asked.1 == Half::Counter {
+                "count"
+            } else {
+                "record"
+            };
+            let read = match at_boot {
+                Read(value) => value.to_string(),
+                Marked | Nothing | Refused => "unread".to_owned(),
+            };
+            // What was read at boot first, as a report keeps only the start;
+            // the raise's own word last, not systemd's.
+            assert!(
+                told.starts_with(&format!(
+                    "the {half} read at boot {read}; the TPM's counter is "
+                )) && told
+                    .trim_end()
+                    .ends_with(&format!(" and said: {}", never.trim_end())),
+                "{told}"
+            );
+        }
+        // No manifest for the version that runs -- a breaker's version bound
+        // over os-release -- and the floor's unit said nothing of it: not.
+        let (held, told) = floor_asked_unset(
+            counter,
+            (Some(1), None),
+            (false, ""),
+            Some((true, &said, Read(1))),
+        );
+        assert!(!held, "{told}");
+    }
+
+    #[test]
+    fn a_machine_whose_clock_nothing_can_set_is_claimed_as_it_is() {
+        // An installation on a network the internet is not on, with no time
+        // server (the writer's claims there are `pushed`'s): the minimum's
+        // claims hold the half to what was read of it at boot, unrefused,
+        // the raise never having started its command -- not to the raise's
+        // result, which `systemctl reset-failed` forgets, nor to its words,
+        // which the journal's retention drops -- telling what the raise said
+        // where they fail.
+        let claims = super::derive(&unclocked());
+        for id in ["updates:floor", "updates:recorded"] {
+            let Check::CommandSucceeds { argv } = &claimed(&claims, id).check else {
+                panic!("{id}");
+            };
+            for asked in [
+                // The raise loaded, its command never started: what systemd
+                // keeps through `systemctl reset-failed`.
+                "[ \"$(systemctl show -P LoadState atomos-update-raise.service 2>/dev/null)\" = \
+                 loaded ] && [ \"$(systemctl show -P ExecMainStartTimestampMonotonic \
+                 atomos-update-raise.service 2>/dev/null)\" = 0 ] && exit 0; ",
+                " read at boot ${read:-unread}; ",
+                "said: $(journalctl -b -o cat --no-pager -u atomos-update-raise.service 2>&1 | \
+                 grep -F 'atomos-update: ' | tail -n 1)",
+            ] {
+                assert!(argv[4].contains(asked), "{id}: {asked}: {}", argv[4]);
+            }
+            let refused = if id == "updates:floor" {
+                "[ ! -e /run/atomos-update-floor/failed ]"
+            } else {
+                "[ ! -e /run/atomos-update-floor/proven-failed ]"
+            };
+            assert!(argv[4].contains(refused), "{id}: {}", argv[4]);
+            assert!(
+                !argv[4].contains("exec-condition")
+                    && !argv[4].contains(crate::schema::update::CLOCK_NEVER_SET),
+                "{id}: {}",
+                argv[4]
+            );
+        }
+        let Check::CommandSucceeds { argv } = &claimed(&claims, "updates:floor").check else {
+            panic!("floor");
+        };
+        assert!(argv[4].contains("od -An -tu8 --endian=big /run/atomos-update-floor/count "));
+        let Check::CommandSucceeds { argv } = &claimed(&claims, "updates:recorded").check else {
+            panic!("recorded");
+        };
+        assert!(
+            argv[4].contains("od -An -tu8 --endian=big /run/atomos-update-floor/proven ")
+                && argv[4].contains(
+                    "[ -n \"$read\" ] || [ -e /run/atomos-update-floor/proven-absent ] || [ -e \
+                     /run/atomos-update-floor/proven-public ]"
+                ),
+            "{}",
+            argv[4]
+        );
+        // And where something can set it, none of that.
+        let clocked = super::derive(&receiving());
+        for id in ["updates:floor", "updates:recorded"] {
+            let Check::CommandSucceeds { argv } = &claimed(&clocked, id).check else {
+                panic!("{id}");
+            };
+            assert!(
+                !argv[4].contains("read at boot")
+                    && !argv[4].contains("ExecMainStartTimestampMonotonic"),
+                "{id}: {}",
+                argv[4]
+            );
+        }
+    }
+
     /// What the claim `updates:checks_ordered` says where `systemctl`
     /// answers `after` and `requires` for `boot-complete.target`: whether it
     /// held, and what it said.
@@ -1126,7 +1467,7 @@ mod tests {
         ] {
             atomos_testkit::executable::write(at.join(tool), script, 0o755);
         }
-        let claim = super::recorded(crate::expectations::Origin::defaulted("update"));
+        let claim = super::recorded(crate::expectations::Origin::defaulted("update"), true);
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
             panic!("{:?}", claim.breaker);
         };

@@ -734,7 +734,7 @@ pub fn world(config: &Config) -> String {
     for network in &config.networks {
         in_front(&mut out, network);
     }
-    for server in super::time::reached(config).unwrap_or_default() {
+    for server in crate::schema::time::reached(config).unwrap_or_default() {
         world_line(&mut out, Kind::Clock, &[server]);
     }
     for network in config

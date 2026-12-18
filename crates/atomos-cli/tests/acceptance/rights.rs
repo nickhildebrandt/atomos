@@ -63,8 +63,9 @@ pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
     };
     let listed = std::fs::read_to_string(&project).expect("the project");
     assert!(
-        listed.contains("      - right: diagnostics\n        machines: [bounded]\n")
-            && listed.contains("      - right: diagnostics\n        machines: [elsewhere]\n"),
+        listed.contains("      - right: diagnostics\n        machines:\n          - bounded\n")
+            && listed
+                .contains("      - right: diagnostics\n        machines:\n          - elsewhere\n"),
         "{listed}"
     );
     diagnosing

@@ -388,3 +388,42 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
         "{mends}"
     );
 }
+
+#[test]
+fn the_clock_can_be_set_where_a_server_is_reached_or_a_hypervisor_reads_it() {
+    // What the updater waits for chrony by, and what the claims of the
+    // minimum hold a machine to (decisions 0078 and 0098): a time server
+    // it has a way to, or on a virtual machine its hypervisor's clock.
+    let settable = |blocks: &str, source: &str| {
+        let config = atomos_config::recommended::on(blocks, source).expect("it reads");
+        (
+            atomos_config::schema::time::settable(&config),
+            atomos_config::schema::time::reached(&config).is_some(),
+        )
+    };
+    // An installation that runs its network alone, or names a server by a
+    // name the world's resolvers alone answer: nothing sets its clock.
+    assert_eq!(settable(LAN, LAN_ROUTER), (false, false));
+    assert_eq!(
+        settable(
+            &format!("{LAN}time:\n  servers: [clock.example.net]\n"),
+            LAN_ROUTER
+        ),
+        (false, false)
+    );
+    // A server at an address on a network it has, or a way out to the
+    // world's: set.
+    assert_eq!(
+        settable(
+            &format!("{LAN}time:\n  servers: [192.168.10.5]\n"),
+            LAN_ROUTER
+        ),
+        (true, true)
+    );
+    assert_eq!(settable(HOME, COHERENT), (true, true));
+    // A virtual machine with no server: its hypervisor's clock may.
+    assert_eq!(
+        settable(LAN, &format!("{LAN_ROUTER}target: vm\noutputs: [qcow2]\n")),
+        (true, false)
+    );
+}
