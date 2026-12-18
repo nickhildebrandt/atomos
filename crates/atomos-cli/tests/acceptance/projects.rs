@@ -72,11 +72,50 @@ pub(crate) const SAMPLED: &str = "data/machines/sampled";
 /// certificate of the internal CA (Q-263, Q-278), whose root the first build
 /// makes into the vault (M3.5). The project's directory.
 pub(crate) fn with_its_vault(fixture: &str, files: &[&str], at: &Path) -> PathBuf {
+    copied_with_its_vault(fixture, files, at, None)
+}
+
+/// [`with_its_vault`], the fixture's machine `from` named `to` before its
+/// vault is made: in the project's list of its machines, and in its file's
+/// name, which is the machine's.
+pub(crate) fn with_its_vault_one_named_again(
+    fixture: &str,
+    files: &[&str],
+    at: &Path,
+    named_again: (&str, &str),
+) -> PathBuf {
+    copied_with_its_vault(fixture, files, at, Some(named_again))
+}
+
+/// The project `fixture`, its `files` copied into `at` -- a machine named
+/// again where `named_again` says which and how -- and its vault made.
+fn copied_with_its_vault(
+    fixture: &str,
+    files: &[&str],
+    at: &Path,
+    named_again: Option<(&str, &str)>,
+) -> PathBuf {
     std::fs::create_dir_all(at).expect("a directory for the project");
     for file in files {
-        std::fs::copy(Path::new(fixture).join(file), at.join(file)).expect("the fixture");
+        let from = Path::new(fixture).join(file);
+        match named_again {
+            Some((machine, to)) if *file == atomos_config::project::FILE => {
+                let text = std::fs::read_to_string(&from).expect("the project");
+                let listed = text.replace(
+                    &format!("  - name: {machine}\n"),
+                    &format!("  - name: {to}\n"),
+                );
+                assert_ne!(listed, text, "{machine} is a machine {fixture} lists");
+                std::fs::write(at.join(file), listed).expect("the project, copied");
+            }
+            Some((machine, to)) if *file == format!("{machine}.atomos.yaml") => {
+                std::fs::copy(&from, at.join(format!("{to}.atomos.yaml"))).expect("the fixture");
+            }
+            _ => {
+                std::fs::copy(&from, at.join(file)).expect("the fixture");
+            }
+        }
     }
-    let vault = at.as_os_str();
-    admitted(vault);
+    admitted(at.as_os_str());
     at.to_owned()
 }

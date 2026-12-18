@@ -62,3 +62,9 @@ What no test depended on: a card's slot where its machine binds it by its
 address, a disk's slot, and the slots of the ports' controller and the
 watchdog. The acceptance tests that hold the names (`acceptance/vm.rs`,
 the bench's) ran unchanged on the build VM.
+
+Every socket -- the serial line's, QMP's, the TPM's, a wire's, a port's --
+was told by its absolute path, which a socket's address holds to 107
+bytes. Each is now its name in the workspace, which QEMU is started in
+(`atomos_qemu::directory`); a file that is no socket keeps its path. What
+a guest sees does not change.

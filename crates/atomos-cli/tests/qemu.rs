@@ -38,8 +38,8 @@ use std::time::Duration;
 use atomos_pppoe::Proof;
 use atomos_qemu::machine::{self, Bus, Card, Display, Handed};
 use atomos_testkit::qemu::{
-    self, Machine, NETWORK_CARD, asked, bench, booted_from, card, credential, described, plain,
-    user_network, workspace,
+    self, Machine, NETWORK_CARD, asked, bench, booted_from, card, credential, described, enclosing,
+    plain, user_network, workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -82,7 +82,7 @@ use acceptance::prober::{
 };
 use acceptance::projects::{
     BACKED_UP, BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS,
-    UPLINKS_CLAIMS, with_its_vault,
+    UPLINKS_CLAIMS, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
@@ -500,6 +500,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
                     wire(&router_at, 1, false),
                 ),
             ],
+            // On the router's wires: started where both workspaces are.
+            directory: enclosing(&[&router_at, &client_at]),
             ..described(&client_at)
         },
     );
@@ -1345,6 +1347,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             disks: vec![booted_from(&started_from(&gateway_at))],
             cards: gateway_cards,
             credentials: vec![credential("atomos.vault", &own)],
+            // On the prober's wires: started where both workspaces are.
+            directory: enclosing(&[&prober_at, &gateway_at]),
             ..described(&gateway_at)
         },
     );
@@ -2383,9 +2387,17 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // own, and is found by the prober by its name, which the router's
     // resolver answers. Every claim holds on both, the prober's from the
     // network among them, and every disturbance passes.
+    //
+    // The desk is named as long as a machine may be, a DNS label's 63
+    // bytes, and the cache lies deeper than a socket's address holds: every
+    // socket of the run -- the desk's beside the router among them, in the
+    // run's `beside` -- has a path no address holds, which `atomos test`
+    // once refused as "path must be shorter than SUN_LEN" (2026-12-17).
     let at = workspace("atomos-test-project");
     // The router's clock is served over NTS from the instance's CA (Q-263).
-    let project = with_its_vault(
+    let desk = "desk-whose-name-is-as-long-as-a-label-of-the-dns-may-ever-be-xx";
+    assert_eq!(desk.len(), 63);
+    let project = with_its_vault_one_named_again(
         NEIGHBOURS,
         &[
             "atomos.project.yaml",
@@ -2393,10 +2405,13 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
             "desk.atomos.yaml",
         ],
         &at.join("neighbours"),
+        ("desk", desk),
     );
+    let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
+    assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
     let (said, passed) = atomos_test_told(
         &project,
-        &at,
+        &deep,
         &["--yes", "--leave-out", "breaking", "--leave-out", "disk"],
         &[PASSPHRASE],
     );

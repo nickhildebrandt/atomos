@@ -19,15 +19,15 @@ if=pflash,format=raw,unit=1,file.driver=file,file.filename=/var/tmp/atomos-qemu-
 -display
 none
 -chardev
-socket,id=serial,path=/var/tmp/atomos-qemu-0a1b2c-router/serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-router/serial.log
+socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-router/serial.log
 -serial
 chardev:serial
 -chardev
-socket,id=monitor,path=/var/tmp/atomos-qemu-0a1b2c-router/qmp.sock,server=on,wait=off
+socket,id=monitor,path=qmp.sock,server=on,wait=off
 -mon
 chardev=monitor,mode=control
 -chardev
-socket,id=tpm,path=/var/tmp/atomos-qemu-0a1b2c-router/tpm.sock
+socket,id=tpm,path=tpm.sock
 -tpmdev
 emulator,id=tpm0,chardev=tpm
 -device
@@ -41,7 +41,7 @@ user,ipv6=off,hostfwd=tcp:127.0.0.1:40022-:22,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:00:01:01,speed=1000,duplex=full,addr=0x03
 -netdev
-stream,server=on,addr.type=unix,addr.path=/var/tmp/atomos-qemu-0a1b2c-router/wire0.sock,id=card1
+stream,server=on,addr.type=unix,addr.path=wire0.sock,id=card1
 -device
 virtio-net-pci,netdev=card1,romfile=,mac=52:54:00:00:02:01,speed=1000,duplex=full,addr=0x10
 -smbios
@@ -51,6 +51,6 @@ type=11,value=io.systemd.credential:atomos.failing=dns:validates networks:aggreg
 -device
 virtio-serial-pci,addr=0x1e
 -chardev
-socket,id=port0,path=/var/tmp/atomos-qemu-0a1b2c-router/asked.sock,server=on,wait=off
+socket,id=port0,path=asked.sock,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=org.atomos.testd

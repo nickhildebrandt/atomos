@@ -35,6 +35,10 @@
 //! concentrator answers there for the machine's address, and hands what the
 //! session carries to the world and the world's answers to the session.
 //!
+//! Its sockets are bound and sent to through their directory's descriptor
+//! ([`atomos_qemu::directory`]): a run's directory under a deep cache is
+//! longer than a socket's address holds.
+//!
 //! The addresses are the specification's
 //! ([`docs/boot/testd.md`](../../../docs/boot/testd.md)), and the prober's
 //! are the same: [`PROVIDER`], [`MACHINE`] and [`BEYOND`], in TEST-NET-3,
@@ -58,6 +62,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
 use secrecy::SecretBox;
 
@@ -164,12 +169,15 @@ pub struct Concentrator {
     /// nothing reaches it.
     silent: Arc<AtomicBool>,
     state: Arc<Mutex<Concentrated>>,
-    /// Its end of the machine's wire, and the card's, for what it says
-    /// unasked.
+    /// Its end of the machine's wire, and the card's address, for what it
+    /// says unasked.
     to_machine: UnixDatagram,
     card: PathBuf,
     workers: Vec<JoinHandle<()>>,
     sockets: Vec<PathBuf>,
+    /// The directory its sockets are in, held open while their addresses
+    /// are used: until its workers are joined.
+    _directory: Directory,
 }
 
 impl std::fmt::Debug for Concentrator {
@@ -187,7 +195,8 @@ impl Concentrator {
     ///
     /// # Errors
     ///
-    /// Where a socket cannot be made: a provider a machine cannot reach.
+    /// Where `at` cannot be opened, or a socket not be made or has no
+    /// address: a provider a machine cannot reach.
     pub fn start(at: &Path, terms: Terms) -> std::io::Result<Self> {
         let Terms {
             account,
@@ -198,20 +207,14 @@ impl Concentrator {
         let seen = Seen::default();
         let stop = Arc::new(AtomicBool::new(false));
         let silent = Arc::new(AtomicBool::new(false));
-        let (ours, card) = (at.join("provider.sock"), at.join("card.sock"));
-        let machine_side = bound(&ours, &card)?;
-        let mut sockets = vec![ours.clone(), card.clone()];
-        let world = if beyond {
-            let (ours, theirs) = (at.join("beyond.sock"), at.join("world.sock"));
-            let world_side = bound(&ours, &theirs)?;
-            sockets.extend([ours.clone(), theirs.clone()]);
-            Some((world_side, ours, theirs))
-        } else {
-            None
-        };
-        // Sent to by name: QEMU binds the cards' ends when it starts, which is
-        // after this.
-        let world_card = world.as_ref().map(|(_, _, theirs)| theirs.clone());
+        let (directory, machine, world) = ends(at, beyond)?;
+        let sockets = machine
+            .paths()
+            .into_iter()
+            .chain(world.iter().flat_map(Pair::paths))
+            .collect();
+        let (machine_side, card_at) = (machine.socket, machine.theirs_at);
+        let world_card = world.as_ref().map(|pair| pair.theirs_at.clone());
         let state = Arc::new(Mutex::new(Concentrated {
             provider: Provider::new(&account, password, proof, Arc::clone(&seen)),
             beyond: Beyond::new(Arc::clone(&seen)),
@@ -220,13 +223,13 @@ impl Concentrator {
         let mut workers = Vec::new();
         let to_world = world
             .as_ref()
-            .map(|(socket, _, _)| socket.try_clone())
+            .map(|pair| pair.socket.try_clone())
             .transpose()?;
         let to_machine = machine_side.try_clone()?;
         let unasked = machine_side.try_clone()?;
         {
             let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
-            let (state, card) = (Arc::clone(&state), card.clone());
+            let (state, card) = (Arc::clone(&state), card_at.clone());
             workers.push(std::thread::spawn(move || {
                 listen(&machine_side, &stop, |frame| {
                     let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -252,10 +255,15 @@ impl Concentrator {
             }));
         }
         let beyond_network = match world {
-            Some((world_side, ours, theirs)) => {
+            Some(Pair {
+                socket: world_side,
+                ours,
+                theirs,
+                theirs_at: world_card,
+            }) => {
                 let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
                 let state = Arc::clone(&state);
-                let (card, world_card) = (card.clone(), theirs.clone());
+                let card = card_at.clone();
                 workers.push(std::thread::spawn(move || {
                     listen(&world_side, &stop, |frame| {
                         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -280,16 +288,17 @@ impl Concentrator {
             None => None,
         };
         Ok(Self {
-            card_network: plugged(card.clone(), ours),
+            card_network: plugged(machine.theirs, machine.ours),
             beyond_network,
             seen,
             stop,
             silent,
             state,
             to_machine: unasked,
-            card,
+            card: card_at,
             workers,
             sockets,
+            _directory: directory,
         })
     }
 
@@ -385,12 +394,50 @@ impl Drop for Concentrator {
     }
 }
 
-/// A datagram socket bound at `ours`, for a card whose end QEMU binds at
-/// `theirs` -- neither left over from an earlier run.
-fn bound(ours: &Path, theirs: &Path) -> std::io::Result<UnixDatagram> {
-    let _ = std::fs::remove_file(ours);
-    let _ = std::fs::remove_file(theirs);
-    UnixDatagram::bind(ours)
+/// The concentrator's ends in `at`, a directory held open: the machine's
+/// wire's, and the world's where there is a world `beyond`.
+fn ends(at: &Path, beyond: bool) -> std::io::Result<(Directory, Pair, Option<Pair>)> {
+    let directory = Directory::open(at)?;
+    let machine = Pair::bound(&directory, "provider.sock", "card.sock")?;
+    let world = beyond
+        .then(|| Pair::bound(&directory, "beyond.sock", "world.sock"))
+        .transpose()?;
+    Ok((directory, machine, world))
+}
+
+/// The concentrator's end of a wire and a card's, both in one directory.
+struct Pair {
+    /// Its end, bound.
+    socket: UnixDatagram,
+    /// Where its end is.
+    ours: PathBuf,
+    /// Where the card's is, which QEMU binds.
+    theirs: PathBuf,
+    /// The card's end's address, sent to by name: QEMU binds it when it
+    /// starts, which is after this.
+    theirs_at: PathBuf,
+}
+
+impl Pair {
+    /// Its end bound as `ours` in `directory`, through its descriptor, for
+    /// a card whose end QEMU binds as `theirs` -- neither left over from an
+    /// earlier run.
+    fn bound(directory: &Directory, ours: &str, theirs: &str) -> std::io::Result<Self> {
+        let (ours, theirs) = (directory.path().join(ours), directory.path().join(theirs));
+        let _ = std::fs::remove_file(&ours);
+        let _ = std::fs::remove_file(&theirs);
+        Ok(Self {
+            socket: UnixDatagram::bind(directory.address(&ours)?)?,
+            theirs_at: directory.address(&theirs)?,
+            ours,
+            theirs,
+        })
+    }
+
+    /// Both its ends, each a path, taken away when the concentrator goes.
+    fn paths(&self) -> [PathBuf; 2] {
+        [self.ours.clone(), self.theirs.clone()]
+    }
 }
 
 /// Hand every frame `socket` receives to `answer`, until `stop`: looked for

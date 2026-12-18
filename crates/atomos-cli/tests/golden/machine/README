@@ -59,3 +59,12 @@ What no test of `atomos test` depended on: a card's slot where its image
 binds it by its address, and a disk's name. Slot 00:01 is the display's
 alone now: a project may bind a card to 00:02 to 00:1e, as `plan` already
 held it to.
+
+Every socket -- the serial line's, QMP's, the TPM's, a wire's, a switch's
+or a provider's port, the line to the daemon -- was told by its absolute
+path under the run's directory, which a socket's address holds to 107
+bytes. QEMU is now started in the run's directory and told each socket by
+its name there (`atomos_qemu::directory`, CONTRIBUTING §5d rule 40): a
+machine of the project's beside the image has its files, its sockets among
+them, in `beside/`, as a run lays them out. What a guest sees does not
+change.

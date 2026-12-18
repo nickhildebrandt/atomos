@@ -29,7 +29,7 @@ const QUIET: Duration = Duration::from_millis(200);
 /// a socket's address holds 107 bytes, and the directory's path is as long
 /// as the checkout is deep. The directory goes with it.
 struct Fake {
-    _directory: std::fs::File,
+    _directory: atomos_qemu::directory::Directory,
     _temporary: tempfile::TempDir,
     socket: PathBuf,
     heard: Receiver<String>,
@@ -42,11 +42,11 @@ impl Fake {
             .prefix(&format!("atomos-qmp-{name}-"))
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
-        let directory = std::fs::File::open(temporary.path()).expect("the directory");
-        let socket = PathBuf::from(format!(
-            "/proc/self/fd/{}/qmp.sock",
-            std::os::fd::AsRawFd::as_raw_fd(&directory)
-        ));
+        let directory =
+            atomos_qemu::directory::Directory::open(temporary.path()).expect("the directory");
+        let socket = directory
+            .address(&temporary.path().join("qmp.sock"))
+            .expect("an address");
         let listener = UnixListener::bind(&socket).expect("bound");
         let (tell, heard) = mpsc::channel();
         std::thread::spawn(move || {

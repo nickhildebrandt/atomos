@@ -2410,10 +2410,15 @@ proptest::proptest! {
         // The description's own refusals are its unit tests'; here every
         // machine is one it tells, and QEMU is asked whether it takes it --
         // every file of it in a directory whose name holds what QEMU reads
-        // a key, a value or a protocol by, which QEMU itself then judges.
+        // a key, a value or a protocol by, which QEMU itself then judges;
+        // a directory whose path alone is longer than a socket's address
+        // holds, as a run's under a deep cache, and its sockets named as a
+        // machine of the longest name a machine has, a label's 63 bytes,
+        // names its own.
         let workspace = workspace("accepted");
-        let at = workspace.join("a,b=c d:e");
+        let at = atomos_testkit::qemu::deeper_than_an_address(&workspace).join("a,b=c d:e");
         std::fs::create_dir_all(&at).expect("a directory");
+        let longest = "m".repeat(63);
         let (handed, credentials) = handed_in(&at);
         let described = machine::Machine {
             accelerator,
@@ -2434,10 +2439,12 @@ proptest::proptest! {
             // A line QEMU listens on, or one it connects to, again and
             // again, where nothing listens yet: QEMU says so, and runs.
             serial: machine::Serial::Socket {
-                socket: at.join("serial.sock"),
+                socket: at.join(format!("{longest}.serial.sock")),
                 log: at.join("serial.log"),
                 listens,
             },
+            tpm: atomos_qemu::tpm::Tpm::named(&at, &format!("{longest}.tpm")).expect("a name"),
+            monitor: at.join(format!("{longest}.qmp.sock")),
             disks: disks_in(&at, &disks),
             cards: cards_in(&at, &bound, &unbound),
             handed,
@@ -2451,19 +2458,24 @@ proptest::proptest! {
             display,
             ..described(&at)
         };
-        // The ends of its switch ports that are not QEMU's own.
+        // The ends of its switch ports that are not QEMU's own, and its QMP:
+        // reached through the directory's descriptor, as `atomos test`
+        // reaches them.
+        let directory = atomos_qemu::directory::Directory::open(&at).expect("its directory");
+        let address = |socket: &Path| directory.address(socket).expect("an address");
         let _switches: Vec<std::os::unix::net::UnixDatagram> = described
             .cards
             .iter()
             .filter_map(|card| match &card.network {
-                machine::Network::Datagram { remote, .. } => {
-                    Some(std::os::unix::net::UnixDatagram::bind(remote).expect("the switch's end"))
-                }
+                machine::Network::Datagram { remote, .. } => Some(
+                    std::os::unix::net::UnixDatagram::bind(address(remote))
+                        .expect("the switch's end"),
+                ),
                 _ => None,
             })
             .collect();
         let machine = Machine::start(&firmware(&workspace), &at, &described);
-        let mut asked = atomos_qemu::monitor::Qmp::connect(&described.monitor)
+        let mut asked = atomos_qemu::monitor::Qmp::connect(&address(&described.monitor))
             .unwrap_or_else(|why| panic!("QEMU took no question: {}", atomos_journal::said(&why)));
         let status = asked.asked(r#"{"execute":"query-status"}"#);
         proptest::prop_assert!(

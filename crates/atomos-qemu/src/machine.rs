@@ -71,6 +71,19 @@
 //! A path that is no UTF-8 is refused ([`Error::NotUnicode`]), never told
 //! with its bytes replaced, as another path.
 //!
+//! ## Its sockets, by their names in its directory
+//!
+//! A socket's address holds 107 bytes, which the path of a run's directory
+//! under a deep cache, and a long machine name in it, exceed together
+//! ([`crate::directory`]). So QEMU is started in [`Machine::directory`] and
+//! told every socket by its name there -- its serial line's, QMP's, its
+//! TPM's, its cards' and its ports' -- never by its path: a socket that is
+//! not below the directory is refused ([`Error::Socket`]), as is a name
+//! longer than an address holds. Every other file -- a disk, a log, the
+//! variables -- is told by its path as the record holds it, which no address
+//! need hold: an absolute one, as each side's is, or else one QEMU reads
+//! from the directory it is started in.
+//!
 //! It starts nothing and writes nothing: the side that starts QEMU writes
 //! the variable store, the bench's firmware table ([`bench_table`]) and the
 //! TPM's state where the record says they are, first.
@@ -80,6 +93,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use crate::directory::{Unaddressed, name_in};
 use crate::tpm::Tpm;
 
 /// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
@@ -187,6 +201,9 @@ pub enum Error {
         /// The disk, by its place among the machine's.
         disk: usize,
     },
+    /// A socket that cannot be told by its name in the machine's directory.
+    #[error(transparent)]
+    Socket(#[from] Unaddressed),
     /// A path that is no UTF-8.
     #[error(
         "{} is no UTF-8, and QEMU is told every path as text: a path told with its bytes \
@@ -279,6 +296,10 @@ pub struct Machine {
     /// UTC, as a PC whose clock was set right; a moment for a machine whose
     /// clock was set forward or back, which one with no time source keeps.
     pub clock: Option<Moment>,
+    /// The directory QEMU is started in: every socket of the machine's lies
+    /// below it, and QEMU is told each by its name there (the module says
+    /// why) -- so the side that starts QEMU starts it here.
+    pub directory: PathBuf,
     /// Its firmware's variable store, the second flash: written by the
     /// firmware, so a file of the machine's own.
     pub variables: PathBuf,
@@ -852,13 +873,13 @@ impl Machine {
         }
         told.extend([
             "-chardev".to_owned(),
-            self.serial.told()?,
+            self.serial.told(&self.directory)?,
             "-serial".to_owned(),
             "chardev:serial".to_owned(),
             "-chardev".to_owned(),
             format!(
                 "socket,id=monitor,path={},server=on,wait=off",
-                quoted(&self.monitor)?
+                socket(&self.directory, &self.monitor)?
             ),
             "-mon".to_owned(),
             "chardev=monitor,mode=control".to_owned(),
@@ -866,7 +887,10 @@ impl Machine {
             // and a TPM on the CRB interface behind it, as a PC's firmware
             // TPM is.
             "-chardev".to_owned(),
-            format!("socket,id=tpm,path={}", quoted(&self.tpm.socket())?),
+            format!(
+                "socket,id=tpm,path={}",
+                socket(&self.directory, &self.tpm.socket())?
+            ),
             "-tpmdev".to_owned(),
             "emulator,id=tpm0,chardev=tpm".to_owned(),
             "-device".to_owned(),
@@ -876,7 +900,7 @@ impl Machine {
             told.extend(disk.told(index, *place)?);
         }
         for (index, (card, slot)) in self.cards.iter().zip(&slots.cards).enumerate() {
-            told.extend(card.told(index, *slot)?);
+            told.extend(card.told(index, *slot, &self.directory)?);
         }
         for handed in &self.handed {
             told.extend(handed.told()?);
@@ -903,7 +927,7 @@ impl Machine {
                     "-chardev".to_owned(),
                     format!(
                         "socket,id=port{index},path={},server=on,wait=off",
-                        quoted(&port.socket)?
+                        socket(&self.directory, &port.socket)?
                     ),
                     "-device".to_owned(),
                     format!(
@@ -969,8 +993,9 @@ impl Machine {
 }
 
 impl Serial {
-    /// What its character device, `serial`, is told.
-    fn told(&self) -> Result<String, Error> {
+    /// What its character device, `serial`, is told, QEMU started in
+    /// `directory`.
+    fn told(&self, directory: &Path) -> Result<String, Error> {
         Ok(match self {
             Self::Logged { log } => format!("file,id=serial,path={}", quoted(log)?),
             Self::Socket {
@@ -979,7 +1004,7 @@ impl Serial {
                 listens,
             } => format!(
                 "socket,id=serial,path={},{},logfile={}",
-                quoted(socket)?,
+                self::socket(directory, socket)?,
                 if *listens {
                     "server=on,wait=off"
                 } else {
@@ -1038,11 +1063,12 @@ impl Disk {
 }
 
 impl Card {
-    /// What QEMU is told of it, the `index`th card, in `slot`.
-    fn told(&self, index: usize, slot: u8) -> Result<Vec<String>, Error> {
+    /// What QEMU is told of it, the `index`th card, in `slot`, QEMU started
+    /// in `directory`.
+    fn told(&self, index: usize, slot: u8, directory: &Path) -> Result<Vec<String>, Error> {
         let mut told = vec![
             "-netdev".to_owned(),
-            format!("{},id=card{index}", self.network.told()?),
+            format!("{},id=card{index}", self.network.told(directory)?),
             "-device".to_owned(),
             format!(
                 "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full,\
@@ -1065,18 +1091,22 @@ impl Card {
 }
 
 impl Network {
-    /// What `-netdev` is told of it, but for its id.
-    fn told(&self) -> Result<String, Error> {
+    /// What `-netdev` is told of it, but for its id, QEMU started in
+    /// `directory`.
+    fn told(&self, directory: &Path) -> Result<String, Error> {
         Ok(match self {
-            Self::Stream { socket, listens } => format!(
+            Self::Stream {
+                socket: wire,
+                listens,
+            } => format!(
                 "stream,server={},addr.type=unix,addr.path={}",
                 if *listens { "on" } else { "off" },
-                quoted(socket)?
+                socket(directory, wire)?
             ),
             Self::Datagram { local, remote } => format!(
                 "dgram,local.type=unix,local.path={},remote.type=unix,remote.path={}",
-                quoted(local)?,
-                quoted(remote)?
+                socket(directory, local)?,
+                socket(directory, remote)?
             ),
             Self::User { forwards } => {
                 let mut option = "user,ipv6=off".to_owned();
@@ -1200,6 +1230,22 @@ fn quoted(path: &Path) -> Result<String, Error> {
     })
 }
 
+/// A socket as QEMU, started in `directory`, takes it: its name there,
+/// quoted.
+///
+/// # Errors
+///
+/// It is not below `directory`, its name is longer than an address holds,
+/// or it is no UTF-8.
+fn socket(directory: &Path, socket: &Path) -> Result<String, Error> {
+    name_in(directory, socket)?
+        .to_str()
+        .map(escaped)
+        .ok_or_else(|| Error::NotUnicode {
+            path: socket.to_owned(),
+        })
+}
+
 /// A value as QEMU takes it in an option: each comma written twice.
 fn escaped(value: &str) -> String {
     value.replace(',', ",,")
@@ -1231,6 +1277,7 @@ mod tests {
             reboot: Reboot::Restarts,
             start: Start::Running,
             clock: None,
+            directory: PathBuf::from("/run/m"),
             variables: PathBuf::from("/run/m/vars.fd"),
             tpm: Tpm::named(Path::new("/run/m"), "tpm").expect("a name"),
             serial: Serial::Logged {
@@ -1299,8 +1346,8 @@ mod tests {
              if=pflash,format=raw,unit=1,file.driver=file,file.filename=/run/m/vars.fd \
              -nodefaults -no-user-config -display none -chardev \
              file,id=serial,path=/run/m/serial.log -serial chardev:serial -chardev \
-             socket,id=monitor,path=/run/m/qmp.sock,server=on,wait=off -mon \
-             chardev=monitor,mode=control -chardev socket,id=tpm,path=/run/m/tpm.sock -tpmdev \
+             socket,id=monitor,path=qmp.sock,server=on,wait=off -mon \
+             chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev \
              emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0"
         );
         // The firmware built for Secure Boot, and no other (decision 0063).
@@ -1369,18 +1416,20 @@ mod tests {
     fn a_serial_line_on_a_socket_is_listened_on_or_connected_to_again_with_its_log() {
         let line = |listens| Machine {
             serial: Serial::Socket {
-                socket: PathBuf::from("/run/m,1/serial.sock"),
+                socket: PathBuf::from("/run/m/m,1/serial.sock"),
                 log: PathBuf::from("/run/m,1/serial.log"),
                 listens,
             },
             ..bare()
         };
+        // The socket by its name in the machine's directory, the log by its
+        // path.
         assert!(told(&line(true)).contains(
-            "-chardev socket,id=serial,path=/run/m,,1/serial.sock,server=on,wait=off,\
+            "-chardev socket,id=serial,path=m,,1/serial.sock,server=on,wait=off,\
              logfile=/run/m,,1/serial.log -serial chardev:serial"
         ));
         assert!(told(&line(false)).contains(
-            "-chardev socket,id=serial,path=/run/m,,1/serial.sock,server=off,\
+            "-chardev socket,id=serial,path=m,,1/serial.sock,server=off,\
              reconnect-ms=1000,logfile=/run/m,,1/serial.log -serial chardev:serial"
         ));
     }
@@ -1567,28 +1616,28 @@ mod tests {
 
     #[test]
     fn every_network_a_card_is_plugged_into_is_told_with_its_paths_quoted() {
-        let network = |network: Network| network.told().expect("told");
+        let network = |network: Network| network.told(Path::new("/run/m")).expect("told");
         assert_eq!(
             network(Network::Stream {
-                socket: PathBuf::from("/run/m,1/wire0.sock"),
+                socket: PathBuf::from("/run/m/m,1/wire0.sock"),
                 listens: true,
             }),
-            "stream,server=on,addr.type=unix,addr.path=/run/m,,1/wire0.sock"
+            "stream,server=on,addr.type=unix,addr.path=m,,1/wire0.sock"
         );
         assert_eq!(
             network(Network::Stream {
                 socket: PathBuf::from("/run/m/wire0.sock"),
                 listens: false,
             }),
-            "stream,server=off,addr.type=unix,addr.path=/run/m/wire0.sock"
+            "stream,server=off,addr.type=unix,addr.path=wire0.sock"
         );
         assert_eq!(
             network(Network::Datagram {
-                local: PathBuf::from("/run/m,1/lan-0.card.sock"),
-                remote: PathBuf::from("/run/m,1/lan-0.switch.sock"),
+                local: PathBuf::from("/run/m/m,1/lan-0.card.sock"),
+                remote: PathBuf::from("/run/m/m,1/lan-0.switch.sock"),
             }),
-            "dgram,local.type=unix,local.path=/run/m,,1/lan-0.card.sock,remote.type=unix,\
-             remote.path=/run/m,,1/lan-0.switch.sock"
+            "dgram,local.type=unix,local.path=m,,1/lan-0.card.sock,remote.type=unix,\
+             remote.path=m,,1/lan-0.switch.sock"
         );
         assert_eq!(
             network(Network::User {
@@ -1819,7 +1868,7 @@ mod tests {
             ports: vec![
                 Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: PathBuf::from("/run/m,1/asked.sock"),
+                    socket: PathBuf::from("/run/m/m,1/asked.sock"),
                 },
                 Port {
                     name: "org.atomos.other".to_owned(),
@@ -1839,16 +1888,16 @@ mod tests {
         );
         assert!(told(&machine).ends_with(
             "-device virtio-serial-pci,addr=0x1e -chardev \
-             socket,id=port0,path=/run/m,,1/asked.sock,server=on,wait=off -device \
+             socket,id=port0,path=m,,1/asked.sock,server=on,wait=off -device \
              virtserialport,chardev=port0,name=org.atomos.testd -chardev \
-             socket,id=port1,path=/run/m/other.sock,server=on,wait=off -device \
+             socket,id=port1,path=other.sock,server=on,wait=off -device \
              virtserialport,chardev=port1,name=org.atomos.other -device i6300esb,addr=0x1d \
              -device VGA,addr=0x01"
         ));
         // A port found by its name, and none by another.
         assert_eq!(
             machine.port(TESTD_PORT).map(|port| port.socket.clone()),
-            Some(PathBuf::from("/run/m,1/asked.sock"))
+            Some(PathBuf::from("/run/m/m,1/asked.sock"))
         );
         assert_eq!(machine.port("org.atomos.none"), None);
     }
@@ -2163,6 +2212,108 @@ mod tests {
     }
 
     #[test]
+    fn a_socket_outside_its_machine_s_directory_or_named_too_long_is_refused_wherever_it_is() {
+        use crate::directory::Unaddressed;
+        // Every socket a machine has, outside its directory, `/run/m`: the
+        // serial line's, QMP's, the TPM's, a stream's and a datagram's two
+        // ends, a port's.
+        let elsewhere = PathBuf::from("/run/other/s.sock");
+        let on = |network: Network| Machine {
+            cards: vec![Card {
+                network,
+                ..card("52:54:00:00:00:01", None)
+            }],
+            ..bare()
+        };
+        let machines = [
+            Machine {
+                serial: Serial::Socket {
+                    socket: elsewhere.clone(),
+                    log: PathBuf::from("/run/m/serial.log"),
+                    listens: true,
+                },
+                ..bare()
+            },
+            Machine {
+                monitor: elsewhere.clone(),
+                ..bare()
+            },
+            on(Network::Stream {
+                socket: elsewhere.clone(),
+                listens: false,
+            }),
+            on(Network::Datagram {
+                local: elsewhere.clone(),
+                remote: PathBuf::from("/run/m/switch.sock"),
+            }),
+            on(Network::Datagram {
+                local: PathBuf::from("/run/m/card.sock"),
+                remote: elsewhere.clone(),
+            }),
+            Machine {
+                ports: vec![Port {
+                    name: TESTD_PORT.to_owned(),
+                    socket: elsewhere.clone(),
+                }],
+                ..bare()
+            },
+        ];
+        let outside = |socket: PathBuf| {
+            Err(Error::Socket(Unaddressed::Outside {
+                socket,
+                directory: PathBuf::from("/run/m"),
+            }))
+        };
+        for machine in &machines {
+            assert_eq!(
+                machine.arguments(),
+                outside(elsewhere.clone()),
+                "{machine:?}"
+            );
+        }
+        let tpm_elsewhere = Machine {
+            tpm: Tpm::named(Path::new("/run/other"), "tpm").expect("a name"),
+            ..bare()
+        };
+        assert_eq!(
+            tpm_elsewhere.arguments(),
+            outside(PathBuf::from("/run/other/tpm.sock"))
+        );
+        // A name longer than an address holds, below the directory.
+        let long = PathBuf::from("/run/m").join("n".repeat(108));
+        let refused = Machine {
+            monitor: long.clone(),
+            ..bare()
+        }
+        .arguments()
+        .expect_err("too long a name");
+        assert_eq!(
+            refused,
+            Error::Socket(Unaddressed::Long {
+                socket: long,
+                address: PathBuf::from("n".repeat(108)),
+                length: 108,
+            })
+        );
+        assert!(
+            refused
+                .to_string()
+                .ends_with("108 bytes, and a socket's address holds 107"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        // Every other path where it lies: no socket.
+        let anywhere = Machine {
+            variables: PathBuf::from("/elsewhere/vars.fd"),
+            serial: Serial::Logged {
+                log: PathBuf::from("/elsewhere/serial.log"),
+            },
+            ..bare()
+        };
+        assert!(anywhere.arguments().is_ok());
+    }
+
+    #[test]
     fn memory_is_counted_in_mebibytes() {
         assert_eq!(super::mebibytes(2048).get(), 2048);
     }
@@ -2233,12 +2384,15 @@ mod tests {
         (ports, bench, screen): (usize, bool, bool),
     ) -> Machine {
         let at = PathBuf::from(directory);
+        // The sockets of the machine's own in a directory below its own,
+        // whose name QEMU reads as a path would be read.
+        let named = at.join("by,name =:");
         let mut cards: Vec<Card> = bound
             .iter()
             .map(|slot| Card {
                 network: Network::Datagram {
-                    local: at.join("card.sock"),
-                    remote: at.join("switch.sock"),
+                    local: named.join("card.sock"),
+                    remote: named.join("switch.sock"),
                 },
                 capture: Some(Capture {
                     file: at.join("card.pcap"),
@@ -2249,12 +2403,13 @@ mod tests {
             .collect();
         cards.extend((0..unbound).map(|_| Card {
             network: Network::Stream {
-                socket: at.join("wire.sock"),
+                socket: named.join("wire.sock"),
                 listens: false,
             },
             ..card("52:54:00:00:00:02", None)
         }));
         Machine {
+            directory: at.clone(),
             identity: if bench {
                 Identity::Bench {
                     table: at.join("bios.smbios"),
@@ -2265,11 +2420,11 @@ mod tests {
             variables: at.join("vars.fd"),
             tpm: Tpm::named(&at, "tpm").expect("a name"),
             serial: Serial::Socket {
-                socket: at.join("serial.sock"),
+                socket: named.join("serial.sock"),
                 log: at.join("serial.log"),
                 listens: bench,
             },
-            monitor: at.join("qmp.sock"),
+            monitor: named.join("qmp.sock"),
             disks: buses
                 .iter()
                 .map(|bus| Disk {
@@ -2299,7 +2454,7 @@ mod tests {
             ports: (0..ports)
                 .map(|_| Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: at.join("port.sock"),
+                    socket: named.join("port.sock"),
                 })
                 .collect(),
             display: if screen { Display::Vga } else { Display::None },
@@ -2391,10 +2546,16 @@ mod tests {
             // Every option's parts, as QEMU reads them.
             let parts: Vec<(Option<String>, String)> =
                 told.iter().flat_map(|argument| read(argument)).collect();
+            let directory = Path::new(&directory);
+            let name = |socket: &Path| {
+                crate::directory::name_in(directory, socket)
+                    .expect("below the directory")
+                    .to_owned()
+            };
             for path in [
                 machine.variables.clone(),
-                machine.monitor.clone(),
-                machine.tpm.socket(),
+                name(&machine.monitor),
+                name(&machine.tpm.socket()),
                 machine.disks[0].file.clone(),
                 machine.handed[0].file.clone(),
             ] {

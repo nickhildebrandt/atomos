@@ -41,10 +41,14 @@
 //! socket as its standard input: QEMU can connect the moment `swtpm` is
 //! started -- there is no wait for it to listen, and no moment between its
 //! bind and its listen where a connection is refused -- and no path is
-//! told to `swtpm` at all.
+//! told to `swtpm` at all. It is bound through its directory's descriptor
+//! ([`crate::directory`]), as a run's directory under a deep cache and a
+//! long machine name together are longer than a socket's address holds.
 
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+
+use crate::directory::Directory;
 
 /// Where Debian's `swtpm` installs the emulator: by its absolute path, as
 /// QEMU is started, never along `PATH`.
@@ -240,14 +244,16 @@ impl Tpm {
     }
 
     /// Its socket bound and listened on -- one an emulator left before
-    /// taken away first -- for `swtpm` to be handed as its standard input.
+    /// taken away first -- for `swtpm` to be handed as its standard input:
+    /// through its directory's descriptor, however deep the directory lies.
     ///
     /// # Errors
     ///
-    /// Where it cannot be bound.
+    /// Where it cannot be bound, or its directory not opened.
     pub fn listening(&self) -> std::io::Result<UnixListener> {
         absent(std::fs::remove_file(self.socket()))?;
-        UnixListener::bind(self.socket())
+        let directory = Directory::open(&self.directory)?;
+        UnixListener::bind(directory.address(&self.socket())?)
     }
 
     /// Taken away, state and socket, where a machine's TPM lives no longer
@@ -397,7 +403,7 @@ mod tests {
     use super::{MANUFACTURER, MANUFACTURING_ENVIRONMENT, Manufacturer, Tpm, Unnamed};
 
     #[test]
-    fn swtpm_is_told_names_in_its_directory_and_qemu_the_socket_s_path() {
+    fn swtpm_is_told_names_in_its_directory_where_its_socket_is_too() {
         let tpm = Tpm::named(Path::new("/run/a,b"), "image.tpm").expect("a name");
         assert_eq!(tpm.directory(), Path::new("/run/a,b"));
         assert_eq!(tpm.state(), Path::new("/run/a,b/image.tpm"));
@@ -572,6 +578,30 @@ mod tests {
     }
 
     #[test]
+    fn a_tpm_under_a_directory_deeper_than_an_address_listens_for_a_long_machine_name() {
+        // A run's directory under a deep cache, and the longest name of a
+        // machine's, a label's 63 bytes: its socket's path alone is longer
+        // than a socket's address holds.
+        let (_temporary, run) = crate::directory::tests::deep();
+        let deep = run.join("beside");
+        let tpm = Tpm::named(&deep, &format!("{}.tpm", "m".repeat(63))).expect("a name");
+        assert!(tpm.socket().as_os_str().len() > crate::directory::ADDRESS_LENGTH);
+        tpm.readied().expect("readied");
+        let listening = tpm.listening().expect("listening");
+        assert!(tpm.socket().exists(), "bound where its directory is");
+        // Connected to as QEMU connects, started in the directory -- here by
+        // the directory's descriptor.
+        let directory = crate::directory::Directory::open(&deep).expect("opened");
+        let connected = std::os::unix::net::UnixStream::connect(
+            directory.address(&tpm.socket()).expect("an address"),
+        );
+        assert!(connected.is_ok(), "{connected:?}");
+        assert!(listening.accept().is_ok());
+        tpm.removed().expect("removed");
+        assert!(!tpm.socket().exists());
+    }
+
+    #[test]
     fn what_cannot_be_readied_or_removed_is_said() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         // A file where its directory would be.
@@ -595,6 +625,23 @@ mod tests {
         std::fs::create_dir_all(tpm.socket().join("inside")).expect("made");
         assert!(tpm.listening().is_err());
         assert!(tpm.removed().is_err());
+        // Its directory gone: nothing to bind in, said as the system says.
+        let gone = Tpm::named(&temporary.path().join("gone"), "tpm").expect("a name");
+        assert_eq!(
+            gone.listening().expect_err("no directory").kind(),
+            std::io::ErrorKind::NotFound
+        );
+        // A name so long that even the descriptor's path cannot hold it.
+        let long = Tpm::named(temporary.path(), &"n".repeat(100)).expect("a name");
+        let refused = long.listening().expect_err("too long an address");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(
+            refused
+                .to_string()
+                .contains("and a socket's address holds 107"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         // Its state a file: not a directory to remove.
         let tpm = Tpm::named(temporary.path(), "file").expect("a name");
         assert!(tpm.removed().is_err());

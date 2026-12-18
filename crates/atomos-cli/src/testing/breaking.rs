@@ -50,7 +50,7 @@ pub(super) fn broken_by(
 
     let mut prober_running = match (standing, prober) {
         (Some(step), Some(prober)) => Some(route.run(step, || {
-            let mut running = prober.start(run)?;
+            let mut running = prober.start(run, run)?;
             last_said(
                 &mut running,
                 "the prober",
@@ -63,7 +63,7 @@ pub(super) fn broken_by(
         })?),
         _ => None,
     };
-    let mut running = route.run(starting, || image.start(run))?;
+    let mut running = route.run(starting, || image.start(run, run))?;
     let image_said = route.run(answering, || {
         last_said(
             &mut running,
