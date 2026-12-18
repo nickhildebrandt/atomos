@@ -16,11 +16,21 @@ use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Sta
 use crate::answer::{output_within, start};
 use crate::asked::Service;
 
+/// A resolver the machine forwards to, as the world stands for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Resolver {
+    /// Where it answers.
+    pub(crate) address: Ipv4Addr,
+    /// The name it proves over TLS (RFC 7858), where the machine asks it so:
+    /// the world answers on port 853 there too, with its certificate.
+    pub(crate) proven: Option<String>,
+}
+
 /// What the world beyond the way out is to the machine.
 #[derive(Debug, PartialEq, Eq, Default)]
 pub(crate) struct Beyond {
     /// The resolvers it forwards to.
-    pub(crate) resolvers: Vec<Ipv4Addr>,
+    pub(crate) resolvers: Vec<Resolver>,
     /// The time servers it keeps its clock from, by name or address.
     pub(crate) clocks: Vec<String>,
     /// The pages the project's tests ask it for over HTTPS, which the world
@@ -37,7 +47,8 @@ pub(crate) struct Beyond {
 }
 
 /// What the world beyond the way out is to the machine: the resolvers
-/// it forwards to, a line each, `resolver` and the address, and the time
+/// it forwards to, a line each, `resolver`, the address and the name it
+/// proves over TLS or `-`, and the time
 /// servers it keeps its clock from, `clock` and the name or the address, and
 /// the pages the project's tests ask it for, `page` and where it is and how
 /// it is answered (M1.7). A `provider` line names the account a provider lets in, which the provider
@@ -52,11 +63,12 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
     let lines = atomos_world::read(text).map_err(|error| said(&error))?;
     for (index, line) in lines.into_iter().enumerate() {
         match (line.kind, &line.fields[..]) {
-            (Kind::Resolver, [address]) => out.resolvers.push(
-                address
+            (Kind::Resolver, [address, proven]) => out.resolvers.push(Resolver {
+                address: address
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
-            ),
+                proven: (proven != "-").then(|| proven.clone()),
+            }),
             (Kind::Clock, [server]) if !server.is_empty() => {
                 out.clocks.push(server.clone());
             }
@@ -239,6 +251,67 @@ pub(super) fn certified_apart(
     ))
 }
 
+/// The certificate the world's resolvers answer over TLS with, and its key,
+/// written apart into `directory` from `certified` -- where any of
+/// `resolvers` proves a name; none where every one is asked in the clear.
+fn resolvers_certified(
+    resolvers: &[Resolver],
+    certified: &str,
+    directory: &Path,
+) -> Result<Option<(PathBuf, PathBuf)>, String> {
+    resolvers
+        .iter()
+        .any(|resolver| resolver.proven.is_some())
+        .then(|| certified_apart(directory, certified, "the world's resolvers"))
+        .transpose()
+}
+
+/// What runs the world's resolver at `address` in `namespace`: the daemon
+/// at `myself`, `serve-dns`, answering from the world's zone -- over TLS
+/// too, with the certificate and the key `tls` names, where given.
+fn resolver(
+    namespace: &str,
+    myself: &str,
+    address: Ipv4Addr,
+    tls: Option<&(PathBuf, PathBuf)>,
+) -> Vec<String> {
+    let mut argv: Vec<String> = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        myself,
+        "serve-dns",
+        &address.to_string(),
+        &zone(),
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    if let Some((certificate, key)) = tls {
+        argv.push(certificate.display().to_string());
+        argv.push(key.display().to_string());
+    }
+    argv
+}
+
+/// Where the world's `resolvers` answer, each address once, and whether
+/// over TLS too: where any of its lines has it prove a name -- the
+/// machine's own and a neighbour's may name one resolver both ways.
+fn answering_at(resolvers: &[Resolver]) -> Vec<(Ipv4Addr, bool)> {
+    let mut out: Vec<(Ipv4Addr, bool)> = Vec::new();
+    for resolver in resolvers {
+        let tls = resolver.proven.is_some();
+        match out
+            .iter_mut()
+            .find(|(address, _)| *address == resolver.address)
+        {
+            Some((_, over_tls)) => *over_tls |= tls,
+            None => out.push((resolver.address, tls)),
+        }
+    }
+    out
+}
+
 /// Where the world's `pages` are listened for: an address and a port each,
 /// one listener for every page at the same place.
 fn listened_at(
@@ -277,8 +350,15 @@ fn page_server(
 impl Prober {
     /// The world beyond the machine's way out, where the prober is its
     /// network: the resolvers the machine forwards to, answering on their
-    /// own addresses, which the machine reaches through the prober.
-    pub(super) fn worldly(&mut self, resolvers: &[Ipv4Addr]) -> Result<(), String> {
+    /// own addresses, which the machine reaches through the prober -- each
+    /// address once, over UDP and TCP, and over TLS too where any line of
+    /// the world has it prove a name, with the certificate the run's world
+    /// was handed, `certified`, which is for every such name.
+    pub(super) fn worldly(
+        &mut self,
+        resolvers: &[Resolver],
+        certified: &str,
+    ) -> Result<(), String> {
         let Some(namespace) = self
             .sides
             .iter()
@@ -290,29 +370,18 @@ impl Prober {
         else {
             return Ok(());
         };
-        for resolver in resolvers {
-            run(&[
-                "ip",
-                "-n",
+        let tls = resolvers_certified(resolvers, certified, &Path::new(RUN).join("resolvers"))?;
+        for (address, over_tls) in answering_at(resolvers) {
+            on_the_loopback(&namespace, address)?;
+            let argv = resolver(
                 &namespace,
-                "addr",
-                "add",
-                &format!("{resolver}/32"),
-                "dev",
-                "lo",
-            ])?;
+                &itself()?,
+                address,
+                tls.as_ref().filter(|_| over_tls),
+            );
             self.serving(
                 Service::Dns,
-                &[
-                    "ip",
-                    "netns",
-                    "exec",
-                    &namespace,
-                    &itself()?,
-                    "serve-dns",
-                    &resolver.to_string(),
-                    &zone(),
-                ],
+                &argv.iter().map(String::as_str).collect::<Vec<_>>(),
             )?;
         }
         Ok(())
@@ -657,6 +726,95 @@ mod tests {
     }
 
     #[test]
+    fn each_resolver_answers_once_and_over_tls_where_any_line_has_it_prove_a_name() {
+        // The machine's own Quad9 over TLS, a neighbour's line for the same
+        // address in the clear, and a resolver asked in the clear alone.
+        let resolver = |address: [u8; 4], proven: Option<&str>| super::Resolver {
+            address: Ipv4Addr::from(address),
+            proven: proven.map(str::to_owned),
+        };
+        assert_eq!(
+            super::answering_at(&[
+                resolver([9, 9, 9, 9], None),
+                resolver([192, 0, 2, 53], None),
+                resolver([9, 9, 9, 9], Some("dns.quad9.net")),
+                resolver([149, 112, 112, 112], Some("dns.quad9.net")),
+            ]),
+            [
+                (Ipv4Addr::new(9, 9, 9, 9), true),
+                (Ipv4Addr::new(192, 0, 2, 53), false),
+                (Ipv4Addr::new(149, 112, 112, 112), true),
+            ]
+        );
+        assert_eq!(super::answering_at(&[]), []);
+    }
+
+    #[test]
+    fn a_resolver_is_served_over_tls_with_the_world_s_certificate_where_one_proves_a_name() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-resolvers-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path().join("resolvers");
+        let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
+                         -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
+        let resolver = |proven: Option<&str>| super::Resolver {
+            address: Ipv4Addr::new(9, 9, 9, 9),
+            proven: proven.map(str::to_owned),
+        };
+        // Every resolver in the clear: no certificate written, none named.
+        assert_eq!(
+            super::resolvers_certified(&[resolver(None)], certified, &directory),
+            Ok(None)
+        );
+        assert!(!directory.exists(), "nothing written");
+        // One proving a name: the certificate and key apart, for root alone.
+        let tls = super::resolvers_certified(
+            &[resolver(None), resolver(Some("dns.quad9.net"))],
+            certified,
+            &directory,
+        )
+        .expect("written")
+        .expect("over TLS");
+        assert_eq!(
+            tls,
+            (directory.join("certificate.pem"), directory.join("key.pem"))
+        );
+        assert_eq!(
+            super::resolvers_certified(&[resolver(Some("dns.quad9.net"))], "", &directory),
+            Err("the world's resolvers was handed no certificate and key".to_owned())
+        );
+        // And the daemon run in the namespace: over TLS with both files, or
+        // in the clear without.
+        let zone = super::zone();
+        let served = |tls| {
+            super::resolver(
+                "world0",
+                "/usr/lib/atomos/atomos-testd",
+                Ipv4Addr::new(9, 9, 9, 9),
+                tls,
+            )
+        };
+        let plain = [
+            "ip",
+            "netns",
+            "exec",
+            "world0",
+            "/usr/lib/atomos/atomos-testd",
+            "serve-dns",
+            "9.9.9.9",
+            &zone,
+        ];
+        assert_eq!(served(None), plain);
+        let certificate = tls.0.display().to_string();
+        let key = tls.1.display().to_string();
+        assert_eq!(
+            served(Some(&tls)),
+            [&plain[..], &[certificate.as_str(), key.as_str()]].concat()
+        );
+    }
+
+    #[test]
     fn a_certificate_and_its_key_are_written_apart_for_root_alone() {
         use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
@@ -693,7 +851,7 @@ mod tests {
         // The lines of docs/boot/testd.md, as they are written there.
         assert_eq!(
             super::world(
-                "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
+                "resolver\t9.9.9.9\tdns.quad9.net\nresolver\t149.112.112.112\t-\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  page\tstatus.example.net\t443\t/health\t200\tall well\n\
                  mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\t536870912\n\
@@ -705,7 +863,16 @@ mod tests {
             )
             .expect("read"),
             super::Beyond {
-                resolvers: vec![Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
+                resolvers: vec![
+                    super::Resolver {
+                        address: Ipv4Addr::new(9, 9, 9, 9),
+                        proven: Some("dns.quad9.net".to_owned()),
+                    },
+                    super::Resolver {
+                        address: Ipv4Addr::new(149, 112, 112, 112),
+                        proven: None,
+                    },
+                ],
                 clocks: vec!["ptbtime1.ptb.de".to_owned(), "10.0.0.123".to_owned()],
                 pages: vec![crate::page::Stood {
                     host: "status.example.net".to_owned(),
@@ -735,7 +902,11 @@ mod tests {
              keys, is the prober's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
-        assert!(super::world("resolver\tnine").is_err());
+        assert!(super::world("resolver\tnine\t-").is_err());
+        assert!(
+            super::world("resolver\t9.9.9.9").is_err(),
+            "a resolver is its address and the name it proves"
+        );
         assert!(super::world("clock").is_err());
         assert!(super::world("clock\t").is_err());
         assert!(super::world("gateway\tuplink\trouter").is_err());
@@ -772,7 +943,7 @@ mod tests {
         // format is one this test is told of, and the prober with it.
         for kind in Kind::ALL {
             let fields: &[&str] = match kind {
-                Kind::Resolver => &["192.0.2.53"],
+                Kind::Resolver => &["192.0.2.53", "dns.example.net"],
                 Kind::Clock => &["ptbtime1.ptb.de"],
                 Kind::Page => &["status.example.net", "443", "/health", "200", "all well"],
                 Kind::Tunnel => &["vpn", "10.99.0.1/24", "51820", "-"],

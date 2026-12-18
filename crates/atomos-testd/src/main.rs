@@ -18,9 +18,9 @@
 //! elsewhere -- a port from a network, traffic between two -- it asks from
 //! there. To be the network a machine joins and what a probe reaches, it runs
 //! itself again inside a network namespace, as `serve-dhcp` and `listen`; to
-//! be the world's resolvers, as `serve-dns`; and to be the provider the
-//! machine keeps its domain with, as `serve-update` and, behind socat's TLS,
-//! `serve-provider` ([`provider`]); and to be the server of a page the
+//! be the world's resolvers, over UDP, TCP and TLS, as `serve-dns` ([`dns`]);
+//! and to be the provider the machine keeps its domain with, as
+//! `serve-update` and, behind socat's TLS, `serve-provider` ([`provider`]); and to be the server of a page the
 //! project's tests ask the machine for, behind socat's TLS again, as
 //! `serve-page` ([`page`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
@@ -516,24 +516,38 @@ fn updating(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `serve-dns <address>`.
+/// `serve-dns <address> <zone> [<certificate> <key>]`: over TLS too where
+/// the world's certificate and its key are named.
 fn answering(arguments: &[String]) -> ExitCode {
-    let (Some(address), Some(zone)) = (
-        arguments.first().and_then(|address| address.parse().ok()),
-        arguments
-            .get(1)
-            .and_then(|file| std::fs::read_to_string(file).ok()),
-    ) else {
-        eprintln!("serve-dns <address> <the world's zone>");
+    let Some((address, zone, certified)) = answering_told(arguments) else {
+        eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");
         return ExitCode::FAILURE;
     };
-    match dns::serve(address, &zone) {
+    match dns::serve(address, &zone, certified) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("serve-dns: {why}");
             ExitCode::FAILURE
         }
     }
+}
+
+/// The world's certificate's file and its key's, where a resolver is told
+/// to answer over TLS.
+type Certified<'a> = Option<(&'a std::path::Path, &'a std::path::Path)>;
+
+/// What `serve-dns` is told: the address, the world's zone as its file
+/// holds it, and the certificate's and the key's files, where both are
+/// named -- or none, for arguments that are not these.
+fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, Certified<'_>)> {
+    let certified = match arguments.get(2..).unwrap_or_default() {
+        [] => None,
+        [certificate, key] => Some((std::path::Path::new(certificate), std::path::Path::new(key))),
+        _ => return None,
+    };
+    let address = arguments.first()?.parse().ok()?;
+    let zone = std::fs::read_to_string(arguments.get(1)?).ok()?;
+    Some((address, zone, certified))
 }
 
 #[cfg(test)]
@@ -725,6 +739,73 @@ mod tests {
         // A claims file, or none, is the daemon's own run.
         assert!(super::subcommand(&arguments(&["atomos-testd", "/claims"])).is_none());
         assert!(super::subcommand(&arguments(&["atomos-testd"])).is_none());
+    }
+
+    #[test]
+    fn the_world_s_resolver_is_told_its_certificate_and_key_together_or_neither() {
+        // The address and the zone, and the certificate's and key's paths.
+        type Told = Option<(String, String, Option<(String, String)>)>;
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-serve-dns-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let zone = temporary.path().join("zone");
+        std::fs::write(&zone, ". 6 3600 00\n").expect("written");
+        let zone = zone.to_string_lossy().into_owned();
+        let told = |words: &[&str]| -> Told {
+            let arguments: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+            super::answering_told(&arguments).map(|(address, zone, certified)| {
+                (
+                    address.to_string(),
+                    zone,
+                    certified.map(|(certificate, key)| {
+                        (certificate.display().to_string(), key.display().to_string())
+                    }),
+                )
+            })
+        };
+        // In the clear, and over TLS with both files named.
+        assert_eq!(
+            told(&["9.9.9.9", &zone]),
+            Some(("9.9.9.9".to_owned(), ". 6 3600 00\n".to_owned(), None))
+        );
+        assert_eq!(
+            told(&["9.9.9.9", &zone, "/run/c.pem", "/run/k.pem"]),
+            Some((
+                "9.9.9.9".to_owned(),
+                ". 6 3600 00\n".to_owned(),
+                Some(("/run/c.pem".to_owned(), "/run/k.pem".to_owned()))
+            ))
+        );
+        // A certificate without its key, a word too many, no address, an
+        // unreadable zone: none of them what it is told.
+        for words in [
+            &["9.9.9.9", &zone, "/run/c.pem"][..],
+            &["9.9.9.9", &zone, "/run/c.pem", "/run/k.pem", "more"],
+            &["nine", &zone],
+            &["9.9.9.9", "/nonexistent/zone"],
+            &["9.9.9.9"],
+        ] {
+            assert_eq!(told(words), None, "{words:?}");
+        }
+        // And told it, but unable to read the certificate: a failure.
+        let exit = |code: std::process::ExitCode| format!("{code:?}");
+        let arguments: Vec<String> = [
+            "atomos-testd",
+            "serve-dns",
+            "192.0.2.1",
+            &zone,
+            "/nonexistent/c.pem",
+            "/nonexistent/k.pem",
+        ]
+        .iter()
+        .map(|word| (*word).to_owned())
+        .collect();
+        assert_eq!(
+            super::subcommand(&arguments).map(exit),
+            Some(exit(std::process::ExitCode::FAILURE))
+        );
     }
 
     #[test]

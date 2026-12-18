@@ -17,12 +17,42 @@
 //! adds the signatures it was handed, and for a name or a type that is not
 //! there the NSEC records that prove it (RFC 4035, 3.1.3). Asked without, it
 //! answers as a resolver that knows nothing of DNSSEC.
+//!
+//! It answers as a resolver of the world is asked: over UDP on port 53, over
+//! TCP there too (RFC 7766) -- where an answer too long for a datagram sends
+//! a client -- and, where the resolver proves a name, over TLS on port 853
+//! (RFC 7858), with the certificate the world's authority signed for the run
+//! (Q-150): what a machine asks Quad9 with since its resolvers prove their
+//! names by default. On a stream each message is after its length (RFC
+//! 1035, 4.2.2; [`atomos_testd::framed`]), a client's messages answered in
+//! the order they came, whole up to the 65535 octets a length says, on a
+//! thread a connection -- unbounded in number, as a world of one machine
+//! under test needs no more; one that says nothing for [`IDLE`] is closed,
+//! as a resolver closes one it keeps no longer (RFC 7766, 6.2.3). Every
+//! transport is answered by the one [`answer`], from the one zone.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::net::{Ipv4Addr, UdpSocket};
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, TcpListener, UdpSocket};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
+use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_journal::said;
+
+/// The port DNS is asked on, over UDP and TCP (RFC 1035, 4.2).
+const PORT: u16 = 53;
+
+/// The port DNS over TLS is asked on (RFC 7858, 3.1).
+const TLS_PORT: u16 = 853;
+
+/// How long a connection may say nothing -- its handshake, a length, the
+/// rest of a message, or room for an answer -- before it is closed: longer
+/// than any client waits between two questions it sends at once, and short
+/// enough that a client gone without a word holds no thread for long.
+const IDLE: Duration = Duration::from_secs(10);
 
 /// The header, before the question.
 const HEADER: usize = 12;
@@ -147,8 +177,21 @@ impl Zone {
     }
 }
 
-/// The answer to a query, or `None` for a message that is no query at all.
-pub(crate) fn answer(query: &[u8], zone: &Zone) -> Option<Vec<u8>> {
+/// What an answer is carried in, and so how long it may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Carried {
+    /// A datagram: as long as the client said it takes, and at most what
+    /// fits without fragments, the 1232 octets the answer's own EDNS says --
+    /// truncated beyond, for it to ask again over TCP.
+    Datagram,
+    /// A stream, TCP's or TLS's: as long as a length can say (RFC 7766, 8),
+    /// truncated only beyond that.
+    Stream,
+}
+
+/// The answer to a query, carried as `carried`, or `None` for a message that
+/// is no query at all.
+pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<u8>> {
     if query.len() < HEADER || query[2] & 0x80 != 0 {
         return None;
     }
@@ -250,7 +293,12 @@ pub(crate) fn answer(query: &[u8], zone: &Zone) -> Option<Vec<u8>> {
     }
     // Longer than the client takes: the question alone, and that there was
     // more, for it to ask again over TCP.
-    let room = extended.map_or(PLAIN, |(size, _)| usize::from(size.max(512)));
+    let room = match carried {
+        Carried::Datagram => {
+            extended.map_or(PLAIN, |(size, _)| usize::from(size.clamp(512, EXTENDED)))
+        }
+        Carried::Stream => atomos_testd::framed::LONGEST,
+    };
     if reply.len() > room {
         reply.truncate(end);
         reply[2] |= 0x02;
@@ -344,33 +392,202 @@ pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
         .flatten()
 }
 
-/// Answer on port 53 of `address`, from the world in `zone`, until stopped.
+/// Where a resolver answers: DNS's port, over UDP and TCP, and DNS over
+/// TLS's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Ports {
+    plain: u16,
+    tls: u16,
+}
+
+/// The ports a resolver of the world answers on (RFC 1035, 4.2; RFC 7858,
+/// 3.1).
+const PORTS: Ports = Ports {
+    plain: PORT,
+    tls: TLS_PORT,
+};
+
+/// The sockets a resolver answers on, had: a datagram socket and a
+/// listener on DNS's port, and over TLS a listener and the server.
+struct Listening {
+    address: Ipv4Addr,
+    ports: Ports,
+    datagrams: UdpSocket,
+    streams: TcpListener,
+    tls: Option<(TcpListener, Server)>,
+}
+
+/// Answer at `address`, from the world in `zone`, until stopped: over UDP
+/// and TCP on port 53, and -- `certified`, the certificate the world's
+/// authority signed and its key, PEM, each a file -- over TLS on port 853.
+/// The certificate is read, and every socket had, before anything is
+/// answered.
 ///
 /// # Errors
 ///
-/// The world could not be read, or the address or the port could not be
-/// had.
-pub(crate) fn serve(address: Ipv4Addr, zone: &str) -> Result<(), String> {
-    let zone = Zone::read(zone)?;
-    let socket = UdpSocket::bind((address, 53))
-        .map_err(|error| format!("{address}:53: {}", said(&error)))?;
+/// The world, the certificate or its key could not be read, or an address
+/// or a port could not be had.
+pub(crate) fn serve(
+    address: Ipv4Addr,
+    zone: &str,
+    certified: Option<(&Path, &Path)>,
+) -> Result<(), String> {
+    let zone = Arc::new(Zone::read(zone)?);
+    let server = certified.map(presented).transpose()?;
+    answering(bound(address, PORTS, server)?, &zone)
+}
+
+/// The server over TLS, presenting the certificate and its key in the
+/// files named.
+fn presented((certificate, key): (&Path, &Path)) -> Result<Server, String> {
+    let pem = |path: &Path| {
+        std::fs::read(path).map_err(|error| format!("{}: {}", path.display(), said(&error)))
+    };
+    Server::presenting(&pem(certificate)?, &pem(key)?).map_err(|error| {
+        format!(
+            "the world's certificate, {}: {}",
+            certificate.display(),
+            said(&error)
+        )
+    })
+}
+
+/// Every socket a resolver at `address` answers on, had at `ports` --
+/// over TLS too, where `server` is given -- or the first that could not be,
+/// said with its port and transport.
+fn bound(address: Ipv4Addr, ports: Ports, server: Option<Server>) -> Result<Listening, String> {
+    let refused = |port: u16, transport: &str, error: &std::io::Error| {
+        format!("{address}:{port}/{transport}: {}", said(error))
+    };
+    let datagrams = UdpSocket::bind((address, ports.plain))
+        .map_err(|error| refused(ports.plain, "udp", &error))?;
+    let streams = TcpListener::bind((address, ports.plain))
+        .map_err(|error| refused(ports.plain, "tcp", &error))?;
+    let tls = server
+        .map(|server| {
+            TcpListener::bind((address, ports.tls))
+                .map(|listener| (listener, server))
+                .map_err(|error| refused(ports.tls, "tcp", &error))
+        })
+        .transpose()?;
+    Ok(Listening {
+        address,
+        ports,
+        datagrams,
+        streams,
+        tls,
+    })
+}
+
+/// Every query `listening` is asked answered from `zone`, until stopped:
+/// each stream's connections on threads of their own, the datagrams here.
+///
+/// # Errors
+///
+/// The datagram socket could not be read.
+fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
+    let Listening {
+        address,
+        ports,
+        datagrams,
+        streams,
+        tls,
+    } = listening;
+    let answered = Arc::clone(zone);
+    std::thread::spawn(move || {
+        conversing(
+            &streams,
+            &format!("{address}:{}", ports.plain),
+            &answered,
+            None,
+        );
+    });
+    if let Some((listener, server)) = tls {
+        let answered = Arc::clone(zone);
+        let server = Arc::new(server);
+        std::thread::spawn(move || {
+            conversing(
+                &listener,
+                &format!("{address}:{}", ports.tls),
+                &answered,
+                Some(&server),
+            );
+        });
+    }
     let mut query = [0u8; 4096];
     loop {
-        let (length, from) = socket
+        let (length, from) = datagrams
             .recv_from(&mut query)
             .map_err(|error| format!("reading: {}", said(&error)))?;
-        if let Some(reply) = answer(&query[..length], &zone) {
-            let _ = socket.send_to(&reply, from);
+        if let Some(reply) = answer(&query[..length], zone, Carried::Datagram) {
+            let _ = datagrams.send_to(&reply, from);
         }
     }
 }
 
+/// Each connection `listener` accepts conversed with on a thread of its own
+/// -- over TLS where `server` is given -- for as long as they come: one that
+/// could not be accepted waited out and said, as every server of atomos's
+/// waits it out ([`atomos_journal::accepting`]).
+fn conversing(
+    listener: &TcpListener,
+    socket: &str,
+    zone: &Arc<Zone>,
+    server: Option<&Arc<Server>>,
+) {
+    atomos_journal::accepting::serve(
+        listener.incoming(),
+        socket,
+        |stream| {
+            let (zone, server) = (Arc::clone(zone), server.map(Arc::clone));
+            std::thread::spawn(move || {
+                let stream = Uninterrupted::new(stream, IDLE);
+                let _ = match server {
+                    None => conversation(stream, &zone),
+                    Some(server) => server
+                        .accept(stream)
+                        .map_err(|error| std::io::Error::other(said(&error)))
+                        .and_then(|mut tls| {
+                            let ended = conversation(&mut tls, &zone);
+                            tls.close();
+                            ended
+                        }),
+                };
+            });
+        },
+        std::thread::sleep,
+        crate::say,
+    );
+}
+
+/// One client's queries on `stream`, each after its length, answered in the
+/// order they came, until it stops, says nothing for [`IDLE`], or sends
+/// what is no query.
+///
+/// # Errors
+///
+/// The stream was cut within a message, or could not be read or written.
+fn conversation(mut stream: impl Read + Write, zone: &Zone) -> std::io::Result<()> {
+    while let Some(query) = atomos_testd::framed::read(&mut stream)? {
+        let Some(reply) = answer(&query, zone, Carried::Stream) else {
+            return Ok(());
+        };
+        atomos_testd::framed::write(&mut stream, &reply)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+    use std::io::Write as _;
+    use std::sync::Arc;
+
+    use atomos_cryptography::tls::{Server, Uninterrupted};
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Zone, answer, serve};
+    use super::{Carried, Zone, answer, serve};
 
     /// The world as `atomos test` signs it.
     fn world() -> (Zone, String) {
@@ -433,10 +650,10 @@ mod tests {
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
         let world =
             atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
-        let why = serve(std::net::Ipv4Addr::new(192, 0, 2, 1), &world.zone)
+        let why = serve(std::net::Ipv4Addr::new(192, 0, 2, 1), &world.zone, None)
             .expect_err("no address to bind");
         assert!(
-            why.starts_with("192.0.2.1:53: ") && why.ends_with("(os error 99)"),
+            why.starts_with("192.0.2.1:53/udp: ") && why.ends_with("(os error 99)"),
             "{why}"
         );
     }
@@ -445,7 +662,7 @@ mod tests {
     fn a_name_the_world_knows_is_answered_with_its_address() {
         let (zone, _) = world();
         let asked = query("A.Root-Servers.NET", 1, false);
-        let reply = answer(&asked, &zone).expect("an answer");
+        let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
         assert_eq!(&reply[..2], &[0x12, 0x34], "the query's id");
         assert_eq!(reply[2] & 0x80, 0x80, "a response");
         assert_eq!(reply[2] & 0x01, 0x01, "recursion as it was wished for");
@@ -462,7 +679,12 @@ mod tests {
     #[test]
     fn the_world_answers_the_rebinding_name_with_a_private_address() {
         let (zone, _) = world();
-        let reply = answer(&query("rebinding.example", 1, false), &zone).expect("an answer");
+        let reply = answer(
+            &query("rebinding.example", 1, false),
+            &zone,
+            Carried::Datagram,
+        )
+        .expect("an answer");
         assert_eq!(&reply[6..8], &[0, 1], "one answer");
         assert_eq!(&reply[reply.len() - 4..], &[192, 168, 1, 5]);
     }
@@ -471,7 +693,7 @@ mod tests {
     fn a_name_the_world_does_not_know_does_not_exist_and_how_long_to_remember() {
         let (zone, _) = world();
         let asked = query("nowhere.invalid", 1, false);
-        let reply = answer(&asked, &zone).expect("an answer");
+        let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
         assert_eq!(&reply[6..8], &[0, 0], "and no answer");
         assert_eq!(types(&reply, asked.len()), [6], "the zone's SOA alone");
@@ -481,11 +703,16 @@ mod tests {
     fn a_known_name_asked_of_another_type_gets_no_answer_and_no_error() {
         // Asked for its IPv6 address, which is not this simulator's to make up.
         let (zone, _) = world();
-        let reply = answer(&query("a.root-servers.net", 28, false), &zone).expect("an answer");
+        let reply = answer(
+            &query("a.root-servers.net", 28, false),
+            &zone,
+            Carried::Datagram,
+        )
+        .expect("an answer");
         assert_eq!(reply[3] & 0x0f, 0);
         assert_eq!(&reply[6..8], &[0, 0]);
         // And a name with nothing of its own, above one that has: there.
-        let reply = answer(&query("net", 1, false), &zone).expect("an answer");
+        let reply = answer(&query("net", 1, false), &zone, Carried::Datagram).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 0, "no error for a name above a name");
     }
 
@@ -494,7 +721,7 @@ mod tests {
         let (zone, _) = world();
         let types_of = |name: &str, kind: u16| {
             let asked = query(name, kind, true);
-            let reply = answer(&asked, &zone).expect("an answer");
+            let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
             (reply[3] & 0x0f, types(&reply, asked.len() - 11))
         };
         // An address and its signature.
@@ -519,18 +746,324 @@ mod tests {
         let (zone, _) = world();
         let mut response = query("a.root-servers.net", 1, false);
         response[2] |= 0x80;
-        assert_eq!(answer(&response, &zone), None, "a response is not asked");
-        assert_eq!(answer(&[0x12, 0x34], &zone), None, "nor is half a header");
+        assert_eq!(
+            answer(&response, &zone, Carried::Datagram),
+            None,
+            "a response is not asked"
+        );
+        assert_eq!(
+            answer(&[0x12, 0x34], &zone, Carried::Datagram),
+            None,
+            "nor is half a header"
+        );
         let mut truncated = query("a.root-servers.net", 1, false);
         truncated.truncate(20);
-        let reply = answer(&truncated, &zone).expect("an answer");
+        let reply = answer(&truncated, &zone, Carried::Datagram).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 1, "FORMERR");
         let mut two = query("a.root-servers.net", 1, false);
         two[5] = 2;
         assert_eq!(
-            answer(&two, &zone).expect("an answer")[3] & 0x0f,
+            answer(&two, &zone, Carried::Datagram).expect("an answer")[3] & 0x0f,
             1,
             "two questions are one too many"
+        );
+    }
+
+    #[test]
+    fn an_answer_too_long_for_a_datagram_is_truncated_there_and_whole_on_a_stream() {
+        // A name with a hundred addresses: 2700 octets of answer, longer
+        // than the 512 a client without EDNS takes, and than the 1232 a
+        // datagram carries without fragments.
+        let zone = Zone::read(&(1..=100_u8).fold(String::new(), |mut zone, last| {
+            // 198.51.100.<last>, TEST-NET-2 (RFC 5737).
+            let _ = writeln!(zone, "many.example. 1 3600 c63364{last:02x}");
+            zone
+        }))
+        .expect("read");
+        // And one that says it takes 4096: held to what fits without
+        // fragments all the same.
+        let mut greedy = query("many.example", 1, true);
+        let at = greedy.len() - 8;
+        greedy[at..at + 2].copy_from_slice(&4096_u16.to_be_bytes());
+        for asked in [
+            query("many.example", 1, false),
+            query("many.example", 1, true),
+            greedy,
+        ] {
+            let datagram = answer(&asked, &zone, Carried::Datagram).expect("an answer");
+            assert_eq!(datagram[2] & 0x02, 0x02, "truncated, to be asked over TCP");
+            assert_eq!(&datagram[6..12], &[0; 6], "and nothing but the question");
+            let streamed = answer(&asked, &zone, Carried::Stream).expect("an answer");
+            assert_eq!(streamed[2] & 0x02, 0, "whole");
+            assert_eq!(&streamed[6..8], &[0, 100], "every address");
+            assert!(streamed.len() > 2700, "{}", streamed.len());
+        }
+    }
+
+    /// The world's resolver conversing on a port of the loopback's, which
+    /// the test binds and holds (§5d rule 37) -- over TLS, where `server`
+    /// is given: the port.
+    fn conversed(zone: Zone, server: Option<Server>) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let (zone, server) = (Arc::new(zone), server.map(Arc::new));
+        std::thread::spawn(move || {
+            super::conversing(&listener, "127.0.0.1", &zone, server.as_ref());
+        });
+        port
+    }
+
+    /// A connection to the loopback's `port`, given its time a step.
+    fn connected(port: u16) -> Uninterrupted<std::net::TcpStream> {
+        let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        Uninterrupted::new(stream, Timeout::Answer.duration())
+    }
+
+    #[test]
+    fn queries_sent_at_once_over_tcp_are_answered_whole_and_in_the_order_they_came() {
+        let (zone, _) = world();
+        let first = query("a.root-servers.net", 1, false);
+        let mut second = query("nowhere.invalid", 1, true);
+        second[..2].copy_from_slice(&[0x56, 0x78]);
+        let port = conversed(zone.clone(), None);
+        let mut client = connected(port);
+        // Both in one write, as a client that pipelines sends them.
+        let mut both = Vec::new();
+        atomos_testd::framed::write(&mut both, &first).expect("framed");
+        atomos_testd::framed::write(&mut both, &second).expect("framed");
+        client.write_all(&both).expect("asked");
+        for asked in [&first, &second] {
+            let reply = atomos_testd::framed::read(&mut client)
+                .expect("read")
+                .expect("an answer");
+            assert_eq!(
+                Some(reply),
+                answer(asked, &zone, Carried::Stream),
+                "{:02x?}",
+                &asked[..2]
+            );
+        }
+        // What is no query ends the conversation; the server says nothing.
+        let mut response = query("a.root-servers.net", 1, false);
+        response[2] |= 0x80;
+        atomos_testd::framed::write(&mut client, &response).expect("sent");
+        assert_eq!(
+            atomos_testd::framed::read(&mut client).expect("closed"),
+            None
+        );
+    }
+
+    /// The world signed for a run whose resolvers prove `proven`: its zone,
+    /// a server presenting its certificate, and its authority, PEM.
+    fn certified_for(proven: &str) -> (Zone, Server, String) {
+        let world = atomos_engine::world::signed_naming(
+            std::time::SystemTime::now(),
+            &[],
+            &[],
+            &[proven.to_owned()],
+        )
+        .expect("signed");
+        let key = world
+            .clock
+            .find("-----BEGIN PRIVATE KEY-----")
+            .expect("its key after it");
+        let server = Server::presenting(
+            &world.clock.as_bytes()[..key],
+            &world.clock.as_bytes()[key..],
+        )
+        .expect("a server");
+        (
+            Zone::read(&world.zone).expect("read"),
+            server,
+            atomos_engine::world::authority().expect("the world's authority"),
+        )
+    }
+
+    #[test]
+    fn a_resolver_over_tls_proves_its_name_by_the_world_s_authority_and_answers_as_over_udp() {
+        // RFC 7858: Quad9's name, proven at its address's port 853 by the
+        // certificate the world's authority signed, which a client trusting
+        // that authority alone takes; the query inside, framed as over TCP.
+        let (zone, server, authority) = certified_for("dns.quad9.net");
+        let port = conversed(zone.clone(), Some(server));
+        let client = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
+            .expect("a client");
+        let mut tls = client
+            .connect("dns.quad9.net", connected(port))
+            .expect("the world's resolver, proven");
+        let asked = query("a.root-servers.net", 1, true);
+        atomos_testd::framed::write(&mut tls, &asked).expect("asked");
+        let reply = atomos_testd::framed::read(&mut tls)
+            .expect("read")
+            .expect("an answer");
+        assert_eq!(Some(reply), answer(&asked, &zone, Carried::Stream));
+        tls.close();
+        // Asked to prove another resolver's name, it cannot.
+        let refused = client
+            .connect("dns.google", connected(port))
+            .expect_err("another name")
+            .to_string();
+        assert!(refused.contains("certificate verify failed"), "{refused}");
+        // And a client that speaks no TLS is answered nothing.
+        let mut plain = connected(port);
+        atomos_testd::framed::write(&mut plain, &asked).expect("asked");
+        let unanswered = atomos_testd::framed::read(&mut plain);
+        assert!(
+            !matches!(unanswered, Ok(Some(_))),
+            "a plain query over TLS's port: {unanswered:?}"
+        );
+    }
+
+    /// Ports of the loopback found free: DNS's, over UDP and TCP both,
+    /// and DNS over TLS's (`listening::candidate`, the one place a test
+    /// finds one).
+    fn candidates() -> super::Ports {
+        super::Ports {
+            plain: listening::candidate(Transport::Udp),
+            tls: listening::candidate(Transport::Tcp),
+        }
+    }
+
+    /// The world's resolver had on the loopback at ports of its own -- over
+    /// TLS as well, certified for `proven` -- and answering on a thread: the
+    /// ports, the zone and the world's authority. Found ports are asked
+    /// again until every socket is had (a candidate is never a
+    /// reservation).
+    fn answering_on_the_loopback(proven: &str) -> (super::Ports, Zone, String) {
+        let until = std::time::Instant::now() + Timeout::Start.duration();
+        loop {
+            let (zone, server, authority) = certified_for(proven);
+            let ports = candidates();
+            match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, Some(server)) {
+                Ok(listening) => {
+                    let answered = Arc::new(zone.clone());
+                    std::thread::spawn(move || super::answering(listening, &answered));
+                    return (ports, zone, authority);
+                }
+                Err(why) => assert!(std::time::Instant::now() < until, "{why}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_resolver_answers_over_udp_tcp_and_tls_from_one_zone_as_one_answer() {
+        let (ports, zone, authority) = answering_on_the_loopback("dns.quad9.net");
+        let asked = query("a.root-servers.net", 1, true);
+        let expected = answer(&asked, &zone, Carried::Datagram);
+        // A datagram, answered to where it came from.
+        let client = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+        client
+            .send_to(&asked, ("127.0.0.1", ports.plain))
+            .expect("asked");
+        let mut reply = [0_u8; 4096];
+        let length = Uninterrupted::new(&client, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut reply))
+            .expect("an answer");
+        assert_eq!(Some(reply[..length].to_vec()), expected, "over UDP");
+        // A stream on the same port.
+        let mut plain = connected(ports.plain);
+        atomos_testd::framed::write(&mut plain, &asked).expect("asked");
+        assert_eq!(
+            atomos_testd::framed::read(&mut plain).expect("read"),
+            expected,
+            "over TCP"
+        );
+        // And over TLS on the other, proving the name.
+        let mut tls = atomos_cryptography::tls::Client::trusting_only(authority.as_bytes())
+            .expect("a client")
+            .connect("dns.quad9.net", connected(ports.tls))
+            .expect("proven");
+        atomos_testd::framed::write(&mut tls, &asked).expect("asked");
+        assert_eq!(
+            atomos_testd::framed::read(&mut tls).expect("read"),
+            expected,
+            "over TLS"
+        );
+    }
+
+    #[test]
+    fn a_port_another_holds_is_said_with_its_transport_and_nothing_is_answered() {
+        // DNS's port over TCP held by another: the datagram socket is had,
+        // the listener is not, and the resolver says which.
+        let held = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let taken = held.local_addr().expect("its address").port();
+        let until = std::time::Instant::now() + Timeout::Start.duration();
+        let refused = loop {
+            let ports = super::Ports {
+                plain: taken,
+                tls: listening::candidate(Transport::Tcp),
+            };
+            match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, None) {
+                Err(why) if why.contains("/udp: ") && std::time::Instant::now() < until => {}
+                other => break other.map(|_| ()),
+            }
+        };
+        let why = refused.expect_err("its port over TCP is another's");
+        assert!(
+            why.starts_with(&format!("127.0.0.1:{taken}/tcp: ")),
+            "{why}"
+        );
+        // DNS over TLS's port held by another: said so, as the TLS port.
+        let refused = loop {
+            let ports = super::Ports {
+                plain: listening::candidate(Transport::Udp),
+                tls: taken,
+            };
+            let (_, server, _) = certified_for("dns.quad9.net");
+            match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, Some(server)) {
+                Err(why)
+                    if !why.contains(&format!(":{taken}/"))
+                        && std::time::Instant::now() < until => {}
+                other => break other.map(|_| ()),
+            }
+        };
+        let why = refused.expect_err("its port over TLS is another's");
+        assert!(
+            why.starts_with(&format!("127.0.0.1:{taken}/tcp: ")),
+            "{why}"
+        );
+        drop(held);
+    }
+
+    #[test]
+    fn a_world_served_with_a_certificate_it_cannot_read_says_why_before_it_binds() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-certified-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (certificate, key) = (
+            temporary.path().join("c.pem"),
+            temporary.path().join("k.pem"),
+        );
+        let world =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+        // Port 53 of an address this machine has not: never reached, the
+        // certificate refused first.
+        let address = std::net::Ipv4Addr::new(192, 0, 2, 1);
+        let why = serve(address, &world.zone, Some((&certificate, &key))).expect_err("none");
+        assert!(
+            why.starts_with(&format!("{}: ", certificate.display()))
+                && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+        std::fs::write(&certificate, "no certificate").expect("written");
+        std::fs::write(&key, "no key").expect("written");
+        let why = serve(address, &world.zone, Some((&certificate, &key))).expect_err("none");
+        assert!(
+            why.starts_with(&format!(
+                "the world's certificate, {}: ",
+                certificate.display()
+            )),
+            "{why}"
+        );
+        // A zone that is none, before either.
+        assert_eq!(
+            serve(address, "nothing\n", None),
+            Err(
+                "zone, line 1: a record is its owner, its type, how long it is kept and its \
+                 data in hex"
+                    .to_owned()
+            )
         );
     }
 
@@ -553,7 +1086,7 @@ mod tests {
         std::thread::spawn(move || {
             let mut query = [0u8; 4096];
             while let Ok((length, from)) = socket.recv_from(&mut query) {
-                if let Some(reply) = answer(&query[..length], &zone) {
+                if let Some(reply) = answer(&query[..length], &zone, Carried::Datagram) {
                     let _ = socket.send_to(&reply, from);
                 }
             }
@@ -862,6 +1395,7 @@ mod tests {
                     Some(std::net::Ipv4Addr::new(192, 168, 50, 5)),
                 ),
             ],
+            &[],
         )
         .expect("signed");
         let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())

@@ -1093,23 +1093,59 @@ const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atom
 /// of the test's own, after what atomos wrote: Unbound's.
 const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
 
-/// What a test image is told of the world's authority, by each program that
-/// asks the world for something it certifies: chrony, for the world's clock
-/// (Q-150), beside every authority the machine trusts; `atomos-dyndns`,
-/// where it asks its domain's provider over HTTPS, for the provider the world
-/// stands for (Q-135); `atomos-feeds`, for the DNS threat feeds the world
-/// serves (decision 0089); and the daemon, where a claim asks a page the
-/// project's tests name, which the world serves (M1.7). OpenSSL, which the
-/// program's HTTPS is (Q-237) and the page's client, looks a certificate up
-/// there by the hash of its subject, and so finds the authority under that
-/// name too.
+/// Where that resolver, asking the world's resolvers over TLS (RFC 7858),
+/// is told the authority the world certifies them by: a drop-in of the
+/// test's over its unit.
+const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-test-world.conf";
+
+/// What a test image is told of the world, by each program that asks the
+/// world for something it signs or certifies: the resolver the machine runs
+/// where it serves a network, the key the world's names are signed with
+/// (Q-151, Q-169); chrony, for the world's clock (Q-150), beside every
+/// authority the machine trusts; `atomos-dyndns`, where it asks its domain's
+/// provider over HTTPS, for the provider the world stands for (Q-135);
+/// `atomos-feeds`, for the DNS threat feeds the world serves (decision
+/// 0089); the daemon, where a claim asks a page the project's tests name,
+/// which the world serves (M1.7), or a resolver over TLS; and the resolver,
+/// where it asks the world's resolvers over TLS (RFC 7858). OpenSSL, which
+/// the program's HTTPS is (Q-237), the page's client, `dig`'s TLS and
+/// Unbound's, looks a certificate up there by the hash of its subject, and
+/// so finds the authority under that name too.
+///
+/// Unbound checks a resolver against the one bundle `tls-cert-bundle`
+/// names, which `SSL_CERT_DIR` does not reach: told `tls-system-cert`
+/// besides, it also asks OpenSSL's default places, where the variable puts
+/// the world's authority -- beside the bundle the image's own configuration
+/// names, which it still reads, as every other program here trusts the
+/// authority beside the machine's.
+///
+/// Each file a path and what it holds, as the test's layer lays it over
+/// the image -- public for the oracles that stand a machine's resolver in
+/// the world as a test image does.
 ///
 /// # Errors
 ///
 /// [`Error::World`] where OpenSSL could not make the world's authority.
-fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
+pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
     let authority = crate::world::authority()?;
+    let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
+    let over_tls = read
+        .resolvers
+        .iter()
+        .any(|resolver| resolver.proven.is_some());
+    let mut resolver = format!(
+        "# Written by atomos for a test: the key of the world the prober serves.\n{}",
+        crate::world::ANCHOR
+    );
+    if over_tls {
+        resolver.push_str(
+            "    # And the authority the world's resolvers are certified by, which the\n\
+             \x20   # unit's SSL_CERT_DIR names beside the machine's own.\n\
+             \x20   tls-system-cert: yes\n",
+        );
+    }
     let mut out = vec![
+        (RESOLVER.to_owned(), resolver),
         (
             CLOCK.to_owned(),
             format!(
@@ -1119,7 +1155,6 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
         ),
         (CLOCK_AUTHORITY.to_owned(), authority.clone()),
     ];
-    let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
     let keeps = read.keeper.is_some_and(|keeper| {
         keeper.protocol == atomos_config::schema::dyndns::Protocol::Dyndns2
             || keeper.address_from.is_some()
@@ -1137,11 +1172,15 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
             trusting("the world's provider of the domain"),
         ));
     }
-    if !read.pages.is_empty() {
-        out.push((
-            TESTD_TRUSTS.to_owned(),
-            trusting("the world that serves the pages the claims ask"),
-        ));
+    let asked: Vec<&str> = [
+        (!read.pages.is_empty()).then_some("the world that serves the pages the claims ask"),
+        over_tls.then_some("each resolver of the world's a claim asks over TLS"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !asked.is_empty() {
+        out.push((TESTD_TRUSTS.to_owned(), trusting(&asked.join(", and "))));
     }
     if !read.feeds.is_empty() {
         out.push((
@@ -1149,7 +1188,13 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
             trusting("the world that serves the DNS threat feeds"),
         ));
     }
-    if keeps || !read.pages.is_empty() || !read.feeds.is_empty() {
+    if over_tls {
+        out.push((
+            RESOLVER_TRUSTS.to_owned(),
+            trusting("each resolver of the world's it asks over TLS"),
+        ));
+    }
+    if keeps || !asked.is_empty() || !read.feeds.is_empty() {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),
@@ -1270,15 +1315,6 @@ fn test_layer(
     ] {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
-    let anchor = format!(
-        "# Written by atomos for a test: the key of the world the prober serves.\n{}",
-        crate::world::ANCHOR
-    );
-    layer.add(
-        &format!("{TEST_LAYER}{RESOLVER}"),
-        0o644,
-        Content::File(anchor.as_bytes().to_vec()),
-    )?;
     if let Some(devices) = the_tests_devices(testable.world)? {
         layer.add(
             &format!("{TEST_LAYER}{TEST_DEVICES}"),

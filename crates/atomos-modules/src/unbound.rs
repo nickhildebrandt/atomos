@@ -82,7 +82,7 @@ const TRUST_STORE: &str = "/etc/ssl/certs/ca-certificates.crt";
 
 /// The `OpenSSL` configuration Unbound's TLS reads: the policy said, never
 /// left to a default (decision 0066, the crypto policy's O10).
-const TLS_POLICY: &str = "/etc/unbound/openssl.cnf";
+pub const TLS_POLICY: &str = "/etc/unbound/openssl.cnf";
 
 /// What the package is called, and what reads these files.
 const PACKAGE: &str = "unbound";
@@ -412,6 +412,29 @@ pub fn configuration(upstream: &Upstream) -> String {
     out
 }
 
+/// What [`TLS_POLICY`] holds: TLS 1.3, its 256-bit suites and the groups
+/// every client of atomos's offers. Said here, rather than only written, for
+/// the tests that run Unbound on it beside the program of another crate's
+/// (`atomos-testd`'s world).
+#[must_use]
+pub fn tls_policy() -> String {
+    format!(
+        "openssl_conf = atomos\n\
+         \n\
+         [atomos]\n\
+         ssl_conf = atomos_tls\n\
+         \n\
+         [atomos_tls]\n\
+         system_default = atomos_tls_defaults\n\
+         \n\
+         [atomos_tls_defaults]\n\
+         MinProtocol = TLSv1.3\n\
+         Ciphersuites = {SUITES}\n\
+         Groups = {}\n",
+        atomos_cryptography::tls::GROUPS
+    )
+}
+
 /// Unbound's TLS, said rather than left to `OpenSSL`'s defaults: TLS 1.3, its
 /// 256-bit suites and the groups every client of atomos's offers -- which
 /// Unbound has no option for, and `OpenSSL` reads from the configuration
@@ -421,21 +444,7 @@ fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
         build.image,
         &SystemFile {
             path: TLS_POLICY.to_owned(),
-            contents: format!(
-                "openssl_conf = atomos\n\
-                 \n\
-                 [atomos]\n\
-                 ssl_conf = atomos_tls\n\
-                 \n\
-                 [atomos_tls]\n\
-                 system_default = atomos_tls_defaults\n\
-                 \n\
-                 [atomos_tls_defaults]\n\
-                 MinProtocol = TLSv1.3\n\
-                 Ciphersuites = {SUITES}\n\
-                 Groups = {}\n",
-                atomos_cryptography::tls::GROUPS
-            ),
+            contents: tls_policy(),
             because: format!(
                 "the TLS Unbound asks {name} with: TLS 1.3, its 256-bit suites, the hybrid \
                  group first (decision 0066)"

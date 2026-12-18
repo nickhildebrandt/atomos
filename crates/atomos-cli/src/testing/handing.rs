@@ -520,19 +520,21 @@ pub(super) fn handed(
     let beside = |own: &str, theirs: fn(&Besides) -> &str| {
         format!("{own}{}", keys.besides.map_or_default(theirs))
     };
-    let world =
-        atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &carried.names)
-            .context("signing the world the prober serves")?;
+    let beyond = beside(&carried.world, |besides| &besides.world) + fed.unwrap_or_default();
+    let world = atomos_engine::world::signed_naming(
+        std::time::SystemTime::now(),
+        &served,
+        &carried.names,
+        &proven(&beyond)?,
+    )
+    .context("signing the world the prober serves")?;
     [
         ("claims", asking.to_owned()),
         (
             "networks",
             beside(&carried.networks, |besides| &besides.world_networks),
         ),
-        (
-            "world",
-            beside(&carried.world, |besides| &besides.world) + fed.unwrap_or_default(),
-        ),
+        ("world", beyond),
         (
             "wires",
             beside(&plan::for_the_prober(&carried.wires), |besides| {
@@ -562,6 +564,26 @@ pub(super) fn handed(
     )
     .map(|(name, text)| Ok((name, hand(run, name, &text)?)))
     .collect()
+}
+
+/// The names the resolvers of `world` -- the world the prober is handed,
+/// its neighbours' among it -- prove over TLS (RFC 7858), each once: what
+/// the world's certificate is for besides the servers it places, so that
+/// the prober answers on port 853 as the resolver the machine asks.
+fn proven(world: &str) -> Result<Vec<String>> {
+    let read = atomos_config::expectations::wire::world_read(world)
+        .context("reading the world the prober is handed")?;
+    let mut out: Vec<String> = Vec::new();
+    for name in read
+        .resolvers
+        .into_iter()
+        .filter_map(|resolver| resolver.proven)
+    {
+        if !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    Ok(out)
 }
 
 /// `text` written as `name` in `run`, readable by this user alone: what is
@@ -595,7 +617,27 @@ mod tests {
 
     use atomos_cli::arguments::Borrowed;
 
-    use super::{devices, fed, hand, instance_root, logins};
+    use super::{devices, fed, hand, instance_root, logins, proven};
+
+    #[test]
+    fn the_names_the_world_s_resolvers_prove_are_certified_each_once() {
+        // The machine's own resolvers and a neighbour's, one of them asked
+        // in the clear: each name once, in the order the world has them.
+        let world = "resolver\t9.9.9.9\tdns.quad9.net\nresolver\t149.112.112.112\t\
+                     dns.quad9.net\nclock\tptbtime1.ptb.de\nresolver\t1.1.1.1\t\
+                     cloudflare-dns.com\nresolver\t192.0.2.53\t-\n";
+        assert_eq!(
+            proven(world).expect("read"),
+            ["dns.quad9.net", "cloudflare-dns.com"]
+        );
+        assert_eq!(proven("").expect("read"), Vec::<String>::new());
+        let refused = proven("resolver\t9.9.9.9\n").expect_err("a line short");
+        assert_eq!(
+            atomos_journal::said(refused.as_ref()),
+            "reading the world the prober is handed: world, line 1: a `resolver` line has 2 \
+             field(s) after its word, not 1"
+        );
+    }
 
     #[test]
     fn the_threat_feeds_are_handed_as_pages_with_the_key_the_test_s_vault_holds() {

@@ -96,6 +96,13 @@ by one offering TLS 1.2 alone, finite-field groups alone, a 128-bit suite
 alone, a certificate for another name, or one of an authority the trust store
 does not hold, and by one answering in plain text on the port.
 
+In a test the world the prober stands for answers over TLS as well, with a
+certificate for the name the resolvers prove, signed by the test world's
+authority ([the world's resolvers](../boot/testd.md#the-worlds-resolvers)). A test
+image's Unbound trusts that authority beside the bundle above: `tls-system-cert:
+yes` in the test's own fragment, and `SSL_CERT_DIR` in a drop-in of the test's
+over the unit. An image that ships carries neither.
+
 One name for all the resolvers, because a public resolver's addresses all prove
 the same one (`dns.quad9.net`, `cloudflare-dns.com`); a list of resolvers of
 different operators over TLS is not a shape the schema has yet.

@@ -385,10 +385,11 @@ pub(crate) fn failover(networks: &str, wires: &[Wire], world: &str) -> Option<Fa
     let [(_, first, card), (_, next, theirs), ..] = ways[..] else {
         return None;
     };
-    let resolver = world.lines().find_map(|line| {
-        line.strip_prefix("resolver\t")
-            .and_then(|address| address.parse().ok())
-    })?;
+    let resolver = atomos_config::expectations::wire::world_read(world)
+        .ok()?
+        .resolvers
+        .into_iter()
+        .find_map(|resolver| resolver.address.parse().ok())?;
     (card != theirs).then(|| Failover {
         card,
         first: first.to_owned(),
@@ -658,7 +659,8 @@ mod tests {
                         fibre\tconsumer\t198.51.100.20/24\t-\texposed\t-\t52:54:00:00:41:01\t\
                         untagged\t-\t1\n\
                         lan\tprovider\t192.168.41.1/24\t41\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n";
-        let world_file = "clock\tptbtime1.ptb.de\nresolver\t9.9.9.9\nresolver\t149.112.112.112\n";
+        let world_file = "clock\tptbtime1.ptb.de\nresolver\t9.9.9.9\tdns.quad9.net\n\
+                          resolver\t149.112.112.112\tdns.quad9.net\n";
         assert!(world(networks, &wired, world_file, false, false).ways_out);
         let fibre = wired
             .iter()

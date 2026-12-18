@@ -103,7 +103,7 @@ impl Prober {
         // of an hour -- after a resolver that answered the feed's host
         // before anything served it, not at all (stage 3 at 758cedc9).
         prober.paged(&beyond.pages, clock)?;
-        prober.worldly(&beyond.resolvers)?;
+        prober.worldly(&beyond.resolvers, clock)?;
         prober.clocked(&beyond.clocks, clock)?;
         prober.provide(provider, clock)?;
         prober.hubbed(hub, &super::hub::on_the_prober())?;

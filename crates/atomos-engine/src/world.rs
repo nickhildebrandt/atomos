@@ -91,10 +91,12 @@ pub struct World {
     /// The zone as an RFC 1035 master file, for the programs that check it.
     pub master: String,
     /// What the prober serves the world's clock with, and the provider the
-    /// machine keeps its domain with: a certificate for every server the world
-    /// was asked to serve -- the time servers the machine keeps time from, and
-    /// the provider's -- signed by the test world's authority ([`authority`]), and its key --
-    /// PEM, the certificate first. Empty where it serves none.
+    /// machine keeps its domain with, its pages and its resolvers over TLS:
+    /// a certificate for every server the world was asked to serve -- the
+    /// time servers the machine keeps time from, the provider's, and the
+    /// names the resolvers prove -- signed by the test world's authority
+    /// ([`authority`]), and its key -- PEM, the certificate first. Empty
+    /// where it serves none.
     pub clock: String,
 }
 
@@ -128,14 +130,16 @@ struct Record {
 ///
 /// [`Error`] where OpenSSL could not read the key or sign with it.
 pub fn signed(now: SystemTime, served: &[String]) -> Result<World, Error> {
-    signed_naming(now, served, &[])
+    signed_naming(now, served, &[], &[])
 }
 
 /// The world as [`signed`] signs it, with `names` in its zone besides: the
 /// names the operator's tests ask the machine's resolver for (Q-186), each
 /// at the address its test names, or at the next of RFC 2544's testing
 /// network's after the servers'. A name the world has already keeps its
-/// address.
+/// address. And the certificate for `proven` besides: the names the world's
+/// resolvers prove over TLS (RFC 7858) -- certified, never placed, since a
+/// resolver is asked at its address and never looked up by its name.
 ///
 /// # Errors
 ///
@@ -144,9 +148,16 @@ pub fn signed_naming(
     now: SystemTime,
     served: &[String],
     names: &[(String, Option<Ipv4Addr>)],
+    proven: &[String],
 ) -> Result<World, Error> {
     let mut world = signed_with(SEED, now, &placed(served, names))?;
-    world.clock = clock(now, served)?;
+    let mut certified = served.to_vec();
+    for name in proven {
+        if !certified.contains(name) {
+            certified.push(name.clone());
+        }
+    }
+    world.clock = clock(now, &certified)?;
     Ok(world)
 }
 
@@ -1071,6 +1082,44 @@ mod tests {
     }
 
     #[test]
+    fn the_names_the_resolvers_prove_are_certified_once_and_never_placed() {
+        // Quad9's name, which a machine asks 9.9.9.9 to prove over TLS
+        // (RFC 7858): in the certificate beside the time server's, once
+        // though the time server's list has it too, and nowhere in the
+        // zone -- a resolver is asked at its address.
+        let world = signed_naming(
+            std::time::SystemTime::now(),
+            &["ptbtime1.ptb.de".to_owned()],
+            &[],
+            &[
+                "dns.quad9.net".to_owned(),
+                "ptbtime1.ptb.de".to_owned(),
+                "dns.quad9.net".to_owned(),
+            ],
+        )
+        .expect("signed");
+        let certificate = openssl::x509::X509::from_pem(world.clock.as_bytes()).expect("one");
+        let names: Vec<String> = certificate
+            .subject_alt_names()
+            .expect("names")
+            .iter()
+            .filter_map(|name| name.dnsname().map(str::to_owned))
+            .collect();
+        assert_eq!(names, ["ptbtime1.ptb.de", "dns.quad9.net"]);
+        assert!(!world.master.contains("quad9"), "{}", world.master);
+        // A world whose resolvers alone are over TLS is certified all the
+        // same: the prober serves them with it.
+        let now = std::time::SystemTime::now();
+        let alone = signed_naming(now, &[], &[], &["dns.quad9.net".to_owned()]).expect("signed");
+        assert!(
+            alone.clock.contains("-----BEGIN PRIVATE KEY-----"),
+            "{}",
+            alone.clock
+        );
+        assert_eq!(alone.zone, signed(now, &[]).expect("signed").zone);
+    }
+
+    #[test]
     fn a_time_server_is_placed_once_where_the_world_has_it_or_in_a_testing_network() {
         let clocks: Vec<String> = [
             "sth2.nts.netnod.se",
@@ -1125,7 +1174,7 @@ mod tests {
                 ("shop.example.net".to_owned(), Ipv4Addr::new(203, 0, 113, 7)),
             ]
         );
-        let world = signed_naming(std::time::SystemTime::now(), &[], &names).expect("signed");
+        let world = signed_naming(std::time::SystemTime::now(), &[], &names, &[]).expect("signed");
         assert!(
             world
                 .master

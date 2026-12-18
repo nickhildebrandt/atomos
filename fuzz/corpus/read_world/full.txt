@@ -1,4 +1,4 @@
-resolver	9.9.9.9
+resolver	9.9.9.9	dns.quad9.net
 clock	ptbtime1.ptb.de
 page	status.example.net	443	/health	200	all well
 pool	data	2	536870912

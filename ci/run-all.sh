@@ -6202,6 +6202,10 @@ oracle_groups() {
         "atomos-engine:dnssec-verify:dnssec_verify_finds"
         "atomos-testd:delv:delv_validates"
         "atomos-testd:pinned /usr/sbin/unbound dig unshare:unbound_validates"
+        # And over TLS (RFC 7858): the daemon at Quad9's addresses with the
+        # run's certificate, the module's Unbound told what a test image is
+        # told, and `dns:reaches` asked, broken and mended as the claim says.
+        "atomos-testd:pinned /usr/sbin/unbound /usr/sbin/unbound-control dig /usr/sbin/ip /usr/bin/ss /usr/sbin/nft unshare:the_world_s_resolvers_over_tls"
         # The DHCP server a breaker stands for, asked by busybox's client in
         # a network namespace of its own, alone and beside a way out.
         "atomos-testd:unshare nsenter ip busybox:a_client_without_an_address_is_answered"
