@@ -9,7 +9,10 @@ decided**; the pipeline not yet reworked to it (M0.20, M0.38) ·
 development machine boots no virtual machine; a build VM runs every test
 that boots one, a block's own QEMU tests before handover and stage 3's
 acceptance tests; the test laptop makes the releases and the nightly
-builds alone ·
+builds alone · **amended 2026-12-18** by voice ([decision
+0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)):
+the releases are built on `atomos-build4` and rebuilt on the router VM;
+the test laptop signs them and tests hardware ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10
 
